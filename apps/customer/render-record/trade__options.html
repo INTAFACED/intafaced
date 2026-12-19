@@ -193,176 +193,26 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 20 -->
 <header class="app-topbar-p" data-obscures="top">
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
 </button>
 </div>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_9_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="margin-futures-options">Waits for: published settlement rules for live option orders</p>
-<div class="lt-room">
-<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
-<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
-<a href="/trade/margin" class="lt-tab">Margin</a>
-<a href="/trade/futures" class="lt-tab">Futures</a>
-<a href="/trade/options" class="lt-tab" aria-current="page">Options</a>
-<a href="/trade/copy" class="lt-tab">Copy</a>
-<a href="/trade/bots" class="lt-tab">Bots</a>
-<a href="/trade/convert" class="lt-tab">Convert</a>
-<a href="/execution" class="lt-tab">Execution</a>
-<a href="/otc" class="lt-tab">Quote desk</a>
-</nav>
-<header class="lt-title-row">
-<div class="lt-stack">
-<div>
-<h1 class="lt-title">Options</h1>
-<p class="lt-description">View option contracts, model a strategy, and place practice orders. Live option orders are unavailable until settlement rules are published.</p>
-</div>
-<div class="lt-toolbar">
-<span class="lt-chip" role="status" data-freshness="live">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>
-<span>
-<span data-part="word">Live</span>
-<span class="lt-chip-when"> · as of <time datetime="2026-10-21T12:00:00.000Z">12:00:00</time>
-</span>
-</span>
-</span>
-<span class="lit-tag" data-tone="neutral">Checking live orders</span>
-<span class="lit-tag" data-tone="neutral">Practice orders unavailable</span>
-</div>
-</div>
-</header>
-<div class="lt-body">
-<div class="lt-stack">
-<div class="lt-stack" aria-live="polite">
-</div>
-<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-<div class="lt-stack min-w-0">
-<div class="lt-tabs" role="tablist" aria-label="Options">
-<button type="button" role="tab" id="options-tab-chain" aria-controls="options-panel-chain" aria-selected="true" tabindex="0" class="lt-tab">Chain</button>
-<button type="button" role="tab" id="options-tab-strategy" aria-controls="options-panel-strategy" aria-selected="false" tabindex="-1" class="lt-tab">Strategy builder</button>
-<button type="button" role="tab" id="options-tab-orders" aria-controls="options-panel-orders" aria-selected="false" tabindex="-1" class="lt-tab">Orders</button>
-<button type="button" role="tab" id="options-tab-positions" aria-controls="options-panel-positions" aria-selected="false" tabindex="-1" class="lt-tab">Positions</button>
-<button type="button" role="tab" id="options-tab-settlement" aria-controls="options-panel-settlement" aria-selected="false" tabindex="-1" class="lt-tab">Settlement and exercise</button>
-<button type="button" role="tab" id="options-tab-rules" aria-controls="options-panel-rules" aria-selected="false" tabindex="-1" class="lt-tab">Rules</button>
-</div>
-<div class="lt-tab-panel" role="tabpanel" id="options-panel-chain" aria-labelledby="options-tab-chain">
-<div class="lt-stack">
-<div class="lt-toolbar">
-<div class="lt-select">
-<button type="button" role="combobox" class="lt-select-button" data-size="sm" aria-label="Underlying" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_2_-list">
-<span>All underlyings</span>
-<span class="lt-select-mark" aria-hidden="true">
-</span>
-</button>
-</div>
-<div class="lt-select">
-<button type="button" role="combobox" class="lt-select-button" data-size="sm" aria-label="Expiry" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_3_-list">
-<span>All expiries</span>
-<span class="lt-select-mark" aria-hidden="true">
-</span>
-</button>
-</div>
-<div class="lit-segmented" role="group" aria-label="Call or put">
-<button type="button" aria-pressed="true">Both</button>
-<button type="button" aria-pressed="false">Calls</button>
-<button type="button" aria-pressed="false">Puts</button>
-</div>
-<span class="ml-auto">
-<span class="lt-chip" role="status" data-freshness="live">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>
-<span>
-<span data-part="word">Live</span>
-<span class="lt-chip-when"> · as of <time datetime="2026-10-21T12:00:00.000Z">12:00:00</time>
-</span>
-</span>
-</span>
-</span>
-</div>
-<p class="lt-hint">Bid, Ask, IV and Delta show — because no options quote feed is published.</p>
-<div class="lit-empty">
-<div data-part="title">No option contract is listed</div>
-<div>The options policy could not be read, so the reason is not known.</div>
-</div>
-</div>
-</div>
-</div>
-<section aria-label="Order ticket" class="lt-panel">
-<h2 class="lt-panel-title">Order ticket</h2>
-<p class="lt-hint">No option contracts are listed right now.</p>
-<div class="lit-segmented" role="group" aria-label="Buy or sell">
-<button type="button" aria-pressed="true">Buy</button>
-<button type="button" aria-pressed="false">Sell</button>
-</div>
-<p class="lt-hint">Limit orders only. Options take no stop or trailing orders.</p>
-<div class="lt-field">
-<label for="_r_4_">Size in contracts</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input disabled="" id="_r_4_" dir="ltr" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-</div>
-<div class="lt-field">
-<label for="_r_5_">Limit price</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input disabled="" id="_r_5_" dir="ltr" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-</div>
-<div class="lt-field">
-<span id="_r_6_-label">Time in force</span>
-<div class="lt-select">
-<button type="button" role="combobox" class="lt-select-button" data-size="sm" aria-labelledby="_r_6_-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_7_-list">
-<span>Good till cancelled</span>
-<span class="lt-select-mark" aria-hidden="true">
-</span>
-</button>
-</div>
-</div>
-<div class="lt-field">
-<span class="flex items-center justify-between gap-2">
-<span id="_r_8_-label">Post only</span>
-<button aria-describedby="_r_8_-hint" type="button" role="switch" aria-checked="false" aria-label="Post only" class="lit-switch">
-</button>
-</span>
-<small id="_r_8_-hint">The order only rests on the book and is refused if it would fill at once.</small>
-</div>
-<p role="status" class="lt-note lt-note-warn">No option contracts are listed right now.</p>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md" data-block="true">Review order</button>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 140 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -385,8 +235,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

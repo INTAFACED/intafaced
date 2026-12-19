@@ -802,721 +802,151 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Agents</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<div lang="en" class="more-density">
-<div data-system="app" class="app-shell app-scope" aria-label="Agents">
-<div class="app-tools" aria-label="Agents">
-<div class="app-grid">
-<div class="app-c12">
-<section class="app-panel app-agenthero" aria-label="Your agents">
-<div class="app-balance">
-<div class="app-balance__label">Made by your agents, 7 days<button type="button" class="app-iconkey" aria-label="Hide figures" aria-pressed="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z">
-</path>
-</svg>
-</button>
-</div>
-<div class="app-hero" data-testid="agents-made">
-<span class="app-hero__figure">+$121<span class="app-hero__cents">.60</span>
-</span>
-</div>
-<div class="app-balance__change">
-<span class="app-num app-gain">▲ $18.20 today</span>
-<span class="app-balance__when">2 running, 1 paused</span>
-</div>
-</div>
-<dl class="app-figs" data-count="4">
-<div>
-<dt>Running</dt>
-<dd class="app-num">2</dd>
-</div>
-<div>
-<dt>Allowance left</dt>
-<dd class="app-num">22.40 USDC</dd>
-</div>
-<div>
-<dt>Orders today</dt>
-<dd class="app-num">17</dd>
-</div>
-<div>
-<dt>Refused today</dt>
-<dd class="app-num">2</dd>
-</div>
-</dl>
-<div class="app-agenthero__keys">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Agent actions">
-<a class="app-act--lime" href="/agents/new">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 5v14M5 12h14">
-</path>
-</svg>
-<span>New agent</span>
-</a>
-<a href="/agents/connect">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.5 13.8 8.2 18.5 10l-4.7 1.8L12 16.5l-1.8-4.7L5.5 10l4.7-1.8zM18 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z">
-</path>
-</svg>
-<span>Assistant</span>
-</a>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m12 4 8.5 4.5L12 13 3.5 8.5zM3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5">
-</path>
-</svg>
-<span>Compare</span>
-</button>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 6.5v11M15 6.5v11">
-</path>
-</svg>
-<span>Pause all</span>
-</button>
-</div>
-</div>
-</section>
-</div>
-<div class="app-c12">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Your agents<span class="app-panel__count">3</span>
-</h2>
-<button type="button" class="app-link">Session history<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</button>
-</div>
-<div>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 83 -->
+<!-- not on the phone: 19 -->
 <ul class="app-rows" aria-label="Your agents">
 <li>
 <a class="app-row" href="/agents/11111111-1111-4111-8111-111111111111">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">BTC grid</span>
 <span class="app-row__sub">Grid trader · BTC-USDC</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">
 <span class="app-gain">+$18.20</span>
 </span>
 <span class="app-row__note app-num">
-<span class="app-state app-state--live">
-<span class="app-state__dot" aria-hidden="true">
-</span>
-<span data-testid="agent-status">Running</span>
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 14 -->
 </span>
 </span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 5 -->
 </a>
 </li>
 <li>
 <a class="app-row" href="/agents/22222222-2222-4222-8222-222222222222">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 19.5h16M6.5 16.5v-3M10.5 16.5v-5M14.5 16.5v-7M18.5 16.5V7">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">ETH buyer</span>
 <span class="app-row__sub">DCA buyer · ETH-USDC</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">
 <span class="">$0.00</span>
 </span>
 <span class="app-row__note app-num">
-<span class="app-state app-state--plain">
-<span class="app-state__dot" aria-hidden="true">
-</span>
-<span data-testid="agent-status">Paused</span>
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 14 -->
 </span>
 </span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 5 -->
 </a>
 </li>
 <li>
 <a class="app-row" href="/agents/33333333-3333-4333-8333-333333333333">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM12 8v5M12 16v.01">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">Stop guard</span>
 <span class="app-row__sub">Stop guard · Every new position</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">
 <span class="">$0.00</span>
 </span>
 <span class="app-row__note app-num">
-<span class="app-state app-state--live">
-<span class="app-state__dot" aria-hidden="true">
-</span>
-<span data-testid="agent-status">Running</span>
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 15 -->
 </span>
 </span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 5 -->
 </a>
 </li>
 </ul>
-</div>
-</section>
-</div>
-<div class="app-c8 app-stack app-stack--col">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Agent catalogue<span class="app-panel__count">6</span>
-</h2>
-</div>
-<div class="app-agentsort">
-<div class="app-chips app-chips--scroll" role="group" aria-label="How it is used">
-<button type="button" class="app-chip" aria-pressed="true">All</button>
-<button type="button" class="app-chip" aria-pressed="false">Metered session</button>
-<button type="button" class="app-chip" aria-pressed="false">Inside a room</button>
-<button type="button" class="app-chip" aria-pressed="false">Not connected</button>
-</div>
-<button type="button" class="app-iconkey" aria-label="Search and sort" aria-pressed="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
-</button>
-</div>
-<article class="app-agentrow">
-<span class="app-agentrow__tick">
-<button type="button" class="app-tick" role="checkbox" aria-checked="false" aria-label="Compare Navigator">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
-</button>
-</span>
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zm3.5 5.3-2 5-5 2 2-5z">
-</path>
-</svg>
-</span>
-<div class="app-agentrow__main">
-<div class="app-agentrow__name">
-<h3 class="app-row__name">Navigator</h3>
-</div>
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 33 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <p class="app-row__sub">
 <span>Metered session · </span>Finds the right screen and explains how to do something.</p>
-</div>
-<span class="app-agentrow__end">
-<span class="app-row__note app-t2" data-testid="agent-status">Enabled</span>
-</span>
-<button aria-pressed="false" type="button" class="app-key app-key--grey">Details</button>
-</article>
-<article class="app-agentrow">
-<span class="app-agentrow__tick">
-<button type="button" class="app-tick" role="checkbox" aria-checked="false" aria-label="Compare Market scanner">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
-</button>
-</span>
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
-</path>
-</svg>
-</span>
-<div class="app-agentrow__main">
-<div class="app-agentrow__name">
-<h3 class="app-row__name">Market scanner</h3>
-</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 22 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <p class="app-row__sub">
 <span>Metered session · </span>Ranks market signals from a set you give it.</p>
-</div>
-<span class="app-agentrow__end">
-<span class="app-row__note app-t2" data-testid="agent-status">Enabled</span>
-</span>
-<button aria-pressed="false" type="button" class="app-key app-key--grey">Details</button>
-</article>
-<article class="app-agentrow">
-<span class="app-agentrow__tick">
-</span>
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v16M6 20h12M5 7h14M5 7l-2.5 6a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z">
-</path>
-</svg>
-</span>
-<div class="app-agentrow__main">
-<div class="app-agentrow__name">
-<h3 class="app-row__name">Portfolio planner</h3>
-</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 16 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <p class="app-row__sub">
 <span>Not connected · </span>Plans a rebalance; places orders only when you approve.</p>
-</div>
-<span class="app-agentrow__end">
-<span class="app-row__note app-t2" data-testid="agent-status">Disabled</span>
-</span>
-<button aria-pressed="false" type="button" class="app-key app-key--grey">Details</button>
-</article>
-<article class="app-agentrow">
-<span class="app-agentrow__tick">
-<button type="button" class="app-tick" role="checkbox" aria-checked="false" aria-label="Compare Support helper">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
-</button>
-</span>
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
-</path>
-</svg>
-</span>
-<div class="app-agentrow__main">
-<div class="app-agentrow__name">
-<h3 class="app-row__name">Support helper</h3>
-</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 22 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <p class="app-row__sub">
 <span>Metered session · </span>Answers from Help, or hands you to a person.</p>
-</div>
-<span class="app-agentrow__end">
-<span class="app-row__note app-t2" data-testid="agent-status">Enabled</span>
-</span>
-<button aria-pressed="false" type="button" class="app-key app-key--grey">Details</button>
-</article>
-<article class="app-agentrow">
-<span class="app-agentrow__tick">
-</span>
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>
-</span>
-<div class="app-agentrow__main">
-<div class="app-agentrow__name">
-<h3 class="app-row__name">Curriculum coach</h3>
-</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 16 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <p class="app-row__sub">
 <span>Inside a room · </span>Finds lessons that answer a question, with sources.</p>
-</div>
-<span class="app-agentrow__end">
-<span class="app-row__note app-t2" data-testid="agent-status">Enabled</span>
-</span>
-<button aria-pressed="false" type="button" class="app-key app-key--grey">Details</button>
-</article>
-<article class="app-agentrow">
-<span class="app-agentrow__tick">
-<button type="button" class="app-tick" role="checkbox" aria-checked="false" aria-label="Compare Copy intelligence">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
-</button>
-</span>
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 5.8a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zM17 7.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 19.5c.9-3.2 3.3-4.7 6-4.7s5.1 1.5 6 4.7M16 15c2.4 0 4.2 1.3 5 4">
-</path>
-</svg>
-</span>
-<div class="app-agentrow__main">
-<div class="app-agentrow__name">
-<h3 class="app-row__name">Copy intelligence</h3>
-</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 22 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <p class="app-row__sub">
 <span>Metered session · </span>Reads copy-trading leaders’ records.</p>
-</div>
-<span class="app-agentrow__end">
-<span class="app-row__note app-t2" data-testid="agent-status">Enabled</span>
-</span>
-<button aria-pressed="false" type="button" class="app-key app-key--grey">Details</button>
-</article>
-<div class="app-agentcompare">
-<span class="app-label app-t2">Pick two to compare</span>
-</div>
-</section>
-</div>
-<div class="app-c4 app-stack app-stack--col">
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Your assistant<span class="app-panel__count">Agent account 1</span>
-</h2>
-<span class="app-state app-state--live">
-<span class="app-state__dot" aria-hidden="true">
-</span>Open</span>
-</div>
-<dl class="app-figs" data-count="3">
-<div>
-<dt>Balance</dt>
-<dd class="app-num">$168.42</dd>
-</div>
-<div>
-<dt>Cap, USDC</dt>
-<dd class="app-num">200.00</dd>
-</div>
-<div>
-<dt>Moved in, USDC</dt>
-<dd class="app-num">150.00</dd>
-</div>
-</dl>
-<ul class="app-rows" aria-label="Your assistant">
-<li>
-<a class="app-row app-row--one" href="/agents/connect">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">
-<bdi lang="und">My assistant</bdi> <span class="app-tag">Agent</span>
-</span>
-</span>
-<span class="app-state app-state--live">
-<span class="app-state__dot" aria-hidden="true">
-</span>Connected</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<div class="app-row app-row--one app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM3.5 12h17M12 3.2c2.4 2.4 3.5 5.4 3.5 8.8s-1.1 6.4-3.5 8.8c-2.4-2.4-3.5-5.4-3.5-8.8s1.1-6.4 3.5-8.8z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Venue sub-account</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="app-t2" title="0x51be51be51be51be51be51be51be51be51be51be">0x51be…51be</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<a class="app-row app-row--one" href="/agents/connect">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Every call in the log</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="app-label app-t2">62 today</span>
-</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-</ul>
-<div class="app-panelkeys">
-<a class="app-key app-key--grey" href="/agents/connect">Move in</a>
-<a class="app-key app-key--grey" href="/agents/connect">Revoke</a>
-</div>
-</section>
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Agent activity</h2>
-<button type="button" class="app-link">All activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</button>
-</div>
-<ul class="app-rows" aria-label="Agent activity">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">BTC grid bought 0.002 BTC</span>
-<span class="app-row__sub">11:56 · at 46,880.00 · 0x51ba…51ba</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="">Filled</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">BTC grid sold 0.002 BTC</span>
-<span class="app-row__sub">11:37 · at 46,940.00 · 0x51ba…51ba</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="app-gain">+$0.12</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM5.8 5.8l12.4 12.4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Refused: past its allowance</span>
-<span class="app-row__sub">11:23 · BTC grid asked 14.00, 12.40 left</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="app-t2">Not sent</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM12 8v5M12 16v.01">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Stop guard: stop on SOL-PERP</span>
-<span class="app-row__sub">06:40 · at 92.40 · Main account</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="">Armed</span>
-</span>
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M9 6.5v11M15 6.5v11">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">ETH buyer paused by you</span>
-<span class="app-row__sub">19 Oct, 12:00</span>
-</span>
-<span class="app-row__end">
-<span class="app-row__value app-num">
-<span class="">Paused</span>
-</span>
-</span>
-</div>
-</li>
-</ul>
-</section>
-<section class="app-ledger-list">
-<div class="app-panel__head">
-<h2 class="app-head">Templates</h2>
-<span class="app-label app-t2">Start with a draft</span>
-</div>
-<ul class="app-rows" aria-label="Templates">
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 16.5 8 11l3.5 3L16 7.5l4 4M4 20h16">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Grid trader</span>
-<span class="app-row__sub">Buys low and sells high within your range.</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 19.5h16M6.5 16.5v-3M10.5 16.5v-5M14.5 16.5v-7M18.5 16.5V7">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">DCA buyer</span>
-<span class="app-row__sub">Buys a fixed amount on schedule.</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v16M6 20h12M5 7h14M5 7l-2.5 6a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Rebalancer</span>
-<span class="app-row__sub">Restores your target allocation.</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM12 8v5M12 16v.01">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Stop guard</span>
-<span class="app-row__sub">Adds a stop-loss to each new position.</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<button type="button" class="app-row app-row--one">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 5v14M5 12h14">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Start blank</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-</ul>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 326 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1539,8 +969,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

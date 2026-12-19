@@ -217,202 +217,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Person-to-person</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="p2p">Waits for: a provider that encrypts your payment details</p>
-<div class="desk-room">
-<div lang="en" style="display: contents;">
-<div class="pay-p2p">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Person-to-person</h1>
-<p class="lt-description">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
-</div>
-</header>
-<div class="lt-room-section">
-<div data-testid="p2p-rooms">
-<nav class="lt-tabs" aria-label="P2P rooms" data-region="section-tabs">
-<a href="/p2p" class="lt-tab">Offers</a>
-<a href="/uc/order" class="lt-tab">Your orders</a>
-<a href="/uc/ad" class="lt-tab">Your offers</a>
-<a href="/p2p/methods" class="lt-tab">Payment methods</a>
-<a href="/p2p/access" class="lt-tab" aria-current="page">Trading access</a>
-</nav>
-</div>
-</div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack">
-<section data-testid="pay-section">
-<h2>Before you trade</h2>
-<p class="lt-hint">What you need before placing a P2P order.</p>
-<div aria-label="Before you trade" role="region" data-testid="p2p-eligibility">
-<p class="lt-hint" role="status">You meet every requirement to take an ad.</p>
-<ul>
-<li data-check="verification" data-state="met">
-<strong>Identity verification</strong> <span class="lt-chip" data-status="done">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>Met</span>
-<p class="lt-hint">Verified at the basic level.</p>
-</li>
-<li data-check="contact" data-state="met">
-<strong>Confirmed email address</strong> <span class="lt-chip" data-status="done">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>Met</span>
-<p class="lt-hint">Your email address is confirmed.</p>
-</li>
-<li data-check="jurisdiction" data-state="met">
-<strong>Your region</strong> <span class="lt-chip" data-status="done">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>Met</span>
-<p class="lt-hint">P2P is open in your region.</p>
-</li>
-<li data-check="deposit" data-state="met">
-<strong>Security deposit</strong> <span class="lt-chip" data-status="done">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>Met</span>
-<p class="lt-hint">Takers post no deposit. Only a merchant’s ads can need one.</p>
-</li>
-</ul>
-</div>
-</section>
-<section data-testid="pay-section">
-<h2>Your completion rate</h2>
-<section aria-label="Your completion rate" class="lt-stack">
-<section aria-label="Completion rate by period" class="lt-stack" data-testid="completion-rates">
-<h3>Completion rate by period</h3>
-<dl class="lt-kv">
-<div>
-<dt>Last 30 days</dt>
-<dd>
-<strong data-counterparty-metric="completion-30d">100.00%</strong>
-</dd>
-</div>
-<div>
-<dt>All time</dt>
-<dd>
-<strong data-counterparty-metric="completion-total">66.67%</strong>
-</dd>
-</div>
-</dl>
-<details>
-<summary>How the rate is counted</summary>
-<ul lang="en">
-<li>Completed: TEST: orders completed</li>
-<li>Counted: TEST: orders taken</li>
-<li>Last 30 days: TEST: the last 30 days</li>
-</ul>
-</details>
-</section>
-<form class="lt-stack" aria-labelledby="_r_2_">
-<h3 id="_r_2_">Appeal one order</h3>
-<p class="lt-muted">You can appeal one order, once. Support reviews it, and an accepted appeal takes that order out of your rate.</p>
-<label class="lt-field">
-<span id="_r_3_-label">Order</span>
-<select aria-labelledby="_r_3_-label" required="">
-<option value="">Choose an order</option>
-<option value="1be6f430-ffff-4fff-8fff-000000000004">1BE6F430 · Cancelled · 5 Oct</option>
-</select>
-</label>
-<label class="lt-field">
-<span>Why this order should not count</span>
-<textarea maxlength="2000" required="">
-</textarea>
-</label>
-<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send appeal</button>
-</form>
-</section>
-</section>
-<div class="lt-stack">
-<section class="lt-held" aria-label="P2P trading standing">
-<h3>P2P trading standing</h3>
-<p>
-<span lang="en" dir="ltr" data-i18n="pay.surface.thisProgrammeIsYourPersonalP2pTrading">This programme is your personal P2P trading record. It does not create a Business account, company membership or acquiring permissions.</span>
-</p>
-</section>
-<section data-testid="pay-section">
-<h2>Your programme status</h2>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.surface.refreshStanding">Refresh standing</span>
-</button>
-</div>
-<div class="lt-stack">
-<p class="lt-muted">
-<span lang="en" dir="ltr" data-i18n="pay.surface.noP2pProgrammeApplicationExistsForThis">No P2P programme application exists for this account.</span>
-</p>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Apply to P2P programme</button>
-</div>
-</div>
-</section>
-<section data-testid="pay-section">
-<h2>P2P API eligibility</h2>
-<dl class="lt-kv" data-testid="pay-details">
-<div>
-<dt>API standing</dt>
-<dd>Not eligible by current programme standing</dd>
-</div>
-<div>
-<dt>Current credential</dt>
-<dd>session</dd>
-</div>
-<div>
-<dt>Dispute decisions</dt>
-<dd>Interactive human only</dd>
-</div>
-</dl>
-</section>
-</div>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 164 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -435,8 +262,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

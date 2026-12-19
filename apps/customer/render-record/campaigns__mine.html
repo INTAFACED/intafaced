@@ -124,109 +124,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">My campaigns</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<div class="desk-room">
-<div lang="en" class="more-density">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">My campaigns</h1>
-<p class="lt-description">Campaigns you joined</p>
-</div>
-</header>
-<div class="lt-body">
-<div class="lt-toolbar">
-</div>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<div class="lt-stack">
-<div class="lt-tabs" role="group" aria-label="Campaign sections">
-<button type="button" class="lt-tab" aria-pressed="false">Catalogue</button>
-<button type="button" class="lt-tab" aria-pressed="false">How it works</button>
-<button type="button" class="lt-tab" aria-pressed="true">My participation</button>
-<button type="button" class="lt-tab" aria-pressed="false">Propose a campaign</button>
-</div>
-<section>
-<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">Campaigns you joined</h2>
-<div data-testid="campaigns-mine">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<a class="lt-link" href="/campaigns">
-<span lang="en" dir="ltr" data-i18n="more.campaigns.catalogue.backToCatalogue">Back to the catalogue</span>
-</a>
-</section>
-<section>
-<h2 data-type-role="heading" class="m-0" style="font-size: var(--lit-type-heading-size); line-height: var(--lit-type-heading-line); font-weight: var(--lit-type-heading-weight); letter-spacing: var(--lit-type-heading-tracking);">My vouchers</h2>
-<form aria-label="Voucher code">
-<div class="lit-field-control">
-<label for="_r_2_">Code</label>
-<input maxlength="32" autocomplete="off" id="_r_2_" data-slot="input" value="">
-</div>
-<div class="lt-actions">
-<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Check this code</button>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Claim this voucher</button>
-</div>
-<p class="lt-hint">Checking a code changes nothing. Claiming it makes it yours; it is paid only when you redeem it.</p>
-</form>
-<div data-testid="my-vouchers" data-state="failed">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<p class="lt-hint">A redemption is paid to your account from the reward pot; it shows in My rewards too.</p>
-</section>
-<a class="lt-link" href="/campaigns/drops">
-<span lang="en" dir="ltr" data-i18n="more.campaigns.depth.dropRoomLink">Open the drop room: your waitlist place, the season and limited drops</span>
-</a>
-</div>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 71 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -249,8 +169,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

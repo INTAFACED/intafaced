@@ -143,128 +143,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Mining rewards</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<div class="desk-room">
-<div lang="en" class="more-density">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Mining rewards</h1>
-<p class="lt-description">Your workers, shares and mining credits</p>
-</div>
-</header>
-<div class="lt-body">
-<div class="lt-toolbar">
-<section class="lt-region" data-region="filters">
-<div class="lt-tabs" role="group" aria-label="Mining sections">
-<button type="button" class="lt-tab" aria-pressed="false">Overview</button>
-<button type="button" class="lt-tab" aria-pressed="false">Workers</button>
-<button type="button" class="lt-tab" aria-pressed="false">Shares</button>
-<button type="button" class="lt-tab" aria-pressed="true">Rewards</button>
-<button type="button" class="lt-tab" aria-pressed="false">Pool status</button>
-</div>
-</section>
-</div>
-<section class="lt-region" data-region="summary" aria-label="Summary">
-<div class="lt-stack">
-<dl class="lt-kv">
-<div>
-<dt>Paid to you</dt>
-<dd>Unknown</dd>
-</div>
-<div>
-<dt>Estimated for open windows</dt>
-<dd>Unknown</dd>
-</div>
-<div>
-<dt>Pool fee</dt>
-<dd>Unknown</dd>
-</div>
-<div>
-<dt>Window size (pool setting)</dt>
-<dd>Unknown</dd>
-</div>
-</dl>
-<p class="lt-muted">
-<span lang="en" dir="ltr" data-i18n="more.mining.depth.rewardsMethod">Method: each window’s reward, less the pool fee, is split in proportion to share weight (PPLNS, pay per last N shares). The fee rate and window size below come from the pool’s own settings.</span>
-</p>
-</div>
-</section>
-<div class="lt-grid lt-grid-list-detail">
-<section class="lt-region" data-region="list" aria-label="Records">
-<section class="lt-stack">
-<h2 class="lt-heading">Rewards and payouts</h2>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<div class="lt-stack">
-<div class="lt-actions">
-<button disabled="" aria-disabled="true" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Export reward records</button>
-</div>
-<p class="lt-hint" role="note">Unavailable: the pool has no export of reward records.</p>
-</div>
-</section>
-</section>
-<section class="lt-region" data-region="detail" aria-label="Details">
-<section class="lt-stack">
-<h2 class="lt-heading">Open windows</h2>
-<div lang="und">
-<div data-testid="failure" class="lt-refusal" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">No services run in the look gate.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<p>
-<span lang="en" dir="ltr" data-i18n="more.mining.depth.rewardsDestinationBody">A paid window credits your account balance through the ledger. No external address is used.</span>
-</p>
-</section>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 90 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -287,8 +188,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

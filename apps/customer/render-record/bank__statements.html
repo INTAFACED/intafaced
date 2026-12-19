@@ -201,186 +201,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Statements and exports</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="bank-statements">Waits for: a record of past balances: a statement lists your lines and shows no balance at an earlier date</p>
-<div class="bank-room">
-<div lang="en" style="display: contents;">
-<div data-testid="page" class="page">
-<header data-testid="page-heading" class="page-heading">
-<div>
-<p class="eyebrow">Money / Bank</p>
-<h1>Statements and exports</h1>
-<p class="lt-muted">Signed files of your own posted lines: a monthly statement, your ledger or your trades over dates, and balances.</p>
-</div>
-<div class="lt-actions">
-<a class="lt-button lt-button-secondary" href="/bank">
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.bank.overview">Bank overview</span>
-</a>
-</div>
-</header>
-<div class="lt-stack">
-<div data-testid="money-bank-nav">
-<nav class="lt-tabs" aria-label="Bank rooms" data-region="section-tabs">
-<a href="/bank" class="lt-tab">Overview</a>
-<a href="/bank/spaces" class="lt-tab">Spaces</a>
-<a href="/bank/transfers" class="lt-tab">Transfers</a>
-<a href="/bank/earn" class="lt-tab">Earn</a>
-<a href="/bank/loans" class="lt-tab">Loans</a>
-<a href="/bank/cards" class="lt-tab">Cards</a>
-<a href="/bank/ramps" class="lt-tab">Ramps</a>
-<a href="/bank/analytics" class="lt-tab">Analytics</a>
-<a href="/bank/business" class="lt-tab">Business</a>
-</nav>
-</div>
-<section class="bd-panel" aria-labelledby="_r_2_">
-<h3 id="_r_2_">Statements and exports</h3>
-<p class="lt-muted">This is not a tax form. It lists what happened and works out no gain, loss or tax.</p>
-<form class="lt-stack" data-testid="statement-centre" aria-label="Statements and exports">
-<fieldset class="lt-stack">
-<legend>What to export</legend>
-<div class="bd-choice-row" role="radiogroup" aria-label="What to export">
-<label class="lt-field bd-choice bd-choice--on">
-<input data-report="statement" type="radio" value="statement" checked="" name="statement-report">
-<span>
-<strong>Account statement</strong>
-<span class="lt-muted">Every line posted in one finished month (UTC).</span>
-</span>
-</label>
-<label class="lt-field bd-choice ">
-<input data-report="ledger" type="radio" value="ledger" name="statement-report">
-<span>
-<strong>Ledger</strong>
-<span class="lt-muted">Every posted transaction between two dates: deposits, transfers, trades, fees and the rest.</span>
-</span>
-</label>
-<label class="lt-field bd-choice ">
-<input data-report="trades" type="radio" value="trades" name="statement-report">
-<span>
-<strong>Trades</strong>
-<span class="lt-muted">Your trade lines between two dates. A trade’s fee is taken from what you receive, so each line is the amount after its fee.</span>
-</span>
-</label>
-<label class="lt-field bd-choice ">
-<input data-report="balances" type="radio" value="balances" name="statement-report">
-<span>
-<strong>Balances</strong>
-<span class="lt-muted">What you held at the end of a past day.</span>
-</span>
-</label>
-</div>
-</fieldset>
-<label class="lt-field">
-<span>Month</span>
-<span class="lit-date">
-<input max="2026-09" type="month" value="2026-09">
-<span data-part="shown" aria-hidden="true" data-shown="Sep 2026" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
-</span>
-</span>
-</label>
-<label class="lt-field">
-<span id="_r_3_-label">Format</span>
-<select aria-labelledby="_r_3_-label">
-<option value="pdf">PDF</option>
-<option value="csv">CSV</option>
-</select>
-</label>
-<p class="lt-muted">Statements, ledgers and trades list lines. They do not state a balance. Times are UTC and the newest line comes first.</p>
-<div class="lt-actions">
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download" aria-hidden="true">
-<path d="M12 15V3">
-</path>
-<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4">
-</path>
-<path d="m7 10 5 5 5-5">
-</path>
-</svg>Download</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Make in the background</button>
-</div>
-<p role="status" aria-live="polite" data-testid="statement-centre-status">
-</p>
-</form>
-<section class="lt-stack" data-testid="statement-documents" aria-label="Your documents">
-<h4>Your documents</h4>
-<p class="lt-muted">Long exports are made in the background. Ask once: the same request is the same document, and it waits here until you download it.</p>
-<div class="lt-stack">
-<p role="alert" class="error-text">Your documents could not be read just now. This can't be done right now</p>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-</section>
-</section>
-<section class="bd-panel" aria-labelledby="_r_4_">
-<h3 id="_r_4_">Letters and certificates</h3>
-<p class="lt-muted">An account ownership letter or a balance certificate, for a landlord, an employer or an auditor.</p>
-<section class="lt-stack" data-testid="statement-letters" aria-label="Letters and certificates">
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Ask for an ownership letter</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Ask for a balance certificate</button>
-</div>
-<p role="status" aria-live="polite">
-</p>
-</section>
-</section>
-<section class="bd-panel" aria-labelledby="_r_5_">
-<h3 id="_r_5_">Tax statements</h3>
-<p class="lt-muted">Statements of your income for a tax year, for your tax return.</p>
-<section class="lt-stack" data-testid="tax-statements" aria-label="Tax statements">
-<label class="lt-field">
-<span id="_r_6_-label">Tax year</span>
-<select aria-labelledby="_r_6_-label">
-<option value="2026">2026</option>
-<option value="2025">2025</option>
-<option value="2024">2024</option>
-<option value="2023">2023</option>
-<option value="2022">2022</option>
-<option value="2021">2021</option>
-</select>
-</label>
-<p role="alert" class="error-text">The bank refused to list tax statements.</p>
-</section>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 148 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -403,8 +246,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

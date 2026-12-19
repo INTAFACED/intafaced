@@ -3,10 +3,10 @@ import GLOBAL_CSS from '../../shared/styles.css?raw';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
 import { fixtureAnswer, SIGNED_OUT, VIEW } from '../../../../../tooling/ci/look-gate/fixture-answer.mjs';
+import { ON_PHONE } from './phone-lines';
 
 export const FROZEN = Date.parse('2026-10-21T12:00:00Z');
 const ORIGIN = 'http://127.0.0.1:3200';
-const ON_PHONE = '<!-- the phone app draws -->';
 const SCREENS = { desktop: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
 /** External: happy-dom 21's MediaQueryList reports its first change only from no match to match, so a page drawn on the desktop hears one resize before it becomes a phone. */
 const screenOf = (product: keyof typeof SCREENS) =>

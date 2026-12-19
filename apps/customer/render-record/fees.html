@@ -366,170 +366,36 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Fees</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<div class="public-shell">
-<div>
-<div data-system="app" class="app-shell app-scope" aria-label="Fees">
-<div data-room="fees">
-<div class="app-tools" aria-label="Fees">
-<section class="app-panel app-moneyhero app-feehero" aria-labelledby="fees-tier" data-tier-page="venue">
-<div>
-<div class="app-balance__label">
-<h2 id="fees-tier" class="app-label app-t2" tabindex="-1">Your tier</h2>
-</div>
-<p class="app-feehero__line">Trading on the venue is off here. No tier available.</p>
-</div>
-<div class="app-feehero__where">
-</div>
-<div class="app-feehero__actions">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Fee actions">
-<a class="app-act--lime" href="/trade/futures">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
-</path>
-</svg>
-<span>Open desk</span>
-</a>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
-</path>
-</svg>
-<span>Apply for VIP</span>
-</button>
-<a href="/status">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>
-<span>Fee notices</span>
-</a>
-<a href="/developers">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-</path>
-</svg>
-<span>Fee API</span>
-</a>
-</div>
-</div>
-</section>
-<div class="app-tools__col" data-span="8">
-<div class="app-tools__col" data-fees="venue">
-<section class="app-panel" aria-labelledby="fees-cost">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-cost">Trading costs<span class="app-panel__count">
-</span>
-</h2>
-<div class="app-chips" role="group" aria-label="Product">
-<button type="button" class="app-chip" aria-pressed="true">Perps</button>
-<button type="button" class="app-chip" aria-pressed="false">Spot</button>
-</div>
-</div>
-<div class="app-cost" role="table" aria-label="Trading costs">
-<div role="row" class="app-cost__row">
-<span class="app-cost__h" role="columnheader">
-<span class="app-sr">Fee</span>
-</span>
-<span class="app-cost__h app-cost__r" role="columnheader">Maker</span>
-<span class="app-cost__h app-cost__r" role="columnheader">Taker</span>
-</div>
-<div role="row" class="app-cost__row">
-<span role="rowheader" class="app-cost__name">
-<span>Venue fee</span>
-<span class="app-cost__sub">Starting rate · Tier 0</span>
-</span>
-<span role="cell" class="app-cost__r">
-<span data-cell="cost-maker">
-<span data-rate="fee">0.015%</span>
-</span>
-</span>
-<span role="cell" class="app-cost__r">
-<span data-cell="cost-taker">
-<span data-rate="fee">0.045%</span>
-</span>
-</span>
-</div>
-<div role="row" class="app-cost__row">
-<span role="rowheader" class="app-cost__name">
-<span>Our builder fee</span>
-<span class="app-cost__sub">
-<span data-fees="builder-cap">Max. 0.1% on perps · 1% on spot</span>
-</span>
-</span>
-<span role="cell" class="app-cost__r">
-<span data-rate="fee">0.005%</span>
-</span>
-<span role="cell" class="app-cost__r">
-<span data-rate="fee">0.005%</span>
-</span>
-</div>
-<div role="row" class="app-cost__row">
-<span role="rowheader" class="app-cost__name">
-<span>
-<strong>You pay</strong>
-</span>
-</span>
-<span role="cell" class="app-cost__r">
-<strong>
-<span data-rate="fee">0.020%</span>
-</strong>
-</span>
-<span role="cell" class="app-cost__r">
-<strong>
-<span data-rate="fee">0.050%</span>
-</strong>
-</span>
-</div>
-</div>
-<p class="app-example">BTC-PERP market order of 1,000 USDC costs <strong class="app-t1">0.50 USDC</strong> (0.45 venue + 0.05 builder). Review before sending.</p>
-</section>
-<section class="app-panel" aria-labelledby="fees-schedule">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-schedule">Fee schedule<span class="app-panel__count">
-</span>
-</h2>
-<button type="button" class="app-link">Learn more<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</button>
-</div>
-<div>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 47 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 68 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 53 -->
 <ul class="app-rows" aria-label="Fee schedule">
 <li>
 <div class="app-row app-row--plain">
@@ -545,7 +411,7 @@
 <span class="app-t2">maker · taker</span>
 </span>
 </span>
-</div>
+<!-- as on the desktop: 1 -->
 </li>
 <li>
 <div class="app-row app-row--plain">
@@ -561,7 +427,7 @@
 <span class="app-t2">maker · taker</span>
 </span>
 </span>
-</div>
+<!-- as on the desktop: 1 -->
 </li>
 <li>
 <div class="app-row app-row--plain">
@@ -597,125 +463,7 @@
 </li>
 </ul>
 </div>
-</section>
-</div>
-</div>
-<div class="app-tools__col" data-span="4">
-<div data-fees="paid">
-<section class="app-ledger-list" aria-labelledby="fees-paid">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-paid">Paid in fees<span class="app-panel__count">30 days</span>
-</h2>
-</div>
-<div class="app-note">
-<span class="app-note__name">Trading on the venue is off here</span>
-<p>Nothing here is a zero.</p>
-</div>
-</section>
-</div>
-<section class="app-ledger-list" aria-labelledby="fees-less">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-less">Pay less</h2>
-</div>
-<ul class="app-rows">
-<li data-fees="less-stake">
-<a class="app-row" href="/trade/staking">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Stake on the venue</span>
-<span class="app-row__sub">The venue’s discount, apart from ours</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<button type="button" class="app-row">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Apply for a VIP tier</span>
-<span class="app-row__sub">Send proof from another venue</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</button>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Pay fees in IFC</span>
-<span class="app-row__sub">The venue takes its fee in the fill’s own coin</span>
-</span>
-<span class="app-label app-t2">Not at launch</span>
-</div>
-</li>
-</ul>
-</section>
-<div data-fees="withdrawal">
-<section class="app-ledger-list" aria-labelledby="fees-other">
-<div class="app-panel__head">
-<h2 class="app-head" id="fees-other">Other fees</h2>
-</div>
-<ul class="app-rows">
-<li data-fees="network-row">
-<button type="button" class="app-row app-row--one">
-<span class="app-row__main">
-<span class="app-row__name">Network fee on withdrawals</span>
-</span>
-<span class="app-label app-t2" data-testid="fee-figure">Not published</span>
-</button>
-</li>
-<li>
-<div class="app-row app-row--one app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Deposits</span>
-</span>
-<span class="app-label app-t2" data-testid="fee-figure">None</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--one app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Funding on perps</span>
-</span>
-<span class="app-label app-t2" data-testid="fee-figure">Between traders, not us</span>
-</div>
-</li>
-</ul>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 119 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -738,8 +486,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

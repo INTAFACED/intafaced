@@ -260,242 +260,32 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Person-to-person</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_8_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="p2p">Waits for: a provider that encrypts your payment details</p>
-<div class="desk-room">
-<div lang="en" style="display: contents;">
-<div class="pay-p2p">
-<div data-system="app" class="app-shell app-scope">
-<div class="app-grid">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 4 -->
 <p class="app-lede">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
-<div class="app-c12">
-<nav class="app-chips app-chips--scroll" aria-label="P2P rooms" data-testid="p2p-rooms">
-<a href="/p2p" class="app-chip">Offers</a>
-<a href="/uc/order" class="app-chip">Your orders</a>
-<a href="/uc/ad" class="app-chip" aria-current="page">Your offers</a>
-<a href="/p2p/methods" class="app-chip">Payment methods</a>
-<a href="/p2p/access" class="app-chip">Trading access</a>
-</nav>
-</div>
-<div class="app-c12 app-stack app-stack--col">
-<div lang="en" dir="ltr">
-<div tabindex="-1" aria-label="P2P offers">
-<section class="app-panel">
-<div class="app-panel__head">
-<h2 class="app-head">Your offers</h2>
-<span class="app-p2p-headlinks">
-<a class="app-link" href="/uc/ad/create">
-<span lang="en" dir="ltr" data-i18n="pay.surface.createOffer">Create offer</span>
-</a>
-<button type="button" class="app-link">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
-</path>
-</svg>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
-</button>
-</span>
-</div>
-<p class="app-pline app-pline--top">Your active offers on the board. Your paused offers are listed below them.</p>
-<form class="app-filters app-p2p-filters" data-testid="pay-filters" aria-label="Filters">
-<span class="app-p2p-filters__name app-label app-t2">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.filters">Filters</span>
-</span>
-<div class="app-field">
-<label class="app-field__k" for="_r_2_">Asset</label>
-<select id="_r_2_" class="app-field__in">
-<option value="">All assets</option>
-<option value="USDT">USDT</option>
-<option value="USDC">USDC</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_3_">
-<span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>
-</label>
-<select id="_r_3_" class="app-field__in">
-<option value="">All currencies</option>
-<option value="IDR">IDR · Indonesian rupiah</option>
-<option value="NGN">NGN · Nigerian naira</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_4_">
-<span lang="en" dir="ltr" data-i18n="pay.surface.makerSide">Maker side</span>
-</label>
-<select id="_r_4_" class="app-field__in">
-<option value="">Buy and sell</option>
-<option value="sell">Selling asset</option>
-<option value="buy">Buying asset</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_5_">Payment method</label>
-<select id="_r_5_" class="app-field__in">
-<option value="">Any method</option>
-<option value="bank_transfer_id">Bank transfer</option>
-<option value="dana">DANA</option>
-<option value="gopay">GoPay</option>
-<option value="ovo">OVO</option>
-</select>
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_6_">Amount in fiat</label>
-<input inputmode="decimal" maxlength="40" id="_r_6_" class="app-field__in" value="">
-</div>
-<div style="min-inline-size: max-content; flex-grow: 1; flex-shrink: 1; flex-basis: max-content;" data-testid="p2p-sort-control">
-<div class="app-field">
-<label class="app-field__k" for="_r_7_">Sort</label>
-<select id="_r_7_" class="app-field__in">
-<option value="price_asc">Price: lowest first</option>
-<option value="price_desc">Price: highest first</option>
-</select>
-</div>
-</div>
-<button type="submit" class="app-key app-key--line">
-<span lang="en" dir="ltr" data-i18n="pay.surface.applyFilters">Apply filters</span>
-</button>
-</form>
-<div class="app-note app-note--center app-note--tight">
-<span class="app-head">No offers of yours here</span>
-<p>
-<span lang="en" dir="ltr" data-i18n="pay.surface.increaseTheWindowOrChooseFiltersTo">Show more offers or change the filters to find older ones. Not seeing one doesn’t mean you have no offers.</span>
-</p>
-</div>
-<section class="lt-stack" aria-label="Paused offers" data-testid="paused-offers">
-<h3>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.pausedTitle">Paused offers</span>
-</h3>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-</section>
-<section class="lt-stack" aria-label="Ad edits today" data-testid="edit-quota">
-<h3>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.my-ads.editsTitle">Ad edits today</span>
-</h3>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-</section>
-<section class="lt-stack" aria-label="Closed ads" data-testid="closed-offers">
-<h3>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.my-ads.closedTitle">Closed ads</span>
-</h3>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-</section>
-<section class="lt-stack" aria-label="When your ads are on the board" data-testid="merchant-presence">
-<h3>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.console.presenceTitle">When your ads are on the board</span>
-</h3>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-</section>
-<section class="lt-stack" aria-label="Change several ads at once" data-testid="bulk-ads">
-<h3>
-<span lang="en" dir="ltr" data-i18n="pay.p2p.console.bulkTitle">Change several ads at once</span>
-</h3>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
-<span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</div>
-<div class="lt-actions">
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.console.bulkPause">Pause</span>
-</button>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.console.bulkResume">Resume</span>
-</button>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.console.bulkRemove">Remove</span>
-</button>
-</div>
-</section>
-<p class="app-pline app-pline--ruled app-ruled">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.window">Showing open offers. Paused and older offers aren’t listed. Your own offers are marked “Your offer”; you can’t place orders on them.</span>
-</p>
-<details class="app-p2p-known">
-<summary class="app-link">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.known">Open a specific offer</span>
-</summary>
-</details>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 194 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -518,8 +308,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

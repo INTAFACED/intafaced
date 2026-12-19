@@ -224,209 +224,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Code editor</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
-<div class="desk-room algo-room">
-<div lang="en" class="more-density">
-<div class="more-feature">
-<div data-testid="page" class="page">
-<header data-testid="page-heading" class="page-heading">
-<div>
-<p class="eyebrow">More</p>
-<h1>Code editor</h1>
-<p class="lt-muted">Every row here is sample data. The engines behind these rooms are not built in this build.</p>
-</div>
-</header>
-<nav class="lt-tabs" aria-label="Algo dev rooms" data-region="section-tabs">
-<a href="/quant" class="lt-tab">Start</a>
-<a href="/quant/strategies" class="lt-tab">Strategies</a>
-<a href="/quant/shared" class="lt-tab">Shared with me</a>
-<a href="/quant/library" class="lt-tab">Library</a>
-<a href="/quant/live" class="lt-tab">Live runs</a>
-<a href="/quant/limits" class="lt-tab">Limits</a>
-<a href="/quant/studio" class="lt-tab">Studio</a>
-<a href="/quant/backtest" class="lt-tab">Backtest</a>
-<a href="/quant/sandbox" class="lt-tab">Sandbox</a>
-<a href="/quant/editor" class="lt-tab" aria-current="page">Editor</a>
-<a href="/quant/tester" class="lt-tab">Tester</a>
-<a href="/quant/optimise" class="lt-tab">Optimiser</a>
-<a href="/quant/data" class="lt-tab">Data</a>
-<a href="/execution" class="lt-tab">Execution</a>
-</nav>
-<div data-testid="quant-preview" data-room="editor" class="quant-preview">
-<p class="badge" role="note">
-<strong>Preview · sample data</strong>
-</p>
-<div class="more-columns">
-<section aria-label="Files" class="lt-panel" data-live="false">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 class="lt-panel-title">Files</h2>
-</div>
-<ul role="tree" aria-label="Files">
-<li role="treeitem" aria-selected="true">DEMO strategies/two-averages.js</li>
-<li role="treeitem" aria-selected="false">DEMO strategies/breakout.js</li>
-<li role="treeitem" aria-selected="false">DEMO lib/indicators.js</li>
-</ul>
-</section>
-<section aria-label="Editor" class="lt-panel" data-live="false">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 class="lt-panel-title">Editor</h2>
-</div>
-<ol class="preview-code" lang="zxx">
-<li data-line="1">
-<button aria-label="Breakpoint on line 1" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">1</span>
-</button>
-<code>// Sample strategy: two moving averages</code>
-</li>
-<li data-line="2">
-<button aria-label="Breakpoint on line 2" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">2</span>
-</button>
-<button aria-label="Fold block at line 2" aria-expanded="true" type="button" class="lit-bare preview-fold" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">▾</button>
-<code>export function onBar(bar) {</code>
-</li>
-<li data-line="3">
-<button aria-label="Breakpoint on line 3" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">3</span>
-</button>
-<code>  const fast = sma(bar.closes, 10);</code>
-</li>
-<li data-line="4">
-<button aria-label="Breakpoint on line 4" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">4</span>
-</button>
-<code>  const slow = sma(bar.closes, 30);</code>
-</li>
-<li data-line="5">
-<button aria-label="Breakpoint on line 5" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">5</span>
-</button>
-<button aria-label="Fold block at line 5" aria-expanded="true" type="button" class="lit-bare preview-fold" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">▾</button>
-<code>  if (fast &gt; slow) {</code>
-</li>
-<li data-line="6">
-<button aria-label="Breakpoint on line 6" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">6</span>
-</button>
-<code>    oms.buy("BTC/USDT", 0.01);</code>
-</li>
-<li data-line="7">
-<button aria-label="Breakpoint on line 7" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">7</span>
-</button>
-<code>  }</code>
-</li>
-<li data-line="8">
-<button aria-label="Breakpoint on line 8" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">8</span>
-</button>
-<button aria-label="Fold block at line 8" aria-expanded="true" type="button" class="lit-bare preview-fold" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">▾</button>
-<code>  if (fast &lt; slow) {</code>
-</li>
-<li data-line="9">
-<button aria-label="Breakpoint on line 9" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">9</span>
-</button>
-<code>    oms.sell("BTC/USDT", 0.01);</code>
-</li>
-<li data-line="10">
-<button aria-label="Breakpoint on line 10" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">10</span>
-</button>
-<code>  }</code>
-</li>
-<li data-line="11">
-<button aria-label="Breakpoint on line 11" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">11</span>
-</button>
-<code>}</code>
-</li>
-</ol>
-</section>
-</div>
-<div class="more-columns">
-<section aria-label="Compile" class="lt-panel" data-live="false">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 class="lt-panel-title">Compile</h2>
-</div>
-<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Compile</button>
-<div data-testid="preview-engine" data-blurred="true" aria-label="Compile: sample data, not a result" class="preview-engine" style="filter: blur(0.109375rem);">
-<p class="lt-muted">Sample build log, not a result of this code</p>
-<ul lang="zxx">
-<li>DEMO 0 errors, 0 warnings</li>
-<li>DEMO built in 0.4 s</li>
-</ul>
-</div>
-<a class="lt-link" href="/quant">Open the working sandbox</a>
-</section>
-<section aria-label="Debugger" class="lt-panel" data-live="false">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 class="lt-panel-title">Debugger</h2>
-</div>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Debug</button>
-<div data-testid="preview-engine" data-blurred="true" aria-label="Debugger: sample data, not a result" class="preview-engine" style="filter: blur(0.109375rem);">
-<p class="lt-muted">Sample variables</p>
-<ul lang="zxx">
-<li>DEMO fast = 101.2</li>
-<li>DEMO slow = 99.8</li>
-</ul>
-</div>
-</section>
-<section aria-label="Profiler" class="lt-panel" data-live="false">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 class="lt-panel-title">Profiler</h2>
-</div>
-<div data-testid="preview-engine" data-blurred="true" aria-label="Profiler: sample data, not a result" class="preview-engine" style="filter: blur(0.109375rem);">
-<p class="lt-muted">Sample timings</p>
-<ul lang="zxx">
-<li>DEMO onBar 0.12 ms</li>
-<li>DEMO sma 0.04 ms</li>
-</ul>
-</div>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 171 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -449,8 +269,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

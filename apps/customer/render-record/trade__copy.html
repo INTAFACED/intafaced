@@ -189,172 +189,26 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 20 -->
 <header class="app-topbar-p" data-obscures="top">
 <div class="tb-account">
 <button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">TE</span>
 </button>
 </div>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="copy">Waits for: approval of the leader fee share and of the countries where copy trading is allowed</p>
-<div class="desk-room">
-<div class="lt-page" data-scale="auto">
-<div data-slot="page" class="lt-page-grid cb-page" data-layout="full">
-<div class="lt-page-col" data-span="all">
-<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
-<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
-<a href="/trade/margin" class="lt-tab">Margin</a>
-<a href="/trade/futures" class="lt-tab">Futures</a>
-<a href="/trade/options" class="lt-tab">Options</a>
-<a href="/trade/copy" class="lt-tab" aria-current="page">Copy</a>
-<a href="/trade/bots" class="lt-tab">Bots</a>
-<a href="/trade/convert" class="lt-tab">Convert</a>
-<a href="/execution" class="lt-tab">Execution</a>
-<a href="/otc" class="lt-tab">Quote desk</a>
-</nav>
-</div>
-<div class="lt-page-col" data-span="all">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Copy trading</h1>
-<div class="lt-description">You choose a leader and your own limits. A leader’s order is only a suggestion: every copied order passes your account’s normal checks.</div>
-<div class="lt-actions">
-<span class="cb-meta">
-<span class="lt-chip" role="status" data-freshness="unknown" title="Could not be read">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>
-<span>
-<span data-part="word">Copy desk unknown</span>
-</span>
-<span class="lt-sr">Could not be read</span>
-</span>
-<span class="lt-chip" role="status" data-freshness="unknown" title="Could not be read">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>
-<span>
-<span data-part="word">Unknown</span>
-</span>
-<span class="lt-sr">Could not be read</span>
-</span>
-</span>
-</div>
-</div>
-<div class="lt-actions lt-room-action">
-<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Find a leader</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Follow with a leader’s code</button>
-</div>
-</header>
-</div>
-<div class="lt-page-col lt-stack" data-span="all">
-<div class="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
-<p class="lt-refusal-title">Can’t reach the service</p>
-<p class="lt-refusal-body">Nothing was changed. Check your connection and try again.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-<div class="lt-tabs" role="tablist" aria-label="Copy trading sections">
-<button type="button" role="tab" id="_r_2_-tab-leaders" aria-controls="_r_2_-panel-leaders" aria-selected="true" tabindex="0" class="lt-tab">Leaders</button>
-<button type="button" role="tab" id="_r_2_-tab-futures" aria-controls="_r_2_-panel-futures" aria-selected="false" tabindex="-1" class="lt-tab">Futures</button>
-<button type="button" role="tab" id="_r_2_-tab-spot" aria-controls="_r_2_-panel-spot" aria-selected="false" tabindex="-1" class="lt-tab">Spot</button>
-<button type="button" role="tab" id="_r_2_-tab-bots" aria-controls="_r_2_-panel-bots" aria-selected="false" tabindex="-1" class="lt-tab">Bots</button>
-<button type="button" role="tab" id="_r_2_-tab-signal" aria-controls="_r_2_-panel-signal" aria-selected="false" tabindex="-1" class="lt-tab">Signal</button>
-<button type="button" role="tab" id="_r_2_-tab-leaderboard" aria-controls="_r_2_-panel-leaderboard" aria-selected="false" tabindex="-1" class="lt-tab">Leaderboard</button>
-<button type="button" role="tab" id="_r_2_-tab-follows" aria-controls="_r_2_-panel-follows" aria-selected="false" tabindex="-1" class="lt-tab">My follows</button>
-<button type="button" role="tab" id="_r_2_-tab-lead" aria-controls="_r_2_-panel-lead" aria-selected="false" tabindex="-1" class="lt-tab">My lead</button>
-<button type="button" role="tab" id="_r_2_-tab-rules" aria-controls="_r_2_-panel-rules" aria-selected="false" tabindex="-1" class="lt-tab">Rules</button>
-</div>
-<div class="lt-tab-panel" role="tabpanel" id="_r_2_-panel-leaders" aria-labelledby="_r_2_-tab-leaders">
-<section data-slot="page-section" aria-labelledby="_r_3_" class="lt-stack lt-room-section">
-<div class="lt-panel-head" data-part="panel-head">
-<h2 id="_r_3_" class="lt-panel-title">Leader directory</h2>
-</div>
-<div class="cb-toolbar">
-<div class="lit-field-control">
-<label for="_r_4_" class="lt-sr">Search leaders</label>
-<div data-part="box">
-<input placeholder="Search by name" maxlength="80" id="_r_4_" type="text" value="">
-</div>
-</div>
-<span class="lt-chip" role="status" data-freshness="unknown" title="Could not be read">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>
-<span>
-<span data-part="word">Unknown</span>
-</span>
-<span class="lt-sr">Could not be read</span>
-</span>
-</div>
-<div class="cb-rankings" role="group" aria-label="Ranked lists">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Top return</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Most copied</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Trending</button>
-</div>
-<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Leaders">
-<table class="lt-table" data-mode="simple">
-<caption class="lt-sr">Leaders</caption>
-<thead>
-<tr>
-<th scope="col" data-align="start">Leader</th>
-<th scope="col" data-align="start">Market</th>
-<th scope="col" data-align="start">Record</th>
-<th scope="col" data-align="end">Days trading</th>
-<th scope="col" data-align="end">Published return</th>
-<th scope="col" data-align="end">Largest drop</th>
-<th scope="col" data-align="end">Copiers</th>
-<th scope="col" data-align="end">Fee share</th>
-<th scope="col" data-align="end">Room left</th>
-<th scope="col" data-align="start">Follow</th>
-</tr>
-</thead>
-<tbody>
-<tr data-slot="table-error-row" data-empty="">
-<td colspan="10">
-<div class="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
-<p class="lt-refusal-title">Can’t reach the service</p>
-<p class="lt-refusal-body">Nothing was changed. Check your connection and try again.</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="lt-hint" role="note" data-tone="neutral">
-<span>Leaders are listed in the order they joined, never ranked by profit. A return is shown as the leader published it.</span>
-</p>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 136 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -377,8 +231,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

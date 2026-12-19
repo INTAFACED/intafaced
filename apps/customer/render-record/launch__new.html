@@ -163,148 +163,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">New launch</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<div class="desk-room">
-<div lang="en" class="more-density">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">New launch</h1>
-<p class="lt-description">New coins launching here, and the launches you have joined</p>
-</div>
-</header>
-<div class="lt-room-section">
-<nav class="lt-tabs" aria-label="Launch sections" data-region="section-tabs">
-<a href="/launch" class="lt-tab">Launches</a>
-<a href="/launch/new" class="lt-tab" aria-current="page">Issuer journey</a>
-<a href="/launch/check" class="lt-tab">Pre-listing check</a>
-<a href="/launch/requirements" class="lt-tab">Requirements</a>
-<a href="/launch/mine" class="lt-tab">My participation</a>
-</nav>
-</div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack">
-<section class="lt-stack">
-<h2 class="lt-heading">Launch an asset: the issuer journey</h2>
-<p class="lt-muted">
-<span lang="en" dir="ltr" data-i18n="more.launch.depth.journeyIntro">Seven steps from an idea to a sale. Each step shows whether it can run today. A step that cannot run names what is missing, and nothing is sent for it.</span>
-</p>
-<ol class="lt-stack" aria-label="Issuer journey steps">
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>1. Check the deployer</h3>
-<span class="lit-tag" data-tone="up">Available now</span>
-</div>
-<p>Read the deployer’s recorded lock and vesting history before anything else. This is a read-only pattern check.</p>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="more.launch.depth.runCheck">Run check</span>
-</button>
-</div>
-</li>
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>2. Describe the asset</h3>
-<span class="lit-tag" data-tone="accent">Draft only</span>
-</div>
-<p>Set the name, symbol, supply, decimals and the share of supply offered in a sale. Nothing is submitted.</p>
-<div class="lt-actions">
-<button aria-expanded="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="more.launch.depth.detailsOpen">Edit asset terms</span>
-</button>
-</div>
-</li>
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>3. Issue the asset</h3>
-<span class="lit-tag" data-tone="neutral">Blocked</span>
-</div>
-<p>Deploy the asset so it exists on the platform.</p>
-<p class="lt-muted">Blocked: issuance is on hold. The issuance template has not been audited, so customers can’t issue assets. This room starts nothing on any chain.</p>
-</li>
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>4. Compliance review</h3>
-<span class="lit-tag" data-tone="neutral">Blocked</span>
-</div>
-<p>Staff review the issuer and the asset before it can be listed or sold.</p>
-<p class="lt-muted">Blocked: customers can’t submit an asset for review. The Risk and Compliance agent only drafts screening support for staff and never approves an issuer.</p>
-</li>
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>5. List on a trading market</h3>
-<span class="lit-tag" data-tone="neutral">Blocked</span>
-</div>
-<p>Request a market for the asset so people can trade it.</p>
-<p class="lt-muted">Blocked: a customer asset-listing request and its trading-market record do not exist. Market service listings do not list an asset.</p>
-</li>
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>6. Open a sale round</h3>
-<span class="lit-tag" data-tone="neutral">Blocked</span>
-</div>
-<p>Publish terms, admit participants and accept subscriptions.</p>
-<p class="lt-muted">Blocked: no sale-round service exists, so rounds, admission and subscription outcomes are unavailable.</p>
-</li>
-<li class="lt-stack">
-<div class="lt-toolbar">
-<h3>7. Vesting and allocation</h3>
-<span class="lit-tag" data-tone="neutral">Blocked</span>
-</div>
-<p>Lock and release allocations to the team, the sale and the market.</p>
-<p class="lt-muted">Blocked: vesting and allocation need an issued asset and a sale round, and neither is available.</p>
-</li>
-</ol>
-</section>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 110 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -327,8 +208,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

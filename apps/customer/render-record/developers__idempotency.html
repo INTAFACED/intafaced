@@ -202,85 +202,35 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Developers</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<div class="public-shell">
-<div>
-<div data-system="app" class="app-shell app-scope" aria-label="Developers">
-<div data-testid="developers-home" data-room="developers">
-<div class="app-tools" aria-label="Developers">
-<div class="app-tools__col" data-span="3">
-</div>
-<div class="app-tools__col" data-span="9">
-<section class="app-panel">
-<div class="app-partbody">
-<section id="dev-idempotency-part" class="lt-stack" data-testid="developers-idempotency" aria-labelledby="dev-idempotency">
-<h2 id="dev-idempotency" tabindex="-1">Idempotency</h2>
-<p>Send an Idempotency-Key header with an order, and the venue places it at most once, however many times you retry.</p>
-<section aria-labelledby="idem-rules" data-testid="developers-idempotency-rules">
-<h3 id="idem-rules">One order per key</h3>
-<ol>
-<li>Prepare the order with POST /api/v1/venue/prepare and the header Idempotency-Key: your key, 1 to 255 visible characters with no spaces. Leave clientOrderKey out: your key is sent to the venue as the order’s client order id.</li>
-<li>Sign the prepared payload with your wallet or agent key, then send it with POST /api/v1/venue/submit and the same header.</li>
-<li>A retry with the same key and body answers the stored response, with the header idempotent-replayed: true. The venue has one order.</li>
-<li>The same key with a changed order (another quantity, price or side) answers 409 with the code idempotency.conflict.</li>
-<li>A request sent while another with the same key is still being sent answers 409 with the code idempotency.in_progress and a retry-after header. Wait and retry with the same key.</li>
-</ol>
-</section>
-<section aria-labelledby="idem-final" data-testid="developers-idempotency-final">
-<h3 id="idem-final">Accepted is not final</h3>
-<p>A timeout or a 5xx after the order was sent does not mean it failed. Read the order by key with GET /api/v1/venue/orders/by-key?idempotencyKey= and your key. It reads unknown until the venue answers, never failed or filled. Then it reads accepted, with the venue’s own record of the order.</p>
-<p>A retry on the same key sends the same signed order again, so the venue never creates a second order. Never send the same order under a new key.</p>
-</section>
-<section aria-labelledby="idem-list" data-testid="developers-idempotency-list">
-<h3 id="idem-list">Listing orders</h3>
-<p>GET /api/v1/venue/orders?owner= your wallet address lists your orders oldest first, each once. Pass limit for the page size and the nextCursor of one page as cursor for the next. On the last page nextCursor is empty.</p>
-<p>The largest page is the owner’s setting. While it is not set, every list call refuses with the code trade.venue_orders_page_max_unset. A limit above it refuses with trade.venue_orders_limit_invalid.</p>
-</section>
-</section>
-</div>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 8 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 82 -->
+<!-- as on the desktop: 37 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -303,8 +253,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

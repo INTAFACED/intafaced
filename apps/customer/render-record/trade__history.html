@@ -135,117 +135,32 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/money" aria-label="Back to Money">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Trade history</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room" data-panels="tiles">
-<div data-system="app" class="app-shell app-scope">
-<div data-testid="if-money">
-<div class="app-grid">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 4 -->
 <p class="app-lede">Every fill with its fee and realised result, and a CSV file</p>
-<div class="app-c12">
-<a class="app-door" href="/money/activity">Activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
-</div>
-<div class="app-c12 app-stack app-stack--col" data-testid="money-card" data-view="trades">
-<section class="app-panel app-actview" aria-label="Trade history">
-<div data-testid="money-trade-tab" class="lt-stack app-tradetab">
-<table data-testid="dk-table" class="app-table app-gridtable" data-phone="line" data-layout="activity">
-<thead>
-<tr>
-<th>Time</th>
-<th data-align="start">Trade</th>
-<th data-align="end">Price</th>
-<th data-align="end">Total</th>
-<th data-align="end">Fee</th>
-</tr>
-</thead>
-<tbody>
-<tr data-fill="f1" data-row="">
-<td data-label="Time" data-phone="bottom">14 Oct, 08:02</td>
-<td data-label="Trade" data-align="start" data-phone="name">
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="buy">Bought 0.00015 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Price">65,083.66</td>
-<td data-align="end" data-label="Total" data-phone="top">
-<span>9.762549 <span class="lt-hint">USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Fee">
-<span>0.00000015 BTC</span>
-</td>
-</tr>
-<tr data-fill="f2" data-row="">
-<td data-label="Time" data-phone="bottom">13 Oct, 10:30</td>
-<td data-label="Trade" data-align="start" data-phone="name">
-<span class="lt-lines">
-<span data-testid="dk-trade-what" data-side="sell">Sold 0.002 BTC</span>
-<span class="lt-hint">BTC/USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Price">64,000.00</td>
-<td data-align="end" data-label="Total" data-phone="top">
-<span>128.000000 <span class="lt-hint">USDT</span>
-</span>
-</td>
-<td data-align="end" data-label="Fee">
-<span>0.128 USDT</span>
-</td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section aria-labelledby="money-copied-fees-title" data-testid="money-copied-fees" class="app-panel">
-<div class="app-panel__head">
-<h2 id="money-copied-fees-title" class="app-head">Copied trades</h2>
-</div>
-<p class="app-pline">Each fill copied onto your venue account, and who charged each fee. INTAFACED pays the leader’s share from our builder fee, not you.</p>
-<p class="app-pline">Your copied trades couldn’t be read right now.</p>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 72 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -268,8 +183,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

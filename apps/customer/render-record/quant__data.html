@@ -248,233 +248,29 @@
 </div>
 </div>
 <!-- the phone app draws -->
-<div>
-<div class="if-app">
-<a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
 <header class="app-topbar-p" data-obscures="top">
 <a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
 <h1 class="app-title">Market data lake</h1>
-<div class="tb-search-host">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
-<kbd aria-hidden="true">Ctrl K</kbd>
-</button>
-</div>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
-<path d="M10.268 21a2 2 0 0 0 3.464 0">
-</path>
-<path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
-</path>
-</svg>
-<span data-testid="tb-badge" class="tb-badge" aria-hidden="true">
-</span>
-</button>
-</header>
-<main id="main" tabindex="-1" class="app-main app-main--host">
-<div class="app-room">
-<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
-<div class="desk-room algo-room">
-<div lang="en" class="more-density">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Market data</h1>
-<p class="lt-description">INTAFACED’s own public market data, kept for your research: prices (best bid, best ask and last trade), order books and trades, with no trader named. A time nothing was recorded is shown as a gap; it is never filled in.</p>
-</div>
-</header>
-<div class="lt-room-section">
-<nav class="lt-tabs" aria-label="Algo dev rooms" data-region="section-tabs">
-<a href="/quant" class="lt-tab">Start</a>
-<a href="/quant/strategies" class="lt-tab">Strategies</a>
-<a href="/quant/shared" class="lt-tab">Shared with me</a>
-<a href="/quant/library" class="lt-tab">Library</a>
-<a href="/quant/live" class="lt-tab">Live runs</a>
-<a href="/quant/limits" class="lt-tab">Limits</a>
-<a href="/quant/studio" class="lt-tab">Studio</a>
-<a href="/quant/backtest" class="lt-tab">Backtest</a>
-<a href="/quant/sandbox" class="lt-tab">Sandbox</a>
-<a href="/quant/editor" class="lt-tab">Editor</a>
-<a href="/quant/tester" class="lt-tab">Tester</a>
-<a href="/quant/optimise" class="lt-tab">Optimiser</a>
-<a href="/quant/data" class="lt-tab" aria-current="page">Data</a>
-<a href="/execution" class="lt-tab">Execution</a>
-</nav>
-</div>
-<div class="lt-body">
-<div class="lt-toolbar">
-</div>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<section>
-<h2>Market data</h2>
-<section data-testid="quant-lake" aria-label="Market data">
-<p data-testid="quant-lake-settings" data-capture-seconds="30" data-retention-days="30">Recorded every 30 seconds. Kept for 30 days, so from 21 Sep, 12:00:00.</p>
-<div class="lt-toolbar">
-<label class="lt-field">
-<span id="_r_2_-label">Kind</span>
-<select aria-labelledby="_r_2_-label">
-<option value="">All kinds</option>
-<option value="tick">Prices</option>
-<option value="book">Order books</option>
-<option value="fill">Trades</option>
-</select>
-</label>
-<label class="lt-field">
-<span id="_r_3_-label">Symbol</span>
-<select aria-labelledby="_r_3_-label">
-<option value="">All symbols</option>
-<option value="TEST-BTC-USDT">TEST-BTC-USDT</option>
-</select>
-</label>
-</div>
-<section data-testid="quant-lake-symbol" data-symbol="TEST-BTC-USDT" aria-label="TEST-BTC-USDT">
-<h3 lang="zxx">TEST-BTC-USDT</h3>
-<p class="lt-hint" data-testid="quant-lake-capturing" data-capturing="true">Recording</p>
-<article data-testid="quant-lake-dataset" data-kind="tick" data-rows="120" data-ranges="2" data-gaps="1">
-<h4>Prices</h4>
-<dl class="lt-kv">
-<div data-slot="key-value-row">
-<dt>Rows</dt>
-<dd>
-<bdi>
-<span lang="zxx">120</span>
-</bdi>
-</dd>
-</div>
-<div data-slot="key-value-row">
-<dt>First</dt>
-<dd>
-<bdi>
-<span lang="zxx">Today, 11:00:00</span>
-</bdi>
-</dd>
-</div>
-<div data-slot="key-value-row">
-<dt>Last</dt>
-<dd>
-<bdi>
-<span lang="zxx">Today, 12:00:00</span>
-</bdi>
-</dd>
-</div>
-</dl>
-<div class="lt-coverage" role="img" aria-label="Coverage of TEST-BTC-USDT Prices from Today, 11:00:00 to Today, 12:00:00">
-<span data-testid="quant-lake-range" style="inset-inline-start: 0%; inline-size: 50%;">
-</span>
-<span data-testid="quant-lake-range" style="inset-inline-start: 66.66666666666666%; inline-size: 33.33333333333334%;">
-</span>
-</div>
-<h5>Coverage</h5>
-<ul>
-<li lang="zxx">Today, 11:00:00 to Today, 11:30:00</li>
-<li lang="zxx">Today, 11:40:00 to Today, 12:00:00</li>
-</ul>
-<h5>Gaps</h5>
-<ul>
-<li data-testid="quant-lake-gap" data-from="2026-10-21T11:30:00.000Z" data-to="2026-10-21T11:40:00.000Z">Gap: Today, 11:30:00 to Today, 11:40:00</li>
-</ul>
-</article>
-<article data-testid="quant-lake-dataset" data-kind="book" data-rows="120" data-ranges="1" data-gaps="0">
-<h4>Order books</h4>
-<dl class="lt-kv">
-<div data-slot="key-value-row">
-<dt>Rows</dt>
-<dd>
-<bdi>
-<span lang="zxx">120</span>
-</bdi>
-</dd>
-</div>
-<div data-slot="key-value-row">
-<dt>First</dt>
-<dd>
-<bdi>
-<span lang="zxx">Today, 11:00:00</span>
-</bdi>
-</dd>
-</div>
-<div data-slot="key-value-row">
-<dt>Last</dt>
-<dd>
-<bdi>
-<span lang="zxx">Today, 12:00:00</span>
-</bdi>
-</dd>
-</div>
-</dl>
-<div class="lt-coverage" role="img" aria-label="Coverage of TEST-BTC-USDT Order books from Today, 11:00:00 to Today, 12:00:00">
-<span data-testid="quant-lake-range" style="inset-inline-start: 0%; inline-size: 100%;">
-</span>
-</div>
-<h5>Coverage</h5>
-<ul>
-<li lang="zxx">Today, 11:00:00 to Today, 12:00:00</li>
-</ul>
-<h5>Gaps</h5>
-<p class="lt-hint">No gaps in what is kept.</p>
-</article>
-<article data-testid="quant-lake-dataset" data-kind="fill" data-rows="120" data-ranges="1" data-gaps="0">
-<h4>Trades</h4>
-<dl class="lt-kv">
-<div data-slot="key-value-row">
-<dt>Rows</dt>
-<dd>
-<bdi>
-<span lang="zxx">120</span>
-</bdi>
-</dd>
-</div>
-<div data-slot="key-value-row">
-<dt>First</dt>
-<dd>
-<bdi>
-<span lang="zxx">Today, 11:00:00</span>
-</bdi>
-</dd>
-</div>
-<div data-slot="key-value-row">
-<dt>Last</dt>
-<dd>
-<bdi>
-<span lang="zxx">Today, 12:00:00</span>
-</bdi>
-</dd>
-</div>
-</dl>
-<div class="lt-coverage" role="img" aria-label="Coverage of TEST-BTC-USDT Trades from Today, 11:00:00 to Today, 12:00:00">
-<span data-testid="quant-lake-range" style="inset-inline-start: 0%; inline-size: 100%;">
-</span>
-</div>
-<h5>Coverage</h5>
-<ul>
-<li lang="zxx">Today, 11:00:00 to Today, 12:00:00</li>
-</ul>
-<h5>Gaps</h5>
-<p class="lt-hint">No gaps in what is kept.</p>
-</article>
-</section>
-<p class="lt-hint">Source: INTAFACED exchange public market data. Never any account’s own orders or fills.</p>
-</section>
-</section>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 195 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -497,8 +293,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->
