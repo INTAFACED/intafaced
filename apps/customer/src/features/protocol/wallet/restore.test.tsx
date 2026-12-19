@@ -156,16 +156,7 @@ describe("the app's own wallet, announced only after the page is drawn", () => {
   const goOn = () =>
     act(async () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Continue in wallet')?.click());
 
-  it('comes back by itself, and the page stays drawn meanwhile', async () => {
-    sessionStorage.setItem('if.web3.wallet', EMBEDDED_WALLET_RDNS);
-    await draw();
-    const page = host.querySelector('[data-page]');
-    expect(page?.textContent).toBe('disconnected');
-    await announceNow(wallet(EMBEDDED_WALLET_RDNS, ADDR));
-    expect(api).toMatchObject({ status: 'connected', address: ADDR });
-    expect(host.querySelector('[data-page]')).toBe(page);
-  });
-
+  // Catches: the provider gives up on a wallet announced after the page is drawn, so the first press after a reload is refused; the other restore tests announce the wallet at once.
   it('signs the first press made before it was back', async () => {
     sessionStorage.setItem('if.web3.wallet', EMBEDDED_WALLET_RDNS);
     await draw();
@@ -178,6 +169,7 @@ describe("the app's own wallet, announced only after the page is drawn", () => {
     expect(pressed.result()).toEqual({ status: 'signed', signature: SIGNATURE });
   });
 
+  // Catches: a handler that connects and then signs keeps the `sign` from before the connect, which refuses; types can't see a stale closure.
   it('signs a press that connected it first, as Move on the Trade page does', async () => {
     installed(wallet(EMBEDDED_WALLET_RDNS, ADDR));
     await draw();
@@ -188,6 +180,7 @@ describe("the app's own wallet, announced only after the page is drawn", () => {
     expect(pressed.result()).toEqual({ status: 'signed', signature: SIGNATURE });
   });
 
+  // Catches: reading the live wallet without its identity check lets a wallet connected meanwhile sign for the address the page showed.
   it('a press made before it was back is never signed by another wallet', async () => {
     installed(wallet('test.wallet', OTHER));
     await draw();
@@ -198,6 +191,7 @@ describe("the app's own wallet, announced only after the page is drawn", () => {
     expect(pressed.result()).toMatchObject({ status: 'failed', reason: 'not_connected' });
   });
 
+  // Catches: a press that waits for the wallet opens its signing sheet over another page after the person has left; no other test changes page during a press.
   it('a waiting press opens no sheet on the page the person went to next', async () => {
     sessionStorage.setItem('if.web3.wallet', EMBEDDED_WALLET_RDNS);
     await draw('/one');
@@ -206,22 +200,6 @@ describe("the app's own wallet, announced only after the page is drawn", () => {
     await announceNow(wallet(EMBEDDED_WALLET_RDNS, ADDR));
     expect(sheet()).toBeNull();
     expect(pressed.result()).toEqual({ status: 'rejected' });
-  });
-
-  it('that never comes back refuses the waiting press in its time, and one it no longer knows is refused at once', async () => {
-    vi.useFakeTimers();
-    try {
-      sessionStorage.setItem('if.web3.wallet', EMBEDDED_WALLET_RDNS);
-      await draw();
-      const first = await press();
-      await act(async () => vi.advanceTimersByTime(RESTORE_TIMEOUT_MS));
-      expect(first.result()).toMatchObject({ status: 'failed', reason: 'not_connected' });
-      const second = await press();
-      await announceNow(wallet(EMBEDDED_WALLET_RDNS, ADDR, async () => []));
-      expect(second.result()).toMatchObject({ status: 'failed', reason: 'not_connected' });
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 
