@@ -39,37 +39,38 @@ import {
   closeBox,
   closePageMenu,
   dismissHostError,
-  KEEP_SEARCH_MS,
   doAction,
   dropToast,
   editForm,
   getUi,
   isBoxWarmed,
+  isLeaving,
+  isRecalling,
+  KEEP_SEARCH_MS,
+  leftOpen,
+  listenForKeys,
+  type Menu,
   nextPanelHeight,
   openForm,
   openMenu,
   pick,
   push,
+  recall,
   refreshPrices,
   registerListInput,
   registerMenuInput,
   registerPortal,
   registerReviewHost,
+  restPointer,
   runInlineAction,
   say,
   setQuery,
-  leftOpen,
-  listenForKeys,
-  restPointer,
-  isRecalling,
-  recall,
   setUi,
   stableRows,
   submitReview,
   thingOnPage,
   useUi,
   warmBox,
-  type Menu,
 } from './ui';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
@@ -357,9 +358,12 @@ function List({ active }: { active: boolean }) {
   const empty = !query.trim();
   const small = ui.query === '' && !ui.grown && !ui.menu;
   const phone = useMediaQuery('(max-width: 767px)');
-  const widgets = useWidgets(empty);
+  const widgetsNow = useWidgets(empty);
   const left = leftOpen();
-  const groups = useGroups(query, ui.context, left, small, widgets);
+  const groupsNow = useGroups(query, ui.context, left, small, widgetsNow);
+  const still = useRef({ widgets: widgetsNow, groups: groupsNow });
+  if (!isLeaving()) still.current = { widgets: widgetsNow, groups: groupsNow };
+  const { widgets, groups } = still.current;
   const rows = groups.flatMap((g) => g.rows);
   const first = widgets.length;
   const count = first + rows.length;
@@ -801,7 +805,10 @@ function ActionMenu({ menu }: { menu: Menu }) {
   const { thing, set } = menu;
   const id = thingId(thing);
   const typed = plainLetters(menu.typed.trim());
-  const listed = actionsFor(thing);
+  const listedNow = actionsFor(thing);
+  const stillListed = useRef(listedNow);
+  if (!isLeaving()) stillListed.current = listedNow;
+  const listed = stillListed.current;
   const all = menu.first ? [...listed.filter((a) => a.id === menu.first), ...listed.filter((a) => a.id !== menu.first)] : listed;
   const step = (next: Partial<Menu>) => setUi({ menu: { ...menu, typed: '', at: 0, from: menu, ...next } });
   const pressedOn = useRef<string | null>(null);

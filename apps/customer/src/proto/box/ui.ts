@@ -87,6 +87,9 @@ let ui: Ui = {
 
 const listeners = new Set<() => void>();
 export const getUi = () => ui;
+let rowChosen = false;
+export const isLeaving = () => rowChosen;
+
 export const useUi = () =>
   useSyncExternalStore(
     (listener) => {
@@ -253,6 +256,7 @@ let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: nu
 
 export function openBox(typed = '', view?: View) {
   navToken += 1;
+  rowChosen = false;
   resetReviewPaint();
   remember();
   const kept = !typed && !view && keptSearch && performance.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
@@ -294,6 +298,7 @@ export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - l
 export function closeBox(restore = true) {
   startedFrom = null;
   navToken += 1;
+  rowChosen = false;
   resetReviewPaint();
   if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
   const now = top();
@@ -702,6 +707,7 @@ let navToken = 0;
 function navigateAndClose(href: string) {
   navToken += 1;
   const token = navToken;
+  if (ui.open) rowChosen = true;
   navigate(href);
   if (!ui.open) return;
   const finish = () => {
@@ -886,6 +892,16 @@ export function listenForKeys() {
     true,
   );
   window.addEventListener('keydown', restPointer, true);
+  for (const kind of ['pointerdown', 'click'] as const)
+    window.addEventListener(
+      kind,
+      (e) => {
+        if (!rowChosen || !ui.open || !(e.target instanceof Element) || !e.target.closest('.bx')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
 
   window.addEventListener(
     'keydown',
@@ -905,6 +921,10 @@ export function listenForKeys() {
           early += e.key;
           stop();
         }
+        return;
+      }
+      if (rowChosen && ui.open) {
+        stop();
         return;
       }
       if ((ui.open || ui.page) && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'n' || e.key === 'p')) {
