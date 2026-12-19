@@ -3,7 +3,7 @@ import { Icon } from '@intafaced/ui/app';
 import { navigate } from '../../app/location';
 import { add, dec, ratio, str, times, SCALE, type Scaled } from '../../data/decimal';
 import { num } from '../../data/figures';
-import type { PerpSpec } from '../box/actions';
+import { actionById, type FormSpec, type PerpSpec, type Thing } from '../box/actions';
 import { planOf } from '../box/plan';
 import { openBox, openForm, getUi } from '../box/ui';
 import { coinName, getWorld, n, useWorld } from '../box/store';
@@ -337,9 +337,16 @@ export function Desk({ path, search }: { path: string; search: string }) {
   );
 }
 
+const FUTURES: Thing = { kind: 'balance', account: 'futures' };
+
 function flatten(_selected: string | null) {
-  if (livePositions().length === 0) return;
-  openForm({ form: 'flatten' }, true);
+  const spec = entryForm('flatten', FUTURES);
+  if (spec) openForm(spec, true);
+}
+
+function entryForm(id: string, t: Thing): FormSpec | null {
+  const a = actionById(id);
+  return a?.movesMoney && a.when(t) ? a.form(t) : null;
 }
 
 /* ------------------------------------------------------------------ strip (V8) */
@@ -789,11 +796,10 @@ function specOf(d: Draft, coin: string): PerpSpec | null {
   const limit = d.type === 'limit';
   const at = limit && dec(d.price.trim() || null) ? dec(d.price.trim())! : markOf(coin);
   const lev = livePositions().find((p) => p.coin === coin)?.lev ?? 10;
+  const base = entryForm(d.side, { kind: 'coin', coin });
+  if (base?.form !== 'trade' || base.market !== 'perp') return null;
   return {
-    form: 'trade',
-    market: 'perp',
-    side: d.side === 'long' ? 'buy' : 'sell',
-    coin,
+    ...base,
     size: d.unit === 'coin' ? d.size.trim() : str(ratio(typed, at) ?? 0n),
     leverage: String(lev),
     type: limit ? 'limit' : 'market',
