@@ -948,6 +948,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "Trailing stop", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Try again", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Turn off", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",

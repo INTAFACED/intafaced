@@ -197,7 +197,7 @@ describe('the settings dialog', () => {
     expect(kinds).toEqual(['Perpetuals', 'Spot', 'Options']);
     const perp = testId('perps-settings-tif-perpetual')!;
     expect(perp.dataset.value).toBe('');
-    expect(listed(perp)).toEqual(['The market’s own', 'Good til cancelled', 'Immediate or cancel', 'Post only']);
+    expect(listed(perp)).toEqual(['The market’s own', 'Good till cancelled', 'Immediate or cancel', 'Post only']);
     expect(testId('perps-settings-unit-perpetual')!.dataset.value).toBe('base');
     choose(perp, 'IOC');
     await act(async () => undefined);

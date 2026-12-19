@@ -51,11 +51,23 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
 
   const down = page.getByTestId('venue-read-problem');
   const warnedBefore = await down.allTextContents();
-  expect(warnedBefore.join(' ')).not.toMatch(/is down|hasn’t answered/);
+  expect(warnedBefore.join(' ')).not.toMatch(/is down|isn’t answering|hasn’t answered/);
 
   silent = true;
-  await expect(positions.getByTestId('venue-read-problem')).toContainText('is down');
-  await expect(chart.getByTestId('venue-read-problem').first()).toBeVisible();
+  const outage = down.filter({ hasText: 'isn’t answering' });
+  await expect(outage).toHaveCount(1);
+  await expect(outage.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  const notRead = page.getByTestId('venue-read-missing');
+  await expect(notRead.first()).toBeVisible();
+  for (const each of await notRead.allTextContents()) expect(each).toBe('Not read.');
+  const unread = (panel) =>
+    panel
+      .getByTestId('venue-read-problem')
+      .filter({ hasText: 'isn’t answering' })
+      .or(panel.getByTestId('venue-read-missing').filter({ hasText: /^Not read\.$/ }))
+      .first();
+  await expect(unread(positions)).toBeVisible();
+  await expect(unread(chart)).toBeVisible();
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
   await expect(positions.getByTestId('perps-empty-positions')).toHaveCount(0);
@@ -63,7 +75,8 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
 
   await page.clock.setFixedTime(new Date(DEMO_NOW + 120_000));
   await expect(row).toHaveCount(0);
-  await expect(positions.getByTestId('venue-read-problem')).toBeVisible();
+  await expect(outage).toHaveCount(1);
+  await expect(unread(positions)).toBeVisible();
   await expect(positions.getByTestId('perps-empty-positions')).toHaveCount(0);
   await expect(positions).not.toContainText(/no (open )?positions?\b/i);
   await expect(positions.getByTestId('venue-positions-loading')).toHaveCount(0);
@@ -72,6 +85,8 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
   answeredAgain = true;
   silent = false;
   await expect(last).toHaveText('61,234.5');
+  await expect(outage).toHaveCount(0);
+  await expect(notRead).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
   await expect.poll(() => down.allTextContents()).toEqual(warnedBefore);
