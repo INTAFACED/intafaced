@@ -1552,6 +1552,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
     ['USDC', 'USDC'],
     ...w.coins.slice(0, 5).map((coin): [string, string] => [coin.coin, coin.coin]),
   ];
+  const owned = (figure: string) => (hideBalances ? '••••' : figure);
   const facts: [string, ReactNode][] =
     spec.form === 'trade'
       ? [
@@ -1561,23 +1562,23 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
           ],
           [
             spec.side === 'buy' ? 'You can use in Spot' : 'You have in Spot',
-            spec.side === 'buy' ? `${num.price(w.cash.spot)} USDC` : `${num.coin(w.held[spec.coin] ?? '0')} ${spec.coin}`,
+            owned(spec.side === 'buy' ? `${num.price(w.cash.spot)} USDC` : `${num.coin(w.held[spec.coin] ?? '0')} ${spec.coin}`),
           ],
           ['Price', <Price key="price" value={c!.last} />],
         ]
       : spec.form === 'move'
         ? [
-            ['Free in Spot', `${num.price(w.cash.spot)} USDC`],
-            ['Free in Futures', `${num.price(w.cash.futures)} USDC`],
+            ['Free in Spot', owned(`${num.price(w.cash.spot)} USDC`)],
+            ['Free in Futures', owned(`${num.price(w.cash.futures)} USDC`)],
           ]
         : spec.form === 'deposit' || spec.form === 'withdraw'
-          ? [['Cash in Spot', `${num.price(w.cash.spot)} USDC`]]
+          ? [['Cash in Spot', owned(`${num.price(w.cash.spot)} USDC`)]]
           : spec.form === 'convert'
             ? [
                 ['You get about', n(amount) > 0n ? plan.to.value : '-'],
                 [
                   `Available ${spec.from}`,
-                  spec.from === 'USDC' ? `${num.price(w.cash.spot)} USDC` : `${num.coin(w.held[spec.from] ?? '0')} ${spec.from}`,
+                  owned(spec.from === 'USDC' ? `${num.price(w.cash.spot)} USDC` : `${num.coin(w.held[spec.from] ?? '0')} ${spec.from}`),
                 ],
                 ['Rate', plan.lines[0]?.value ?? '-'],
               ]
