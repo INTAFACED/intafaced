@@ -1,0 +1,103 @@
+{
+  "coins": [
+    ["Bitcoin", "BTC"],
+    ["Ethereum", "ETH"],
+    ["Purr", "PURR"],
+    ["Solana", "SOL"],
+    ["Hyperliquid", "HYPE"],
+    ["Chainlink", "LINK"],
+    ["Avalanche", "AVAX"],
+    ["Dogecoin", "DOGE"]
+  ],
+  "answers": {
+    "set": ["Security", "Send limits", "Statements and exports", "Strategy tester", "Shared with me", "Account", "Money"],
+    "trade": ["Trading fees", "Trading permissions", "Trading rulebook", "Tier and perks", "Activity", "Pro Desk"],
+    "act": [
+      "Activities",
+      "Activity",
+      "Account",
+      "Cash and crypto",
+      "Contacts",
+      "Join as a contractor",
+      "Linked bank accounts",
+      "Lost phone or compromised account",
+      "Make a complaint",
+      "Move between your accounts",
+      "Post-quantum account",
+      "Your bank account"
+    ],
+    "pro": [
+      "Pro Desk",
+      "Profit and loss",
+      "Promotion cards",
+      "Promotions",
+      "My promotions",
+      "Person-to-person orders",
+      "Points programme",
+      "Prediction markets",
+      "Approvals",
+      "Approved addresses",
+      "Drop room",
+      "Lost phone or compromised account",
+      "Person-to-person",
+      "Personal loan",
+      "Account",
+      "Home"
+    ],
+    "sta": [
+      "Staking",
+      "Statements and exports",
+      "Platform status",
+      "Scan to pay",
+      "Strategies",
+      "Strategy library",
+      "Strategy tester",
+      "Lost phone or compromised account",
+      "Post-quantum account"
+    ],
+    "bus": ["Business term loan", "Business verification", "Buy and sell", "Buy or sell", "Join a business"],
+    "con": [
+      "Contacts",
+      "Convert",
+      "Cash out to your bank",
+      "Join as a contractor",
+      "Risk control",
+      "Economic calendar",
+      "Lost phone or compromised account",
+      "Make a complaint",
+      "Markets"
+    ],
+    "secu": ["Security", "Unsecured loan schedule", "Account"],
+    "card": ["Credit card", "Get a card", "Cards", "Promotion cards"],
+    "mark": ["Market catalogue", "Market data lake", "Markets", "Prediction markets"],
+    "with": ["Shared with me", "Withdraw"],
+    "lan": [
+      "Limits, fees and plan",
+      "Launch",
+      "Launch orders",
+      "Linked bank accounts",
+      "Loan details",
+      "Loans",
+      "Lost phone or compromised account",
+      "Apply for a loan",
+      "Avalanche",
+      "Business term loan",
+      "Personal loan",
+      "Rules and notifications",
+      "Solana",
+      "Unsecured loan schedule",
+      "Chainlink",
+      "Money"
+    ],
+    "ore": [
+      "Order history",
+      "Buy or sell",
+      "Launch orders",
+      "Lost phone or compromised account",
+      "More",
+      "Person-to-person orders",
+      "Home",
+      "Pro Desk"
+    ]
+  }
+}

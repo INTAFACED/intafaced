@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { sleep } from '@intafaced/contracts/sleep';
 import { dec, SCALE, type Scaled } from '../../data/decimal';
-import { whenShown } from './shown';
 import { coinOf, getWorld, readVenue, type DayBars } from './store';
 
 export const RANGES = ['day', 'week', 'month', 'year'] as const;

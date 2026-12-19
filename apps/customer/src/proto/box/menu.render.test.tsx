@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { navigate } from '../../app/location';
 import { Box } from './Box';
 import { setMine } from './mine';
 import { getWorld } from './store';
@@ -49,6 +50,7 @@ describe('the action menu', () => {
     act(() => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   const doc = () => host.ownerDocument;
@@ -144,6 +146,53 @@ describe('the action menu', () => {
     expect(['form', 'review']).toContain(top().v);
     expect(top().v === 'form' || top().v === 'review' ? top() : null).toMatchObject({ spec: { form: 'trade', coin: 'BTC' } });
     expect(sends()).toEqual([]);
+  });
+
+  // Catches: a chosen menu row redrawing under the selection before the box closes, so an Enter then runs the row that moved up
+  it('once a row is chosen, the menu holds still and ignores Enter, Command+K and arrows until it closes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_700_000_000_000);
+    const page = location.pathname;
+    act(() => openBox());
+    act(() => openMenu(BTC));
+    const before = names();
+    const open = rows().findIndex((r) => (r.textContent ?? '').startsWith('Open Bitcoin'));
+    expect(open).toBeGreaterThan(-1);
+    pointer('pointerdown', rows()[open]!);
+    pointer('pointerup', rows()[open]!);
+    const input = menuInput();
+    if (getUi().open) expect(names()).toEqual(before);
+    press('Enter', {}, input);
+    press('ArrowDown', {}, input);
+    press('k', { metaKey: true }, input);
+    await act(() => vi.advanceTimersByTimeAsync(16));
+    press('Enter', {}, input);
+    if (getUi().open) expect(names()).toEqual(before);
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(getUi().open).toBe(false);
+    expect(getUi().stack).toEqual([{ v: 'list' }]);
+    expect(sends()).toEqual([]);
+    act(() => navigate(page));
+  });
+
+  // Catches: the menu keeping its selection by place, so when a row above leaves, the next action slides under it
+  it('keeps the selected action itself when a row above it leaves the menu', () => {
+    const page = location.pathname;
+    act(() => openBox());
+    act(() => openMenu(BTC));
+    expect(names()[0]).toBe('Open Bitcoin');
+    press('ArrowDown');
+    const picked = names()[getUi().menu!.at];
+    act(() => navigate('/coin/BTC'));
+    act(() => setUi({ menu: { ...getUi().menu! } }));
+    expect(names()).not.toContain('Open Bitcoin');
+    const selected = rows()
+      .find((r) => r.getAttribute('aria-selected') === 'true')
+      ?.querySelector('b')?.textContent;
+    expect(selected).toBe(picked);
+    expect(names()[getUi().menu!.at]).toBe(picked);
+    act(() => navigate(page));
   });
 
   // Catches: Tab leaving the menu

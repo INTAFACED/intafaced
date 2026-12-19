@@ -1,5 +1,7 @@
 import '@intafaced/ui/app/parts-shared.css';
+import './measures.css';
 import './box.css';
+import './controls.css';
 import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
@@ -12,11 +14,13 @@ import {
   actionsFor,
   coinOfThing,
   exists,
-  isStarred,
   keyOf,
   keyProblem,
+  rankedActions,
   nameOf,
   openOf,
+  ROWS,
+  RUN_ROW,
   setStars,
   thingId,
   thingOfSpec,
@@ -24,13 +28,24 @@ import {
   type FormSpec,
   type Thing,
 } from './actions';
+import { Hints } from './Hints';
+import { digitOf, heldOf } from './keyboard';
+import { ScrollBar } from './ScrollBar';
+import { registerChosen, shortcut, watchAccents } from './shortcuts';
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
+import { K, MOD } from './signs';
+import { openStudio } from './studio';
+import { ThemeStudio } from './ThemeStudio';
+import { addDemoMessages } from './demo-messages';
+import { BarLeft, Spoken, Toasts } from './MessageBar';
+import { actionName } from './messages';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
 import { PriceCard, RangeTabs } from './PriceCard';
 import { ageWords, usePriceAge } from './price-chart';
 import { isShown } from './shown';
 import { getWorld, n, startWorld, useWorld, type World } from './store';
+import { useRowFields } from './Fields';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
 import { goneOf, needsAmount, planOf, type Plan } from './plan';
 import {
@@ -40,42 +55,42 @@ import {
   closeBox,
   closePageMenu,
   dismissHostError,
-  KEEP_SEARCH_MS,
   doAction,
-  dropToast,
   editForm,
   getUi,
   isBoxWarmed,
+  isLeaving,
+  isRecalling,
+  KEEP_SEARCH_MS,
+  leftOpen,
+  listenForKeys,
+  type Menu,
   nextPanelHeight,
   openForm,
   openMenu,
   pick,
   push,
+  recall,
   refreshPrices,
   registerListInput,
   registerMenuInput,
   registerPortal,
   registerReviewHost,
-  runInlineAction,
+  registerShortcuts,
   say,
-  setQuery,
-  leftOpen,
-  listenForKeys,
   restPointer,
-  isRecalling,
-  recall,
+  runInlineAction,
+  setQuery,
+  leaveMenu,
+  messages,
+  runMessageAction,
   setUi,
   stableRows,
   submitReview,
   thingOnPage,
   useUi,
   warmBox,
-  type Menu,
 } from './ui';
-
-const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
-const MOD = isMac ? '⌘' : 'Ctrl ';
-const K = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
 function Line({ points, up, wide = false }: { points: readonly Scaled[] | undefined; up: boolean; wide?: boolean }) {
   const w = wide ? 270 : 64;
@@ -189,16 +204,17 @@ export function GlanceBody({ thing, hidden, big = false }: { thing: Thing; hidde
 
 function useWidgets(active: boolean): Thing[] {
   const w = useWorld();
+  const { watched: favourites } = useMine();
   return useMemo(() => {
     if (!active) return [];
     const out: Thing[] = w.positions.slice(0, 2).map((p) => ({ kind: 'position', symbol: p.symbol }));
     if (w.ready) out.push({ kind: 'balance', account: 'cash' });
-    const watched = w.coins.filter((c) => isStarred(c.coin));
+    const watched = favourites.flatMap((coin) => w.coins.find((c) => c.coin === coin) ?? []);
     const moved = [...w.coins].sort((a, b) => (n(b.change) > n(a.change) ? 1 : -1));
     for (const c of [...watched, ...moved])
       if (out.length < 4 && !out.some((t) => t.kind === 'coin' && t.coin === c.coin)) out.push({ kind: 'coin', coin: c.coin });
     return out;
-  }, [active, w]);
+  }, [active, w, favourites]);
 }
 
 type Group = { title: string | null; rows: Result[] };
@@ -206,8 +222,8 @@ function groupsOf(query: string, context: Thing | null, left: FormSpec | null, p
   if (query.trim()) {
     const rows = search(query, context ? coinOfThing(context) : null);
     const more = takers(query);
-    const rest = more.rows.filter((r) => !rows.some((x) => x.kind === 'go' && x.label === r.label));
-    return [...(rows.length ? [{ title: null, rows }] : []), { title: more.title, rows: rest }];
+    const rest = more.rows.filter((r) => !rows.some((x) => x.id === r.id || x.label === r.label));
+    return [...(rows.length ? [{ title: null, rows }] : []), ...(rest.length ? [{ title: more.title, rows: rest }] : [])];
   }
   const groups: Group[] = [];
   const plan = left && planOf(left);
@@ -272,7 +288,13 @@ function useGroups(query: string, context: Thing | null, left: FormSpec | null, 
 }
 
 const thingIn = (r: Result | undefined): Thing | null =>
-  r?.kind === 'thing' || r?.kind === 'act' ? r.thing : r?.kind === 'form' ? thingOfSpec(r.spec) : null;
+  r?.kind === 'thing' || r?.kind === 'act'
+    ? r.thing
+    : r?.kind === 'form'
+      ? thingOfSpec(r.spec)
+      : r && ROWS[r.id]
+        ? { kind: 'row', id: r.id }
+        : null;
 
 function PriceAge() {
   const age = usePriceAge();
@@ -300,19 +322,24 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
     const p = w.positions.find((x) => x.symbol === symbol);
     return p ? <span className={hidden ? '' : trend(p.unrealisedPnl)}>{hidden ? '••••' : num.moneyChange(p.unrealisedPnl)}</span> : null;
   }
-  if (r.kind === 'keys') return <span className="bx-q">{getMine().keysOff ? 'off' : 'on'}</span>;
   if (
     hidden &&
     ((r.kind === 'thing' && r.thing.kind === 'balance') ||
       (r.kind === 'form' && r.right && (r.spec.form === 'move' || /you have \d/.test(r.right))))
   )
     return '••••';
-  const word = r.kind === 'act' ? wordFor(r.action, thingId(r.thing)) : undefined;
+  const word = r.kind === 'act' ? wordFor(r.action, thingId(r.thing)) : ROWS[r.id] ? wordFor(RUN_ROW, `row:${r.id}`) : undefined;
   const kind = r.kind === 'go' ? 'Page' : r.kind === 'thing' ? (r.thing.kind === 'order' ? 'Order' : 'Page') : 'Action';
   return (
     <>
       {word ? <K>{word}</K> : null}
-      <span className={r.off ? 'bx-warn' : 'bx-q'}>{(r.kind === 'thing' && r.thing.kind === 'order' ? undefined : r.right) ?? kind}</span>
+      <span className={r.off ? 'bx-warn' : 'bx-q'}>
+        {r.kind === 'keys'
+          ? getMine().keysOff
+            ? 'off'
+            : 'on'
+          : ((r.kind === 'thing' && r.thing.kind === 'order' ? undefined : r.right) ?? kind)}
+      </span>
     </>
   );
 }
@@ -340,10 +367,17 @@ function useMenuKey(thing: Thing | null, action?: string, active = true) {
   });
 }
 
-function secondActionOf(t: Thing | null): Action | null {
-  if (!t) return null;
-  const all = actionsFor(t);
-  return all[1] ?? all[0] ?? null;
+const rankOf = (e: KeyboardEvent): 1 | 2 | null => {
+  const held = heldOf(e.nativeEvent);
+  return e.key !== 'Enter' ? null : held === 'mod' ? 1 : held === 'alt' ? 2 : null;
+};
+const RANK_SIGNS = ['↵', `${MOD}↵`, MOD === '⌘' ? '⌥↵' : 'Alt ↵'];
+
+function useNumberSigns(held: boolean): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useWhenSet(held ? null : true, () => setScrolled(false));
+  useEventListener(held ? document : null, 'scroll', () => setScrolled(true), true);
+  return held && !scrolled;
 }
 
 const FIVE = 5;
@@ -357,9 +391,12 @@ function List({ active }: { active: boolean }) {
   const empty = !query.trim();
   const small = ui.query === '' && !ui.grown && !ui.menu;
   const phone = useMediaQuery('(max-width: 767px)');
-  const widgets = useWidgets(empty);
+  const widgetsNow = useWidgets(empty);
   const left = leftOpen();
-  const groups = useGroups(query, ui.context, left, small, widgets);
+  const groupsNow = useGroups(query, ui.context, left, small, widgetsNow);
+  const still = useRef({ widgets: widgetsNow, groups: groupsNow });
+  if (!isLeaving()) still.current = { widgets: widgetsNow, groups: groupsNow };
+  const { widgets, groups } = still.current;
   const rows = groups.flatMap((g) => g.rows);
   const first = widgets.length;
   const count = first + rows.length;
@@ -398,6 +435,15 @@ function List({ active }: { active: boolean }) {
   useWhenSet(listed.keys.join('|'), restPointer);
   const row = at >= first ? rows[at - first] : undefined;
   const thing = lost ? null : none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
+  const fields = useRowFields(phone ? undefined : row, ui.open, {
+    enter: () => at >= 0 && setUi({ at }),
+    backToSearch: () => {
+      inputRef.current?.focus({ preventScroll: true });
+      inputRef.current?.select();
+    },
+    close: () => closeBox(),
+    searchIsEmpty: ui.query === '',
+  });
   useMenuKey(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined, active);
 
   useWhenSet(w.ready ? true : null, () => {
@@ -422,6 +468,14 @@ function List({ active }: { active: boolean }) {
     else el.scrollIntoView({ block: 'nearest' });
   }, []);
 
+  registerChosen({ thing, text: lost ? null : (row?.card?.get ?? row?.label ?? (thing && nameOf(thing))), cards: widgets });
+  const signs = useNumberSigns(ui.open && ui.mod && !ui.menu);
+  const runRank = (rank: 1 | 2) => {
+    const action =
+      thing && rankedActions(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined)[rank];
+    if (thing && action) doAction(action.id, thing);
+  };
+
   const groupStarts = useMemo(() => {
     const starts: number[] = [];
     let cursor = first;
@@ -437,22 +491,35 @@ function List({ active }: { active: boolean }) {
     if (lost) return;
     if (none) grow();
     else if (at < first) pick(thingResult(widgets[at]!));
+    else if (fields.count) fields.run();
     else if (row) pick(row);
+  };
+  const tab = () => {
+    if (fields.count) fields.firstEmpty();
+    else go();
+  };
+  const waitingHint = useRef<string | null>(null);
+  const clickTab = () => {
+    inputRef.current?.focus({ preventScroll: true });
+    if (w.ready) tab();
+    else waitingHint.current = ui.query;
+  };
+  useWhenSet(w.ready ? true : null, () => {
+    const waited = waitingHint.current;
+    waitingHint.current = null;
+    if (waited !== null && getUi().open && getUi().query === waited && !getUi().menu) tab();
+  });
+  const typed = (next: string) => {
+    const word = next.endsWith(' ') ? next.trim().toLowerCase() : '';
+    const asked = word && row?.kind === 'act' && ui.query.trim().toLowerCase() === word && wordFor(row.action, thingId(row.thing)) === word;
+    if (asked && fields.count) fields.firstEmpty();
+    else setQuery(next);
   };
 
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || ui.menu) return;
     const mod = e.metaKey || e.ctrlKey;
     const plain = !mod && !e.altKey && !e.shiftKey;
-
-    if (mod && !e.altKey && !e.shiftKey && e.key === 'Enter') {
-      e.preventDefault();
-      if (!e.repeat && thing) {
-        const second = secondActionOf(thing);
-        if (second) doAction(second.id, thing);
-      }
-      return;
-    }
 
     const marked = e.currentTarget.selectionStart !== e.currentTarget.selectionEnd || !window.getSelection()?.isCollapsed;
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c' && !marked && thing) {
@@ -462,14 +529,22 @@ function List({ active }: { active: boolean }) {
       return;
     }
 
-    if (((mod && e.shiftKey) || (e.altKey && !mod)) && e.key.length === 1 && thing) {
-      const action = actionsFor(thing).find((a) => keyOf(a) === e.key.toUpperCase());
-      if (action) {
+    if (fields.count && !mod && !e.altKey) {
+      const atEnd = e.currentTarget.selectionStart === ui.query.length;
+      if (e.key === 'Tab' || (plain && e.key === 'ArrowRight' && atEnd)) {
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) runInlineAction(action.id, thing);
+        if (e.key === 'ArrowRight') fields.first();
+        else if (e.shiftKey) fields.last();
+        else fields.firstEmpty();
         return;
       }
+    }
+
+    if (mod && !e.altKey && !e.shiftKey && e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) runRank(1);
+      return;
     }
 
     if (mod && !e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -496,7 +571,10 @@ function List({ active }: { active: boolean }) {
     }
 
     if (!plain) {
-      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (e.altKey && !mod && !e.shiftKey && !e.repeat) runRank(2);
+      }
       return;
     }
 
@@ -515,6 +593,7 @@ function List({ active }: { active: boolean }) {
     };
 
     const atTop = none || (!lost && at <= first);
+    if (e.key === 'ArrowUp' && e.repeat && !isRecalling() && atTop) return e.preventDefault();
     if ((e.key === 'ArrowUp' && (isRecalling() || (ui.query === '' && atTop))) || (e.key === 'ArrowDown' && isRecalling())) {
       if (recall(e.key === 'ArrowUp' ? 1 : -1)) return e.preventDefault();
     }
@@ -568,12 +647,24 @@ function List({ active }: { active: boolean }) {
           autoCapitalize="off"
           spellCheck={false}
           value={ui.query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => typed(e.target.value)}
           onKeyDown={keys}
         />
+        {fields.node}
         {small ? (
           <Key variant="quiet" tabIndex={-1} data-bx="more-of-it" onClick={() => (grow(), inputRef.current?.focus())}>
             <span>{plan ? `Go on: ${plan.title}` : ui.context && exists(ui.context) ? nameOf(ui.context) : 'More'}</span> <K>↓</K>
+          </Key>
+        ) : null}
+        {at >= 0 && count && !phone ? (
+          <Key
+            variant="quiet"
+            tabIndex={-1}
+            data-bx="tab"
+            aria-label={fields.count ? 'Fill in what is missing' : (verbOf(at < first ? thingResult(widgets[at]!) : row) ?? 'Open')}
+            onClick={clickTab}
+          >
+            <K>Tab</K>
           </Key>
         ) : null}
         <Key variant="quiet" data-bx="shut" aria-label="Close" onClick={() => closeBox()}>
@@ -601,7 +692,7 @@ function List({ active }: { active: boolean }) {
                 }}
               >
                 <GlanceBody thing={t} hidden={hideBalances} />
-                {ui.mod && !ui.menu ? (
+                {signs ? (
                   <span className="bx-num">
                     <K>
                       {MOD}
@@ -633,7 +724,7 @@ function List({ active }: { active: boolean }) {
                 'aria-posinset': i + 1,
                 'aria-setsize': count,
                 onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
-                onDoubleClick: () => pick(r),
+                onDoubleClick: () => (at === i && fields.count ? fields.run() : pick(r)),
               } as const;
               if (r.card && gi === 0 && ri === 0)
                 return (
@@ -717,18 +808,13 @@ function List({ active }: { active: boolean }) {
             <>
               {empty ? (ui.context ? nameOf(ui.context) : 'Everything') : 'Results'}
               {w.refreshFailed ? <StaleAge /> : null}
-              {ui.busy ? (
-                <span className="bx-q" data-busy="true">
-                  {' '}
-                  · updating…
-                </span>
-              ) : null}
             </>
           }
-          does={lost ? null : at < first ? 'Open' : verbOf(row)}
+          does={lost ? null : at < first ? 'Open' : fields.count ? (fields.ready ? 'Review' : 'Fill it in') : verbOf(row)}
           run={go}
           thing={thing}
           action={row?.kind === 'act' ? row.action : undefined}
+          told={active}
         />
       )}
     </>
@@ -745,6 +831,7 @@ function Foot({
   run,
   thing,
   action,
+  told = true,
 }: {
   where: ReactNode;
   does: string | null;
@@ -755,10 +842,11 @@ function Foot({
   run?: (eventTimeStamp?: number) => void;
   thing?: Thing | null;
   action?: string;
+  told?: boolean;
 }) {
   return (
     <div className="bx-foot" data-main-button={main || undefined}>
-      <div className="bx-cut">{where}</div>
+      {told ? <BarLeft where={where} /> : <div className="bx-cut">{where}</div>}
       <div>
         {does ? (
           <Key
@@ -766,6 +854,7 @@ function Foot({
             tabIndex={main ? undefined : -1}
             data-bx={main ? 'next' : 'do'}
             data-danger={danger || undefined}
+            data-hint={main ? (keys === '↵' ? 'Look at it first. Nothing is sent yet.' : 'Send it as shown here') : `${does} with Enter`}
             disabled={off}
             onClick={(e) => run?.(e.timeStamp)}
             onKeyDown={(e) => {
@@ -781,7 +870,14 @@ function Foot({
           </Key>
         ) : null}
         {thing && actionsFor(thing).length ? (
-          <Key variant="quiet" tabIndex={-1} data-bx="do" data-actions onClick={() => openMenu(thing, action)}>
+          <Key
+            variant="quiet"
+            tabIndex={-1}
+            data-bx="do"
+            data-actions
+            data-hint={`Everything you can do with ${nameOf(thing)}`}
+            onClick={() => openMenu(thing, action)}
+          >
             Actions <K>{MOD}K</K>
           </Key>
         ) : null}
@@ -805,6 +901,13 @@ function subsequenceScore(haystack: string, needle: string): number {
   return 3;
 }
 
+const SHAKE_PX = [0, -7, 7, -5, 6, 0];
+const shake = (inside: Element | null) =>
+  void inside?.closest('.bx-box')?.animate?.(
+    SHAKE_PX.map((x) => ({ transform: `translateX(${x}px)` })),
+    { duration: 250, easing: 'ease-in-out' },
+  );
+
 type Item = {
   id: string;
   name: string;
@@ -816,15 +919,33 @@ type Item = {
   does: string;
   run: () => void;
 };
+const EXAMPLE_MS = 1_800;
+const SAVED_MS = 200;
+function LetterExample({ action }: { action: Action }) {
+  const [turn, setTurn] = useState(0);
+  useInterval(() => setTurn((x) => x + 1), EXAMPLE_MS);
+  const free = 'JGYUEZQIXKMVTLRNPFCHODBSWA'.split('').filter((c) => c !== keyOf(action) && keyProblem(c, action) === null);
+  if (!free.length) return null;
+  return (
+    <span className="bx-eg" aria-hidden="true">
+      e.g. <K>{free[turn % free.length]}</K>
+    </span>
+  );
+}
+
 function ActionMenu({ menu }: { menu: Menu }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastScrolled = useRef<Element | null>(null);
   const mine = useMine();
   const { coins } = useWorld();
+  const message = useUi().toasts.at(-1);
   const { thing, set } = menu;
   const id = thingId(thing);
   const typed = plainLetters(menu.typed.trim());
-  const listed = actionsFor(thing);
+  const listedNow = actionsFor(thing);
+  const stillListed = useRef(listedNow);
+  if (!isLeaving()) stillListed.current = listedNow;
+  const listed = stillListed.current;
   const all = menu.first ? [...listed.filter((a) => a.id === menu.first), ...listed.filter((a) => a.id !== menu.first)] : listed;
   const step = (next: Partial<Menu>) => setUi({ menu: { ...menu, typed: '', at: 0, from: menu, ...next } });
   const pressedOn = useRef<string | null>(null);
@@ -844,6 +965,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
           : 'run' in a && a.run
             ? 'Do it'
             : 'Open';
+      const sign = key ?? (set ? undefined : (RANK_SIGNS[all.indexOf(a)] ?? (a.chord && `${MOD}${a.chord}`)));
       return {
         id: a.id,
         name: a.name(thing),
@@ -851,14 +973,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
         hint: set ? undefined : a.hint,
         danger: !set && a.danger,
         icon: a.icon,
-        right: key ? (
-          <K>{key}</K>
-        ) : !set && a.chord ? (
-          <K>
-            {MOD}
-            {a.chord}
-          </K>
-        ) : null,
+        right: sign ? <K>{sign}</K> : null,
         does,
         run: () => (set ? step({ action: a.id }) : doAction(a.id, thing)),
       };
@@ -866,28 +981,93 @@ function ActionMenu({ menu }: { menu: Menu }) {
   if (!set) {
     items.push({
       id: 'set-word',
-      name: 'Give one a short word…',
+      name: thing.kind === 'row' ? 'Give it a short word…' : 'Give one a short word…',
       words: 'short word alias',
       icon: 'key',
-      does: 'Choose one',
-      run: () => step({ set: 'word' }),
+      does: thing.kind === 'row' ? 'Open' : 'Choose one',
+      run: () => step({ set: 'word', ...(thing.kind === 'row' ? { action: RUN_ROW } : {}) }),
     });
-    items.push({
-      id: 'set-key',
-      name: 'Change a letter key…',
-      words: 'key shortcut letter',
-      icon: 'sliders',
-      does: 'Choose one',
-      run: () => step({ set: 'key' }),
-    });
+    for (const w of mine.words.filter((x) => x.thing === id && listed.some((a) => a.id === x.action)))
+      items.push({
+        id: `drop-word:${w.action}`,
+        name: `Remove short word “${w.word}”`,
+        words: 'delete alias',
+        hint: thing.kind === 'row' ? undefined : listed.find((a) => a.id === w.action)!.name(thing),
+        danger: true,
+        icon: 'close',
+        does: 'Remove',
+        run: () => {
+          keepWord(null, w.action, id);
+          setUi({ menu: { ...menu, typed: '', at: 0 } });
+        },
+      });
+    if (thing.kind !== 'row')
+      items.push({
+        id: 'set-key',
+        name: 'Change a letter key…',
+        words: 'key shortcut letter',
+        icon: 'sliders',
+        does: 'Choose one',
+        run: () => step({ set: 'key' }),
+      });
+    if (thing.kind !== 'row')
+      items.push({
+        id: 'themes',
+        name: 'Change the colours…',
+        words: 'theme themes look dark light colour color appearance',
+        icon: 'layers',
+        does: 'Open',
+        run: () => {
+          closeBox();
+          openStudio();
+        },
+      });
   }
+  if (!set && message)
+    for (const a of message.actions ?? [])
+      items.push({
+        id: `message:${a.do}`,
+        name: actionName(a),
+        words: 'message offer',
+        hint: 'from the message',
+        icon: 'bell',
+        does: 'Do it',
+        run: () => {
+          leaveMenu();
+          runMessageAction(message.id, a);
+        },
+      });
+  if (!set && message?.sticky)
+    items.push({
+      id: 'message:close',
+      name: 'Close the message',
+      words: 'message dismiss',
+      hint: message.title,
+      icon: 'close',
+      does: 'Close it',
+      run: () => {
+        leaveMenu();
+        messages.drop(message.id);
+      },
+    });
   const score = (item: Item) => {
     const byName = subsequenceScore(plainLetters(item.name), typed);
     if (byName < 4) return byName;
     return item.words ? Math.min(4, subsequenceScore(plainLetters(item.words), typed) + 1) : 4;
   };
   const shown = typed && !menu.action ? items.filter((a) => score(a) < 4).sort((a, b) => score(a) - score(b)) : items;
-  const at = Math.min(menu.at, Math.max(0, shown.length - 1));
+  const follow = useRef<{ at: number; typed: string; id?: string }>({ at: menu.at, typed: menu.typed });
+  let at = Math.min(menu.at, Math.max(0, shown.length - 1));
+  const was = follow.current;
+  if (menu.at === was.at && menu.typed === was.typed && was.id !== undefined && shown[at]?.id !== was.id) {
+    const again = shown.findIndex((x) => x.id === was.id);
+    if (again >= 0) at = again;
+  }
+  follow.current = { at, typed: menu.typed, id: shown[at]?.id };
+  useWhenSet(at === menu.at ? null : at, (i) => {
+    const open = getUi().menu;
+    if (open) setUi({ menu: { ...open, at: i } });
+  });
   const chosen = menu.action ? all.find((a) => a.id === menu.action) : undefined;
 
   const attachInput = useCallback((el: HTMLInputElement | null) => {
@@ -951,7 +1131,14 @@ function ActionMenu({ menu }: { menu: Menu }) {
         ),
       },
     });
+  const takeLetter = (letter: string) => {
+    if (!chosen || keyProblem(letter, chosen)) return;
+    setMine({ keys: { ...mine.keys, [chosen.id]: letter } });
+    const shown = getUi().menu;
+    setTimeout(() => getUi().menu === shown && backToList(), SAVED_MS);
+  };
   const keep = () => {
+    if (chosen && !menu.typed.trim()) return shake(panelRef.current);
     if (!chosen || !pressed || problem) return;
     if (set === 'word') keepWord(pressed, chosen.id, id);
     else setMine({ keys: { ...mine.keys, [chosen.id]: pressed } });
@@ -980,14 +1167,19 @@ function ActionMenu({ menu }: { menu: Menu }) {
       <div ref={attachPanel} className="bx-act" role="dialog" aria-label={`What you can do with ${nameOf(thing)}`}>
         <div className="bx-grp">{title}</div>
         {chosen ? (
-          <div className="bx-press" onClick={() => inputRef.current?.focus()}>
+          <div
+            className="bx-press"
+            data-taken={Boolean(problem) || undefined}
+            data-saved={(set === 'key' && pressed !== '' && pressed === now) || undefined}
+            onClick={() => inputRef.current?.focus()}
+          >
             <div className="bx-caps">
               {(pressed || now || '').split('').map((c, i) => (
                 <K key={i}>{c}</K>
               ))}
               {pressed || now ? null : <span className="bx-q">Press the letters</span>}
             </div>
-            <p className={problem ? 'bx-warn' : 'bx-q'} role="alert" aria-atomic="true">
+            <p className={problem ? 'bx-warn' : 'bx-q'} role={problem ? 'alert' : undefined} aria-atomic="true">
               {problem ??
                 (set === 'word'
                   ? pressed
@@ -998,9 +1190,21 @@ function ActionMenu({ menu }: { menu: Menu }) {
                   : pressed
                     ? `Press ${pressed} on a page to do this.`
                     : 'Press a new letter to change it.')}
+              {chosen && set === 'key' && !pressed ? <LetterExample action={chosen} /> : null}
             </p>
             {now && !pressed && (set === 'word' || mine.keys[chosen.id]) ? (
-              <Key variant="quiet" tabIndex={-1} data-bx="do" onClick={remove}>
+              <Key
+                variant="quiet"
+                tabIndex={-1}
+                data-bx="do"
+                onClick={remove}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Tab') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  inputRef.current?.focus();
+                }}
+              >
                 {set === 'word' ? 'Remove it' : 'Back to the usual letter'} <K>⌫</K>
               </Key>
             ) : null}
@@ -1058,42 +1262,40 @@ function ActionMenu({ menu }: { menu: Menu }) {
           spellCheck={false}
           maxLength={chosen && set === 'word' ? 12 : undefined}
           value={menu.typed}
-          onChange={(e) => setUi({ menu: { ...menu, typed: e.target.value, at: 0 } })}
+          onChange={(e) => {
+            setUi({ menu: { ...menu, typed: e.target.value, at: 0 } });
+            if (chosen && set === 'key') takeLetter(e.target.value.slice(-1).toUpperCase());
+          }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             const mod = e.metaKey || e.ctrlKey;
             if (e.key === 'Tab') {
               e.preventDefault();
               e.stopPropagation();
+              panelRef.current?.querySelector<HTMLElement>('.bx-press button')?.focus();
               return;
             }
             if (e.key === 'Enter') {
               e.preventDefault();
               if (e.repeat) return;
-              if (mod && !chosen) {
-                const second = secondActionOf(thing);
-                if (second) {
+              const rank = rankOf(e);
+              if (rank && !set) {
+                const action = all[rank];
+                if (action) {
                   setUi({ menu: null });
-                  doAction(second.id, thing);
+                  doAction(action.id, thing);
                 }
                 return;
               }
               if (mod) return;
               if (chosen) keep();
               else shown[at]?.run();
-            } else if (((mod && e.shiftKey) || (e.altKey && !mod)) && e.key.length === 1 && !chosen) {
-              const action = all.find((a) => keyOf(a) === e.key.toUpperCase());
-              if (action) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!e.repeat) runInlineAction(action.id, thing);
-              }
             } else if (chosen) {
               if (e.key === 'Backspace' && !menu.typed) remove();
-            } else if (mod && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
+            } else if (mod && !e.altKey && !e.shiftKey && digitOf(e)) {
               e.preventDefault();
               e.stopPropagation();
-              if (!e.repeat) shown[Number(e.key) - 1]?.run();
+              if (!e.repeat) shown[digitOf(e)! - 1]?.run();
             } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
               e.preventDefault();
               const nextIdx = e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : Math.max(0, at - 1);
@@ -1145,7 +1347,7 @@ function Price({ value }: { value: string }) {
 
 const Head = ({ title, coin, icon, right }: { title: string; coin?: string; icon?: IconName; right?: ReactNode }) => (
   <div className="bx-crumb">
-    <Key variant="quiet" aria-label="One step back" onClick={back}>
+    <Key variant="quiet" data-hint-keys={`${MOD}[`} aria-label="One step back" onClick={back}>
       <Icon name="back" small />
     </Key>
     <Mark coin={coin} icon={icon} />
@@ -1730,42 +1932,6 @@ function PageMenuView() {
   );
 }
 
-function Toasts() {
-  const { toasts } = useUi();
-  return (
-    <div className="bx bx-toasts" data-system="app" data-palette="titanium" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className="bx-toast" role={t.tone === 'error' ? 'alert' : undefined}>
-          <span className={t.tone === 'error' ? 'bx-err' : 'bx-gain-ok'}>
-            <Icon name={t.tone === 'error' ? 'close' : t.word ? 'star' : 'check'} small />
-          </span>
-          <span>
-            <b>{t.title}</b>
-            {t.sub ? <span className="bx-q">{t.sub}</span> : null}
-          </span>
-          {t.word ? (
-            <Key
-              variant="quiet"
-              data-bx="use"
-              onClick={() => {
-                const { word } = t;
-                if (word) setMine({ words: [...getMine().words, word] });
-                dropToast(t.id);
-                say(`“${word?.word}” is yours`, 'Type it in the box, then an amount.');
-              }}
-            >
-              Use “{t.word.word}”
-            </Key>
-          ) : null}
-          <Key variant="quiet" data-bx="x" aria-label="Dismiss" onClick={() => dropToast(t.id)}>
-            <Icon name="close" small />
-          </Key>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 const WARM_ICONS: readonly IconName[] = [
   'deposit',
   'withdraw',
@@ -1807,6 +1973,7 @@ function Dialog({ open }: { open: boolean }) {
           <Icon key={name} name={name} small />
         ))}
       </span>
+      <Spoken />
       <div className="bx-veil" onPointerDown={() => closeBox()} />
       <div
         className="bx-box"
@@ -1835,6 +2002,7 @@ function Dialog({ open }: { open: boolean }) {
         <div
           hidden={view.v !== 'list'}
           aria-hidden={view.v !== 'list' || undefined}
+          data-busy={ui.busy || undefined}
           style={{ display: view.v === 'list' ? 'contents' : 'none' }}
         >
           <List active={open && view.v === 'list'} />
@@ -1851,6 +2019,7 @@ function Dialog({ open }: { open: boolean }) {
           </Fragment>
         ) : null}
         {ui.menu ? <ActionMenu menu={ui.menu} /> : null}
+        <ScrollBar />
       </div>
     </div>
   );
@@ -1866,11 +2035,13 @@ export function Box() {
     },
   );
   useWhenSet(true, () => {
+    registerShortcuts(shortcut);
+    watchAccents();
     listenForKeys();
     const end = beginWait();
     void startWorld()
       .then(() => {
-        installDemoHooks(window as Parameters<typeof installDemoHooks>[0]);
+        if (installDemoHooks(window as Parameters<typeof installDemoHooks>[0])) addDemoMessages(window);
         warmBox();
       })
       .finally(end);
@@ -1879,7 +2050,9 @@ export function Box() {
     <>
       <Dialog open={open} />
       {page ? <PageMenuView /> : null}
+      <Hints />
       <Toasts />
+      <ThemeStudio />
     </>
   );
 }

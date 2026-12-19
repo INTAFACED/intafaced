@@ -13,6 +13,7 @@ import { closeBox, getUi, KEEP_SEARCH_MS, openBox, openForm, push, setQuery, set
 function seed() {
   const w = getWorld();
   w.ready = true;
+  w.readAt = Number.MAX_SAFE_INTEGER;
   w.coins = [{ coin: 'BTC', name: 'Bitcoin', perp: 'BTC-PERP', spot: 'BTC-USDC', last: '60000', change: '0.025', volume: '5000000' }];
   w.positions = [
     {
@@ -31,7 +32,7 @@ function seed() {
   w.cash = { spot: '2500', futures: '1500' };
   w.held = { BTC: '0.2' };
   w.feeBps = { spot: '10', perp: '5' };
-  w.readAt = Number.MAX_SAFE_INTEGER;
+  w.readAt = 1e12;
 }
 
 describe('a selected market, position or order row that vanishes', () => {

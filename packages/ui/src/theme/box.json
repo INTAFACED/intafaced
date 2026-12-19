@@ -1,0 +1,144 @@
+{
+  "builtIn": [
+    {
+      "schema": "intafaced.theme/1",
+      "name": "Dark",
+      "appearance": "dark",
+      "color": {
+        "background": "#000000",
+        "backgroundSecondary": "#000000",
+        "text": "#ffffff",
+        "selection": "#ffffff",
+        "loader": "#ffffff",
+        "red": "#ff6363",
+        "orange": "#ff9217",
+        "yellow": "#ffc531",
+        "green": "#59d499",
+        "blue": "#56c2ff",
+        "purple": "#a485ff",
+        "magenta": "#cf2f98"
+      },
+      "derived": {
+        "textSecondary": 0.6,
+        "rowSelected": 0.1,
+        "rowHover": 0.05,
+        "separator": 0.1,
+        "border": 0.2,
+        "borderFocused": 0.3
+      },
+      "semantic": {
+        "up": "#59d499",
+        "down": "#ff6363",
+        "colorblind": {
+          "up": "#56c2ff",
+          "down": "#ff9217"
+        }
+      },
+      "font": {
+        "family": "Inter",
+        "features": ["liga", "calt", "kern", "ss03"],
+        "numbers": "tabular"
+      },
+      "scale": "default",
+      "box": {
+        "glass": "platform"
+      }
+    },
+    {
+      "schema": "intafaced.theme/1",
+      "name": "Light",
+      "appearance": "light",
+      "color": {
+        "background": "#ffffff",
+        "backgroundSecondary": "#ffffff",
+        "text": "#000000",
+        "selection": "#000000",
+        "loader": "#000000",
+        "red": "#b12424",
+        "orange": "#c75d07",
+        "yellow": "#f8a300",
+        "green": "#006b4f",
+        "blue": "#138af2",
+        "purple": "#6a3dec",
+        "magenta": "#9a1b6e"
+      },
+      "derived": {
+        "textSecondary": 0.6,
+        "rowSelected": 0.1,
+        "rowHover": 0.05,
+        "separator": 0.1,
+        "border": 0.2,
+        "borderFocused": 0.3
+      },
+      "semantic": {
+        "up": "#006b4f",
+        "down": "#b12424",
+        "colorblind": {
+          "up": "#138af2",
+          "down": "#c75d07"
+        }
+      },
+      "font": {
+        "family": "Inter",
+        "features": ["liga", "calt", "kern", "ss03"],
+        "numbers": "tabular"
+      },
+      "scale": "default",
+      "box": {
+        "glass": "platform"
+      }
+    }
+  ],
+  "shade": "#000000",
+  "glass": {
+    "dark": {
+      "window": {
+        "from": "background",
+        "toward": "#d1ecf5",
+        "by": 0.11,
+        "strength": 0.78
+      },
+      "menu": {
+        "from": "background",
+        "toward": "#ffffff",
+        "by": 0.573,
+        "strength": 0.214
+      },
+      "bar": {
+        "from": "text",
+        "toward": "#ffffff",
+        "by": 0,
+        "strength": 0.14
+      }
+    },
+    "light": {
+      "window": {
+        "from": "background",
+        "toward": "#0c3745",
+        "by": 0.07,
+        "strength": 0.79
+      },
+      "menu": {
+        "from": "background",
+        "toward": "#000000",
+        "by": 0,
+        "strength": 0.611
+      },
+      "bar": {
+        "from": "background",
+        "toward": "#000000",
+        "by": 0.04,
+        "strength": 0.556
+      }
+    }
+  },
+  "hues": {
+    "red": [-25, 25],
+    "orange": [5, 55],
+    "yellow": [35, 85],
+    "green": [65, 175],
+    "blue": [155, 265],
+    "purple": [245, 310],
+    "magenta": [290, 355]
+  }
+}

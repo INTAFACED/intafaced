@@ -6,7 +6,9 @@ export type DemoHooks = {
   resizePosition: (symbol: string, size: string) => string | null;
   replacePosition: (symbol: string) => string | null;
   nextClose: (answer: 'refuse' | 'unknown') => void;
+  message?: (kind: DemoMessage) => void;
 };
+export type DemoMessage = 'plain' | 'one' | 'two' | 'failed' | 'work' | 'worked' | 'work-failed';
 
 let nextAnswer: 'refuse' | 'unknown' | null = null;
 export function takeNextClose(): 'refuse' | 'unknown' | null {

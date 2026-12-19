@@ -8,33 +8,29 @@ import {
   keyOf,
   nameOf,
   openOf,
+  rankedActions,
   thingId,
   thingOf,
   thingOfSpec,
   togglePageKeys,
   type FormSpec,
   type Thing,
+  ROWS,
 } from './actions';
-import { areaOf, search, type Result } from './search';
+import { plain } from './find';
+import { areaOf, search, type Result, rowById } from './search';
 import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
 import { isShown } from './shown';
-import { getWorld, readPrices } from './store';
+import { ACTION_KEYS, createMessages, type MessageAction, type Note, type Toast } from './messages';
+import { getWorld, readPrices, type Word } from './store';
+import { charOf, digitOf } from './keyboard';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
 export type Menu = { thing: Thing; typed: string; at: number; set?: 'word' | 'key'; action?: string; first?: string; from?: Menu };
 export type PageMenu = { thing: Thing; x: number; y: number; at: number };
-export type Toast = {
-  id: number;
-  title: string;
-  sub?: string;
-  tone?: 'ok' | 'error';
-  sticky?: boolean;
-  done?: boolean;
-  word?: { action: string; thing: string; word: string };
-};
 
 export type HostPhase = 'idle' | 'sending' | 'done' | 'refused' | 'unknown';
 export type FormHost = {
@@ -53,6 +49,8 @@ export type Ui = {
   menu: Menu | null;
   page: PageMenu | null;
   toasts: Toast[];
+  note: Note | null;
+  bar: boolean;
   grown: boolean;
   mod: boolean;
   left: FormSpec | null;
@@ -74,6 +72,8 @@ let ui: Ui = {
   menu: null,
   page: null,
   toasts: [],
+  note: null,
+  bar: false,
   grown: false,
   mod: false,
   left: null,
@@ -86,6 +86,9 @@ let ui: Ui = {
 
 const listeners = new Set<() => void>();
 export const getUi = () => ui;
+let rowChosen = false;
+export const isLeaving = () => rowChosen;
+
 export const useUi = () =>
   useSyncExternalStore(
     (listener) => {
@@ -96,9 +99,13 @@ export const useUi = () =>
     getUi,
   );
 export const setUi = (next: Partial<Ui>) => {
+  const before = ui;
   ui = { ...ui, ...next };
+  if (ui.open !== before.open) messages.moved();
+  if (!ui.menu !== !before.menu) messages.menuMoved(Boolean(ui.menu));
   for (const listener of listeners) listener();
 };
+export const messages = createMessages(getUi, (next) => setUi(next));
 const top = () => ui.stack.at(-1)!;
 
 const SECRET_KEYS = /(password|passphrase|secret|token|seed|mnemonic|private|pin|otp|totp|cvv|code)/i;
@@ -253,13 +260,14 @@ let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: nu
 
 export function openBox(typed = '', view?: View) {
   navToken += 1;
+  rowChosen = false;
   resetReviewPaint();
   remember();
   const kept = !typed && !view && keptSearch && performance.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
-  if (performance.now() - getWorld().readAt > STALE_ON_OPEN_MS) void refreshPrices();
+  if (performance.now() - getWorld().readAt > STALE_ON_OPEN_MS) void refreshPrices(!view && !query.trim());
   if (portalEl) {
     portalEl.dataset.open = 'true';
     portalEl.inert = false;
@@ -292,7 +300,9 @@ let leftAt = 0;
 export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - leftAt < LEFT_OPEN_MS ? ui.left : null);
 
 export function closeBox(restore = true) {
+  startedFrom = null;
   navToken += 1;
+  rowChosen = false;
   resetReviewPaint();
   if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
   const now = top();
@@ -391,6 +401,23 @@ export function openForm(spec: FormSpec, review = false, enterHeld = false) {
   else openBox('', view);
 }
 
+const OFTEN_ROW: Partial<Record<FormSpec['form'], string>> = {
+  trade: 'g:trade',
+  move: 'g:move',
+  deposit: 'g:deposit',
+  withdraw: 'g:withdraw',
+  convert: 'g:convert',
+  alert: 'g:alert',
+};
+let startedFrom: string | null = null;
+const countHere = (row: string) => used(`${areaOf(location.pathname)}/${row}`);
+function openAction(spec: FormSpec) {
+  const row = OFTEN_ROW[spec.form];
+  if (row && row !== startedFrom) countHere(row);
+  startedFrom = null;
+  openForm(spec);
+}
+
 export function editForm(spec: FormSpec) {
   saveDraft(spec);
   setUi({
@@ -414,13 +441,13 @@ export function recall(step: 1 | -1): boolean {
 
 export function setQuery(next: string) {
   recalling = null;
-  if (next.endsWith(' ') && next.trim().length > 0 && !next.trim().includes(' ')) {
-    const token = next.trim().toLowerCase();
+  if (/^\S+ $/.test(next)) {
+    const token = next.slice(0, -1).toLowerCase();
     const word = getMine().words.find((w) => w.word === token);
     const t = word && thingOf(word.thing);
     const a = word && actionById(word.action);
     if (word && t && a && 'form' in a && a.form) {
-      openForm(a.form(t));
+      openAction(a.form(t));
       return;
     }
   }
@@ -513,7 +540,8 @@ export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: nu
   sayDone(shownPlan.done.title, shownPlan.done.sub);
   finished(current.spec);
   const done = COUNTS[current.spec.form](current.spec);
-  if (done) didIt(...done);
+  const offer = done && didIt(...done);
+  if (offer) tellResult(null, offer);
   return true;
 }
 
@@ -539,26 +567,52 @@ function finished(spec: FormSpec) {
   closeBox();
 }
 
-let toastId = 0;
-const CONFIRMATION_MS = 6_000;
-const kept = (keep: (t: Toast) => boolean) => ui.toasts.filter((x) => x.done || keep(x));
-
-export function say(title: string, sub?: string, word?: Toast['word']) {
-  const id = (toastId += 1);
-  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'ok', word }] });
-  setTimeout(() => dropToast(id), word ? 20_000 : 6_000);
+export function say(title: string, sub?: string, actions?: readonly MessageAction[]) {
+  messages.tell({ title, sub, tone: 'ok', actions }, (x) => Boolean(x.done || x.sticky));
 }
 
 function sayDone(title: string, sub?: string) {
-  const id = (toastId += 1);
-  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'ok', done: true }] });
-  setTimeout(() => dropToast(id), CONFIRMATION_MS);
+  messages.tell({ title, sub, tone: 'ok', done: true }, (x) => Boolean(x.done || x.sticky));
 }
 
 function sayError(title: string, sub?: string) {
-  const id = (toastId += 1);
   const others = ui.toasts.filter((x) => !x.done).slice(-2);
-  setUi({ toasts: [...ui.toasts.filter((x) => x.done || others.includes(x)), { id, title, sub, tone: 'error', sticky: true }] });
+  messages.tell({ title, sub, tone: 'error', sticky: true }, (x) => x.done || others.includes(x));
+}
+
+function sayFailed(title: string, sub: string, actions: readonly MessageAction[]) {
+  messages.tell({ title, sub, tone: 'error', actions }, (x) => Boolean(x.done || x.sticky));
+}
+
+type End = { title: string; sub?: string; actions?: readonly MessageAction[] };
+export function sayWorking(title: string, sub?: string) {
+  const id = messages.tell({ title, sub, tone: 'work' }, (x) => Boolean(x.done || x.sticky));
+  const end = (tone: 'ok' | 'error') => (said: End) => messages.change(id, { sub: undefined, actions: undefined, ...said, tone });
+  return { done: end('ok'), failed: end('error') };
+}
+
+const PRICES_FAILED: End = { title: 'The prices didn’t load', sub: 'The last ones stay on screen.', actions: [{ do: 'read-prices' }] };
+
+export function runMessageAction(id: number, action: MessageAction) {
+  if (!ui.toasts.some((t) => t.id === id)) return;
+  messages.closeNote();
+  dropToast(id);
+  if (action.do === 'keep-word') {
+    setMine({ words: [...getMine().words, action.word] });
+    say(`“${action.word.word}” is yours`, 'Type it in the box, then an amount.');
+    return;
+  }
+  pricesFailedSaid = true;
+  const work = sayWorking('Reading the prices again');
+  void refreshPrices().then(() =>
+    getWorld().refreshFailed ? work.failed(PRICES_FAILED) : work.done({ title: 'The prices are up to date' }),
+  );
+}
+
+export function refuse(title: string, sub: string) {
+  const id = (toastId += 1);
+  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'error' }] });
+  setTimeout(() => dropToast(id), CONFIRMATION_MS);
 }
 
 function tellDemoOrder(key: string, spec: FormSpec) {
@@ -571,16 +625,17 @@ function tellDemoOrder(key: string, spec: FormSpec) {
   }).catch(() => undefined);
 }
 
-export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });
+export const dropToast = (id: number) => messages.drop(id);
 
-function didIt(action: string, thing: string) {
+type Offer = { title: string; sub: string; word: Word };
+function didIt(action: string, thing: string): Offer | null {
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;
   setMine({ done: { ...mine.done, [id]: times } });
   const t = thingOf(thing);
   const a = actionById(action);
-  if (times < 3 || !t || !a || mine.offered.includes(id) || mine.words.some((w) => w.action === action && w.thing === thing)) return;
+  if (times < 3 || !t || !a || mine.offered.includes(id) || mine.words.some((w) => w.action === action && w.thing === thing)) return null;
   setMine({ offered: [...mine.offered, id] });
   const name = nameOf(t).replace(/^Your/, 'your');
   const plain = a.name(t);
@@ -595,20 +650,32 @@ function didIt(action: string, thing: string) {
             ? plain
             : `${plain}: ${name}`;
   const lowerFirst = what.replace(/^./, (c) => c.toLowerCase());
-  say(`You do this often: ${lowerFirst}`, 'Next time, just type a short word for it.', {
-    action,
-    thing,
-    word: suggestWord(what, getWorld().coins),
-  });
+  return {
+    title: `You do this often: ${lowerFirst}`,
+    sub: 'Next time, just type a short word for it.',
+    word: { action, thing, word: suggestWord(what, getWorld().coins) },
+  };
 }
 
-const BUSY_DELAY_MS = 50;
+function tellResult(said: string | null, offer: Offer | null) {
+  if (!offer) {
+    if (said) say(said);
+    return;
+  }
+  const actions: MessageAction[] = [{ do: 'keep-word', word: offer.word }];
+  if (said) say(said, `You do this often. Next time, type “${offer.word.word}”.`, actions);
+  else say(offer.title, offer.sub, actions);
+}
+
+export const BUSY_DELAY_MS = 300;
 let pendingWaits = 0;
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function beginWait(): () => void {
+export function beginWait(atOnce = false): () => void {
   pendingWaits += 1;
-  if (pendingWaits === 1 && busyTimer === null) {
+  if (atOnce) {
+    if (!ui.busy) setUi({ busy: true });
+  } else if (pendingWaits === 1 && busyTimer === null) {
     busyTimer = setTimeout(() => {
       busyTimer = null;
       if (pendingWaits > 0 && !ui.busy) setUi({ busy: true });
@@ -629,10 +696,20 @@ export function beginWait(): () => void {
   };
 }
 
-export function refreshPrices(): Promise<void> {
+let pricesFailedSaid = false;
+const onStart = () => ui.open && top().v === 'list' && !ui.query.trim();
+export function refreshPrices(atOnce = onStart()): Promise<void> {
   if (!isShown()) return Promise.resolve();
-  const end = beginWait();
-  return readPrices().finally(end);
+  const end = beginWait(atOnce);
+  return readPrices()
+    .finally(end)
+    .then(() => {
+      if (!getWorld().refreshFailed) pricesFailedSaid = false;
+      else if (ui.open && !pricesFailedSaid) {
+        pricesFailedSaid = true;
+        sayFailed(PRICES_FAILED.title, PRICES_FAILED.sub!, PRICES_FAILED.actions!);
+      }
+    });
 }
 
 let warmCount = 0;
@@ -685,6 +762,7 @@ let navToken = 0;
 function navigateAndClose(href: string) {
   navToken += 1;
   const token = navToken;
+  if (ui.open) rowChosen = true;
   navigate(href);
   if (!ui.open) return;
   const finish = () => {
@@ -710,32 +788,38 @@ function navigateAndClose(href: string) {
   }
 }
 
-function told(said: string | null | Promise<string>): string | null {
-  if (!(said instanceof Promise)) return said;
-  void said.then(
-    (text) => say(text),
-    () => sayError('Nothing was copied', 'This browser refused the clipboard.'),
-  );
-  return null;
+function runRow(id: string) {
+  const r = rowById(id);
+  if (!r) return;
+  if (ui.menu) flushSync(() => setUi({ menu: null }));
+  listInputEl?.focus({ preventScroll: true });
+  pick(r);
+}
+const seenAlready = (action: string) => action === 'pin' && location.pathname === '/home';
+function tellRun(action: string, said: string | null | Promise<string>, offer: Offer | null) {
+  if (said instanceof Promise)
+    void said.then(
+      (text) => tellResult(text, offer),
+      () => sayError('Nothing was copied', 'Your browser did not allow it.'),
+    );
+  else tellResult(seenAlready(action) ? null : said, offer);
 }
 
 export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
-  if ('form' in a && a.form) return openForm(a.form(t));
-  didIt(action, thingId(t));
+  if (t.kind === 'row') return runRow(t.id);
+  if ('form' in a && a.form) return openAction(a.form(t));
+  const offer = didIt(action, thingId(t));
   if ('go' in a && a.go) {
     navigateAndClose(a.go(t));
+    tellResult(null, offer);
     return;
   }
   if ('run' in a && a.run) {
-    const said = told(a.run(t));
-    if (!ui.open) {
-      if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
-    } else {
-      closeBox();
-      if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
-    }
+    const said = a.run(t);
+    if (ui.open) closeBox();
+    tellRun(action, said, offer);
     if (action.startsWith('pin') && pinOf(thingId(t)))
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`.bx-pin[data-thing="${CSS.escape(thingId(t))}"]`)?.focus());
   }
@@ -744,39 +828,59 @@ export function doAction(action: string, t: Thing) {
 export function runInlineAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
-  if ('form' in a && a.form) return openForm(a.form(t));
-  didIt(action, thingId(t));
+  if (t.kind === 'row') return runRow(t.id);
+  if ('form' in a && a.form) return openAction(a.form(t));
+  const offer = didIt(action, thingId(t));
   if ('go' in a && a.go) {
     navigateAndClose(a.go(t));
+    tellResult(null, offer);
     return;
   }
   if ('run' in a && a.run) {
-    const said = told(a.run(t));
+    const said = a.run(t);
     if (ui.menu) setUi({ menu: null });
-    if (said && !(action === 'pin' && location.pathname === '/home')) say(said);
+    tellRun(action, said, offer);
   }
+}
+
+function chose(r: Result) {
+  const searched = ui.open && top().v === 'list' && !ui.menu ? ui.query : '';
+  if (searched.trim()) keepSearch(searched);
+  recalling = null;
+  if (r.kind !== 'type') {
+    used(r.id, plain(searched).trim());
+  }
+  if (ROWS[r.id]) {
+    countHere(r.id);
+    startedFrom = r.id;
+  }
+}
+
+export function reviewFilled(r: Result, spec: FormSpec) {
+  if (r.off) return;
+  chose(r);
+  openForm(spec, true, true);
 }
 
 export function pick(r: Result) {
   if (r.off) return;
-  if (ui.open && top().v === 'list' && !ui.menu && ui.query.trim()) keepSearch(ui.query);
-  recalling = null;
-  if (r.kind !== 'type') {
-    used(r.kind === 'thing' ? thingId(r.thing) : r.id);
-    if (r.id.startsWith('g:')) used(`${areaOf(location.pathname)}/${r.id}`);
-  }
+  chose(r);
   if (r.kind === 'type') return setUi({ query: r.text, at: null });
   if (r.kind === 'keys') return togglePageKeys();
-  if (r.kind === 'form') return openForm(r.spec);
+  if (r.kind === 'form') return openAction(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
   navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
 }
 
+export function leaveMenu() {
+  flushSync(() => setUi({ menu: null }));
+  if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
+}
+
 export function openMenu(t: Thing, action?: string) {
-  const all = actionsFor(t);
-  if (!all.length) return;
-  const first = all.find((a) => a.id === action) ?? all.find((a) => 'go' in a && a.go && a.go(t) === openOf(t));
-  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first?.id } }));
+  const [first] = rankedActions(t, action);
+  if (!first) return;
+  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first.id } }));
   menuInputEl?.focus({ preventScroll: true });
 }
 
@@ -849,6 +953,35 @@ export const restPointer = () => {
 };
 let pointerAt = '';
 
+const letterOf = (e: KeyboardEvent) =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : (/^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase() ?? '');
+
+function messageKey(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || !ui.open || top().v === 'review') return;
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const t = ui.toasts.at(-1);
+  if (!t) return;
+  if (!e.shiftKey && letterOf(e) === 't') {
+    if (!hasNote(t)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (ui.menu) setUi({ menu: null });
+    messages.openNote(t.id);
+  } else if (e.shiftKey && !ui.menu) {
+    const action = t.actions?.find((a) => ACTION_KEYS[a.do] === letterOf(e));
+    if (!action) return;
+    e.preventDefault();
+    if (!e.repeat) runMessageAction(t.id, action);
+  }
+}
+export const cutOff = () =>
+  [...document.querySelectorAll<HTMLElement>('.bx-told [data-words] > *')].some((el) => el.scrollWidth > el.clientWidth);
+const hasNote = (t: Toast) => Boolean(t.actions?.length || t.sticky) || cutOff();
+let shortcut: (e: KeyboardEvent) => boolean = () => false;
+export const registerShortcuts = (next: typeof shortcut) => {
+  shortcut = next;
+};
+
 let listening = false;
 export function listenForKeys() {
   if (listening || typeof window === 'undefined') return;
@@ -864,11 +997,21 @@ export function listenForKeys() {
     true,
   );
   window.addEventListener('keydown', restPointer, true);
+  for (const kind of ['pointerdown', 'click'] as const)
+    window.addEventListener(
+      kind,
+      (e) => {
+        if (!rowChosen || !ui.open || !(e.target instanceof Element) || !e.target.closest('.bx')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
 
   window.addEventListener(
     'keydown',
     (e) => {
-      const chord = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      const chord = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && charOf(e) === 'k';
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
       const stop = () => {
         e.preventDefault();
@@ -885,6 +1028,10 @@ export function listenForKeys() {
         }
         return;
       }
+      if (rowChosen && ui.open) {
+        stop();
+        return;
+      }
       if ((ui.open || ui.page) && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'n' || e.key === 'p')) {
         stop();
         const at = document.activeElement;
@@ -899,6 +1046,7 @@ export function listenForKeys() {
           );
         return;
       }
+      if (!otherDialog() && shortcut(e)) return stop();
       if (ui.open) {
         if (!document.activeElement?.closest('.bx'))
           (document.querySelector<HTMLElement>('.bx-act [data-main]') ?? document.querySelector<HTMLElement>('.bx [data-main]'))?.focus();
@@ -907,10 +1055,11 @@ export function listenForKeys() {
           if (!e.repeat) {
             askMenu();
           }
-        } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
-          if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {
+        } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && digitOf(e)) {
+          const card = document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${digitOf(e)})`);
+          if (card && !ui.menu && top().v === 'list') {
             stop();
-            if (!e.repeat) document.querySelector<HTMLElement>(`.bx-gl > :nth-child(${e.key})`)!.click();
+            if (!e.repeat) card.click();
           }
         }
         const held = e.key === 'Meta' || e.key === 'Control';
@@ -942,6 +1091,7 @@ export function listenForKeys() {
     }
     if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });
   };
+  window.addEventListener('keydown', messageKey);
   window.addEventListener('keyup', letGo, true);
   window.addEventListener('blur', letGo);
 

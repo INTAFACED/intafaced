@@ -308,7 +308,9 @@ describe('foundation', () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async () => new Response(null, { status: 503 })) as typeof fetch;
     try {
-      await readPrices();
+      const ended = readPrices();
+      await vi.advanceTimersByTimeAsync(7_000);
+      await ended;
       expect(getWorld().coins.map((c) => c.coin)).toEqual(['BTC', 'ETH', 'SOL']);
       expect(getWorld().refreshFailed).toBe(true);
       expect(getWorld().refreshing).toBe(false);
@@ -317,17 +319,17 @@ describe('foundation', () => {
     }
   });
 
-  // Catches: flashing a loading/busy sign on fast responses (<50ms) or leaving busy stuck after slow responses complete
-  it('holds back busy indicator for 50ms so quick answers never flash a spinner', () => {
+  // Catches: a waiting sign flashing on an answer that came within 0.3 s, or staying after the last answer
+  it('holds the waiting sign back for 0.3 s, so quick answers never flash it', () => {
     const fastDone = beginWait();
-    vi.advanceTimersByTime(30);
+    vi.advanceTimersByTime(290);
     expect(getUi().busy).toBe(false);
     fastDone();
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(400);
     expect(getUi().busy).toBe(false);
 
     const slowDone = beginWait();
-    vi.advanceTimersByTime(49);
+    vi.advanceTimersByTime(299);
     expect(getUi().busy).toBe(false);
     vi.advanceTimersByTime(1);
     expect(getUi().busy).toBe(true);

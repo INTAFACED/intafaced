@@ -300,6 +300,9 @@
     "src/features/trade/venue/shared-read.test.tsx",
     "src/features/trade/venue/trading-address.render.test.tsx",
     "src/features/trade/venue/wallet-reads.test.ts",
+    "src/proto/box/empty-list.render.test.tsx",
+    "src/proto/box/menu.render.test.tsx",
+    "src/proto/box/typing.render.test.tsx",
     "src/shared/chart-stage.render.test.tsx",
     "src/shared/outside.render.test.tsx"
   ]
