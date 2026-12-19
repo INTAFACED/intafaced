@@ -23,7 +23,7 @@ import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
-export type Menu = { thing: Thing; typed: string; at: number; set?: 'word' | 'key'; action?: string };
+export type Menu = { thing: Thing; typed: string; at: number; set?: 'word' | 'key'; action?: string; first?: string; from?: Menu };
 export type PageMenu = { thing: Thing; x: number; y: number; at: number };
 export type Toast = {
   id: number;
@@ -332,11 +332,14 @@ export function backToRoot() {
 }
 
 export function back() {
-  if (ui.menu?.action) return setUi({ menu: { ...ui.menu, action: undefined, typed: '', at: 0 } });
-  if (ui.menu?.set) return setUi({ menu: { thing: ui.menu.thing, typed: '', at: 0 } });
+  if (ui.menu?.typed) return setUi({ menu: { ...ui.menu, typed: '', at: 0 } });
+  if (ui.menu?.from) return setUi({ menu: ui.menu.from });
   if (ui.menu) {
     flushSync(() => setUi({ menu: null }));
-    if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
+    if (top().v === 'list' && listInputEl) {
+      listInputEl.focus({ preventScroll: true });
+      listInputEl.select();
+    }
     return;
   }
   if (ui.stack.length > 1) {
@@ -754,18 +757,8 @@ export function pick(r: Result) {
 export function openMenu(t: Thing, action?: string) {
   const all = actionsFor(t);
   if (!all.length) return;
-  flushSync(() =>
-    setUi({
-      menu: {
-        thing: t,
-        typed: '',
-        at: Math.max(
-          0,
-          all.findIndex((a) => a.id === action),
-        ),
-      },
-    }),
-  );
+  const first = all.find((a) => a.id === action) ?? all.find((a) => 'go' in a && a.go && a.go(t) === openOf(t));
+  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first?.id } }));
   menuInputEl?.focus({ preventScroll: true });
 }
 
@@ -894,11 +887,7 @@ export function listenForKeys() {
         if (chord) {
           stop();
           if (!e.repeat) {
-            if (ui.stack.length === 1 && top().v === 'list' && ui.query === '' && !ui.grown && ui.at === null && !ui.menu) {
-              closeBox();
-            } else {
-              askMenu();
-            }
+            askMenu();
           }
         } else if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && /^[1-4]$/.test(e.key)) {
           if (document.querySelector(`.bx-gl > :nth-child(${e.key})`) && !ui.menu) {

@@ -383,7 +383,7 @@ function List({ active }: { active: boolean }) {
   useWhenSet(listed.keys.join('|'), restPointer);
   const row = at >= first ? rows[at - first] : undefined;
   const thing = lost ? null : none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
-  useMenuKey(thing, row?.kind === 'act' ? row.action : undefined, active);
+  useMenuKey(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined, active);
 
   useWhenSet(w.ready ? true : null, () => {
     const { context, wantMenu, query: typed } = getUi();
@@ -744,6 +744,8 @@ function Foot({
   );
 }
 
+const plainLetters = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
 function subsequenceScore(haystack: string, needle: string): number {
   if (haystack.startsWith(needle)) return 0;
   if (haystack.includes(` ${needle}`)) return 1;
@@ -775,9 +777,14 @@ function ActionMenu({ menu }: { menu: Menu }) {
   const { coins } = useWorld();
   const { thing, set } = menu;
   const id = thingId(thing);
-  const typed = menu.typed.trim().toLowerCase();
-  const all = actionsFor(thing);
-  const step = (next: Partial<Menu>) => setUi({ menu: { ...menu, typed: '', at: 0, ...next } });
+  const typed = plainLetters(menu.typed.trim());
+  const listed = actionsFor(thing);
+  const all = menu.first ? [...listed.filter((a) => a.id === menu.first), ...listed.filter((a) => a.id !== menu.first)] : listed;
+  const step = (next: Partial<Menu>) => setUi({ menu: { ...menu, typed: '', at: 0, from: menu, ...next } });
+  const pressedOn = useRef<string | null>(null);
+  useEventListener(document, 'pointerup', () => {
+    pressedOn.current = null;
+  });
   const items: Item[] = all
     .filter((a) => set !== 'key' || keyOf(a))
     .map((a) => {
@@ -822,9 +829,9 @@ function ActionMenu({ menu }: { menu: Menu }) {
     });
   }
   const score = (item: Item) => {
-    const byName = subsequenceScore(item.name.toLowerCase(), typed);
+    const byName = subsequenceScore(plainLetters(item.name), typed);
     if (byName < 4) return byName;
-    return item.words ? Math.min(4, subsequenceScore(item.words.toLowerCase(), typed) + 1) : 4;
+    return item.words ? Math.min(4, subsequenceScore(plainLetters(item.words), typed) + 1) : 4;
   };
   const shown = typed && !menu.action ? items.filter((a) => score(a) < 4).sort((a, b) => score(a) - score(b)) : items;
   const at = Math.min(menu.at, Math.max(0, shown.length - 1));
@@ -837,15 +844,24 @@ function ActionMenu({ menu }: { menu: Menu }) {
   }, []);
 
   const panelHeightRef = useRef(0);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const filtered = useRef(false);
+  filtered.current = Boolean(typed) && !menu.action;
+  useWhenSet(filtered.current ? typed : null, () => {
+    panelHeightRef.current = 0;
+    if (panelRef.current) panelRef.current.style.minBlockSize = '';
+  });
   const stopPanelResizeRef = useRef<(() => void) | null>(null);
   const attachPanel = useCallback((el: HTMLDivElement | null) => {
     stopPanelResizeRef.current?.();
     stopPanelResizeRef.current = null;
+    panelRef.current = el;
     if (!el) {
       panelHeightRef.current = 0;
       return;
     }
     const grow = () => {
+      if (filtered.current) return;
       const next = nextPanelHeight({
         current: panelHeightRef.current,
         measured: el.getBoundingClientRect().height,
@@ -871,12 +887,16 @@ function ActionMenu({ menu }: { menu: Menu }) {
   const pressed = set === 'key' ? menu.typed.slice(-1).toUpperCase() : typed;
   const problem = chosen && pressed ? (set === 'word' ? wordProblem(pressed, coins, now) : keyProblem(pressed, chosen)) : null;
   const backToList = () =>
-    step({
-      action: undefined,
-      at: Math.max(
-        0,
-        items.findIndex((x) => x.id === chosen?.id),
-      ),
+    setUi({
+      menu: menu.from ?? {
+        ...menu,
+        action: undefined,
+        typed: '',
+        at: Math.max(
+          0,
+          items.findIndex((x) => x.id === chosen?.id),
+        ),
+      },
     });
   const keep = () => {
     if (!chosen || !pressed || problem) return;
@@ -946,7 +966,17 @@ function ActionMenu({ menu }: { menu: Menu }) {
                 data-danger={a.danger || undefined}
                 className="bx-row"
                 data-set={a.id === 'set-word' || undefined}
-                onClick={a.run}
+                onPointerMove={() => {
+                  if (document.documentElement.dataset.bxPointer && i !== at) setUi({ menu: { ...menu, at: i } });
+                }}
+                onPointerDown={(e) => {
+                  if (e.button === 0 && !e.ctrlKey) pressedOn.current = a.id;
+                }}
+                onPointerUp={(e) => {
+                  const was = pressedOn.current;
+                  pressedOn.current = null;
+                  if (was !== null && e.button === 0 && !e.ctrlKey) a.run();
+                }}
               >
                 <Mark icon={a.icon} />
                 <span className="bx-nm">
@@ -979,6 +1009,11 @@ function ActionMenu({ menu }: { menu: Menu }) {
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             const mod = e.metaKey || e.ctrlKey;
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
             if (e.key === 'Enter') {
               e.preventDefault();
               if (e.repeat) return;
@@ -1002,11 +1037,15 @@ function ActionMenu({ menu }: { menu: Menu }) {
               }
             } else if (chosen) {
               if (e.key === 'Backspace' && !menu.typed) remove();
+            } else if (mod && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.repeat) shown[Number(e.key) - 1]?.run();
             } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
               e.preventDefault();
               const nextIdx = e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : Math.max(0, at - 1);
               setUi({ menu: { ...menu, at: nextIdx } });
-            } else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && !menu.typed) {
+            } else if (((e.key === 'ArrowLeft' && !set) || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
               back();
             }
