@@ -274,7 +274,7 @@ export function openBox(typed = '', view?: View) {
   if (nextView.v === 'list' && listInputEl) {
     listInputEl.focus({ preventScroll: true });
     const end = query.length;
-    listInputEl.setSelectionRange(end, end);
+    listInputEl.setSelectionRange(kept ? 0 : end, end);
   }
 }
 

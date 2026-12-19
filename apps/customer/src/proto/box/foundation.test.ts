@@ -24,6 +24,7 @@ import {
   openBox,
   openForm,
   push,
+  registerListInput,
   registerReviewHost,
   sanitizeDraft,
   setQuery,
@@ -579,6 +580,30 @@ describe('foundation', () => {
     closeBox(false);
     openBox('b');
     expect(getUi().query).toBe('b');
+  });
+
+  // Catches: kept search text not selected on reopen, so typing adds to it instead of replacing it
+  it('selects the kept search text on reopen, so typing replaces it', () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    registerListInput(input);
+    try {
+      openBox();
+      setQuery('buy eth');
+      closeBox(false);
+      input.value = 'buy eth';
+      openBox();
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, 7]);
+      closeBox(false);
+      vi.advanceTimersByTime(KEEP_SEARCH_MS + 1);
+      input.value = '';
+      openBox('b');
+      input.value = 'b';
+      expect(getUi().query).toBe('b');
+    } finally {
+      registerListInput(null);
+      input.remove();
+    }
   });
 
   // Catches: a closed order review or money form coming back when the box is reopened
