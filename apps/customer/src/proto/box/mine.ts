@@ -1,27 +1,43 @@
 import { useSyncExternalStore } from 'react';
 import type { Pin, Word } from './store';
 
+export type Use = { points: number; at: number; texts: string[] };
 export type Mine = {
   pins: Pin[];
   words: Word[];
   watched: string[];
-  uses: Record<string, number>;
+  uses: Record<string, Use>;
   done: Record<string, number>;
   offered: string[];
   keysOff: boolean;
   keys: Record<string, string>;
   recent: string[];
 };
-const RECENT_MAX = 20;
+const RECENT_MAX = 64;
+const DAY_MS = 86_400_000;
+const HALF_LIFE_MS = 10 * DAY_MS;
+const LEARNED_MS = 17 * DAY_MS;
+const LEARNED_TEXTS = 3;
+let clock = () => Date.now();
+export const setClock = (next: (() => number) | null) => void (clock = next ?? (() => Date.now()));
 const KEY = 'intafaced.trial.box.v1';
 const EMPTY: Mine = { pins: [], words: [], watched: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {}, recent: [] };
 
 const folded = (words: readonly Word[]): Word[] => words.map((w) => ({ ...w, word: w.word.toLowerCase() }));
 
+const dated = (uses: Record<string, unknown>): Record<string, Use> =>
+  Object.fromEntries(
+    Object.entries(uses).flatMap(([id, use]): [string, Use][] => {
+      if (typeof use === 'number') return use > 0 ? [[id, { points: use, at: clock(), texts: [] }]] : [];
+      const kept = use as Partial<Use> | null;
+      return kept && typeof kept.points === 'number' && typeof kept.at === 'number' && Array.isArray(kept.texts) ? [[id, kept as Use]] : [];
+    }),
+  );
+
 function load(): Mine {
   try {
     const saved = { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Mine>) };
-    return { ...saved, words: folded(saved.words), recent: saved.recent.slice(0, RECENT_MAX) };
+    return { ...saved, words: folded(saved.words), uses: dated(saved.uses), recent: saved.recent.slice(0, RECENT_MAX) };
   } catch {
     return EMPTY;
   }
@@ -46,7 +62,19 @@ export const useMine = () =>
     getMine,
   );
 
-export const used = (id: string) => setMine({ uses: { ...mine.uses, [id]: (mine.uses[id] ?? 0) + 1 } });
+export function usesOf(id: string): number {
+  const use = mine.uses[id];
+  return use ? Math.max(1, use.points * 0.5 ** (Math.max(0, clock() - use.at) / HALF_LIFE_MS)) : 0;
+}
+export const learnedTexts = (id: string): readonly string[] => {
+  const use = mine.uses[id];
+  return use && clock() - use.at < LEARNED_MS ? use.texts : [];
+};
+export function used(id: string, text = '') {
+  const before = mine.uses[id]?.texts ?? [];
+  const texts = text ? [text, ...before.filter((x) => x !== text)].slice(0, LEARNED_TEXTS) : before;
+  setMine({ uses: { ...mine.uses, [id]: { points: usesOf(id) + 1, at: clock(), texts } } });
+}
 
 export const pinOf = (thing: string) => mine.pins.find((p) => p.thing === thing);
 export const pin = {

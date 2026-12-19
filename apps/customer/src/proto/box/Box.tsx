@@ -17,6 +17,8 @@ import {
   keyProblem,
   nameOf,
   openOf,
+  ROWS,
+  RUN_ROW,
   setStars,
   thingId,
   thingOfSpec,
@@ -203,8 +205,8 @@ function groupsOf(query: string, context: Thing | null, left: FormSpec | null, p
   if (query.trim()) {
     const rows = search(query, context ? coinOfThing(context) : null);
     const more = takers(query);
-    const rest = more.rows.filter((r) => !rows.some((x) => x.kind === 'go' && x.label === r.label));
-    return [...(rows.length ? [{ title: null, rows }] : []), { title: more.title, rows: rest }];
+    const rest = more.rows.filter((r) => !rows.some((x) => x.id === r.id || x.label === r.label));
+    return [...(rows.length ? [{ title: null, rows }] : []), ...(rest.length ? [{ title: more.title, rows: rest }] : [])];
   }
   const groups: Group[] = [];
   const plan = left && planOf(left);
@@ -269,7 +271,13 @@ function useGroups(query: string, context: Thing | null, left: FormSpec | null, 
 }
 
 const thingIn = (r: Result | undefined): Thing | null =>
-  r?.kind === 'thing' || r?.kind === 'act' ? r.thing : r?.kind === 'form' ? thingOfSpec(r.spec) : null;
+  r?.kind === 'thing' || r?.kind === 'act'
+    ? r.thing
+    : r?.kind === 'form'
+      ? thingOfSpec(r.spec)
+      : r && ROWS[r.id]
+        ? { kind: 'row', id: r.id }
+        : null;
 
 function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   if (r.kind === 'thing' && r.thing.kind === 'coin') {
@@ -287,19 +295,24 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
     const p = w.positions.find((x) => x.symbol === symbol);
     return p ? <span className={hidden ? '' : trend(p.unrealisedPnl)}>{hidden ? '••••' : num.moneyChange(p.unrealisedPnl)}</span> : null;
   }
-  if (r.kind === 'keys') return <span className="bx-q">{getMine().keysOff ? 'off' : 'on'}</span>;
   if (
     hidden &&
     ((r.kind === 'thing' && r.thing.kind === 'balance') ||
       (r.kind === 'form' && r.right && (r.spec.form === 'move' || /you have \d/.test(r.right))))
   )
     return '••••';
-  const word = r.kind === 'act' ? wordFor(r.action, thingId(r.thing)) : undefined;
+  const word = r.kind === 'act' ? wordFor(r.action, thingId(r.thing)) : ROWS[r.id] ? wordFor(RUN_ROW, `row:${r.id}`) : undefined;
   const kind = r.kind === 'go' ? 'Page' : r.kind === 'thing' ? (r.thing.kind === 'order' ? 'Order' : 'Page') : 'Action';
   return (
     <>
       {word ? <K>{word}</K> : null}
-      <span className={r.off ? 'bx-warn' : 'bx-q'}>{(r.kind === 'thing' && r.thing.kind === 'order' ? undefined : r.right) ?? kind}</span>
+      <span className={r.off ? 'bx-warn' : 'bx-q'}>
+        {r.kind === 'keys'
+          ? getMine().keysOff
+            ? 'off'
+            : 'on'
+          : ((r.kind === 'thing' && r.thing.kind === 'order' ? undefined : r.right) ?? kind)}
+      </span>
     </>
   );
 }
@@ -494,6 +507,7 @@ function List({ active }: { active: boolean }) {
     };
 
     const atTop = none || (!lost && at <= first);
+    if (e.key === 'ArrowUp' && e.repeat && !isRecalling() && atTop) return e.preventDefault();
     if ((e.key === 'ArrowUp' && (isRecalling() || (ui.query === '' && atTop))) || (e.key === 'ArrowDown' && isRecalling())) {
       if (recall(e.key === 'ArrowUp' ? 1 : -1)) return e.preventDefault();
     }
@@ -761,6 +775,13 @@ function subsequenceScore(haystack: string, needle: string): number {
   return 3;
 }
 
+const SHAKE_PX = [0, -7, 7, -5, 6, 0];
+const shake = (inside: Element | null) =>
+  void inside?.closest('.bx-box')?.animate?.(
+    SHAKE_PX.map((x) => ({ transform: `translateX(${x}px)` })),
+    { duration: 250, easing: 'ease-in-out' },
+  );
+
 type Item = {
   id: string;
   name: string;
@@ -815,20 +836,35 @@ function ActionMenu({ menu }: { menu: Menu }) {
   if (!set) {
     items.push({
       id: 'set-word',
-      name: 'Give one a short word…',
+      name: thing.kind === 'row' ? 'Give it a short word…' : 'Give one a short word…',
       words: 'short word alias',
       icon: 'key',
-      does: 'Choose one',
-      run: () => step({ set: 'word' }),
+      does: thing.kind === 'row' ? 'Open' : 'Choose one',
+      run: () => step({ set: 'word', ...(thing.kind === 'row' ? { action: RUN_ROW } : {}) }),
     });
-    items.push({
-      id: 'set-key',
-      name: 'Change a letter key…',
-      words: 'key shortcut letter',
-      icon: 'sliders',
-      does: 'Choose one',
-      run: () => step({ set: 'key' }),
-    });
+    for (const w of mine.words.filter((x) => x.thing === id && listed.some((a) => a.id === x.action)))
+      items.push({
+        id: `drop-word:${w.action}`,
+        name: `Remove short word “${w.word}”`,
+        words: 'delete alias',
+        hint: thing.kind === 'row' ? undefined : listed.find((a) => a.id === w.action)!.name(thing),
+        danger: true,
+        icon: 'close',
+        does: 'Remove',
+        run: () => {
+          keepWord(null, w.action, id);
+          setUi({ menu: { ...menu, typed: '', at: 0 } });
+        },
+      });
+    if (thing.kind !== 'row')
+      items.push({
+        id: 'set-key',
+        name: 'Change a letter key…',
+        words: 'key shortcut letter',
+        icon: 'sliders',
+        does: 'Choose one',
+        run: () => step({ set: 'key' }),
+      });
   }
   const score = (item: Item) => {
     const byName = subsequenceScore(plainLetters(item.name), typed);
@@ -901,6 +937,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
       },
     });
   const keep = () => {
+    if (chosen && !menu.typed.trim()) return shake(panelRef.current);
     if (!chosen || !pressed || problem) return;
     if (set === 'word') keepWord(pressed, chosen.id, id);
     else setMine({ keys: { ...mine.keys, [chosen.id]: pressed } });
@@ -949,7 +986,18 @@ function ActionMenu({ menu }: { menu: Menu }) {
                     : 'Press a new letter to change it.')}
             </p>
             {now && !pressed && (set === 'word' || mine.keys[chosen.id]) ? (
-              <Key variant="quiet" tabIndex={-1} data-bx="do" onClick={remove}>
+              <Key
+                variant="quiet"
+                tabIndex={-1}
+                data-bx="do"
+                onClick={remove}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Tab') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  inputRef.current?.focus();
+                }}
+              >
                 {set === 'word' ? 'Remove it' : 'Back to the usual letter'} <K>⌫</K>
               </Key>
             ) : null}
@@ -1014,6 +1062,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
             if (e.key === 'Tab') {
               e.preventDefault();
               e.stopPropagation();
+              panelRef.current?.querySelector<HTMLElement>('.bx-press button')?.focus();
               return;
             }
             if (e.key === 'Enter') {

@@ -10,12 +10,13 @@ export type Thing =
   | { kind: 'position'; symbol: string }
   | { kind: 'order'; id: string }
   | { kind: 'balance'; account: 'cash' | 'spot' | 'futures' }
-  | { kind: 'page'; path: string; title: string; icon: IconName };
+  | { kind: 'page'; path: string; title: string; icon: IconName }
+  | { kind: 'row'; id: string };
 
 export type ThingKind = Thing['kind'];
 
 export const thingId = (t: Thing): string =>
-  `${t.kind}:${t.kind === 'coin' ? t.coin : t.kind === 'position' ? t.symbol : t.kind === 'order' ? t.id : t.kind === 'balance' ? t.account : t.path}`;
+  `${t.kind}:${t.kind === 'coin' ? t.coin : t.kind === 'position' ? t.symbol : t.kind === 'order' ? t.id : t.kind === 'balance' ? t.account : t.kind === 'row' ? t.id : t.path}`;
 
 export const PAGES: readonly { path: string; title: string; icon: IconName; also: string }[] = [
   { path: '/home', title: 'Home', icon: 'home', also: 'overview portfolio' },
@@ -29,6 +30,14 @@ export const PAGES: readonly { path: string; title: string; icon: IconName; also
   { path: '/help', title: 'Help', icon: 'help', also: 'support question' },
 ];
 
+export const RUN_ROW = 'run-row';
+export const ROWS: Readonly<Record<string, { label: string; icon: IconName }>> = {
+  'g:trade': { label: 'Buy or sell', icon: 'trade' },
+  'g:alert': { label: 'Tell me at a price', icon: 'bell' },
+  'g:words': { label: 'Your short words', icon: 'key' },
+  'g:keys': { label: 'Letter keys on pages', icon: 'sliders' },
+};
+
 export function thingOf(id: string): Thing | null {
   const at = id.indexOf(':');
   const rest = id.slice(at + 1);
@@ -41,6 +50,8 @@ export function thingOf(id: string): Thing | null {
       return { kind: 'order', id: rest };
     case 'balance':
       return { kind: 'balance', account: rest as 'cash' | 'spot' | 'futures' };
+    case 'row':
+      return ROWS[rest] ? { kind: 'row', id: rest } : null;
     case 'page': {
       const page = PAGES.find((p) => p.path === rest);
       return page ? { kind: 'page', path: page.path, title: page.title, icon: page.icon } : null;
@@ -62,6 +73,7 @@ export function nameOf(t: Thing): string {
   const w = getWorld();
   if (t.kind === 'coin') return coinName(t.coin);
   if (t.kind === 'page') return t.title;
+  if (t.kind === 'row') return ROWS[t.id]!.label;
   if (t.kind === 'balance') return t.account === 'cash' ? 'Ready to use' : t.account === 'spot' ? 'Cash in Spot' : 'Cash in Futures';
   if (t.kind === 'position')
     return `Your ${coinName(baseOf(t.symbol))} ${w.positions.find((p) => p.symbol === t.symbol)?.side ?? 'position'}`;
@@ -168,6 +180,18 @@ export const setStars = (has: (coin: string) => boolean, toggle: (coin: string) 
 export const isStarred = (coin: string) => starred(coin);
 
 export const ACTIONS: readonly Action[] = [
+  {
+    id: RUN_ROW,
+    title: 'Run it',
+    on: ['row'],
+    words: 'run open start',
+    icon: 'arrow',
+    movesMoney: false,
+    touches: 'nothing',
+    name: () => 'Run it',
+    when: () => true,
+    run: () => null,
+  },
   {
     id: 'buy',
     title: 'Buy',

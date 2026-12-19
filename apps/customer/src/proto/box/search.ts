@@ -3,9 +3,9 @@ import { num } from '../../data/figures';
 import { ratio, str, times, type Scaled } from '../../data/decimal';
 import { searchRooms } from '../../app/navigation';
 import { coinName, getWorld, n, type Coin } from './store';
-import { getMine } from './mine';
+import { getMine, learnedTexts, usesOf as uses } from './mine';
 import { BEGUN, bestMatch, EXACT, findMatch, INSIDE, isGapped, isScattered, pageMatch, plain, type Match } from './find';
-import { actionById, fuller, nameOf, PAGES, perpDraft, thingId, thingOf, type FormSpec, type Thing } from './actions';
+import { actionById, fuller, nameOf, PAGES, perpDraft, ROWS, thingId, thingOf, type FormSpec, type Thing } from './actions';
 
 export type Result = {
   id: string;
@@ -114,7 +114,6 @@ const meantForMoney = <T extends Found>(found: T[]): T[] => {
   return found.filter((x) => !(named ? isGapped(x.match) : isScattered(x.match))).sort((a, b) => a.match.how - b.match.how);
 };
 const ROOMS_MAX = 4;
-const uses = (id: string) => getMine().uses[id] ?? 0;
 
 const money = (value: Scaled) => {
   const million = n('1000000');
@@ -247,7 +246,7 @@ const convertRow = (from: string, to: string, amount?: string): Result => ({
 });
 
 const GENERAL: readonly Result[] = [
-  { id: 'g:trade', kind: 'type', text: 'buy ', label: 'Buy or sell', icon: 'trade' },
+  { id: 'g:trade', kind: 'type', text: 'buy ', ...ROWS['g:trade']! },
   {
     id: 'g:move',
     kind: 'act',
@@ -259,10 +258,11 @@ const GENERAL: readonly Result[] = [
   { id: 'g:deposit', kind: 'act', action: 'deposit', thing: { kind: 'balance', account: 'spot' }, label: 'Deposit', icon: 'deposit' },
   { id: 'g:withdraw', kind: 'act', action: 'withdraw', thing: { kind: 'balance', account: 'spot' }, label: 'Withdraw', icon: 'withdraw' },
   { id: 'g:convert', kind: 'act', action: 'convert', thing: { kind: 'balance', account: 'spot' }, label: 'Convert', icon: 'swap' },
-  { id: 'g:alert', kind: 'type', text: 'alert ', label: 'Tell me at a price', icon: 'bell' },
-  { id: 'g:words', kind: 'type', text: 'words', label: 'Your short words', icon: 'key' },
-  { id: 'g:keys', kind: 'keys', label: 'Letter keys on pages', icon: 'sliders' },
+  { id: 'g:alert', kind: 'type', text: 'alert ', ...ROWS['g:alert']! },
+  { id: 'g:words', kind: 'type', text: 'words', ...ROWS['g:words']! },
+  { id: 'g:keys', kind: 'keys', ...ROWS['g:keys']! },
 ];
+export const rowById = (id: string) => GENERAL.find((g) => g.id === id);
 
 export const searchedRows = (w = getWorld()) =>
   w.coins.length + w.orders.length + w.positions.length * 5 + PAGES.length + 3 + GENERAL.length;
@@ -284,6 +284,7 @@ const thing = (t: Thing): Result => {
     const value = t.account === 'cash' ? str(n(w.cash.spot) + n(w.cash.futures)) : w.cash[t.account];
     return { id, kind: 'thing', thing: t, label, icon: 'wallet', sub: 'USDC', right: num.price(value) };
   }
+  if (t.kind === 'row') return rowById(t.id)!;
   return { id, kind: 'thing', thing: t, label, icon: t.icon };
 };
 export const thingResult = thing;
@@ -293,21 +294,23 @@ const actOn = (action: string, t: Thing): Result => {
   const coin = t.kind === 'coin' ? t.coin : undefined;
   const name = coin ? coinName(coin) : nameOf(t);
   const label =
-    action === 'buy' || action === 'sell'
-      ? `${a.name(t)} ${name}`
-      : action === 'close-half'
-        ? `Close half of ${name.replace(/^Your/, 'your')}`
-        : action === 'close-all'
-          ? `Close all of ${name.replace(/^Your/, 'your')}`
-          : action === 'protect'
-            ? `Protect ${name.replace(/^Your/, 'your')}`
-            : action === 'reverse'
-              ? `Reverse ${name.replace(/^Your/, 'your')}`
-              : action === 'alert'
-                ? `Tell me when ${name} reaches…`
-                : action === 'desk'
-                  ? `${name} on Pro Desk`
-                  : a.name(t);
+    t.kind === 'row'
+      ? nameOf(t)
+      : action === 'buy' || action === 'sell'
+        ? `${a.name(t)} ${name}`
+        : action === 'close-half'
+          ? `Close half of ${name.replace(/^Your/, 'your')}`
+          : action === 'close-all'
+            ? `Close all of ${name.replace(/^Your/, 'your')}`
+            : action === 'protect'
+              ? `Protect ${name.replace(/^Your/, 'your')}`
+              : action === 'reverse'
+                ? `Reverse ${name.replace(/^Your/, 'your')}`
+                : action === 'alert'
+                  ? `Tell me when ${name} reaches…`
+                  : action === 'desk'
+                    ? `${name} on Pro Desk`
+                    : a.name(t);
   return {
     id: `${action}|${thingId(t)}`,
     kind: 'act',
@@ -320,9 +323,11 @@ const actOn = (action: string, t: Thing): Result => {
 };
 export const actResult = actOn;
 
+const wordRow = (action: string, t: Thing): Result => (t.kind === 'row' && rowById(t.id)) || actOn(action, t);
+
 const asWord = (query: string): Result[] => {
   const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return [];
+  if (!trimmed || /^\s/.test(query)) return [];
   const [typed = '', ...more] = trimmed.split(/\s+/);
   const first = plain(typed);
   if (!first) return [];
@@ -348,14 +353,14 @@ const asWord = (query: string): Result[] => {
         ...literal,
       ];
     if (asked.amount) return literal;
-    return [{ ...actOn(exact.action, t), sub: tell }];
+    return [{ ...wordRow(exact.action, t), sub: tell }];
   }
   if (more.length === 0) {
     return getMine()
       .words.filter((w) => w.word.startsWith(first))
       .flatMap((w): Result[] => {
         const t = thingOf(w.thing);
-        return t && actionById(w.action) ? [{ ...actOn(w.action, t), sub: `your word: ${w.word}` }] : [];
+        return t && actionById(w.action) ? [{ ...wordRow(w.action, t), sub: `your word: ${w.word}` }] : [];
       });
   }
   return [];
@@ -415,14 +420,40 @@ function futuresRows(query: string, here: string | null): Result[] | null {
   });
 }
 
+const PLACE = { word: 0, learned: 1, name: 2, learnedShort: 3, ticker: 4, wordBegun: 5, learnedLonger: 6, learnedShorter: 7, rest: 8 };
+const LEARNED_REACH = 3;
+
+function placeOf(r: Result, text: string, own: readonly Result[]): number {
+  const long = text.length > 2;
+  if (own.includes(r)) return getMine().words.some((w) => w.word === text.split(' ')[0]) ? PLACE.word : PLACE.wordBegun;
+  const texts = r.off || !text ? [] : learnedTexts(r.id);
+  if (texts.includes(text)) return long ? PLACE.learned : PLACE.learnedShort;
+  if (long && plain(r.label) === text) return PLACE.name;
+  if (r.kind === 'thing' && r.thing.kind === 'coin' && plain(r.thing.coin) === text) return PLACE.ticker;
+  if (texts.some((x) => x.startsWith(text))) return PLACE.learnedLonger;
+  if (texts.some((x) => text.startsWith(x) && text.length - x.length <= LEARNED_REACH)) return PLACE.learnedShorter;
+  return PLACE.rest;
+}
+
+function inOrder(rows: readonly Result[], query: string, own: readonly Result[] = []): Result[] {
+  const text = plain(query).trim();
+  const seen = new Set<string>();
+  const placed = rows.filter((r) => !seen.has(r.id) && seen.add(r.id)).map((r) => ({ r, place: placeOf(r, text, own) }));
+  return shown(
+    placed
+      .sort((a, b) => a.place - b.place)
+      .slice(0, 8)
+      .map((x) => x.r),
+  );
+}
+
 export function search(raw: string, here: string | null): Result[] {
   const rest = everyOther(raw, here);
   const quoted = /^[“"](.+?)[”"]?$/.test(raw.trim());
   const futures = quoted || asWord(raw).length ? [] : (futuresRows(raw, here) ?? []);
   if (!futures.length) return rest;
   const merged = futures.some((r) => !r.off) ? [...futures, ...rest] : [...rest.slice(0, 8 - futures.length), ...futures];
-  const seen = new Set<string>();
-  return shown(merged.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8));
+  return inOrder(merged, raw);
 }
 
 function everyOther(raw: string, here: string | null): Result[] {
@@ -620,8 +651,7 @@ function everyOther(raw: string, here: string | null): Result[] {
     const loose = titled.filter((x) => isGapped(x.match)).slice(0, ROOMS_MAX);
     out.push(...[...described, ...loose.map((x) => x.room)].map(roomRow));
   }
-  const seen = new Set<string>();
-  return shown(out.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8));
+  return inOrder(out, query, own);
 }
 
 const shown = (rows: Result[]): Result[] => rows.map((r, i) => (i === 0 && r.card ? { ...r, off: false } : r));

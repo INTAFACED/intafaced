@@ -15,7 +15,8 @@ import {
   type FormSpec,
   type Thing,
 } from './actions';
-import { areaOf, search, type Result } from './search';
+import { plain } from './find';
+import { areaOf, search, type Result, rowById } from './search';
 import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
@@ -412,8 +413,8 @@ export function recall(step: 1 | -1): boolean {
 
 export function setQuery(next: string) {
   recalling = null;
-  if (next.endsWith(' ') && next.trim().length > 0 && !next.trim().includes(' ')) {
-    const token = next.trim().toLowerCase();
+  if (/^\S+ $/.test(next)) {
+    const token = next.slice(0, -1).toLowerCase();
     const word = getMine().words.find((w) => w.word === token);
     const t = word && thingOf(word.thing);
     const a = word && actionById(word.action);
@@ -707,9 +708,18 @@ function navigateAndClose(href: string) {
   }
 }
 
+function runRow(id: string) {
+  const r = rowById(id);
+  if (!r) return;
+  if (ui.menu) flushSync(() => setUi({ menu: null }));
+  listInputEl?.focus({ preventScroll: true });
+  pick(r);
+}
+
 export function doAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
+  if (t.kind === 'row') return runRow(t.id);
   if ('form' in a && a.form) return openForm(a.form(t));
   didIt(action, thingId(t));
   if ('go' in a && a.go) {
@@ -732,6 +742,7 @@ export function doAction(action: string, t: Thing) {
 export function runInlineAction(action: string, t: Thing) {
   const a = actionById(action);
   if (!a) return;
+  if (t.kind === 'row') return runRow(t.id);
   if ('form' in a && a.form) return openForm(a.form(t));
   didIt(action, thingId(t));
   if ('go' in a && a.go) {
@@ -747,10 +758,11 @@ export function runInlineAction(action: string, t: Thing) {
 
 export function pick(r: Result) {
   if (r.off) return;
-  if (ui.open && top().v === 'list' && !ui.menu && ui.query.trim()) keepSearch(ui.query);
+  const searched = ui.open && top().v === 'list' && !ui.menu ? ui.query : '';
+  if (searched.trim()) keepSearch(searched);
   recalling = null;
   if (r.kind !== 'type') {
-    used(r.kind === 'thing' ? thingId(r.thing) : r.id);
+    used(r.id, plain(searched).trim());
     if (r.id.startsWith('g:')) used(`${areaOf(location.pathname)}/${r.id}`);
   }
   if (r.kind === 'type') return setUi({ query: r.text, at: null });

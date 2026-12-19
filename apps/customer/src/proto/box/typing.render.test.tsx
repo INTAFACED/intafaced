@@ -108,14 +108,14 @@ describe('typing in the box', () => {
   });
 
   // Catches: searches that led somewhere never being kept, or the list growing without end
-  it('keeps the search that led somewhere, the last 20 only, without repeats', () => {
+  it('keeps the search that led somewhere, the last 64 only, without repeats', () => {
     act(() => openBox());
     act(() => setQuery('deposit 50'));
     press('Enter');
     expect(getMine().recent[0]).toBe('deposit 50');
-    for (let i = 0; i < 25; i += 1) keepSearch(`coin ${i}`);
+    for (let i = 0; i < 70; i += 1) keepSearch(`coin ${i}`);
     keepSearch('coin 3');
-    expect(getMine().recent).toHaveLength(20);
+    expect(getMine().recent).toHaveLength(64);
     expect(getMine().recent[0]).toBe('coin 3');
     expect(getMine().recent.filter((x) => x === 'coin 3')).toHaveLength(1);
   });

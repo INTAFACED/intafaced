@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PAGES } from './actions';
 import { findMatch, isGapped, pageMatch } from './find';
 import table from './finding-table.json';
 import { FULL_MARKETS, fullRows } from './fullrows';
-import { setMine } from './mine';
+import { setClock, setMine } from './mine';
 import { search } from './search';
 import { getWorld, type Coin } from './store';
 import { getUi, setQuery } from './ui';
@@ -18,6 +18,7 @@ const coin = (ticker: string, name: string, last = '100'): Coin => ({
   change: '0',
   volume: '1',
 });
+const NOW = 1_800_000_000_000;
 const COINS = [coin('BTC', 'Bitcoin', '60000'), coin('ETH', 'Ethereum', '3000'), coin('SOL', 'Solana', '150')];
 const position = (ticker: string) => ({
   symbol: `${ticker}-PERP`,
@@ -38,7 +39,9 @@ const matchOfRow = (typed: string, r: Row) =>
   r.keywords ? pageMatch(typed, r.title, r.keywords.join(' ')) : findMatch(typed, r.title, r.subtitle);
 
 describe('finding rows from typed text', () => {
+  afterEach(() => setClock(null));
   beforeEach(() => {
+    setClock(() => NOW);
     Object.assign(getWorld(), {
       ready: true,
       coins: COINS,
@@ -127,7 +130,7 @@ describe('finding rows from typed text', () => {
   // Catches: frequent use lifting a loosely matched coin above the one named exactly
   it('puts exact, then begun names above names found with gaps, however often those were used', () => {
     getWorld().coins = [coin('SXOL', 'Sxoxl'), coin('SOLX', 'Solxa'), ...COINS];
-    setMine({ uses: { 'coin:SXOL': 500 } });
+    setMine({ uses: { 'coin:SXOL': { points: 500, at: NOW, texts: [] } } });
     expect(ids('sol').filter((id) => id.startsWith('coin:'))).toEqual(['coin:SOL', 'coin:SOLX', 'coin:SXOL']);
   });
 
