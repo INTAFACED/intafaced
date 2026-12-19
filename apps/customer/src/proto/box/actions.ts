@@ -2,6 +2,7 @@ import type { IconName } from '@intafaced/ui/app';
 import { num } from '../../data/figures';
 import { DESK_PATH } from '../../app/way-in';
 import { isHiddenPath } from '../../app/feature-registry';
+import { findRoom } from '../../app/navigation';
 import { coinName, getWorld, n, baseOf } from './store';
 import { getMine, pin, pinOf, setMine } from './mine';
 
@@ -54,7 +55,11 @@ export function thingOf(id: string): Thing | null {
       return ROWS[rest] ? { kind: 'row', id: rest } : null;
     case 'page': {
       const page = PAGES.find((p) => p.path === rest);
-      return page ? { kind: 'page', path: page.path, title: page.title, icon: page.icon } : null;
+      if (page) return { kind: 'page', path: page.path, title: page.title, icon: page.icon };
+      const room = findRoom(rest);
+      return room?.path === rest && !room.hidden && !isHiddenPath(rest)
+        ? { kind: 'page', path: rest, title: room.title, icon: 'compass' }
+        : null;
     }
     default:
       return null;

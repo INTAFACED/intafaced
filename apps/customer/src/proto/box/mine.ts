@@ -94,6 +94,13 @@ export function used(id: string, text = '') {
   setMine({ uses: { ...mine.uses, [id]: { points: usesOf(id) + PER_OPENING, at: clock(), texts } } });
 }
 
+const countsOf = (row: string) => Object.keys(mine.uses).filter((id) => id === row || id.endsWith(`/${row}`));
+export const hasLearned = (row: string) => countsOf(row).some((id) => usesOf(id) > NEVER_OPENED || learnedTexts(id).length > 0);
+export function resetRanking(row: string) {
+  const own = countsOf(row);
+  setMine({ uses: Object.fromEntries(Object.entries(mine.uses).filter(([id]) => !own.includes(id))) });
+}
+
 export const pinOf = (thing: string) => mine.pins.find((p) => p.thing === thing);
 export const pin = {
   add: (thing: string) => pinOf(thing) || setMine({ pins: [...mine.pins, { thing, size: 1 }] }),

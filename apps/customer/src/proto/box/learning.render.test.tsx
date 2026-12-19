@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
-import { getMine, keepSearch, keepWord, setClock, setMine, used, usesOf } from './mine';
+import { getMine, keepSearch, keepWord, resetRanking, setClock, setMine, used, usesOf } from './mine';
 import { areaOf, often, rowById, search } from './search';
 import { getWorld, type Coin } from './store';
 import { closeBox, doAction, getUi, openBox, openMenu, pick, setQuery, setUi } from './ui';
@@ -395,7 +395,91 @@ describe('short words, earlier searches and learning', () => {
     press('ArrowDown', panel());
     press('Enter', panel());
     expect(getMine().words).toEqual([]);
-    expect(names()).toEqual(['Run it', 'Give it a short word…']);
+    expect(names()).toEqual(['Run it', 'Give it a short word…', 'Reset ranking']);
     expect(sent.filter((x) => x.includes('/__demo/'))).toEqual([]);
+  });
+
+  // Catches: learning that can't be undone, a reset that reaches other rows or comes back after a reload, or one that moves ⌘↵ and ⌥↵
+  it('resets the ranking of the chosen row only, and offers it only where something was learned', () => {
+    const names = () => [...doc().querySelectorAll('#bx-actlist b')].map((x) => x.textContent);
+    const openOn = (typed: string, id: string) => {
+      act(() => openBox());
+      act(() => setQuery(typed));
+      act(() => setUi({ at: ids(typed).indexOf(id) }));
+      act(() => void document.dispatchEvent(new Event('bx:menu')));
+    };
+    const signs = () => [...doc().querySelectorAll('#bx-actlist .bx-row')].slice(0, 3).map((x) => x.textContent);
+
+    openOn('coin', 'coin:DOGE');
+    expect(names()).not.toContain('Reset ranking');
+    const before = signs();
+    act(() => setUi({ menu: null }));
+
+    for (let i = 0; i < 3; i += 1) openWith('coin', 'coin:DOGE');
+    openWith('doge', 'alert|coin:DOGE');
+    openWith('btc', 'coin:BTC');
+    expect(ids('coin')[0]).toBe('coin:DOGE');
+    const { 'coin:DOGE': _reset, ...others } = getMine().uses;
+    expect(Object.keys(others)).toEqual(expect.arrayContaining(['alert|coin:DOGE', 'coin:BTC']));
+
+    openOn('coin', 'coin:DOGE');
+    expect(signs()).toEqual(before);
+    expect(names().indexOf('Reset ranking')).toBeGreaterThan(2);
+    act(() => setUi({ menu: { ...getUi().menu!, typed: 'reset' } }));
+    press('Enter', panel());
+    expect(getUi().menu).toBeNull();
+    expect(getUi().toasts.at(-1)?.title).toBe('Ranking reset');
+    expect(getMine().uses).toEqual(others);
+    expect(ids('coin')[0]).toBe('coin:BTC');
+
+    const kept = JSON.parse(localStorage.getItem('intafaced.trial.box.v1')!) as ReturnType<typeof getMine>;
+    expect(kept.uses).toEqual(others);
+    expect(kept.usesPerOpening).toBe(100);
+
+    openOn('coin', 'coin:DOGE');
+    expect(names()).not.toContain('Reset ranking');
+    expect(sent.filter((x) => x.includes('/__demo/'))).toEqual([]);
+  });
+
+  // Catches: a found page such as Mining having no action menu, so what it learned can't be reset, or its short word leading nowhere
+  it('a page row has its own menu, with Open, a short word and Reset ranking', () => {
+    const names = () => [...doc().querySelectorAll('#bx-actlist b')].map((x) => x.textContent);
+    const row = ids('mining').find((id) => id.startsWith('room:'))!;
+    const path = row.slice('room:'.length);
+    const openOn = () => {
+      act(() => openBox());
+      act(() => setQuery('mining'));
+      act(() => setUi({ at: ids('mining').indexOf(row) }));
+      act(() => void document.dispatchEvent(new Event('bx:menu')));
+    };
+    openOn();
+    expect(names()[0]).toBe('Open');
+    expect(names()).not.toContain('Reset ranking');
+    act(() => setUi({ menu: null }));
+    openWith('mining', row);
+    expect(location.pathname).toBe(path);
+    expect(usesOf(row)).toBeGreaterThan(1);
+    openOn();
+    act(() => setUi({ menu: { ...getUi().menu!, typed: 'reset ranking' } }));
+    press('Enter', panel());
+    expect(getMine().uses[row]).toBeUndefined();
+    expect(getUi().open).toBe(true);
+
+    keepWord('mm', 'open', `page:${path}`);
+    history.replaceState(null, '', '/home');
+    openWith('mm', ids('mm')[0]!);
+    expect(location.pathname).toBe(path);
+  });
+
+  // Catches: a suggestion keeping its place under "You often do this here" after its ranking was reset
+  it('a reset suggestion goes back to its usual place on every page', () => {
+    used('g:convert');
+    used('home/g:convert');
+    used('money/g:convert');
+    used('home/g:move');
+    expect(often('/home')[0]!.id).not.toBe('g:trade');
+    resetRanking('g:convert');
+    expect(Object.keys(getMine().uses)).toEqual(['home/g:move']);
+    expect(often('/money').map((r) => r.id)).toEqual(['g:deposit', 'g:move', 'g:withdraw']);
   });
 });

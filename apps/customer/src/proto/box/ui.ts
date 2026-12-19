@@ -30,7 +30,16 @@ import { watchPointer } from './pointer';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
-export type Menu = { thing: Thing; typed: string; at: number; set?: 'word' | 'key'; action?: string; first?: string; from?: Menu };
+export type Menu = {
+  thing: Thing;
+  typed: string;
+  at: number;
+  set?: 'word' | 'key';
+  action?: string;
+  first?: string;
+  row?: string;
+  from?: Menu;
+};
 export type PageMenu = { thing: Thing; x: number; y: number; at: number };
 
 export type HostPhase = 'idle' | 'sending' | 'done' | 'refused' | 'unknown';
@@ -910,10 +919,10 @@ export function leaveMenu() {
   if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
 }
 
-export function openMenu(t: Thing, action?: string) {
+export function openMenu(t: Thing, action?: string, row?: string) {
   const [first] = rankedActions(t, action);
   if (!first) return;
-  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first.id } }));
+  flushSync(() => setUi({ menu: { thing: t, typed: '', at: 0, first: first.id, row } }));
   menuInputEl?.focus({ preventScroll: true });
 }
 

@@ -48,7 +48,7 @@ import { ageWords, usePriceAge } from './price-chart';
 import { isShown } from './shown';
 import { getWorld, n, startWorld, useWorld, type World } from './store';
 import { useRowFields } from './Fields';
-import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
+import { getMine, hasLearned, keepWord, resetRanking, setMine, useMine, wordFor, wordProblem } from './mine';
 import { goneOf, needsAmount, planOf, type Plan } from './plan';
 import {
   back,
@@ -83,6 +83,7 @@ import {
   leaveMenu,
   messages,
   runMessageAction,
+  say,
   justTookAway,
   setUi,
   stableRows,
@@ -296,7 +297,9 @@ const thingIn = (r: Result | undefined): Thing | null =>
       ? thingOfSpec(r.spec)
       : r && ROWS[r.id]
         ? { kind: 'row', id: r.id }
-        : null;
+        : r?.kind === 'go' && r.id.startsWith('room:')
+          ? thingOf(`page:${r.href}`)
+          : null;
 
 function PriceAge() {
   const age = usePriceAge();
@@ -367,11 +370,11 @@ function verbOf(r: Result | undefined): string | null {
   return r.kind === 'thing' && openOf(r.thing).startsWith('/trade/futures') ? 'Show on the chart' : 'Open';
 }
 
-function useMenuKey(thing: Thing | null, action?: string, active = true) {
+function useMenuKey(thing: Thing | null, action?: string, active = true, row?: string) {
   const { menu } = useUi();
   useEventListener(active ? document : null, 'bx:menu', () => {
     if (menu) setUi({ menu: null });
-    else if (thing) openMenu(thing, action);
+    else if (thing) openMenu(thing, action, row);
   });
 }
 
@@ -447,6 +450,7 @@ function List({ active }: { active: boolean }) {
   useWhenSet(listed.keys.join('|'), restPointer);
   const row = at >= first ? rows[at - first] : undefined;
   const thing = lost ? null : none ? (ui.context ?? widgets[0] ?? null) : at < first ? widgets[at]! : thingIn(row);
+  const rowId = lost || none ? undefined : at < first ? thingId(widgets[at]!) : row?.id;
   const fields = useRowFields(phone ? undefined : row, ui.open, {
     enter: () => at >= 0 && setUi({ at }),
     backToSearch: () => {
@@ -456,7 +460,7 @@ function List({ active }: { active: boolean }) {
     close: () => closeBox(),
     searchIsEmpty: ui.query === '',
   });
-  useMenuKey(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined, active);
+  useMenuKey(thing, row?.kind === 'act' ? row.action : row?.kind === 'form' ? row.count.action : undefined, active, rowId);
 
   useWhenSet(w.ready ? true : null, () => {
     const { context, wantMenu, query: typed } = getUi();
@@ -656,7 +660,7 @@ function List({ active }: { active: boolean }) {
     else if (!none && at < first && e.key === 'ArrowLeft') move(Math.max(0, at - 1));
     else if (e.key === 'ArrowRight' && thing && !none && inputRef.current?.selectionStart === ui.query.length) {
       e.preventDefault();
-      openMenu(thing, row?.kind === 'act' ? row.action : undefined);
+      openMenu(thing, row?.kind === 'act' ? row.action : undefined, rowId);
     }
   };
 
@@ -723,7 +727,7 @@ function List({ active }: { active: boolean }) {
                 onContextMenu={(e) => {
                   e.preventDefault();
                   choose(i);
-                  openMenu(t);
+                  openMenu(t, undefined, thingId(t));
                 }}
               >
                 <GlanceBody thing={t} hidden={hideBalances} />
@@ -791,7 +795,7 @@ function List({ active }: { active: boolean }) {
                       e.preventDefault();
                       if (!t) return;
                       choose(i);
-                      openMenu(t);
+                      openMenu(t, undefined, r.id);
                     }}
                   >
                     <PriceCard coin={priced} trend={trend} />
@@ -807,7 +811,7 @@ function List({ active }: { active: boolean }) {
                     e.preventDefault();
                     if (!t) return;
                     choose(i);
-                    openMenu(t, r.kind === 'act' ? r.action : undefined);
+                    openMenu(t, r.kind === 'act' ? r.action : undefined, r.id);
                   }}
                 >
                   <Mark coin={r.coin} icon={r.icon} />
@@ -827,7 +831,7 @@ function List({ active }: { active: boolean }) {
                       onClick={(e) => {
                         e.stopPropagation();
                         choose(i, { grown: ui.query === '' });
-                        openMenu(t, r.kind === 'act' ? r.action : undefined);
+                        openMenu(t, r.kind === 'act' ? r.action : undefined, r.id);
                       }}
                     >
                       ⋯
@@ -851,6 +855,7 @@ function List({ active }: { active: boolean }) {
           run={go}
           thing={thing}
           action={row?.kind === 'act' ? row.action : undefined}
+          row={rowId}
           told={active}
         />
       )}
@@ -868,6 +873,7 @@ function Foot({
   run,
   thing,
   action,
+  row,
   told = true,
 }: {
   where: ReactNode;
@@ -879,6 +885,7 @@ function Foot({
   run?: (eventTimeStamp?: number) => void;
   thing?: Thing | null;
   action?: string;
+  row?: string;
   told?: boolean;
 }) {
   return (
@@ -913,7 +920,7 @@ function Foot({
             data-bx="do"
             data-actions
             data-hint={`Everything you can do with ${nameOf(thing)}`}
-            onClick={() => openMenu(thing, action)}
+            onClick={() => openMenu(thing, action, row)}
           >
             Actions <K>{MOD}K</K>
           </Key>
@@ -1060,6 +1067,20 @@ function ActionMenu({ menu }: { menu: Menu }) {
         },
       });
   }
+  const { row } = menu;
+  if (!set && row && hasLearned(row))
+    items.push({
+      id: 'reset-ranking',
+      name: 'Reset ranking',
+      words: 'forget learned order often opened',
+      icon: 'back',
+      does: 'Do it',
+      run: () => {
+        leaveMenu();
+        resetRanking(row);
+        say('Ranking reset', 'This row starts again, as if you had never opened it.');
+      },
+    });
   if (!set && message)
     for (const a of message.actions ?? [])
       items.push({
