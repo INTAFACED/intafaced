@@ -54,7 +54,7 @@ describe('forms and reviews in the box', () => {
   const sent: string[] = [];
   const shakes = vi.fn();
   let clock = 0;
-  const wait = (ms: number) => {
+  const pass = (ms: number) => {
     clock += ms;
     act(() => void vi.advanceTimersByTime(ms));
   };
@@ -114,9 +114,9 @@ describe('forms and reviews in the box', () => {
     expect(getWorld().cash).toEqual({ spot: '2500', futures: '1500' });
   };
   const painted = () => {
-    wait(100);
+    pass(100);
     expect(getReviewPaintedAt()).not.toBeNull();
-    wait(1_100);
+    pass(1_100);
   };
 
   // Catches: Enter in a one-line field going on to the review
@@ -171,12 +171,12 @@ describe('forms and reviews in the box', () => {
     const orders = () => sent.filter((u) => u.includes('/__demo/'));
     show(half, true);
     for (const ms of [16, 84, 150]) {
-      wait(ms);
+      pass(ms);
       press('Enter', { metaKey: true });
       expect(top().v).toBe('review');
     }
     for (let i = 0; i < 30; i += 1) {
-      wait(30);
+      pass(30);
       press('Enter', { metaKey: true, repeat: true });
     }
     expect(orders()).toEqual([]);
