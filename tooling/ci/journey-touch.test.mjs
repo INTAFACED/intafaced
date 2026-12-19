@@ -48,6 +48,7 @@ import {
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
 import { headWanted, importTargets, isTest, reachSelect } from './journey-reach-map.mjs';
+const LATER = 'project-state#5091: a pull request runs only the critical flows it reaches; this journey runs on main after the merge';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const REPO = 'INTAFACED/intafaced';
@@ -744,7 +745,7 @@ test('planted 4 (theo-01 part 2): a named stack-file pull request seals on the l
   assert.equal(good.ok, true, good.lines.join('\n'));
   assert.match(good.lines.join('\n'), /journey file\(s\) using them/);
   const short = await seal({ ...opts, reports: { 1: { states, ran: ran.slice(0, 2) } }, verdict: async () => clean });
-  assert.equal(short.ok, true, 'project-state#5091: a pull request runs only the critical flows it reaches; this journey runs on main after the merge');
+  assert.equal(short.ok, true, LATER);
   const broke = await seal({ ...opts, reports: { 1: { states, ran } }, verdict: async () => red('J-wallet-05#1') });
   assert.equal(broke.ok, false, 'the stack change breaking an importer holds it');
   const blind = await seal({
@@ -784,7 +785,7 @@ test('planted 4 (theo-01 part 2): a named stack-file pull request seals on the l
       reports: { 1: { states: {}, ran: r } },
       verdict: async () => clean,
     });
-  assert.equal((await asRevert(ran.slice(0, 2))).ok, true, 'project-state#5091: a revert of shared setup is held only to the critical flows it reaches; this journey runs on main after the merge');
+  assert.equal((await asRevert(ran.slice(0, 2))).ok, true, LATER);
   assert.equal((await asRevert(ran)).ok, true, 'and seals once it ran');
 });
 
@@ -878,7 +879,7 @@ test('planted 6: a named helper or stack change seals on its list, and is held w
   const good = await seal({ ...helper, reports: { 1: { states, ran } }, verdict: partial });
   assert.equal(good.ok, true, good.lines.join('\n'));
   const short = await seal({ ...helper, reports: { 1: { states, ran: ran.slice(0, 2) } }, verdict: async () => clean });
-  assert.equal(short.ok, true, 'project-state#5091: a pull request runs only the critical flows it reaches; this journey runs on main after the merge');
+  assert.equal(short.ok, true, LATER);
   const broke = await seal({ ...helper, reports: { 1: { states, ran } }, verdict: async () => red('J-cex-spot-03#1') });
   assert.equal(broke.ok, false, 'breaking an importer holds it');
   const stack = { title, files: [...product, STACK_CANARY], runs: [run(1)], io };
@@ -956,7 +957,7 @@ test('planted 5: a named build changing a root deploy file seals on its list, an
   const good = await seal({ ...opts, reports: { 1: { states, ran } }, verdict: async () => clean });
   assert.equal(good.ok, true, good.lines.join('\n'));
   const short = await seal({ ...opts, reports: { 1: { states, ran: ran.slice(0, 2) } }, verdict: async () => clean });
-  assert.equal(short.ok, true, 'project-state#5091: a pull request runs only the critical flows it reaches; this journey runs on main after the merge');
+  assert.equal(short.ok, true, LATER);
   const broke = await seal({ ...opts, reports: { 1: { states, ran } }, verdict: async () => red('J-home-ia-11#1') });
   assert.equal(broke.ok, false, 'breaking the journey that reads it holds it');
   const short4 = async () => ({ ...clean, missing: ['J-bank-14.pw.mjs'] });
