@@ -12,7 +12,8 @@ describe('Home keeps its panels to their content, its columns balanced and Spend
     const kit = read('../../../../../../packages/ui/src/app/components/parts.css');
     expect(kit).toMatch(/\n\.app-chart\s*\{[^}]*block-size:\s*var\(--app-chart-h\)/);
     const tokens = read('../../../../../../packages/ui/src/app/app.css');
-    expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual([expect.stringMatching(/^\d+px$/)]);
+    const onePerProduct = ['desk', 'desktop', 'phone'].map(() => expect.stringMatching(/^\d+px$/));
+    expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual(onePerProduct);
   });
 
   // Catches: moving actions away from the balance or duplicating the first panel for a new account.
