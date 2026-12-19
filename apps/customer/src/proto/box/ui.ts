@@ -16,7 +16,7 @@ import {
   type Thing,
 } from './actions';
 import { areaOf, search, type Result } from './search';
-import { getMine, setMine, suggestWord, used, pinOf } from './mine';
+import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
@@ -383,7 +383,21 @@ export function editForm(spec: FormSpec) {
   });
 }
 
+let recalling: { at: number; text: string } | null = null;
+export const isRecalling = () => recalling !== null && recalling.text === ui.query;
+export function recall(step: 1 | -1): boolean {
+  const { recent } = getMine();
+  const from = isRecalling() ? recalling!.at : ui.query === '' && step === 1 && recent.length ? -1 : null;
+  if (from === null) return false;
+  const at = from + step;
+  if (at >= recent.length) return true;
+  recalling = at < 0 ? null : { at, text: recent[at]! };
+  setUi({ query: recalling?.text ?? '', at: null, grown: false });
+  return true;
+}
+
 export function setQuery(next: string) {
+  recalling = null;
   if (next.endsWith(' ') && next.trim().length > 0 && !next.trim().includes(' ')) {
     const token = next.trim().toLowerCase();
     const word = getMine().words.find((w) => w.word === token);
@@ -719,6 +733,8 @@ export function runInlineAction(action: string, t: Thing) {
 
 export function pick(r: Result) {
   if (r.off) return;
+  if (ui.open && top().v === 'list' && !ui.menu && ui.query.trim()) keepSearch(ui.query);
+  recalling = null;
   if (r.kind !== 'type') {
     used(r.kind === 'thing' ? thingId(r.thing) : r.id);
     if (r.id.startsWith('g:')) used(`${areaOf(location.pathname)}/${r.id}`);
@@ -828,6 +844,15 @@ window.addEventListener(
         early += e.key;
         stop();
       }
+      return;
+    }
+    if ((ui.open || ui.page) && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'n' || e.key === 'p')) {
+      stop();
+      const at = document.activeElement;
+      if (at && at !== document.body)
+        at.dispatchEvent(
+          new KeyboardEvent('keydown', { key: e.key === 'n' ? 'ArrowDown' : 'ArrowUp', bubbles: true, cancelable: true, repeat: e.repeat }),
+        );
       return;
     }
     if (ui.open) {

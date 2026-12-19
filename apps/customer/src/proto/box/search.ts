@@ -396,14 +396,22 @@ function futuresRows(query: string, here: string | null): Result[] | null {
 }
 
 export function search(raw: string, here: string | null): Result[] {
+  const rest = everyOther(raw, here);
+  const quoted = /^[“"](.+?)[”"]?$/.test(raw.trim());
+  const futures = quoted || asWord(raw).length ? [] : (futuresRows(raw, here) ?? []);
+  if (!futures.length) return rest;
+  const merged = futures.some((r) => !r.off) ? [...futures, ...rest] : [...rest.slice(0, 8 - futures.length), ...futures];
+  const seen = new Set<string>();
+  return shown(merged.filter((r) => !seen.has(r.id) && seen.add(r.id)).slice(0, 8));
+}
+
+function everyOther(raw: string, here: string | null): Result[] {
   const quoted = /^[“"](.+?)[”"]?$/.exec(raw.trim());
   const query = quoted ? quoted[1]! : raw;
   const own = quoted ? [] : asWord(query);
   const asked = read(query);
   const w = getWorld();
   const out: Result[] = [...own];
-  const futures = quoted || own.length ? null : futuresRows(query, here);
-  if (futures) return futures;
   if (!quoted && FLATTEN.test(query.trim().toLowerCase()) && actionById('flatten')?.when({ kind: 'balance', account: 'futures' }))
     out.push(actOn('flatten', { kind: 'balance', account: 'futures' }));
   const has = (verb: string) => asked.verbs.has(verb);

@@ -10,13 +10,18 @@ export type Mine = {
   offered: string[];
   keysOff: boolean;
   keys: Record<string, string>;
+  recent: string[];
 };
+const RECENT_MAX = 20;
 const KEY = 'intafaced.trial.box.v1';
-const EMPTY: Mine = { pins: [], words: [], watched: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {} };
+const EMPTY: Mine = { pins: [], words: [], watched: [], uses: {}, done: {}, offered: [], keysOff: false, keys: {}, recent: [] };
+
+const folded = (words: readonly Word[]): Word[] => words.map((w) => ({ ...w, word: w.word.toLowerCase() }));
 
 function load(): Mine {
   try {
-    return { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Mine>) };
+    const saved = { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Mine>) };
+    return { ...saved, words: folded(saved.words), recent: saved.recent.slice(0, RECENT_MAX) };
   } catch {
     return EMPTY;
   }
@@ -25,7 +30,7 @@ let mine = load();
 const listeners = new Set<() => void>();
 export const getMine = () => mine;
 export function setMine(next: Partial<Mine>) {
-  mine = { ...mine, ...next };
+  mine = { ...mine, ...next, ...(next.words ? { words: folded(next.words) } : {}) };
   try {
     localStorage.setItem(KEY, JSON.stringify(mine));
   } catch {}
@@ -75,12 +80,13 @@ const VERBS = [
   'usdc',
   'usd',
 ];
-export function wordProblem(word: string, coins: readonly { coin: string; name: string }[], except?: string): string | null {
+export function wordProblem(typed: string, coins: readonly { coin: string; name: string }[], except?: string): string | null {
+  const word = typed.toLowerCase();
   if (!/^[a-z][a-z0-9]{0,11}$/.test(word)) return 'Use 1 to 12 letters or numbers, starting with a letter.';
   if (VERBS.includes(word)) return `“${word}” already means something here.`;
   const coin = coins.find((c) => c.coin.toLowerCase() === word || c.name.toLowerCase() === word);
   if (coin) return `“${word}” already finds ${coin.name}.`;
-  if (mine.words.some((w) => w.word === word && w.word !== except)) return `“${word}” is already one of your words.`;
+  if (mine.words.some((w) => w.word === word && w.word !== except?.toLowerCase())) return `“${word}” is already one of your words.`;
   return null;
 }
 export const wordFor = (action: string, thing: string) => mine.words.find((w) => w.action === action && w.thing === thing)?.word;
@@ -101,4 +107,10 @@ export function suggestWord(label: string, coins: readonly { coin: string; name:
   if (!wordProblem(base, coins)) return base;
   for (let i = 2; i < 100; i += 1) if (!wordProblem(`${base}${i}`, coins)) return `${base}${i}`;
   return `${base}x`;
+}
+
+export function keepSearch(query: string) {
+  const q = query.trim();
+  if (!q) return;
+  setMine({ recent: [q, ...mine.recent.filter((x) => x !== q)].slice(0, RECENT_MAX) });
 }

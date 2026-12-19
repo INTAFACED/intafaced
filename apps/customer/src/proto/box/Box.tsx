@@ -56,6 +56,8 @@ import {
   runInlineAction,
   say,
   setQuery,
+  isRecalling,
+  recall,
   setUi,
   stableRows,
   submitReview,
@@ -454,6 +456,11 @@ function List({ active }: { active: boolean }) {
       const clamped = Math.max(0, Math.min(count - 1, to));
       setUi({ at: clamped, ...(expand && small ? { grown: true } : {}) });
     };
+
+    const atTop = none || (!lost && (at < first || (at === first && first === 0)));
+    if ((e.key === 'ArrowUp' && (isRecalling() || (ui.query === '' && atTop))) || (e.key === 'ArrowDown' && isRecalling())) {
+      if (recall(e.key === 'ArrowUp' ? 1 : -1)) return e.preventDefault();
+    }
 
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -964,7 +971,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               e.preventDefault();
               const nextIdx = e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : Math.max(0, at - 1);
               setUi({ menu: { ...menu, at: nextIdx } });
-            } else if (e.key === 'ArrowLeft' && !menu.typed) {
+            } else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
               back();
             }

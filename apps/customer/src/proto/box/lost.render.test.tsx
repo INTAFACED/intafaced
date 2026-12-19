@@ -134,6 +134,7 @@ describe('a selected market, position or order row that vanishes', () => {
   // Catches: a kept selection outliving the keep time
   it('forgets the kept selection after the keep time', () => {
     vi.useFakeTimers();
+    vi.setSystemTime(1_700_000_000_000);
     act(() => openBox());
     act(() => setQuery('btc'));
     act(() => setUi({ at: 1 }));
