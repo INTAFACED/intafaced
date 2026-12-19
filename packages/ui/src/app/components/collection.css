@@ -49,7 +49,7 @@ dialog.app-plane--glass,
   backdrop-filter: none;
 }
 @media (prefers-reduced-transparency: reduce) {
-  [data-system='app']:not(.app-bare) {
+  [data-system='app'] {
     --app-glass-film: var(--app-polish), linear-gradient(var(--app-raised), var(--app-raised));
     --app-frost: none;
   }

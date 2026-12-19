@@ -34,7 +34,7 @@ describe('the trading desks draw on the desk kit only (#13995)', () => {
   });
 
   it("a blocked room's note takes the kit's control radius", () => {
-    expect(css('../../../app/shell.css')).toMatch(/\.room-blocker \{[^}]*border-radius: var\(--lit-radius-control\);/);
+    expect(css('../../../app/products/core.css')).toMatch(/\.room-blocker \{[^}]*border-radius: var\(--lit-radius-control\);/);
   });
 
   it("the kit's fields take their corners from --lit-radius-control, never the old radius names", () => {

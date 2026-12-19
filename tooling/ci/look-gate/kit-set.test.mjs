@@ -196,7 +196,7 @@ test('the report names every Customer page still off the kit', () => {
 // Catches: APP runtime enforcement missing off-scale font/type/radius inside .app-panel, raw controls inside APP
 // layout containers, sub-44px phone tap targets, or packages/ui/src/app/ changes in policy.verdict (project-state decision PR #4930, project-state decision PR #4936).
 test(
-  'APP-scale enforcement catches off-scale values, raw controls in .app-panel, sub-44px phone tap targets, and passes clean APP rooms and .app-bare desk (project-state decision PR #4930, project-state decision PR #4936)',
+  'APP-scale enforcement catches off-scale values, raw controls in .app-panel, sub-44px phone tap targets, and passes clean APP rooms and the desk (project-state decision PR #4930, project-state decision PR #4936)',
   { skip },
   async () => {
     const appCss = `[data-system="app"] {
@@ -237,7 +237,7 @@ test(
     </section></div>`;
     assert.deepEqual((await kitOn(clean, appCss)).findings, {});
 
-    const deskBare = `<div data-system="app" class="app-bare"><button class="lt-button" style="width: 30px; height: 28px">Desk</button></div>`;
+    const deskBare = `<div class="ds"><button class="lt-button" style="width: 30px; height: 28px">Desk</button><nav data-system="app"><button class="lt-button" style="width: 30px; height: 28px">Tab</button></nav></div>`;
     assert.deepEqual((await kitOn(deskBare, appCss)).findings, {});
 
     assert.equal(

@@ -1066,7 +1066,7 @@ select.app-field__in {
 }
 
 /* New wallet link in APP rooms (/fees, /money) meets the 44px touch target without altering non-APP lit rooms. */
-[data-system='app']:not(.app-bare) a[data-testid='venue-wallet-make'] {
+[data-system='app'] a[data-testid='venue-wallet-make'] {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--app-hit);

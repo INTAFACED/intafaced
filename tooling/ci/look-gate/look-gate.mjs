@@ -421,7 +421,7 @@ export function measure({ maxText }) {
   }
 
   const declared = [...new Set([...document.fonts].map((f) => f.family.replace(/^['"]|['"]$/g, '')))];
-  const lit = !!document.querySelector('[data-look="lit"], [data-system="app"]:not(.app-bare)');
+  const lit = !!document.querySelector('[data-look="lit"], [data-system="app"]');
   return { texts, money, small, declared, lit, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
@@ -702,7 +702,7 @@ async function check(context, origin, target, vpName, opts) {
     await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {});
     await landed(page, target);
     row.lit = await page.evaluate(
-      () => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction], [data-system="app"]:not(.app-bare)'),
+      () => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction], [data-system="app"]'),
     );
     const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     if (!(await roomLoaded(page, row))) {
@@ -767,7 +767,7 @@ async function check(context, origin, target, vpName, opts) {
 
     add('font', await fontFindings(page, m));
 
-    if (target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count())) {
+    if (target.customer && (await page.locator('[data-system="app"]').count())) {
       row.drawn = await page.evaluate(readDrawn, {});
       for (const [kind, items] of Object.entries(drawnFindings(row.drawn))) add(kind, items);
       for (const [kind, items] of Object.entries(antiSlopFindings(row.drawn, { route: target.path, viewport: vpName }))) add(kind, items);
@@ -1051,8 +1051,7 @@ async function picture(browser, origin, target, vpName, side = null, { captureHe
     await fitToPage(page);
     const png = await page.screenshot({ animations: 'disabled', caret: 'hide', timeout: 30_000 });
     if (!captureHeadings) return png;
-    const headings =
-      target.customer && (await page.locator('[data-system="app"]:not(.app-bare)').count()) ? await page.evaluate(readHeadings, {}) : [];
+    const headings = target.customer && (await page.locator('[data-system="app"]').count()) ? await page.evaluate(readHeadings, {}) : [];
     return { png, headings };
   } catch (error) {
     const err = `error: ${String(error?.message ?? error)

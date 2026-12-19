@@ -28,7 +28,7 @@ const KIT_CONTROL_WRAPPER =
 const APP_CONTROL_WRAPPER =
   '^(?:app|ti)-(?:[a-z0-9-]*(?:key|btn|button|field|chip|pill|switch|tick|choice|pick|search|link|door|file|seg|pad|selbox|code6|tab|toggle|check|radio|select|input|ctrl|control|trigger|close|dismiss|stepper|slider|range|amount|copy|cmd|action|act(?:$|link|--))|bento__tile|[a-z0-9-]+--press|row__press|dock__item|nav__item|tabbar__item|topbar__item)';
 
-const APP_SYSTEM = '[data-system="app"]:not(.app-bare)';
+const APP_SYSTEM = '[data-system="app"]';
 
 export const KIT_CONFIG = {
   oldNames: OLD_NAMES,
@@ -55,7 +55,7 @@ export function measureKit({
   const kitClass = (el) => !!el?.classList && [...el.classList].some((c) => /^(?:lit|lt)-/.test(c));
   const wrapper = new RegExp(controlWrapper);
   const appWrapper = new RegExp(appControlWrapper);
-  const isApp = (el) => !!appSystem && !!el.closest?.(appSystem) && !el.closest?.('.app-bare, .desk-room, .pd-room');
+  const isApp = (el) => !!appSystem && !!el.closest?.(appSystem) && !el.closest?.('.ds, .desk-room, .pd-room');
   const isKit = (el) => kitClass(el) || kitClass(el.parentElement);
   const isAppPart = (el) => isApp(el) && !el.hasAttribute('style') && !!el?.classList && [...el.classList].some((c) => appWrapper.test(c));
   const name = (el) => {

@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { TestSessionProvider } from '../features/session';
-import { barSlot } from '../shared/bar-slots';
-import { TopBar } from './TopBar';
+import { TestSessionProvider } from '../../../features/session';
+import { barSlot } from '../../../shared/bar-slots';
+import { DeskBar } from './DeskBar';
 
 const api = { query: () => new Promise(() => undefined), call: () => new Promise(() => undefined) };
 
@@ -19,7 +19,7 @@ beforeEach(() => {
   act(() =>
     root.render(
       <TestSessionProvider value={{ session: null, restoring: false, api }}>
-        <TopBar path="/trade/futures" onSignOut={() => undefined} />
+        <DeskBar path="/trade/futures" onSignOut={() => undefined} />
         <header>
           <span ref={barSlot.links} />
           <span ref={barSlot.notices} />
