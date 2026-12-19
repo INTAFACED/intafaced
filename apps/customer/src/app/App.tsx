@@ -1,4 +1,6 @@
 import { Box } from '../proto/box/Box';
+import { evoRoute } from '../proto/evo/route';
+import { useMediaQuery } from '../shared/outside';
 import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
@@ -45,6 +47,8 @@ const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default:
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
+// Direction A ("Evolution Pro", proto only): the desktop rebuild of Home, Markets, a coin and the Pro Desk.
+const Evo = lazyRoom(() => import('../proto/evo'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -346,6 +350,8 @@ export function App() {
       {shellBody}
     </Shell>
   );
+  const desktop = useMediaQuery('(min-width: 1100px)');
+  const evo = desktop && Boolean(session) && !redirectTo && evoRoute(path, search) !== null;
   const coveredByModal = wayIn ? true : undefined;
   return (
     <>
@@ -357,7 +363,15 @@ export function App() {
             <BetaAccessSync />
           </Suspense>
         ) : null}
-        <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
+        <RoomBoundary key={`${frameKey}:${visits}`}>
+          {evo ? (
+            <Suspense fallback={null}>
+              <Evo path={path} search={search} />
+            </Suspense>
+          ) : (
+            content
+          )}
+        </RoomBoundary>
         <Box />
       </div>
       {wayIn ? (
