@@ -1,4 +1,5 @@
 import '@intafaced/ui/app/parts-shared.css';
+import './measures.css';
 import './box.css';
 import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Coin, Icon, Key, SearchInput, type IconName } from '@intafaced/ui/app';
@@ -26,6 +27,9 @@ import {
 } from './actions';
 import { LOST, selectedIndex, type Held } from './selection';
 import { installDemoHooks } from './demo-hooks';
+import { K, MOD } from './signs';
+import { openStudio } from './studio';
+import { ThemeStudio } from './ThemeStudio';
 import { actResult, normalizeAmountToken, often, search, takers, thingResult, type Result } from './search';
 import { n, startWorld, useWorld, type World } from './store';
 import { getMine, keepWord, setMine, useMine, wordFor, wordProblem } from './mine';
@@ -69,10 +73,6 @@ import {
   warmBox,
   type Menu,
 } from './ui';
-
-const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
-const MOD = isMac ? '⌘' : 'Ctrl ';
-const K = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 
 function Line({ points, up, wide = false }: { points: readonly Scaled[] | undefined; up: boolean; wide?: boolean }) {
   const w = wide ? 270 : 64;
@@ -828,6 +828,17 @@ function ActionMenu({ menu }: { menu: Menu }) {
       icon: 'sliders',
       does: 'Choose one',
       run: () => step({ set: 'key' }),
+    });
+    items.push({
+      id: 'themes',
+      name: 'Change the colours…',
+      words: 'theme themes look dark light colour color appearance',
+      icon: 'layers',
+      does: 'Open',
+      run: () => {
+        closeBox();
+        openStudio();
+      },
     });
   }
   const score = (item: Item) => {
@@ -1825,6 +1836,7 @@ export function Box() {
       <Dialog open={open} />
       {page ? <PageMenuView /> : null}
       <Toasts />
+      <ThemeStudio />
     </>
   );
 }
