@@ -22,6 +22,7 @@ import {
   sayWorking,
   setQuery,
   setUi,
+  REVIEW_ARM_MS,
 } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -473,7 +474,7 @@ describe('messages, waiting and recording a key', () => {
       await pass(100);
       const { spec } = getUi().stack.at(-1) as { spec: Parameters<typeof planOf>[0] };
       let ok = false;
-      act(() => void (ok = submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + 1)));
+      act(() => void (ok = submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + REVIEW_ARM_MS)));
       expect(ok).toBe(true);
       await pass(20_000);
       expect(orders()).toHaveLength(1);

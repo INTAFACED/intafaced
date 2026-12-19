@@ -638,9 +638,7 @@ export function runMessageAction(id: number, action: MessageAction) {
 }
 
 export function refuse(title: string, sub: string) {
-  const id = (toastId += 1);
-  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'error' }] });
-  setTimeout(() => dropToast(id), CONFIRMATION_MS);
+  messages.tell({ title, sub, tone: 'error' }, (x) => Boolean(x.sticky));
 }
 
 function tellDemoOrder(key: string, spec: FormSpec) {

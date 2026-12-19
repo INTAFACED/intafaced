@@ -22,6 +22,7 @@ import {
   setQuery,
   setUi,
   submitReview,
+  REVIEW_ARM_MS,
 } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -199,7 +200,7 @@ describe('going back, Tab and the unusable card', () => {
     act(() => setQuery('deposit 50'));
     act(() => push({ v: 'review', spec: DEPOSIT }));
     act(() => void vi.advanceTimersByTime(100));
-    act(() => void submitReview(DEPOSIT, planOf(DEPOSIT)!, boxClock.now() + 10));
+    act(() => void submitReview(DEPOSIT, planOf(DEPOSIT)!, boxClock.now() + REVIEW_ARM_MS));
     expect(getUi().open).toBe(false);
     expect(sent.filter((u) => u.includes('/__demo/'))).toHaveLength(1);
     sent.length = 0;
