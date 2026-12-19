@@ -24,6 +24,7 @@ import {
   type VenueLegOutcome,
   type VenueMarket,
   type VenueFill,
+  type VenueOrder,
   type VenuePosition,
   type VenuePreview,
 } from '../../venue-api';
@@ -183,6 +184,7 @@ export function ProtectDialog({
   run,
   onClose,
   fills = null,
+  resting = null,
   initialKind = 'take_profit',
 }: {
   market: VenueMarket;
@@ -193,6 +195,7 @@ export function ProtectDialog({
   run: RunAction;
   onClose: () => void;
   fills?: readonly VenueFill[] | null;
+  resting?: readonly VenueOrder[] | null;
   initialKind?: ProtectionKind;
 }) {
   const { t } = venueProtectCopy.useCopy();
@@ -223,7 +226,7 @@ export function ProtectDialog({
   const quantityValue = sizeToClose(typedQuantity, size);
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
-  const lost = position ? lostStop(position, mine, fills) : null;
+  const lost = position ? lostStop(position, mine, fills, resting) : null;
   const shown = position ? ofOpenPosition(position, mine, fills) : mine;
   const readBackRests = readBack !== null && mine.some((p) => restsAsSent(p, readBack));
   const shownOutcome = readBackRests ? t('Armed on venue') : outcome;
