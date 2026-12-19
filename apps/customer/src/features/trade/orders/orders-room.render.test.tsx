@@ -70,6 +70,16 @@ describe('Trade > Orders', () => {
   });
 });
 
+// Catches: the futures fills list repeats Trade history under its own name without leading to it.
+it('the futures Trades and executions list says it holds only futures-book fills and links to Trade history', async () => {
+  const html = await renderPath('/trade/orders?product=futures&view=executions', 'u-1');
+  expect(html).toContain('data-testid="futures-trade-history"');
+  expect(html).toContain('href="/money/activity?view=trades"');
+  expect(html).toContain('Open Trade history');
+  const open = await renderPath('/trade/orders?product=futures&view=open', 'u-1');
+  expect(open).not.toContain('futures-trade-history');
+});
+
 // Catches: a venue order opens a desk behind the sheet. Hiding only the spot detail would still expose the other order routes.
 it('protects every signed-in order route, including the venue sheet and its underlying desk', async () => {
   savePreferences({ hideBalances: true });
