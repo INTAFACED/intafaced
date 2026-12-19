@@ -137,7 +137,10 @@ export function ExitLines({
       was.side === is.side &&
       samePrice(was.size, is.size) &&
       samePrice(was.entryPrice, is.entryPrice) &&
-      (wasOrder === null || (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) && wasOrder.remaining === isOrder?.remaining));
+      (wasOrder === null ||
+        (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&
+          samePrice(wasOrder.price, isOrder?.price) &&
+          wasOrder.remaining === isOrder?.remaining));
     return same ? 'same' : 'changed';
   }
 

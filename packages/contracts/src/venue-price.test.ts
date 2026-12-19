@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onVenuePriceRule, venueBound } from './venue-price.js';
+import { movedLimitPrice, onVenuePriceRule, venueBound } from './venue-price.js';
 
 function venueTakes(price: string, tick: string): boolean {
   const [whole = '0', fraction = ''] = price.split('.');
@@ -78,5 +78,16 @@ describe('venueBound', () => {
 
   it('a zero cap stays at the reference', () => {
     expect(venueBound('buy', { moved: '10', reference: '10', tick: '0.01' })).toBe('10');
+  });
+});
+
+describe('movedLimitPrice', () => {
+  // Catches: a moved stop or target whose limit price lands on a sixth significant figure, which the venue refuses; the types only say it is a decimal.
+  it('a limit keeps its distance from the trigger it moves with, at a price the venue takes and on the same side of the trigger', () => {
+    expect(movedLimitPrice('sell', { limit: '99.987', from: '100.5', to: '101.25', tick: '0.0001' })).toBe('100.74');
+    expect(movedLimitPrice('buy', { limit: '99.987', from: '99.5', to: '100.25', tick: '0.0001' })).toBe('100.73');
+    expect(movedLimitPrice('sell', { limit: '2890', from: '2900', to: '2950', tick: '0.1' })).toBe('2940');
+    expect(movedLimitPrice('sell', { limit: '99.999', from: '100', to: '101', tick: '0.0001' })).toBe('100.99');
+    expect(movedLimitPrice('sell', { limit: '5', from: '100', to: '90', tick: '0.1' })).toBe('0');
   });
 });

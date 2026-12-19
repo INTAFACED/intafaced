@@ -4,6 +4,7 @@ import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
+import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {
@@ -819,7 +820,14 @@ export class VenueProtections {
     }
     const price =
       order.type === 'limit'
-        ? add(order.price, sub(triggerPrice, order.trigger.price))
+        ? parseAmount(
+            movedLimitPrice(order.side, {
+              limit: formatAmount(order.price),
+              from: formatAmount(order.trigger.price),
+              to: formatAmount(triggerPrice),
+              tick: formatAmount(market.tickSize),
+            }),
+          )
         : this.worstPrice(order.side, triggerPrice, market.tickSize);
     if (compare(price, ZERO) <= 0) bad('the stop limit would move its limit price to zero or below');
     const moved = {

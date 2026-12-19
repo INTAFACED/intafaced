@@ -118,6 +118,7 @@ const messages = {
   'Our fee': 'Our fee',
   'None on a buy': 'None on a buy',
   'Most it can cost': 'The most it can cost',
+  'You entered': 'You entered',
   'Trading account balance': '{asset} balance on spot',
   'Trading account': 'Trading account',
   'Your bank account': 'Your bank account',
