@@ -20,7 +20,11 @@ const SCRATCH_DB = 'beta_restore_check';
 const RESTIC_TAG = 'intafaced-beta';
 const PG_BACKUP = fileURLToPath(new URL('../infra/backup/pg-backup.sh', import.meta.url));
 
-export const backupPaths = (root) => ({ backups: path.join(root, 'backups'), record: path.join(root, 'backup.json'), offBox: path.join(root, 'off-box.json') });
+export const backupPaths = (root) => ({
+  backups: path.join(root, 'backups'),
+  record: path.join(root, 'backup.json'),
+  offBox: path.join(root, 'off-box.json'),
+});
 
 const readJson = (file, fallback = null) => {
   try {
@@ -228,7 +232,6 @@ const hhmm = (iso) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
 const stampMs = (s) => Date.parse(String(s ?? '').replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'));
 
-/** `taken` is off-box.json: project-state's machine/t3/backup.sh writes it once the box's newest copy is in the encrypted backup off the box. */
 export function backupLimit(record, now = Date.now(), taken = null) {
   const name = 'backup';
   if (!record?.at) return { name, state: 'warn', line: 'backup: none yet; the first runs at the first round after 19:17 UTC' };
