@@ -64,6 +64,93 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
   );
 }
 
+export function ReviewRows({
+  preview: p,
+  intent,
+  status,
+  approved,
+  figures,
+  extra,
+}: {
+  preview: VenuePreview;
+  intent: Pick<OrderIntent, 'timeInForce' | 'clientOrderKey'>;
+  status: VenueUp;
+  approved: boolean | null;
+  figures?: ReactNode;
+  extra?: ReactNode;
+}) {
+  const { t } = venueCopy.useCopy();
+  const carries = carriesBuilderFee(p);
+  return (
+    <>
+      <div>
+        <dt>{t('Venue locks')}</dt>
+        <dd className="lt-num lt-end" data-line="lock">
+          {displayAmount(p.lock.amount)} {p.lock.asset}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Venue fee')}</dt>
+        <dd className="lt-num lt-end" data-line="venue-fee">
+          <Known value={p.venueFee.known ? { known: true, value: p.venueFee.value.amount } : { known: false }} />{' '}
+          {p.venueFee.known ? p.venueFee.value.asset : ''}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('Our builder fee')}</dt>
+        <dd className="lt-num lt-end" data-line="builder-fee">
+          {!carries || status.builder ? <BuilderFeeAmount preview={p} /> : <span role="alert">{t('Builder fee owner blank')}</span>}
+        </dd>
+      </div>
+      {carries && p.feeDiscount ? (
+        <div>
+          <dt>{t('Builder fee discount')}</dt>
+          <dd className="lt-num lt-end" data-line="builder-fee-discount" data-source={p.feeDiscount.source}>
+            {p.feeDiscount.source === 'coupon'
+              ? t('Builder discount coupon', { code: p.feeDiscount.code, pct: bpsPercent(p.feeDiscount.bps) })
+              : t('Builder discount rank', { pct: bpsPercent(p.feeDiscount.bps) })}
+          </dd>
+        </div>
+      ) : null}
+      {figures}
+      <div>
+        <dt>{t('Fee role')}</dt>
+        <dd data-line="role">{word(t, 'role', p.role)}</dd>
+      </div>
+      <div>
+        <dt>{t('Time in force')}</dt>
+        <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
+      </div>
+      <div>
+        <dt>{t('Sent once')}</dt>
+        <dd className="lt-end" data-line="client-id" data-order-key={intent.clientOrderKey}>
+          {t('Sent once line')}
+        </dd>
+      </div>
+      {extra}
+      <div>
+        <dt>{t('Builder approval')}</dt>
+        <dd data-line="builder-approval">
+          {t(builderApprovalLine(status.builder !== null, approved, carries), {
+            bps: requiredBuilderFeeBps(status, p) ?? '',
+          })}
+        </dd>
+      </div>
+    </>
+  );
+}
+
+export function ReviewAnswer({ answer, owner }: { answer: ActionResult | null; owner: string }) {
+  const { t } = venueCopy.useCopy();
+  const placed = answer?.kind === 'outcome' && answer.outcome.accepted && answer.outcome.order?.status !== 'canceled';
+  return (
+    <>
+      {placed ? <p role="status">{t('Order placed')}</p> : null}
+      <OutcomeLine result={answer} owner={owner} />
+    </>
+  );
+}
+
 export function ReviewDialog({
   title,
   preview,
@@ -112,7 +199,6 @@ export function ReviewDialog({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
-  const feeBps = requiredBps ?? '';
 
   async function approve(): Promise<boolean> {
     if (!status.builder || !requiredBps || busy) return false;
@@ -166,10 +252,7 @@ export function ReviewDialog({
           {t('Close review')}
         </Button>
       </div>
-      {result?.kind === 'outcome' && result.outcome.accepted && result.outcome.order?.status !== 'canceled' ? (
-        <p role="status">{t('Order placed')}</p>
-      ) : null}
-      <OutcomeLine result={result} owner={owner} />
+      <ReviewAnswer answer={result} owner={owner} />
     </>
   );
 
@@ -178,55 +261,7 @@ export function ReviewDialog({
       <div data-testid="venue-review" className="lt-stack">
         {beforeConfirm ? actions : null}
         <dl className="lt-kv">
-          <div>
-            <dt>{t('Venue locks')}</dt>
-            <dd className="lt-num lt-end" data-line="lock">
-              {displayAmount(p.lock.amount)} {p.lock.asset}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Venue fee')}</dt>
-            <dd className="lt-num lt-end" data-line="venue-fee">
-              <Known value={p.venueFee.known ? { known: true, value: p.venueFee.value.amount } : { known: false }} />{' '}
-              {p.venueFee.known ? p.venueFee.value.asset : ''}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Our builder fee')}</dt>
-            <dd className="lt-num lt-end" data-line="builder-fee">
-              {!carries || status.builder ? <BuilderFeeAmount preview={p} /> : <span role="alert">{t('Builder fee owner blank')}</span>}
-            </dd>
-          </div>
-          {carries && p.feeDiscount ? (
-            <div>
-              <dt>{t('Builder fee discount')}</dt>
-              <dd className="lt-num lt-end" data-line="builder-fee-discount" data-source={p.feeDiscount.source}>
-                {p.feeDiscount.source === 'coupon'
-                  ? t('Builder discount coupon', { code: p.feeDiscount.code, pct: bpsPercent(p.feeDiscount.bps) })
-                  : t('Builder discount rank', { pct: bpsPercent(p.feeDiscount.bps) })}
-              </dd>
-            </div>
-          ) : null}
-          {figures}
-          <div>
-            <dt>{t('Fee role')}</dt>
-            <dd data-line="role">{word(t, 'role', p.role)}</dd>
-          </div>
-          <div>
-            <dt>{t('Time in force')}</dt>
-            <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
-          </div>
-          <div>
-            <dt>{t('Sent once')}</dt>
-            <dd className="lt-end" data-line="client-id" data-order-key={intent.clientOrderKey}>
-              {t('Sent once line')}
-            </dd>
-          </div>
-          {extra}
-          <div>
-            <dt>{t('Builder approval')}</dt>
-            <dd data-line="builder-approval">{t(builderApprovalLine(status.builder !== null, approved, carries), { bps: feeBps })}</dd>
-          </div>
+          <ReviewRows preview={p} intent={intent} status={status} approved={approved} figures={figures} extra={extra} />
         </dl>
         <AsOfLine asOf={preview.asOf} />
         {beforeConfirm ? null : actions}

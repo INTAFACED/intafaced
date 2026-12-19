@@ -1,5 +1,6 @@
 import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
+import type { Guard } from '@intafaced/contracts/actions/guard';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
@@ -236,6 +237,8 @@ export type RunAction = (
     instant?: boolean;
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
+    guard?: Guard;
+    acceptedRiskTier?: number | null;
   },
 ) => Promise<ActionResult>;
 
@@ -365,6 +368,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             ...(opts.retryRefused ? { retryRefused: true } : {}),
             ...(opts.removesStop ? { removesStop: true } : {}),
             ...(opts.instant ? { instant: true } : {}),
+            ...(opts.guard ? { guard: opts.guard, acceptedRiskTier: opts.acceptedRiskTier ?? null } : {}),
           }),
         );
         if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? t('Connect declined') };

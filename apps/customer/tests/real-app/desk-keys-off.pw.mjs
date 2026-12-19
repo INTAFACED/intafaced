@@ -13,11 +13,14 @@ const DESK = '/trade/futures?symbol=BTC-PERP';
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
 
-/** Every POST the page makes to the venue door (a review's preview, a prepare, a submit). */
+const REVIEW_QUOTE = '/api/trade/trpc/venueReview.quote';
+
+/** Every POST the page makes to the venue door (a review's quote or preview, a prepare, a submit). */
 function venueAsks(page) {
   const sent = [];
   page.on('request', (r) => {
-    if (r.method() === 'POST' && new URL(r.url()).pathname.startsWith('/api/v1/venue/')) sent.push(new URL(r.url()).pathname);
+    const { pathname } = new URL(r.url());
+    if (r.method() === 'POST' && (pathname.startsWith('/api/v1/venue/') || pathname === REVIEW_QUOTE)) sent.push(pathname);
   });
   return sent;
 }
@@ -64,7 +67,7 @@ test('the desk’s single keys turned off in Keyboard shortcuts: B, S and F open
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
   await blur(page);
-  const previewed = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/preview', {
+  const previewed = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === REVIEW_QUOTE, {
     timeout: 30_000,
   });
   await page.keyboard.press('b');

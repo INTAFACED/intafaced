@@ -1,12 +1,11 @@
 import { useId } from 'react';
 import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage, OnlyOn } from '@intafaced/ui/app';
 import { AppScope } from '../shared/app-system';
+import { isMac } from '../shared/platform';
 import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
 import { DESK_PATH } from './way-in';
 import { openTopSearch } from './TopSearch';
-
-const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
 export default function NotFound({ path }: { path: string }) {
   const { t } = notFoundCopy.useCopy();

@@ -47,6 +47,7 @@ import { paymentHref, usePaymentSearch, type PaymentState } from './search-payme
 import { shellCopy } from './shell-copy';
 import { useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
+import { isMac } from '../shared/platform';
 import { listings } from '../features/home/screen/select';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 
@@ -129,7 +130,6 @@ const SLASH_ACTIONS: readonly SlashAction[] = [
   { command: '/account', labelKey: 'Open Account', href: '/uc/account', icon: 'account', keywords: 'account security settings' },
 ];
 
-const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 const MOD_LABEL = isMac ? '⌘' : 'Ctrl+';
 
 function readRecent(): string[] {

@@ -1,4 +1,4 @@
-import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { answerCloseReview, openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -8,6 +8,21 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 const VENUE = 'test-venue';
 const AT = new Date(DEMO_NOW).toISOString();
 const CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.chainId;
+
+const previewOf = (order) => {
+  const fee = { known: true, value: { asset: 'USDC', amount: '0.01' } };
+  const value = {
+    symbol: order.symbol,
+    kind: 'perpetual',
+    lock: { asset: 'USDC', amount: '60' },
+    role: 'taker',
+    venueFee: fee,
+    builderFee: fee,
+    builderFeeBps: null,
+    perpetual: null,
+  };
+  return { venueId: VENUE, asOf: AT, value };
+};
 
 async function answerDoor(page, sent) {
   const prepared = new Map();
@@ -21,27 +36,7 @@ async function answerDoor(page, sent) {
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
   });
-  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
-    const { intent } = route.request().postDataJSON();
-    sent.previews.push(intent);
-    const fee = { known: true, value: { asset: 'USDC', amount: '0.01' } };
-    return route.fulfill({
-      json: {
-        venueId: VENUE,
-        asOf: AT,
-        value: {
-          symbol: intent.symbol,
-          kind: 'perpetual',
-          lock: { asset: 'USDC', amount: '60' },
-          role: 'taker',
-          venueFee: fee,
-          builderFee: fee,
-          builderFeeBps: null,
-          perpetual: null,
-        },
-      },
-    });
-  });
+  await answerCloseReview(page, { previewOf, quotes: sent.quotes });
   await page.route(/\/api\/v1\/venue\/prepare(\?|$)/, (route) => {
     const body = route.request().postDataJSON();
     const actionKey = `TEST-action-${prepared.size + 1}`;
@@ -97,7 +92,7 @@ async function betaFunding(page) {
 test("desk at the walk's phone size: Close 100% on a position card says at once it is reading, opens its review though the venue never answers best prices, and Confirm close sends one reduce-only order for the whole position", async ({
   page,
 }) => {
-  const sent = { previews: [], orders: [], holdBest: false };
+  const sent = { quotes: [], orders: [], holdBest: false };
   await openDesk(page, 390, 844, async () => {
     await answerDoor(page, sent);
     await betaFunding(page);
@@ -119,4 +114,5 @@ test("desk at the walk's phone size: Close 100% on a position card says at once 
   await expect.poll(() => sent.orders.length).toBe(1);
   expect(sent.orders[0]).toMatchObject({ kind: 'place_order', symbol: 'BTC-PERP', reduceOnly: true });
   expect(sent.orders[0].amount).toBe(size);
+  expect(sent.quotes.map((o) => o.clientOrderKey)).toEqual([sent.orders[0].clientOrderKey]);
 });

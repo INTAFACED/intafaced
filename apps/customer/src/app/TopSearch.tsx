@@ -5,12 +5,11 @@ import { SearchKey } from '@intafaced/ui/app';
 import { useLocation } from './location';
 import { shellCopy } from './shell-copy';
 import { useEventListener, useWhenSet } from '../shared/outside';
+import { isMac } from '../shared/platform';
 
 const Finder = lazy(() => import('./Finder'));
 
 export type Kind = 'all' | 'markets' | 'screens' | 'help' | 'activity';
-
-const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
 const typingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));

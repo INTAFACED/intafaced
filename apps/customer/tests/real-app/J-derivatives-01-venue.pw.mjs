@@ -517,10 +517,7 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   const submits = [];
   page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/submit') && submits.push(r.url()));
   // Two presses in the same moment.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await sheet.getByRole('button', { name: 'Open long' }).dblclick();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -604,10 +601,7 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
   expect(wallet.requests.length - signed).toBe(0);
   page.off('request', onWrite);
   // Confirm pressed twice in the same moment: one close id, one signature, one order.
-  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).dblclick();
   await continueInWallet(page);
   await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.04 BTC: Filled on the venue.', { timeout: 15_000 });
   await page.waitForTimeout(1_500);

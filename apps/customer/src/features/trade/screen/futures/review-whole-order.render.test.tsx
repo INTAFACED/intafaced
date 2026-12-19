@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
@@ -325,7 +326,7 @@ describe('the review names the whole order it sends (#12923 3)', () => {
     type(ticketField('Stop loss (optional)'), '56000');
     await press(button(ticket(), 'Review long'));
     type(ticketField('Stop loss (optional)'), '50000');
-    await press(button(review()!, 'Open long'));
+    await confirmReview(button(review()!, 'Open long'));
     await act(async () => {});
     expect(createProtection.mock.calls.map(([req]) => [req.kind, req.triggerPrice])).toEqual([['stop_loss', '56000']]);
   });

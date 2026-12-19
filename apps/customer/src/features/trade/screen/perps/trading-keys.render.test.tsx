@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { BookColumn } from './PerpsChart';
@@ -245,11 +246,7 @@ async function key(code: string, opts: { shift?: boolean; on?: EventTarget; up?:
   });
 }
 
-async function confirm(label: string) {
-  await act(async () => {
-    button(review()!, label)!.click();
-  });
-}
+const confirm = (label: string) => confirmReview(button(review()!, label)!);
 
 describe('the perp desk’s trading keys fill the ticket and open its review, never send', () => {
   it('B fills a market buy at the size typed and opens its review; only the review’s confirm sends', async () => {

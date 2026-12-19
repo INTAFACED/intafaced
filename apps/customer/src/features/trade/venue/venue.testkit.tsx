@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import { ReviewHost } from '../../../actions/review/host';
+import { reviewReady, TEST_ACCOUNT, testPositionRef } from '../../../actions/review/review.testkit';
 import { TestResourceProvider, type ResourceOverride } from '../../../shared/resource';
 import { TestWalletProvider } from '../../protocol';
 import * as sessionModule from '../../session';
 import { TestRiskProvider, type RiskOverride } from '../risk/daily-loss-source';
-import type { VenueApi } from '../venue-api';
+import type { VenueApi, VenuePosition } from '../venue-api';
 import { VenueReadContext, type SharedRead, type VenueReadOverride } from './shared-read';
 import { VenueActionsContext, VenueOwnerContext, type VenueActionsOverride } from './VenueKit';
 import { VenueApiContext } from './venue-words';
@@ -39,17 +41,45 @@ export type TestVenueProps = {
 const EMPTY_READ: SharedRead<never> = { data: null, failure: null, reload: () => undefined };
 const PENDING_METHOD = () => new Promise(() => undefined);
 
-function withPendingFallback(api: unknown): VenueApi {
+const ASKED_AT = '2026-12-13T00:00:00.000Z';
+
+const reviewedByPreview =
+  ({ preview }: VenueApi): VenueApi['review'] =>
+  async ({ owner, target, order }, wait) => {
+    const heard = await preview(owner, order, wait);
+    return heard.ok ? { ok: true, data: reviewReady({ target, order, preview: heard.data }) } : heard;
+  };
+
+const addressed =
+  (positions: readonly VenuePosition[]): VenueApi['positionRefs'] =>
+  async () => ({
+    ok: true,
+    data: {
+      state: 'ready',
+      account: TEST_ACCOUNT,
+      asOf: ASKED_AT,
+      positions: positions.map(({ symbol, side, size }) => ({ ref: testPositionRef('test-venue', symbol, side), symbol, side, size })),
+    },
+  });
+
+function withPendingFallback(api: unknown, positions: readonly VenuePosition[]): VenueApi {
   if (!api || typeof api !== 'object') return api as VenueApi;
   return new Proxy(api as VenueApi, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (value !== undefined) return value;
+      if (prop === 'review' && target.preview !== undefined) return reviewedByPreview(target);
+      if (prop === 'positionRefs') return addressed(positions);
       if (typeof prop === 'string' && prop !== 'then') return PENDING_METHOD;
       return undefined;
     },
   });
 }
+
+const heldIn = (account: TestVenueAccountReads | undefined): readonly VenuePosition[] => {
+  const read = account?.positions?.data as { value?: VenuePosition[] } | null | undefined;
+  return read?.value ?? [];
+};
 
 export function TestVenueProvider({ owner, api, actions, read, account, risk, resource, wallet, children }: TestVenueProps) {
   let tree = children;
@@ -71,7 +101,7 @@ export function TestVenueProvider({ owner, api, actions, read, account, risk, re
     tree = <VenueActionsContext.Provider value={actions as VenueActionsOverride}>{tree}</VenueActionsContext.Provider>;
   }
   if (api !== undefined) {
-    tree = <VenueApiContext.Provider value={withPendingFallback(api)}>{tree}</VenueApiContext.Provider>;
+    tree = <VenueApiContext.Provider value={withPendingFallback(api, heldIn(account))}>{tree}</VenueApiContext.Provider>;
   }
   if (owner !== undefined) {
     tree = <VenueOwnerContext.Provider value={owner}>{tree}</VenueOwnerContext.Provider>;
@@ -94,5 +124,5 @@ export function TestVenueProvider({ owner, api, actions, read, account, risk, re
   if (typeof Fallback === 'function') {
     tree = <Fallback>{tree}</Fallback>;
   }
-  return <>{tree}</>;
+  return <ReviewHost>{tree}</ReviewHost>;
 }

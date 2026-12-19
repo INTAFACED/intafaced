@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { ToastProvider } from '@intafaced/ui/lit';
@@ -185,7 +186,7 @@ async function sendLong() {
   let answer!: (value: unknown) => void;
   run.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   const confirm = button(review(), 'Open long');
-  await press(confirm);
+  await confirmReview(confirm);
   return {
     confirm,
     answer: (value: unknown) =>

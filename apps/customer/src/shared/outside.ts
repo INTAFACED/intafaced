@@ -42,6 +42,14 @@ export function useWhenSet<T>(value: T | null, callback: (value: T) => void): vo
   }, [value, latest]);
 }
 
+export function useAfterPaint<T>(shown: T | null, callback: (shown: T) => void): void {
+  const now = useLatest(shown);
+  useWhenSet(shown, (value) => {
+    const frame = (then: () => void) => requestAnimationFrame(() => now.current === value && then());
+    frame(() => frame(() => callback(value)));
+  });
+}
+
 export function useNow(ms: number | null): number {
   const [now, setNow] = useState(() => Date.now());
   useInterval(() => setNow(Date.now()), ms);

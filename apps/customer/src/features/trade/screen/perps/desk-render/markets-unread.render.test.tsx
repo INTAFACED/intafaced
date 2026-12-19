@@ -61,7 +61,7 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
     expect(row.querySelector('[data-testid="venue-close-unlisted"]')).toBeNull();
     press(close);
     await act(async () => undefined);
-    expect(mockState.venueCalls).toContain('preview');
+    expect(mockState.venueCalls).toContain('positionRefs');
 
     tabTo('Open orders');
     const order = blotter().querySelector('[data-testid="venue-open-orders"] tr[data-client-order-id="0xabc"]')!;

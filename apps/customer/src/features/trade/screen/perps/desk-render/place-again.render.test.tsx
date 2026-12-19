@@ -35,7 +35,7 @@ describe('Place again in the desk’s Recent orders', () => {
     expect(box('perps-ticket-size').value).toBe('0.25');
     expect(box('perps-ticket-price').value).toBe('3100.5');
     expect(reviewKey()?.textContent).toBe('Review short');
-    expect(mockState.venueCalls).toEqual(['preview']);
+    expect(mockState.venueCalls).toEqual(['review']);
   });
 
   it('puts a filled market order back as a market order at a fresh price bound, without opening a review', async () => {

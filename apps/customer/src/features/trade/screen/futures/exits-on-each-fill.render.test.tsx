@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
@@ -251,7 +252,7 @@ async function placeRestingLong() {
   await press(button(ticket(), 'Review long'));
   const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
   const confirm = [...review.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Open long')!;
-  await press(confirm);
+  await confirmReview(confirm);
   await act(async () => {});
 }
 

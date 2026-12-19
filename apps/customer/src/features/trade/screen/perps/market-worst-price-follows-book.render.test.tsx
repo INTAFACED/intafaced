@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
@@ -195,7 +196,7 @@ const previewed = (n: number) => preview.mock.calls[n]![1] as { side: string; ty
 const sent = () => run.mock.calls.at(-1)![0] as { kind: string; side: string; price: string };
 async function confirm(text: string) {
   run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-  await press(review()!, text);
+  await confirmReview(button(review()!, text)!);
 }
 
 async function pickMarket() {

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmReview } from '../../../../actions/review/review.testkit';
 import { chooseType, chosenType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
@@ -377,7 +378,7 @@ describe('the book’s starting size', () => {
           legs: [],
         },
       }));
-      await press(button(review()!, side === 'buy' ? 'Open long' : 'Open short'));
+      await confirmReview(button(review()!, side === 'buy' ? 'Open long' : 'Open short'));
       expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side, price: at, amount });
       expect(await run.mock.results[0]!.value).toMatchObject({ outcome: { accepted: true } });
     },

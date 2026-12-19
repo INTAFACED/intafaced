@@ -1,4 +1,5 @@
 import { test } from '@playwright/test';
+import { makeRef } from '@intafaced/contracts/actions/ref';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -301,6 +302,45 @@ export async function routeDeskAlerts(page) {
     return reply(route, { deleted: Boolean(row) });
   });
   return store;
+}
+
+export async function answerCloseReview(page, { previewOf, quotes }) {
+  const asOf = new Date(DEMO_NOW).toISOString();
+  const demo = (path) => demoAnswer(`http://demo/api/v1/venue/${path}`, 'GET', null, { signedIn: true, now: DEMO_NOW }).json;
+  const venue = demo('status').venue.id;
+  const account = `acc-${'0'.repeat(31)}1`;
+  const refOf = ({ symbol, side }) => makeRef({ kind: 'position', account, venue, symbol, side, opened: asOf });
+  const positions = demo('positions').value.map((p) => ({ ref: refOf(p), symbol: p.symbol, side: p.side, size: p.size }));
+  await page.route(/\/api\/trade\/trpc\/venueReview\.positions(\?|$)/, (route) =>
+    route.fulfill({ json: { result: { data: { state: 'ready', account, asOf, positions } } } }),
+  );
+  await page.route(/\/api\/trade\/trpc\/venueReview\.quote(\?|$)/, (route) => {
+    const { target, order } = route.request().postDataJSON();
+    quotes.push(order);
+    const held = positions.find((p) => p.ref === target);
+    const guard = {
+      account,
+      target: { ref: target, version: held.size },
+      side: order.side,
+      size: order.amount,
+      reduceOnly: order.reduceOnly,
+      worstPrice: order.price,
+      maxFee: '1',
+      quotedAt: asOf,
+      maxAgeMs: 60_000,
+      deadline: new Date(DEMO_NOW + 120_000).toISOString(),
+    };
+    const data = {
+      state: 'ready',
+      order,
+      guard,
+      preview: previewOf(order),
+      price: { best: order.price, asOf },
+      position: { before: { side: held.side, size: held.size }, after: null },
+      pending: null,
+    };
+    return route.fulfill({ json: { result: { data } } });
+  });
 }
 
 export async function routeOwnerSignedReview(page) {

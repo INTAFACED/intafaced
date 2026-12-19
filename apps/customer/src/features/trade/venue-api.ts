@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import type { WalletRead, WalletReader } from './venue/wallet-reads';
+import type { Guard } from '@intafaced/contracts/actions/guard';
+import type { Ref } from '@intafaced/contracts/actions/ref';
+import {
+  VENUE_REVIEW_POSITIONS,
+  VENUE_REVIEW_QUOTE,
+  type ReviewedOrder,
+  type VenuePositionRefs,
+  type VenueReviewReady,
+} from '@intafaced/contracts/trade-venue-review-procedures';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { venueAgentsSchema, venueDeparturesSchema } from '@intafaced/contracts/protocol-venue-account';
@@ -376,6 +385,21 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
   return answer;
 }
 
+interface SaidNo {
+  readonly state: 'refused';
+  readonly code: string;
+  readonly message: string;
+  readonly retryAfterSeconds: number | null;
+}
+
+function readyOrRefused<T extends { readonly state: 'ready' }>(answer: ApiResult<T | SaidNo>): ApiResult<T> {
+  if (!answer.ok) return answer;
+  const { data } = answer;
+  if (data.state === 'ready') return { ok: true, data };
+  const { code, message, retryAfterSeconds } = data;
+  return { ok: false, reason: 'error', code, message, ...(retryAfterSeconds === null ? {} : { retryAfterSeconds }) };
+}
+
 export function venueApi(api: ApiClient) {
   const read = <T>(path: string, schema: z.ZodType<T>, query: Record<string, string | undefined>, signal?: AbortSignal) =>
     api.rest(`/venue${path}`, schema, { query, signal });
@@ -530,6 +554,10 @@ export function venueApi(api: ApiClient) {
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
     preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
       throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
+    positionRefs: (owner: string, wait?: HoldWait) =>
+      throughHeldReads(async () => readyOrRefused<VenuePositionRefs>(await api.call(VENUE_REVIEW_POSITIONS, { owner })), wait),
+    review: (asked: { owner: string; target: Ref; order: ReviewedOrder }, wait?: HoldWait) =>
+      throughHeldReads(async () => readyOrRefused<VenueReviewReady>(await api.call(VENUE_REVIEW_QUOTE, asked)), wait),
     prepare: (input: {
       owner: string;
       subAccount?: string | null;
@@ -541,6 +569,8 @@ export function venueApi(api: ApiClient) {
       retryRefused?: boolean;
       removesStop?: boolean;
       instant?: boolean;
+      guard?: Guard;
+      acceptedRiskTier?: number | null;
     }) =>
       throughHeldReads(() =>
         write('/prepare', preparedAnswerSchema, {
@@ -554,6 +584,7 @@ export function venueApi(api: ApiClient) {
           ...(input.retryRefused ? { retryRefused: true } : {}),
           ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
+          ...(input.guard ? { guard: input.guard, acceptedRiskTier: input.acceptedRiskTier ?? null } : {}),
         }),
       ),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
