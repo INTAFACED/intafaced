@@ -33,11 +33,27 @@ export function Panel({
   );
 }
 
-export function Tab({ on, children, onClick, count }: { on: boolean; children: ReactNode; onClick: () => void; count?: number }) {
+export function Tab({
+  on,
+  children,
+  onClick,
+  count,
+  bar,
+}: {
+  on: boolean;
+  children: ReactNode;
+  onClick: () => void;
+  count?: number;
+  bar?: string;
+}) {
   return (
     <button type="button" className="wb-tab" aria-pressed={on} onClick={onClick}>
       {children}
-      {count !== undefined && <span className="wb-count">{count}</span>}
+      {count !== undefined && (
+        <span className="wb-count" data-bar={bar}>
+          {count}
+        </span>
+      )}
     </button>
   );
 }
@@ -64,10 +80,15 @@ export function Seg<T extends string>({
   );
 }
 
-export function Tick({ coin, children }: { coin: string; children: ReactNode }) {
+export function Tick({ coin, children, mark = false }: { coin: string; children: ReactNode; mark?: boolean }) {
   const l = liveOf(coin);
   return (
-    <span key={l?.last} className="wb-tick" data-flash={l?.dir === 1 ? 'gain' : l?.dir === -1 ? 'down' : undefined}>
+    <span
+      key={l?.last}
+      className="wb-tick"
+      data-bar-num={mark ? 'mark' : undefined}
+      data-flash={l?.dir === 1 ? 'gain' : l?.dir === -1 ? 'down' : undefined}
+    >
       {children}
     </span>
   );

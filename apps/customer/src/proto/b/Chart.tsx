@@ -275,9 +275,9 @@ export function Chart({
 
   if (got.status === 'failed')
     return (
-      <p className="wb-canvas wb-canvas--failed" role="status">
+      <p className="wb-canvas wb-canvas--failed" role="status" data-bar="chart">
         The {coin} chart could not load.
       </p>
     );
-  return <canvas ref={attach} className="wb-canvas" aria-label={`${coin} price chart`} role="img" />;
+  return <canvas ref={attach} data-bar="chart" className="wb-canvas" aria-label={`${coin} price chart`} role="img" />;
 }

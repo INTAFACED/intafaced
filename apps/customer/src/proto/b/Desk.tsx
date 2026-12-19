@@ -57,7 +57,7 @@ function MarketHeader({ coin, peek }: { coin: string; peek: boolean }) {
   const secs = 3600 - ((Math.floor(performance.now() / 1000) + 1458) % 3600);
   void left;
   return (
-    <div className="wb-mh" data-peek={peek || undefined}>
+    <div className="wb-mh" data-bar="header" data-peek={peek || undefined}>
       <button type="button" className="wb-mh__sym" data-thing={`coin:${coin}`} onClick={() => openBox()}>
         <CoinBadge coin={coin} />
         <span className="wb-mh__name">{coin}-PERP</span>
@@ -66,7 +66,9 @@ function MarketHeader({ coin, peek }: { coin: string; peek: boolean }) {
         </span>
       </button>
       <span className="wb-mh__price">
-        <Tick coin={coin}>{price(mark)}</Tick>
+        <Tick coin={coin} mark>
+          {price(mark)}
+        </Tick>
       </span>
       <dl className="wb-mh__stats">
         <div>
@@ -227,6 +229,7 @@ function Book({ coin }: { coin: string }) {
     <Panel
       label="Order book"
       className="wb-bookp"
+      data-bar="book"
       tabs={
         <>
           <Tab on={tab === 'book'} onClick={() => setTab('book')}>
@@ -261,12 +264,14 @@ function Book({ coin }: { coin: string }) {
                     type="button"
                     key={r.price}
                     className="wb-lvl wb-lvl--ask"
+                    data-bar-row="book"
+                    data-bar-side="ask"
                     onClick={() => pick(r.price)}
                     style={{ ['--d' as string]: `${(r.total / max) * 100}%` }}
                   >
-                    <span>{price(r.price)}</span>
-                    <span>{size(r.size)}</span>
-                    <span>{size(r.total)}</span>
+                    <span data-bar-num="">{price(r.price)}</span>
+                    <span data-bar-num="">{size(r.size)}</span>
+                    <span data-bar-num="">{size(r.total)}</span>
                   </button>
                 ))}
             </div>
@@ -282,12 +287,14 @@ function Book({ coin }: { coin: string }) {
                   type="button"
                   key={r.price}
                   className="wb-lvl wb-lvl--bid"
+                  data-bar-row="book"
+                  data-bar-side="bid"
                   onClick={() => pick(r.price)}
                   style={{ ['--d' as string]: `${(r.total / max) * 100}%` }}
                 >
-                  <span>{price(r.price)}</span>
-                  <span>{size(r.size)}</span>
-                  <span>{size(r.total)}</span>
+                  <span data-bar-num="">{price(r.price)}</span>
+                  <span data-bar-num="">{size(r.size)}</span>
+                  <span data-bar-num="">{size(r.total)}</span>
                 </button>
               ))}
             </div>
@@ -353,7 +360,7 @@ function Ticket({ coin }: { coin: string }) {
     editDraft({ unit: 'coin', size: String(Math.round(max * f * 1e4) / 1e4) });
   };
   return (
-    <Panel label={`Order ticket, ${coin}`} className="wb-ticket" data-linked={peek ? 'held' : undefined}>
+    <Panel label={`Order ticket, ${coin}`} className="wb-ticket" data-bar="ticket" data-linked={peek ? 'held' : undefined}>
       <div className="wb-ticket__top">
         <span className="wb-link" data-tip="This ticket is linked to the desk's market">
           <i aria-hidden="true" />
@@ -438,17 +445,19 @@ function Ticket({ coin }: { coin: string }) {
       <dl className="wb-est">
         <div>
           <dt>Order value</dt>
-          <dd>{Number.isFinite(e.value) && e.value > 0 ? `${usd(e.value)} USDC` : UNKNOWN}</dd>
+          <dd data-bar-num="">{Number.isFinite(e.value) && e.value > 0 ? `${usd(e.value)} USDC` : UNKNOWN}</dd>
         </div>
         {estimateLines.map((l) => (
           <div key={l.label}>
             <dt>{l.label}</dt>
-            <dd className={l.tone === 'warn' ? 'wb-warn' : undefined}>{e.problem ? UNKNOWN : l.value}</dd>
+            <dd data-bar-num="" className={l.tone === 'warn' ? 'wb-warn' : undefined}>
+              {e.problem ? UNKNOWN : l.value}
+            </dd>
           </div>
         ))}
         <div>
           <dt>Available</dt>
-          <dd>{usd(acct.free)} USDC</dd>
+          <dd data-bar-num="">{usd(acct.free)} USDC</dd>
         </div>
       </dl>
       <button
@@ -477,7 +486,7 @@ function Health() {
   const r = a.ratio;
   const label = !Number.isFinite(r) ? UNKNOWN : r < 0.2 ? 'Healthy' : r < 0.5 ? 'Watch' : 'At risk';
   return (
-    <section className="wb-panel wb-health" aria-label="Account margin health" data-thing="balance:futures">
+    <section className="wb-panel wb-health" aria-label="Account margin health" data-bar="margin" data-thing="balance:futures">
       <div className="wb-health__row">
         <span className="wb-label">Futures account</span>
         <span className={`wb-pill wb-pill--${label === 'Healthy' ? 'ok' : label === 'Watch' ? 'warn' : 'bad'}`}>{label}</span>
@@ -570,13 +579,14 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
   return (
     <Panel
       label="Positions and orders"
+      data-bar="positions"
       className="wb-posp"
       tabs={
         <>
           <Tab on={tab === 'positions'} onClick={() => setTab('positions')} count={ps.length}>
             Positions
           </Tab>
-          <Tab on={tab === 'orders'} onClick={() => setTab('orders')} count={w.orders.length}>
+          <Tab on={tab === 'orders'} onClick={() => setTab('orders')} count={w.orders.length} bar="orders-count">
             Open orders
           </Tab>
           <Tab on={tab === 'history'} onClick={() => setTab('history')}>
@@ -616,7 +626,7 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
           </thead>
           <tbody>
             {ps.map((p) => (
-              <tr key={p.symbol} data-thing={`position:${p.symbol}`} onClick={() => onPick(p.coin)}>
+              <tr key={p.symbol} data-bar-row="position" data-thing={`position:${p.symbol}`} onClick={() => onPick(p.coin)}>
                 <td>
                   <span className="wb-mkt">
                     <CoinBadge coin={p.coin} />
@@ -626,19 +636,21 @@ function Positions({ onPick }: { onPick: (coin: string) => void }) {
                     </span>
                   </span>
                 </td>
-                <td>{size(p.qty)}</td>
-                <td>{usd(p.value)}</td>
-                <td>{price(p.entry)}</td>
-                <td>
+                <td data-bar-num="">{size(p.qty)}</td>
+                <td data-bar-num="">{usd(p.value)}</td>
+                <td data-bar-num="">{price(p.entry)}</td>
+                <td data-bar-num="">
                   <Tick coin={p.coin}>{price(p.mark)}</Tick>
                 </td>
-                <td>
+                <td data-bar-num="">
                   <Signed v={p.pnl}>
                     {usd(p.pnl, true)} <small>({pct(p.pnlPct)})</small>
                   </Signed>
                 </td>
-                <td className="wb-down-soft">{price(p.liq)}</td>
-                <td>{usd(p.marginNum)}</td>
+                <td className="wb-down-soft" data-bar-num="">
+                  {price(p.liq)}
+                </td>
+                <td data-bar-num="">{usd(p.marginNum)}</td>
                 <td className="wb-rowkeys" onClick={(ev) => ev.stopPropagation()}>
                   <button type="button" className="wb-mini" onClick={() => doAction('close-half', { kind: 'position', symbol: p.symbol })}>
                     ½

@@ -224,7 +224,7 @@ function Top({ path }: { path: string }) {
   const current = spaces.find((s) => s.path === here) ?? spaces.find((s) => s.path === path);
   const canKeep = !current;
   return (
-    <header className="wb-top">
+    <header className="wb-top" data-bar="chrome">
       <nav className="wb-spaces" aria-label="Workspaces">
         {spaces.map((s, i) => (
           <a
@@ -284,7 +284,7 @@ function Top({ path }: { path: string }) {
             {layouts && <Layouts />}
           </div>
         )}
-        <span className="wb-net" data-tip="Demo data on Hyperliquid's test network. Nothing is signed or sent.">
+        <span className="wb-net" data-bar="venue" data-tip="Demo data on Hyperliquid's test network. Nothing is signed or sent.">
           <i aria-hidden="true" /> Hyperliquid testnet · demo
         </span>
         <span className="wb-fresh" data-tip={peek ? `Peeking ${peek}; the ticket stays on ${linked}` : 'Prices live'}>
@@ -311,7 +311,7 @@ function Rail() {
     ['fees', 'Fees', '/fees'],
   ];
   return (
-    <nav className="wb-rail" aria-label="Places">
+    <nav className="wb-rail" data-bar="chrome" aria-label="Places">
       <button type="button" className="wb-logo" aria-label="INTAFACED home" onClick={go('/home')}>
         <img src="/brand/mark-small.svg" alt="" />
       </button>
@@ -361,7 +361,7 @@ function KeyBar({ path }: { path: string }) {
   const desk = path === '/trade/futures';
   const here = spaces.find((s) => s.path === location.pathname + location.search) ?? spaces.find((s) => s.path === path);
   return (
-    <footer className="wb-keys">
+    <footer className="wb-keys" data-bar="chrome">
       <span className="wb-keys__where">
         {here?.name ?? 'Workspace'}
         {desk &&

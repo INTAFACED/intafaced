@@ -127,7 +127,7 @@ function MoneySummary() {
     >
       <div className="wb-money__rows">
         {rows.map(([thing, name, v, sub]) => (
-          <div key={thing} className="wb-money__row" data-thing={thing}>
+          <div key={thing} className="wb-money__row" data-bar-row="money-account" data-thing={thing}>
             <div>
               <div>{name}</div>
               <div className="wb-dim">{sub}</div>
@@ -136,7 +136,7 @@ function MoneySummary() {
             <Dots thing={thing} />
           </div>
         ))}
-        <div className="wb-money__row wb-money__row--off">
+        <div className="wb-money__row wb-money__row--off" data-bar-row="money-account">
           <div>
             <div>Spending · card</div>
             <div className="wb-dim">Waits for the card partner</div>
@@ -187,7 +187,12 @@ function HomePositions() {
         </thead>
         <tbody>
           {ps.map((p) => (
-            <tr key={p.symbol} data-thing={`position:${p.symbol}`} onClick={() => navigate(`/trade/futures?symbol=${p.symbol}`)}>
+            <tr
+              key={p.symbol}
+              data-bar-row="home-position"
+              data-thing={`position:${p.symbol}`}
+              onClick={() => navigate(`/trade/futures?symbol=${p.symbol}`)}
+            >
               <td>
                 <span className="wb-mkt">
                   <CoinBadge coin={p.coin} />
@@ -245,7 +250,7 @@ function Balances() {
       </thead>
       <tbody>
         {rows.map(([thing, coin, name, amount, value]) => (
-          <tr key={thing} data-thing={thing}>
+          <tr key={thing} data-bar-row="home-position" data-thing={thing}>
             <td>
               <span className="wb-mkt">
                 <CoinBadge coin={coin} />
@@ -522,6 +527,7 @@ export function Markets() {
               return (
                 <tr
                   key={marketName(r.symbol)}
+                  data-bar-row="markets"
                   data-thing={`coin:${r.coin}`}
                   aria-selected={chosen?.symbol === r.symbol}
                   onMouseEnter={() => setSel(r.symbol)}
