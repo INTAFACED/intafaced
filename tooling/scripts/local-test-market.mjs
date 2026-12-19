@@ -1410,22 +1410,6 @@ export function shiftQuoted(logText, symbol, bps, since) {
   return false;
 }
 
-export function makerShiftQuoted(symbol, bps, since, { home = os.homedir() } = {}) {
-  try {
-    return shiftQuoted(fs.readFileSync(stackPaths(home).log, 'utf8'), symbol, bps, since);
-  } catch {
-    return false;
-  }
-}
-
-export function makerUnquoted({ home = os.homedir() } = {}) {
-  try {
-    return unquotedMarkets(fs.readFileSync(stackPaths(home).log, 'utf8'));
-  } catch {
-    return { announced: [], waiting: [] };
-  }
-}
-
 export const MARKET_OFF_CUSTODY_OFF = 'off (custody off: our own order book is off, so its TEST market maker does not run)';
 
 export function marketStatus({ home = os.homedir(), now = Date.now() } = {}) {

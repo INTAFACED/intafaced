@@ -30,7 +30,6 @@
 # in the app under every check) gets only the refusals that guard real harm: a push to main, a workflow that may write
 # statuses or checks, and the secret scan of the files it changes. The quality checks above only save a CI round trip,
 # which a proto/* branch never takes (project-state#5004). A push that sends any other branch with it runs everything.
-# `node tooling/scripts/ci-checks.mjs` still runs CI's checks here by hand, to diagnose a red.
 
 TOP=$(git rev-parse --show-toplevel)
 
