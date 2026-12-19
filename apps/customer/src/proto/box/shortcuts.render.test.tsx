@@ -4,8 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
 import { getMine, setMine } from './mine';
-import { registerSettings } from './shortcuts';
 import { getWorld } from './store';
+import { closeStudio } from './studio';
 import { closeBox, dropToast, getUi, openBox, openForm, openMenu, push, setQuery, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -235,18 +235,19 @@ describe('the shortcuts', () => {
   });
 
   // Catches: Command comma doing nothing, or leaving the box open over the settings
-  it('Command comma closes the box and opens the settings, also from a form, and sends nothing', () => {
+  it('Command comma closes the box and opens the theme editor, also from a form, and sends nothing', () => {
     act(() => openBox());
     act(() => openForm({ form: 'trade', side: 'buy', coin: 'BTC' }));
     press('б', { code: 'Comma', metaKey: true });
     expect(getUi().open).toBe(false);
-    expect(location.pathname).toBe('/uc/account');
-    const opened: string[] = [];
-    registerSettings(() => opened.push('editor'));
+    expect(document.querySelector('[role="dialog"][aria-label="Themes"]')).not.toBeNull();
+    act(() => closeStudio());
+    expect(document.querySelector('[role="dialog"][aria-label="Themes"]')).toBeNull();
     act(() => openBox());
     press(',', { code: 'Comma', metaKey: true });
     expect(getUi().open).toBe(false);
-    expect(opened).toEqual(['editor']);
+    expect(document.querySelector('[role="dialog"][aria-label="Themes"]')).not.toBeNull();
+    act(() => closeStudio());
     expect(sends()).toEqual([]);
   });
 

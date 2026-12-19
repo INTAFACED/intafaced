@@ -1,7 +1,7 @@
-import { navigate } from '../../app/location';
 import { coinOfThing, exists, isStarred, nameOf, thingId, thingOf, type Thing } from './actions';
 import { charOf, digitOf, heldOf } from './keyboard';
 import { getMine, pin, pinOf, setMine } from './mine';
+import { openStudio } from './studio';
 import { back, closeBox, getUi, runInlineAction, say, setUi } from './ui';
 
 type Chosen = { thing: Thing | null; text: string | null; cards: readonly Thing[] };
@@ -14,11 +14,6 @@ export const registerChosen = (next: Chosen) => {
 let closeHint: () => boolean = () => false;
 export const registerHint = (close: () => boolean) => {
   closeHint = close;
-};
-
-let openSettings = () => navigate('/uc/account');
-export const registerSettings = (open: () => void) => {
-  openSettings = open;
 };
 
 const onList = () => getUi().stack.at(-1)!.v === 'list';
@@ -179,7 +174,7 @@ export function shortcut(e: KeyboardEvent): boolean {
   if (char === ',')
     return once(() => {
       closeBox(false);
-      openSettings();
+      openStudio();
     });
   if (char === '[' && (menu || stack.length > 1)) return once(back);
   if (char === 'c' && !e.repeat) return copyRow();
