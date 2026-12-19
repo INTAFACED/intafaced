@@ -34,7 +34,7 @@ const colourTable = (colours: Map<string, string[]>) => [
 ];
 
 const { planes, lift } = deskValues;
-export const deskGrounds: Readonly<Record<string, string>> = {
+const deskGrounds: Readonly<Record<string, string>> = {
   canvas: planes.canvas,
   panel: planes.panel,
   well: planes.well,
