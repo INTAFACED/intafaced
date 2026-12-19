@@ -111,7 +111,6 @@ import {
   assertUnchanged,
   guardOf,
   heldAfter,
-  heldBefore,
   highestFee,
   highestPrice,
   positionRefs,
@@ -2587,13 +2586,13 @@ export class UserVenueDoor {
         builderFeeBps: preview.value.builderFeeBps ?? ZERO,
         highestPrice: highestPrice(order, price.best),
       });
-      const mode = venue.positionMode ? (await venue.positionMode(account, order.symbol)).value : 'one_way';
+      const before = now.held[0] ?? null;
       return {
         order,
         guard: guardOf({ account: positions.account, target: asked.target, version: now.version, order, maxFee, at }),
         preview,
         price,
-        position: { before: heldBefore(order, now.held, mode), after: heldAfter(order, now.held, mode) },
+        position: { before, after: heldAfter(order, before) },
         pending: await this.pendingOn(venue, { userId: principal.userId, account, order }),
       };
     });

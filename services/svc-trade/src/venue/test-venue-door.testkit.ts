@@ -10,9 +10,11 @@ import type {
   PreparedVenueAction,
   UserVenue,
   VenueIntent,
+  VenueRefusal,
   VenueSignature,
   VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { HYPERLIQUID_NOT_OFFERED } from '@intafaced/venue-hyperliquid';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -80,7 +82,7 @@ export class TestVenueDoor {
     private readonly url: string,
   ) {}
 
-  static async start(): Promise<TestVenueDoor> {
+  static async start({ bothModes = false } = {}): Promise<TestVenueDoor> {
     vi.useFakeTimers({ toFake: ['Date'], now: START });
     const { server, sim, url } = await startTestVenueServer({
       host: '127.0.0.1',
@@ -88,6 +90,7 @@ export class TestVenueDoor {
       appEnv: 'test',
       chainId: 84532,
       ordersPerAction: 10,
+      ...(bothModes ? { positionModes: ['one_way', 'hedge'] } : { realVenue: HYPERLIQUID_NOT_OFFERED }),
     });
     await seedTestVenue(sim);
     const kit = new TestVenueDoor(server, sim, url);
@@ -148,11 +151,13 @@ export class TestVenueDoor {
     });
   }
 
-  async connectWith({ riskTier }: { readonly riskTier: number }): Promise<UserVenue> {
+  async connectWith({ riskTier, refusal }: { readonly riskTier?: number; readonly refusal?: VenueRefusal }): Promise<UserVenue> {
     const venue = await this.connect();
     const preview: UserVenue['preview'] = async (account, order) => {
       const read = await venue.preview(account, order);
+      if (refusal) return { ...read, value: { ...read.value, refusal } };
       const { perpetual } = read.value;
+      if (riskTier === undefined) return read;
       const tier = { current: 1, projected: riskTier, maxLeverageBps: 50_000, maintenanceRate: a('0.05'), confirmRequired: true };
       return { ...read, value: { ...read.value, perpetual: perpetual && { ...perpetual, riskTier: tier } } };
     };
