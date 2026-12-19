@@ -68,7 +68,6 @@
   "tooling/ci/look-gate/fixture-answer.test.mjs": 1,
   "tooling/ci/main-trust.test.mjs": 1,
   "tooling/ci/test-diff-guard.test.mjs": 1,
-  "tooling/scripts/ci-checks.test.mjs": 2,
   "tooling/scripts/kept-session.test.mjs": 1,
   "tooling/scripts/local-test-gates.test.mjs": 1,
   "tooling/scripts/local-test-market.test.mjs": 3,

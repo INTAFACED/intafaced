@@ -6,9 +6,7 @@
   "scripts": {
     "build": "node ../scripts/tsc.mjs -p tsconfig.json --noEmit",
     "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit",
-    "test": "vitest run",
-    "test:unit": "vitest run src/safety.test.ts src/oracle.test.ts src/cli.test.ts src/fixtures.test.ts src/database.test.ts",
-    "simulate": "tsx src/cli.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@intafaced/db": "workspace:*",

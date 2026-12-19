@@ -148,11 +148,7 @@ test('no harness finds a browser on its own: a Mac cache path or build name live
   } catch (error) {
     if (error.status !== 1) throw error;
   }
-  const own = new Set([
-    'tooling/uiproof/playwright-browsers.mjs',
-    'tooling/uiproof/playwright-browsers.test.mjs',
-    'tooling/scripts/redesign-shots.test.mjs',
-  ]);
+  const own = new Set(['tooling/uiproof/playwright-browsers.mjs', 'tooling/uiproof/playwright-browsers.test.mjs']);
   const strays = out
     .split('\n')
     .filter(Boolean)

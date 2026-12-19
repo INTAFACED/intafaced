@@ -7,7 +7,5 @@
   "services/svc-protocol/scripts/seed-token-pages.ts",
   "services/svc-quant/src/studio/reopen-probe.ts",
   "services/svc-trade/src/futures/sub-account-loss.ts#SIBLING_SUB_ACCOUNT_LOSS",
-  "services/svc-ws/scripts/sbe-l2-linked-octets.ts",
-  "tooling/pay-sim/src/simulator.ts#BASE",
-  "tooling/pay-sim/src/simulator.ts#NOT_BUILT"
+  "services/svc-ws/scripts/sbe-l2-linked-octets.ts"
 ]

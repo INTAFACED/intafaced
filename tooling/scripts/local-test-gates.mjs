@@ -2059,33 +2059,6 @@ export function marketModePayloadHash({ symbol, mode, expectedMode, reason }) {
   return `sha256:${crypto.createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 }
 
-export async function setMarketMode(ctx, symbol, mode, { reason, sessions = null } = {}) {
-  const pair = sessions ?? (await approverSessions(ctx));
-  const current = data(await ctx.edge.query('trade', 'admin.marketMode.get', { symbol }, await pair.a.tradeOpsToken()));
-  if (typeof current?.mode !== 'string') throw new Error(`trade admin.marketMode.get gave no mode for ${symbol}`);
-  if (current.mode === mode) return current;
-  const body = { symbol, mode, expectedMode: current.mode, reason: (reason ?? `${MARKERS.label}: TEST trading mode ${mode}`).trim() };
-  const ids = await twoPerson(ctx, pair, {
-    actionType: MARKET_MODE_SET_ACTION,
-    targetService: 'svc-trade',
-    targetId: `market-mode:${symbol}`,
-    expectedVersion: current.transitionId ?? 'none',
-    payloadHash: marketModePayloadHash(body),
-    policyVersion: MARKERS.policyVersion,
-  });
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const res = await ctx.edge.mutate(
-    'trade',
-    'admin.marketMode.set',
-    { ...body, approvalId: ids.approvalId, operationId: ids.operationId },
-    await pair.a.tradeOpsToken(),
-  );
-  const row = data(res);
-  if (row?.mode !== mode) throw new Error(`trade admin.marketMode.set refused (${res.status}): ${refusalText(res)}`);
-  ctx.log(`market mode ${symbol}: ${current.mode} -> ${mode} (${MARKERS.label}); approval ${ids.approvalId}`);
-  return row;
-}
-
 export const VIP_REVIEW_ACTION = 'trade.vip_application_review';
 export const VIP_TRIAL_GRANT_ACTION = 'trade.vip_trial_grant';
 
@@ -3176,8 +3149,6 @@ async function main() {
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status} (revision ${r.revision})`);
     } else if (cmd === 'deposit-terms') {
       for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
-    } else if (cmd === 'withdrawal-limits') {
-      for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
     } else if (cmd === 'withdraw-terms') {
       for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);
       for (const r of await publishWithdrawQuotePolicy(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);

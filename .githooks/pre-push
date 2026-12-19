@@ -25,7 +25,6 @@
 # Every refusal is named in one run: a check that fails is recorded, the rest still run, and the push is refused at the
 # end with the whole list (project-state#3035: a second push spent on a refusal the first run never reached).
 # Safety net only — --no-verify bypasses; real enforcement is branch protection.
-# `node tooling/scripts/ci-checks.mjs` still runs CI's checks here by hand, to diagnose a red.
 
 TOP=$(git rev-parse --show-toplevel)
 
