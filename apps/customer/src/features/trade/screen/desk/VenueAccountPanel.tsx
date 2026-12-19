@@ -46,6 +46,7 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
+import { MoveFromSpending } from '../../account/MoveFromSpending';
 import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
@@ -244,7 +245,19 @@ export function VenueWalletRow() {
   );
 }
 
-export function DepositDialog({ route, onClose }: { route: DepositRoute | null; onClose: () => void }) {
+export function DepositDialog({
+  route,
+  owner,
+  venueName,
+  onMoved,
+  onClose,
+}: {
+  route: DepositRoute | null;
+  owner: string;
+  venueName: string;
+  onMoved: () => void;
+  onClose: () => void;
+}) {
   const { t } = spotVenueCopy.useCopy();
   const closeLabel = uiCopy.useCopy().t('closeDialog');
   const wallet = useWallet();
@@ -276,6 +289,7 @@ export function DepositDialog({ route, onClose }: { route: DepositRoute | null; 
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
+        {route ? <MoveFromSpending owner={owner} venueName={venueName} onMoved={onMoved} /> : null}
         {route ? (
           <>
             <p className="lt-note">{t('Deposit why', { asset })}</p>
