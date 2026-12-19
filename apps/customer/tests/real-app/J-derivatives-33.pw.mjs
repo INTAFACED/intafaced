@@ -28,7 +28,7 @@ import {
 // venue simulator. For this file only the simulator declares that a trading session's key signs its trades, as
 // Hyperliquid's orders name an approved agent (`/test/switches` `tradesSignedBy`), and takes several cancels in one signed
 // action; svc-trade is restarted so its door reads the venue afresh. Each step's page starts its own trading session (the
-// one wallet signature, before the hold); the hold itself asks for none.
+// one wallet signature, before the hold); the hold opens the review, and neither it nor confirming asks for one.
 //
 // TEST setup, in the journey's start: a verified TEST person with a TEST wallet, TEST 2000 USDC on the venue, our builder
 // fee approved, 5x isolated on three perpetuals, and before each flatten a TEST long on each of the three (BTC-PERP,
@@ -172,17 +172,22 @@ async function desk(page) {
 }
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
 
-/**
- * The person holds the button and lets go once `until` holds: the flatten has started (its leg lines are shown, which only
- * a hold of 0.65 s does), or what the step waits for while the button is held.
- */
+/** The person holds the button and lets go once `until` holds: what the step waits for while the button is held. */
 async function hold(page, button, until) {
   await button.hover();
   await page.mouse.down();
   await until();
   await page.mouse.up();
 }
-const started = (flatten) => () => expect(flatten.getByTestId('venue-flatten-legs')).toBeVisible({ timeout: 10_000 });
+const reviewOf = (page) => page.getByTestId('venue-flatten-review');
+/** The person holds the button until the review opens, which only a hold of 0.65 s does. */
+const holdToReview = (page, button) => hold(page, button, () => expect(reviewOf(page)).toBeVisible({ timeout: 20_000 }));
+/** The person confirms the review: it closes, and the flatten starts (its leg lines are shown). */
+async function confirmFlatten(page, flatten) {
+  await reviewOf(page).getByRole('button', { name: 'Confirm flatten', exact: true }).click();
+  await expect(flatten.getByTestId('venue-flatten-legs')).toBeVisible({ timeout: 20_000 });
+  await expect(reviewOf(page)).toHaveCount(0);
+}
 /** Two of the desk's own reads of the open orders: one poll interval of the desk (2 s) has passed. */
 async function twoPolls(page) {
   for (let i = 0; i < 2; i++)
@@ -265,11 +270,12 @@ test(`${J} #1 presses "Flatten everything" and lets go at once: the button fills
   expect(signatures(wallet)).toBe(before.signed);
   expect(await positionsOf(owner)).toEqual(before.positions);
   expect(await openOrdersOf(owner)).toEqual(before.orders);
+  await expect(reviewOf(page), 'letting go early opens no review').toHaveCount(0);
   await expect(page.getByTestId('venue-flatten-legs')).toHaveCount(0);
   await stepPicture();
 });
 
-test(`${J} #2 holds "Flatten everything" for 0.65 seconds: no passkey, signature prompt or confirm step; one line per leg, each order cancelled and each position closed reduce-only at market within 10 percent of the mark, each marked sent, then done`, async ({
+test(`${J} #2 holds "Flatten everything" for 0.65 seconds, then confirms: a review names each position it closes and each order it cancels, and nothing is sent until it is confirmed; no passkey or signature prompt; one line per leg, each order cancelled and each position closed reduce-only at market within 10 percent of the mark, each marked sent, then done`, async ({
   page,
   stepPicture,
 }) => {
@@ -297,14 +303,29 @@ test(`${J} #2 holds "Flatten everything" for 0.65 seconds: no passkey, signature
       });
     new MutationObserver(note).observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
   });
+  const sent = venueWrites(page);
   try {
-    await hold(page, button, started(flatten));
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await holdToReview(page, button);
+    // The review names every leg, with each close's size and worst price, and has sent nothing.
+    const review = reviewOf(page);
+    for (const { symbol, size } of LEGS) {
+      const close = review.locator(`[data-review-close="${symbol}"]`);
+      const said = (name) => close.locator(`[data-line="${name}"]`).getAttribute('data-value');
+      expect(sameDecimal(await said('close-size'), size), `${symbol}'s close is the whole position`).toBe(true);
+      expect(toUnits(await said('worst-price')) * 10_000n >= toUnits(marks[symbol]) * 8_990n).toBe(true);
+      await expect(close.locator('[data-line="close-side"]')).toHaveAttribute('data-value', 'sell');
+    }
+    await expect(review.locator('[data-review-close]')).toHaveCount(LEGS.length);
+    await expect(review.locator('[data-review-cancel]')).toHaveCount(orders.length);
+    await twoPolls(page);
+    expect(sent, 'the review sends nothing').toEqual([]);
+    expect(await positionsOf(owner)).toHaveLength(LEGS.length);
+    await confirmFlatten(page, flatten);
     await settled(flatten);
   } finally {
     await switches({ submitDelayMs: 0 });
   }
-  // No passkey, signature prompt or confirm step: the wallet was asked nothing, and no dialog opened.
+  // No passkey or signature prompt: the wallet was asked nothing, and no dialog is left open.
   expect(signatures(wallet), 'the wallet was asked for no signature').toBe(signed);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -406,7 +427,8 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   await switches({ submitDelayMs: 1000 });
   let releasedAt = 0;
   try {
-    await hold(page, button, started(flatten));
+    await holdToReview(page, button);
+    await confirmFlatten(page, flatten);
     const doneLegs = flatten.locator('[data-testid="venue-flatten-legs"] li[data-state="done"]');
     await expect(doneLegs).toHaveCount(totalLegs - 1, { timeout: 30_000 });
     await switches({ holdAccountReads: true });
@@ -528,7 +550,8 @@ test(`${J} #4 flattens again with positions open while the venue fails the close
   await holdEverything();
   const { owner, flatten, button } = await desk(page);
   await switches({ refuseClose: { symbol: FAILING, reason: REASON } });
-  await hold(page, button, started(flatten));
+  await holdToReview(page, button);
+  await confirmFlatten(page, flatten);
   await settled(flatten);
   const verdict = flatten.getByTestId('venue-flatten-verdict');
   await expect(verdict).toHaveAttribute('data-verdict', 'not_clear');
@@ -548,7 +571,7 @@ test(`${J} #4 flattens again with positions open while the venue fails the close
   await stepPicture();
 });
 
-test(`${J} #5 presses Retry on the failed leg: only that market's close is sent, once; "All clear" after the account reads back empty from the venue`, async ({
+test(`${J} #5 presses Retry on the failed leg and confirms its review: only that market's close is sent, once; "All clear" after the account reads back empty from the venue`, async ({
   page,
   stepPicture,
 }) => {
@@ -570,7 +593,8 @@ test(`${J} #5 presses Retry on the failed leg: only that market's close is sent,
       .filter((p) => p.body.intent.kind === 'place_order' && p.body.intent.symbol === FAILING)
       .map((p) => p.answer?.prepared?.venueClientOrderId);
   await switches({ refuseClose: { symbol: FAILING, reason: REASON } });
-  await hold(page, button, started(flatten));
+  await holdToReview(page, button);
+  await confirmFlatten(page, flatten);
   await settled(flatten);
   await expect(flatten.getByTestId('venue-flatten-verdict')).toHaveAttribute('data-verdict', 'not_clear');
   const refusedIds = closeIdsOf();
@@ -583,6 +607,11 @@ test(`${J} #5 presses Retry on the failed leg: only that market's close is sent,
   const before = new Set((await closesOf()).map((h) => h.venueClientOrderId));
   const sentBefore = prepares.length;
   await flatten.getByRole('button', { name: `Retry ${FAILING}`, exact: true }).click();
+  // The retry is reviewed too: that market's close alone, and nothing sent yet.
+  await expect(reviewOf(page).locator(`[data-review-close="${FAILING}"]`)).toBeVisible({ timeout: 20_000 });
+  await expect(reviewOf(page).locator('[data-review-close], [data-review-cancel]')).toHaveCount(1);
+  expect(prepares).toHaveLength(sentBefore);
+  await confirmFlatten(page, flatten);
   const verdict = flatten.getByTestId('venue-flatten-verdict');
   await expect(verdict).toHaveAttribute('data-verdict', 'clear', { timeout: 60_000 });
   await expect(verdict).toContainText('All clear');
@@ -603,7 +632,7 @@ test(`${J} #5 presses Retry on the failed leg: only that market's close is sent,
   await stepPicture();
 });
 
-test(`${J} #6 holds the button again while a flatten is still running: no second flatten starts; each leg is sent to the venue once`, async ({
+test(`${J} #6 holds the button again while a flatten is still running: no second review opens and no second flatten starts; each leg is sent to the venue once`, async ({
   page,
   stepPicture,
 }) => {
@@ -617,13 +646,15 @@ test(`${J} #6 holds the button again while a flatten is still running: no second
   });
   await switches({ submitDelayMs: 1500 });
   try {
-    await hold(page, button, started(flatten));
+    await holdToReview(page, button);
+    await confirmFlatten(page, flatten);
     const sentLine = flatten.locator('[data-testid="venue-flatten-legs"] li[data-state="sent"]').first();
     await expect(sentLine).toBeVisible({ timeout: 10_000 });
     await expect(button).toHaveText('Flattening…');
     // Still running: held again while one leg's answer takes 1.5 s at the venue, longer than the 0.65 s hold, twice.
     const done = flatten.locator('[data-testid="venue-flatten-legs"] li[data-state="done"]');
     for (const n of [1, 2]) await hold(page, button, () => expect(done).toHaveCount(n, { timeout: 20_000 }));
+    await expect(reviewOf(page)).toHaveCount(0);
     await settled(flatten);
   } finally {
     await switches({ submitDelayMs: 0 });

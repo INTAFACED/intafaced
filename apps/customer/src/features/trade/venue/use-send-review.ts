@@ -19,6 +19,7 @@ type Shown<A, T> = { readonly ask: A; readonly value: T; readonly readAt: number
 
 export interface SendReview<A, T> {
   readonly shown: T | null;
+  readonly leaving: T | null;
   readonly changed: boolean;
   readonly armed: boolean;
   readonly stage: Stage;
@@ -31,6 +32,7 @@ export interface SendReview<A, T> {
 export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<A, T>): SendReview<A, T> {
   const [shown, setShown] = useState<Shown<A, T> | null>(null);
   const [armedFor, setArmedFor] = useState<Shown<A, T> | null>(null);
+  const [leaving, setLeaving] = useState<T | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [problem, setProblem] = useState<string | null>(null);
   const shownNow = useRef<Shown<A, T> | null>(null);
@@ -80,9 +82,11 @@ export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<
     }
     to('sending');
     put(null);
+    setLeaving(review.value);
     try {
       await send(review.value);
     } finally {
+      setLeaving(null);
       to('idle');
     }
   }
@@ -97,6 +101,7 @@ export function useSendReview<A, T>({ read, check, send, noAnswer }: ReviewDoor<
 
   return {
     shown: shown?.value ?? null,
+    leaving,
     changed: shown?.changed ?? false,
     armed: shown !== null && armedFor === shown,
     stage,

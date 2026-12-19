@@ -212,21 +212,6 @@ export const convertPairsSchema = z.object({
   paused: z.boolean().default(false),
 });
 export type ConvertPairs = z.infer<typeof convertPairsSchema>;
-export const limitConvertSchema = z.object({
-  id: z.string(),
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  fromAsset: z.string(),
-  toAsset: z.string(),
-  amount: decimalSchema,
-  targetRate: decimalSchema,
-  status: z.enum(['placing', 'waiting', 'triggered', 'filled', 'cancelling', 'cancelled', 'ended']),
-  paid: decimalSchema.nullable(),
-  received: decimalSchema.nullable(),
-  endCode: z.string().nullable(),
-  createdAt: z.string(),
-});
-export type LimitConvert = z.infer<typeof limitConvertSchema>;
 export const convertRouteSchema = z.object({ kind: z.literal('direct'), symbol: z.string(), side: z.enum(['buy', 'sell']) });
 
 export const convertHistoryRowSchema = z.object({

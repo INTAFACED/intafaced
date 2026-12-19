@@ -14,7 +14,7 @@ import { useExitSigner } from '../futures/VenueProtect';
 import { venueConvertCopy } from './venue-convert-copy';
 
 export type SentOrder = { at: string; side: 'buy' | 'sell'; from: string; to: string; amount: string };
-export type Unconfirmed = { actionKey: string; venueClientOrderId: string; sent?: SentOrder };
+export type Unconfirmed = { actionKey: string; venueClientOrderId: string; sent?: SentOrder; limit?: true };
 export type NotFilled = { detail: string; at: string; quote: ConvertQuote | null };
 export type QuoteState =
   | { state: 'idle' }
@@ -23,6 +23,7 @@ export type QuoteState =
   | { state: 'refused'; detail: string }
   | { state: 'unconnected' };
 export type LimitDone = { order: VenueOrder | null; venueClientOrderId: string | null };
+export type LimitAsk = { from: string; to: string; side: 'buy' | 'sell'; amount: string; price: string };
 export type ConversionDone = { actionKey: string; order: VenueOrder | null };
 
 const unconfirmedKey = (owner: string) => `venue-convert-unconfirmed:${owner}`;
@@ -43,7 +44,12 @@ function readUnconfirmed(owner: string): Unconfirmed | null {
       const { actionKey, venueClientOrderId } = kept;
       const sent = 'sent' in kept ? readSent(kept.sent) : undefined;
       if (typeof actionKey === 'string' && typeof venueClientOrderId === 'string')
-        return { actionKey, venueClientOrderId, ...(sent ? { sent } : {}) };
+        return {
+          actionKey,
+          venueClientOrderId,
+          ...(sent ? { sent } : {}),
+          ...('limit' in kept && kept.limit === true ? { limit: true as const } : {}),
+        };
     }
   } catch {
     return null;
@@ -211,8 +217,8 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     }
   }
 
-  async function placeLimit(ask: { from: string; to: string; amount: bigint; price: bigint }) {
-    if (sending.current) return;
+  async function placeLimit({ from, to, side, amount, price }: LimitAsk) {
+    if (sending.current || unknown) return;
     sending.current = true;
     setBusy(true);
     setMessage(null);
@@ -221,25 +227,21 @@ export function useVenueConversion(owner: string, status: VenueUp) {
       const key = limitKey.current;
       const chosen = orderSigner();
       if ('refusal' in chosen) return setMessage(chosen.refusal.message);
-      const prepared = await connected(() =>
-        convert.limit({
-          signer: chosen.signer,
-          owner,
-          from: ask.from,
-          to: ask.to,
-          amount: formatAmount(ask.amount),
-          price: formatAmount(ask.price),
-          limitKey: key,
-        }),
-      );
+      const prepared = await connected(() => convert.limit({ signer: chosen.signer, owner, from, to, amount, price, limitKey: key }));
       if (!prepared.ok) return setMessage(t('Convert refused', { detail: prepared.message }));
       const result = await signAndSend(prepared.data);
       if (result.kind === 'message') return setMessage(result.text);
       const cloid = prepared.data.prepared.venueClientOrderId;
-      if (result.kind === 'unknown') return setUnknown({ actionKey: prepared.data.actionKey, venueClientOrderId: cloid ?? '' });
+      if (result.kind === 'unknown')
+        return setUnknown({
+          actionKey: prepared.data.actionKey,
+          venueClientOrderId: cloid ?? '',
+          sent: { at: new Date().toISOString(), side, from, to, amount },
+          limit: true,
+        });
+      limitKey.current = null;
       if (!result.outcome.accepted) return setMessage(t('Convert refused', { detail: result.outcome.refusal.detail }));
       setLimitDone({ order: (result.outcome.order as VenueOrder | null) ?? null, venueClientOrderId: cloid });
-      limitKey.current = null;
       account.reload();
     } finally {
       sending.current = false;
@@ -255,7 +257,8 @@ export function useVenueConversion(owner: string, status: VenueUp) {
       const read = await venue.orderByClientId(owner, unknown.venueClientOrderId);
       if (!read.ok) return setCheckNote(t('Check failed', { detail: read.message }));
       if (!read.data.value) return setCheckNote(t('Not on venue'));
-      setDone({ actionKey: unknown.actionKey, order: read.data.value });
+      if (unknown.limit) setLimitDone({ order: read.data.value, venueClientOrderId: unknown.venueClientOrderId });
+      else setDone({ actionKey: unknown.actionKey, order: read.data.value });
       setUnknown(null);
       account.reload();
     } finally {
@@ -271,6 +274,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     stale,
     reviewing,
     sessionIssue,
+    orderSigner,
     setReviewing,
     busy,
     message,

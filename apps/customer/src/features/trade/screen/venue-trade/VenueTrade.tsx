@@ -16,6 +16,7 @@ import { SheetLine, SheetNotice, SheetState } from '../sheet-parts';
 import { venueTradeCopy } from './copy';
 import { useBuySellForm, useConvertForm } from './forms';
 import type { TradeTab } from './math';
+import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
 import { NothingYet, TradeHead, TradePage } from './TradePage';
@@ -203,6 +204,7 @@ function Trading({
     if (conversion.busy) return;
     if (conversion.done || conversion.notFilled || conversion.limitDone) trade.restart();
     conversion.setReviewing(false);
+    trade.limitReview.close();
     toForm();
     onClose();
   };
@@ -218,6 +220,7 @@ function Trading({
   const notFilled = useNotFilledStep(trade);
   const waiting = useWaitingStep(conversion);
   const limit = useLimitStep(trade, close);
+  const limitReview = useLimitReviewStep(trade, () => setAside({ at: 'wallet' }));
 
   if (depositing)
     return (
@@ -298,6 +301,13 @@ function Trading({
         title: t(tab === 'convert' ? 'Review conversion' : tab === 'buy' ? 'Review your buy' : 'Review your sell'),
         back: { label: t('Back'), onPress: () => conversion.setReviewing(false) },
         ...review,
+      };
+    if (trade.limitReview.shown || trade.limitReview.leaving)
+      return {
+        step: 'limit-review',
+        title: t('Review conversion'),
+        back: { label: t('Back'), onPress: trade.limitReview.close },
+        ...limitReview,
       };
     const tabs = (
       <Tabs
