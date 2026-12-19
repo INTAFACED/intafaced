@@ -1,4 +1,5 @@
 import { Box } from '../proto/box/Box';
+import { DirectionB } from '../proto/b/Gate';
 import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
@@ -357,7 +358,9 @@ export function App() {
             <BetaAccessSync />
           </Suspense>
         ) : null}
-        <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
+        <DirectionB path={path} session={Boolean(session)}>
+          <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
+        </DirectionB>
         <Box />
       </div>
       {wayIn ? (
