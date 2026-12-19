@@ -6,9 +6,21 @@ import { navigate } from '../../app/location';
 import { Box } from './Box';
 import { setMine } from './mine';
 import { getWorld } from './store';
-import { closeBox, getUi, openBox, openMenu, setQuery, setUi } from './ui';
+import { closeBox, closePageMenu, getUi, openBox, openMenu, openPageMenu, setQuery, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const LONG = {
+  symbol: 'BTC-PERP',
+  coin: 'BTC',
+  side: 'long',
+  size: '0.5',
+  entryPrice: '50000',
+  markPrice: '60000',
+  leverageBps: 100_000,
+  margin: '5',
+  unrealisedPnl: '5',
+};
 
 function seed() {
   const w = getWorld();
@@ -178,20 +190,45 @@ describe('the action menu', () => {
 
   // Catches: the menu keeping its selection by place, so when a row above leaves, the next action slides under it
   it('keeps the selected action itself when a row above it leaves the menu', () => {
-    const page = location.pathname;
+    getWorld().positions = [LONG as never];
     act(() => openBox());
     act(() => openMenu(BTC));
-    expect(names()[0]).toBe('Open Bitcoin');
-    press('ArrowDown');
+    const above = names().findIndex((x) => x.startsWith('Close half'));
+    expect(above).toBeGreaterThan(0);
+    const below = names().indexOf('Tell me at a price');
+    expect(below).toBeGreaterThan(above);
+    for (let i = 0; i < below; i += 1) press('ArrowDown');
     const picked = names()[getUi().menu!.at];
-    act(() => navigate('/coin/BTC'));
+    getWorld().positions = [];
     act(() => setUi({ menu: { ...getUi().menu! } }));
-    expect(names()).not.toContain('Open Bitcoin');
+    expect(names().some((x) => x.startsWith('Close half'))).toBe(false);
     const selected = rows()
       .find((r) => r.getAttribute('aria-selected') === 'true')
       ?.querySelector('b')?.textContent;
     expect(selected).toBe(picked);
     expect(names()[getUi().menu!.at]).toBe(picked);
+  });
+
+  // Catches: the menu starting with Buy on the coin's own page, where Enter on the row still opens the page
+  it('starts with Open on the coin’s own page too, and the page’s own menu leaves it out', async () => {
+    const page = location.pathname;
+    act(() => navigate('/coin/BTC'));
+    act(() => openBox());
+    act(() => setQuery('bitcoin'));
+    press('k', { ctrlKey: true }, mainInput());
+    expect(names().slice(0, 2)).toEqual(['Open Bitcoin', 'Buy']);
+    press('Enter');
+    await act(() => vi.waitFor(() => expect(getUi().open).toBe(false)));
+    expect(location.pathname).toBe('/coin/BTC');
+    act(() => openBox());
+    act(() => setQuery('bitcoin'));
+    press('Enter', { ctrlKey: true }, mainInput());
+    expect(top()).toMatchObject({ v: 'form', spec: { form: 'trade', side: 'buy', coin: 'BTC' } });
+    act(() => closeBox(false));
+    act(() => openPageMenu(BTC, 10, 10));
+    expect(doc().querySelector('.bx-menu')!.textContent).not.toContain('Open Bitcoin');
+    act(() => closePageMenu());
+    expect(sends()).toEqual([]);
     act(() => navigate(page));
   });
 

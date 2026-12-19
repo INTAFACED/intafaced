@@ -3,11 +3,11 @@ import { flushSync } from 'react-dom';
 import { navigate } from '../../app/location';
 import {
   actionById,
-  actionsFor,
   exists,
   keyOf,
   nameOf,
   openOf,
+  pageActions,
   rankedActions,
   thingId,
   thingOf,
@@ -1103,7 +1103,7 @@ export function listenForKeys() {
       if (ui.page || !plain || e.repeat || e.defaultPrevented || e.key.length !== 1) return;
       if (getMine().keysOff || typing(e.target) || otherDialog() || location.pathname.startsWith('/trade/')) return;
       const t = thingOnPage();
-      const action = t && actionsFor(t).find((a) => keyOf(a) === e.key.toUpperCase());
+      const action = t && pageActions(t).find((a) => keyOf(a) === e.key.toUpperCase());
       if (!t || !action) return;
       stop();
       remember();

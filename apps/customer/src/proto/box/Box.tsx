@@ -19,6 +19,7 @@ import {
   rankedActions,
   nameOf,
   openOf,
+  pageActions,
   ROWS,
   RUN_ROW,
   setStars,
@@ -251,7 +252,7 @@ function groupsOf(query: string, context: Thing | null, left: FormSpec | null, p
   if (context && exists(context))
     groups.push({
       title: nameOf(context),
-      rows: actionsFor(context)
+      rows: pageActions(context)
         .slice(0, 4)
         .map((a) => ({ ...actResult(a.id, context), label: a.name(context), sub: a.hint })),
     });
@@ -2006,7 +2007,7 @@ function PageMenuView() {
     [page, key],
   );
   if (!page) return null;
-  const items = actionsFor(page.thing);
+  const items = pageActions(page.thing);
   const { keysOff } = getMine();
   const choose = (a: Action) => {
     closePageMenu();
