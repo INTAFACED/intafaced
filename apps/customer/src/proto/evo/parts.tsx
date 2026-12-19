@@ -13,6 +13,7 @@ export function Panel({
   link,
   area,
   dashed,
+  bar,
 }: {
   name?: string;
   tabs?: ReactNode;
@@ -22,6 +23,7 @@ export function Panel({
   link?: 'a' | 'b' | 'off';
   area?: string;
   dashed?: boolean;
+  bar?: string;
 }) {
   return (
     <section
@@ -29,6 +31,7 @@ export function Panel({
       style={area ? { gridArea: area } : undefined}
       aria-label={name}
       data-dashed={dashed ? '' : undefined}
+      data-bar={bar}
     >
       {tabs || right || link ? (
         <div className="evo-panel__bar">
@@ -97,7 +100,7 @@ export function Seg<T extends string>({
 export const CoinMark = ({ coin }: { coin: string }) => <Coin asset={coin} />;
 
 /** A figure that washes once when its value moves; never animates layout. */
-export function Live({ value, children, className }: { value: string; children?: ReactNode; className?: string }) {
+export function Live({ value, children, className, num }: { value: string; children?: ReactNode; className?: string; num?: string }) {
   const prev = useRef(value);
   const [dir, setDir] = useState<'up' | 'down' | null>(null);
   useEffect(() => {
@@ -110,7 +113,7 @@ export function Live({ value, children, className }: { value: string; children?:
     return () => window.clearTimeout(t);
   }, [value]);
   return (
-    <span className={`evo-live ${className ?? ''}`} data-wash={dir ?? undefined}>
+    <span className={`evo-live ${className ?? ''}`} data-wash={dir ?? undefined} data-bar-num={num}>
       {children ?? value}
     </span>
   );

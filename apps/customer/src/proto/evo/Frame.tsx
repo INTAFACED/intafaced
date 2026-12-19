@@ -202,7 +202,7 @@ export function Frame({
     >
       <Atmosphere />
       <Rail path={path} />
-      <header className="evo-top">
+      <header className="evo-top" data-bar="chrome">
         <div className="evo-top__left">{bar}</div>
         <button type="button" className="evo-search" aria-expanded={open} onClick={() => openBox()}>
           <Icon name="search" />
@@ -210,7 +210,11 @@ export function Frame({
           <kbd>{CMD}K</kbd>
         </button>
         <div className="evo-top__right">
-          <span className="evo-net" title="Every price, balance and order here is demo data on the Hyperliquid test network">
+          <span
+            className="evo-net"
+            data-bar="venue"
+            title="Every price, balance and order here is demo data on the Hyperliquid test network"
+          >
             <i aria-hidden="true" /> Hyperliquid testnet
           </span>
           <button
@@ -233,7 +237,7 @@ export function Frame({
         </div>
       </header>
       <main className="evo-main">{children}</main>
-      <footer className="evo-keys">
+      <footer className="evo-keys" data-bar="chrome">
         <div className="evo-keys__left">
           <Fresh />
           <span>Demo data · nothing here is signed or sent</span>

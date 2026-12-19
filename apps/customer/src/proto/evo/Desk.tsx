@@ -369,7 +369,7 @@ function Strip({ coin, peeking }: { coin: string; peeking: boolean }) {
   const change = n(c?.change);
   const f = fundingOf(coin);
   return (
-    <div className="evo-strip" style={{ gridArea: 'strip' }} data-peek={peeking ? '' : undefined}>
+    <div className="evo-strip" data-bar="header" style={{ gridArea: 'strip' }} data-peek={peeking ? '' : undefined}>
       <button type="button" className="evo-strip__pick" onClick={() => openBox()} aria-label={`${coin} perpetual. Change market`}>
         <CoinMark coin={coin} />
         <strong>{coin}-PERP</strong>
@@ -491,7 +491,7 @@ function ChartPanel({
         </div>
       ) : null}
       <div className="evo-chart">
-        <Chart coin={coin} mode={mode} group={Number(group)} lines={lines} />
+        <Chart coin={coin} mode={mode} group={Number(group)} lines={lines} bar="chart" />
       </div>
     </Panel>
   );
@@ -526,12 +526,20 @@ export function BookPanel({ coin, area, compact = false }: { coin: string; area:
       key={`${side}${l.price}`}
       className="evo-book__row"
       data-side={side}
+      data-bar-row="book"
+      data-bar-side={side}
       style={{ ['--depth' as string]: `${((l.total / max) * 100).toFixed(1)}%` }}
       onClick={() => document.dispatchEvent(new CustomEvent('evo:price', { detail: str(l.price) }))}
     >
-      <span className="evo-num">{priceAt(coin, l.price)}</span>
-      <span className="evo-num">{num.coin(lotsText(l.lots, book.lotScale))}</span>
-      <span className="evo-num evo-dim">{num.coin(lotsText(l.total, book.lotScale))}</span>
+      <span className="evo-num" data-bar-num>
+        {priceAt(coin, l.price)}
+      </span>
+      <span className="evo-num" data-bar-num>
+        {num.coin(lotsText(l.lots, book.lotScale))}
+      </span>
+      <span className="evo-num evo-dim" data-bar-num>
+        {num.coin(lotsText(l.total, book.lotScale))}
+      </span>
     </div>
   );
   return (
@@ -539,6 +547,7 @@ export function BookPanel({ coin, area, compact = false }: { coin: string; area:
       area={area || undefined}
       className={compact ? 'evo-book evo-book--compact' : 'evo-book'}
       name="Order book"
+      bar="book"
       link="a"
       tabs={
         <Tabs
@@ -565,7 +574,7 @@ export function BookPanel({ coin, area, compact = false }: { coin: string; area:
               {[...book.asks].reverse().map((l) => row(l, 'ask'))}
             </div>
             <div className="evo-book__mid">
-              <Live value={priceAt(coin, book.mid)} className={`evo-num evo-book__last`} />
+              <Live value={priceAt(coin, book.mid)} className={`evo-num evo-book__last`} num="mark" />
               <span className="evo-dim evo-num">Spread {priceAt(coin, book.spread)}</span>
             </div>
             <div className="evo-book__side" data-side="bid">
@@ -643,6 +652,7 @@ function Ticket({
   return (
     <Panel
       className="evo-ticket"
+      bar="ticket"
       name={`Order ticket, ${coin}`}
       link="a"
       tabs={<span className="evo-panel__title">Order · {coin}-PERP</span>}
@@ -706,6 +716,7 @@ function Ticket({
           <span>Size</span>
           <input
             ref={sizeRef}
+            data-bar-num
             inputMode="decimal"
             value={draft.size}
             placeholder="0"
@@ -765,12 +776,16 @@ function Ticket({
           {ESTIMATE_ROWS.map(([label, re]) => (
             <div key={label}>
               <dt>{plan?.lines.find((l) => re.test(l.label))?.label ?? label}</dt>
-              <dd className="evo-num">{estimate(re)}</dd>
+              <dd className="evo-num" data-bar-num>
+                {estimate(re)}
+              </dd>
             </div>
           ))}
           <div>
             <dt>Available</dt>
-            <dd className="evo-num">{usd(avail)}</dd>
+            <dd className="evo-num" data-bar-num>
+              {usd(avail)}
+            </dd>
           </div>
         </dl>
         <button type="submit" className="evo-review" data-side={draft.side} disabled={STOP_TYPES.has(draft.type)}>
@@ -830,6 +845,7 @@ function AccountPanel() {
   return (
     <Panel
       className="evo-account"
+      bar="margin"
       name="Account"
       tabs={<span className="evo-panel__title">Account · Cross</span>}
       right={
@@ -898,6 +914,7 @@ function PositionsPanel({
     <Panel
       area={area}
       className="evo-pos"
+      bar="positions"
       name="Positions and orders"
       tabs={
         <Tabs
@@ -914,7 +931,10 @@ function PositionsPanel({
             [
               'orders',
               <>
-                Open orders <b className="evo-count">{w.orders.length}</b>
+                Open orders{' '}
+                <b className="evo-count" data-bar="orders-count">
+                  {w.orders.length}
+                </b>
               </>,
             ],
             ['history', 'History'],
@@ -1039,6 +1059,7 @@ function PosRow({ p, selected, select }: { p: LivePosition; selected: boolean; s
   return (
     <tr
       data-thing={`position:${p.symbol}`}
+      data-bar-row="position"
       tabIndex={0}
       aria-selected={selected}
       onClick={(e) => {
@@ -1056,21 +1077,28 @@ function PosRow({ p, selected, select }: { p: LivePosition; selected: boolean; s
           </span>
         </span>
       </td>
-      <td className="evo-num">
+      <td className="evo-num" data-bar-num>
         {coinAmt(n(p.size))} <span className="evo-dim">{p.coin}</span>
       </td>
-      <td className="evo-num">{usd(p.value)}</td>
-      <td className="evo-num">{num.price(p.entryPrice)}</td>
+      <td className="evo-num" data-bar-num>
+        {usd(p.value)}
+      </td>
+      <td className="evo-num" data-bar-num>
+        {num.price(p.entryPrice)}
+      </td>
       <td className="evo-num">
-        <Live value={priceAt(p.coin, p.mark)} />
+        <Live value={priceAt(p.coin, p.mark)} num="" />
       </td>
       <td className="evo-num" data-tone={tone(p.pnl)}>
-        <Live value={usdSigned(p.pnl)} /> <span className="evo-pct">{pct(p.pnlPct)}</span>
+        <Live value={usdSigned(p.pnl)} num="" />{' '}
+        <span className="evo-pct" data-bar-num>
+          {pct(p.pnlPct)}
+        </span>
       </td>
-      <td className="evo-num" title={liqGap === null ? undefined : `${pct(liqGap)} from the mark`}>
+      <td className="evo-num" data-bar-num title={liqGap === null ? undefined : `${pct(liqGap)} from the mark`}>
         {p.liq === null ? '—' : priceAt(p.coin, p.liq)}
       </td>
-      <td className="evo-num">
+      <td className="evo-num" data-bar-num>
         {usd(n(p.margin))}
         {guard ? (
           <span className="evo-guard" title="Protected with a take profit or stop loss">

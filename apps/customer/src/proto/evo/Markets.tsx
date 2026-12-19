@@ -141,6 +141,7 @@ export function Markets({ path, search }: { path: string; search: string }) {
                     <tr
                       key={c.coin}
                       data-thing={`coin:${c.coin}`}
+                      data-bar-row="markets"
                       tabIndex={0}
                       aria-selected={c.coin === pick?.coin}
                       onClick={(e) => !(e.target as Element).closest('button') && setChosen(c.coin)}

@@ -138,7 +138,7 @@ export function Home({ path }: { path: string }) {
                 ['Trading', 'Futures equity on Hyperliquid testnet', a.equity, 'balance:futures'],
               ] as const
             ).map(([name, what, value, thing]) => (
-              <div key={name} className="evo-acct" data-thing={thing} tabIndex={0}>
+              <div key={name} className="evo-acct" data-thing={thing} data-bar-row="money-account" tabIndex={0}>
                 <span>
                   <b>{name}</b>
                   <span className="evo-dim evo-small">{what}</span>
@@ -207,6 +207,7 @@ export function Home({ path }: { path: string }) {
                 <tr
                   key={p.symbol}
                   data-thing={`position:${p.symbol}`}
+                  data-bar-row="home-position"
                   tabIndex={0}
                   onClick={(e) => !(e.target as Element).closest('button') && navigate(`/trade/futures?symbol=${p.symbol}`)}
                 >
@@ -273,7 +274,7 @@ export function Home({ path }: { path: string }) {
         <Panel className="evo-home__bal" name="Balances" tabs={<span className="evo-panel__title">Balances</span>}>
           <ul className="evo-list">
             {balances.map(([coin, name, value, thing]) => (
-              <li key={name} data-thing={thing} tabIndex={0}>
+              <li key={name} data-thing={thing} data-bar-row="home-position" tabIndex={0}>
                 <span className="evo-mkt">
                   <CoinMark coin={coin} />
                   <b>{name}</b>

@@ -15,6 +15,7 @@ type Props = {
   series?: Candle[] | null;
   /** What the chart shows, for screen readers; defaults to the coin's price. */
   name?: string;
+  bar?: string;
 };
 
 const C = {
@@ -33,7 +34,7 @@ function css(name: string, el: Element, fallback: string) {
  * One canvas, drawn once per animation frame at most, and only when its market moved. Solid surface underneath
  * (Tier 2): nothing here sits under live blur.
  */
-export function Chart({ coin, mode, group = 1, lines = [], last = 96, className, axis = true, series = null, name }: Props) {
+export function Chart({ coin, mode, group = 1, lines = [], last = 96, className, axis = true, series = null, name, bar }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const hover = useRef<{ x: number; y: number } | null>(null);
   const props = useRef({ coin, mode, group, lines, last, axis, series });
@@ -283,7 +284,7 @@ export function Chart({ coin, mode, group = 1, lines = [], last = 96, className,
     ref.current?.dispatchEvent(new PointerEvent('pointerleave'));
   }, [coin, mode, group, JSON.stringify(lines), last, axis, series?.length, series?.at(-1)?.c]);
 
-  return <canvas ref={ref} className={className ?? 'evo-canvas'} aria-label={name ?? `${coin} price chart`} role="img" />;
+  return <canvas ref={ref} className={className ?? 'evo-canvas'} data-bar={bar} aria-label={name ?? `${coin} price chart`} role="img" />;
 }
 
 function fmt(v: number) {
