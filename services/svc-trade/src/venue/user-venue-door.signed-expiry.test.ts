@@ -1,0 +1,160 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { parseAmount } from '@intafaced/ledger-client/money';
+import { venueClientOrderId, type VenueIntent } from '@intafaced/venue-contracts';
+import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
+import type { DoorCaller, UserVenueDoor } from './user-venue-door.js';
+
+const a = parseAmount;
+const HALF_A_DAY = 12 * 60 * 60 * 1000;
+
+const stopLoss = (clientOrderKey: string) =>
+  ethPerp(clientOrderKey, {
+    side: 'sell',
+    type: 'market',
+    timeInForce: 'IOC',
+    price: a('1900'),
+    reduceOnly: true,
+    trigger: { price: a('2000'), source: 'mark', role: 'stop_loss' },
+  });
+const ladder = (actionKey: string): VenueIntent => ({
+  kind: 'place_orders',
+  actionKey,
+  orders: [ethPerp(`${actionKey}:1`), ethPerp(`${actionKey}:2`, { price: a('1990') })],
+});
+const spot = (clientOrderKey: string) => ethPerp(clientOrderKey, { symbol: 'BTC-USDC', amount: a('0.01'), price: a('30000') });
+const idsOf = (venueId: string, intent: VenueIntent) =>
+  (intent.kind === 'place_orders' ? intent.orders : intent.kind === 'place_order' ? [intent] : []).map((o) =>
+    venueClientOrderId(venueId, o.clientOrderKey),
+  );
+
+describe('an order must land by the deadline signed into it', () => {
+  let kit: TestVenueDoor;
+  let door: UserVenueDoor;
+
+  beforeAll(async () => {
+    kit = await TestVenueDoor.start();
+    await kit.onVenue(ethPerp('order:expiry:entry', { type: 'market', timeInForce: 'IOC', amount: a('1'), price: a('3100') }));
+    door = kit.door();
+  });
+  beforeEach(() => {
+    kit.setClock(kit.clock + 60_000);
+    kit.wire = 'through';
+  });
+  afterAll(() => kit.stop());
+
+  const openIds = async () => (await kit.sim.openOrders(kit.account)).value.map((o) => o.venueClientOrderId);
+
+  const paths: { path: string; intent: (owner: string, tag: string) => VenueIntent; caller?: DoorCaller; byWallet?: true }[] = [
+    { path: 'one leg of a split order', intent: (owner, t) => ethPerp(`order:${owner}:eth-perp:split:${t}`) },
+    { path: 'a ladder signed at once', intent: (owner, t) => ladder(`order:${owner}:eth-perp:ladder:${t}`), byWallet: true },
+    { path: 'an attached stop loss', intent: (owner, t) => stopLoss(`order:${owner}:eth-perp:${t}:sl`) },
+    { path: "an agent's order", intent: (_, t) => ethPerp(`agent:order:test:${t}`), caller: { agentAccount: true } },
+    { path: "a live run's order", intent: (_, t) => ethPerp(`algo:order:test:${t}`), caller: { liveRun: true } },
+  ];
+
+  // Catches: an order on an older path that can land two days after its answer was lost, or one taken off the book because the deadline to land had passed. Only the venue's own answer shows either.
+  it.each(paths)(
+    '$path: refused when it lands late, and resting long after when it landed in time',
+    async ({ path, intent, caller, byWallet }) => {
+      const as = byWallet ? kit.wallet : kit.agent;
+      const tag = path.replaceAll(/[^a-z]/gu, '');
+      const late = intent(kit.owner, `${tag}:late`);
+      const { prepared } = await kit.prepare(door, late, { ...caller, as });
+      const landBy = prepared.signedExpiryMs!;
+      expect(landBy - kit.clock).toBe(byWallet ? 300_000 : 60_000);
+      const signature = await kit.sign(prepared, as);
+      kit.setClock(kit.clock + 20_000);
+      const inTime = intent(kit.owner, `${tag}:in-time`);
+      const sent = await kit.prepare(door, inTime, { ...caller, as });
+      const answer = await door.submit(kit.principal, sent.actionKey, await kit.sign(sent.prepared, as), caller);
+      expect(answer.outcome).toMatchObject({ accepted: true });
+
+      kit.setClock(landBy);
+      expect(await kit.sim.submit(prepared, signature)).toMatchObject({ definite: true, accepted: false });
+      kit.setClock(landBy + HALF_A_DAY);
+      const open = await openIds();
+      for (const id of idsOf(kit.sim.venue.id, late)) expect(open).not.toContain(id);
+      for (const id of idsOf(kit.sim.venue.id, inTime)) expect(open).toContain(id);
+    },
+  );
+
+  // Catches: the engine's own protective exit given a deadline. It sends the same bytes on every pass until the venue answers, so an outage longer than the deadline would fail the stop.
+  it("leaves the engine's protective exit, and a spot order, on the venue's full window", async () => {
+    const exit = ethPerp('protection:fire:test:1', {
+      side: 'sell',
+      type: 'market',
+      timeInForce: 'IOC',
+      price: a('2900'),
+      reduceOnly: true,
+    });
+    expect((await kit.prepare(door, exit, { protectionEngine: true })).prepared.signedExpiryMs).toBeUndefined();
+    expect((await kit.prepare(door, spot('order:expiry:spot'))).prepared.signedExpiryMs).toBeUndefined();
+  });
+
+  // Catches: the deadline a person's request names being checked by us only, so the venue still applies a late copy; or an order allowed more time than the server gives.
+  it('signs the deadline the request names when it is the earlier one', async () => {
+    const at = (ms: number) => new Date(kit.clock + ms).toISOString();
+    const soon = await kit.prepare(door, ethPerp('order:expiry:soon'), { requestDeadline: at(20_000) });
+    expect(soon.prepared.signedExpiryMs).toBe(kit.clock + 20_000);
+    const spotSoon = await kit.prepare(door, spot('order:expiry:spot-soon'), { requestDeadline: at(20_000) });
+    expect(spotSoon.prepared.signedExpiryMs).toBe(kit.clock + 20_000);
+    kit.setClock(kit.clock + 20_000);
+    const far = await kit.prepare(door, ethPerp('order:expiry:far'), { requestDeadline: at(3_600_000) });
+    expect(far.prepared.signedExpiryMs).toBe(kit.clock + 60_000);
+  });
+
+  // Catches: an order whose answer was lost read as refused while it can still land, or read as unknown for two days after it no longer can.
+  it('reads an unanswered order as refused once it can no longer land, and not before', async () => {
+    const { actionKey, prepared } = await kit.prepare(door, ethPerp('order:expiry:lost'));
+    kit.wire = 'never arrives';
+    expect((await door.submit(kit.principal, actionKey, await kit.sign(prepared))).outcome).toMatchObject({ definite: false });
+    kit.setClock(prepared.signedExpiryMs! + 59_999);
+    expect((await door.orderByKey(kit.principal, actionKey)).state).toBe('unknown');
+    kit.setClock(prepared.signedExpiryMs! + 60_000);
+    expect((await door.orderByKey(kit.principal, actionKey)).state).toBe('refused');
+  });
+
+  // Catches: our own clock running ahead of the venue's, so an order is called refused while the venue would still take it.
+  it("waits for the venue's own clock as well as ours", async () => {
+    const { actionKey, prepared } = await kit.prepare(door, ethPerp('order:expiry:clock'));
+    kit.wire = 'never arrives';
+    await door.submit(kit.principal, actionKey, await kit.sign(prepared));
+    const past = prepared.signedExpiryMs! + 60_000;
+    const ahead = kit.door({ now: () => new Date(past) });
+    expect((await ahead.orderByKey(kit.principal, actionKey)).state).toBe('unknown');
+    kit.setClock(past);
+    expect((await ahead.orderByKey(kit.principal, actionKey)).state).toBe('refused');
+  });
+
+  // Catches: stored bytes sent again after their deadline. The venue's refusal then says nothing about the first send, yet would be recorded as the answer.
+  it('never sends stored bytes again once their deadline has passed', async () => {
+    const { actionKey, prepared } = await kit.prepare(door, ethPerp('order:expiry:resend'));
+    const signature = await kit.sign(prepared);
+    kit.wire = 'never arrives';
+    await door.submit(kit.principal, actionKey, signature);
+    const before = kit.sends;
+    kit.setClock(prepared.signedExpiryMs!);
+    expect((await door.submit(kit.principal, actionKey, signature)).outcome).toMatchObject({ definite: false });
+    expect(kit.sends).toBe(before);
+    expect((await kit.store.find(kit.principal.userId, actionKey))?.lastOutcome?.definite).not.toBe(true);
+    kit.setClock(prepared.signedExpiryMs! + 60_000);
+    expect((await door.orderByKey(kit.principal, actionKey)).state).toBe('refused');
+  });
+
+  // Catches: an order signed long after it was prepared sent anyway, or its key left for good on "already prepared", so the person can never order again.
+  it('sends nothing when the signature comes after the deadline, says so, and gives a retry its own key', async () => {
+    const intent = ethPerp('order:expiry:slow-signature');
+    const { actionKey, prepared } = await kit.prepare(door, intent);
+    const signature = await kit.sign(prepared);
+    kit.setClock(prepared.signedExpiryMs!);
+    const before = kit.sends;
+    const answer = await door.submit(kit.principal, actionKey, signature);
+    expect(answer.outcome).toMatchObject({ definite: true, accepted: false });
+    expect(kit.sends).toBe(before);
+    expect((await kit.store.find(kit.principal.userId, actionKey))?.signature).toBeNull();
+    const signer = { role: 'agent', address: kit.agent.address.toLowerCase() } as const;
+    const again = await door.prepare(kit.principal, { owner: kit.owner, signer, intent, retryRefused: true });
+    expect(again.actionKey).not.toBe(actionKey);
+    expect((await door.submit(kit.principal, again.actionKey, await kit.sign(again.prepared))).outcome).toMatchObject({ accepted: true });
+  });
+});

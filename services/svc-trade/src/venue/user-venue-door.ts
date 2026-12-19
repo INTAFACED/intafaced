@@ -411,7 +411,7 @@ function refusedApproval(row: StoredVenueAction): boolean {
   const o = row.lastOutcome;
   return row.signature !== null && o?.definite === true && !o.accepted;
 }
-const refusedOrder = refusedApproval;
+const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
@@ -424,6 +424,23 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 const IDEMPOTENCY_KEY_MAX = 255;
 const SEND_CLAIM_MS = 30_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
+const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
+/**
+ * External: How long after a signed expiry we wait before an order the venue has no record of is read as refused, on our clock
+ * and on the one the venue reports with the account's positions. Hyperliquid's HyperCore overview gives an end-to-end
+ * order latency of 0.2 s at the median and 0.9 s at the 99th percentile; its blocks carry the time it compares.
+ */
+const SIGNED_EXPIRY_MARGIN_MS = 60_000;
+const NEAR_EXPIRY_MS = 10_000;
+const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
+  'place_order',
+  'place_orders',
+  'amend_order',
+  'replace_order',
+  'move_trigger',
+]);
+
+const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
   row.signature === null && row.lastOutcome?.definite === true && !row.lastOutcome.accepted ? row.lastOutcome : null;
@@ -2407,8 +2424,9 @@ export class UserVenueDoor {
         (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
     );
 
+    const landBy = await this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt });
     if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
-    const prepared = await venue.prepare(account, signer, finalIntent);
+    const prepared = await venue.prepare(account, signer, finalIntent, landBy);
     const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now(), feeBases);
     if (stored.prepared.digest !== prepared.digest) return this.reuse(stored, account, signer, finalIntent);
     return {
@@ -2419,6 +2437,19 @@ export class UserVenueDoor {
       lastOutcome: null,
       ...(warnings.length > 0 ? { warnings } : {}),
     };
+  }
+
+  private async landBy(
+    venue: UserVenue,
+    of: { readonly intent: VenueIntent; readonly signer: VenueSigner; readonly caller: DoorCaller; readonly deadlineAt: number | null },
+  ): Promise<Date | undefined> {
+    const { intent, signer, caller, deadlineAt } = of;
+    if (!venue.venue.signsExpiry || caller.protectionEngine || !ORDER_INTENTS.has(intent.kind)) return undefined;
+    const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
+    const kinds = await Promise.all([...new Set(symbols)].map((symbol) => this.marketKind(venue, symbol)));
+    const ours = kinds.includes('perpetual') ? this.deps.now().getTime() + LANDS_WITHIN_MS[signer.role] : null;
+    const at = ours !== null && deadlineAt !== null ? Math.min(ours, deadlineAt) : (ours ?? deadlineAt);
+    return at === null ? undefined : new Date(at);
   }
 
   async ownSubAccounts(principal: Principal, account: UserVenueAccount): Promise<ReadonlySet<string>> {
@@ -2533,25 +2564,17 @@ export class UserVenueDoor {
       if (!row) return 'absent';
       if (row.signature !== null) return 'signed';
       if (row.lastOutcome?.definite === true && !row.lastOutcome.accepted) return 'refused';
-      await this.deps.store.recordOutcome(
-        principal.userId,
-        actionKey,
-        {
-          definite: true,
-          accepted: false,
-          refusal: {
-            venueId: row.prepared.venueId,
-            code: 'order_final',
-            detail: 'withdrawn before it was signed and sent: nothing reached the venue',
-          },
-          asOf: at,
-        },
-        at,
-      );
+      await this.refuseUnsent(row, 'withdrawn before it was signed and sent: nothing reached the venue');
       return 'withdrawn';
     } finally {
       await this.deps.store.releaseSend(principal.userId, actionKey);
     }
+  }
+
+  private async refuseUnsent(row: StoredVenueAction, detail: string): Promise<VenueSubmitOutcome> {
+    const asOf = this.deps.now();
+    const refusal: VenueRefusal = { venueId: row.prepared.venueId, code: 'order_final', detail };
+    return this.deps.store.recordOutcome(row.userId, row.businessKey, { definite: true, accepted: false, refusal, asOf }, asOf);
   }
 
   async fixedAgentApprovalKey(principal: Principal, agentAddress: string, base: string): Promise<string> {
@@ -2716,6 +2739,10 @@ export class UserVenueDoor {
       }
       const withdrawnSince = withdrawnOutcome(current);
       if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
+      if (current.signature === null && expired(current.prepared, this.deps.now().getTime())) {
+        const outcome = await this.refuseUnsent(current, 'it expired before it was signed and sent: nothing reached the venue');
+        return { actionKey: key, outcome, readBack: null, replayed: false };
+      }
       return { ...(await this.send(principal, { key, row: current, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
@@ -2773,6 +2800,10 @@ export class UserVenueDoor {
         if (settled?.definite) return { actionKey: key, outcome: settled, readBack: null };
       }
     }
+    if (row.signature && expired(p, this.deps.now().getTime())) {
+      const outcome = (await this.deps.store.find(principal.userId, key))?.lastOutcome ?? { definite: false, reason: 'connection_lost' };
+      return { actionKey: key, outcome, readBack: readBackOf(outcome) };
+    }
     let answered: VenueSubmitOutcome;
     try {
       const venue = await this.venue();
@@ -2788,8 +2819,10 @@ export class UserVenueDoor {
       throw error;
     }
     // External: A nonce answer to bytes signed before is no answer about the first send: the venue may have applied it and then
-    // pruned its nonce (Hyperliquid keeps the newest 100, for two days). It stays not definite, to be read back.
-    if (row.signature && answered.definite && !answered.accepted && answered.refusal.code === 'nonce_rejected') {
+    // pruned its nonce (Hyperliquid keeps the newest 100, for two days). It stays not definite, to be read back. Nor is a
+    // refusal near the signed expiry: the venue may only be saying that these bytes have expired by now.
+    const nearExpiry = expired(p, this.deps.now().getTime() + NEAR_EXPIRY_MS);
+    if (row.signature && answered.definite && !answered.accepted && (nearExpiry || answered.refusal.code === 'nonce_rejected')) {
       answered = { definite: false, reason: 'already_submitted' };
     }
     const outcome = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now());
@@ -2987,6 +3020,7 @@ export class UserVenueDoor {
     const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${p.venueClientOrderId.toLowerCase()}`;
     const done = this.finishedOrders.get(doneKey);
     if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
+    const asked = this.deps.now();
     let read: Awaited<ReturnType<UserVenue['orderByClientId']>>;
     try {
       read = await (await this.venue()).orderByClientId(p.account, p.venueClientOrderId);
@@ -3009,19 +3043,30 @@ export class UserVenueDoor {
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
-    const lapsed = await this.lapsedUnanswered(userId, row);
+    const lapsed = await this.lapsedUnanswered(userId, row, asked);
     if (lapsed) return { ...base, state: 'refused', refusal: lapsed.refusal, order: null, asOf: lapsed.asOf };
     return { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: read.asOf };
+  }
+
+  private async venueClock(account: UserVenueAccount): Promise<number> {
+    try {
+      return (await (await this.venue()).positions(account)).asOf.getTime();
+    } catch (error) {
+      if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') return Number.NaN;
+      throw error;
+    }
   }
 
   private async lapsedUnanswered(
     userId: string,
     row: StoredVenueAction,
+    at: Date,
   ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
-    const expiresAtMs = row.prepared.expiresAtMs;
+    const { expiresAtMs, signedExpiryMs, account } = row.prepared;
     if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return null;
-    const at = this.deps.now();
-    if (at.getTime() < expiresAtMs + NONCE_WINDOW_MARGIN_MS) return null;
+    const lapsesAt = signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
+    if (at.getTime() < lapsesAt) return null;
+    if (signedExpiryMs !== undefined && !((await this.venueClock(account)) >= lapsesAt)) return null;
     if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
     try {
       const outcome = await this.deps.store.recordOutcome(
@@ -3033,7 +3078,9 @@ export class UserVenueDoor {
           refusal: {
             venueId: row.prepared.venueId,
             code: 'nonce_rejected',
-            detail: `signed and never answered, and the venue has no record of it; its nonce window closed at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
+            detail: `signed and never answered, and the venue has no record of it; ${
+              signedExpiryMs === undefined ? 'its nonce window closed' : 'it expired'
+            } at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
           },
           asOf: at,
         },

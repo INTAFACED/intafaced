@@ -61,6 +61,7 @@ export interface CrossCheckInput {
   readonly action: Record<string, unknown>;
   readonly vaultAddress: string | null;
   readonly nonce: string;
+  readonly expiresAfter?: number;
   readonly typedData: HlTypedData;
 }
 
@@ -71,6 +72,7 @@ export async function assertSigningAgrees(built: CrossCheckInput): Promise<void>
       action: libraryRebuilt(built.action),
       nonce: Number(built.nonce),
       ...(built.vaultAddress ? { vaultAddress: built.vaultAddress as Hex } : {}),
+      ...(built.expiresAfter === undefined ? {} : { expiresAfter: built.expiresAfter }),
     }).toLowerCase();
     if (ours !== theirs) throw new SigningCrossCheckError(`L1 action hash ${ours} against ${theirs}`);
     return;

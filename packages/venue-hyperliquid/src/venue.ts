@@ -122,6 +122,7 @@ interface BuiltAction {
   readonly action: Record<string, MsgpackValue>;
   readonly typedData: HlTypedData;
   readonly vaultAddress: string | null;
+  readonly expiresAfter?: number;
 }
 
 const TIF_WIRE: Record<VenueTimeInForce, 'Gtc' | 'Ioc' | 'Alo'> = { GTC: 'Gtc', IOC: 'Ioc', ALO: 'Alo' };
@@ -572,8 +573,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     });
   }
 
-  async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
+  async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction> {
     this.checkAccount(account);
+    if (landBy && !(landBy.getTime() > this.clock().getTime()))
+      throw refusal(this.venue.id, 'venue_rejected', 'an action must expire after it is prepared');
     assertSignerMaySign(account, signer, intent);
     if (signer.role === 'agent') {
       const now = this.clock().getTime();
@@ -603,7 +606,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     }
     const nonce = await this.nonceSource.next(signer.address, this.clock().getTime());
     if (!/^\d+$/.test(nonce)) throw new Error(`nonce source returned ${nonce}, not a millisecond nonce`);
-    const built = await this.build(account, intent, nonce);
+    const built = await this.build({ account, intent, nonce, signedExpiryMs: landBy?.getTime() });
     const fee =
       intent.kind === 'place_order'
         ? intent.builderFee
@@ -628,14 +631,15 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       digest: typedDataDigest(built.typedData),
       builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
       preparedAt: this.clock(),
-      expiresAtMs: Number(nonce) + NONCE_WINDOW_MS,
+      expiresAtMs: built.expiresAfter ?? Number(nonce) + NONCE_WINDOW_MS,
+      ...(built.expiresAfter === undefined ? {} : { signedExpiryMs: built.expiresAfter }),
     };
   }
 
-  private async build(account: UserVenueAccount, intent: VenueIntent, nonce: string): Promise<BuiltAction> {
-    const built = await this.buildOwn(account, intent, nonce);
+  private async build(of: Pick<PreparedVenueAction, 'account' | 'intent' | 'nonce' | 'signedExpiryMs'>): Promise<BuiltAction> {
+    const built = await this.buildOwn(of);
     try {
-      await assertSigningAgrees({ action: built.action, vaultAddress: built.vaultAddress, nonce, typedData: built.typedData });
+      await assertSigningAgrees({ ...built, nonce: of.nonce });
     } catch (error) {
       if (error instanceof SigningCrossCheckError) throw refusal(this.venue.id, 'signature_mismatch', error.message);
       throw error;
@@ -643,14 +647,20 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     return built;
   }
 
-  private async buildOwn(account: UserVenueAccount, intent: VenueIntent, nonce: string): Promise<BuiltAction> {
+  private async buildOwn({
+    account,
+    intent,
+    nonce,
+    signedExpiryMs,
+  }: Pick<PreparedVenueAction, 'account' | 'intent' | 'nonce' | 'signedExpiryMs'>): Promise<BuiltAction> {
     const venueId = this.venue.id;
     const vault = account.subAccount ? account.subAccount.toLowerCase() : null;
     const signatureChainId = `0x${this.chainId.toString(16)}`;
     const l1 = (action: Record<string, MsgpackValue>): BuiltAction => ({
       action,
       vaultAddress: vault,
-      typedData: l1TypedData(actionHash(action, vault, BigInt(nonce))),
+      typedData: l1TypedData(actionHash(action, vault, BigInt(nonce), signedExpiryMs === undefined ? null : BigInt(signedExpiryMs))),
+      ...(signedExpiryMs === undefined ? {} : { expiresAfter: signedExpiryMs }),
     });
     const userSigned = (
       primaryType: UserSignedPrimaryType,
@@ -1059,7 +1069,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         return { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
       }
     }
-    const built = await this.build(prepared.account, prepared.intent, prepared.nonce);
+    const built = await this.build(prepared);
     const digest = typedDataDigest(built.typedData);
     if (digest.toLowerCase() !== prepared.digest.toLowerCase()) {
       throw refusal(venueId, 'signature_mismatch', 'the prepared action does not match its own digest');
@@ -1077,7 +1087,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       nonce: Number(prepared.nonce),
       signature: splitSignature(signature.signature),
       vaultAddress: built.vaultAddress,
-      expiresAfter: null,
+      expiresAfter: built.expiresAfter ?? null,
     });
     if (prepared.intent.kind === 'withdraw') this.withdrawalDestinations.set(prepared.nonce, prepared.intent.destination.toLowerCase());
     if (prepared.intent.kind === 'sub_account_transfer') {

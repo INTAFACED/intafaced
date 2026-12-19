@@ -380,9 +380,16 @@ export interface PreparedVenueAction {
    * External: The instant, in milliseconds since 1970 on the venue's own clock, from which the venue never applies these signed
    * bytes: the end of its nonce window (Hyperliquid: a nonce more than two days older than the block is refused). So a
    * signed action with no answer that the venue has no record of once this has passed can never land, and is read as
-   * refused. Absent where the venue declares no such window: such an action is never ended by age.
+   * refused. Absent where the venue declares no such window: such an action is never ended by age. Where the bytes carry
+   * a signed expiry, it is that instant.
    */
   readonly expiresAtMs?: number;
+  /**
+   * External: The expiry inside the signed bytes, in milliseconds since 1970 on the venue's own clock: the venue refuses the
+   * action from then on (Hyperliquid: `expiresAfter`). It ends only when the action may land, never how long an order
+   * that landed in time rests. Absent on an action the venue takes none on (Hyperliquid: every user-signed action).
+   */
+  readonly signedExpiryMs?: number;
 }
 
 export interface VenueSignature {
@@ -1320,6 +1327,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * session, svc-trade src/venue/session-key.ts). A venue that declares none is read as `owner_wallet` (`tradesSignedByOf`).
    */
   readonly tradesSignedBy?: VenueTradeSigner;
+  /**
+   * External: Whether this venue takes an expiry inside the signed bytes of an order action, so it refuses one that arrives late
+   * (Hyperliquid: `expiresAfter` on L1 actions). A venue that declares none may still apply late bytes until its nonce window ends.
+   */
+  readonly signsExpiry?: boolean;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
   /**
    * External: The venue's own name for an asset a `sub_account_transfer` moves, where it names it apart from what the caller counts
@@ -1455,7 +1467,7 @@ export interface UserVenue {
     query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
   ): Promise<AsOf<readonly VenueCandle[]>>;
 
-  prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction>;
+  prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction>;
 
   submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome>;
 

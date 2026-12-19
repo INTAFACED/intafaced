@@ -263,6 +263,44 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect(Object.keys(posted.signature as object)).toEqual(['r', 's', 'v']);
   });
 
+  // Catches: an order that can still land for two days after its owner was told it expired, because the expiry was not in the hash the venue checks or not in the body it reads.
+  it('signs the instant an order must land by into the action, and sends the same instant', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const landBy = NOW + 60_000;
+    const prepared = await venue.prepare(account, ownerSigner, order(), new Date(landBy));
+    const cloid = prepared.venueClientOrderId!;
+    const action: MsgpackValue = {
+      type: 'order',
+      orders: [{ a: 1, b: true, p: '2000', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid }],
+      grouping: 'na',
+    };
+    expect(venue.venue.signsExpiry).toBe(true);
+    expect([prepared.signedExpiryMs, prepared.expiresAtMs]).toEqual([landBy, landBy]);
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce), BigInt(landBy)));
+
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid } }));
+    const signature = await sign(ownerKey, prepared);
+    await refusedWith(venue.submit({ ...prepared, signedExpiryMs: landBy + 1 }, signature), 'signature_mismatch');
+    await refusedWith(venue.submit({ ...prepared, signedExpiryMs: undefined }, signature), 'signature_mismatch');
+    expect(fake.exchangeBodies).toHaveLength(0);
+    expect((await venue.submit(prepared, signature)).definite).toBe(true);
+    expect(fake.exchangeBodies[0]!.expiresAfter).toBe(landBy);
+  });
+
+  // Catches: a wallet-signed action recorded as expiring when the venue takes no expiry on it, so a withdrawal that still lands is read as refused.
+  it('declares no signed expiry on an action the wallet signs, which the venue takes none on', async () => {
+    const prepared = await venueWith(fakeVenue()).prepare(
+      account,
+      ownerSigner,
+      { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
+      new Date(NOW + 60_000),
+    );
+    expect(prepared.signedExpiryMs).toBeUndefined();
+    expect(prepared.expiresAtMs).toBe(NOW + 2 * 24 * 60 * 60 * 1000);
+    await refusedWith(venueWith(fakeVenue()).prepare(account, ownerSigner, order(), new Date(NOW)), 'venue_rejected');
+  });
+
   it('the same intent maps to the same cloid every time; nonces strictly increase', async () => {
     const venue = venueWith(fakeVenue());
     const first = await venue.prepare(account, ownerSigner, order());
