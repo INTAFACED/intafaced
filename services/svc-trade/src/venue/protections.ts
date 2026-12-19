@@ -852,10 +852,11 @@ export class VenueProtections {
       const movesOf = (id: string) => `trigger-move:${account.owner}:${id}:`;
       const newKey = await this.unendedKey(venue, account, { base: `${movesOf(cloid)}${at}`, keys, resting });
       const halves = resting.flatMap((o) => {
-        const id = o.venueClientOrderId?.toLowerCase();
-        const key = id === undefined ? undefined : keys.get(id);
-        if (!id || !key || id === cloid || key === newKey || !o.reduceOnly || o.side !== order.side || o.trigger?.role !== role) return [];
-        return key.startsWith(movesOf(cloid)) || oldKey.startsWith(movesOf(id)) ? [{ id, key, placedId: o.venueClientOrderId! }] : [];
+        const placedId = o.venueClientOrderId ?? '';
+        const id = placedId.toLowerCase();
+        const key = keys.get(id);
+        if (!key || id === cloid || key === newKey || !o.reduceOnly || o.side !== order.side || o.trigger?.role !== role) return [];
+        return key.startsWith(movesOf(cloid)) || oldKey.startsWith(movesOf(id)) ? [{ id, key, placedId }] : [];
       });
       for (const half of halves) {
         const cleared = await this.deps.door.prepare(principal, {
