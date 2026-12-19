@@ -1332,6 +1332,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * (Hyperliquid: `expiresAfter` on L1 actions). A venue that declares none may still apply late bytes until its nonce window ends.
    */
   readonly signsExpiry?: boolean;
+  /**
+   * External: That this venue holds a reduce-only order to reducing, and what it does with one larger than the position: `rejects`
+   * the order, or `caps` it at the position. A venue that declares none is not trusted with a close during an unanswered order.
+   */
+  readonly reduceOnly?: { readonly oversized: 'rejects' | 'caps' };
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
   /**
    * External: The venue's own name for an asset a `sub_account_transfer` moves, where it names it apart from what the caller counts

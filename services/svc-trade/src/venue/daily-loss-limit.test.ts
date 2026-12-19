@@ -145,6 +145,8 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
   const hold = (t: number) => {
     held = t;
   };
+  const pastUnsignedHold = () => at(now().getTime() + 15_000);
+  beforeEach(pastUnsignedHold);
   const store = new InMemoryDailyLossLimitStore();
   const actions = new InMemoryPreparedActionStore();
   const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
@@ -357,6 +359,7 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     const early = order();
     const earlyAnswer = await blockingDoor.prepare(principal, { owner, signer, intent: early });
     expect(earlyAnswer.warnings).toBeUndefined();
+    pastUnsignedHold();
     const earlyAdvisory = order();
     const earlyAdvisoryAnswer = await advisoryDoor.prepare(principal, { owner, signer, intent: earlyAdvisory });
     expect(earlyAdvisoryAnswer.warnings).toBeUndefined();
@@ -379,6 +382,7 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     expect(venue.sim.testApplyUnsigned(taker, takerSigner, takerOrder({ amount: a('2'), price: a('2850') }))).toMatchObject({
       accepted: true,
     });
+    pastUnsignedHold();
     const buy = order({ type: 'market', timeInForce: 'IOC', amount: a('1.5'), price: a('3100') });
     const bought = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
     expect((await blockingDoor.submit(principal, bought.actionKey, await sign(bought.prepared))).outcome).toMatchObject({

@@ -8,6 +8,7 @@ type RefusalFinality = 'final' | 'passing';
 const PASSING_CODES: ReadonlySet<string> = new Set([
   'idempotency.in_progress',
   'trade.venue_action_unknown',
+  'trade.venue_market_busy',
   'agents.account_action_unknown',
 ]);
 

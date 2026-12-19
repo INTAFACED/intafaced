@@ -37,10 +37,16 @@ const DOOR_CODES: readonly UserVenueDoorCode[] = [
   'trade.instant_over_cap',
   'trade.paid_signatures_unavailable',
   'trade.venue_action_unknown',
+  'trade.venue_market_busy',
   'idempotency.in_progress',
 ];
 
-const PASSING_CODES = new Set(['idempotency.in_progress', 'trade.venue_action_unknown', 'agents.account_action_unknown']);
+const PASSING_CODES = new Set([
+  'idempotency.in_progress',
+  'trade.venue_action_unknown',
+  'trade.venue_market_busy',
+  'agents.account_action_unknown',
+]);
 const CAP_CODES = new Set(['agents.order_size_cap_exceeded', 'agents.order_cap_exceeded', 'agents.account_cap_exceeded']);
 const RISK_CODES = new Set([
   'agents.daily_loss_cap_reached',
