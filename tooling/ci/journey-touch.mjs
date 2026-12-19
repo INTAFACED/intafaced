@@ -157,8 +157,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/real-app-navigation.test.mjs',
   'tooling/scripts/real-app-services.test.mjs',
   'tooling/scripts/real-app-tool-error.test.mjs',
-  'tooling/scripts/redesign-shots.mjs',
-  'tooling/scripts/redesign-shots.test.mjs',
   'tooling/scripts/review-before-push.mjs',
   'tooling/scripts/review-before-push.test.mjs',
   'tooling/scripts/roadmap.test.mjs',
