@@ -78,6 +78,7 @@ afterAll(() => {
 beforeEach(() => {
   candleOptions.length = 0;
   document.documentElement.setAttribute('data-look', 'lit');
+  document.documentElement.setAttribute('data-product', 'desk');
   win.LightweightCharts = {
     createChart: (_host: HTMLElement, options: ChartColours) => {
       chartOptions = options;
@@ -94,6 +95,7 @@ afterEach(() => {
   root = null;
   mountPoint.remove();
   document.documentElement.removeAttribute('data-look');
+  document.documentElement.removeAttribute('data-product');
   document.documentElement.removeAttribute('data-up-color');
   delete win.LightweightCharts;
   savePreferences({ accessibleColours: false });
@@ -151,16 +153,16 @@ describe('the trade chart draws the colours of the box it is in (intafaced issue
       { ...bar, t: 3_600_000, o: '1', c: '2' },
       { ...bar, t: 7_200_000, o: '2', c: '1' },
     ];
-    expect(lower(await drawnCandles('lime-a', candles)).down).toBe('#ff4d6a');
+    expect(lower(await drawnCandles('lime-a', candles)).down).toBe('#ff6363');
     const before = volumeColours;
     mountPoint.className = 'pd';
     mountPoint.dataset.accessibleColours = 'on';
     await act(async () => void savePreferences({ accessibleColours: true }));
     const violet = getComputedStyle(mountPoint).getPropertyValue('--lit-link-2').trim().toLowerCase();
     expect(violet).toMatch(/^#/);
-    expect(lower(candleOptions.at(-1)!)).toEqual({ up: '#3ce0a0', down: violet, wickUp: '#3ce0a0', wickDown: violet });
+    expect(lower(candleOptions.at(-1)!)).toEqual({ up: '#59d499', down: violet, wickUp: '#59d499', wickDown: violet });
     expect(volumeColours).toHaveLength(2);
-    expect(volumeColours[0]).toContain('#3ce0a0');
+    expect(volumeColours[0]).toContain('#59d499');
     expect(volumeColours[1]!.toLowerCase()).toContain(violet);
     expect(volumeColours).not.toEqual(before);
   });
@@ -168,10 +170,14 @@ describe('the trade chart draws the colours of the box it is in (intafaced issue
   // Catches: gridlines so close to the chart's ground that turning Gridlines off changes nothing a person sees; a palette swap passes types and lint
   it('draws gridlines a person can tell from the chart behind them', async () => {
     await drawnCandles('lime-a');
-    const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.trim().slice(at, at + 2), 16));
+    const opaque = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.trim().slice(at, at + 2), 16));
+    const channels = (colour: string) => {
+      const [r = 0, g = 0, b = 0, alpha = 1] = (/^rgba?\(/.test(colour) ? (colour.match(/[\d.]+/g) ?? []) : opaque(colour)).map(Number);
+      return [r, g, b].map((channel, i) => channel * alpha + ground[i]! * (1 - alpha));
+    };
     const { vertLines, horzLines } = chartOptions!.grid;
     const panel = getComputedStyle(mountPoint).getPropertyValue('--lit-solid-bg');
-    const ground = channels(panel);
+    const ground = opaque(panel);
     for (const { color } of [vertLines, horzLines]) {
       const apart = channels(color).reduce((sum, channel, i) => sum + Math.abs(channel - ground[i]!), 0);
       expect(apart, `${color} on ${panel}`).toBeGreaterThan(48);

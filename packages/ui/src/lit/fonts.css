@@ -125,3 +125,36 @@
   descent-override: 29.5%;
   line-gap-override: 0%;
 }
+
+/*
+ * The desk's face: the whole of Inter 4.1, because the copy Fontsource ships leaves out ss03 (round curly quotes)
+ * and calt (signs that line up with the capitals beside them). Only the small triangles and ✕ come from elsewhere.
+ */
+@font-face {
+  font-family: 'Inter Desk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-4.1.woff2) format('woff2-variations');
+}
+@font-face {
+  font-family: 'Inter Desk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/volt-symbols-small.woff2) format('woff2-variations');
+  unicode-range:
+    U+219D-219E, U+21A0, U+21A2-21A3, U+21A5-21A7, U+21AD, U+21BE, U+21C9, U+21D1, U+21D3, U+21DB, U+21E8, U+25AB, U+25B4-25B5, U+25B8-25B9,
+    U+25BE-25BF, U+25C2-25C3, U+25C8-25C9, U+25CC, U+25CE, U+25D4-25D5, U+25E7-25EB, U+25F6, U+2715;
+  ascent-override: 96.9%;
+  descent-override: 24.1%;
+  line-gap-override: 0%;
+}
+/* The same face for a canvas, which cannot switch font features on: its figures are already tabular and its quotes round. */
+@font-face {
+  font-family: 'Inter Desk Chart';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-4.1-chart.woff2) format('woff2-variations');
+}

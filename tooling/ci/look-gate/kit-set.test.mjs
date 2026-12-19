@@ -34,12 +34,12 @@ main { font-family: var(--lit-font-ui); font-size: var(--lit-type-body-size); }
 td { padding: 0; }
 h1 { margin: 0; font-size: var(--lit-type-title-size); }`;
 
-async function kitOn(room, css = '') {
+async function kitOn(room, css = '', product = '') {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
     await page.setContent(
-      `<!doctype html><html lang="en"><head><style>${DESK}${css}</style></head><body><header><button>Shell</button></header><main>${room}</main></body></html>`,
+      `<!doctype html><html lang="en"${product && ` data-product="${product}"`}><head><style>${DESK}${css}</style></head><body><header><button>Shell</button></header><main>${room}</main></body></html>`,
     );
     return judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
   } finally {
@@ -108,6 +108,20 @@ test('a font, type size, radius, row height, duration or easing outside the desk
     assert.deepEqual(kit.findings['kit-scale'], [words], room);
   }
   assert.deepEqual((await kitOn('<span class="lt-tag" style="font-size: 9px; border-radius: 3px">Kit</span>')).findings, {});
+});
+
+// Catches: a kit part on the desk printing words too small to read, which the scale check skips because the part is the kit's;
+// and the desk's own short rows (a book level, a trade) being refused, or any other short row let through with them.
+test('on the desk no words are under its least size but the letter on a coin, and only its own short rows pass', { skip }, async () => {
+  const css = ':root { --ds-h-book: 16px; --ds-h-tape: 14px; --ds-r-key: 3px; }';
+  const row = (h) => `<div role="table"><div role="row" style="height: ${h}px; overflow: hidden">1</div></div>`;
+  const small = '<button class="lt-button" style="font-size: 10px">Max</button>';
+  const coin = '<span data-fallback="lettered" style="font-size: 10px">B</span>';
+  const scale = async (room, product = 'desk') => (await kitOn(room, css, product)).findings['kit-scale'];
+  assert.deepEqual(await scale(small), ['type size 10px, under the least the desk sets']);
+  assert.equal(await scale(small, 'desktop'), undefined);
+  assert.equal(await scale(`<div class="lt-asset">${coin}</div>${row(16)}${row(14)}<i style="border-radius: 3px"></i>`), undefined);
+  assert.deepEqual(await scale(row(19)), ['row height 19px']);
 });
 
 test('a scope that maps an old name, an empty spacer row and text at size 0 are no findings (#13834 first run)', { skip }, async () => {

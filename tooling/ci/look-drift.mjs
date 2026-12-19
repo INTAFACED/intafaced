@@ -9,11 +9,57 @@ const PX_ALLOWED = /^packages\/ui\/src\/lit\/(?!templates\/)/;
 const NOT_JUDGED =
   /^packages\/ui\/src\/(?:theme\/|tokens\.|lit\/tokens\.ts$|lit\/lit\.css$)|\.generated\.|(?:\.|\/)(?:test|spec|fixtures?|pw|stories)\.|\/__tests__\/|\/__gallery__\/|\/tests\/|(?:^|[./])playwright\.config\.|(?:^|[./])vitest[\w.]*\.config\.|(?:^|[./])vite\.config\.|\.d\.ts$/;
 const ALLOW = /look-drift-allow:\s*\S.{3,}/;
-export const DESK_HOME = /^apps\/customer\/src\/(?:app\/products\/desk|features\/trade\/screen\/(?:perps|desk))\//;
+export const DESK_HOME = /^apps\/customer\/src\/(?:app\/products\/desk|features\/trade\/screen\/(?:perps|desk|futures))\//;
 const OTHER_LOOK = {
   desk: /(?<![\w-])--app-[a-z]|\.app-[a-z]|['"`\s]app-[a-z][\w-]*(?=['"`\s])|@intafaced\/ui\/app\b/,
   app: /(?<![\w-])--ds-[a-z]|\.ds-[a-z]/,
 };
+
+const DESK_SHEET = 'packages/ui/src/lit/lit.css';
+let deskNames;
+export function namesDeclared(css) {
+  return new Set([...css.matchAll(/^\s*(--(?:lit|ds)-[a-z][\w-]*)\s*:/gm)].map((m) => m[1]));
+}
+const deskNamesNow = () => (deskNames ??= existsSync(DESK_SHEET) ? namesDeclared(readFileSync(DESK_SHEET, 'utf8')) : new Set());
+
+const ANY_LENGTH = /(?<![\w.#-])-?(?!0(?:\.0*)?[a-z])(?!1px\b)\d*\.?\d+(?:px|rem|em|ch|ex|lh|rlh|cq[a-z]+|pt|cm|mm|in)\b/;
+const ANY_TIME = /(?<![\w.#-])(?!0m?s\b)\d*\.?\d+m?s\b/;
+const ANY_WEIGHT = /\bfont-weight\s*:\s*\d/;
+const TIMES_A_NUMBER = /\*\s*(?!-?1(?![\d.]))-?\d*\.?\d+(?![\d.%a-z])|(?<![\w.-])(?!-?1\s)-?\d*\.?\d+\s*\*/;
+const TW_STEP =
+  /(?<![\w-])-?(?:[pm][xysetb]?|gap(?:-[xy])?|[wh]|size|(?:min|max)-[wh]|inset(?:-[xy])?|space-[xy])-(?!0\b)\d[\d.]*(?![\w/-])/;
+const STYLE_NUMBER =
+  /\b(?:(?:min|max)?(?:Width|Height|BlockSize|InlineSize)|width|height|blockSize|inlineSize|(?:padding|margin|inset)\w*|gap|rowGap|columnGap|fontSize|fontWeight|borderRadius)\s*:\s*-?(?!0\b|1\b)\d/;
+const LINE_WEIGHT = /(?<![\w.])-?(?:2|1\.5|0\.5)px\b/g;
+const IS_A_LINE = /^\s*(?:border|outline|text-decoration|text-underline|stroke|column-rule)(?!-radius|[\w-]*-radius)[\w-]*\s*:/;
+const noImages = (code) => code.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, 'url()');
+const FROM_THE_SHELL = new Set(['--if-banner-offset']);
+
+function deskFindings(code, kind, asksWidth) {
+  const found = [];
+  const declared = kind === 'css' ? noImages(cssDeclarations(code)) : '';
+  const texts = asksWidth
+    ? []
+    : kind === 'css'
+      ? [IS_A_LINE.test(declared) ? declared.replace(LINE_WEIGHT, '') : declared]
+      : strings(code).map(noImages);
+  const classes = kind === 'ts' && CLASS_CONTEXT.test(code) ? classStrings(code) : [];
+  const raw = (text) => ANY_LENGTH.test(text) || ANY_WEIGHT.test(text) || (text.includes('var(--') && TIMES_A_NUMBER.test(text));
+  if (
+    texts.some(raw) ||
+    (kind === 'css' && ANY_TIME.test(declared)) ||
+    (/\bstyle=\{\{/.test(code) && STYLE_NUMBER.test(code)) ||
+    classes.some((c) => TW_STEP.test(c))
+  )
+    found.push("size outside the desk's values");
+  const names = deskNamesNow();
+  for (const [name] of code.matchAll(/(?<![\w-])--(?:if|color|lit|ds)-[a-z][\w-]*(?![\w-]|\s*:)/g))
+    if (!FROM_THE_SHELL.has(name) && (/^--(?:if|color)-/.test(name) || (names.size && !names.has(name)))) {
+      found.push("name the desk doesn't have");
+      break;
+    }
+  return found;
+}
 
 const NAMED =
   'white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|silver|gold|navy|teal|cyan|magenta|lime|maroon|olive|aqua|fuchsia|brown|indigo|violet';
@@ -61,6 +107,8 @@ const TS_RULES = [
 const TS_BARE_HEX = /['"`]#[0-9a-fA-F]{3,8}['"`]/g;
 const LINK_BEFORE = /\b(?:href|to|hash|anchor|id|htmlFor)\s*[=:]\s*\{?\s*$/;
 const CLASS_CONTEXT = /\bclassName\b|\bclass=|\b(?:cn|cx|clsx|cva|twMerge|tv)\(|\btw`/;
+
+const strings = (code) => [...code.matchAll(/(["'`])((?:(?!\1).)*)\1/g)].map((m) => m[2]);
 
 function classStrings(code) {
   const out = [];
@@ -231,8 +279,10 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, r
             .replace(/\((?:min-|max-)?(?:width|height)\s*:\s*\d*\.?\d+px\)/g, '()');
   const found = new Set();
   if (product && OTHER_LOOK[product].test(code)) found.add("another product's look");
+  const asksWidth = /@(?:media|container)\b/.test(code);
+  if (product === 'desk') for (const rule of deskFindings(code, kind, asksWidth)) found.add(rule);
   if (kind === 'css') {
-    const query = /@(?:media|container)\b/.test(code) || state.query > 0;
+    const query = asksWidth || state.query > 0;
     const decl = cssDeclarations(code);
     const weights = /^\s*(?:border|outline|text-decoration|text-underline|stroke|column-rule)[\w-]*\s*:/.test(decl)
       ? decl.replace(/(?<![\w.])-?(?:2|1\.5|0\.5)px\b/g, '')
@@ -512,6 +562,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       "\n  another product's look: the desk and the app are separate products (project-state decision PR #5070). The desk draws with" +
         ' --lit-* roles and its own --ds-* names (packages/ui/src/tokens/products/desk.ts), never with --app-* or an app part;' +
         ' nothing outside the desk reads --ds-* or a .ds- class.',
+    );
+  if (findings.some((x) => x.rule === "size outside the desk's values" || x.rule === "name the desk doesn't have"))
+    console.error(
+      "\n  size outside the desk's values, or a name the desk doesn't have: everything the desk is drawn with is in" +
+        ' packages/ui/src/tokens/products/desk-values.ts, and packages/ui/src/tokens/products/desk.md lists every name. Read one with' +
+        ' var(--lit-*) or var(--ds-*). To add a value, add it there first, then run pnpm --filter @intafaced/ui exec tsx src/tokens/generate.ts.',
     );
   if (findings.some((x) => x.rule === 'unimported stylesheet'))
     console.error(

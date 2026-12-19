@@ -118,6 +118,9 @@
   color: var(--lit-text-3);
   font-size: var(--lit-type-body-size);
 }
+.pdm-table tr[data-selected] .lt-market-rank {
+  color: var(--lit-text-2);
+}
 /* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
    column with a live venue's figures; the rest scroll in from its end. */
 .pdm-table .lt-table-dense :is(th, td) {

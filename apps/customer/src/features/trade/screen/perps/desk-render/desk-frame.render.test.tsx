@@ -223,7 +223,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(outside).toEqual([]);
     expect(opened.size).toBeGreaterThanOrEqual(4);
     const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
-    const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
-    expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #3ce0a0;/i);
+    const scope = css.slice(css.indexOf("[data-product='desk']) {"));
+    expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #f2f2f4;/i);
   });
 });

@@ -209,6 +209,7 @@ export const phone: ProductSet = {
     'radius-panel': '6px',
     'radius-tile': '6px',
   },
+  workspace: { 'top-glow': '#0F2A1F', 'header-tint': '#0A1612' },
   widths: [{ media: '(min-width: 48rem)', root: { 'control-h': '32px' } }],
   parts: [
     ['page', litRef('page'), 'the page'],

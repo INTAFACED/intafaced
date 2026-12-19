@@ -321,159 +321,160 @@
   --lit-type-menu-tracking: 0;
 }
 :root:where([data-look='lit'][data-product='desk']) {
-  --lit-page: #050708;
-  --lit-page-2: #050708;
+  --lit-page: #08090c;
+  --lit-page-2: #08090c;
   --lit-field: none;
-  --lit-text-1: #eff5f2;
-  --lit-text-2: #a0b5ac;
-  --lit-text-3: #859d93;
-  --lit-text-disabled: #859d93;
-  --lit-line: #16211e;
-  --lit-line-strong: #22322d;
-  --lit-grid-line: #0e1614;
-  --lit-accent: #eff5f2;
+  --lit-text-1: #d6d8df;
+  --lit-text-2: #adafb8;
+  --lit-text-3: #858791;
+  --lit-text-disabled: #858791;
+  --lit-line: rgba(255, 255, 255, 0.068);
+  --lit-line-strong: rgba(255, 255, 255, 0.08);
+  --lit-grid-line: rgba(255, 255, 255, 0.035);
+  --lit-accent: #f2f2f4;
   --lit-accent-hot: #ffffff;
-  --lit-accent-deep: #111819;
-  --lit-accent-pair: #eff5f2;
-  --lit-accent-text: #eff5f2;
-  --lit-accent-fill: #3ce0a0;
-  --lit-accent-fill-2: #3ce0a0;
-  --lit-on-accent: #04110b;
-  --lit-up: #3ce0a0;
-  --lit-down: #ff4d6a;
-  --lit-up-text: #3ce0a0;
-  --lit-down-text: #ff4d6a;
-  --lit-on-market: #050708;
-  --lit-solid-bg: #0b0f10;
-  --lit-solid-bg-raised: #111819;
-  --lit-solid-bg-sunken: #050708;
+  --lit-accent-deep: #222328;
+  --lit-accent-pair: #f2f2f4;
+  --lit-accent-text: #f2f2f4;
+  --lit-accent-fill: #f2f2f4;
+  --lit-accent-fill-2: #f2f2f4;
+  --lit-on-accent: #0b0c0e;
+  --lit-up: #59d499;
+  --lit-down: #ff6363;
+  --lit-up-text: #59d499;
+  --lit-down-text: #ff6363;
+  --lit-on-market: #04140c;
+  --lit-solid-bg: #15161b;
+  --lit-solid-bg-raised: #1d1e23;
+  --lit-solid-bg-sunken: #0d0e13;
   --lit-solid-lip: none;
-  --lit-solid-rim: #16211e;
-  --lit-solid-rim-dim: #16211e;
-  --lit-solid-wall: #050708;
+  --lit-solid-rim: transparent;
+  --lit-solid-rim-dim: transparent;
+  --lit-solid-wall: #090a0d;
   --lit-solid-shadow: none;
   --lit-sheen: linear-gradient(transparent, transparent);
   --lit-fill-shadow: none;
-  --lit-corner-glow: color-mix(in srgb, var(--lit-accent) 10%, transparent);
+  --lit-corner-glow: transparent;
   --lit-top-glow: transparent;
   --lit-header-tint: var(--lit-solid-bg);
-  --lit-glass-bg: linear-gradient(transparent, transparent), rgba(15, 17, 23, 0.92);
-  --lit-glass-blur: blur(20px) saturate(120%);
-  --lit-glass-rim: #22322d;
-  --lit-glass-rim-dim: #22322d;
-  --lit-glass-shadow: 0 32px 80px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.42);
-  --lit-scrim: rgba(5, 7, 8, 0.72);
-  --lit-veil: rgba(5, 7, 8, 0.6);
-  --lit-primary-bg: #3ce0a0;
-  --lit-primary-fg: #04110b;
+  --lit-glass-bg: linear-gradient(transparent, transparent), rgba(19, 19, 19, 0.76);
+  --lit-glass-blur: blur(30px) saturate(140%);
+  --lit-glass-rim: rgba(255, 255, 255, 0.08);
+  --lit-glass-rim-dim: rgba(255, 255, 255, 0.08);
+  --lit-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 24px 70px -8px rgba(0, 0, 0, 0.6);
+  --lit-scrim: rgba(4, 5, 7, 0.28);
+  --lit-veil: rgba(4, 5, 7, 0.28);
+  --lit-primary-bg: #f2f2f4;
+  --lit-primary-fg: #0b0c0e;
   --lit-primary-shadow: none;
-  --lit-secondary-bg: #111819;
-  --lit-secondary-fg: #eff5f2;
+  --lit-secondary-bg: #222328;
+  --lit-secondary-fg: #d6d8df;
   --lit-secondary-shadow: none;
-  --lit-object-bg:
-    radial-gradient(120% 90% at 0% 0%, rgba(239, 245, 242, 0.09), transparent 55%), linear-gradient(160deg, #111819, #050708 72%);
-  --lit-object-fg: #eff5f2;
-  --lit-object-shadow: inset 0 0 0 1px #22322d, 0 30px 50px -24px rgba(0, 0, 0, 1);
-  --lit-object-spark-bg: linear-gradient(180deg, #5aebb3, #3ce0a0 45%, #2ac88c);
-  --lit-object-spark-fg: #04110b;
-  --lit-control-bg: #111819;
-  --lit-control-rim: rgba(239, 245, 242, 0.42);
-  --lit-control-rim-active: rgba(239, 245, 242, 0.6);
+  --lit-object-bg: #1d1e23;
+  --lit-object-fg: #f2f2f4;
+  --lit-object-shadow: none;
+  --lit-object-spark-bg: #f2f2f4;
+  --lit-object-spark-fg: #0b0c0e;
+  --lit-control-bg: #222328;
+  --lit-control-rim: rgba(242, 242, 244, 0.42);
+  --lit-control-rim-active: rgba(242, 242, 244, 0.6);
   --lit-focus: #ffffff;
-  --lit-legal-bg: #111819;
+  --lit-legal-bg: #222328;
   --lit-legal-fg: #ffffff;
-  --lit-legal-border: #a0b5ac;
-  --lit-refusal-bg: #0b0f10;
-  --lit-refusal-fg: #e6eeea;
-  --lit-refusal-border: #22322d;
-  --lit-warn-text: #f2c14e;
-  --lit-error-text: #ff4d6a;
-  --lit-test-tag-bg: rgba(239, 245, 242, 0.08);
-  --lit-test-tag-fg: #a0b5ac;
-  --lit-status-pending: #f2c14e;
-  --lit-status-failed: #ff4d6a;
-  --lit-status-done: #3ce0a0;
-  --lit-status-unknown: #a0b5ac;
-  --lit-status-stale: #f2c14e;
-  --lit-study-1: #ffa726;
-  --lit-study-2: #ec407a;
-  --lit-study-3: #27c6da;
-  --lit-link-1: #3ce0a0;
-  --lit-link-2: #d99bff;
-  --lit-link-3: #f2c14e;
-  --lit-link-4: #ff94b0;
-  --lit-font-ui: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --lit-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --lit-font-figure: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --lit-cents-size: 0.6em;
+  --lit-legal-border: #adafb8;
+  --lit-refusal-bg: #1d1e23;
+  --lit-refusal-fg: #d6d8df;
+  --lit-refusal-border: rgba(255, 255, 255, 0.08);
+  --lit-warn-text: #e3b55f;
+  --lit-error-text: #ff6363;
+  --lit-test-tag-bg: rgba(255, 255, 255, 0.055);
+  --lit-test-tag-fg: #adafb8;
+  --lit-status-pending: #e3b55f;
+  --lit-status-failed: #ff6363;
+  --lit-status-done: #59d499;
+  --lit-status-unknown: #adafb8;
+  --lit-status-stale: #e3b55f;
+  --lit-study-1: #ff9217;
+  --lit-study-2: #e282c1;
+  --lit-study-3: #56c2ff;
+  --lit-link-1: #59d499;
+  --lit-link-2: #a485ff;
+  --lit-link-3: #ffc531;
+  --lit-link-4: #ecacd6;
+  --lit-font-ui: 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-font-mono: 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-font-figure: 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lit-cents-size: 1em;
   --lit-cents-shift: 0;
-  --lit-cents-tone: var(--lit-text-3);
-  --lit-radius-panel: 12px;
-  --lit-radius-tile: 8px;
-  --lit-radius-key: 999px;
-  --lit-radius-control: 6px;
-  --lit-radius-mark: 0.125rem;
+  --lit-cents-tone: currentColor;
+  --lit-radius-panel: 2px;
+  --lit-radius-tile: 4px;
+  --lit-radius-key: 4px;
+  --lit-radius-control: 4px;
+  --lit-radius-mark: 2px;
   --lit-radius-chip: 4px;
   --lit-ease: ease-out;
   --lit-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --lit-t-quick: 120ms;
   --lit-t-base: 160ms;
   --lit-t-slow: 600ms;
-  --lit-gap-section: 16px;
-  --lit-gap-item: 10px;
-  --lit-pad-panel: 14px;
-  --lit-row-h: 41px;
-  --lit-table-head-h: 30px;
-  --lit-control-h: 32px;
+  --lit-gap-section: 12px;
+  --lit-gap-item: 8px;
+  --lit-pad-panel: 10px;
+  --lit-row-h: 22px;
+  --lit-table-head-h: 20px;
+  --lit-control-h: 24px;
   --lit-legal-band-min-h: 44px;
-  --lit-topbar-h: 56px;
+  --lit-topbar-h: 32px;
   --lit-dock-h: 4.8125rem;
-  --lit-type-hero-size: 28px;
-  --lit-type-hero-line: 34px;
+  --lit-type-hero-size: 16px;
+  --lit-type-hero-line: 20px;
   --lit-type-hero-weight: 500;
-  --lit-type-hero-tracking: -0.01em;
-  --lit-type-figure-size: 22px;
-  --lit-type-figure-line: 27px;
+  --lit-type-hero-tracking: -0.015em;
+  --lit-type-figure-size: 16px;
+  --lit-type-figure-line: 20px;
   --lit-type-figure-weight: 500;
-  --lit-type-figure-tracking: -0.01em;
-  --lit-type-title-size: 22px;
-  --lit-type-title-line: 27px;
-  --lit-type-title-weight: 500;
-  --lit-type-title-tracking: -0.01em;
-  --lit-type-heading-size: 17px;
-  --lit-type-heading-line: 22px;
-  --lit-type-heading-weight: 500;
-  --lit-type-heading-tracking: -0.006em;
-  --lit-type-body-size: 13px;
-  --lit-type-body-line: 20px;
+  --lit-type-figure-tracking: -0.015em;
+  --lit-type-title-size: 15px;
+  --lit-type-title-line: 19px;
+  --lit-type-title-weight: 600;
+  --lit-type-title-tracking: 0;
+  --lit-type-heading-size: 12px;
+  --lit-type-heading-line: 15px;
+  --lit-type-heading-weight: 600;
+  --lit-type-heading-tracking: 0;
+  --lit-type-body-size: 12px;
+  --lit-type-body-line: 15px;
   --lit-type-body-weight: 400;
   --lit-type-body-tracking: 0;
   --lit-type-label-size: 12px;
-  --lit-type-label-line: 16px;
+  --lit-type-label-line: 15px;
   --lit-type-label-weight: 500;
   --lit-type-label-tracking: 0;
   --lit-type-micro-size: 11px;
-  --lit-type-micro-line: 15px;
-  --lit-type-micro-weight: 500;
+  --lit-type-micro-line: 14px;
+  --lit-type-micro-weight: 400;
   --lit-type-micro-tracking: 0;
-  --lit-type-pane-size: 1.3125rem;
-  --lit-type-pane-line: 1.6875rem;
-  --lit-type-pane-weight: 400;
-  --lit-type-pane-tracking: -0.00625rem;
-  --lit-type-caption-size: 0.65625rem;
-  --lit-type-caption-line: 0.875rem;
-  --lit-type-caption-weight: 600;
-  --lit-type-caption-tracking: 0.03125rem;
-  --lit-type-readout-size: 0.71875rem;
-  --lit-type-readout-line: 1.3125rem;
+  --lit-type-pane-size: 12px;
+  --lit-type-pane-line: 15px;
+  --lit-type-pane-weight: 500;
+  --lit-type-pane-tracking: 0;
+  --lit-type-caption-size: 11px;
+  --lit-type-caption-line: 14px;
+  --lit-type-caption-weight: 400;
+  --lit-type-caption-tracking: 0;
+  --lit-type-readout-size: 11px;
+  --lit-type-readout-line: 14px;
   --lit-type-readout-weight: 400;
   --lit-type-readout-tracking: 0;
-  --lit-type-notice-size: 0.9375rem;
-  --lit-type-notice-line: 1.25rem;
+  --lit-type-notice-size: 12px;
+  --lit-type-notice-line: 15px;
   --lit-type-notice-weight: 400;
   --lit-type-notice-tracking: 0;
-  --lit-type-menu-size: 0.875rem;
-  --lit-type-menu-line: 1.25rem;
+  --lit-type-menu-size: 12px;
+  --lit-type-menu-line: 15px;
   --lit-type-menu-weight: 400;
   --lit-type-menu-tracking: 0;
 }
@@ -720,6 +721,166 @@
   }
 }
 
+/* A product's own names: what it is drawn with that the others have no role for. */
+:root:where([data-product='desk']) {
+  --ds-seam: #090a0d; /* the dark cut between two panels */
+  --ds-edge: inset 0 1px 0 rgba(255, 255, 255, 0.028); /* a panel's faint light top edge */
+  --ds-well-edge: inset 0 1px 0 rgba(0, 0, 0, 0.35); /* a well's dark top edge */
+  --ds-lift-hover: rgba(255, 255, 255, 0.035); /* a row under the pointer, a quiet chip */
+  --ds-lift-control: rgba(255, 255, 255, 0.055); /* a field, a key, a chosen tab */
+  --ds-lift-chosen: rgba(255, 255, 255, 0.09); /* the chosen one of several */
+  --ds-lift-thumb: rgba(255, 255, 255, 0.1); /* a segmented control's chosen half */
+  --ds-lift-key: rgba(255, 255, 255, 0.08); /* a keyboard key */
+  --ds-lift-search: rgba(255, 255, 255, 0.06); /* the search box in the top bar */
+  --ds-strong: #f2f2f4; /* the few words that lead a panel */
+  --ds-notice-bg: #2a2416; /* the disconnected notice */
+  --ds-notice-fg: #f0d6a4; /* its words */
+  --ds-bar-level: 11%; /* a book level's bar: this much of the up or down colour */
+  --ds-bar-balance: 70%; /* a long and short balance bar */
+  --ds-bar-exposure: 65%; /* an exposure bar */
+  --ds-glow-h: 320px; /* how far down the glow falls */
+  --ds-glow-win: radial-gradient(
+    42% 100% at 50% 0%,
+    rgba(64, 150, 128, 0.38) 0%,
+    rgba(64, 150, 128, 0.11) 45%,
+    transparent 100%
+  ); /* behind the panels: a winning day */
+  --ds-glow-win-over: radial-gradient(
+    50% 300px at 50% 0%,
+    rgba(64, 150, 128, 0.16) 0%,
+    rgba(64, 150, 128, 0.1) 35%,
+    rgba(64, 150, 128, 0.04) 72%,
+    transparent 100%
+  ); /* the same light, screened over them */
+  --ds-glow-loss: radial-gradient(
+    42% 100% at 50% 0%,
+    rgba(112, 120, 136, 0.38) 0%,
+    rgba(112, 120, 136, 0.11) 45%,
+    transparent 100%
+  ); /* behind the panels: a losing day, never red */
+  --ds-glow-loss-over: radial-gradient(
+    50% 300px at 50% 0%,
+    rgba(112, 120, 136, 0.16) 0%,
+    rgba(112, 120, 136, 0.1) 35%,
+    rgba(112, 120, 136, 0.04) 72%,
+    transparent 100%
+  ); /* the same light, screened over them */
+  --ds-glow-stale: radial-gradient(
+    42% 100% at 50% 0%,
+    rgba(190, 140, 60, 0.38) 0%,
+    rgba(190, 140, 60, 0.11) 45%,
+    transparent 100%
+  ); /* behind the panels: prices are old, whatever the day */
+  --ds-glow-stale-over: radial-gradient(
+    50% 300px at 50% 0%,
+    rgba(190, 140, 60, 0.16) 0%,
+    rgba(190, 140, 60, 0.1) 35%,
+    rgba(190, 140, 60, 0.04) 72%,
+    transparent 100%
+  ); /* the same light, screened over them */
+  --ds-drawer-bg: rgba(22, 23, 28, 0.84); /* a wing opened as a drawer */
+  --ds-drawer-blur: blur(34px) saturate(150%); /* what the drawer does to the desk behind it */
+  --ds-drawer-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 30px 90px -10px rgba(0, 0, 0, 0.7); /* its light edge, rim and shadow */
+  --ds-drawer-panel: rgba(255, 255, 255, 0.028); /* a panel on the drawer */
+  --ds-drawer-head: rgba(28, 29, 35, 0.96); /* a table's fixed header on the drawer */
+  --ds-w-figure: 450; /* figures */
+  --ds-w-label: 500; /* tabs, names, keys */
+  --ds-w-strong: 600; /* the review key, a panel total */
+  --ds-t-badge: 10px; /* the letter on a coin's badge, and nothing else */
+  --ds-t-sheet: 13px; /* the review before money moves */
+  --ds-features: 'tnum' 1, 'ss03' 1, 'calt' 1, 'kern' 1, 'liga' 1; /* Inter's figures and shapes, for font-feature-settings */
+  --ds-font-chart:
+    'Inter Desk Chart', 'Inter Desk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* a canvas cannot switch features on, so it draws with a copy that has them */
+  --ds-h-foot: 22px; /* the status line */
+  --ds-h-head: 28px; /* a panel's head */
+  --ds-h-columns: 20px; /* a list's column names */
+  --ds-h-book: 16px; /* a book level */
+  --ds-h-tape: 14px; /* a trade */
+  --ds-h-mid: 26px; /* the book's middle price */
+  --ds-h-review: 32px; /* the Review key */
+  --ds-h-row-key: 18px; /* a key inside a row */
+  --ds-h-check: 17px; /* a line of the checks before sending */
+  --ds-h-chart: 120px; /* a small chart, at most */
+  --ds-h-chart-head: 26px; /* its head */
+  --ds-h-chart-days: 120px; /* the result of each day */
+  --ds-h-chart-funding: 88px; /* the funding paid each day */
+  --ds-h-chart-hours: 56px; /* the funding rate hour by hour */
+  --ds-dot: 6px; /* the mark beside the connection */
+  --ds-bar: 5px; /* a balance or exposure bar */
+  --ds-runway: 48px; /* how long the bar to liquidation is */
+  --ds-runway-bar: 3px; /* and how thick */
+  --ds-switch: 20px; /* a switch's track */
+  --ds-switch-track: 12px; /* and its height */
+  --ds-coin: 14px; /* a coin's badge */
+  --ds-key: 16px; /* a keyboard key */
+  --ds-avatar: 22px; /* the person's badge */
+  --ds-search: 420px; /* the search box in the top bar */
+  --ds-sheet-w: 440px; /* the review */
+  --ds-sheet-key: 34px; /* its two keys */
+  --ds-r-key: 3px; /* a tag, a chosen half */
+  --ds-r-review: 5px; /* the Review key */
+  --ds-r-bar: 6px; /* the search box and the drawer keys in the top bar */
+  --ds-r-drawer: 18px; /* a drawer */
+  --ds-r-sheet: 18px; /* the review */
+  --ds-r-sheet-key: 9px; /* its keys */
+  --ds-gap-stack: 7px; /* between lines of the ticket */
+  --ds-gap-chips: 4px; /* between chips, between a name and its figure */
+  --ds-gap-tabs: 12px; /* between a panel's tabs */
+  --ds-gap-strip: 22px; /* between the market strip's figures */
+  --ds-gap-tight: 6px; /* between the book's columns, at least */
+  --ds-gap-hair: 2px; /* between things that belong together */
+  --ds-gap-bar: 16px; /* between the top bar's parts */
+  --ds-gap-end: 14px; /* between the keys at the bar's end */
+  --ds-seam-w: 1px; /* how wide the cut between panels is */
+  --ds-track-strip: 40px; /* keeps this size while the chart takes the rest */
+  --ds-track-deck: 330px; /* keeps this size while the chart takes the rest */
+  --ds-track-liquidity: 64px; /* keeps this size while the chart takes the rest */
+  --ds-track-book: 260px; /* keeps this size while the chart takes the rest */
+  --ds-track-ticket: 300px; /* keeps this size while the chart takes the rest */
+  --ds-track-tape: 220px; /* keeps this size while the chart takes the rest */
+  --ds-track-positions: 1400px; /* keeps this size while the chart takes the rest */
+  --ds-zone-core: 2560px; /* the middle zone when the wings stand beside it */
+  --ds-zone-scanner: 540px; /* the market wing's scanner */
+  --ds-zone-drawer: 1268px; /* a wing opened as a drawer */
+  --ds-zone-inset: 8px; /* from the window edge to a drawer */
+}
+
+@media (width < 3600px) {
+  :root:where([data-product='desk']) {
+    --ds-search: 300px; /* without the wings beside the core */
+  }
+}
+
+@media (width < 2200px) {
+  :root:where([data-product='desk']) {
+    --ds-track-strip: 36px; /* on a laptop */
+    --ds-track-deck: 236px; /* on a laptop */
+    --ds-track-liquidity: 48px; /* on a laptop */
+    --ds-track-book: 240px; /* on a laptop */
+    --ds-track-ticket: 280px; /* on a laptop */
+    --ds-search: 200px; /* on a laptop */
+    --ds-h-chart-days: 60px; /* on a laptop */
+  }
+}
+
+:root:where([data-product='desk'][data-surfaces='solid']) {
+  --ds-drawer-bg: var(--lit-solid-bg); /* opaque surfaces */
+  --ds-drawer-blur: none; /* opaque surfaces */
+  --ds-drawer-panel: var(--lit-solid-bg); /* opaque surfaces */
+  --ds-drawer-head: var(--lit-solid-bg); /* opaque surfaces */
+}
+
+@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  :root:where([data-product='desk']) {
+    --ds-drawer-bg: var(--lit-solid-bg); /* opaque surfaces */
+    --ds-drawer-blur: none; /* opaque surfaces */
+    --ds-drawer-panel: var(--lit-solid-bg); /* opaque surfaces */
+    --ds-drawer-head: var(--lit-solid-bg); /* opaque surfaces */
+  }
+}
+
 /* Pro density. */
 :root:where([data-look='lit'][data-product='phone'][data-mode='pro']) {
   --lit-solid-rim: rgba(239, 245, 242, 0);
@@ -732,14 +893,6 @@
   --lit-row-h: 36px;
 }
 :root:where([data-look='lit'][data-product='desk'][data-mode='pro']) {
-  --lit-solid-rim: rgba(239, 245, 242, 0);
-  --lit-solid-rim-dim: rgba(239, 245, 242, 0);
-  --lit-radius-panel: 6px;
-  --lit-radius-tile: 6px;
-  --lit-gap-section: 12px;
-  --lit-gap-item: 8px;
-  --lit-pad-panel: 12px;
-  --lit-row-h: 36px;
 }
 :root:where([data-look='lit']:not([data-product='phone'], [data-product='desk'])[data-mode='pro']) {
   --lit-solid-rim: rgba(239, 245, 242, 0);
@@ -758,11 +911,6 @@
     --lit-control-h: 32px;
   }
 }
-@media (width < 48rem) {
-  :root:where([data-look='lit'][data-product='desk']) {
-    --lit-control-h: 44px;
-  }
-}
 
 /* Flat tiles on a board that asks for them (the markets board): its panels are tiles, in Simple too. */
 :where([data-look='lit'][data-product='phone']) [data-panels='tiles'] {
@@ -772,10 +920,6 @@
   --lit-radius-tile: 6px;
 }
 :where([data-look='lit'][data-product='desk']) [data-panels='tiles'] {
-  --lit-solid-rim: rgba(239, 245, 242, 0);
-  --lit-solid-rim-dim: rgba(239, 245, 242, 0);
-  --lit-radius-panel: 6px;
-  --lit-radius-tile: 6px;
 }
 :where([data-look='lit']:not([data-product='phone'], [data-product='desk'])) [data-panels='tiles'] {
   --lit-solid-rim: rgba(239, 245, 242, 0);
@@ -874,34 +1018,34 @@
 }
 :root[data-look='lit']:where([data-product='desk']) {
   --if-text-2xs: 11px;
-  --if-leading-2xs: 15px;
-  --if-weight-2xs: 500;
+  --if-leading-2xs: 14px;
+  --if-weight-2xs: 400;
   --if-text-xs: 11px;
-  --if-leading-xs: 15px;
+  --if-leading-xs: 14px;
   --if-weight-xs: 400;
   --if-text-sm: 12px;
-  --if-leading-sm: 16px;
-  --if-weight-sm: 400;
-  --if-text-base: 13px;
-  --if-leading-base: 20px;
+  --if-leading-sm: 15px;
+  --if-weight-sm: 500;
+  --if-text-base: 12px;
+  --if-leading-base: 15px;
   --if-weight-base: 400;
-  --if-text-md: 14px;
-  --if-leading-md: 20px;
-  --if-weight-md: 500;
-  --if-text-lg: 17px;
-  --if-leading-lg: 22px;
-  --if-weight-lg: 500;
-  --if-text-xl: 22px;
-  --if-leading-xl: 27px;
-  --if-weight-xl: 500;
-  --if-text-2xl: 24px;
-  --if-leading-2xl: 29px;
+  --if-text-md: 12px;
+  --if-leading-md: 15px;
+  --if-weight-md: 400;
+  --if-text-lg: 12px;
+  --if-leading-lg: 15px;
+  --if-weight-lg: 600;
+  --if-text-xl: 15px;
+  --if-leading-xl: 19px;
+  --if-weight-xl: 600;
+  --if-text-2xl: 16px;
+  --if-leading-2xl: 20px;
   --if-weight-2xl: 500;
-  --if-text-hero-pro: 28px;
-  --if-leading-hero-pro: 34px;
+  --if-text-hero-pro: 16px;
+  --if-leading-hero-pro: 20px;
   --if-weight-hero-pro: 500;
-  --if-text-hero: 28px;
-  --if-leading-hero: 34px;
+  --if-text-hero: 16px;
+  --if-leading-hero: 20px;
   --if-weight-hero: 500;
 }
 :root[data-look='lit']:where(:not([data-product='phone'], [data-product='desk'])) {
@@ -937,51 +1081,9 @@
   --if-weight-hero: 500;
 }
 
-/* The desk's own frame (DeskShell): its roles, and today's names re-declared in the same scope, since a custom property
-   that reads another resolves where it is declared. */
+/* Inside the desk's own frame (DeskShell): today's names again, since a custom property that reads another resolves where
+   it is declared, and a person's own up and down colours are set in there. */
 :where([data-look='lit']) [data-palette='lime-a'] {
-  --lit-page: #050708;
-  --lit-page-2: #050708;
-  --lit-text-1: #eff5f2;
-  --lit-text-2: #a0b5ac;
-  --lit-text-3: #859d93;
-  --lit-text-disabled: #859d93;
-  --lit-line: #16211e;
-  --lit-line-strong: #22322d;
-  --lit-grid-line: #0e1614;
-  --lit-accent: #eff5f2;
-  --lit-accent-pair: #eff5f2;
-  --lit-accent-text: #eff5f2;
-  --lit-accent-fill: #3ce0a0;
-  --lit-accent-fill-2: #3ce0a0;
-  --lit-on-accent: #04110b;
-  --lit-up: #3ce0a0;
-  --lit-down: #ff4d6a;
-  --lit-up-text: #3ce0a0;
-  --lit-down-text: #ff4d6a;
-  --lit-on-market: #050708;
-  --lit-solid-bg: #0b0f10;
-  --lit-solid-bg-raised: #111819;
-  --lit-solid-bg-sunken: #050708;
-  --lit-top-glow: #0f2a1f;
-  --lit-header-tint: #0a1612;
-  --lit-primary-bg: #3ce0a0;
-  --lit-primary-fg: #04110b;
-  --lit-secondary-bg: #111819;
-  --lit-secondary-fg: #eff5f2;
-  --lit-object-fg: #eff5f2;
-  --lit-warn-text: #f2c14e;
-  --lit-error-text: #ff4d6a;
-  --lit-test-tag-fg: #a0b5ac;
-  --lit-status-pending: #f2c14e;
-  --lit-status-failed: #ff4d6a;
-  --lit-status-done: #3ce0a0;
-  --lit-status-unknown: #a0b5ac;
-  --lit-status-stale: #f2c14e;
-  --lit-link-1: #3ce0a0;
-  --lit-link-2: #d99bff;
-  --lit-link-3: #f2c14e;
-  --lit-link-4: #ff94b0;
   --if-bg: var(--lit-page);
   --if-panel: var(--lit-solid-bg);
   --if-field: var(--lit-solid-bg-raised);
@@ -1035,36 +1137,10 @@
   --color-border: var(--lit-line-strong);
   --color-search-border: var(--lit-line-strong);
   --color-destination-border: var(--lit-line-strong);
-  --if-text-2xs: 11px;
-  --if-leading-2xs: 15px;
-  --if-weight-2xs: 500;
-  --if-text-xs: 11px;
-  --if-leading-xs: 15px;
-  --if-weight-xs: 400;
-  --if-text-sm: 12px;
-  --if-leading-sm: 16px;
-  --if-weight-sm: 400;
-  --if-text-base: 13px;
-  --if-leading-base: 20px;
-  --if-weight-base: 400;
-  --if-text-md: 14px;
-  --if-leading-md: 20px;
-  --if-weight-md: 500;
-  --if-text-lg: 17px;
-  --if-leading-lg: 22px;
-  --if-weight-lg: 500;
-  --if-text-xl: 22px;
-  --if-leading-xl: 27px;
-  --if-weight-xl: 500;
-  --if-text-2xl: 24px;
-  --if-leading-2xl: 29px;
-  --if-weight-2xl: 500;
-  --if-text-hero-pro: 28px;
-  --if-leading-hero-pro: 34px;
-  --if-weight-hero-pro: 500;
-  --if-text-hero: 28px;
-  --if-leading-hero: 34px;
-  --if-weight-hero: 500;
+}
+:where([data-look='lit'][data-product='phone']) [data-palette='lime-a'] {
+  --lit-top-glow: #0f2a1f;
+  --lit-header-tint: #0a1612;
 }
 
 @media (prefers-reduced-motion: reduce) {
