@@ -1,4 +1,5 @@
 import { Box } from '../proto/box/Box';
+import { matchTerminalRoute } from '../proto/terminal/route';
 import { Component, lazy, Suspense, useRef, type MouseEvent, type ReactNode } from 'react';
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
@@ -13,7 +14,7 @@ import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
-import { useWhenSet } from '../shared/outside';
+import { useMediaQuery, useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
 import { betaAddressRedirect, blockedFeatureFor, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { betaRooms, useFollowBetaAccess } from './beta-volt';
@@ -45,6 +46,7 @@ const BetaAccessSync = lazy(() => import('./BetaAccess').then((m) => ({ default:
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
+const TerminalShell = lazy(() => import('../proto/terminal/TerminalShell').then((m) => ({ default: m.TerminalShell })));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -126,6 +128,7 @@ function legacyArea(room: Room): LegacyArea | undefined {
 
 export function App() {
   useKeepKeyboardFocusVisible();
+  const desktopTerminalWidth = useMediaQuery('(min-width: 1024px)');
   const { t, requestedLocale } = appCopy.useCopy();
   const address = useLocation();
   const current = opensInPlace(address) ?? address;
@@ -312,7 +315,12 @@ export function App() {
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </>
   );
-  const content = barePublic ? (
+  const terminalRoute = import.meta.env.MODE !== 'test' && desktopTerminalWidth ? matchTerminalRoute(path, search) : null;
+  const content = terminalRoute ? (
+    <Suspense fallback={fallback}>
+      <TerminalShell route={terminalRoute} />
+    </Suspense>
+  ) : barePublic ? (
     path === '/findPwd' || path === '/confirm-email' ? (
       <>
         {ribbon}
