@@ -150,22 +150,24 @@ function Popular({ current, locale }: { current: string | null; locale: UiLocale
     read.status === 'ready' ? read.data.filter((article) => article.id !== current && shownHere(article)).slice(0, POPULAR) : [];
   if (read.status === 'ready' && answers.length === 0) return null;
   return (
-    <OnlyOn on="laptop">
-      <Panel surface="ledger" title={t('popular')} testId="help-article-popular">
-        {read.status === 'loading' ? (
-          <Skel rows={POPULAR} label={t('reading')} />
-        ) : read.status === 'failed' ? (
-          <div className="app-panel__body">
-            <p className="app-label app-t2">{t('unreadTopic')}</p>
-          </div>
-        ) : (
-          <Rows>
-            {answers.map((article) => (
-              <AnswerRow key={article.id} article={article} topic={topicOf(article)} locale={locale} book />
-            ))}
-          </Rows>
-        )}
-      </Panel>
+    <OnlyOn on="desktop">
+      <div>
+        <Panel surface="ledger" title={t('popular')} testId="help-article-popular">
+          {read.status === 'loading' ? (
+            <Skel rows={POPULAR} label={t('reading')} />
+          ) : read.status === 'failed' ? (
+            <div className="app-panel__body">
+              <p className="app-label app-t2">{t('unreadTopic')}</p>
+            </div>
+          ) : (
+            <Rows>
+              {answers.map((article) => (
+                <AnswerRow key={article.id} article={article} topic={topicOf(article)} locale={locale} book />
+              ))}
+            </Rows>
+          )}
+        </Panel>
+      </div>
     </OnlyOn>
   );
 }

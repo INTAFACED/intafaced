@@ -503,6 +503,30 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
   });
 
+  // Catches: Move refused on every target or stop that has a limit price, for want of the price it must send, and a limit target judged as if it were a stop.
+  it('a target with a limit price moves up, with its limit at the same distance', async () => {
+    mockProtections.list = [
+      {
+        ...ARMED_STOP,
+        kind: 'take_profit_limit',
+        role: 'take_profit',
+        triggerPrice: '2900',
+        limitPrice: '2890.5',
+        actionKey: 'protection:target-2900',
+      },
+    ];
+    const run = vi.fn<RunAction>(async () => acceptedRun());
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:target-2950'));
+    submit.mockResolvedValueOnce(acceptedSubmit());
+    await renderAndMove(run, '2950');
+    await flush();
+
+    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({ kind: 'take_profit_limit', triggerPrice: '2950', limitPrice: '2940.5' });
+    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:target-2900' });
+    expect(host.querySelector('[data-testid="protection-list"]')?.textContent).toContain('limit 2890.5');
+  });
+
   it('moves a stop larger than what is left after a partial close onto what the position holds now', async () => {
     const run = vi.fn<RunAction>(async () => acceptedRun());
     createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
@@ -620,6 +644,7 @@ describe('Exit orders on a position that lost its stop', () => {
             run={vi.fn()}
             onClose={() => undefined}
             fills={fills}
+            resting={[]}
           />
         </TestVenueProvider>,
       );

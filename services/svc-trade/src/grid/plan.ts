@@ -1,9 +1,11 @@
-import { div, mul, type Amount } from '@intafaced/ledger-client';
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
+import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { GridError } from './errors.js';
 import { GRID_COUNT_FLOOR } from './policy.js';
 
 export interface GridMarketFacts {
   readonly tickSize: Amount;
+  readonly priceSignificantFigures?: number | null;
   readonly lotSize: Amount;
   readonly minQty: Amount;
   readonly minNotional: Amount;
@@ -27,6 +29,11 @@ export function floorTo(value: Amount, step: Amount): Amount {
   return (value / step) * step;
 }
 
+function priceAt(raw: Amount, { tickSize, priceSignificantFigures }: GridMarketFacts): Amount {
+  const onTick = floorTo(raw, tickSize);
+  return priceSignificantFigures ? parseAmount(onVenuePriceRule(formatAmount(onTick), formatAmount(tickSize), 'down')) : onTick;
+}
+
 export function planGrid(input: {
   readonly lower: Amount;
   readonly upper: Amount;
@@ -47,7 +54,7 @@ export function planGrid(input: {
   let previous: Amount | null = null;
   for (let i = 0; i < count; i += 1) {
     const raw = i === count - 1 ? upper : lower + ((upper - lower) * BigInt(i)) / steps;
-    const price = floorTo(raw, market.tickSize);
+    const price = priceAt(raw, market);
     if (price <= 0n || (previous !== null && price <= previous)) {
       throw new GridError('Grids are closer together than the market tick allows', 'trade.grid_spacing_below_tick', {
         level: String(i),

@@ -1394,6 +1394,7 @@ export function Ticket({
             initialKind={exitType}
             onClose={() => setExitType(null)}
             fills={account.fills.data?.value ?? null}
+            resting={account.openOrders.data?.value ?? null}
           />
         ) : null}
         {ladder && ladderPlan ? (

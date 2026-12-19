@@ -1,5 +1,6 @@
 import type { CommandValues } from '../shared/command-values';
 import { lazy, Suspense, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { SearchKey } from '@intafaced/ui/app';
 import { useLocation } from './location';
 import { shellCopy } from './shell-copy';
@@ -71,8 +72,9 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
     return true;
   }
   function close(restoreFocus = false) {
-    setOpen(false);
-    if (restoreFocus) {
+    if (!restoreFocus) setOpen(false);
+    else {
+      flushSync(() => setOpen(false));
       const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : triggerRef.current;
       target?.focus();
     }
@@ -93,6 +95,16 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
       } else inputRef.current?.select();
     }
   });
+  useEventListener<globalThis.KeyboardEvent>(
+    open ? document : null,
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      close(true);
+    },
+    true,
+  );
   useEventListener<Event>(window, OPEN_SEARCH, () => {
     inputRef.current?.focus();
     show();

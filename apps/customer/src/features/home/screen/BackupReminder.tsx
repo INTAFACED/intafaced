@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Key } from '@intafaced/ui/app';
+import { Key, OnlyOn } from '@intafaced/ui/app';
 import { held, useResource } from '../../../shared/resource';
 import { useEmbeddedWalletAddress } from '../../protocol';
 import { navigate } from '../../../app/location';
@@ -47,7 +47,10 @@ export function BackupCard({ backup }: { backup: ReturnType<typeof useBackupRemi
       title={t('Back up your wallet')}
       sub={
         <>
-          {t('Back up line')} <span className="app-only-l">{t('Back up time')}</span>
+          {t('Back up line')}{' '}
+          <OnlyOn on="desktop">
+            <span>{t('Back up time')}</span>
+          </OnlyOn>
         </>
       }
       end={

@@ -9,6 +9,7 @@ import { localPgBin } from '../scripts/local-test-state.mjs';
 export const BETA_BACKUP_AT = '19:17';
 const RETRY_AFTER_MS = 2 * 60 * 60_000;
 const STALE_AFTER_MS = 26 * 60 * 60_000;
+const OFF_BOX_STALE_MS = 50 * 60 * 60_000;
 export const KEEP_LOCAL = 3;
 const KEEP_DAYS = 14;
 const STATE_FILES = ['invited.json', 'granted.json', 'testnet-funded.json', 'reports.json', 'served.json'];
@@ -19,7 +20,11 @@ const SCRATCH_DB = 'beta_restore_check';
 const RESTIC_TAG = 'intafaced-beta';
 const PG_BACKUP = fileURLToPath(new URL('../infra/backup/pg-backup.sh', import.meta.url));
 
-export const backupPaths = (root) => ({ backups: path.join(root, 'backups'), record: path.join(root, 'backup.json') });
+export const backupPaths = (root) => ({
+  backups: path.join(root, 'backups'),
+  record: path.join(root, 'backup.json'),
+  offBox: path.join(root, 'off-box.json'),
+});
 
 const readJson = (file, fallback = null) => {
   try {
@@ -225,19 +230,23 @@ function dirBytes(dir) {
 
 const hhmm = (iso) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
-export function backupLimit(record, now = Date.now()) {
+const stampMs = (s) => Date.parse(String(s ?? '').replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'));
+
+export function backupLimit(record, now = Date.now(), taken = null) {
   const name = 'backup';
   if (!record?.at) return { name, state: 'warn', line: 'backup: none yet; the first runs at the first round after 19:17 UTC' };
   if (!record.ok) return { name, state: 'warn', line: `backup: the last one, ${hhmm(record.at)}, failed: ${record.error}` };
   const age = now - Date.parse(record.lastOkAt);
   if (age > STALE_AFTER_MS) return { name, state: 'warn', line: `backup: the last good one is ${Math.round(age / 3_600_000)} hours old` };
   const what = `${hhmm(record.lastOkAt)}, ${record.tables} tables restored from ${record.readBack}`;
-  if (record.offBox !== 'restic')
-    return {
-      name,
-      state: 'warn',
-      line: `backup: ${what}, but nothing goes off the box: RESTIC_REPOSITORY is not set in ~/.intafaced/beta/backup.env`,
-    };
+  if (record.offBox !== 'restic') {
+    const off = stampMs(taken?.stamp);
+    if (!Number.isFinite(off))
+      return { name, state: 'warn', line: `backup: ${what}, but nothing goes off the box: the nightly backup has not taken it yet` };
+    const copy = `the copy off the box is from ${hhmm(new Date(off).toISOString())}`;
+    if (now - off > OFF_BOX_STALE_MS) return { name, state: 'warn', line: `backup: ${what}, but ${copy}` };
+    return { name, state: 'ok', line: `backup: ${what}; ${copy}` };
+  }
   return { name, state: 'ok', line: `backup: ${what}` };
 }
 
@@ -267,7 +276,7 @@ async function main(argv) {
   const i = rest.indexOf('--root');
   const root = i >= 0 ? path.resolve(rest[i + 1]) : path.join(os.homedir(), '.intafaced', 'beta');
   const record = runBackup({ root, state: path.join(root, 'state'), env: { ...process.env, ...readBackupEnv(backupEnvFile(root)) } });
-  const limit = backupLimit(record);
+  const limit = backupLimit(record, Date.now(), readJson(backupPaths(root).offBox));
   console.log(`${new Date().toISOString()} ${limit.state}: ${limit.line}`);
   process.exit(record.ok ? 0 : 1);
 }

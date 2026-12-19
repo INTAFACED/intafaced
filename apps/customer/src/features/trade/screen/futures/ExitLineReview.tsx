@@ -1,3 +1,4 @@
+import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { SendReviewSheet } from '../../venue/SendReviewSheet';
@@ -35,6 +36,8 @@ export function ExitLineReview<A>({
   const from = order?.trigger?.price ?? null;
   const size = order?.remaining ?? position.size;
   const side = closingSide(position.side);
+  const limit =
+    order?.type === 'limit' && from !== null ? movedLimitPrice(side, { limit: order.price, from, to, tick: market.tickSize }) : null;
   return (
     <SendReviewSheet
       review={review}
@@ -58,6 +61,14 @@ export function ExitLineReview<A>({
             {displayAmount(to)} {market.quoteAsset}
           </dd>
         </div>
+        {limit !== null ? (
+          <div>
+            <dt>{t('Exit review limit')}</dt>
+            <dd className="lt-num" data-line="limit" data-value={limit}>
+              {displayAmount(limit)} {market.quoteAsset}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>{t('Exit review size')}</dt>
           <dd className="lt-num" data-line="size" data-value={size}>

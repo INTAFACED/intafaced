@@ -48,6 +48,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+process.env.PR_JOURNEYS = 'all';
 
 const ROOT_DIR = fileURLToPath(new URL('../..', import.meta.url));
 

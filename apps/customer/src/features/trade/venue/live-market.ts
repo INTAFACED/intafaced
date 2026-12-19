@@ -174,10 +174,12 @@ export function createLiveMarket(
       if (print) tell(sub, { ch: 'trades', prints: [print], at: now() });
       return;
     }
-    if (body.ch === 'candles' && data.type === 'candle') {
+    if (body.ch === 'candles') {
       const sub = found('candles', body.market, body.interval);
-      const candle = candleOf(data);
-      if (sub && candle) tell(sub, { ch: 'candles', candle, at: now() });
+      if (!sub) return;
+      if (data.type === 'status') return down(sub);
+      const candle = data.type === 'candle' ? candleOf(data) : null;
+      if (candle) tell(sub, { ch: 'candles', candle, at: now() });
     }
   };
 

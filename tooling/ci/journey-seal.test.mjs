@@ -54,6 +54,7 @@ import {
   sealLines,
 } from './journey-seal.mjs';
 import { redRunOf } from './journeys-revert.mjs';
+process.env.PR_JOURNEYS = 'all';
 
 const REPO = 'INTAFACED/intafaced';
 const HEAD = 'a'.repeat(40);

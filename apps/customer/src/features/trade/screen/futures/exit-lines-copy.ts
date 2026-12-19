@@ -37,6 +37,7 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Exit review entry': 'Review a new stop on {symbol}',
   'Exit review from': 'Trigger price now',
   'Exit review to': 'New trigger price',
+  'Exit review limit': 'New limit price',
   'Exit review size': 'Size',
   'Exit review side': 'Order',
   'Exit review side market': '{side} at the market, reduce-only',

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage } from '@intafaced/ui/app';
+import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage, OnlyOn } from '@intafaced/ui/app';
 import { AppScope } from '../shared/app-system';
 import { isMac } from '../shared/platform';
 import { notFoundCopy } from './not-found-copy';
@@ -35,7 +35,11 @@ export default function NotFound({ path }: { path: string }) {
                   lead={<Icon name="search" small />}
                   name={t('Search for it')}
                   onPress={openTopSearch}
-                  trailing={<span className="app-label app-t3 app-only-laptop">{isMac ? '⌘K' : 'Ctrl K'}</span>}
+                  trailing={
+                    <OnlyOn on="desktop">
+                      <span className="app-label app-t3">{isMac ? '⌘K' : 'Ctrl K'}</span>
+                    </OnlyOn>
+                  }
                   chevron
                 />
               </li>

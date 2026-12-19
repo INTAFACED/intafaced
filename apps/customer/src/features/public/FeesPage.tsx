@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage } from '@intafaced/ui/app';
+import { Column, Key, Notice, PageHead, Panel, PanelLink, PLine, Sheet, ToolsPage, OnlyOn } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { useFocusStep } from '../../shared/focus-step';
 import { usePreferences } from '../../shared/preferences';
@@ -206,8 +206,14 @@ export function FeesView({
           {tier.state === 'signed-out' ? (
             <div className="app-c12 app-pagehead">
               <h1 className="app-title">{t('title')}</h1>
-              <span className="app-label app-t2 app-only-l">{t('lead')}</span>
-              {scheduleLine === undefined ? null : <span className="app-label app-t3 app-only-l">{scheduleLine}</span>}
+              <OnlyOn on="desktop">
+                <span className="app-label app-t2">{t('lead')}</span>
+              </OnlyOn>
+              {scheduleLine === undefined ? null : (
+                <OnlyOn on="desktop">
+                  <span className="app-label app-t3">{scheduleLine}</span>
+                </OnlyOn>
+              )}
             </div>
           ) : (
             <PageHead title={t('title')} words={t('lead')} aside={scheduleLine} />

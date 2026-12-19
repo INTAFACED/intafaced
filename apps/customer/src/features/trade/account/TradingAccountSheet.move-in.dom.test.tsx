@@ -298,6 +298,18 @@ async function review(host: HTMLElement, amount: string) {
   await advance(10);
 }
 
+describe('the sheet the desk’s Deposit and "Add money" open', () => {
+  // Catches: the move in drawn under the balances again, out of sight of a trader who pressed Deposit; types and
+  // the tests above find the form wherever it stands in the sheet.
+  it('offers the move from spending before any balance', async () => {
+    world.spaces = [held('USDC', '1000')];
+    const tab = await openTab();
+    const move = tab.querySelector('[data-testid="move-in"]')!;
+    const balances = tab.querySelector('[data-testid="group-trading"]')!;
+    expect(move.compareDocumentPosition(balances) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('the move in above what the partner reports free (J-derivatives-25 #3)', () => {
   it('is refused at Review with the partner’s free figure, before the second factor or the wallet is asked', async () => {
     world.spaces = [held('USDC', '1000')];

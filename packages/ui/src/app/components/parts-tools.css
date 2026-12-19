@@ -565,9 +565,6 @@
 }
 
 @media (max-width: 1023.98px) {
-  .app-contents--rail {
-    display: none;
-  }
   /* a phone shows the last 60 days of the strip */
   .app-upt > li:nth-last-child(n + 61) {
     display: none;
@@ -595,9 +592,6 @@
   }
   .app-tools > [data-span='centre'] {
     grid-column: 4 / span 6;
-  }
-  .app-only-phone {
-    display: none;
   }
   .app-notice {
     padding-inline-end: var(--app-pad);

@@ -4,7 +4,7 @@ INTAFACED is an exchange, a bank and a payments platform. This repository holds 
 
 - When two files here disagree, this page wins. After the floor, a journey's agreed acceptance criteria come first. Report any conflict you find.
 - "Held by" names the code that refuses a breach. Where nothing is named, only you keep the rule.
-- Agent knowledge (our system, trading rules, product evidence) lives in the private INTAFACED/knowledge repo; start at kb/README.md.
+- Agent knowledge (our system, trading rules, product evidence) lives on the branch `knowledge/main` of the private INTAFACED/project-state repo; start at kb/README.md there.
 
 ## The floor
 
@@ -44,7 +44,7 @@ Each line is what the owner wants (project-state decision PR #5070). An old page
 - **Honest numbers** (floor 8). A value we don't know says so. It is never shown as zero.
 - **Built for millions of people:** fast, readable with a screen reader and by colour-blind people, calm when reduced motion is on, and whole with long text and huge numbers.
 - **Taste is the owner's.** What he decided, rejected and left open is in project-state's `design/new-look/README.md`. He locks each product's look himself; until then nothing old is "the look".
-- **What competitors do comes from the private INTAFACED/knowledge library,** one entry per screen. Nothing from it is copied into this repository.
+- **What competitors do comes from that private library (kb/screens on `knowledge/main`),** one entry per screen. Nothing from it is copied into this repository.
 
 ## How a change goes in
 
@@ -52,7 +52,7 @@ Each line is what the owner wants (project-state decision PR #5070). An old page
 2. **Choose its tests** by [`docs/agents/testing.md`](docs/agents/testing.md). Proof is not the same as a permanent test.
 3. **Before your first push, rebase once onto `origin/main`.** After that, merge main only when GitHub reports a conflict, or when main has fixed the failure that holds you. Locally, run only the tests beside your change. CI runs the rest.
 4. **Open the pull request ready, with squash auto-merge on.** One concern each, in pieces that are safe to undo. Label new screens or a changed customer look `design`. If your title names a journey step that isn't green, write `Left-or-replaced: <journey> #<n>` on a line of its own (held by `tooling/ci/journey-seal.mjs`).
-5. **It goes in by itself** when CI, the journeys it touches and the CI review allow it, all on its newest commit. Nothing you run by hand overrides a red check (project-state decision PR #4482; held by the merge seal and the ruleset).
+5. **It goes in by itself** when CI, the journeys of the critical flows it touches (sign-in, deposit, withdraw, placing, cancelling and flattening orders, balances: `CRITICAL` in tooling/ci/journey-touch.mjs) and the CI review allow it; main runs every launch journey after the merge and reverts what breaks one (Nino, 19 Dec 2026, project-state#5091; `PR_JOURNEYS=all` brings every reached journey back on pull requests), all on its newest commit. Nothing you run by hand overrides a red check (project-state decision PR #4482; held by the merge seal and the ruleset).
 6. **When a check is red,** run `node tooling/ci/why-red.mjs <PR>` and fix what is yours. If it looks random, re-run the failed jobs once. If they then pass, it is flaky: report it with `node tooling/ci/open-flaky.mjs`. If they fail again, it is real. Never start a journey run yourself.
 
 A merge is not the end. A request is done when the beta has shown it working.
