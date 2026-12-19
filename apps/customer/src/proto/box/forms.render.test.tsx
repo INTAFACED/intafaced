@@ -307,6 +307,22 @@ describe('forms and reviews in the box', () => {
     nothingSent();
   });
 
+  // Catches: a form's main button offering to go on before its field is accepted
+  it('keeps the main button off until the field is accepted', () => {
+    const off = () => $<HTMLButtonElement>('[data-bx="next"]')!.disabled;
+    show({ form: 'alert', coin: 'BTC' });
+    expect(off()).toBe(true);
+    press('Enter', { metaKey: true });
+    expect(off()).toBe(true);
+    type('9000');
+    expect(off()).toBe(false);
+    act(() => closeBox(false));
+    show({ form: 'protect', symbol: 'BTC-PERP' });
+    expect(off()).toBe(true);
+    type('70000');
+    expect(off()).toBe(false);
+  });
+
   // Catches: ⌥↵ doing nothing where the form offers a second thing, or sending where it offers none
   it('⌥↵ opens the way out a form offers, and does nothing in a form without one', () => {
     show({ form: 'withdraw', amount: '3000', method: 'bank' });

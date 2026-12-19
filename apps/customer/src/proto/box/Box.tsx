@@ -1411,7 +1411,9 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
         ))}
         <FormHelp fix={plan.fix} />
       </div>
-      {menu ? null : <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main run={() => next(false)} thing={about} />}
+      {menu ? null : (
+        <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main off={plan.problem !== null} run={() => next(false)} thing={about} />
+      )}
     </div>
   );
 }
@@ -1511,7 +1513,9 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
         <div className="bx-fact">{num.price(p.entryPrice)}</div>
         <FormHelp />
       </div>
-      {menu ? null : <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main run={() => next(false)} thing={about} />}
+      {menu ? null : (
+        <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main off={plan.problem !== null} run={() => next(false)} thing={about} />
+      )}
     </div>
   );
 }
