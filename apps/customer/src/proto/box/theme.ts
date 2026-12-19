@@ -125,6 +125,7 @@ export function readableOnTag(hex: string, { color: { background, backgroundSeco
 }
 
 const GLASS_LEAST = 4.5;
+const WARN_LEAST = 3.1;
 const GREY: Rgb = [128, 128, 128];
 const layersOf = (t: Theme) => {
   const start = rgbOf(t.color.background);
@@ -175,7 +176,7 @@ export function styleOf(t: Theme, scheme: Scheme): Record<`--${string}`, string>
     ),
     '--bx-up': onGlass(up),
     '--bx-down': onGlass(down),
-    '--bx-warn': readableOnTag(t.color.yellow, t),
+    '--bx-warn': lifted(rgbOf(readableOnTag(t.color.yellow, t)), plates, WARN_LEAST),
     '--bx-shade': source.shade,
     '--bx-plate': hexOf(mix(plates[0]!, plates[1]!, 0.5)),
     '--bx-glass': top === foot ? top : `linear-gradient(${top}, ${foot})`,
