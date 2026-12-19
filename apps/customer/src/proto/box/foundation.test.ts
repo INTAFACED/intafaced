@@ -30,6 +30,7 @@ import {
   setQuery,
   setUi,
   stableRows,
+  REVIEW_ARM_MS,
   submitReview,
   warmBox,
   type TrialBoxProbe,
@@ -201,13 +202,13 @@ describe('foundation', () => {
     const livePlan = planOf(liveSpec)!;
     push({ v: 'review', spec: liveSpec }, true);
     const painted1 = mountPaintedReview();
-    expect(submitReview(liveSpec, livePlan, painted1 + 10)).toBe(false);
+    expect(submitReview(liveSpec, livePlan, painted1 + REVIEW_ARM_MS)).toBe(false);
 
     setUi({ host: { ...getUi().host, enterHeld: false } });
-    expect(submitReview(spec, stalePlan, painted1 + 10)).toBe(false);
+    expect(submitReview(spec, stalePlan, painted1 + REVIEW_ARM_MS)).toBe(false);
 
     const beforeSpot = n(getWorld().cash.spot);
-    expect(submitReview(liveSpec, livePlan, painted1 + 10)).toBe(true);
+    expect(submitReview(liveSpec, livePlan, painted1 + REVIEW_ARM_MS)).toBe(true);
     const afterSpot = n(getWorld().cash.spot);
     expect(afterSpot < beforeSpot).toBe(true);
     expect(getDraft(spec)).toBeNull();
@@ -215,13 +216,13 @@ describe('foundation', () => {
     openBox();
     push({ v: 'review', spec: liveSpec }, false);
     const painted2 = mountPaintedReview();
-    expect(submitReview(liveSpec, livePlan, painted2 + 10)).toBe(false);
+    expect(submitReview(liveSpec, livePlan, painted2 + REVIEW_ARM_MS)).toBe(false);
 
     const badSpec: FormSpec = { form: 'withdraw', amount: '999999', method: 'bank' };
     const badPlan = planOf(badSpec)!;
     push({ v: 'review', spec: badSpec }, false);
     const painted3 = mountPaintedReview();
-    expect(submitReview(badSpec, badPlan, painted3 + 10)).toBe(false);
+    expect(submitReview(badSpec, badPlan, painted3 + REVIEW_ARM_MS)).toBe(false);
     expect(getUi().host.error).toContain('Spot account');
     expect(getUi().toasts.some((t) => t.sticky && t.tone === 'error')).toBe(true);
     dismissHostError();
@@ -407,10 +408,10 @@ describe('foundation', () => {
 
       vi.advanceTimersByTime(100);
       expect(submitReview(spec, plan, typedAheadStamp)).toBe(false);
-      expect(submitReview(spec, plan, paintedAt!)).toBe(false);
+      expect(submitReview(spec, plan, paintedAt! + REVIEW_ARM_MS - 1)).toBe(false);
       expect(n(getWorld().cash.spot)).toBe(beforeSpot);
 
-      expect(submitReview(spec, plan, paintedAt! + 1)).toBe(true);
+      expect(submitReview(spec, plan, paintedAt! + REVIEW_ARM_MS)).toBe(true);
       expect(n(getWorld().cash.spot) < beforeSpot).toBe(true);
       expect(getReviewPaintedAt()).toBeNull();
     } finally {
@@ -449,7 +450,7 @@ describe('foundation', () => {
         registerReviewHost(el);
         frames.shift()?.(stamp);
         frames.shift()?.(stamp + 16);
-        return submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + 1);
+        return submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + REVIEW_ARM_MS);
       };
       const title = planOf(spec)!.done.title;
       for (let i = 0; i < 3; i += 1) {
@@ -475,7 +476,7 @@ describe('foundation', () => {
       registerReviewHost(el);
       frames.shift()?.(3_000_000);
       frames.shift()?.(3_000_016);
-      expect(() => submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + 1)).toThrow('focus failed');
+      expect(() => submitReview(spec, planOf(spec)!, getReviewPaintedAt()! + REVIEW_ARM_MS)).toThrow('focus failed');
       opener.focus = realFocus;
       expect(getUi().toasts.some((t) => t.title === title)).toBe(true);
     } finally {
@@ -660,7 +661,7 @@ describe('foundation', () => {
       frames.shift()?.(5_000_016);
       getWorld().positions = [];
       const futures = getWorld().cash.futures;
-      expect(submitReview(spec, plan, getReviewPaintedAt()! + 1)).toBe(false);
+      expect(submitReview(spec, plan, getReviewPaintedAt()! + REVIEW_ARM_MS)).toBe(false);
       expect(getWorld().cash.futures).toBe(futures);
       expect(getUi().host.phase).toBe('refused');
       expect(goneOf(spec)).toBe('This position is no longer open. Nothing was sent.');

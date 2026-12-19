@@ -8,6 +8,7 @@
   --bx-lift:
     inset 0 0 0 var(--app-hairline) var(--bx-hair), 0 var(--app-sp-5) var(--app-sp-7) color-mix(in srgb, var(--bx-shade) 30%, transparent);
   color-scheme: var(--bx-scheme);
+  --bx-pointed: var(--bx-hover);
   font-family: var(--app-font-ui);
   font-feature-settings:
     'liga' 1,
@@ -432,9 +433,16 @@
   text-align: start;
   justify-content: flex-start;
 }
-:root[data-bx-pointer] .bx-row:hover,
-:root[data-bx-pointer] .bx button[data-bx='row']:hover {
-  background: var(--bx-hover);
+.bx-row[data-pointed='on'] {
+  background: var(--bx-pointed);
+}
+.bx-row[data-pointed='left']:not([aria-selected='true']) {
+  animation: bx-pointer-left var(--app-m-leave) linear;
+}
+@keyframes bx-pointer-left {
+  from {
+    background-color: var(--bx-pointed);
+  }
 }
 .bx-row[aria-selected='true'],
 .bx-row[data-on],
@@ -494,7 +502,7 @@
   margin-inline-end: calc(var(--app-sp-1) * -1) !important;
 }
 .bx-row:is([aria-selected='true'], :focus-within) > [data-bx='dots'],
-:root[data-bx-pointer] .bx-row:hover > [data-bx='dots'] {
+.bx-row[data-pointed='on'] > [data-bx='dots'] {
   visibility: visible;
 }
 @media (min-width: 768px) {
@@ -789,6 +797,26 @@
   flex: 1;
   min-inline-size: 0;
   block-size: 100%;
+}
+.bx-at {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.bx-at > .bx-field {
+  flex: 0 0 50%;
+  min-inline-size: 0;
+}
+.bx-at > .bx-problem {
+  flex: 1 1 0;
+  display: block;
+  min-block-size: 0;
+  padding: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.bx-at > .bx-choice + .bx-problem {
+  flex: 1 0 calc(var(--app-sp-6) * 4);
 }
 .bx-unit {
   color: var(--app-text-2);
@@ -1291,6 +1319,14 @@
   }
   .bx-field {
     block-size: var(--app-row-head);
+  }
+  .bx-at {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .bx-at > .bx-field,
+  .bx-at > .bx-problem {
+    flex-basis: 100%;
   }
   .bx-act {
     inset-block-start: auto;

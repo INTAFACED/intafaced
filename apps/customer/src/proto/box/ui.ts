@@ -26,6 +26,7 @@ import { ACTION_KEYS, createMessages, type MessageAction, type Note, type Toast 
 import { getWorld, readPrices, type Word } from './store';
 import { charOf, digitOf } from './keyboard';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
+import { watchPointer } from './pointer';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
@@ -213,6 +214,7 @@ function resetReviewPaint() {
   reviewPaintedAt = null;
 }
 
+export const REVIEW_ARM_MS = 300;
 export function getReviewPaintedAt(): number | null {
   return reviewPaintedAt;
 }
@@ -256,14 +258,26 @@ const remember = () => {
 
 const STALE_ON_OPEN_MS = 25_000;
 export const KEEP_SEARCH_MS = 90_000;
-let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: number } | null = null;
+export const CLEAR_AFTER_ACTION_MS = 15_000;
+export const boxClock = { now: () => performance.now() };
+const JUST_RAN_MS = 2_000;
+let keptSearch: { query: string; at: number | null; grown: boolean; until: number } | null = null;
+
+let ranAt = -Infinity;
+let ranOn: string | null = null;
+export const tookAway = (thing: string) => {
+  ranAt = boxClock.now();
+  ranOn = thing;
+};
+export const justTookAway = (thing: string) => ranOn === thing && boxClock.now() - ranAt < JUST_RAN_MS;
 
 export function openBox(typed = '', view?: View) {
   navToken += 1;
   rowChosen = false;
   resetReviewPaint();
   remember();
-  const kept = !typed && !view && keptSearch && performance.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
+  if (!ui.open) ranAt = -Infinity;
+  const kept = !typed && keptSearch && boxClock.now() < keptSearch.until ? keptSearch : null;
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
@@ -299,12 +313,17 @@ export const LEFT_OPEN_MS = 10 * 60_000;
 let leftAt = 0;
 export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - leftAt < LEFT_OPEN_MS ? ui.left : null);
 
-export function closeBox(restore = true) {
+export function closeBox(restore = true, clear = false) {
   startedFrom = null;
   navToken += 1;
   rowChosen = false;
   resetReviewPaint();
-  if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
+  if (ui.open) {
+    const now = boxClock.now();
+    const keepFor = now - ranAt < JUST_RAN_MS ? CLEAR_AFTER_ACTION_MS : KEEP_SEARCH_MS;
+    if (clear) keepSearch(ui.query);
+    keptSearch = clear ? null : { query: ui.query, at: ui.at, grown: ui.grown, until: now + keepFor };
+  }
   const now = top();
   const leaving = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec);
   if (leaving) leftAt = performance.now();
@@ -339,9 +358,14 @@ function hasDraftInput(spec: FormSpec): boolean {
 
 export function backToRoot() {
   resetReviewPaint();
+  keepSearch(ui.query);
+  recalling = null;
   flushSync(() =>
     setUi({
       stack: [{ v: 'list' }],
+      query: '',
+      at: null,
+      grown: false,
       menu: null,
       host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
     }),
@@ -368,10 +392,16 @@ export function back() {
         host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
       }),
     );
-    if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
+    if (top().v === 'list') {
+      listInputEl?.focus({ preventScroll: true });
+      listInputEl?.select();
+    }
     return;
   }
-  if (ui.stack[0]!.v === 'list' && ui.query) return setUi({ query: '', at: null, grown: false });
+  if (ui.stack[0]!.v === 'list' && ui.query) {
+    keepSearch(ui.query);
+    return setUi({ query: '', at: null, grown: false });
+  }
   if (ui.stack[0]!.v === 'list' && ui.grown) return setUi({ grown: false, at: null });
   closeBox();
 }
@@ -509,7 +539,7 @@ const COUNTS: Record<FormSpec['form'], (s: FormSpec) => [string, string] | null>
 export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: number): boolean {
   const current = top();
   if (current.v !== 'review') return false;
-  if (!Number.isFinite(eventTimeStamp) || reviewPaintedAt === null || eventTimeStamp <= reviewPaintedAt) return false;
+  if (!Number.isFinite(eventTimeStamp) || reviewPaintedAt === null || eventTimeStamp - reviewPaintedAt < REVIEW_ARM_MS) return false;
   if (ui.host.phase === 'sending' || ui.host.phase === 'unknown' || ui.host.phase === 'done' || ui.host.enterHeld) return false;
   if (JSON.stringify(current.spec) !== JSON.stringify(spec)) return false;
   const fresh = planOf(current.spec);
@@ -564,7 +594,7 @@ function settleOutcomes(spec: FormSpec, shownPlan: Plan, key: string, outcomes: 
 function finished(spec: FormSpec) {
   drafts.delete(draftKey(spec));
   ui = { ...ui, left: null, stack: [{ v: 'list' }], host: IDLE_HOST };
-  closeBox();
+  closeBox(true, true);
 }
 
 export function say(title: string, sub?: string, actions?: readonly MessageAction[]) {
@@ -610,9 +640,7 @@ export function runMessageAction(id: number, action: MessageAction) {
 }
 
 export function refuse(title: string, sub: string) {
-  const id = (toastId += 1);
-  setUi({ toasts: [...kept((x) => !!x.sticky), { id, title, sub, tone: 'error' }] });
-  setTimeout(() => dropToast(id), CONFIRMATION_MS);
+  messages.tell({ title, sub, tone: 'error' }, (x) => Boolean(x.sticky));
 }
 
 function tellDemoOrder(key: string, spec: FormSpec) {
@@ -629,6 +657,7 @@ export const dropToast = (id: number) => messages.drop(id);
 
 type Offer = { title: string; sub: string; word: Word };
 function didIt(action: string, thing: string): Offer | null {
+  if (ui.open) tookAway(thing);
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;
@@ -768,7 +797,7 @@ function navigateAndClose(href: string) {
   const finish = () => {
     if (navToken !== token) return;
     navToken += 1;
-    if (ui.open) closeBox(false);
+    if (ui.open) closeBox(false, true);
   };
   const fallback = setTimeout(finish, 120);
   const done = () => {
@@ -866,7 +895,10 @@ export function pick(r: Result) {
   if (r.off) return;
   chose(r);
   if (r.kind === 'type') return setUi({ query: r.text, at: null });
-  if (r.kind === 'keys') return togglePageKeys();
+  if (r.kind === 'keys') {
+    tookAway(r.id);
+    return togglePageKeys();
+  }
   if (r.kind === 'form') return openAction(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
   navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
@@ -947,12 +979,6 @@ const probe: TrialBoxProbe = {
 
 if (typeof window !== 'undefined') (window as { __trialBox?: TrialBoxProbe }).__trialBox = probe;
 
-const POINTER = 'bxPointer';
-export const restPointer = () => {
-  if (typeof document !== 'undefined') delete document.documentElement.dataset[POINTER];
-};
-let pointerAt = '';
-
 const letterOf = (e: KeyboardEvent) =>
   /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : (/^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase() ?? '');
 
@@ -986,17 +1012,7 @@ let listening = false;
 export function listenForKeys() {
   if (listening || typeof window === 'undefined') return;
   listening = true;
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      const here = `${e.clientX},${e.clientY}`;
-      if (here === pointerAt) return;
-      pointerAt = here;
-      document.documentElement.dataset[POINTER] = 'moved';
-    },
-    true,
-  );
-  window.addEventListener('keydown', restPointer, true);
+  watchPointer();
   for (const kind of ['pointerdown', 'click'] as const)
     window.addEventListener(
       kind,
@@ -1086,7 +1102,8 @@ export function listenForKeys() {
   );
 
   const letGo = (e: Event) => {
-    if (ui.host.enterHeld && (!('key' in e) || (e as KeyboardEvent).key === 'Enter')) {
+    // External: macOS browsers send no keyup for Enter while ⌘ is held, so letting go of ⌘ counts too.
+    if (ui.host.enterHeld && (!('key' in e) || ['Enter', 'Meta', 'Control'].includes((e as KeyboardEvent).key))) {
       setUi({ host: { ...ui.host, enterHeld: false } });
     }
     if (ui.mod && (!('key' in e) || (e as KeyboardEvent).key === 'Meta' || (e as KeyboardEvent).key === 'Control')) setUi({ mod: false });

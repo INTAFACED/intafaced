@@ -18,6 +18,7 @@ export type Plan = {
   cta: string;
   danger?: boolean;
   problem: string | null;
+  wrong?: { takeProfit?: string; stopLoss?: string };
   fix?: { label: string; spec: FormSpec };
   done: { title: string; sub: string };
   about?: string;
@@ -71,9 +72,9 @@ export function planOf(spec: FormSpec): Plan | null {
         : pay < n('10')
           ? 'The least you can trade is 10 USDC.'
           : short
-            ? `Your Spot account has ${usdc(spot)}.`
+            ? `That is more than your Spot account has: ${usdc(spot)}.`
             : !buying && get > held
-              ? `You have ${coins(held, spec.coin)}.`
+              ? `That is more than you have: ${coins(held, spec.coin)}.`
               : null;
     const after = buying ? spot - cost : spot + pay - (fee ?? 0n);
     return {
@@ -151,12 +152,12 @@ export function planOf(spec: FormSpec): Plan | null {
     const hasSl = sl > 0n;
     const name = coinName(p.coin);
     const isLong = p.side === 'long';
-    let problem: string | null = null;
-    if (!hasTp && !hasSl) problem = '';
-    else if (hasTp && (isLong ? tp <= mark : tp >= mark))
-      problem = isLong ? `Take profit must be above ${num.price(p.markPrice)}.` : `Take profit must be below ${num.price(p.markPrice)}.`;
-    else if (hasSl && (isLong ? sl >= mark : sl <= mark))
-      problem = isLong ? `Stop loss must be below ${num.price(p.markPrice)}.` : `Stop loss must be above ${num.price(p.markPrice)}.`;
+    const wrong: NonNullable<Plan['wrong']> = {};
+    if (hasTp && (isLong ? tp <= mark : tp >= mark))
+      wrong.takeProfit = `Take profit must be ${isLong ? 'above' : 'below'} ${num.price(p.markPrice)}.`;
+    if (hasSl && (isLong ? sl >= mark : sl <= mark))
+      wrong.stopLoss = `Stop loss must be ${isLong ? 'below' : 'above'} ${num.price(p.markPrice)}.`;
+    const problem = !hasTp && !hasSl ? '' : (wrong.takeProfit ?? wrong.stopLoss ?? null);
     const prev = w.protections[p.symbol];
     return {
       title: `Protect ${name} ${p.side}`,
@@ -179,6 +180,7 @@ export function planOf(spec: FormSpec): Plan | null {
       ],
       cta: 'Save protection',
       problem,
+      wrong,
       done: {
         title: `Protected ${name} ${p.side}`,
         sub: [hasTp ? `TP ${num.price(str(tp))}` : null, hasSl ? `SL ${num.price(str(sl))}` : null].filter(Boolean).join(', '),
@@ -294,7 +296,7 @@ export function planOf(spec: FormSpec): Plan | null {
           : amount < n('10')
             ? 'The least you can withdraw is 10 USDC.'
             : short
-              ? `Your Spot account has ${usdc(spot)}.`
+              ? `That is more than your Spot account has: ${usdc(spot)}.`
               : null,
       fix:
         short && missing <= n(w.cash.futures)

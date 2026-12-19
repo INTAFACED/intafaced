@@ -23,6 +23,7 @@ import {
   RUN_ROW,
   setStars,
   thingId,
+  thingOf,
   thingOfSpec,
   type Action,
   type FormSpec,
@@ -77,18 +78,20 @@ import {
   registerPortal,
   registerReviewHost,
   registerShortcuts,
-  restPointer,
   setQuery,
   leaveMenu,
   messages,
   runMessageAction,
+  justTookAway,
   setUi,
   stableRows,
   submitReview,
   thingOnPage,
+  tookAway,
   useUi,
   warmBox,
 } from './ui';
+import { pointerMoved, restPointer } from './pointer';
 
 function Line({ points, up, wide = false }: { points: readonly Scaled[] | undefined; up: boolean; wide?: boolean }) {
   const w = wide ? 270 : 64;
@@ -342,6 +345,12 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   );
 }
 
+function whyNot(spec: FormSpec, hidden: boolean): string | null {
+  const problem = planOf(spec)?.problem;
+  if (!problem) return null;
+  return hidden ? problem.replace(/: [^:]*\d.*$/, '.') : problem;
+}
+
 function verbOf(r: Result | undefined): string | null {
   if (!r || r.off) return null;
   if (r.kind === 'type') return 'Go on';
@@ -415,10 +424,13 @@ function List({ active }: { active: boolean }) {
   } else if (held.current?.closedAt !== undefined) {
     held.current = performance.now() - held.current.closedAt < KEEP_SEARCH_MS ? { ...held.current, closedAt: undefined } : null;
   }
-  const at = none ? -1 : selectedIndex(listed, ui.at, first, ui.open ? held.current : null);
+  const before = ui.open ? held.current : null;
+  const ourDoing = Boolean(before?.thing && justTookAway(before.thing) && thingOf(before.thing) && exists(thingOf(before.thing)!));
+  const at = none ? -1 : selectedIndex(listed, ui.at, first, before && ourDoing ? { ...before, targeted: false } : before);
   const lost = at === LOST;
+  const thingAt = (i: number) => (i < first ? widgets[i] : thingIn(rows[i - first]));
   const targetAt = (i: number) => {
-    const t = i < first ? widgets[i] : thingIn(rows[i - first]);
+    const t = thingAt(i);
     return t?.kind === 'coin' || t?.kind === 'position' || t?.kind === 'order';
   };
   held.current = !ui.open
@@ -426,7 +438,7 @@ function List({ active }: { active: boolean }) {
     : lost
       ? { ...listed, key: held.current?.key ?? null, at: ui.at, targeted: true }
       : at >= 0
-        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at) }
+        ? { ...listed, key: listed.keys[at] ?? null, at: ui.at, targeted: targetAt(at), thing: thingAt(at) ? thingId(thingAt(at)!) : null }
         : null;
   if (at >= 0 && at < first) lastCard.current = at;
   lastRow.current = `bx-o-${count - 1}`;
@@ -565,6 +577,13 @@ function List({ active }: { active: boolean }) {
       if (lost || count <= first) return;
       if (e.key === 'ArrowDown') setUi({ at: Math.min(count - 1, (at < first ? first - 1 : at) + FIVE) });
       else if (at >= first) setUi({ at: Math.max(first, at - FIVE) });
+      return;
+    }
+
+    if (e.key === 'Tab' && !mod && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && !e.shiftKey) go();
       return;
     }
 
@@ -724,7 +743,8 @@ function List({ active }: { active: boolean }) {
                 onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
                 onDoubleClick: () => (at === i && fields.count ? fields.run() : pick(r)),
               } as const;
-              if (r.card && gi === 0 && ri === 0)
+              if (r.card && gi === 0 && ri === 0) {
+                const stuck = r.kind === 'form' ? whyNot(r.spec, hideBalances) : null;
                 return (
                   <div key={r.id} {...open} className="bx-answer">
                     <div>
@@ -736,12 +756,13 @@ function List({ active }: { active: boolean }) {
                       <span className="bx-q">{r.card.getLabel}</span>
                       <strong>{r.card.get}</strong>
                     </div>
-                    <p>
-                      {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
+                    <p className={stuck ? 'bx-warn' : undefined}>
+                      {stuck ?? r.card.note}
                       {r.sub ? ` · ${r.sub}` : ''}
                     </p>
                   </div>
                 );
+              }
               if (priced && gi === 0 && ri === 0)
                 return (
                   <div
@@ -1144,8 +1165,10 @@ function ActionMenu({ menu }: { menu: Menu }) {
   };
   const remove = () => {
     if (!chosen || !now) return;
-    if (set === 'word') keepWord(null, chosen.id, id);
-    else {
+    if (set === 'word') {
+      tookAway(id);
+      keepWord(null, chosen.id, id);
+    } else {
       const { [chosen.id]: _, ...keys } = mine.keys;
       setMine({ keys });
     }
@@ -1222,7 +1245,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
                 className="bx-row"
                 data-set={a.id === 'set-word' || undefined}
                 onPointerMove={() => {
-                  if (document.documentElement.dataset.bxPointer && i !== at) setUi({ menu: { ...menu, at: i } });
+                  if (pointerMoved() && i !== at) setUi({ menu: { ...menu, at: i } });
                 }}
                 onPointerDown={(e) => {
                   if (e.button === 0 && !e.ctrlKey) pressedOn.current = a.id;
@@ -1289,7 +1312,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               if (chosen) keep();
               else shown[at]?.run();
             } else if (chosen) {
-              if (e.key === 'Backspace' && !menu.typed) remove();
+              if (e.key === 'Backspace' && !menu.typed && !e.repeat) remove();
             } else if (mod && !e.altKey && !e.shiftKey && digitOf(e)) {
               e.preventDefault();
               e.stopPropagation();
@@ -1300,7 +1323,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               setUi({ menu: { ...menu, at: nextIdx } });
             } else if (((e.key === 'ArrowLeft' && !set) || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
-              back();
+              if (e.key !== 'Backspace' || !e.repeat) back();
             }
           }}
         />
@@ -1372,6 +1395,67 @@ function guardFormBackspace(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
+function formKeys(e: KeyboardEvent<HTMLElement>, next: (fromKey: boolean) => void, fix: Plan['fix']) {
+  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const choosing = !mod && !e.altKey && !(e.target instanceof HTMLInputElement);
+  if (choosing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.repeat || e.shiftKey || (mod && e.altKey)) return;
+  if (mod) next(true);
+  else if (e.altKey && fix) openForm(fix.spec);
+}
+
+const caretAtEnd = (el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length);
+
+function tabInForm(box: HTMLElement, back: boolean) {
+  const form = box.querySelector<HTMLElement>('.bx-form');
+  if (!form) return;
+  const stops = [...form.querySelectorAll<HTMLElement>('input, .bx-choice, .bx-problem button')];
+  const on = document.activeElement;
+  const i = stops.findIndex((x) => x === on || x.contains(on));
+  const to = i < 0 ? (back ? stops.length - 1 : 0) : (i + (back ? -1 : 1) + stops.length) % stops.length;
+  const stop = stops[to];
+  if (!stop) return;
+  const el = stop.matches('.bx-choice') ? (stop.querySelector<HTMLElement>('[aria-pressed="true"]') ?? stop.querySelector('button')) : stop;
+  el?.focus({ preventScroll: true });
+  const seen = form.getBoundingClientRect();
+  const at = stop.getBoundingClientRect();
+  form.scrollTop = to === 0 ? 0 : form.scrollTop + (at.top + at.height / 2) - (seen.top + seen.height / 2);
+}
+
+const FieldError = ({ id, children }: { id: string; children: ReactNode }) => (
+  <p id={id} className="bx-problem" role="alert" aria-atomic="true">
+    {children}
+  </p>
+);
+
+function FormHelp({ fix }: { fix?: Plan['fix'] }) {
+  const { host } = useUi();
+  if (!host.error && !fix) return null;
+  return (
+    <>
+      <span />
+      <div className="bx-problem">
+        {host.error ? (
+          <>
+            <span role="alert">{host.error}</span>
+            <Key variant="quiet" onClick={dismissHostError}>
+              Dismiss
+            </Key>
+          </>
+        ) : null}
+        {fix ? (
+          <Key variant="quiet" onClick={() => openForm(fix.spec)}>
+            {fix.label} <K>{isMac ? '⌥' : 'Alt '}↵</K>
+          </Key>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 function Choice<T extends string>({
   label,
   value,
@@ -1392,6 +1476,9 @@ function Choice<T extends string>({
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           e.preventDefault();
           e.stopPropagation();
+          const names = [...e.currentTarget.querySelectorAll('button')];
+          const i = names.indexOf(e.target as HTMLButtonElement);
+          names[i + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1)]?.focus({ preventScroll: true });
         }
         if (e.key === 'Enter' && e.repeat) {
           e.preventDefault();
@@ -1423,10 +1510,10 @@ const typingComma = (raw: string) => raw.replace(/^(\d*),$/, '$1.');
 function AmountForm({ spec }: { spec: EditableFormSpec }) {
   const w = useWorld();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const selectedOnce = useRef(false);
+  const placedOnce = useRef(false);
   const plan = planOf(spec);
   const [tried, setTried] = useState(false);
-  const { menu, host } = useUi();
+  const { menu } = useUi();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
 
@@ -1435,9 +1522,9 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
       inputRef.current = el;
       if (!el || menu) return;
       el.focus({ preventScroll: true });
-      if (!selectedOnce.current) {
-        selectedOnce.current = true;
-        el.select();
+      if (!placedOnce.current) {
+        placedOnce.current = true;
+        caretAtEnd(el);
       }
     },
     [menu],
@@ -1448,9 +1535,13 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
   const unit = spec.form === 'trade' ? (spec.unit ?? (spec.side === 'buy' ? 'usdc' : 'coin')) : 'usdc';
   const unitName = spec.form === 'trade' ? (unit === 'usdc' ? 'USDC' : spec.coin) : spec.form === 'convert' ? spec.from : 'USDC';
   const amount = spec.amount ?? '';
-  const next = (fromEnter = false) => {
-    if (plan.problem === null) push({ v: 'review', spec }, fromEnter);
-    else setTried(true);
+  const same = spec.form === 'convert' && spec.from === spec.to;
+  const next = (fromKey: boolean) => {
+    if (plan.problem === null) return push({ v: 'review', spec }, fromKey);
+    setTried(true);
+    shake(inputRef.current);
+    const wrong = same ? document.querySelector<HTMLElement>('#bx-to [aria-pressed="true"]') : inputRef.current;
+    wrong?.focus({ preventScroll: true });
   };
   const refocus = (nextSpec: FormSpec) => {
     editForm(nextSpec);
@@ -1495,43 +1586,39 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
               ];
 
   const errorText =
-    host.error ||
-    plan.problem ||
-    (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '');
+    plan.problem || (tried && plan.problem === '' ? (spec.form === 'alert' ? 'Type a price first.' : 'Type an amount first.') : '');
 
   return (
-    <div className="bx-review" onKeyDown={guardFormBackspace}>
+    <div className="bx-review" onKeyDownCapture={(e) => formKeys(e, next, plan.fix)} onKeyDown={guardFormBackspace}>
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} />
       <div className="bx-form bx-body">
         <label htmlFor="bx-amount">{spec.form === 'alert' ? 'Tell me at' : 'Amount'}</label>
-        <div className="bx-field">
-          <SearchInput
-            ref={attachInput}
-            id="bx-amount"
-            data-main
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
-            aria-invalid={Boolean(errorText) || undefined}
-            aria-describedby="bx-form-error"
-            placeholder="0"
-            value={amount}
-            onChange={(e) => {
-              const raw = e.target.value;
-              const value = typingComma(raw);
-              if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
-              else {
-                const normalized = normalizeAmountToken(raw);
-                if (normalized !== null) editForm({ ...spec, amount: normalized } as FormSpec);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) next(true);
-            }}
-          />
-          <span className="bx-unit">{unitName}</span>
+        <div className="bx-at">
+          <div className="bx-field">
+            <SearchInput
+              ref={attachInput}
+              id="bx-amount"
+              data-main
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label={spec.form === 'alert' ? 'Price' : `Amount in ${unitName}`}
+              aria-invalid={Boolean(errorText && !same) || undefined}
+              aria-describedby={same ? 'bx-amount-error' : 'bx-form-error'}
+              placeholder="0"
+              value={amount}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const value = typingComma(raw);
+                if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, amount: value } as FormSpec);
+                else {
+                  const normalized = normalizeAmountToken(raw);
+                  if (normalized !== null) editForm({ ...spec, amount: normalized } as FormSpec);
+                }
+              }}
+            />
+            <span className="bx-unit">{unitName}</span>
+          </div>
+          <FieldError id={same ? 'bx-amount-error' : 'bx-form-error'}>{same ? '' : errorText}</FieldError>
         </div>
         {spec.form === 'trade' ? (
           <>
@@ -1577,7 +1664,10 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             <span>From</span>
             <Choice label="From asset" value={spec.from} options={assetChoices} choose={(from) => refocus({ ...spec, from })} />
             <span>To</span>
-            <Choice label="To asset" value={spec.to} options={assetChoices} choose={(to) => refocus({ ...spec, to })} />
+            <div className="bx-at" id="bx-to">
+              <Choice label="To asset" value={spec.to} options={assetChoices} choose={(to) => refocus({ ...spec, to })} />
+              <FieldError id={same ? 'bx-form-error' : 'bx-to-error'}>{same ? errorText : ''}</FieldError>
+            </div>
           </>
         ) : null}
         {facts.map(([label, value]) => (
@@ -1586,22 +1676,11 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
             <div className="bx-fact">{value}</div>
           </Fragment>
         ))}
-        <span />
-        <p id="bx-form-error" className="bx-problem" role="alert" aria-atomic="true">
-          {errorText}
-          {host.error ? (
-            <Key variant="quiet" onClick={dismissHostError}>
-              Dismiss
-            </Key>
-          ) : null}
-          {plan.fix ? (
-            <Key variant="quiet" onClick={() => openForm(plan.fix!.spec)}>
-              {plan.fix.label}
-            </Key>
-          ) : null}
-        </p>
+        <FormHelp fix={plan.fix} />
       </div>
-      {menu ? null : <Foot where={plan.title} does="Review" main run={() => next(false)} thing={about} />}
+      {menu ? null : (
+        <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main off={plan.problem !== null} run={() => next(false)} thing={about} />
+      )}
     </div>
   );
 }
@@ -1609,16 +1688,22 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
 function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> }) {
   const w = useWorld();
   const tpRef = useRef<HTMLInputElement | null>(null);
+  const slRef = useRef<HTMLInputElement | null>(null);
+  const placedOnce = useRef(false);
   const plan = planOf(spec);
   const [tried, setTried] = useState(false);
-  const { menu, host } = useUi();
+  const { menu } = useUi();
   const about = useMemo(() => thingOfSpec(spec), [spec]);
   useMenuKey(about);
 
   const attachTp = useCallback(
     (el: HTMLInputElement | null) => {
       tpRef.current = el;
-      if (el && !menu) el.focus({ preventScroll: true });
+      if (!el || menu) return;
+      el.focus({ preventScroll: true });
+      if (placedOnce.current) return;
+      placedOnce.current = true;
+      caretAtEnd(el);
     },
     [menu],
   );
@@ -1626,11 +1711,16 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
   if (!plan) return null;
   const p = w.positions.find((x) => x.symbol === spec.symbol);
   if (!p) return null;
-  const next = (fromEnter = false) => {
-    if (plan.problem === null) push({ v: 'review', spec }, fromEnter);
-    else setTried(true);
+  const wrong = plan.wrong ?? {};
+  const next = (fromKey: boolean) => {
+    if (plan.problem === null) return push({ v: 'review', spec }, fromKey);
+    setTried(true);
+    shake(tpRef.current);
+    (wrong.stopLoss && !wrong.takeProfit ? slRef : tpRef).current?.focus({ preventScroll: true });
   };
-  const errorText = host.error || plan.problem || (tried && plan.problem === '' ? 'Type a take profit or stop loss price first.' : '');
+  const tpError = wrong.takeProfit ?? (tried && plan.problem === '' ? 'Type a take profit or stop loss price first.' : '');
+  const slError = wrong.stopLoss ?? '';
+  const slFirst = Boolean(slError && !tpError);
   const update = (field: 'takeProfit' | 'stopLoss', raw: string) => {
     const value = typingComma(raw);
     if (/^\d*\.?\d{0,18}$/.test(value)) editForm({ ...spec, [field]: value });
@@ -1640,50 +1730,47 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
     }
   };
   return (
-    <div className="bx-review" onKeyDown={guardFormBackspace}>
+    <div className="bx-review" onKeyDownCapture={(e) => formKeys(e, next, plan.fix)} onKeyDown={guardFormBackspace}>
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} />
       <div className="bx-form bx-body">
         <label htmlFor="bx-tp">Take profit</label>
-        <div className="bx-field">
-          <SearchInput
-            ref={attachTp}
-            id="bx-tp"
-            data-main
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Take profit price"
-            aria-invalid={Boolean(errorText) || undefined}
-            aria-describedby="bx-form-error"
-            placeholder="Optional"
-            value={spec.takeProfit ?? ''}
-            onChange={(e) => update('takeProfit', e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) next(true);
-            }}
-          />
-          <span className="bx-unit">USDC</span>
+        <div className="bx-at">
+          <div className="bx-field">
+            <SearchInput
+              ref={attachTp}
+              id="bx-tp"
+              data-main
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label="Take profit price"
+              aria-invalid={Boolean(tpError) || undefined}
+              aria-describedby={slFirst ? 'bx-tp-error' : 'bx-form-error'}
+              placeholder="Optional"
+              value={spec.takeProfit ?? ''}
+              onChange={(e) => update('takeProfit', e.target.value)}
+            />
+            <span className="bx-unit">USDC</span>
+          </div>
+          <FieldError id={slFirst ? 'bx-tp-error' : 'bx-form-error'}>{tpError}</FieldError>
         </div>
         <label htmlFor="bx-sl">Stop loss</label>
-        <div className="bx-field">
-          <SearchInput
-            id="bx-sl"
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Stop loss price"
-            aria-invalid={Boolean(errorText) || undefined}
-            aria-describedby="bx-form-error"
-            placeholder="Optional"
-            value={spec.stopLoss ?? ''}
-            onChange={(e) => update('stopLoss', e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              if (!e.metaKey && !e.ctrlKey && !e.repeat) next(true);
-            }}
-          />
-          <span className="bx-unit">USDC</span>
+        <div className="bx-at">
+          <div className="bx-field">
+            <SearchInput
+              ref={slRef}
+              id="bx-sl"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label="Stop loss price"
+              aria-invalid={Boolean(slError) || undefined}
+              aria-describedby={slFirst ? 'bx-form-error' : 'bx-sl-error'}
+              placeholder="Optional"
+              value={spec.stopLoss ?? ''}
+              onChange={(e) => update('stopLoss', e.target.value)}
+            />
+            <span className="bx-unit">USDC</span>
+          </div>
+          <FieldError id={slFirst ? 'bx-form-error' : 'bx-sl-error'}>{slError}</FieldError>
         </div>
         <span>Mark price</span>
         <div className="bx-fact">
@@ -1691,17 +1778,11 @@ function ProtectForm({ spec }: { spec: Extract<FormSpec, { form: 'protect' }> })
         </div>
         <span>Entry price</span>
         <div className="bx-fact">{num.price(p.entryPrice)}</div>
-        <span />
-        <p id="bx-form-error" className="bx-problem" role="alert" aria-atomic="true">
-          {errorText}
-          {host.error ? (
-            <Key variant="quiet" onClick={dismissHostError}>
-              Dismiss
-            </Key>
-          ) : null}
-        </p>
+        <FormHelp />
       </div>
-      {menu ? null : <Foot where={plan.title} does="Review" main run={() => next(false)} thing={about} />}
+      {menu ? null : (
+        <Foot where={plan.title} does="Review" keys={`${MOD}↵`} main off={plan.problem !== null} run={() => next(false)} thing={about} />
+      )}
     </div>
   );
 }
@@ -1759,14 +1840,12 @@ function Review({ spec }: { spec: FormSpec }) {
       className="bx-review"
       role="group"
       aria-label={`Review: ${plan.title}`}
+      onMouseDown={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         guardFormBackspace(e);
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.repeat) {
-          e.preventDefault();
-          yes(e.timeStamp);
-        } else if (e.key === 'Enter') {
-          e.preventDefault();
-        }
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !e.repeat) yes(e.timeStamp);
       }}
     >
       <Head title={plan.title} coin={plan.coin} icon={iconOf(spec)} right={busy ? 'sending…' : 'nothing is sent yet'} />
@@ -1914,7 +1993,7 @@ function PageMenuView() {
             data-bx="row"
             data-on={i === page.at || undefined}
             data-danger={a.danger || undefined}
-            onMouseMove={() => i !== page.at && setUi({ page: { ...page, at: i } })}
+            onPointerMove={() => pointerMoved() && i !== page.at && setUi({ page: { ...page, at: i } })}
             onClick={() => choose(a)}
           >
             <Mark icon={a.icon} />
@@ -1987,7 +2066,10 @@ function Dialog({ open }: { open: boolean }) {
             if (e.metaKey || e.ctrlKey) backToRoot();
             else back();
           }
-          if (e.key === 'Tab') {
+          if (e.key === 'Tab' && view.v !== 'list' && !ui.menu) {
+            e.preventDefault();
+            if (!e.metaKey && !e.ctrlKey && !e.altKey) tabInForm(e.currentTarget, e.shiftKey);
+          } else if (e.key === 'Tab') {
             const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('input, button:not(:disabled):not([tabindex="-1"])')].filter(
               (x) => x.getClientRects().length,
             );
