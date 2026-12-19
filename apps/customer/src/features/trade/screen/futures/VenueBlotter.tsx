@@ -255,6 +255,7 @@ export function Blotter({
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
           fills={account.fills.data?.value ?? null}
+          resting={account.openOrders.data?.value ?? null}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
           breakevenNote={breakevenNote}
@@ -341,6 +342,7 @@ function PositionsTable({
   closeSlippageBps,
   onDone,
   fills,
+  resting,
   onBreakeven,
   breakevenBusy,
   breakevenNote,
@@ -356,6 +358,7 @@ function PositionsTable({
   closeSlippageBps: number | null;
   onDone: () => void;
   fills: readonly VenueFill[] | null;
+  resting: readonly VenueOrder[] | null;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   breakevenNote: (symbol: string) => BreakevenNote | null;
@@ -369,7 +372,7 @@ function PositionsTable({
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
-  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
@@ -543,6 +546,7 @@ function PositionsTable({
           run={run}
           onClose={() => setOpen(null)}
           fills={fills}
+          resting={resting}
         />
       ) : null}
       {open && dialogMarket && open.kind === 'reverse' ? (

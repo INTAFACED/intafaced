@@ -1,5 +1,6 @@
-import type { ProtectionView, VenueFill, VenuePosition } from '../../venue-api';
+import type { ProtectionView, VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
 import { parseAmount } from '../../../../shared/money';
+import { exitOf } from './exit-figures';
 
 const ENDED_WITH_POSITION = new Set(['position_closed', 'linked']);
 
@@ -41,8 +42,10 @@ export function lostStop(
   position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
   protections: readonly ProtectionView[] | null,
   fills: readonly Pick<VenueFill, 'symbol' | 'side' | 'amount' | 'filledAt' | 'venueClientOrderId'>[] | null,
+  resting: readonly VenueOrder[] | null,
 ): ProtectionView | null {
-  if (parseAmount(position.size) <= 0n || protections === null || fills === null) return null;
+  if (parseAmount(position.size) <= 0n || protections === null || fills === null || resting === null) return null;
+  if (exitOf(position, resting, 'stop_loss')) return null;
   const closing = position.side === 'long' ? 'sell' : 'buy';
   const stops = protections.filter((p) => p.symbol === position.symbol && p.role === 'stop_loss' && p.side === closing);
   if (stops.some((p) => p.status === 'armed' || p.status === 'triggered')) return null;
