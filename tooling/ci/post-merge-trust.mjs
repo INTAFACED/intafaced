@@ -368,6 +368,14 @@ async function gh(method, path, body, { alreadyRunningOk = false } = {}) {
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
+const newer = (a, b) => (Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id) > 0;
+
+export function newestArtifacts(artifacts) {
+  const byName = new Map();
+  for (const a of artifacts ?? []) if (!a.expired && (!byName.has(a.name) || newer(a, byName.get(a.name)))) byName.set(a.name, a);
+  return [...byName.values()];
+}
+
 const SHARD_JOB = /^Journeys \(shard (\d+) of (\d+)\)$/;
 const SHARD_ARTIFACT = /^real-app-journeys-shard-(\d+)$/;
 
@@ -502,7 +510,7 @@ async function between(repo, from, to) {
 
 async function journeyReport(repo, runId, file = 'report.json') {
   const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?name=${JOURNEYS_ARTIFACT}&per_page=5`);
-  const artifact = (json?.artifacts ?? []).find((a) => a.name === JOURNEYS_ARTIFACT && !a.expired);
+  const artifact = newestArtifacts(json?.artifacts).find((a) => a.name === JOURNEYS_ARTIFACT);
   if (!artifact) return null;
   const res = await githubFetch(artifact.archive_download_url, {
     headers: process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {},

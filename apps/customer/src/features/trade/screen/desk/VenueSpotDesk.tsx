@@ -480,7 +480,15 @@ export function VenueSpotDesk({
   );
   const dialogs = (
     <>
-      {dialog === 'deposit' && owner ? <DepositDialog route={route} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'deposit' && owner ? (
+        <DepositDialog
+          route={route}
+          owner={owner}
+          venueName={status.venue.displayName}
+          onMoved={account.reload}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog === 'withdraw' && owner ? (
         <WithdrawDialog
           owner={owner}

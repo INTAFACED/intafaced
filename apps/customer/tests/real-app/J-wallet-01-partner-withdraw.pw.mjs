@@ -155,7 +155,11 @@ async function sendOnce(page, who, { network, networkLabel, amount, before }) {
   await expect(row).toHaveAttribute('data-source', 'partner');
   await expect(row.getByTestId('money-act__status')).toHaveText('Completed');
   await expect(row.getByTestId('money-act__amount')).toContainText(`−${amount.includes('.') ? amount : `${amount}.00`}`);
-  await expect(row.getByTestId('money-act__sub')).toContainText(address);
+  // A laptop names the address in the row itself; on both, the opened entry names it.
+  if (page.viewportSize().width === LAPTOP.width) await expect(row.getByTestId('money-act__sub')).toContainText(address);
+  await row.getByTestId('money-act__title').click();
+  const entry = page.getByTestId('money-entry').and(page.locator(`[data-entry="${await row.getAttribute('data-entry')}"]`));
+  await expect(entry.getByText(address)).toBeVisible();
   return { userId, address, moveId };
 }
 

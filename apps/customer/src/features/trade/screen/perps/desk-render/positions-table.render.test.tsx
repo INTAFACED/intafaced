@@ -28,9 +28,11 @@ describe('/trade/perps, the positions table', () => {
     ]);
     const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
     expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');
-    expect(cell('BTC-PERP', 'unrealised').textContent).toBe('▲ +500.00 +1.7%');
-    expect(cell('ETH-PERP', 'unrealised').textContent).toBe('▼ −20.00 −0.3%');
-    expect(cell('ETH-PERP', 'unrealised').getAttribute('data-sign')).toBe('down');
+    expect(cell('BTC-PERP', 'result').textContent).toBe('500 +1.7%');
+    expect(cell('ETH-PERP', 'result').textContent).toBe('-20 −0.3%');
+    const result = (symbol: string) => positions.querySelector(`tr[data-symbol="${symbol}"] [data-cell="unrealised"]`)!;
+    expect([result('BTC-PERP').textContent, result('BTC-PERP').getAttribute('data-sign')]).toEqual(['500', 'up']);
+    expect([result('ETH-PERP').textContent, result('ETH-PERP').getAttribute('data-sign')]).toEqual(['-20', 'down']);
     expect(said(cell('BTC-PERP', 'liquidation'))).toBe('54,000.0');
     expect(cell('BTC-PERP', 'liquidation').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('10.0% from the mark');
     expect(said(cell('ETH-PERP', 'liquidation'))).toBe('not known');

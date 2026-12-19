@@ -5,12 +5,15 @@ import { api, journeyState, restartService, signUpUnchecked, testPerson, toUnits
 import { signIn, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  closeContractList,
   continueInWallet,
+  contractList,
+  expectPositionsAsOf,
   expectVenuePrice,
   marketTick,
-  expectPositionsAsOf,
   openPositionsRoom,
   openVenueDesk,
+  pickContract,
   positionsReadTimes,
   sameDecimal,
   shownBalance,
@@ -96,7 +99,7 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
   const symbols = markets.map((m) => m.symbol);
   expect(symbols).toContain('BTC-PERP');
   expect(new Set(symbols).size).toBe(symbols.length);
-  const list = page.getByTestId('venue-contract-list');
+  const list = await contractList(page);
   await expect(contracts(page)).toHaveCount(markets.length);
   for (const m of markets) await expect(list.getByRole('button', { name: `${m.symbol} · ${displayName}` })).toBeVisible();
   await expect(list.getByTestId('venue-test')).toHaveCount(0);
@@ -104,16 +107,19 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     await expect(page.getByTestId(part)).toBeVisible();
 
   // Where the venue lists no contract for this account: "No futures contract is listed", with the reason naming the venue.
+  const none = page.getByTestId('venue-no-contract');
   try {
     expect((await testVenue('/test/switches', { unlistPerpetuals: true })).status).toBe(200);
-    const none = page.getByTestId('venue-no-contract');
     await expect(none).toContainText('No futures contract is listed', { timeout: 20_000 });
     await expect(none).toContainText(`${displayName} lists no perpetual contract for this account.`);
     await expect(list.getByRole('button', { name: `${SYMBOL} · ${displayName}` })).toHaveCount(0);
   } finally {
     await testVenue('/test/switches', { unlistPerpetuals: false });
   }
+  await expect(none).toHaveCount(0, { timeout: 20_000 });
+  await contractList(page);
   await expect(list.getByRole('button', { name: `${SYMBOL} · ${displayName}` })).toBeVisible({ timeout: 20_000 });
+  await closeContractList(page);
 
   // The venue goes down: the desk names it, and a control answers with the venue's typed refusal; nothing is sent.
   try {
@@ -183,9 +189,11 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
   /** The screen matches the service, contract by contract: open or blocked, and each reason by its code, no other. */
   async function shownAsService(body, { on = page, symbols } = {}) {
     const p = panelOf(on);
+    if (!symbols) await contractList(on);
     const listed =
       symbols ??
       (await contracts(on).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).map((name) => name.split(' · ')[0]);
+    if (!symbols) await closeContractList(on);
     expect(body.value.map((c) => c.symbol).sort(), 'the gated list names every contract the desk offers, and no other').toEqual(
       [...listed].sort(),
     );
@@ -317,12 +325,11 @@ test(`${J} #4 picks the contract and reads its strip: family, settle asset, cont
   page,
 }) => {
   await desk(page);
-  const list = page.getByTestId('venue-contract-list');
   const strip = page.getByTestId('venue-contract-strip');
   const { displayName } = await venueInfo();
   const venueMarket = async (symbol) => (await testVenue('/markets', {})).body.value.find((m) => m.symbol === symbol);
   // Picking another contract redraws the strip for it; a figure the venue does not publish says so, never a zero.
-  await list.getByRole('button', { name: `XAU-PERP · ${displayName}` }).click();
+  await pickContract(page, `XAU-PERP · ${displayName}`);
   await expect(strip.getByRole('heading')).toContainText('XAU-PERP');
   const gold = await venueMarket('XAU-PERP');
   expect(gold.funding).toEqual({ known: false });
@@ -330,9 +337,7 @@ test(`${J} #4 picks the contract and reads its strip: family, settle asset, cont
   await expect(strip.getByTestId('venue-contract-size')).toHaveText(`${gold.contractSize.value} XAU per contract`);
 
   // The person picks BTC-PERP: the strip is the venue's own figures for it.
-  const pick = list.getByRole('button', { name: `${SYMBOL} · ${displayName}` });
-  await pick.click();
-  await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  await pickContract(page, `${SYMBOL} · ${displayName}`);
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
   await expect(strip.getByTestId('venue-test')).toHaveCount(0);
   const m = await venueMarket(SYMBOL);

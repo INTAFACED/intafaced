@@ -10,6 +10,7 @@ import {
   continueInWallet,
   doorOk,
   openVenueDesk,
+  pickContract,
   sameDecimal,
   signPrepared,
   testDeposit,
@@ -624,10 +625,7 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   const s = state();
   const owner = ownerOf(s);
   const { displayName } = await venueInfo();
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: `${SHORT} · ${displayName}`, exact: true })
-    .click();
+  await pickContract(page, `${SHORT} · ${displayName}`);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SHORT, { timeout: 20_000 });
   await expect(line('entry')).toBeVisible({ timeout: 20_000 });
   await expect(line('stop')).toHaveCount(0);

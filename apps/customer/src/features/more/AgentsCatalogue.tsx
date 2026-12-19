@@ -2,7 +2,21 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { num } from '../../data/figures';
-import { ChipGroup, ChooseField, Icon, IconKey, Note, Panel, PFoot, PLine, Tag, TextField, Tick, type IconName } from '@intafaced/ui/app';
+import {
+  ChipGroup,
+  ChooseField,
+  Icon,
+  IconKey,
+  Note,
+  Panel,
+  PFoot,
+  PLine,
+  Tag,
+  TextField,
+  Tick,
+  type IconName,
+  OnlyOn,
+} from '@intafaced/ui/app';
 import { AgentSheet, AppRead, PressKey, WordTable } from './agents-room/app-parts';
 import {
   actionLogRows,
@@ -111,7 +125,11 @@ export function AgentsCatalogue({
       <Panel
         title={t('catalogueTitle')}
         count={listed.length || undefined}
-        action={<span className="app-label app-t2 app-only-l">{home.t('catalogueAside')}</span>}
+        action={
+          <OnlyOn on="desktop">
+            <span className="app-label app-t2">{home.t('catalogueAside')}</span>
+          </OnlyOn>
+        }
       >
         <div className="app-agentsort">
           <ChipGroup<CatalogueKind>
@@ -157,17 +175,23 @@ export function AgentsCatalogue({
               <div className="app-agentrow__main">
                 <div className="app-agentrow__name">
                   <h3 className="app-row__name">{label(agent.id)}</h3>
-                  <span className="app-only-l">
-                    <Tag>{t(`kind_${agent.kind}`)}</Tag>
-                  </span>
+                  <OnlyOn on="desktop">
+                    <span>
+                      <Tag>{t(`kind_${agent.kind}`)}</Tag>
+                    </span>
+                  </OnlyOn>
                 </div>
                 <p className="app-row__sub">
-                  <span className="app-only-p">{t(`kind_${agent.kind}`)} · </span>
+                  <OnlyOn on="phone">
+                    <span>{t(`kind_${agent.kind}`)} · </span>
+                  </OnlyOn>
                   {words}
                 </p>
               </div>
               <span className="app-agentrow__end">
-                <span className={usable ? 'app-row__value app-only-l' : 'app-row__value app-t2 app-only-l'}>{terms(agent)}</span>
+                <OnlyOn on="desktop">
+                  <span className={usable ? 'app-row__value' : 'app-row__value app-t2'}>{terms(agent)}</span>
+                </OnlyOn>
                 <span className="app-row__note app-t2" data-testid="agent-status">
                   {usable ? t('enabled') : t('disabled')}
                 </span>

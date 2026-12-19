@@ -12,13 +12,13 @@ import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview
 import { useMoveTrigger } from './use-move-trigger';
 import { useNewStop } from './use-new-stop';
 import type { ChartOrderHost } from '../../../charts';
-import { snapToTick } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
+import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../../charts';
 import { chartOwnLabel, LABEL_START_PX, placeKey, placeLabel, type PlacedLabel } from './label-rows';
@@ -219,10 +219,7 @@ export function ExitLines({
     const y = price ? host.main.priceToCoordinate(chartValue(price)) : null;
     return y === null ? null : pane.top + y;
   };
-  const priceAt = (y: number) => {
-    const at = host.main.coordinateToPrice(y - pane.top);
-    return at === null ? null : snapToTick(at, market.tickSize);
-  };
+  const priceAt = (y: number) => venuePriceAt(host.main.coordinateToPrice(y - pane.top), market);
 
   const onDown = (event: ReactPointerEvent<HTMLElement>, kind: LineKind) => {
     if (busy) return;

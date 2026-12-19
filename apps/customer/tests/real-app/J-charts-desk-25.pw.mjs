@@ -11,6 +11,7 @@ import {
   openVenueDesk,
   otherTraderKey,
   otherTraderRun,
+  pickContract,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -605,10 +606,7 @@ test(`${J} #6 places a resting entry with a stop and a target, opens another mar
   await review().getByRole('button', { name: 'Back', exact: true }).click();
 
   // Another market opened while the entry rests.
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: /^BTC-PERP/ })
-    .click();
+  await pickContract(page, /^BTC-PERP/);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText('BTC-PERP', { timeout: 20_000 });
 
   // The entry fills: a second funded TEST wallet sells 0.8 into the resting bid at 100.

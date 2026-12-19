@@ -342,7 +342,7 @@ export function PerpsFrame(parts: DeskParts) {
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
         <div className="pd-room rd" data-desk={parts.kind} data-lit-density={wide ? 'desk' : undefined} ref={fit}>
           {wide ? (
-            <DeskGlow owner={parts.owner} late={late} />
+            <DeskGlow owner={oneChart ? null : parts.owner} late={late} />
           ) : (
             <div className="pd-aura" aria-hidden="true">
               <div className="pd-aura-in">

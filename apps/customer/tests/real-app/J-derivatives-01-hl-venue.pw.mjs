@@ -3,7 +3,17 @@ import { test, expect } from './journey.mjs';
 import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { hyperliquidForThisFile, openVenueDesk, recordPerpDesk, sameDecimal, venueInfo, venueRecord } from './venue.mjs';
+import {
+  closeContractList,
+  contractList,
+  hyperliquidForThisFile,
+  openVenueDesk,
+  pickContract,
+  recordPerpDesk,
+  sameDecimal,
+  venueInfo,
+  venueRecord,
+} from './venue.mjs';
 
 // J-derivatives-01 #4, #5 and #7 on Hyperliquid's own test network: the steps every figure of which the test network
 // serves to any wallet, funded or not. The daily run on main (.github/workflows/hl-venue-daily.yml) runs this file live
@@ -53,10 +63,7 @@ async function desk(page) {
   const wallet = await openVenueDesk(page, s.account, DESK, walletKey);
   const owner = wallet.address.toLowerCase();
   const { displayName } = await venueInfo();
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: `${SYMBOL} · ${displayName}`, exact: true })
-    .click();
+  await pickContract(page, `${SYMBOL} · ${displayName}`);
   const market = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === SYMBOL);
   expect(market, `${SYMBOL} is on the venue's own market list`).toBeTruthy();
   return { wallet, owner, market };
@@ -69,8 +76,9 @@ test(`${J} #4 picks a contract: a strip with family, settle asset, contract size
   test.setTimeout(240_000);
   const { wallet, owner, market } = await desk(page);
   const { displayName } = await venueInfo();
-  const pick = page.getByTestId('venue-contract-list').getByRole('button', { name: `${SYMBOL} · ${displayName}`, exact: true });
+  const pick = (await contractList(page)).getByRole('button', { name: `${SYMBOL} · ${displayName}`, exact: true });
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  await closeContractList(page);
   const strip = page.getByTestId('venue-contract-strip');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
   await expect(strip.getByTestId('venue-test')).toHaveCount(0);

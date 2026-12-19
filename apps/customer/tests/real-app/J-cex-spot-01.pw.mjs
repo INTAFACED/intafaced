@@ -130,7 +130,7 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
       ['bid', bids[0], (rows) => rows.first()],
       ['ask', asks[0], (rows) => rows.last()],
     ]) {
-      const rows = market.locator(`[data-testid=perps-book-row][data-side=${side}]`);
+      const rows = page.locator(`[data-testid=perps-book-row][data-side=${side}]`).filter({ visible: true });
       if (!best) {
         await expect(rows).toHaveCount(0, { timeout: 1_000 });
         continue;

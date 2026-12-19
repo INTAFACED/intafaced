@@ -299,6 +299,12 @@
   border-radius: var(--lit-radius-chip);
   background: var(--lit-solid-bg-sunken);
 }
+/* A small laptop's bar has room for the layouts, the search and the keys, so the other markets wait in their drawer. */
+@media (width < 1400px) {
+  .dz-bar-middle > .dz-ticker {
+    display: none;
+  }
+}
 .pd .rd .dz-ticker-key {
   flex: none;
   display: flex;
@@ -1091,6 +1097,7 @@
 .pd .rd[data-lit-density='desk'] .pd-panel-head:not(.chart-header) > .pd-head-search {
   order: 2;
   flex: none;
+  padding-inline: 0;
 }
 .pd .rd[data-lit-density='desk'] .chart-header > .pd-head-search {
   margin-inline-start: 0;
@@ -1472,6 +1479,15 @@
   > .pd-panel-body:not(:has(> .lt-stack > .pd-blotter > [data-testid='venue-history'])) {
   container-type: inline-size;
 }
+/* The tables fill the panel; the accounts, the totals and the fees follow under them, each as tall as what it holds, so
+   none is drawn over the next. The first group gives its parts to the panel, whose height they can then measure. */
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] > .pd-panel-body > .lt-stack:has(> .pd-blotter) {
+  display: contents;
+}
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] > .pd-panel-body > *,
+.pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] > .pd-panel-body > .lt-stack > * {
+  flex: none;
+}
 .pd .rd[data-lit-density='desk'] .pd-box > [data-type='positions'] .pd-blotter {
   min-block-size: 100%;
 }
@@ -1726,4 +1742,12 @@
 /* The options chain's figures start at the panel's inset, as every panel's words do. */
 .pd .rd[data-lit-density='desk'] .pd-panel-head .pdo-views.chain-header {
   padding-inline-start: 0;
+}
+
+/* A position's open result is the venue's own figure, digit for digit; its arrow and its plus are drawn beside it. */
+.pd-result[data-sign='up']::before {
+  content: '▲ +' / '+';
+}
+.pd-result[data-sign='down']::before {
+  content: '▼ ' / '';
 }

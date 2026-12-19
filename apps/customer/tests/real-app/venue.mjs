@@ -345,7 +345,7 @@ export function recordPerpDesk(test, venue, run, path) {
         newest = Date.now();
       });
       await openVenueDesk(page, account, path, venue.key);
-      const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td');
+      const cells = (await contractList(page)).locator('tbody tr[data-symbol] td');
       await expect(cells.first()).toBeVisible({ timeout: 30_000 });
       for (const cell of await cells.all()) await cell.scrollIntoViewIfNeeded();
       await expect
@@ -356,6 +356,32 @@ export function recordPerpDesk(test, venue, run, path) {
     }
     await venueMinutePassed(began);
   });
+}
+
+/** The desk's contract list: docked where the window has the room, else behind the Market key, which is pressed. */
+export async function contractList(page) {
+  const list = page.getByTestId('venue-contract-list');
+  const key = page.getByTestId('perps-drawer-key-start');
+  await expect(list.or(key).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await list.isVisible())) await key.click();
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/** The Market drawer put away again, so it covers nothing the step reads next. A docked list stays. */
+export async function closeContractList(page) {
+  const drawer = page.getByTestId('perps-drawer-start');
+  if (!(await drawer.isVisible())) return;
+  await page.getByTestId('perps-drawer-key-start').click();
+  await expect(drawer).not.toBeVisible();
+}
+
+/** The person picks the contract called `name` (`<symbol> · <venue>`, or a pattern of it) from the desk's list. */
+export async function pickContract(page, name) {
+  const pick = (await contractList(page)).getByRole('button', { name, exact: true });
+  await pick.click();
+  await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  await closeContractList(page);
 }
 
 /**

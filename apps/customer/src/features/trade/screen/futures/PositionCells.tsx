@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
+import { direction, fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
 import { leverageTimes, type VenuePosition } from '../../venue-api';
 import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
@@ -16,7 +16,11 @@ export function PositionMarket({ row }: { row: VenuePosition }) {
   return (
     <CoinName symbol={row.symbol}>
       <Signed value={row.side === 'long' ? '1' : '-1'}>
-        {word(v, 'side', row.side)} {leverageTimes(row.leverageBps)}x{row.marginMode === 'isolated' ? ` ${t('mode_isolated')}` : ''}
+        {word(v, 'side', row.side)}{' '}
+        <span data-cell="leverage">
+          {leverageTimes(row.leverageBps)}x{' '}
+          <span className={row.marginMode === 'cross' ? 'lit-sr' : undefined}>{t(`mode_${row.marginMode}`)}</span>
+        </span>
       </Signed>
     </CoinName>
   );
@@ -24,10 +28,15 @@ export function PositionMarket({ row }: { row: VenuePosition }) {
 
 export function PositionResult({ row }: { row: VenuePosition }) {
   const { hideBalances } = useDeskView();
-  if (hideBalances) return <Result value={row.unrealisedPnl} />;
+  const shown = useBalance();
+  if (hideBalances) return <span data-cell="unrealised">{shown(row.unrealisedPnl)}</span>;
+  const way = direction(row.unrealisedPnl) ?? undefined;
   return (
     <>
-      <Result value={row.unrealisedPnl} /> <span className="pd-part">{fmtPct(openResultRatio(row), { places: 1 })}</span>
+      <span className="pd-result" data-cell="unrealised" data-sign={way}>
+        {row.unrealisedPnl}
+      </span>{' '}
+      <span className="pd-part">{fmtPct(openResultRatio(row), { places: 1 })}</span>
     </>
   );
 }

@@ -280,10 +280,6 @@ export default function Finder({
               (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
             }
           }
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            dismissWithFocus();
-          }
         }}
       >
         <CommandBar back={<IconKey icon="back" label={t('Close search')} onPress={dismissWithFocus} />}>

@@ -28,7 +28,7 @@ type Entry = {
   expiry: ReturnType<typeof setTimeout> | undefined;
   asOf: string | null;
   clocks: Set<() => void>;
-  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; early: LiveUpdate | null } | null;
+  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
 };
 type Failure = SharedRead<unknown>['failure'];
@@ -158,6 +158,7 @@ async function read(entry: Entry, signal: AbortSignal) {
   let newest: Subscriber | undefined;
   for (const subscriber of entry.subscribers) newest = subscriber;
   if (!newest) return;
+  if (entry.live && entry.snapshot.data !== null) entry.live.sinceRead = null;
   try {
     const result = await newest.current.load(signal);
     if (signal.aborted) return;
@@ -168,10 +169,10 @@ async function read(entry: Entry, signal: AbortSignal) {
       entry.goodAt = Date.now();
       arm(entry);
       publish(entry, result.data, null);
-      const early = entry.live?.early;
-      if (entry.live && early) {
-        entry.live.early = null;
-        takeLive(entry, entry.live, early);
+      const overtook = entry.live?.sinceRead;
+      if (entry.live && overtook) {
+        entry.live.sinceRead = null;
+        takeLive(entry, entry.live, overtook);
       }
     } else if (result.code === READS_HELD) {
       return;
@@ -182,17 +183,17 @@ async function read(entry: Entry, signal: AbortSignal) {
 }
 
 function watch(entry: Entry, read: LiveRead<unknown>) {
-  const live: NonNullable<Entry['live']> = { read, up: false, early: null, stop: () => undefined };
+  const live: NonNullable<Entry['live']> = { read, up: false, sinceRead: null, stop: () => undefined };
   entry.live = live;
   live.stop = market.watch(read.channel, {
     update: (update) => {
       if (entry.live !== live) return;
-      if (entry.snapshot.data === null) live.early = update;
-      else takeLive(entry, live, update);
+      live.sinceRead = update;
+      takeLive(entry, live, update);
     },
     down: () => {
       if (entry.live !== live) return;
-      live.early = null;
+      live.sinceRead = null;
       if (!live.up) return;
       live.up = false;
       entry.goodAt = Date.now();
@@ -257,15 +258,15 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   const next = share(before.data, data, { stampAt: 'asOf' });
   const nextFailure = sameRefusal(before.failure, failure) ? before.failure : failure;
   const live = entry.live?.up === true;
+  const stamp = data === before.data ? entry.asOf : stampOf(data);
   if (next === before.data && nextFailure === before.failure && live === (before.live === true)) {
-    const stamp = failure === null ? stampOf(data) : null;
     if (stamp !== null && stamp !== entry.asOf) {
       entry.asOf = stamp;
       for (const clock of entry.clocks) clock();
     }
     return;
   }
-  entry.asOf = stampOf(next);
+  entry.asOf = stamp;
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live };
   for (const listener of entry.listeners) listener();

@@ -48,29 +48,19 @@
 </button>
 </div>
 </header>
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/money" aria-label="Back to Money">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-</path>
-</svg>
-</a>
-<h1 class="app-title">Activity</h1>
-</header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room" data-panels="tiles">
 <div data-system="app" class="app-shell app-scope">
 <div data-testid="if-money">
 <div class="app-grid">
-<div class="app-c12 app-pagehead app-only-l">
+<div class="app-c12 app-pagehead">
 <h1 class="app-title">Activity</h1>
 <span class="app-label app-t2">Moves and trades across your accounts.</span>
 <span class="app-label app-t3">Times in UTC · Updated 12:00</span>
 </div>
-<p class="app-lede app-only-p">Every move and trade.</p>
 <div class="app-c12">
 <section class="app-panel" aria-label="October 2026 so far" data-testid="money-month">
-<div class="app-panel__head app-only-l">
+<div class="app-panel__head">
 <h2 class="app-head">October 2026 so far</h2>
 </div>
 <dl class="app-figs app-figs--big" aria-label="October 2026 so far" data-count="3">
@@ -99,9 +89,8 @@
 <section class="app-panel" aria-label="All activity" data-testid="money-card" data-read="all">
 <div class="app-panel__head">
 <h2 class="app-head">All activity<span class="app-panel__count" data-testid="money-count">0</span>
-<span class="app-panel__count app-only-p">USDT</span>
 </h2>
-<span class="app-only-l">
+<span>
 <button type="button" class="app-link">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
@@ -133,7 +122,7 @@
 </svg>
 <input aria-label="Search activity" placeholder="Search activity" autocomplete="off" type="search" value="">
 </label>
-<span class="app-actpicks app-only-l">
+<span class="app-actpicks">
 <span class="app-pick app-pick--select">In or out<b>All</b>
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m6 9.5 6 6 6-6">
@@ -187,15 +176,6 @@
 </path>
 </svg>
 <b>More</b>
-</button>
-</span>
-<span class="app-only-p">
-<button type="button" class="app-pick" aria-haspopup="dialog">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 6.5h16M7 12h10M10 17.5h4">
-</path>
-</svg>
-<b>Filters</b>
 </button>
 </span>
 </form>
@@ -280,6 +260,50 @@
 </div>
 </div>
 </main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 7 -->
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/money" aria-label="Back to Money">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 9 -->
+<h1 class="app-title">Activity</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 5 -->
+<p class="app-lede">Every move and trade.</p>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 26 -->
+<span class="app-panel__count">USDT</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<!-- as on the desktop: 25 -->
+<!-- not on the phone: 48 -->
+<span>
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 1 -->
+<b>Filters</b>
+<!-- as on the desktop: 84 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -302,8 +326,4 @@
 </path>
 </svg>Account</a>
 </nav>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
+<!-- as on the desktop: 5 -->

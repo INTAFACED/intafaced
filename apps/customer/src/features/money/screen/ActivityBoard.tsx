@@ -17,11 +17,13 @@ import {
   Sheet,
   Skel,
   Switch,
+  OnlyOn,
+  useAppProduct,
 } from '@intafaced/ui/app';
 import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
-import { useMediaQuery, useWhenSet } from '../../../shared/outside';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useReveal } from '../../../shared/reveal';
@@ -125,7 +127,7 @@ export function ActivityBoard({
   const { t } = activityPageCopy.useCopy();
   const { api } = useSession();
   const { hideBalances: hidden, timeZone } = usePreferences();
-  const wide = useMediaQuery('(min-width: 1024px)');
+  const wide = useAppProduct() === 'desktop';
   const [sheet, setSheet] = useState<'filters' | 'export' | 'statement' | null>(null);
   const [byTax, setByTax] = useState(false);
   const [limit, setLimit] = useState(PAGE);
@@ -352,9 +354,11 @@ export function ActivityBoard({
       {chip === 'fees' ? <DormancyNotice /> : null}
       <Col>
         <section className="app-panel" aria-label={monthTitle} data-testid="money-month">
-          <div className="app-panel__head app-only-l">
-            <h2 className="app-head">{monthTitle}</h2>
-          </div>
+          <OnlyOn on="desktop">
+            <div className="app-panel__head">
+              <h2 className="app-head">{monthTitle}</h2>
+            </div>
+          </OnlyOn>
           <Figures
             big
             label={monthTitle}
@@ -387,14 +391,18 @@ export function ActivityBoard({
                 {rows.length}
                 {plus}
               </span>
-              <span className="app-panel__count app-only-p">{unit}</span>
+              <OnlyOn on="phone">
+                <span className="app-panel__count">{unit}</span>
+              </OnlyOn>
             </h2>
-            <span className="app-only-l">
-              <LinkKey onPress={() => setSheet('export')}>
-                <Icon name="deposit" small />
-                {t('Export CSV')}
-              </LinkKey>
-            </span>
+            <OnlyOn on="desktop">
+              <span>
+                <LinkKey onPress={() => setSheet('export')}>
+                  <Icon name="deposit" small />
+                  {t('Export CSV')}
+                </LinkKey>
+              </span>
+            </OnlyOn>
           </div>
           <div
             ref={(strip) => reveal(strip?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? null)}

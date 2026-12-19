@@ -9,6 +9,7 @@ import {
   expectVenuePrice,
   marketTick,
   openVenueDesk,
+  pickContract,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -186,10 +187,7 @@ test(`${J} #1 opens a stock perpetual: the venue that lists it (HIP-3 or Ostium)
   // A stock perpetual: one with a home market whose hours it trades around.
   expect(m.session.known).toBe(true);
   // Opens it from the venue's contract list.
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: `${SYMBOL} · ${displayName}` })
-    .click();
+  await pickContract(page, `${SYMBOL} · ${displayName}`);
   const strip = page.getByTestId('venue-contract-strip');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
   await expect(strip.getByTestId('venue-test')).toHaveCount(0);
@@ -552,16 +550,10 @@ test(`${J} #7 opens the market's margin before trading on a HIP-3 market: that m
   await expect(panel.getByTestId('venue-market-margin-free')).toHaveText(before.free);
   await expect(panel.getByTestId('venue-market-margin-total')).toHaveText(before.total);
   // A market margined on the main account shows no such account.
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: new RegExp(`^${SYMBOL} · `) })
-    .click();
+  await pickContract(page, new RegExp(`^${SYMBOL} · `));
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SYMBOL);
   await expect(page.getByTestId('venue-market-margin')).toHaveCount(0);
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: new RegExp(`^${MARGINED} · `) })
-    .click();
+  await pickContract(page, new RegExp(`^${MARGINED} · `));
   await expect(panel).toBeVisible();
 
   // Nothing moves without the person's signature: declined in the wallet, both balances are as they were.

@@ -8,7 +8,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { ledgerView, venueAtBase } from './venue-door.mjs';
-import { openVenueDesk, sameDecimal, TEST_VENUE, TEST_VENUE_B, venueForThisFile, venueRecord } from './venue.mjs';
+import { openVenueDesk, pickContract, sameDecimal, TEST_VENUE, TEST_VENUE_B, venueForThisFile, venueRecord } from './venue.mjs';
 
 // J-derivatives-12, "I see my derivatives fees, VIP level, account summary, bills and eligible instruments", on the venue
 // futures desk's account panel, in the running app against the stack's two TEST venue simulators (LOCAL_STACK_USER_VENUE=two).
@@ -111,9 +111,7 @@ async function accountTab(page, s, tab, { again = false } = {}) {
     await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
     await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
   }
-  const pick = page.getByTestId('venue-contract-list').getByRole('button', { name: `${SYMBOL} · ${a.name}`, exact: true });
-  await pick.click();
-  await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  await pickContract(page, `${SYMBOL} · ${a.name}`);
   const panel = page.getByTestId('venue-account');
   await expect(panel).toBeVisible({ timeout: 30_000 });
   await panel.getByRole('group', { name: 'Your venue accounts', exact: true }).getByRole('button', { name: tab, exact: true }).click();

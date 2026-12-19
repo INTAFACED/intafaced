@@ -4,7 +4,7 @@ A journey is something a person can do from start to end. Its steps are in `docs
 
 ## Start with the test
 
-1. **Write the journey's test first,** in `apps/customer/tests/real-app/<journey id>.pw.mjs`, with at least one test per step, titled `<journey id> #<n>`. Each checks what the step's text in the journey's `journeys.md` (in the private project-state) says the person sees and gets.
+1. **Write the journey's test first,** in `apps/customer/tests/real-app/<journey id>.pw.mjs`, with at least one test per step, titled `<journey id> #<n>`. Each checks what the step's text in the journey's `journeys.md` (in the private project-state) says the person sees and gets: what happens (an order placed, a balance moved), never exact wording, so a redesign doesn't break the test (Nino, 19 Dec 2026, project-state#5091).
 2. **It goes in with the first slice** and fails at the first step that isn't built. Keep the steps that aren't built cheap: stop at once when an earlier step left nothing, and give a check on an unbuilt room a short time limit.
 3. **Change what a step checks only when its text says something else,** and say why in the pull request. When `journeys.json` renumbers steps, rename the titles in the same pull request.
 4. **When a step names a slice that has no row yet,** add one to `slices.json` as `{ "id": ..., "touches": [...] }`. The money checks read `touches`, so it has to be right.

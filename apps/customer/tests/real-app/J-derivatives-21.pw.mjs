@@ -9,6 +9,7 @@ import {
   expectVenuePrice,
   marketTick,
   openVenueDesk,
+  pickContract,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -137,10 +138,7 @@ test(`${J} #1 opens the gold perpetual: the venue that lists it (HIP-3 or Ostium
   expect(m.kind).toBe('perpetual');
   expect(m.listedBy.known && ['hip3', 'ostium'].includes(m.listedBy.value.kind)).toBe(true);
   // Opens it from the venue's contract list.
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: `${SYMBOL} · ${displayName}` })
-    .click();
+  await pickContract(page, `${SYMBOL} · ${displayName}`);
   const strip = page.getByTestId('venue-contract-strip');
   await expect(strip.getByRole('heading')).toContainText(SYMBOL);
   await expect(strip.getByTestId('venue-test')).toHaveCount(0);

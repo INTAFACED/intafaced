@@ -9,6 +9,7 @@ import {
   openVenueDesk,
   otherTraderKey,
   otherTraderRun,
+  pickContract,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -108,10 +109,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order on a venu
     });
 
   // Another market opened while the entry rests, then a part fills.
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: /^BTC-PERP/ })
-    .click();
+  await pickContract(page, /^BTC-PERP/);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText('BTC-PERP');
   await expect(held).toContainText(`${SYMBOL}: Stop loss at 2,850 is set as the order fills.`);
   await sell('0.5');

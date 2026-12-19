@@ -11,6 +11,7 @@ import {
   openVenueDesk,
   otherTraderKey,
   otherTraderRun,
+  pickContract,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -225,10 +226,7 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   const btcMarket = await venueMarket(owner, UNPUBLISHED);
   expect(btcMarket.marginTiers).toEqual({ known: false });
   expect(btcMarket.maintenanceMarginRate.known).toBe(true);
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: `${UNPUBLISHED} · ${displayName}`, exact: true })
-    .click();
+  await pickContract(page, `${UNPUBLISHED} · ${displayName}`);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(UNPUBLISHED);
   await panel.getByLabel('Size', { exact: true }).fill('0.1');
   await panel.getByLabel('Entry price', { exact: true }).fill('60000');
@@ -283,10 +281,7 @@ test(`${J} #2 reads the tier table: the venue's published tiers and maintenance 
   // A contract whose venue publishes no tiers: "not published", and no table of ours in its place.
   const btc = await venueMarket(owner, UNPUBLISHED);
   expect(btc.marginTiers).toEqual({ known: false });
-  await page
-    .getByTestId('venue-contract-list')
-    .getByRole('button', { name: `${UNPUBLISHED} · ${displayName}`, exact: true })
-    .click();
+  await pickContract(page, `${UNPUBLISHED} · ${displayName}`);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(UNPUBLISHED);
   await expect(panel.getByTestId('venue-tiers-unpublished')).toHaveText(
     `Margin tiers not published by ${displayName}. Nothing is shown in their place.`,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Col, Fail, Key, Note, Panel, PFoot, PageHead, Seg, Skel } from '@intafaced/ui/app';
+import { Col, Fail, Key, Note, Panel, PFoot, PageHead, Seg, Skel, OnlyOn } from '@intafaced/ui/app';
 import { tabKeys } from '../../../shared/tab-keys';
 import { notifyCopy } from './copy';
 import { AddressSheet, AllowDevice, CategoryPanel, offersAllow, useAllowDevice, WaysPanel, type AddressChannel } from './DrawnPrefs';
@@ -52,7 +52,7 @@ export default function NotificationsPage() {
           options={PANES.map((id) => ({ id, label: copy.t(id === 'inbox' ? 'Inbox' : 'Preferences') }))}
         />
       </Col>
-      <Col span={8} stack="col" on={pane === 'preferences' ? 'laptop' : undefined}>
+      <Col span={8} stack="col" tabOff={pane === 'preferences'}>
         <Panel
           title={copy.t('Inbox')}
           action={
@@ -92,11 +92,13 @@ export default function NotificationsPage() {
           }
         >
           {offersAllow(allow) && state.status === 'ready' && state.items.length > 0 ? (
-            <div className="app-only-p">
-              <PFoot bare>
-                <AllowDevice allow={allow} />
-              </PFoot>
-            </div>
+            <OnlyOn on="phone">
+              <div>
+                <PFoot bare>
+                  <AllowDevice allow={allow} />
+                </PFoot>
+              </div>
+            </OnlyOn>
           ) : null}
           <div
             data-testid="nf-card"
@@ -148,7 +150,7 @@ export default function NotificationsPage() {
         {inbox.actionFailed ? <Fail name={copy.t('Couldn’t update your notifications.')} /> : null}
         {state.status === 'ready' && tab === 'all' ? <RecentDelivery items={state.items} markets={markets} /> : null}
       </Col>
-      <Col span={4} stack="col" on={pane === 'inbox' ? 'laptop' : undefined}>
+      <Col span={4} stack="col" tabOff={pane === 'inbox'}>
         <WaysPanel centre={centre} allow={allow} onAddress={(channel, step) => setAddress({ channel, step })} />
         <CategoryPanel centre={centre} />
       </Col>

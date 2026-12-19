@@ -6,7 +6,7 @@ import { EDGE, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ledgerUntouched, ledgerView, signedOnVenue, venueAt, venueNow, walletOwner } from './venue-door.mjs';
-import { openVenueDesk, venueForThisFile, venueRecord } from './venue.mjs';
+import { openVenueDesk, pickContract, venueForThisFile, venueRecord } from './venue.mjs';
 
 // J-derivatives-08, "I see the funding rate and what I paid or received", on the person's own venue account (the launch
 // money model: the venue charges or pays funding, the app shows each payment as the venue reports it, our ledger holds
@@ -58,9 +58,7 @@ const percent = (fraction) => `${fromUnits(toUnits(fraction) * 100n)}%`;
 async function fundingTab(page, s) {
   const venue = await venueNow();
   await openVenueDesk(page, s.account, DESK, s.walletKey);
-  const pick = page.getByTestId('venue-contract-list').getByRole('button', { name: `${SYMBOL} · ${venue.name}`, exact: true });
-  await pick.click();
-  await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  await pickContract(page, `${SYMBOL} · ${venue.name}`);
   await page.getByTestId('venue-blotter').getByRole('button', { name: 'Funding', exact: true }).click();
   const tab = page.getByTestId('venue-funding-tab');
   await expect(tab).toBeVisible({ timeout: 20_000 });

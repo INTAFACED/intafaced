@@ -661,6 +661,7 @@ const limitPaths = (paths) => ({
   venueLog: path.join(paths.state, 'logs', 'test-venue.log'),
   protocolLog: path.join(paths.state, 'logs', 'protocol.log'),
   backupRecord: backupPaths(paths.root).record,
+  backupOffBox: backupPaths(paths.root).offBox,
 });
 
 export async function recordLimits(paths, deps = {}) {

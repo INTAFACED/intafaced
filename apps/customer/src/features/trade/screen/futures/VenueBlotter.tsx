@@ -1,6 +1,7 @@
 import { useBalance, useDeskView } from './desk-view';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
@@ -72,8 +73,6 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
-import { WIDE } from '../perps/frame/frame-fit';
-import { useMediaQuery } from '../../../../shared/outside';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -194,7 +193,7 @@ export function Blotter({
   const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
-  const docked = useMediaQuery(WIDE);
+  const docked = useAppProduct() === 'desktop';
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"
@@ -273,6 +272,7 @@ export function Blotter({
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
           fills={account.fills.data?.value ?? null}
+          resting={account.openOrders.data?.value ?? null}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
           breakevenNote={breakevenNote}
@@ -360,6 +360,7 @@ function PositionsTable({
   closeSlippageBps,
   onDone,
   fills,
+  resting,
   onBreakeven,
   breakevenBusy,
   breakevenNote,
@@ -376,6 +377,7 @@ function PositionsTable({
   closeSlippageBps: number | null;
   onDone: () => void;
   fills: readonly VenueFill[] | null;
+  resting: readonly VenueOrder[] | null;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   breakevenNote: (symbol: string) => BreakevenNote | null;
@@ -390,7 +392,7 @@ function PositionsTable({
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
-  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills);
+  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
@@ -498,7 +500,7 @@ function PositionsTable({
       label: t('Position open result'),
       align: 'end',
       cell: (row) => (docked ? <PositionResult row={row} /> : shown(row.unrealisedPnl)),
-      cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
+      cellMarks: (row) => ({ 'data-cell': docked ? 'result' : 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
       key: 'unrealised-pct',
@@ -580,6 +582,7 @@ function PositionsTable({
           run={run}
           onClose={() => setOpen(null)}
           fills={fills}
+          resting={resting}
         />
       ) : null}
       {open && dialogMarket && open.kind === 'reverse' ? (
