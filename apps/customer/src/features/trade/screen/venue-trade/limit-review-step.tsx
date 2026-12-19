@@ -36,7 +36,7 @@ export function useLimitReviewStep({ conversion, limitReview }: Trade, onWallet:
       <div className="app-box">
         <SheetLines
           lines={[
-            { label: t('You pay'), value: inUnit(ask.amount, ask.from), line: 'spend' },
+            { label: t(buying ? 'You entered' : 'You sell'), value: inUnit(ask.amount, ask.from), line: 'spend' },
             buying ? { label: t('Most it can cost'), value: inUnit(review.cost, quote), line: 'max-cost' } : null,
             { label: t('You get about'), value: inUnit(review.gets, ask.to), line: 'get-about' },
             {

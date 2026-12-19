@@ -975,7 +975,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         ['stop_loss', '2900', null, '2950', null],
         ['stop_limit', '2900', '2890', '2950', '2940'],
         ['take_profit', '3100', null, '3150', null],
-        ['take_profit_limit', '3100', '3095', '3150', '3145'],
+        ['take_profit_limit', '10000', '9990.5', '10050', '10041'],
       ] as const) {
         const made = await p.create(person, base({ kind, triggerPrice, ...(limitPrice ? { limitPrice } : {}) }), REGION);
         if (made.restsOn !== 'venue') throw new Error('expected the venue');

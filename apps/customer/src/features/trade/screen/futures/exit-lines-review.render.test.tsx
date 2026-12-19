@@ -183,6 +183,17 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect([moves[0]?.triggerPrice, stops[0]?.triggerPrice]).toEqual(['2950.4', '2812.7']);
   });
 
+  // Catches: a review of a stop with a limit price that never names the limit it will rest at; only its figures show the gap.
+  it('a stop with a limit price names the limit that moves with it', async () => {
+    render([{ ...exit('stop_loss', '2900'), type: 'limit', price: '2890' }]);
+    await drag('stop', 2900, 2950);
+    expect([value('to'), value('limit')]).toEqual(['2950', '2940']);
+    render([exit('stop_loss', '2900')]);
+    act(() => keyNamed('Cancel')!.click());
+    await drag('stop', 2900, 2950);
+    expect([value('to'), value('limit')]).toEqual(['2950', undefined]);
+  });
+
   // Catches: a double press signing the same move twice; no type or lint sees how often a key is pressed.
   it('Confirm sends that move once, however often it is pressed', async () => {
     render([exit('stop_loss', '2900'), exit('take_profit', '3300')]);
