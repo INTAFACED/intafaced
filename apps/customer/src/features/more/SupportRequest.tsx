@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Col, DeadEnd, Grid, Key, Panel, PhoneHead } from '@intafaced/ui/app';
+import { Col, DeadEnd, Grid, Key, Panel, PhoneHead, OnlyOn, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -15,7 +15,6 @@ import {
 } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_READ_ACCESS } from '@intafaced/contracts/support-read-grants';
 import { useKept } from '../../shared/kept';
-import { useMediaQuery } from '../../shared/outside';
 import { usePreferences } from '../../shared/preferences';
 import { useResource, type Resource } from '../../shared/resource';
 import { useApi, useSession } from '../session';
@@ -235,7 +234,7 @@ export function SupportRequest({
 function RequestHead({ ticket, type }: { ticket: Ticket; type: string | null }) {
   const copy = deskCopy.useCopy();
   const { timeZone } = usePreferences();
-  const Heading = useMediaQuery('(min-width: 1024px)') ? 'h1' : 'h2';
+  const Heading = useAppProduct() === 'desktop' ? 'h1' : 'h2';
   return (
     <header className="app-reqhead">
       <div className="app-reqhead__top">
@@ -256,9 +255,11 @@ function RequestHead({ ticket, type }: { ticket: Ticket; type: string | null }) 
             {copy.t('typeRow')} <b>{type}</b>
           </span>
         )}
-        <span className="app-only-l">
-          {copy.t('topic')} <b>{categoryLabel(ticket.category)}</b>
-        </span>
+        <OnlyOn on="desktop">
+          <span>
+            {copy.t('topic')} <b>{categoryLabel(ticket.category)}</b>
+          </span>
+        </OnlyOn>
         <span>
           {copy.t('started')} <b lang="zxx">{whenWords(ticket.createdAt, timeZone)}</b>
         </span>

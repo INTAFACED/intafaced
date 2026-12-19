@@ -50,8 +50,10 @@ export function DevelopersRail({ at }: { at?: string }) {
     .map((section) => t(sectionKey(section.id)))
     .join(', ');
   return (
-    <OnlyOn on="laptop">
-      <Contents rail label={home('contents')} groups={groups} foot={<a href={ALL_SECTIONS}>{home('waiting', { names })}</a>} />
+    <OnlyOn on="desktop">
+      <div>
+        <Contents rail label={home('contents')} groups={groups} foot={<a href={ALL_SECTIONS}>{home('waiting', { names })}</a>} />
+      </div>
     </OnlyOn>
   );
 }

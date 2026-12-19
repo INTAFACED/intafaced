@@ -1,5 +1,5 @@
 import { useId, type FormEvent, type ReactNode, type Ref } from 'react';
-import { BrandBar, CardNote, Icon, Key, StatusWord } from '@intafaced/ui/app';
+import { BrandBar, CardNote, Icon, Key, OnlyOn, StatusWord } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { recoveryCopy } from './password-recovery-copy';
 
@@ -9,28 +9,32 @@ export function GetBackInFrame({ signInHref, title, children }: { signInHref: st
   const known = Boolean(session) || restoreFailed;
   return (
     <div data-room="get-back-in" data-system="app" className="app-shell app-canvas app-gbi" data-palette="titanium">
-      <header className="app-topbar-l" data-layer="nav" data-obscures="top">
-        <a className="app-topbar-l__brand" href="/" aria-label="INTAFACED">
-          <BrandBar />
-        </a>
-        <nav aria-label={t('barLabel')}>
-          <a href="/trade">{t('markets')}</a>
-          <a href="/help">{t('help')}</a>
-        </nav>
-        <span className="app-topbar-l__space" />
-        <Key variant="line" href={known ? '/home' : signInHref} data-testid="get-back-in-sign-in">
-          {known ? t('openAccount') : t('barSignIn')}
-        </Key>
-      </header>
-      <header className="app-topbar-p" data-layer="nav" data-obscures="top">
-        <a className="app-iconkey" href={known ? '/home' : signInHref} aria-label={t('back')}>
-          <Icon name="back" />
-        </a>
-        {title === undefined ? <span className="app-grow" /> : <h1 className="app-title">{title}</h1>}
-        <a className="app-iconkey" href="/help" aria-label={t('help')}>
-          <Icon name="help" />
-        </a>
-      </header>
+      <OnlyOn on="desktop">
+        <header className="app-topbar-l" data-layer="nav" data-obscures="top">
+          <a className="app-topbar-l__brand" href="/" aria-label="INTAFACED">
+            <BrandBar />
+          </a>
+          <nav aria-label={t('barLabel')}>
+            <a href="/trade">{t('markets')}</a>
+            <a href="/help">{t('help')}</a>
+          </nav>
+          <span className="app-topbar-l__space" />
+          <Key variant="line" href={known ? '/home' : signInHref} data-testid="get-back-in-sign-in">
+            {known ? t('openAccount') : t('barSignIn')}
+          </Key>
+        </header>
+      </OnlyOn>
+      <OnlyOn on="phone">
+        <header className="app-topbar-p" data-layer="nav" data-obscures="top">
+          <a className="app-iconkey" href={known ? '/home' : signInHref} aria-label={t('back')}>
+            <Icon name="back" />
+          </a>
+          {title === undefined ? <span className="app-grow" /> : <h1 className="app-title">{title}</h1>}
+          <a className="app-iconkey" href="/help" aria-label={t('help')}>
+            <Icon name="help" />
+          </a>
+        </header>
+      </OnlyOn>
       <main id="main" tabIndex={-1} className="app-main">
         {children}
       </main>

@@ -17,6 +17,7 @@ import {
   TextField,
   type IconName,
   type NotConnectedCode,
+  SheetGrab,
 } from '@intafaced/ui/app';
 import { useModalDialog } from '../../shared/modal-dialog';
 import { uiCopy } from '../../shared/ui-copy';
@@ -202,7 +203,7 @@ export function Sheet({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="app-sheet__grab" aria-hidden="true" />
+      <SheetGrab />
       <div className="app-sheet__head">
         <h2 className="app-head" id={titleId} lang={titleLang}>
           {title}

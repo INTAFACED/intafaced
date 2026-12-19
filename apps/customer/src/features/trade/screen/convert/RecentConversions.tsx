@@ -1,4 +1,4 @@
-import { Icon, Rows, StatusWord, Table, type TableColumn } from '@intafaced/ui/app';
+import { Icon, Rows, StatusWord, Table, type TableColumn, OnlyOn } from '@intafaced/ui/app';
 import { refusalCopy, num } from '../../../../data';
 import type { ConvertHistoryRow } from '../../tool-api';
 import { usePreferences } from '../../../../shared/preferences';
@@ -73,39 +73,48 @@ export function RecentConversions() {
         <SheetState kind="empty" title={t('Recent empty title')} body={t('Recent empty body')} />
       ) : (
         <>
-          <div className="app-only-p">
-            <Rows label={t('Recent label')}>
-              {rows.map((row) => (
-                <li key={row.quoteId}>
-                  <a className="app-row" href={ACTIVITY_HREF}>
-                    <span className="app-row__lead">
-                      <DrawnIcon name="flip" />
-                    </span>
-                    <span className="app-row__main">
-                      <span className="app-row__name">
-                        {t('You paid')} {paid(row)}
+          <OnlyOn on="phone">
+            <div>
+              <Rows label={t('Recent label')}>
+                {rows.map((row) => (
+                  <li key={row.quoteId}>
+                    <a className="app-row" href={ACTIVITY_HREF}>
+                      <span className="app-row__lead">
+                        <DrawnIcon name="flip" />
                       </span>
-                      <span className="app-row__sub">{when(row)}</span>
-                    </span>
-                    <span className="app-row__end">
-                      <span className="app-row__value app-num">{received(row)}</span>
-                      <span className="app-row__note">{state(row)}</span>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </Rows>
-          </div>
-          <div className="app-only-l">
-            <Table
-              label={t('Recent label')}
-              columns={columns}
-              rows={rows.map((row) => ({
-                id: row.quoteId,
-                cells: { time: <span className="app-t2">{when(row)}</span>, paid: paid(row), received: received(row), status: state(row) },
-              }))}
-            />
-          </div>
+                      <span className="app-row__main">
+                        <span className="app-row__name">
+                          {t('You paid')} {paid(row)}
+                        </span>
+                        <span className="app-row__sub">{when(row)}</span>
+                      </span>
+                      <span className="app-row__end">
+                        <span className="app-row__value app-num">{received(row)}</span>
+                        <span className="app-row__note">{state(row)}</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </Rows>
+            </div>
+          </OnlyOn>
+          <OnlyOn on="desktop">
+            <div>
+              <Table
+                label={t('Recent label')}
+                columns={columns}
+                rows={rows.map((row) => ({
+                  id: row.quoteId,
+                  cells: {
+                    time: <span className="app-t2">{when(row)}</span>,
+                    paid: paid(row),
+                    received: received(row),
+                    status: state(row),
+                  },
+                }))}
+              />
+            </div>
+          </OnlyOn>
         </>
       )}
       {recent.status === 'ready' && recent.more ? <SheetLine>{t('Recent more')}</SheetLine> : null}

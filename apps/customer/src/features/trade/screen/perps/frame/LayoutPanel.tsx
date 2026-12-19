@@ -1,4 +1,5 @@
 import { Suspense, useId, useRef, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import {
   DESK_GRID_COLUMNS,
   DESK_LINK_COLOURS,
@@ -10,7 +11,6 @@ import {
 import { usePublicStep } from '../../../venue/public-reads';
 import type { TableViews } from '../../../venue/table-view';
 import { useMediaQuery } from '../../../../../shared/outside';
-import { WIDE } from './frame-fit';
 import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
@@ -139,7 +139,7 @@ export function LayoutPanel({
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
-  const wide = useMediaQuery(WIDE);
+  const wide = useAppProduct() === 'desktop';
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const visitor = usePublicStep() === 'sign-in' && wide;
   const same = desk.panels.filter((one) => one.type === panel.type);

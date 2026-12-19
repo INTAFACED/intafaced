@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { OnlyOn } from '../../product.js';
 import { Icon, type IconName } from './icon.js';
 
 export function ToolsPage({ label, children }: { label?: string; children: ReactNode }) {
@@ -132,8 +133,12 @@ export function UptimeRow({
               <span>{from}</span>
             ) : (
               <>
-                <span className="app-only-laptop">{from}</span>
-                <span className="app-only-phone">{fromPhone}</span>
+                <OnlyOn on="desktop">
+                  <span>{from}</span>
+                </OnlyOn>
+                <OnlyOn on="phone">
+                  <span>{fromPhone}</span>
+                </OnlyOn>
               </>
             )}
             {summary !== undefined && <span className="app-num">{summary}</span>}
