@@ -530,3 +530,98 @@ test('a pushed workflow that may write statuses is refused, named; one that only
     }
   }
 });
+
+const LOOK = Object.fromEntries(
+  ['tooling/scripts/pre-push-changed.mjs', 'tooling/scripts/local-jobs.mjs', 'tooling/ci/look-drift.mjs'].map((f) => [
+    f,
+    readFileSync(join(ROOT, f), 'utf8'),
+  ]),
+);
+const TRIAL = 'apps/customer/src/features/trial/Trial.tsx';
+const RAW = {
+  [TRIAL]: "export function Trial() {\n  return <button style={{ color: '#ff0000' }}>Go</button>;\n}\n",
+};
+const PROTO_SKIP = /every branch this push sends is proto\/\*, a design trial that never merges; the quality checks are skipped/;
+const pushRefs = (p, ...refs) =>
+  (({ status, stdout, stderr }) => ({ code: status, out: `${stdout}${stderr}` }))(
+    spawnSync('git', ['push', 'origin', ...refs.map((r) => `HEAD:refs/heads/${r}`)], { cwd: p.work, encoding: 'utf8', env: BUILDER }),
+  );
+
+// Catches: the proto/* skip reaching other branches, or proto/* trials refused again for the raw values that are their point (project-state#5004).
+test('a proto/* push with a raw <button> and a raw hex colour goes through, the quality checks skipped; the same on feat/* is refused', () => {
+  const p = plant({ prettier: 'exit 0', oxlint: true, base: { ...RATCHET, ...LOOK, ...sizeStep(1) }, change: RAW });
+  try {
+    const r = p.push('proto/direction-x');
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, PROTO_SKIP);
+    assert.doesNotMatch(r.out, /size step|Lint ratchet/);
+    const f = p.push('feat/direction-x');
+    assert.equal(f.code, 1, f.out);
+    assert.doesNotMatch(f.out, PROTO_SKIP);
+    assert.match(f.out, /garden\/no-raw-control rose from 0 to 1/);
+    assert.match(f.out, /Trial\.tsx:2 {2}raw colour/);
+    assert.match(f.out, /- lint-ratchet\n {6}- look drift\n/);
+  } finally {
+    p.done();
+  }
+});
+
+// Catches: a proto/* branch riding along lets another branch, or main, past its checks.
+test('a push that sends a proto/* branch with another branch runs every check, and with main is refused', () => {
+  const p = plant({ prettier: 'exit 0', base: sizeStep(1) });
+  try {
+    const r = pushRefs(p, 'proto/a', 'feat/a');
+    assert.equal(r.code, 1, r.out);
+    assert.doesNotMatch(r.out, PROTO_SKIP);
+    assert.match(r.out, /- CI review size \(proto\/a\)\n {6}- CI review size \(feat\/a\)/);
+    const m = pushRefs(p, 'proto/a', 'main');
+    assert.equal(m.code, 1, m.out);
+    assert.match(m.out, /Direct push to main refused/);
+    assert.doesNotMatch(m.out, PROTO_SKIP);
+  } finally {
+    p.done();
+  }
+});
+
+// Catches: the proto/* skip moved above the workflow-writes refusal, so a trial's workflow could write statuses the moment it is pushed.
+test('a proto/* push that adds a workflow which may write statuses or checks is refused, named', () => {
+  for (const perm of ['statuses: write', 'checks: write']) {
+    const workflow = `on: push\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
+    const p = plant({ prettier: 'exit 0', change: { '.github/workflows/w.yml': workflow } });
+    try {
+      mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+      copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+      const r = p.push('proto/direction-x', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, PROTO_SKIP);
+      assert.match(r.out, /workflows may not write commit statuses or checks/);
+      assert.match(r.out, /- workflow writes/);
+    } finally {
+      p.done();
+    }
+  }
+});
+
+// Catches: the proto/* skip dropping the secret scan with the quality checks, so a trial could publish a credential.
+test('a proto/* push that adds a credential-shaped literal is refused by the secret scan; a clean one goes through', () => {
+  const url = ['postgres://', 'admin', ':', 'Zq8vT3kLw9pXr2', '@db.internal:5432/app'].join('');
+  for (const [body, code] of [
+    [`database:\n  url: ${url}\n`, 1],
+    ['database:\n  url: ${DATABASE_URL}\n', 0],
+  ]) {
+    const p = plant({ prettier: 'exit 0', change: { 'config/app.yml': body } });
+    try {
+      mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+      copyFileSync(join(ROOT, 'tooling', 'ci', 'secret-scan.mjs'), join(p.work, 'tooling', 'ci', 'secret-scan.mjs'));
+      const r = p.push('proto/direction-x');
+      assert.equal(r.code, code, r.out);
+      assert.match(r.out, PROTO_SKIP);
+      if (code) {
+        assert.match(r.out, /SECRET SCAN FAILED/);
+        assert.match(r.out, /- secrets/);
+      }
+    } finally {
+      p.done();
+    }
+  }
+});
