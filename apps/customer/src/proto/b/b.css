@@ -783,7 +783,7 @@
   background: color-mix(in srgb, var(--app-text-1) 3.5%, transparent);
 }
 .wb-table small {
-  font-size: var(--lit-type-micro-size);
+  font-size: var(--lit-type-label-size);
   opacity: 0.85;
 }
 .wb-mkt {
@@ -940,6 +940,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--app-hairline);
+}
+@media (max-width: 1399px) {
+  .wb-mh__stats .wb-mh__range {
+    display: none;
+  }
+}
+.wb-est__note {
+  padding-block-start: calc(var(--app-sp-1) * 1.5);
+  font-size: var(--lit-type-micro-size);
+  color: var(--wb-text-3);
 }
 .wb-mh__stats dt {
   font-size: var(--lit-type-micro-size);

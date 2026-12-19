@@ -85,7 +85,7 @@ function MarketHeader({ coin, peek }: { coin: string; peek: boolean }) {
           <dt>Oracle</dt>
           <dd data-tip="The demo data has no oracle price">{UNKNOWN}</dd>
         </div>
-        <div>
+        <div className="wb-mh__range">
           <dt>24h high / low</dt>
           <dd>
             {price(l?.high ?? NaN)} / {price(l?.low ?? NaN)}
@@ -322,6 +322,8 @@ function Book({ coin }: { coin: string }) {
   );
 }
 
+const ESTIMATE_SUFFIX = /, estimate on demo data$/;
+
 export function estimate(coin: string, d: Draft) {
   const mark = markOf(coin);
   const at = d.type === 'market' ? mark : num(d.price);
@@ -442,6 +444,7 @@ function Ticket({ coin }: { coin: string }) {
           </label>
         </div>
       )}
+      <p className="wb-est__note">Estimates on demo data, from the review</p>
       <dl className="wb-est">
         <div>
           <dt>Order value</dt>
@@ -451,7 +454,7 @@ function Ticket({ coin }: { coin: string }) {
           <div key={l.label}>
             <dt>{l.label}</dt>
             <dd data-bar-num="" className={l.tone === 'warn' ? 'wb-warn' : undefined}>
-              {e.problem ? UNKNOWN : l.value}
+              {e.problem ? UNKNOWN : l.value.replace(ESTIMATE_SUFFIX, '')}
             </dd>
           </div>
         ))}
