@@ -642,14 +642,17 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     { claim, at, until }: Omit<MarketTaking, 'held'>,
     then: (tx: TransactionSql) => Promise<unknown> = async () => undefined,
   ) {
-    const markets = claim.holds.map((h) => h.market);
-    await claimRow(this.sql, {
-      lock: (tx) => tx`
-        SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${tx.array(markets)}) ORDER BY market, slot FOR UPDATE`,
-      decide: async (rows, tx) => {
-        await takeMarkets(tx, { claim, held: marketHolderRow.array().parse(rows), at, until });
-        await then(tx);
-      },
+    const markets = [...new Set(claim.holds.map((h) => h.market))].sort();
+    await this.sql.begin('isolation level read committed', async (tx) => {
+      for (const market of markets) await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.market_claim:${market}`}, 0))`;
+      await claimRow(tx, {
+        lock: (locked) => locked`
+          SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${locked.array(markets)}) ORDER BY market, slot FOR UPDATE`,
+        decide: async (rows, locked) => {
+          await takeMarkets(locked, { claim, held: marketHolderRow.array().parse(rows), at, until });
+          await then(locked);
+        },
+      });
     });
   }
 
