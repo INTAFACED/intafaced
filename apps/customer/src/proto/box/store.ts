@@ -56,7 +56,7 @@ const NAMES: Record<string, string> = {
   DOGE: 'Dogecoin',
   PURR: 'Purr',
 };
-export const coinName = (coin: string) => NAMES[coin] ?? coin;
+export const coinName = (coin: string) => NAMES[coin] ?? world.coins.find((c) => c.coin === coin)?.name ?? coin;
 
 let world: World = {
   ready: false,

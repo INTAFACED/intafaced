@@ -539,4 +539,21 @@ describe('foundation', () => {
     expect(searchedRows(big)).toBe(searchedRows(w) + FULL_MARKETS + FULL_ORDERS);
     expect(searchedRows(big)).toBeGreaterThanOrEqual(1_490);
   });
+
+  // Catches: a made-up market of the full-size list not found, or shown without its name, when its name is typed
+  it('finds a made-up market by its name only with the full-size list, and shows the name', () => {
+    const w = getWorld();
+    const full = fullRows(w.coins.map((c) => c.coin));
+    const made = full.coins[0]!;
+    expect(search(made.name, null).some((r) => r.label === made.name)).toBe(false);
+    const real = w.coins;
+    w.coins = [...real, ...full.coins];
+    try {
+      const rows = search(made.name, null);
+      expect(rows[0]?.label).toBe(made.name);
+      expect(rows[0]?.sub).toBe(made.coin);
+    } finally {
+      w.coins = real;
+    }
+  });
 });
