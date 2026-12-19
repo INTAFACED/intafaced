@@ -3,6 +3,7 @@ import { add, ratio, sub, times, toFixedString } from '../../data/decimal';
 import { num } from '../../data/figures';
 import { navigate } from '../../app/location';
 import { openBox, openForm, openPageMenu, say, useUi } from '../box/ui';
+import type { PerpSpec } from '../box/actions';
 import { planOf, type Plan } from '../box/plan';
 import { n, useWorld } from '../box/store';
 import { TerminalCandleChart, DailyPnlChart, type PriceLineSpec } from './Charts';
@@ -128,64 +129,52 @@ export function ProDeskView({
   const perpEquity = add(add(n(futuresFree), totalMarginUsed), totalUpnl);
   const marginRatioPct = perpEquity > 0n ? Number((totalMarginUsed * 1000n) / perpEquity) / 10 : 0;
 
-  // Perp plan feature-detection against foundation review host:
-  // Never compute liquidation / margin / fee estimates locally — read them from planOf once foundation lands!
-  const perpSpec = useMemo(
-    () =>
-      ({
-        form: 'trade',
-        market: 'perp',
-        coin: ticketMarket.coin,
-        side,
-        size: sizeText.trim(),
-        amount: sizeText.trim(),
-        unit: sizeUnit,
-        leverage,
-        type: orderType.toLowerCase(),
-        ...(orderType === 'Limit' && limitPrice ? { price: limitPrice } : {}),
-        ...(reduceOnly ? { reduceOnly: true } : {}),
-      }) as Record<string, unknown>,
-    [ticketMarket.coin, side, sizeText, sizeUnit, leverage, orderType, limitPrice, reduceOnly],
+  const resolvedCoinSize = useMemo(() => {
+    const trimmed = sizeText.trim();
+    if (!trimmed) return '';
+    if (sizeUnit === 'coin') return trimmed;
+    const px = n(ticketMarket.last);
+    if (px <= 0n) return '';
+    const qty = ratio(n(trimmed), px);
+    return qty && qty > 0n ? toFixedString(qty, Math.max(4, ticketMarket.sizeDecimals)) : '';
+  }, [sizeText, sizeUnit, ticketMarket.last, ticketMarket.sizeDecimals]);
+
+  const perpSpec = useMemo<PerpSpec>(
+    () => ({
+      form: 'trade',
+      market: 'perp',
+      coin: ticketMarket.coin,
+      side,
+      size: resolvedCoinSize,
+      leverage: String(leverage),
+      type: orderType === 'Limit' ? 'limit' : 'market',
+      ...(orderType === 'Limit' && limitPrice.trim() ? { price: limitPrice.trim() } : {}),
+      ...(reduceOnly ? { reduceOnly: true } : {}),
+    }),
+    [ticketMarket.coin, side, resolvedCoinSize, leverage, orderType, limitPrice, reduceOnly],
   );
 
   const perpPlan: Plan | null = useMemo(() => {
-    try {
-      const candidate = planOf(perpSpec as never);
-      // Detect whether foundation already understands market: 'perp' (adds liquidation/margin lines)
-      const hasPerpLines = candidate?.lines?.some((l) => /liquidation|margin/i.test(l.label));
-      return hasPerpLines ? candidate : null;
-    } catch {
-      return null;
-    }
+    void world.version;
+    void snap.tick;
+    return planOf(perpSpec);
   }, [perpSpec, world.version, snap.tick]);
 
-  const planLineValue = (pattern: RegExp): string | null => perpPlan?.lines.find((l) => pattern.test(l.label))?.value ?? null;
-
-  const estLiqText = planLineValue(/liquidation/i);
-  const estMarginText = planLineValue(/margin/i);
-  const estFeeText = planLineValue(/fee/i);
+  const planLine = (pattern: RegExp) => perpPlan?.lines.find((l) => pattern.test(l.label)) ?? null;
+  const estMarginLine = planLine(/margin/i);
+  const estLiqLine = planLine(/liquidation/i);
+  const estFeeLine = planLine(/fee/i);
+  const effectLine = planLine(/flips your position|shrinks your position/i);
 
   const openTicketReview = useCallback(
     (overrideSide?: 'buy' | 'sell') => {
       const s = overrideSide ?? side;
-      const amt = sizeText.trim() || (sizeUnit === 'coin' ? '0.05' : '500');
-      if (perpPlan) {
-        openForm({ ...perpSpec, side: s, size: amt, amount: amt } as never, Boolean(sizeText.trim()));
-        return;
-      }
-      openForm(
-        {
-          form: 'trade',
-          side: s,
-          coin: ticketMarket.coin,
-          amount: amt,
-          unit: sizeUnit,
-        },
-        Boolean(sizeText.trim()),
-      );
-      say('Futures review arrives with the foundation update', 'Opened existing review host for this trade');
+      openForm({
+        ...perpSpec,
+        side: s,
+      });
     },
-    [side, sizeText, sizeUnit, ticketMarket.coin, perpPlan, perpSpec],
+    [side, perpSpec],
   );
 
   // Price lines on chart: Entry, Liquidation, Open Orders, TP/SL
@@ -224,23 +213,8 @@ export function ProDeskView({
   }, [snap.positions, snap.orders, chartMarket.symbol, world.protections, isPeeking, tpPrice, slPrice]);
 
   const openFlattenReview = useCallback(() => {
-    try {
-      const flattenPlan = planOf({ form: 'flatten' } as never);
-      if (flattenPlan && /flatten/i.test(flattenPlan.title)) {
-        openForm({ form: 'flatten' } as never, true);
-        return;
-      }
-    } catch {}
-    const selectedFoundation =
-      (selectedPos && world.positions.find((p) => p.symbol === selectedPos)) ??
-      world.positions.find((p) => p.symbol === chartMarket.symbol) ??
-      world.positions[0];
-    if (selectedFoundation) {
-      openForm({ form: 'close', symbol: selectedFoundation.symbol, part: 'all' }, true);
-    } else {
-      say('No open position to close');
-    }
-  }, [selectedPos, world.positions, chartMarket.symbol]);
+    openForm({ form: 'flatten' });
+  }, []);
 
   // Desk keyboard shortcuts + Escape state machine (DESK.md §6)
   useEffect(() => {
@@ -316,7 +290,7 @@ export function ProDeskView({
         openTicketReview('sell');
         return;
       }
-      // Decision: F opens the foundation Close-all review for the selected position (never sends on press or hold!)
+      // F opens the foundation flatten review (⌘↵ only, never sends on press or hold)
       if (upper === 'F' && !e.shiftKey) {
         e.preventDefault();
         openFlattenReview();
@@ -1275,28 +1249,30 @@ export function ProDeskView({
 
               <div className="term-risk-list" data-testid="term-risk-summary">
                 <div className="term-kv">
-                  <span>Margin (est.)</span>
-                  <strong className={estMarginText ? undefined : 't-muted'} data-testid="term-margin-req">
-                    {estMarginText ?? 'Pending plan'}
+                  <span>Margin</span>
+                  <strong className={resolvedCoinSize && estMarginLine ? undefined : 't-muted'} data-testid="term-margin-req">
+                    {resolvedCoinSize && estMarginLine ? estMarginLine.value.replace(/, estimate on demo data$/, '') : 'Type a size'}
                   </strong>
                 </div>
                 <div className="term-kv">
-                  <span>Est. liquidation</span>
-                  <strong className={estLiqText ? 't-warn' : 't-muted'} data-testid="term-est-liq">
-                    {estLiqText ?? 'Pending plan'}
+                  <span>Liquidation</span>
+                  <strong className={resolvedCoinSize && estLiqLine ? 't-warn' : 't-muted'} data-testid="term-est-liq">
+                    {resolvedCoinSize && estLiqLine ? estLiqLine.value.replace(/, estimate on demo data$/, '') : 'Type a size'}
                   </strong>
                 </div>
                 <div className="term-kv">
-                  <span>Est. fee</span>
-                  <strong className={estFeeText ? undefined : 't-muted'} data-testid="term-est-fee">
-                    {estFeeText ?? 'Pending plan'}
+                  <span>Fee</span>
+                  <strong className={resolvedCoinSize && estFeeLine ? undefined : 't-muted'} data-testid="term-est-fee">
+                    {resolvedCoinSize && estFeeLine ? estFeeLine.value.replace(/, estimate on demo data$/, '') : 'Type a size'}
                   </strong>
                 </div>
-                {!perpPlan ? (
-                  <div style={{ fontSize: 10.5, color: 'var(--t-text-3)', paddingTop: 2 }}>
-                    Futures review arrives with the foundation update
+                {resolvedCoinSize && effectLine ? (
+                  <div className="term-kv">
+                    <span>{effectLine.label}</span>
+                    <strong className={effectLine.tone === 'warn' ? 't-warn' : 't-up'}>{effectLine.value}</strong>
                   </div>
                 ) : null}
+                <div style={{ fontSize: 10.5, color: 'var(--t-text-3)', paddingTop: 1 }}>Estimate on demo data</div>
               </div>
 
               {/* Primary Review CTA — NEVER sends directly (M1) */}

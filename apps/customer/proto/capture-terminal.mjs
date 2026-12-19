@@ -183,12 +183,26 @@ async function measureBar(browser, width, height) {
   const peekCleared = !(await page.locator('[data-testid="term-peek-banner"]').isVisible());
   const draftKeptAfterEsc = (await page.locator('[data-testid="term-size-input"]').inputValue()) === '0.05';
 
-  // Blur input then press F to verify Close-all review opens without sending
+  // Verify docked ticket displays live plan estimates when 0.05 BTC is entered, and Review shows honest trial refusal
+  const estMarginLive = (await page.locator('[data-testid="term-margin-req"]').textContent()) ?? '';
+  const estLiqLive = (await page.locator('[data-testid="term-est-liq"]').textContent()) ?? '';
+  const estFeeLive = (await page.locator('[data-testid="term-est-fee"]').textContent()) ?? '';
+  await page.click('[data-testid="term-review-btn"]');
+  await page.waitForTimeout(250);
+  const perpReviewText = (await page.locator('.bx-review').textContent()) ?? '';
+  const perpRefusalShown = /closes all or half of a position/i.test(perpReviewText);
   await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+
+  // Blur input then press F to verify real Flatten review opens without sending
+  await page.click('[data-testid="term-chart-pane"]', { position: { x: 40, y: 80 } });
   await page.waitForTimeout(100);
   await page.keyboard.press('f');
   await page.waitForTimeout(250);
+  const flattenText = (await page.locator('.bx-review').textContent()) ?? '';
   const fOpenedReview = await page.locator('.bx-review').isVisible();
+  const fIsFlattenAll = /Close all \d+ position/i.test(flattenText);
+  const fHasSafetyLine = /each order can only shrink a position/i.test(flattenText);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
 
@@ -231,7 +245,20 @@ async function measureBar(browser, width, height) {
     cmdkDomSamplesMs: cmdkDomLatencies,
     cmdkMedianMs: cmdkLatencies[Math.floor(cmdkLatencies.length / 2)],
     cmdkSamplesMs: cmdkLatencies,
-    interactions: { peekActive, draftStillBtc, draftSizeKept, peekCleared, draftKeptAfterEsc, fOpenedReview },
+    interactions: {
+      peekActive,
+      draftStillBtc,
+      draftSizeKept,
+      peekCleared,
+      draftKeptAfterEsc,
+      estMarginLive,
+      estLiqLive,
+      estFeeLive,
+      perpRefusalShown,
+      fOpenedReview,
+      fIsFlattenAll,
+      fHasSafetyLine,
+    },
     markets,
     home,
     money,
@@ -318,33 +345,47 @@ async function recordWalkthrough(browser, width, height) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(2000);
 
-  // Step 2: Start a BTC order of 0.05
+  // Step 2: Start a BTC order of 0.05 (ticket populates plan estimates live!)
   await page.click('[data-testid="term-size-input"]');
-  await page.waitForTimeout(400);
-  await page.keyboard.type('0.05', { delay: 130 });
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(350);
+  await page.keyboard.type('0.05', { delay: 120 });
+  await page.waitForTimeout(1400);
+
+  // Step 2b: Open Perp Order Review to show estimates + honest trial refusal, then Escape back to untouched draft
+  await page.click('[data-testid="term-review-btn"]');
+  await page.waitForTimeout(2400);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
 
   // Step 3: Peek ETH from the box
   await page.keyboard.press('Control+k');
-  await page.waitForTimeout(800);
-  await page.keyboard.type('eth', { delay: 140 });
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(700);
+  await page.keyboard.type('eth', { delay: 120 });
+  await page.waitForTimeout(750);
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(2600);
+  await page.waitForTimeout(2200);
 
   // Step 4: Escape back to the untouched draft
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(1500);
 
   // Step 5: Open the ETH position's action menu
   await page.click('[data-pos-more="ETH-PERP"]');
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(1400);
 
   // Step 6: Close half through the review host and cancel there
   await page.locator('.bx-menu [role="menuitem"]', { hasText: /Close half/i }).click();
-  await page.waitForTimeout(2600);
+  await page.waitForTimeout(2200);
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(1100);
+
+  // Step 6b: Press F to show the real Flatten review, then Escape to cancel
+  await page.click('[data-testid="term-chart-pane"]', { position: { x: 40, y: 80 } });
+  await page.waitForTimeout(200);
+  await page.keyboard.press('f');
+  await page.waitForTimeout(1800);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
 
   // Step 7: Switch the background + measure frame timing with glass & background active!
   await page.click('[data-testid="term-appearance-btn"]');

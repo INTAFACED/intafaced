@@ -1148,45 +1148,6 @@ export function refreshTerminalFromWorld() {
   emitSnapshot();
 }
 
-export function closeTerminalPosition(symbol: string, part: 'half' | 'all') {
-  const w = getWorld();
-  const foundationPos = w.positions.find((p) => p.symbol === symbol);
-  if (foundationPos) {
-    const freed = part === 'half' ? n(foundationPos.margin) / 2n : n(foundationPos.margin);
-    const fee = times(
-      times(part === 'half' ? n(foundationPos.size) / 2n : n(foundationPos.size), n(foundationPos.markPrice)),
-      bpsScale(3.5),
-    );
-    apply.close(symbol, part, freed, fee);
-  } else {
-    extraPositions = extraPositions.flatMap((ep) => {
-      if (ep.symbol !== symbol) return [ep];
-      if (part === 'all') return [];
-      const half = n(ep.size) / 2n;
-      return [{ ...ep, size: str(half) }];
-    });
-  }
-  emitSnapshot();
-}
-
-export function flattenAllPositions() {
-  const w = getWorld();
-  for (const p of w.positions.slice()) {
-    const fee = times(times(n(p.size), n(p.markPrice)), bpsScale(3.5));
-    apply.close(p.symbol, 'all', n(p.margin), fee);
-  }
-  extraPositions = [];
-  if (typeof fetch === 'function') {
-    fetch('/__demo/order', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key: `flatten:all:${tickCount}`, form: 'flatten' }),
-      keepalive: true,
-    }).catch(() => undefined);
-  }
-  emitSnapshot();
-}
-
 export function cancelTerminalOrder(id: string) {
   const w = getWorld();
   if (w.orders.some((o) => o.id === id)) {

@@ -5,7 +5,6 @@ import { navigate } from '../../app/location';
 import { useMine } from '../box/mine';
 import { n, useWorld } from '../box/store';
 import { openForm, openPageMenu, say } from '../box/ui';
-import { planOf } from '../box/plan';
 import { DailyPnlChart, EquityLineChart } from './Charts';
 import type { KeyBarState } from './ProDeskView';
 import { cancelTerminalOrder, useTerminalSnapshot } from './ticker';
@@ -28,16 +27,7 @@ export function HomeView({
   const [leftTab, setLeftTab] = useState<'positions' | 'balances' | 'pinned'>(mode === 'money' ? 'balances' : 'positions');
 
   const openFlattenReview = () => {
-    try {
-      const fp = planOf({ form: 'flatten' } as never);
-      if (fp && /flatten/i.test(fp.title)) {
-        openForm({ form: 'flatten' } as never, true);
-        return;
-      }
-    } catch {}
-    const target = world.positions[0];
-    if (target) openForm({ form: 'close', symbol: target.symbol, part: 'all' }, true);
-    else say('No open position to close');
+    openForm({ form: 'flatten' });
   };
 
   const spotCash = world.ready ? world.cash.spot : '12484.40';
