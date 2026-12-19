@@ -353,7 +353,8 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  min-width: 158px;
+  min-width: 154px;
+  white-space: nowrap;
   justify-content: space-between;
   transition:
     border-color 120ms ease,
@@ -858,6 +859,24 @@
 }
 
 @media (max-width: 1360px) {
+  .term-topbar {
+    padding: 0 7px;
+    gap: 5px;
+  }
+
+  .term-nav-btn {
+    padding: 0 6px;
+  }
+
+  .term-preset-btn {
+    padding: 0 5px;
+  }
+
+  .term-cmd-trigger {
+    min-width: 138px;
+    gap: 5px;
+  }
+
   .term-table thead th,
   .term-table tbody td {
     padding: 0 5px;
