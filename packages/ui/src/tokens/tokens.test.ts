@@ -79,6 +79,7 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
       expect(inApp(product).get('font-ui')?.startsWith("'Geist Variable'"), product).toBe(true);
       expect(inApp(product).get('font-mono')?.startsWith("'Geist Mono Variable'"), product).toBe(true);
       expect(inApp(product).get('r-action'), product).toBe('6px');
+      expect(inApp(product).get('cents-tone'), product).toBe('currentColor');
       expect(canonical.products[product].root['font-ui'].startsWith("'Manrope Variable'"), product).toBe(true);
       expect(canonical.products[product].root['glass-blur'], product).toBe('blur(20px) saturate(120%)');
     }
