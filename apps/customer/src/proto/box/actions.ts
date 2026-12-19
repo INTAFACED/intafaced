@@ -87,8 +87,24 @@ const positionFor = (t: Thing) => {
       : undefined;
 };
 
+export type PerpSpec = {
+  form: 'trade';
+  market: 'perp';
+  side: 'buy' | 'sell';
+  coin: string;
+  size: string;
+  leverage: string;
+  type: 'market' | 'limit';
+  price?: string;
+  reduceOnly?: boolean;
+  amount?: undefined;
+  unit?: undefined;
+};
+
 export type FormSpec =
-  | { form: 'trade'; side: 'buy' | 'sell'; coin: string; amount?: string; unit?: 'usdc' | 'coin' }
+  | { form: 'trade'; market?: 'spot'; side: 'buy' | 'sell'; coin: string; amount?: string; unit?: 'usdc' | 'coin' }
+  | PerpSpec
+  | { form: 'flatten' }
   | { form: 'close'; symbol: string; part: 'half' | 'all' }
   | { form: 'protect'; symbol: string; takeProfit?: string; stopLoss?: string }
   | { form: 'reverse'; symbol: string }
@@ -493,6 +509,7 @@ export const thingOfSpec = (s: FormSpec): Thing => {
   if (s.form === 'convert') return s.from === 'USDC' ? { kind: 'balance', account: 'spot' } : { kind: 'coin', coin: s.from };
   if (s.form === 'close' || s.form === 'protect' || s.form === 'reverse') return { kind: 'position', symbol: s.symbol };
   if (s.form === 'cancel') return { kind: 'order', id: s.id };
+  if (s.form === 'flatten') return { kind: 'balance', account: 'futures' };
   return { kind: 'coin', coin: s.coin };
 };
 

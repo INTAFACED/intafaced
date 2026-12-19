@@ -1207,7 +1207,7 @@ function AmountForm({ spec }: { spec: EditableFormSpec }) {
                 ['usdc', 'USDC'],
                 ['coin', spec.coin],
               ]}
-              choose={(u) => refocus({ ...spec, amount: u === unit ? amount : '', unit: u })}
+              choose={(u) => spec.market !== 'perp' && refocus({ ...spec, amount: u === unit ? amount : '', unit: u })}
             />
           </>
         ) : spec.form === 'move' ? (
@@ -1392,7 +1392,8 @@ function Review({ spec }: { spec: FormSpec }) {
       </div>
     );
   const busy = host.phase === 'sending' || host.phase === 'unknown';
-  const ready = plan.problem === null && !old && !busy && !host.enterHeld;
+  const sent = host.phase === 'done';
+  const ready = plan.problem === null && !old && !busy && !sent && !host.enterHeld;
   const yes = (eventTimeStamp: number) => {
     if (!ready) return;
     submitReview(spec, plan, eventTimeStamp);
@@ -1440,14 +1441,22 @@ function Review({ spec }: { spec: FormSpec }) {
               </div>
             </div>
           ) : null}
-          {plan.lines.map((l) => (
-            <div key={l.label}>
-              <span>{l.label}</span>
-              <div className={l.tone ? (l.tone === 'warn' ? 'bx-warn' : l.tone === 'up' ? 'is-gain' : `is-${l.tone}`) : undefined}>
-                {l.value}
-              </div>
+          {host.outcomes?.map((o) => (
+            <div key={`outcome:${o.symbol}`} data-outcome={o.status}>
+              <span>{o.label}</span>
+              <div>{o.status === 'closed' ? 'closed' : `${o.status}${o.note ? `, ${o.note}` : ''}`}</div>
             </div>
           ))}
+          {host.outcomes
+            ? null
+            : plan.lines.map((l) => (
+                <div key={l.label}>
+                  <span>{l.label}</span>
+                  <div className={l.tone ? (l.tone === 'warn' ? 'bx-warn' : l.tone === 'up' ? 'is-gain' : `is-${l.tone}`) : undefined}>
+                    {l.value}
+                  </div>
+                </div>
+              ))}
           {plan.changes.length ? <hr /> : null}
           {plan.changes.map((c) => (
             <div key={c.label}>
@@ -1479,13 +1488,15 @@ function Review({ spec }: { spec: FormSpec }) {
         <Foot
           where={plan.title}
           does={
-            host.phase === 'unknown'
-              ? 'Waiting for confirmation…'
-              : host.phase === 'sending'
-                ? 'Sending…'
-                : old
-                  ? 'Reading the price again…'
-                  : plan.cta
+            sent
+              ? 'Sent once. Each position’s result is shown above.'
+              : host.phase === 'unknown'
+                ? 'Waiting for confirmation…'
+                : host.phase === 'sending'
+                  ? 'Sending…'
+                  : old
+                    ? 'Reading the price again…'
+                    : plan.cta
           }
           keys={`${MOD}↵`}
           main

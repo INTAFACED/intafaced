@@ -1,7 +1,8 @@
 import { num } from '../../data/figures';
 import { add, ratio, str, sub, times, type Scaled } from '../../data/decimal';
-import { apply, baseOf, coinName, coinOf, feeOn, futuresAfterClose, getWorld, n } from './store';
-import type { FormSpec } from './actions';
+import { apply, baseOf, coinName, coinOf, feeOn, futuresAfterClose, getWorld, n, type Position } from './store';
+import type { FormSpec, PerpSpec } from './actions';
+import { normalizeAmountToken } from './search';
 
 export type Line = { label: string; value: string; tone?: 'up' | 'down' | 'warn' };
 export type Change = { label: string; before: string; after: string };
@@ -18,8 +19,20 @@ export type Plan = {
   problem: string | null;
   fix?: { label: string; spec: FormSpec };
   done: { title: string; sub: string };
-  commit: () => void;
+  commit: (key?: string) => void | readonly Outcome[];
 };
+
+export type Outcome = {
+  symbol: string;
+  label: string;
+  key: string;
+  status: 'closed' | 'refused' | 'unknown' | 'skipped';
+  note?: string;
+};
+
+export class UnknownOutcome extends Error {}
+
+export type Closer = (symbol: string, part: 'all', freed: Scaled, fee: Scaled) => void;
 
 const usdc = (v: Scaled) => `${num.cents(str(v))} USDC`;
 const coins = (v: Scaled, coin: string) => `${num.coin(str(v))} ${coin}`;
@@ -33,6 +46,8 @@ const unitPrice = (asset: string): Scaled | null => {
 
 export function planOf(spec: FormSpec): Plan | null {
   const w = getWorld();
+  if (spec.form === 'flatten') return flattenPlan(w.positions);
+  if (spec.form === 'trade' && spec.market === 'perp') return perpPlan(spec);
   if (spec.form === 'trade') {
     const c = coinOf(spec.coin);
     if (!c) return null;
@@ -360,6 +375,7 @@ export function planOf(spec: FormSpec): Plan | null {
       commit: () => apply.alert(spec.coin, str(at), when),
     };
   }
+  if (spec.form !== 'cancel') return null;
   const o = w.orders.find((x) => x.id === spec.id);
   if (!o) return null;
   return {
@@ -382,7 +398,7 @@ export function planOf(spec: FormSpec): Plan | null {
 }
 
 export const needsAmount = (spec: FormSpec) =>
-  spec.form === 'trade' ||
+  (spec.form === 'trade' && spec.market !== 'perp') ||
   spec.form === 'move' ||
   spec.form === 'deposit' ||
   spec.form === 'withdraw' ||
@@ -394,7 +410,187 @@ export function goneOf(spec: FormSpec): string {
   if (spec.form === 'close' || spec.form === 'protect' || spec.form === 'reverse')
     return 'This position is no longer open. Nothing was sent.';
   if (spec.form === 'cancel') return 'This order is no longer waiting. Nothing was sent.';
+  if (spec.form === 'flatten') return 'You have no open positions to close. Nothing was sent.';
   if (spec.form === 'trade' || spec.form === 'alert' || spec.form === 'convert')
     return 'This market is no longer listed. Nothing was sent.';
   return 'This can no longer be done as shown. Nothing was sent.';
+}
+
+const SLIPPAGE = n('0.01');
+const MAINTENANCE = n('0.005');
+const ONE = n('1');
+const ESTIMATE = 'estimate on demo data';
+
+const worstFor = (side: 'long' | 'short', mark: Scaled, closing: boolean) =>
+  (side === 'long') === closing ? times(mark, ONE - SLIPPAGE) : times(mark, ONE + SLIPPAGE);
+
+export function flattenPlan(positions: readonly Position[], close: Closer = apply.close): Plan | null {
+  if (!positions.length) return null;
+  const shown = positions.map((p) => {
+    const size = n(p.size);
+    const worst = worstFor(p.side, n(p.markPrice), true);
+    return {
+      symbol: p.symbol,
+      side: p.side,
+      size: p.size,
+      label: `${coinName(p.coin)} ${p.side}`,
+      coin: p.coin,
+      worst,
+      freed: n(p.margin),
+      fee: feeOn(times(size, worst), 'perp'),
+    };
+  });
+  const freed = shown.reduce((sum, x) => sum + x.freed, 0n);
+  const fees = shown.reduce((sum, x) => sum + (x.fee ?? 0n), 0n);
+  const count = `${shown.length} position${shown.length === 1 ? '' : 's'}`;
+  return {
+    title: `Close all ${count}`,
+    from: { label: 'You close', value: count },
+    to: { label: 'You keep', value: 'nothing open' },
+    price: null,
+    lines: [
+      ...shown.map((x) => ({
+        label: `${x.label} ${num.coin(x.size)} ${x.coin}`,
+        value: `worst about ${num.price(str(x.worst))} · frees ${usdc(x.freed)}`,
+      })),
+      { label: 'Safety', value: 'each order can only shrink a position' },
+      { label: 'Fee, at most', value: `${usdc(fees)}, ${ESTIMATE}` },
+    ],
+    changes: [
+      {
+        label: 'Free in Futures',
+        before: num.price(getWorld().cash.futures),
+        after: `${num.price(str(futuresAfterClose(freed, fees)))} USDC`,
+      },
+    ],
+    cta: `Close all ${count}`,
+    danger: true,
+    problem: null,
+    done: { title: `Closed all ${count}`, sub: `About ${usdc(freed - fees)} freed in Futures` },
+    commit: (key) => {
+      const outcomes: Outcome[] = [];
+      for (const x of shown) {
+        const base = { symbol: x.symbol, label: x.label, key: `${key ?? 'trial:flatten'}:${x.symbol}` };
+        const now = getWorld().positions.find((p) => p.symbol === x.symbol);
+        if (!now) {
+          outcomes.push({ ...base, status: 'skipped', note: 'was already closed, nothing sent' });
+          continue;
+        }
+        if (now.size !== x.size || now.side !== x.side) {
+          outcomes.push({ ...base, status: 'skipped', note: 'changed since it was shown, nothing sent' });
+          continue;
+        }
+        try {
+          close(x.symbol, 'all', x.freed, x.fee ?? 0n);
+          outcomes.push({ ...base, status: 'closed' });
+        } catch (err) {
+          const note = err instanceof Error ? err.message : 'refused';
+          outcomes.push({ ...base, status: err instanceof UnknownOutcome ? 'unknown' : 'refused', note });
+        }
+      }
+      return outcomes;
+    },
+  };
+}
+
+const LEVERAGE: Record<string, readonly [string, string]> = { BTC: ['1', '50'], ETH: ['1', '50'] };
+const leverageRange = (coin: string) => LEVERAGE[coin] ?? (['1', '20'] as const);
+
+function perpPlan(spec: PerpSpec): Plan | null {
+  const c = coinOf(spec.coin);
+  if (!c || !c.perp) return null;
+  const w = getWorld();
+  const name = c.name;
+  const p = w.positions.find((x) => x.symbol === c.perp) ?? null;
+  const sizeText = normalizeAmountToken(spec.size);
+  const size = sizeText ? n(sizeText) : 0n;
+  const [low, high] = leverageRange(spec.coin);
+  const levOk = /^\d+(\.\d+)?$/.test(spec.leverage.trim()) && n(spec.leverage) >= n(low) && n(spec.leverage) <= n(high);
+  const lev = levOk ? n(spec.leverage) : ONE;
+  const limitText = spec.type === 'limit' && spec.price ? normalizeAmountToken(spec.price) : null;
+  const buying = spec.side === 'buy';
+  const want: 'long' | 'short' = buying ? 'long' : 'short';
+  const held = p ? n(p.size) : 0n;
+  const opposite = p !== null && p.side !== want;
+  const effect = !p ? 'open' : !opposite ? 'add' : size < held ? 'reduce' : size === held ? 'close' : 'flip';
+  const mark = n(c.last);
+  const worst = spec.type === 'limit' ? (limitText ? n(limitText) : mark) : worstFor(want, mark, false);
+  const notional = times(size, worst);
+  const opening = effect === 'open' || effect === 'add' ? size : effect === 'flip' ? size - held : 0n;
+  const margin = ratio(times(opening, worst), lev) ?? 0n;
+  const fee = feeOn(notional, 'perp');
+  const after = effect === 'open' || effect === 'add' ? held + size : effect === 'flip' ? size - held : held - size;
+  const afterSide = effect === 'flip' || effect === 'open' ? want : (p?.side ?? want);
+  const entry = effect === 'add' && p ? (ratio(times(held, n(p.entryPrice)) + times(size, worst), held + size) ?? worst) : worst;
+  const totalMargin = effect === 'add' && p ? n(p.margin) + margin : margin;
+  const cushion = after > 0n ? (ratio(totalMargin, after) ?? 0n) : 0n;
+  const liq = afterSide === 'long' ? entry - cushion + times(entry, MAINTENANCE) : entry + cushion - times(entry, MAINTENANCE);
+  const coinsOf = (v: Scaled) => coins(v, spec.coin);
+  const problem =
+    !sizeText || size <= 0n
+      ? spec.size.trim() === ''
+        ? 'Type a size first.'
+        : 'That size isn’t clear. Type it like 0.25.'
+      : !levOk
+        ? `Leverage on ${name} goes from ${low}× to ${high}× in this demo market.`
+        : spec.type === 'limit' && !limitText
+          ? 'Type a clear limit price.'
+          : spec.reduceOnly && !opposite
+            ? `Reduce-only needs an open ${name} ${buying ? 'short' : 'long'} to shrink.`
+            : spec.reduceOnly && size > held
+              ? `Reduce-only can’t be more than your ${name} ${p!.side} (${coinsOf(held)}). That would flip it.`
+              : effect === 'reduce' && size * 2n === held
+                ? null
+                : effect === 'close'
+                  ? null
+                  : 'The trial sends a futures order only when it closes all or half of a position. This one is shown for review only.';
+  const part: 'half' | 'all' = effect === 'close' ? 'all' : 'half';
+  const freed = p ? (part === 'all' ? n(p.margin) : n(p.margin) / 2n) : 0n;
+  const result = p ? (part === 'all' ? n(p.unrealisedPnl) : n(p.unrealisedPnl) / 2n) : 0n;
+  const lines: Line[] = [
+    { label: 'Order', value: `${spec.type === 'market' ? 'Market' : 'Limit'} · ${num.coin(str(lev))}×` },
+    { label: spec.type === 'market' ? 'Worst price' : 'Limit price', value: `${num.price(str(worst))}` },
+    {
+      label: 'Margin, estimate',
+      value: opening > 0n ? `${usdc(margin)}, ${ESTIMATE}` : 'none, this only shrinks your position',
+    },
+    fee === null ? NO_FEE : { label: 'Fee, estimate', value: `${usdc(fee)}, ${ESTIMATE}` },
+    {
+      label: 'Liquidation, estimate',
+      value:
+        after <= 0n
+          ? 'nothing left open'
+          : effect === 'reduce'
+            ? 'about the same as now'
+            : `about ${num.price(str(liq > 0n ? liq : 0n))}, ${ESTIMATE}`,
+    },
+  ];
+  if (spec.reduceOnly) lines.push({ label: 'Reduce only', value: `yes, can only shrink your ${p?.side ?? 'position'}` });
+  if (effect === 'flip')
+    lines.push({ label: 'Flips your position', value: `your ${p!.side} becomes a ${coinsOf(after)} ${want}`, tone: 'warn' });
+  else if (effect === 'reduce' || effect === 'close')
+    lines.push({ label: 'Shrinks your position', value: effect === 'close' ? `closes your ${p!.side}` : `your ${p!.side} gets smaller` });
+  return {
+    title: `${buying ? 'Buy' : 'Sell'} ${sizeText ? coinsOf(size) : spec.coin} futures${effect === 'flip' ? `, flipping your ${p!.side}` : ''}`,
+    coin: spec.coin,
+    from: { label: buying ? 'You buy' : 'You sell', value: sizeText ? coinsOf(size) : 'not set' },
+    to: { label: 'Your position', value: after > 0n ? `${coinsOf(after)} ${afterSide}` : 'nothing open' },
+    price: c.last,
+    lines,
+    changes: [
+      {
+        label: `${name} position`,
+        before: p ? `${coinsOf(held)} ${p.side}` : 'none',
+        after: after > 0n ? `${coinsOf(after)} ${afterSide}` : 'none',
+      },
+    ],
+    cta: buying ? 'Buy' : 'Sell',
+    danger: effect === 'flip',
+    problem,
+    done: {
+      title: `Closed ${part} of your ${name} ${p?.side ?? 'position'}`,
+      sub: `Result about ${num.moneyChange(str(result))}`,
+    },
+    commit: () => apply.close(c.perp!, part, freed, fee ?? 0n),
+  };
 }

@@ -18,7 +18,7 @@ import {
 import { areaOf, search, type Result } from './search';
 import { getMine, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
-import { needsAmount, planOf, type Plan } from './plan';
+import { needsAmount, planOf, type Outcome, type Plan } from './plan';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
@@ -40,6 +40,7 @@ export type FormHost = {
   submissionKey: string | null;
   error: string | null;
   enterHeld: boolean;
+  outcomes?: readonly Outcome[];
 };
 
 export type Ui = {
@@ -108,7 +109,7 @@ type DraftValue = {
 
 const drafts = new Map<string, DraftValue>();
 const draftKey = (s: FormSpec) => {
-  if (s.form === 'trade') return `trade:${s.side}:${s.coin}`;
+  if (s.form === 'trade') return s.market === 'perp' ? '' : `trade:${s.side}:${s.coin}`;
   if (s.form === 'move') return `move:${s.from}`;
   if (s.form === 'deposit' || s.form === 'withdraw') return s.form;
   if (s.form === 'convert') return `convert:${s.from}:${s.to}`;
@@ -128,7 +129,7 @@ export function sanitizeDraft(raw: Record<string, unknown>): DraftValue {
 
 const withDraft = (s: FormSpec): FormSpec => {
   const kept = drafts.get(draftKey(s));
-  if (!kept || !needsAmount(s)) return s;
+  if (!kept || !needsAmount(s) || s.form === 'flatten' || s.form === 'cancel') return s;
   if (s.form === 'protect') {
     return {
       ...s,
@@ -136,7 +137,8 @@ const withDraft = (s: FormSpec): FormSpec => {
       stopLoss: s.stopLoss || kept.stopLoss || '',
     };
   }
-  if (!s.amount && kept.amount) {
+  if (s.form === 'trade' && s.market === 'perp') return s;
+  if (s.form !== 'close' && s.form !== 'reverse' && !s.amount && kept.amount) {
     if (s.form === 'trade') return { ...s, amount: kept.amount, unit: s.unit ?? kept.unit };
     if (s.form === 'deposit' || s.form === 'withdraw') return { ...s, amount: kept.amount, method: s.method ?? kept.method };
     return { ...s, amount: kept.amount };
@@ -395,23 +397,27 @@ export function dismissHostError() {
 function intentKeyOf(spec: FormSpec): string {
   const base = `${spec.form}:${thingId(thingOfSpec(spec))}`;
   const detail =
-    spec.form === 'trade'
-      ? `${spec.side}:${spec.amount ?? ''}:${spec.unit ?? ''}`
-      : spec.form === 'close'
-        ? spec.part
-        : spec.form === 'protect'
-          ? `${spec.takeProfit ?? ''}:${spec.stopLoss ?? ''}`
-          : spec.form === 'reverse'
-            ? 'flip'
-            : spec.form === 'move'
-              ? `${spec.from}:${spec.amount ?? ''}`
-              : spec.form === 'deposit' || spec.form === 'withdraw'
-                ? `${spec.method ?? 'bank'}:${spec.amount ?? ''}`
-                : spec.form === 'convert'
-                  ? `${spec.from}:${spec.to}:${spec.amount ?? ''}`
-                  : spec.form === 'alert'
-                    ? `${spec.amount ?? ''}`
-                    : spec.id;
+    spec.form === 'trade' && spec.market === 'perp'
+      ? `perp:${spec.side}:${spec.size}:${spec.leverage}:${spec.type}:${spec.price ?? ''}:${spec.reduceOnly ? 'reduce' : ''}`
+      : spec.form === 'trade'
+        ? `${spec.side}:${spec.amount ?? ''}:${spec.unit ?? ''}`
+        : spec.form === 'close'
+          ? spec.part
+          : spec.form === 'protect'
+            ? `${spec.takeProfit ?? ''}:${spec.stopLoss ?? ''}`
+            : spec.form === 'reverse'
+              ? 'flip'
+              : spec.form === 'move'
+                ? `${spec.from}:${spec.amount ?? ''}`
+                : spec.form === 'deposit' || spec.form === 'withdraw'
+                  ? `${spec.method ?? 'bank'}:${spec.amount ?? ''}`
+                  : spec.form === 'convert'
+                    ? `${spec.from}:${spec.to}:${spec.amount ?? ''}`
+                    : spec.form === 'alert'
+                      ? `${spec.amount ?? ''}`
+                      : spec.form === 'cancel'
+                        ? spec.id
+                        : 'all';
   return `trial:${base}:${detail}`;
 }
 
@@ -433,13 +439,14 @@ const COUNTS: Record<FormSpec['form'], (s: FormSpec) => [string, string] | null>
   convert: (s) => (s.form === 'convert' ? ['convert', s.from === 'USDC' ? 'balance:spot' : `coin:${s.from}`] : null),
   alert: (s) => (s.form === 'alert' ? ['alert', `coin:${s.coin}`] : null),
   cancel: () => null,
+  flatten: () => null,
 };
 
 export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: number): boolean {
   const current = top();
   if (current.v !== 'review') return false;
   if (!Number.isFinite(eventTimeStamp) || reviewPaintedAt === null || eventTimeStamp <= reviewPaintedAt) return false;
-  if (ui.host.phase === 'sending' || ui.host.phase === 'unknown' || ui.host.enterHeld) return false;
+  if (ui.host.phase === 'sending' || ui.host.phase === 'unknown' || ui.host.phase === 'done' || ui.host.enterHeld) return false;
   if (JSON.stringify(current.spec) !== JSON.stringify(spec)) return false;
   const fresh = planOf(current.spec);
   if (!fresh || fresh.problem !== null || shownPlan.problem !== null) {
@@ -455,20 +462,38 @@ export function submitReview(spec: FormSpec, shownPlan: Plan, eventTimeStamp: nu
   lastCommitKey = intent;
   lastCommitAt = now;
   setUi({ host: { phase: 'sending', submissionKey: key, error: null, enterHeld: false } });
+  let outcomes: readonly Outcome[] | undefined;
   try {
-    shownPlan.commit();
+    outcomes = shownPlan.commit(key) ?? undefined;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Something went wrong while confirming.';
     setUi({ host: { phase: 'refused', submissionKey: key, error: msg, enterHeld: false } });
     sayError(shownPlan.title, msg);
     return false;
   }
+  if (outcomes) return settleOutcomes(current.spec, shownPlan, key, outcomes);
   tellDemoOrder(key, current.spec);
   sayDone(shownPlan.done.title, shownPlan.done.sub);
   finished(current.spec);
   const done = COUNTS[current.spec.form](current.spec);
   if (done) didIt(...done);
   return true;
+}
+
+function settleOutcomes(spec: FormSpec, shownPlan: Plan, key: string, outcomes: readonly Outcome[]): boolean {
+  const closed = outcomes.filter((o) => o.status === 'closed');
+  for (const o of closed) tellDemoOrder(o.key, spec);
+  if (closed.length === outcomes.length) {
+    sayDone(shownPlan.done.title, shownPlan.done.sub);
+    finished(spec);
+    return true;
+  }
+  if (closed.length) sayDone(`Closed ${closed.length} of ${outcomes.length} positions`, closed.map((o) => o.label).join(', '));
+  const rest = outcomes.filter((o) => o.status !== 'closed');
+  const msg = `${rest.map((o) => `${o.label}: ${o.status}`).join('; ')}. Nothing is sent again from this review.`;
+  setUi({ host: { phase: 'done', submissionKey: key, error: msg, enterHeld: false, outcomes } });
+  sayError(shownPlan.title, msg);
+  return closed.length > 0;
 }
 
 function finished(spec: FormSpec) {

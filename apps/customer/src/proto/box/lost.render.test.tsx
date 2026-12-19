@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box } from './Box';
 import { installDemoHooks, type DemoHooks } from './demo-hooks';
 import { apply, getWorld } from './store';
-import { closeBox, getUi, KEEP_SEARCH_MS, openBox, push, setQuery, setUi } from './ui';
+import { closeBox, getUi, KEEP_SEARCH_MS, openBox, openForm, push, setQuery, setUi } from './ui';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -161,5 +161,43 @@ describe('the demo-only hooks for changes made elsewhere', () => {
     expect(getWorld().positions).toEqual([]);
     expect(demo.__demo!.cancelOrder()).toBe('ord-1');
     expect(getWorld().orders).toEqual([]);
+  });
+});
+
+describe('the flatten review on screen', () => {
+  // Catches: a flatten review that, after a partial send, hides each position's outcome or still offers to send
+  it('lists every position, then each one’s outcome, and offers no second send', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    seed();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      act(() => root.render(<Box />));
+      act(() => openForm({ form: 'flatten' }));
+      const review = () => host.ownerDocument.querySelector('.bx-review')!;
+      expect(review().textContent).toMatch(/Close all 1 position/);
+      expect(review().textContent).toMatch(/Bitcoin long 0\.5 BTC/);
+      expect(review().textContent).toMatch(/can only shrink/);
+      act(() =>
+        setUi({
+          host: {
+            phase: 'done',
+            submissionKey: 'k',
+            error: 'Bitcoin long: refused. Nothing is sent again from this review.',
+            enterHeld: false,
+            outcomes: [{ symbol: 'BTC-PERP', label: 'Bitcoin long', key: 'k:BTC-PERP', status: 'refused', note: 'The venue refused it' }],
+          },
+        }),
+      );
+      expect(review().querySelector('[data-outcome="refused"]')?.textContent).toBe('Bitcoin longrefused, The venue refused it');
+      expect(review().querySelector('[role="alert"]')?.textContent).toMatch(/Nothing is sent again/);
+      expect(review().textContent).toMatch(/Sent once/);
+    } finally {
+      act(() => closeBox(false));
+      act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
   });
 });
