@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useAppProduct } from '../product.js';
+import { useAppProduct } from '../../product.js';
 
 export type TableColumn<C extends string> = { id: C; label: ReactNode; start?: boolean; desktopOnly?: boolean };
 

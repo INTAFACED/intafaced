@@ -1,5 +1,5 @@
 import type { ReactNode, Ref, ComponentPropsWithRef } from 'react';
-import { OnlyOn } from '../product.js';
+import { OnlyOn } from '../../product.js';
 import { Icon, type IconName } from './icon.js';
 import { linkPress } from './link-press.js';
 

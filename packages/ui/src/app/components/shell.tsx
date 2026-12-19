@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
-import { useAppProduct } from '../product.js';
+import { useAppProduct } from '../../product.js';
 import { PhoneBack, PhoneTitle, type PhoneBar } from './layout.js';
 
 export type AppTab = 'home' | 'trade' | 'money' | 'account';

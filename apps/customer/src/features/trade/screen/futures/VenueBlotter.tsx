@@ -1,7 +1,7 @@
 import { useBalance, useDeskView } from './desk-view';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useAppProduct } from '@intafaced/ui/app/product';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';

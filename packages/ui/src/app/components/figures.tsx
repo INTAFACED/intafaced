@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { OnlyOn } from '../product.js';
+import { OnlyOn } from '../../product.js';
 
 export function Figures({
   items,

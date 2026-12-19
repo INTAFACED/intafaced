@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { OnlyOn } from '../product.js';
+import { OnlyOn } from '../../product.js';
 
 export type SplitPart = { id: string; name: ReactNode; share: number; figure?: ReactNode; shareText: string };
 

@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { OnlyOn } from '../product.js';
+import { OnlyOn } from '../../product.js';
 import { amountText } from '../amount.js';
 import { walk } from '../walk.js';
 

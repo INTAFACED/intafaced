@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { appProductNow } from '@intafaced/ui/app/product';
+import { appProductNow } from '@intafaced/ui/product';
 import { Icon, Key, SheetGrab } from '@intafaced/ui/app';
 import { useModalDialog } from '../../../../shared/modal-dialog';
 import { useWhenSet } from '../../../../shared/outside';

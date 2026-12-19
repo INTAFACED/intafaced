@@ -1,6 +1,6 @@
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { useAppProduct } from '@intafaced/ui/app/product';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, ToastProvider } from '@intafaced/ui/lit';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
 import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';

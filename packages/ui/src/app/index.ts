@@ -53,7 +53,7 @@ export { BentoGrid, BentoTile } from './components/bento.js';
 export { StatusWord, Tag } from './components/status-word.js';
 export { AppScope } from './components/scope.js';
 export { Grid, Col, PageHead, PhoneHead, Lede, BackBesideSearch, type Span } from './components/layout.js';
-export { OnlyOn, useAppProduct, type AppProduct } from './product.js';
+export { OnlyOn, useAppProduct, type AppProduct } from '../product.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, TextKey, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
 export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';

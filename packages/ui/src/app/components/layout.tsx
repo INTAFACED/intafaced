@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
-import { OnlyOn, useAppProduct, type AppProduct } from '../product.js';
+import { OnlyOn, useAppProduct, type AppProduct } from '../../product.js';
 
 type Back = { href: string; label: string };
 export type PhoneBar = { title: ReactNode; back?: Back };

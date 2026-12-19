@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react';
-import { useAppProduct } from '@intafaced/ui/app/product';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useWhenNear } from '../../../../../shared/when-near';
 
 export function WhenNear({ always, tall = false, children }: { always: boolean; tall?: boolean; children: React.ReactNode }) {

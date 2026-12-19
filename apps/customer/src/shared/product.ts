@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { appProductNow, watchAppProduct, type AppProduct } from '@intafaced/ui/app/product';
+import { appProductNow, watchAppProduct, type AppProduct } from '@intafaced/ui/product';
 import { barSlotsNow, watchBarSlots } from './bar-slots';
 
 export type Product = 'desk' | AppProduct;

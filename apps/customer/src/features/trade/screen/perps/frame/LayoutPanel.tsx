@@ -1,5 +1,5 @@
 import { Suspense, useId, useRef, useState } from 'react';
-import { useAppProduct } from '@intafaced/ui/app/product';
+import { useAppProduct } from '@intafaced/ui/product';
 import {
   DESK_GRID_COLUMNS,
   DESK_LINK_COLOURS,

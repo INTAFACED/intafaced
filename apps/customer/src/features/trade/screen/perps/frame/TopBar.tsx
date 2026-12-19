@@ -1,5 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { useAppProduct } from '@intafaced/ui/app/product';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Minimize } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { barSlot } from '../../../../../shared/bar-slots';

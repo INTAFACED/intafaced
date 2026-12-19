@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { OnlyOn } from '../product.js';
+import { OnlyOn } from '../../product.js';
 import { Icon, type IconName } from './icon.js';
 
 export function ToolsPage({ label, children }: { label?: string; children: ReactNode }) {

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { appProductNow } from '@intafaced/ui/app/product';
+import { appProductNow } from '@intafaced/ui/product';
 import { useLocation } from '../../../../app/location';
 import { useWhenSet } from '../../../../shared/outside';
 import type { ChartInterval } from '../chart/candles';
