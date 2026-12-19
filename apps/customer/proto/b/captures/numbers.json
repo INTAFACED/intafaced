@@ -1,0 +1,209 @@
+{
+ "measure_1440": {
+  "desk": {
+   "viewport": [
+    1440,
+    900
+   ],
+   "bars": {
+    "chart": [
+     {
+      "full": true,
+      "top": 126,
+      "bottom": 672,
+      "left": 58,
+      "right": 879.1
+     }
+    ],
+    "book": [
+     {
+      "full": true,
+      "top": 48,
+      "bottom": 672,
+      "left": 885.1,
+      "right": 1128.5
+     }
+    ],
+    "ticket": [
+     {
+      "full": true,
+      "top": 48,
+      "bottom": 424.2,
+      "left": 1134.5,
+      "right": 1434
+     }
+    ],
+    "positions": [
+     {
+      "full": true,
+      "top": 678,
+      "bottom": 874,
+      "left": 58,
+      "right": 1128.5
+     }
+    ],
+    "margin": [
+     {
+      "full": true,
+      "top": 430.2,
+      "bottom": 874,
+      "left": 1134.5,
+      "right": 1434
+     }
+    ],
+    "header": [
+     {
+      "full": true,
+      "top": 48,
+      "bottom": 88,
+      "left": 58,
+      "right": 879.1
+     }
+    ],
+    "venue": [
+     {
+      "full": true,
+      "top": 9,
+      "bottom": 33,
+      "left": 1155,
+      "right": 1325
+     }
+    ]
+   },
+   "sides": {
+    "ask": {
+     "rows": 15,
+     "fullyInBook": 15
+    },
+    "bid": {
+     "rows": 15,
+     "fullyInBook": 15
+    }
+   },
+   "positions": {
+    "total": 5,
+    "inView": 5
+   },
+   "canvas": [
+    {
+     "css": [
+      821.1,
+      546
+     ],
+     "px": [
+      1642,
+      1092
+     ],
+     "note": "the canvas is itself [data-bar=chart]"
+    }
+   ],
+   "ticket": {
+    "width": 299.5,
+    "bottom": 424.2,
+    "top": 48
+   },
+   "chrome": [
+    {
+     "h": 900,
+     "top": 0,
+     "label": "Places"
+    },
+    {
+     "h": 42,
+     "top": 0,
+     "label": "HEADER"
+    },
+    {
+     "h": 26,
+     "top": 874,
+     "label": "FOOTER"
+    }
+   ],
+   "minNumFont": [
+    12,
+    "58,882.0"
+   ],
+   "minNumFontIncludingChildren": [
+    11,
+    "(+21.34%)"
+   ],
+   "numCount": 132,
+   "extraBars": [
+    "chrome",
+    "venue",
+    "header",
+    "chart",
+    "book",
+    "ticket",
+    "margin",
+    "positions",
+    "orders-count"
+   ],
+   "scrollH": 900
+  },
+  "trade": {
+   "top": 104,
+   "count": 9
+  },
+  "home": {
+   "pos": {
+    "sel": "[data-bar-row=home-position]",
+    "top": 378
+   },
+   "money": {
+    "sel": "[data-bar-row=money-account]",
+    "top": 90
+   },
+   "rows": [
+    "bar:chrome",
+    "bar:venue",
+    "money-account",
+    "bar:chart",
+    "home-position"
+   ]
+  }
+ },
+ "timing": [
+  {
+   "size": "1280x720",
+   "seconds": 12.05,
+   "frames": 719,
+   "dropped": 3,
+   "p50": 16.7,
+   "p95": 16.8,
+   "max": 49.9,
+   "fps": 59.7,
+   "gl": {
+    "vendor": "Google Inc. (AMD)",
+    "renderer": "ANGLE (AMD, Vulkan 1.4.354 (AMD Radeon 680M (RADV REMBRANDT) (0x00001681)), radv)"
+   },
+   "bg": {
+    "ls": [
+     "intafaced.proto.b.look.v1={\"ground\":\"moonlight\",\"strength\":50}"
+    ],
+    "checked": []
+   }
+  },
+  {
+   "size": "1440x900",
+   "seconds": 12.1,
+   "frames": 716,
+   "dropped": 9,
+   "p50": 16.7,
+   "p95": 16.8,
+   "max": 49.9,
+   "fps": 59.2,
+   "gl": {
+    "vendor": "Google Inc. (AMD)",
+    "renderer": "ANGLE (AMD, Vulkan 1.4.354 (AMD Radeon 680M (RADV REMBRANDT) (0x00001681)), radv)"
+   },
+   "bg": {
+    "ls": [
+     "intafaced.proto.b.look.v1={\"ground\":\"moonlight\",\"strength\":50}"
+    ],
+    "checked": []
+   }
+  }
+ ],
+ "built_from": "origin/proto/direction-b @ 9f59f4848c1f00d97522eaab888336c841c94c89"
+}
