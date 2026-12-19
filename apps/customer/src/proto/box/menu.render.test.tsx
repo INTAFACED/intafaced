@@ -207,15 +207,19 @@ describe('the action menu', () => {
     expect(getUi().menu).not.toBeNull();
   });
 
-  // Catches: the left key leaving a sub-list
-  it('the left key does not leave a sub-list', () => {
+  // Catches: the left key or Backspace leaving a sub-list
+  it('the left key and Backspace do not leave a sub-list', () => {
     act(() => openBox());
     act(() => openMenu(BTC));
     type('short word');
     press('Enter');
     expect(getUi().menu?.set).toBe('word');
+    const listed = names();
     press('ArrowLeft');
     expect(getUi().menu?.set).toBe('word');
+    press('Backspace');
+    expect(getUi().menu?.set).toBe('word');
+    expect(names()).toEqual(listed);
   });
 
   // Catches: Esc from a sub-list dropping the text and the action it was opened from

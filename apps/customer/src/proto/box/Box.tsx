@@ -1360,7 +1360,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               e.preventDefault();
               const nextIdx = e.key === 'ArrowDown' ? Math.min(shown.length - 1, at + 1) : Math.max(0, at - 1);
               setUi({ menu: { ...menu, at: nextIdx } });
-            } else if (((e.key === 'ArrowLeft' && !set) || e.key === 'Backspace') && !menu.typed) {
+            } else if (!set && (e.key === 'ArrowLeft' || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
               if (e.key !== 'Backspace' || !e.repeat) back();
             }
