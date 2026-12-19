@@ -4,7 +4,7 @@ INTAFACED is an exchange, a bank and a payments platform. This repository holds 
 
 - When two files here disagree, this page wins. After the floor, a journey's agreed acceptance criteria come first. Report any conflict you find.
 - "Held by" names the code that refuses a breach. Where nothing is named, only you keep the rule.
-- Agent knowledge (our system, trading rules, product evidence) lives in the private INTAFACED/knowledge repo; start at kb/README.md.
+- Agent knowledge (our system, trading rules, product evidence) lives on the branch `knowledge/main` of the private INTAFACED/project-state repo; start at kb/README.md there.
 
 ## The floor
 
@@ -44,7 +44,7 @@ Each line is what the owner wants (project-state decision PR #5070). An old page
 - **Honest numbers** (floor 8). A value we don't know says so. It is never shown as zero.
 - **Built for millions of people:** fast, readable with a screen reader and by colour-blind people, calm when reduced motion is on, and whole with long text and huge numbers.
 - **Taste is the owner's.** What he decided, rejected and left open is in project-state's `design/new-look/README.md`. He locks each product's look himself; until then nothing old is "the look".
-- **What competitors do comes from the private INTAFACED/knowledge library,** one entry per screen. Nothing from it is copied into this repository.
+- **What competitors do comes from that private library (kb/screens on `knowledge/main`),** one entry per screen. Nothing from it is copied into this repository.
 
 ## How a change goes in
 
