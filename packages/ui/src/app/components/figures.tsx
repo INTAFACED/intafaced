@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { OnlyOn } from '../../product.js';
 
 export function Figures({
   items,
@@ -24,8 +25,12 @@ export function Figures({
               f.label
             ) : (
               <>
-                <span className="app-only-l">{f.label}</span>
-                <span className="app-only-p">{f.phoneLabel}</span>
+                <OnlyOn on="desktop">
+                  <span>{f.label}</span>
+                </OnlyOn>
+                <OnlyOn on="phone">
+                  <span>{f.phoneLabel}</span>
+                </OnlyOn>
               </>
             )}
           </dt>

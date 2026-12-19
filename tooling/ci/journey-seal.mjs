@@ -33,7 +33,7 @@ import {
   namedJourneyIds,
   pathKind,
   printable,
-  pullPick,
+  prPick,
   stackImporters,
 } from './journey-touch.mjs';
 import { COMPARE_FILES_MAX, carriedHeads } from './journey-carry.mjs';
@@ -1772,7 +1772,7 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     ? { mode: 'none', full: [], files: [] }
     : auto?.ok
       ? { mode: 'files', full: [], files: auto.files, reach: [auto.why] }
-      : pullPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), {
+      : prPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), {
           atHead: touchAt,
           reach: inputs,
           named,

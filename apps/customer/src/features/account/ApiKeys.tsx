@@ -21,6 +21,7 @@ import {
   Tag,
   TextField,
   type IconName,
+  OnlyOn,
 } from '@intafaced/ui/app';
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
@@ -313,10 +314,12 @@ export function ApiKeys() {
     </Key>
   );
   const headCreate = capped ? null : (
-    <a className="app-link app-only-l" href="/uc/safe/api-keys/new">
-      <Icon name="key" small />
-      {t('create')}
-    </a>
+    <OnlyOn on="desktop">
+      <a className="app-link" href="/uc/safe/api-keys/new">
+        <Icon name="key" small />
+        {t('create')}
+      </a>
+    </OnlyOn>
   );
   const live = keys.filter((key) => stateOf(key, now) === 'stateActive').length;
   const revokedAll = () => {
@@ -371,122 +374,128 @@ export function ApiKeys() {
           ) : (
             <>
               {create && (
-                <div className="app-only-p">
-                  <PFoot bare>{create}</PFoot>
-                </div>
+                <OnlyOn on="phone">
+                  <div>
+                    <PFoot bare>{create}</PFoot>
+                  </div>
+                </OnlyOn>
               )}
-              <div className="app-only-p">
-                <Rows label={t('capTitle')}>
-                  {keys.map((key) => {
-                    const state = stateOf(key, now);
-                    return (
-                      <li key={key.id}>
-                        <Row
-                          lead={<Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />}
-                          name={<bdi lang="und">{key.name}</bdi>}
-                          sub={<code lang="und">{key.prefix}</code>}
-                          href={`/uc/safe/api-keys/${key.id}`}
-                          chevron
-                          value={<StatusWord tone={state === 'stateActive' ? 'done' : 'plain'}>{t(state)}</StatusWord>}
-                          note={state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(canDoOf(key.scopes))}
-                        />
-                      </li>
-                    );
-                  })}
-                </Rows>
-              </div>
-              <div className="app-keys app-only-l">
-                <table data-testid="api-keys__table" className="app-table app-keys__table" aria-label={t('capTitle')}>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('colName')}</th>
-                      <th scope="col">{t('colCanDo')}</th>
-                      <th scope="col">{t('colKey')}</th>
-                      <th scope="col">{t('colLastUsed')}</th>
-                      <th scope="col">{t('colEnds')}</th>
-                      <th scope="col">{t('colState')}</th>
-                      <th scope="col">
-                        <span className="app-sr">{t('colActions')}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              <OnlyOn on="phone">
+                <div>
+                  <Rows label={t('capTitle')}>
                     {keys.map((key) => {
                       const state = stateOf(key, now);
                       return (
-                        <tr key={key.id} data-key-id={key.id}>
-                          <th scope="row">
-                            <span className="app-table__mk">
-                              <span className="app-row__lead" aria-hidden="true">
-                                <Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />
-                              </span>
-                              <a className="app-link" href={`/uc/safe/api-keys/${key.id}`}>
-                                <bdi lang="und">{key.name}</bdi>
-                              </a>
-                              {key.kind === 'agent' && (
-                                <span data-testid="api-keys__agent">
-                                  <Tag>{t('agentBadge')}</Tag>
-                                </span>
-                              )}
-                            </span>
-                          </th>
-                          <td className="app-keys__wrap">
-                            <span className="app-keys__line" data-cell="can-do">
-                              {t(canDoOf(key.scopes))}
-                            </span>
-                            <span className="app-sr" data-cell="scopes">
-                              <bdi lang="und">{key.scopes.join(', ')}</bdi>
-                            </span>
-                            <span className="app-sr" data-cell="ips">
-                              {ipsOf(key)}
-                            </span>
-                            {showAccount && (
-                              <span className="app-keys__line app-label app-t3" data-testid="api-keys__account">
-                                {accountOf(key)}
-                              </span>
-                            )}
-                          </td>
-                          <td>
-                            <span className="app-keys__line">
-                              <code lang="und" className="app-t2">
-                                {key.prefix}
-                              </code>
-                            </span>
-                            <span className="app-sr" data-cell="mode">
-                              {t(key.mode === 'live' ? 'modeLive' : 'modeSandbox')}
-                            </span>
-                          </td>
-                          <td className="app-t2">{key.lastUsedAt === null ? t('neverUsed') : at(key.lastUsedAt)}</td>
-                          <td className="app-t2">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt, true)}</td>
-                          <td className="app-keys__wrap">
-                            <StateWord apiKey={key} state={state} />
-                          </td>
-                          <td>
-                            {!key.revoked && (
-                              <span className="app-keys__acts">
-                                <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
-                                  {t('rotate')}
-                                </Key>
-                                <Key
-                                  variant="quiet"
-                                  aria-disabled={sheet !== null || undefined}
-                                  onClick={() => {
-                                    if (sheet !== null) return;
-                                    setNotice(null);
-                                    setSheet({ key, busy: false, refusal: null, failure: null });
-                                  }}
-                                >
-                                  {t('revoke')}
-                                </Key>
-                              </span>
-                            )}
-                          </td>
-                        </tr>
+                        <li key={key.id}>
+                          <Row
+                            lead={<Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />}
+                            name={<bdi lang="und">{key.name}</bdi>}
+                            sub={<code lang="und">{key.prefix}</code>}
+                            href={`/uc/safe/api-keys/${key.id}`}
+                            chevron
+                            value={<StatusWord tone={state === 'stateActive' ? 'done' : 'plain'}>{t(state)}</StatusWord>}
+                            note={state === 'stateRevoked' ? <RevokedReason apiKey={key} /> : t(canDoOf(key.scopes))}
+                          />
+                        </li>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
+                  </Rows>
+                </div>
+              </OnlyOn>
+              <OnlyOn on="desktop">
+                <div className="app-keys">
+                  <table data-testid="api-keys__table" className="app-table app-keys__table" aria-label={t('capTitle')}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('colName')}</th>
+                        <th scope="col">{t('colCanDo')}</th>
+                        <th scope="col">{t('colKey')}</th>
+                        <th scope="col">{t('colLastUsed')}</th>
+                        <th scope="col">{t('colEnds')}</th>
+                        <th scope="col">{t('colState')}</th>
+                        <th scope="col">
+                          <span className="app-sr">{t('colActions')}</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {keys.map((key) => {
+                        const state = stateOf(key, now);
+                        return (
+                          <tr key={key.id} data-key-id={key.id}>
+                            <th scope="row">
+                              <span className="app-table__mk">
+                                <span className="app-row__lead" aria-hidden="true">
+                                  <Icon name={key.kind === 'agent' ? 'agent' : 'key'} small />
+                                </span>
+                                <a className="app-link" href={`/uc/safe/api-keys/${key.id}`}>
+                                  <bdi lang="und">{key.name}</bdi>
+                                </a>
+                                {key.kind === 'agent' && (
+                                  <span data-testid="api-keys__agent">
+                                    <Tag>{t('agentBadge')}</Tag>
+                                  </span>
+                                )}
+                              </span>
+                            </th>
+                            <td className="app-keys__wrap">
+                              <span className="app-keys__line" data-cell="can-do">
+                                {t(canDoOf(key.scopes))}
+                              </span>
+                              <span className="app-sr" data-cell="scopes">
+                                <bdi lang="und">{key.scopes.join(', ')}</bdi>
+                              </span>
+                              <span className="app-sr" data-cell="ips">
+                                {ipsOf(key)}
+                              </span>
+                              {showAccount && (
+                                <span className="app-keys__line app-label app-t3" data-testid="api-keys__account">
+                                  {accountOf(key)}
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <span className="app-keys__line">
+                                <code lang="und" className="app-t2">
+                                  {key.prefix}
+                                </code>
+                              </span>
+                              <span className="app-sr" data-cell="mode">
+                                {t(key.mode === 'live' ? 'modeLive' : 'modeSandbox')}
+                              </span>
+                            </td>
+                            <td className="app-t2">{key.lastUsedAt === null ? t('neverUsed') : at(key.lastUsedAt)}</td>
+                            <td className="app-t2">{key.expiresAt === null ? t('noEnd') : at(key.expiresAt, true)}</td>
+                            <td className="app-keys__wrap">
+                              <StateWord apiKey={key} state={state} />
+                            </td>
+                            <td>
+                              {!key.revoked && (
+                                <span className="app-keys__acts">
+                                  <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
+                                    {t('rotate')}
+                                  </Key>
+                                  <Key
+                                    variant="quiet"
+                                    aria-disabled={sheet !== null || undefined}
+                                    onClick={() => {
+                                      if (sheet !== null) return;
+                                      setNotice(null);
+                                      setSheet({ key, busy: false, refusal: null, failure: null });
+                                    }}
+                                  >
+                                    {t('revoke')}
+                                  </Key>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </OnlyOn>
             </>
           )}
           {!capped && <RevokeAllKeys liveKeys={live} onDone={revokedAll} />}

@@ -620,6 +620,7 @@ describe('Exit orders on a position that lost its stop', () => {
             run={vi.fn()}
             onClose={() => undefined}
             fills={fills}
+            resting={[]}
           />
         </TestVenueProvider>,
       );

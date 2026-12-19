@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { DoneSoFar, Door, Icon, Key, Lines, StatusWord } from '@intafaced/ui/app';
+import { DoneSoFar, Door, Icon, Key, Lines, StatusWord, SheetGrab } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -53,7 +53,7 @@ export function WayInFrame({
         onClose();
       }}
     >
-      <div className="app-sheet__grab" aria-hidden="true" />
+      <SheetGrab />
       <div className="app-sheet__head">
         {onBack && (
           <Key variant="quiet" aria-label={backLabel} onClick={onBack}>

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
@@ -16,7 +15,8 @@ import { percentOf } from '../positions/positions-math';
 import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
-import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
+import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, MovesMade, Owned, useOwnMoves } from './MoveIn';
+import { useSpendingSpaces } from './spending-spaces';
 import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import { usePreferences } from '../../../shared/preferences';
@@ -73,7 +73,12 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   const venues = venuesOf(status);
   const primary = venues[0]!;
   const [revision, setRevision] = useState(0);
-  const spaces = useSpendingSpaces(revision);
+  const spaces = useSpendingSpaces();
+  const moves = useOwnMoves();
+  const onMoved = () => {
+    spaces.reload();
+    setRevision((n) => n + 1);
+  };
   const partner = (spaces.data ?? []).find((s) => s.heldAt)?.heldAt?.label ?? null;
   const primarySummary = useAccountSummary(owner, primary, revision);
   const openMoveIn = () => {
@@ -83,6 +88,14 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   };
   return (
     <>
+      <MoveIn
+        owner={owner}
+        venue={primary}
+        partner={partner}
+        spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
+        moves={moves}
+        onMoved={onMoved}
+      />
       <div className="lt-grid" data-revision={revision}>
         <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
           {venues.map((venue) => (
@@ -92,20 +105,8 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
         </section>
         <SpendingGroup revision={revision} spaces={spaces} />
       </div>
-      <MoveIn
-        owner={owner}
-        venue={primary}
-        partner={partner}
-        spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
-        onMoved={() => setRevision((n) => n + 1)}
-      />
-      <MoveOut
-        owner={owner}
-        venue={primary}
-        summary={primarySummary.data?.value ?? null}
-        partner={partner}
-        onMoved={() => setRevision((n) => n + 1)}
-      />
+      <MoveOut owner={owner} venue={primary} summary={primarySummary.data?.value ?? null} partner={partner} onMoved={onMoved} />
+      <MovesMade moves={moves} />
     </>
   );
 }
@@ -282,11 +283,6 @@ function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue;
       </ScrollTable>
     </div>
   );
-}
-
-function useSpendingSpaces(revision: number) {
-  const { api, userId } = useSession();
-  return usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `spending:${userId}:${revision}`, READ_EVERY_MS);
 }
 
 function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnType<typeof useSpendingSpaces> }) {

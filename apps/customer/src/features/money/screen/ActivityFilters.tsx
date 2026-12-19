@@ -16,6 +16,7 @@ import {
   Sheet,
   Switch,
   TextField,
+  OnlyOn,
 } from '@intafaced/ui/app';
 import { usePreferences } from '../../../shared/preferences';
 import { useNamedAccounts } from './portfolio-source';
@@ -78,40 +79,44 @@ export function FilterRow({
   return (
     <form className="app-filters" role="search" aria-label={t('Search activity')} onSubmit={(event) => event.preventDefault()}>
       <SearchBox label={t('Search activity')} value={filters.q} onChange={(q) => onFilters({ ...filters, q })} />
-      <span className="app-actpicks app-only-l">
-        <PickSelect
-          label={t('In or out')}
-          value={filters.dir}
-          options={directions(t)}
-          onChange={(value) => onFilters({ ...filters, dir: value as ActivityFilters['dir'] })}
-        />
-        <PickSelect
-          label={t('Account')}
-          value={filters.accountId}
-          options={accounts}
-          onChange={(accountId) => onFilters({ ...filters, accountId })}
-        />
-        <PickSelect
-          label={t('Asset')}
-          value={asset ?? ''}
-          options={[{ value: '', label: t('Any') }, ...assets.map((value) => ({ value, label: value }))]}
-          onChange={(value) => onAsset(value || null)}
-        />
-        <PickSelect
-          label={t('Year')}
-          value={filters.year}
-          options={[
-            { value: '', label: t('Any') },
-            ...years.map((value) => ({ value, label: value })),
-            { value: 'tax-year', label: t('Tax year option'), disabled: true },
-          ]}
-          onChange={(year) => onFilters({ ...filters, year })}
-        />
-        <Pick icon="filter" value={t('More')} onPress={onMore} />
-      </span>
-      <span className="app-only-p">
-        <Pick icon="filter" value={t('Filters')} onPress={onMore} />
-      </span>
+      <OnlyOn on="desktop">
+        <span className="app-actpicks">
+          <PickSelect
+            label={t('In or out')}
+            value={filters.dir}
+            options={directions(t)}
+            onChange={(value) => onFilters({ ...filters, dir: value as ActivityFilters['dir'] })}
+          />
+          <PickSelect
+            label={t('Account')}
+            value={filters.accountId}
+            options={accounts}
+            onChange={(accountId) => onFilters({ ...filters, accountId })}
+          />
+          <PickSelect
+            label={t('Asset')}
+            value={asset ?? ''}
+            options={[{ value: '', label: t('Any') }, ...assets.map((value) => ({ value, label: value }))]}
+            onChange={(value) => onAsset(value || null)}
+          />
+          <PickSelect
+            label={t('Year')}
+            value={filters.year}
+            options={[
+              { value: '', label: t('Any') },
+              ...years.map((value) => ({ value, label: value })),
+              { value: 'tax-year', label: t('Tax year option'), disabled: true },
+            ]}
+            onChange={(year) => onFilters({ ...filters, year })}
+          />
+          <Pick icon="filter" value={t('More')} onPress={onMore} />
+        </span>
+      </OnlyOn>
+      <OnlyOn on="phone">
+        <span>
+          <Pick icon="filter" value={t('Filters')} onPress={onMore} />
+        </span>
+      </OnlyOn>
     </form>
   );
 }

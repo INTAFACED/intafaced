@@ -450,6 +450,7 @@ export function orderKeyOfIdempotencyKey(header: string | null | undefined): str
 
 export interface VenueOrderByKey {
   readonly actionKey: string;
+  readonly clientOrderKey: string;
   readonly venueClientOrderId: string | null;
   readonly placedAt?: Date;
   readonly origin: string | null;
@@ -2966,6 +2967,7 @@ export class UserVenueDoor {
     const p = row.prepared;
     const base = {
       actionKey: row.businessKey,
+      clientOrderKey: p.intent.kind === 'place_order' ? p.intent.clientOrderKey : row.businessKey,
       venueClientOrderId: p.venueClientOrderId,
       placedAt: row.createdAt,
       origin: orderOriginOf(row.businessKey),

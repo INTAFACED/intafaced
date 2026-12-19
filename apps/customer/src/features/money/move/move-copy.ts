@@ -19,6 +19,7 @@ export const moveCopy = defineCopy('money.move', {
   'Place spending': 'Spending account',
   'Place spending sub': 'At {partner}',
   'Place spending sub unnamed': 'At the partner',
+  'Use spending': 'Move from your spending account',
   'Place address': 'Another wallet',
   'Place address sub': 'Send to it from that wallet',
   'Place partner': 'Add money through the partner',

@@ -1365,9 +1365,6 @@
     padding: 0;
     border: 0;
   }
-  .app-table.app-actlist tr[data-testid='money-act'] > td.app-only-l {
-    display: none;
-  }
   .app-table.app-actlist td.app-actwhat {
     grid-row: 1 / span 2;
     min-inline-size: 0;
@@ -1490,7 +1487,7 @@ dialog.app-sheet:not([open]) {
   gap: var(--app-sp-2);
   padding-inline: var(--app-pad);
 }
-.app-tradesheet--dialog .app-only-l:has(> .app-door) {
+.app-tradesheet__door {
   text-align: center;
 }
 dialog.app-sheet::backdrop {

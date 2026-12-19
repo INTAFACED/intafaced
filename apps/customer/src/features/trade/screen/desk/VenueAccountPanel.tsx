@@ -46,6 +46,8 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../venue/VenueSession';
+import { MoveFromSpending } from '../../account/MoveFromSpending';
+import { useSpendingHolds } from '../../account/spending-spaces';
 import { stamp } from '../../../../shared/time';
 
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
@@ -244,13 +246,27 @@ export function VenueWalletRow() {
   );
 }
 
-export function DepositDialog({ route, onClose }: { route: DepositRoute | null; onClose: () => void }) {
+export function DepositDialog({
+  route,
+  owner,
+  venueName,
+  onMoved,
+  onClose,
+}: {
+  route: DepositRoute | null;
+  owner: string;
+  venueName: string;
+  onMoved: () => void;
+  onClose: () => void;
+}) {
   const { t } = spotVenueCopy.useCopy();
   const closeLabel = uiCopy.useCopy().t('closeDialog');
   const wallet = useWallet();
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const spendingHolds = useSpendingHolds();
+  const [fromSpending, setFromSpending] = useState(false);
   const asset = route ? depositCoin(route) : '';
   const listed = useListed(asset, 'deposit', route?.tokenDecimals ?? 0);
   const places = route && listed !== 'loading' && listed.ok ? depositPlaces(route, listed.places) : null;
@@ -276,8 +292,15 @@ export function DepositDialog({ route, onClose }: { route: DepositRoute | null; 
   return (
     <Sheet open title={t('Deposit title')} onClose={onClose} closeLabel={closeLabel}>
       <div className="lt-stack" data-testid="venue-deposit">
-        {route ? (
+        {route && fromSpending ? (
+          <MoveFromSpending owner={owner} venueName={venueName} onMoved={onMoved} />
+        ) : route ? (
           <>
+            {spendingHolds ? (
+              <Button tone="secondary" onClick={() => setFromSpending(true)}>
+                {t('Use spending')}
+              </Button>
+            ) : null}
             <p className="lt-note">{t('Deposit why', { asset })}</p>
             <Field
               label={t('Deposit amount', { asset })}
