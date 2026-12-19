@@ -23,7 +23,7 @@ describe('the Trade rooms the Trade dropdown listed, changed with the spine (pro
     expect(found('fills')).toContain(TRADE_HISTORY_PATH);
     const room = findRoom(TRADE_HISTORY_PATH)!;
     expect(room.door).toBe('Trade');
-    expect(resolveAlias(room, TRADE_HISTORY_PATH)).toBe('/money/activity?view=trades');
+    expect(resolveAlias(room, TRADE_HISTORY_PATH)).toBe(TRADE_HISTORY_HREF);
     expect(TILES.filter((tile) => tile.section === 'Your trading').map((tile) => tile.href)).toContain(TRADE_HISTORY_HREF);
   });
 

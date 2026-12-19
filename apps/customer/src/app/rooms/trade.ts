@@ -1,5 +1,4 @@
 import { areaCopy, areaRooms } from './room';
-import { TRADE_HISTORY_HREF, TRADE_HISTORY_PATH } from '../../shared/trade-history';
 
 export const tradeCopy = areaCopy({
   en: {
@@ -478,12 +477,12 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true, kit: true },
   {
-    path: TRADE_HISTORY_PATH,
+    path: '/trade/history',
     title: 'Trade history',
     description: 'All your fills, each with its time, market, side, price, size, fee and realised result, exported as a CSV file',
     door: 'Trade',
     area: 'trade',
-    alias: TRADE_HISTORY_HREF,
+    alias: '/money/activity?view=trades',
     searchable: true,
   },
   {
