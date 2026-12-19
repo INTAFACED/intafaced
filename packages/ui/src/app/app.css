@@ -1,5 +1,5 @@
 /**
- * The app's parts' tokens (--app-*), a set for each product, and the desk's own (--ds-*). GENERATED from
+ * The app's parts' tokens (--app-*), a set for each product. GENERATED from
  * src/tokens/products/ by src/tokens/generate.ts. Do not edit by hand: src/app/app.test.ts fails if the two drift.
  * Load after lit/lit.css and lit/fonts.css.
  */

@@ -327,7 +327,7 @@ test('the desk never draws with the app, nor the app with the desk (project-stat
   const other = ["another product's look"];
   const desk = 'apps/customer/src/app/products/desk/';
   const perps = 'apps/customer/src/features/trade/screen/perps/';
-  assert.deepEqual(rules(`${desk}desk.css`, '.ds-link {\n  gap: var(--ds-gap);\n  color: var(--lit-text-2);\n}'), []);
+  assert.deepEqual(rules(`${desk}desk.css`, '.ds-link {\n  gap: var(--ds-gap-stack);\n  color: var(--lit-text-2);\n}'), []);
   assert.deepEqual(rules(`${perps}ticket.css`, '.pd {\n  gap: var(--app-sp-2);\n}'), other);
   assert.deepEqual(rules(`${desk}Bar.tsx`, "import { Key } from '@intafaced/ui/app';"), other);
   assert.deepEqual(rules(`${perps}Ticket.tsx`, '<button className="pd-key app-key">'), other);
@@ -335,6 +335,55 @@ test('the desk never draws with the app, nor the app with the desk (project-stat
   assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home {\n  gap: var(--ds-gap);\n}'), other);
   assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home .ds-link {\n  gap: 0;\n}'), other);
   assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home {\n  gap: var(--app-sp-2);\n}'), []);
+});
+
+// Catches: the desk drawing a size or a name its value file doesn't have, which no build, type or pixel-size rule refuses:
+// a rem, a token multiplied into a new size, a Tailwind step, or a misspelt token, which the browser quietly drops.
+test('the desk draws only with sizes and names from its value file', () => {
+  const rules = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
+  const size = ["size outside the desk's values"];
+  const name = ["name the desk doesn't have"];
+  const sheet = 'apps/customer/src/features/trade/screen/perps/book.css';
+  const decl = (text) => rules(sheet, `.pd-row {\n  ${text}\n}`);
+  for (const bad of [
+    'block-size: 1.125rem;',
+    'padding-inline: 0.5em;',
+    'inline-size: 12ch;',
+    '--pd-row: 1.25rem;',
+    'block-size: calc(var(--ds-h-book) * 1.5);',
+    'margin-block-start: calc(0.5 * var(--lit-pad-panel));',
+    'transition: opacity 120ms var(--lit-ease);',
+    'font-weight: 700;',
+  ])
+    assert.deepEqual(decl(bad), size, bad);
+  assert.deepEqual(decl('gap: 3px;'), [...size, 'pixel size']);
+  for (const bad of ['block-size: var(--ds-h-bok);', 'color: var(--lit-text-4);', 'color: var(--if-brand);'])
+    assert.deepEqual(decl(bad), name, bad);
+  for (const good of [
+    'block-size: var(--ds-h-book);',
+    'block-size: calc(var(--ds-h-book) * var(--pd-levels));',
+    'margin-inline: calc(var(--lit-pad-panel) * -1);',
+    'inset-block-start: calc((100% - var(--ds-h-mid)) / 2);',
+    'inline-size: calc(var(--pd-share) * 1%);',
+    'border-block-end: 1px solid var(--ds-seam);',
+    'grid-template-columns: minmax(0, 1.4fr) 100%;',
+    'margin: 0;',
+    'transition: opacity var(--lit-t-quick) var(--lit-ease);',
+    'font-weight: var(--ds-w-label);',
+    'outline: 2px solid var(--lit-focus);',
+    'block-size: calc(100dvh - var(--pd-top, 0rem) - var(--if-banner-offset, 0rem));',
+    'color: color-mix(in srgb, var(--lit-up) 11%, transparent);',
+  ])
+    assert.deepEqual(decl(good), [], good);
+  assert.deepEqual(rules('apps/customer/src/features/trade/screen/futures/ticket.css', '.ft {\n  gap: 0.5rem;\n}'), size);
+  assert.deepEqual(rules(sheet, '@container pd-book (inline-size < 20rem) {\n  .pd-row {\n    gap: 0.25rem;\n  }\n}'), size);
+  const part = 'apps/customer/src/features/trade/screen/perps/Book.tsx';
+  assert.deepEqual(rules(part, `<div style={{ blockSize: '1.25rem' }} />`), size);
+  assert.deepEqual(rules(part, '<div style={{ height: 22 }} />'), size);
+  assert.deepEqual(rules(part, '<div className="pd-row gap-2" />'), size);
+  assert.deepEqual(rules(part, `<div style={{ blockSize: 'var(--ds-h-bok)' }} />`), name);
+  assert.deepEqual(rules(part, `<div className="pd-row" style={{ blockSize: 'var(--ds-h-book)', inlineSize: \`\${share}%\` }} />`), []);
+  assert.deepEqual(rules('apps/customer/src/features/home/screen/home.css', '.home {\n  gap: 0.5rem;\n}'), []);
 });
 
 // Catches: room CSS restyling .app-* kit classes or leaving dead unimported .css files under apps/customer/src

@@ -10,7 +10,6 @@ import { flat, flatTypeMap, litLight, productNames, products, solid } from './to
 import { contrastRatio, deltaE2000, hue, parseColour, toHex } from './colour.js';
 
 const { root: lit, type: litType, dense: pro } = products.desktop;
-const limeA = products.desk.workspace ?? {};
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
 const css = readFileSync(join(here, 'lit.css'), 'utf8');
@@ -350,6 +349,17 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
       }
     }
   });
+  it('draws the desk in the whole of Inter, with the small marks Inter lacks, and its charts in a copy of the same face', () => {
+    const faces = [...fonts.matchAll(/@font-face\s*{([^}]*)}/g)].map((m) => m[1] ?? '');
+    const of = (family: string) => faces.filter((f) => f.includes(`font-family: '${family}'`));
+    const [whole, marks] = of('Inter Desk');
+    expect(products.desk.root['font-ui']).toMatch(/^'Inter Desk', /);
+    expect(whole).toContain('url(./fonts/inter-4.1.woff2)');
+    expect(whole).not.toContain('unicode-range');
+    expect(marks).toMatch(/U\+25B4-25B5[\s\S]*U\+25BE-25BF[\s\S]*U\+2715/);
+    expect(of('Inter Desk Chart')).toHaveLength(1);
+    for (const file of ['inter-4.1.woff2', 'inter-4.1-chart.woff2']) expect(statSync(join(here, 'fonts', file)).size).toBeGreaterThan(0);
+  });
 });
 
 describe('one part per role', () => {
@@ -411,7 +421,7 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
   });
   it("takes the redesign's measures: 32px keys (44px on a phone), 12px panels, 13px words, 17px titles, a 28px total", () => {
-    expect([lit['control-h'], products.desk.root['control-h'], products.phone.root['control-h']]).toEqual(['32px', '32px', '44px']);
+    expect([lit['control-h'], products.phone.root['control-h']]).toEqual(['32px', '44px']);
     const block = (media: string, product: string) =>
       `@media ${media} {\n  :root:where([data-look='lit'][data-product='${product}']) {\n    --lit-control-h: `;
     expect(css).toContain(`${block('(min-width: 48rem)', 'phone')}32px;`);
@@ -458,11 +468,11 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
   });
 });
 
-describe("Lime A: the app's palette, kept by the perp desk in its own scope (intafaced issues 11365, 12740)", () => {
-  const m = { ...lit, ...limeA };
+describe("the app's palette, and today's names inside the desk's frame (intafaced issues 11365, 12740)", () => {
+  const m = lit;
   const scope = (() => {
     const start = css.indexOf("[data-palette='lime-a'] {");
-    expect(start, 'the Lime A scope is in lit.css').toBeGreaterThan(-1);
+    expect(start, "the desk frame's scope is in lit.css").toBeGreaterThan(-1);
     return css.slice(start, css.indexOf('}', start));
   })();
 
@@ -474,7 +484,6 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
     expect([m['primary-fg'], m['on-accent']]).toEqual(['#04110B', '#04110B']);
     expect([m.down, m['down-text'], m['warn-text']]).toEqual(['#FF4D6A', '#FF4D6A', '#F2C14E']);
     expect([m['link-1'], m['link-2'], m['link-3'], m['link-4']]).toEqual(['#3CE0A0', '#D99BFF', '#F2C14E', '#FF94B0']);
-    expect([m['top-glow'], m['header-tint']]).toEqual(['#0F2A1F', '#0A1612']);
   });
 
   it('meets its contrast floors on panel and raised, and text on the key', () => {
@@ -510,20 +519,11 @@ describe("Lime A: the app's palette, kept by the perp desk in its own scope (int
         expect(contrast(m[t], m[s]), `${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("re-values only known roles, on the root and inside the perp desk's scope", () => {
-    const known = new Set<string>(roleNames);
-    for (const k of Object.keys(limeA)) expect(known.has(k), k).toBe(true);
-    expect(css).toContain(":where([data-look='lit']) [data-palette='lime-a'] {");
-    for (const role of roleNames) {
-      const value = limeA[role];
-      if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
-    }
-    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\[data-product='desk'\]\) \{\n {2}--lit-page: #050708;/);
-    for (const role of roleNames)
-      if (limeA[role] && role !== 'top-glow' && role !== 'header-tint') expect(lit[role], role).toBe(limeA[role]);
+  it("gives the desk's frame no colours of its own: the desk has one set, on the root", () => {
+    for (const role of roleNames) expect(scope, role).not.toContain(`${roleVar(role)}: `);
   });
 
-  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A there", () => {
+  it("re-declares today's names inside the scope, so a widget written on --if-* draws the desk's set there", () => {
     for (const name of ['--if-bg', '--if-panel', '--if-raised', '--if-fg', '--if-fg-2', '--if-line', '--if-lime', '--color-surface'])
       expect(scope, name).toMatch(new RegExp(`\\n {2}${name}: `));
   });
@@ -547,7 +547,7 @@ describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every sche
   const schemes = [
     ['dark', lit],
     ['light', { ...lit, ...litLight }],
-    ['Lime A', { ...lit, ...limeA }],
+    ['the desk', products.desk.root],
   ] as const;
   const cases = schemes.flatMap(([scheme, m]) => (['up', 'down'] as const).map((tone) => [scheme, tone, m] as const));
 

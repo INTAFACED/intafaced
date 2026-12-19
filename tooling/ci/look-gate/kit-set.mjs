@@ -3,9 +3,10 @@ const OLD_NAMES =
 
 const DESK_SET = {
   font: '^--lit-font-',
-  size: '^--lit-type-[a-z]+-size$',
+  size: '^--(?:lit-type-[a-z]+-size|ds-t-sheet)$',
+  line: '^--ds-h-(?:book|tape|columns|mid|check)$',
   row: '^--(?:lit-row-h|lit-table-head-h|if-row-h|if-book-row-h|if-table-row-h(?:-dense)?|if-table-head-h(?:-dense)?)$',
-  radius: '^--lit-radius-',
+  radius: '^--(?:lit-radius-|ds-r-)',
   duration: '^--(?:lit-t-[a-z]+|if-dur-[0-9]+|if-t-[a-z]+)$',
   easing: '^--(?:lit-ease(?:-[a-z]+)?|if-ease(?:-[a-z]+)?)$',
 };
@@ -183,6 +184,7 @@ export function measureKit({
     font: new Set([...(raw.font ?? [])].map(family)),
     size: [...(raw.size ?? [])].map((v) => resolve('font-size', v, (c) => px(c.fontSize))).filter(Number.isFinite),
     row: [...(raw.row ?? [])].map((v) => resolve('height', v, (c) => px(c.height))).filter(Number.isFinite),
+    line: [...(raw.line ?? [])].map((v) => resolve('height', v, (c) => px(c.height))).filter(Number.isFinite),
     radius: [...(raw.radius ?? [])]
       .map((v) => resolve('border-start-start-radius', v, (c) => px(c.borderStartStartRadius)))
       .filter(Number.isFinite),
@@ -221,13 +223,22 @@ export function measureKit({
     if (list(c.transitionDuration).some((d) => parseFloat(d) !== 0))
       for (const e of list(c.transitionTimingFunction)) if (active.easing.size && !active.easing.has(e)) put('scale', 'easing ' + e, el);
   }
+  if (document.documentElement.dataset.product === 'desk' && set.size.length) {
+    const least = Math.min(...set.size);
+    for (const el of room.querySelectorAll('*')) {
+      if (el.closest('svg, [data-fallback="lettered"]') || !shown(el)) continue;
+      if (![...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) continue;
+      const s = px(getComputedStyle(el).fontSize);
+      if (s > 0 && s < least - 0.25) put('scale', 'type size ' + round(s) + 'px, under the least the desk sets', el);
+    }
+  }
   for (const el of room.querySelectorAll('tr, [role="row"]')) {
     if (!shown(el) || isApp(el) || !set.row.length) continue;
     const table = el.closest('table, [role="table"], [role="grid"], [role="treegrid"]');
     if (isKit(el) || (table && kitClass(table))) continue;
     const h = el.getBoundingClientRect().height;
     if (!el.innerText?.trim() && !el.querySelector('img, svg, canvas, picture, input, button, select, textarea')) continue;
-    if (h < 2 * Math.min(...set.row) && !near(set.row, h, 1)) put('scale', 'row height ' + round(h) + 'px', el);
+    if (h < 2 * Math.min(...set.row) && !near([...set.row, ...set.line], h, 1)) put('scale', 'row height ' + round(h) + 'px', el);
   }
   if (window.innerWidth <= 430 && appScale.hit.length) {
     const hitMin = Math.min(...appScale.hit);

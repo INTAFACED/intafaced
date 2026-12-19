@@ -1,7 +1,7 @@
 import { LIT_LOOK, roleNames, roleVar, type Role, type TypeRole } from '../lit/contracts.js';
 import { CONSOLE_PALETTE, LIGHT_PALETTE, SHARED_ACCENTS, THEME_EXTRAS, V2_PALETTE } from './palette.js';
 import { productNames, products, type Product } from './products/index.js';
-import type { AppToken, OlderTextStep, RoleMap } from './products/shape.js';
+import type { AppToken, OlderTextStep, RoleMap, TypeSet } from './products/shape.js';
 
 export const cssValue = (v: string): string => v.replace(/#[0-9A-Fa-f]{3,8}\b/g, (m) => m.toLowerCase());
 
@@ -611,12 +611,12 @@ const typeRoleKeys: readonly TypeRole[] = [
   'notice',
   'menu',
 ];
-const typeVars = (product: Product | null) => {
+const typeVars = (set: TypeSet | null) => {
   const out: Record<string, string> = {};
   for (const k of typeRoleKeys) {
     const f = flatTypeMap[k];
-    const t = product
-      ? products[product].type[k]
+    const t = set
+      ? set[k]
       : { size: `var(--if-text-${f})`, line: `var(--if-leading-${f})`, weight: `var(--if-weight-${f})`, tracking: '0' };
     for (const part of ['size', 'line', 'weight', 'tracking'] as const) out[`--lit-type-${k}-${part}`] = t[part];
   }
@@ -688,6 +688,7 @@ const todayInLookRoles: Record<string, string> = {
   '--color-destination-border': 'var(--lit-line-strong)',
 };
 
+const OPAQUE = '(prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce)';
 const L = `:root:where([data-look='${LIT_LOOK}'])`;
 
 const isProduct = (product: Product) =>
@@ -699,6 +700,29 @@ const isProduct = (product: Product) =>
     : `[data-product='${product}']`;
 const lookOf = (product: Product) => `:root:where([data-look='${LIT_LOOK}']${isProduct(product)})`;
 const perProduct = (draw: (product: Product) => string) => productNames.map(draw).join('\n');
+
+function ownBlocks(product: Product): string {
+  const { own, widths = [] } = products[product];
+  if (!own) return '';
+  const scope = (mark = '') => `:root:where(${isProduct(product)}${mark})`;
+  const inMedia = (media: string, list: readonly AppToken[]) => [
+    '',
+    `@media ${media} {`,
+    `  ${scope()} {`,
+    appBlock(list, '    ', own.prefix),
+    '  }',
+    '}',
+  ];
+  return [
+    `${scope()} {`,
+    appBlock(own.tokens, '  ', own.prefix),
+    '}',
+    ...widths.flatMap((w) => (w.own ? inMedia(w.media, w.own) : [])),
+    ...(own.solid
+      ? ['', `${scope("[data-surfaces='solid']")} {`, appBlock(own.solid, '  ', own.prefix), '}', ...inMedia(OPAQUE, own.solid)]
+      : []),
+  ].join('\n');
+}
 
 export function renderLitCss(): string {
   const missing = roleNames.filter((r) => !(r in flat) || productNames.some((p) => !(r in products[p].root)));
@@ -717,7 +741,7 @@ ${decl({ ...roleVars(flat), ...typeVars(null) })}
 /* Each product's own set: the phone app, the desk, and the desktop app, which a page that marks no product takes too. */
 ${perProduct(
   (p) => `${lookOf(p)} {
-${decl({ ...roleVars(products[p].root), ...typeVars(p) })}
+${decl({ ...roleVars(products[p].root), ...typeVars(products[p].type) })}
 }`,
 )}
 
@@ -731,11 +755,14 @@ ${L.replace('])', "][data-surfaces='solid'])")} {
 ${decl(roleVars(solid))}
 }
 
-@media (prefers-contrast: more), (forced-colors: active), (prefers-reduced-transparency: reduce) {
+@media ${OPAQUE} {
   ${L} {
 ${decl(roleVars(solid)).replace(/^/gm, '  ')}
   }
 }
+
+/* A product's own names: what it is drawn with that the others have no role for. */
+${productNames.map(ownBlocks).filter(Boolean).join('\n\n')}
 
 /* Pro density. */
 ${perProduct(
@@ -748,11 +775,11 @@ ${decl(roleVars(products[p].dense))}
 ${productNames
   .flatMap((p) =>
     (products[p].widths ?? [])
-      .filter((w) => w.root)
+      .filter((w) => w.root || w.type)
       .map(
         (w) => `@media ${w.media} {
   ${lookOf(p)} {
-${decl(roleVars(w.root ?? {}), '    ')}
+${decl({ ...roleVars(w.root ?? {}), ...(w.type ? typeVars(w.type) : {}) }, '    ')}
   }
 }`,
       ),
@@ -773,13 +800,24 @@ ${decl(todayInLookRoles)}
 ${perProduct(
   (p) => `:root[data-look='${LIT_LOOK}']:where(${isProduct(p)}) {
 ${decl(olderText(products[p].olderText))}
-}`,
+}${(products[p].widths ?? [])
+    .map((w) =>
+      w.olderText
+        ? `
+@media ${w.media} {
+  :root[data-look='${LIT_LOOK}']:where(${isProduct(p)}) {
+${decl(olderText(w.olderText), '    ')}
+  }
+}`
+        : '',
+    )
+    .join('')}`,
 )}
 
-/* The desk's own frame (DeskShell): its roles, and today's names re-declared in the same scope, since a custom property
-   that reads another resolves where it is declared. */
+/* Inside the desk's own frame (DeskShell): today's names again, since a custom property that reads another resolves where
+   it is declared, and a person's own up and down colours are set in there. */
 :where([data-look='${LIT_LOOK}']) [data-palette='lime-a'] {
-${decl({ ...roleVars(products.desk.workspace ?? {}), ...todayInLookRoles, ...olderText(products.desk.olderText) })}
+${decl(todayInLookRoles)}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -812,12 +850,12 @@ const partsScope = (product: Product) => inProduct(product, product === 'desk' ?
 export function renderAppCss(): string {
   return [
     '/**',
-    " * The app's parts' tokens (--app-*), a set for each product, and the desk's own (--ds-*). GENERATED from",
+    " * The app's parts' tokens (--app-*), a set for each product. GENERATED from",
     ' * src/tokens/products/ by src/tokens/generate.ts. Do not edit by hand: src/app/app.test.ts fails if the two drift.',
     ' * Load after lit/lit.css and lit/fonts.css.',
     ' */',
     ...productNames.flatMap((product) => {
-      const { frame, parts, widths = [], own } = products[product];
+      const { frame, parts, widths = [] } = products[product];
       return [
         '',
         `${inProduct(product, `${APP_SCOPE}:not(.app-workspace)`)} {`,
@@ -830,7 +868,6 @@ export function renderAppCss(): string {
         ...widths.flatMap((w) =>
           w.parts ? ['', `@media ${w.media} {`, `  ${partsScope(product)} {`, appBlock(w.parts, '    '), '  }', '}'] : [],
         ),
-        ...(own?.tokens.length ? ['', `:root:where(${isProduct(product)}) {`, appBlock(own.tokens, '  ', own.prefix), '}'] : []),
       ];
     }),
     '',
