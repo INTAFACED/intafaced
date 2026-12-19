@@ -58,7 +58,6 @@ import {
   setQuery,
   leftOpen,
   listenForKeys,
-  restPointer,
   isRecalling,
   recall,
   setUi,
@@ -69,6 +68,7 @@ import {
   warmBox,
   type Menu,
 } from './ui';
+import { pointerMoved, restPointer } from './pointer';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl ';
@@ -304,6 +304,12 @@ function rightOf(r: Result, w: World, hidden: boolean): ReactNode {
   );
 }
 
+function whyNot(spec: FormSpec, hidden: boolean): string | null {
+  const problem = planOf(spec)?.problem;
+  if (!problem) return null;
+  return hidden ? problem.replace(/: [^:]*\d.*$/, '.') : problem;
+}
+
 function verbOf(r: Result | undefined): string | null {
   if (!r || r.off) return null;
   if (r.kind === 'type') return 'Go on';
@@ -474,6 +480,13 @@ function List({ active }: { active: boolean }) {
       return;
     }
 
+    if (e.key === 'Tab' && plain) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) go();
+      return;
+    }
+
     if (!plain) {
       if (e.key === 'Enter') e.preventDefault();
       return;
@@ -607,7 +620,8 @@ function List({ active }: { active: boolean }) {
                 onClick: () => (isPhone ? pick(r) : setUi({ at: i })),
                 onDoubleClick: () => pick(r),
               } as const;
-              if (r.card && gi === 0 && ri === 0)
+              if (r.card && gi === 0 && ri === 0) {
+                const stuck = r.kind === 'form' ? whyNot(r.spec, hideBalances) : null;
                 return (
                   <div key={r.id} {...open} className="bx-answer">
                     <div>
@@ -619,12 +633,13 @@ function List({ active }: { active: boolean }) {
                       <span className="bx-q">{r.card.getLabel}</span>
                       <strong>{r.card.get}</strong>
                     </div>
-                    <p>
-                      {hideBalances && /you have \d/.test(r.card.note) ? 'more than you have' : r.card.note}
+                    <p className={stuck ? 'bx-warn' : undefined}>
+                      {stuck ?? r.card.note}
                       {r.sub ? ` · ${r.sub}` : ''}
                     </p>
                   </div>
                 );
+              }
               return (
                 <div
                   key={r.id}
@@ -969,7 +984,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
                 className="bx-row"
                 data-set={a.id === 'set-word' || undefined}
                 onPointerMove={() => {
-                  if (document.documentElement.dataset.bxPointer && i !== at) setUi({ menu: { ...menu, at: i } });
+                  if (pointerMoved() && i !== at) setUi({ menu: { ...menu, at: i } });
                 }}
                 onPointerDown={(e) => {
                   if (e.button === 0 && !e.ctrlKey) pressedOn.current = a.id;
@@ -1038,7 +1053,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
                 if (!e.repeat) runInlineAction(action.id, thing);
               }
             } else if (chosen) {
-              if (e.key === 'Backspace' && !menu.typed) remove();
+              if (e.key === 'Backspace' && !menu.typed && !e.repeat) remove();
             } else if (mod && !e.altKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
               e.preventDefault();
               e.stopPropagation();
@@ -1049,7 +1064,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
               setUi({ menu: { ...menu, at: nextIdx } });
             } else if (((e.key === 'ArrowLeft' && !set) || e.key === 'Backspace') && !menu.typed) {
               e.preventDefault();
-              back();
+              if (e.key !== 'Backspace' || !e.repeat) back();
             }
           }}
         />
@@ -1663,7 +1678,7 @@ function PageMenuView() {
             data-bx="row"
             data-on={i === page.at || undefined}
             data-danger={a.danger || undefined}
-            onMouseMove={() => i !== page.at && setUi({ page: { ...page, at: i } })}
+            onPointerMove={() => pointerMoved() && i !== page.at && setUi({ page: { ...page, at: i } })}
             onClick={() => choose(a)}
           >
             <Mark icon={a.icon} />

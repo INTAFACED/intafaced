@@ -1,5 +1,6 @@
 .bx {
   --bx-wash: color-mix(in srgb, var(--app-text-1) 11%, transparent);
+  --bx-pointed: color-mix(in srgb, var(--app-text-1) 5%, transparent);
   --bx-hair: color-mix(in srgb, var(--app-text-1) 8%, transparent);
   font-family: var(--app-font-ui);
   font-size: var(--app-t-label);
@@ -297,9 +298,16 @@
   text-align: start;
   justify-content: flex-start;
 }
-:root[data-bx-pointer] .bx-row:hover,
-:root[data-bx-pointer] .bx [data-bx='row']:hover {
-  background: color-mix(in srgb, var(--app-text-1) 5%, transparent);
+.bx-row[data-pointed='on'] {
+  background: var(--bx-pointed);
+}
+.bx-row[data-pointed='left']:not([aria-selected='true']) {
+  animation: bx-pointer-left 70ms linear;
+}
+@keyframes bx-pointer-left {
+  from {
+    background-color: var(--bx-pointed);
+  }
 }
 .bx-row[aria-selected='true'],
 .bx-row[data-on],
@@ -358,7 +366,7 @@
   margin-inline-end: calc(var(--app-sp-1) * -1) !important;
 }
 .bx-row:is([aria-selected='true'], :focus-within) > [data-bx='dots'],
-:root[data-bx-pointer] .bx-row:hover > [data-bx='dots'] {
+.bx-row[data-pointed='on'] > [data-bx='dots'] {
   visibility: visible;
 }
 @media (min-width: 768px) {

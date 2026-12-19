@@ -20,6 +20,7 @@ import { TRIAL } from './trial';
 import { getMine, keepSearch, setMine, suggestWord, used, pinOf } from './mine';
 import { getWorld, readPrices } from './store';
 import { needsAmount, planOf, type Outcome, type Plan } from './plan';
+import { watchPointer } from './pointer';
 
 export type View = { v: 'list' } | { v: 'form'; spec: FormSpec } | { v: 'review'; spec: FormSpec };
 
@@ -247,13 +248,42 @@ const remember = () => {
 };
 
 export const KEEP_SEARCH_MS = 90_000;
+export const CLEAR_AFTER_ACTION_MS = 15_000;
+export const boxClock = {
+  now: () => performance.now(),
+  later: (run: () => void, ms: number): void => void setTimeout(run, ms),
+};
 let keptSearch: { query: string; at: number | null; grown: boolean; closedAt: number } | null = null;
+
+let actedOn: { text: string; at: number } | null = null;
+
+function noteAction() {
+  if (!ui.open || !ui.query.trim()) return;
+  actedOn = { text: ui.query, at: boxClock.now() };
+  boxClock.later(clearActedOn, CLEAR_AFTER_ACTION_MS);
+}
+
+function clearActedOn() {
+  if (!actedOn || boxClock.now() - actedOn.at < CLEAR_AFTER_ACTION_MS) return;
+  const { text } = actedOn;
+  actedOn = null;
+  if (!ui.open) {
+    if (keptSearch?.query !== text) return;
+    keptSearch = null;
+  } else {
+    if (top().v !== 'list' || ui.query !== text) return;
+    recalling = null;
+    setUi({ query: '', at: null, grown: false });
+  }
+  keepSearch(text);
+}
 
 export function openBox(typed = '', view?: View) {
   navToken += 1;
   resetReviewPaint();
   remember();
-  const kept = !typed && !view && keptSearch && performance.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
+  clearActedOn();
+  const kept = !typed && keptSearch && boxClock.now() - keptSearch.closedAt < KEEP_SEARCH_MS ? keptSearch : null;
   keptSearch = null;
   const query = kept ? kept.query : typed;
   const context = ui.open ? ui.context : thingOnPage();
@@ -292,7 +322,7 @@ export const leftOpen = (): FormSpec | null => (ui.left && performance.now() - l
 export function closeBox(restore = true) {
   navToken += 1;
   resetReviewPaint();
-  if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: performance.now() };
+  if (ui.open) keptSearch = { query: ui.query, at: ui.at, grown: ui.grown, closedAt: boxClock.now() };
   const now = top();
   const leaving = (now.v === 'form' || now.v === 'review') && needsAmount(now.spec) && hasDraftInput(now.spec);
   if (leaving) leftAt = performance.now();
@@ -327,9 +357,14 @@ function hasDraftInput(spec: FormSpec): boolean {
 
 export function backToRoot() {
   resetReviewPaint();
+  keepSearch(ui.query);
+  recalling = null;
   flushSync(() =>
     setUi({
       stack: [{ v: 'list' }],
+      query: '',
+      at: null,
+      grown: false,
       menu: null,
       host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
     }),
@@ -356,10 +391,16 @@ export function back() {
         host: ui.host.phase === 'unknown' ? ui.host : IDLE_HOST,
       }),
     );
-    if (top().v === 'list') listInputEl?.focus({ preventScroll: true });
+    if (top().v === 'list') {
+      listInputEl?.focus({ preventScroll: true });
+      listInputEl?.select();
+    }
     return;
   }
-  if (ui.stack[0]!.v === 'list' && ui.query) return setUi({ query: '', at: null, grown: false });
+  if (ui.stack[0]!.v === 'list' && ui.query) {
+    keepSearch(ui.query);
+    return setUi({ query: '', at: null, grown: false });
+  }
   if (ui.stack[0]!.v === 'list' && ui.grown) return setUi({ grown: false, at: null });
   closeBox();
 }
@@ -532,6 +573,7 @@ function settleOutcomes(spec: FormSpec, shownPlan: Plan, key: string, outcomes: 
 }
 
 function finished(spec: FormSpec) {
+  noteAction();
   drafts.delete(draftKey(spec));
   ui = { ...ui, left: null, stack: [{ v: 'list' }], host: IDLE_HOST };
   closeBox();
@@ -572,6 +614,7 @@ function tellDemoOrder(key: string, spec: FormSpec) {
 export const dropToast = (id: number) => setUi({ toasts: ui.toasts.filter((x) => x.id !== id) });
 
 function didIt(action: string, thing: string) {
+  noteAction();
   const id = `${action}|${thing}`;
   const mine = getMine();
   const times = (mine.done[id] ?? 0) + 1;
@@ -754,9 +797,13 @@ export function pick(r: Result) {
     if (r.id.startsWith('g:')) used(`${areaOf(location.pathname)}/${r.id}`);
   }
   if (r.kind === 'type') return setUi({ query: r.text, at: null });
-  if (r.kind === 'keys') return togglePageKeys();
+  if (r.kind === 'keys') {
+    noteAction();
+    return togglePageKeys();
+  }
   if (r.kind === 'form') return openForm(r.spec);
   if (r.kind === 'act') return doAction(r.action, r.thing);
+  noteAction();
   navigateAndClose(r.kind === 'go' ? r.href : openOf(r.thing));
 }
 
@@ -831,27 +878,11 @@ const probe: TrialBoxProbe = {
 
 if (typeof window !== 'undefined') (window as { __trialBox?: TrialBoxProbe }).__trialBox = probe;
 
-const POINTER = 'bxPointer';
-export const restPointer = () => {
-  if (typeof document !== 'undefined') delete document.documentElement.dataset[POINTER];
-};
-let pointerAt = '';
-
 let listening = false;
 export function listenForKeys() {
   if (listening || typeof window === 'undefined') return;
   listening = true;
-  window.addEventListener(
-    'pointermove',
-    (e) => {
-      const here = `${e.clientX},${e.clientY}`;
-      if (here === pointerAt) return;
-      pointerAt = here;
-      document.documentElement.dataset[POINTER] = 'moved';
-    },
-    true,
-  );
-  window.addEventListener('keydown', restPointer, true);
+  watchPointer();
 
   window.addEventListener(
     'keydown',
