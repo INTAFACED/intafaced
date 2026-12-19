@@ -223,9 +223,18 @@ export const shardOf = (name) =>
 
 export const joinReports = (reports) => ({ suites: reports.flatMap((r) => r?.suites ?? []) });
 
+export async function runArtifacts(gh, repo, runId) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100&page=${page}`);
+    if (!Array.isArray(json?.artifacts)) return [];
+    all.push(...json.artifacts);
+    if (json.artifacts.length < 100) return newestArtifacts(all);
+  }
+}
+
 async function runReport(gh, repo, runId, token, { partial = false, shards = null } = {}) {
-  const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  const live = newestArtifacts(json?.artifacts);
+  const live = await runArtifacts(gh, repo, runId);
   const artifact = shards ? null : live.find((a) => a.name === JOURNEYS_ARTIFACT);
   if (artifact) return artifactReport(artifact, runId, token);
   if (!partial && !shards) return null;
@@ -237,8 +246,7 @@ async function runReport(gh, repo, runId, token, { partial = false, shards = nul
 }
 
 async function runLeftOut(gh, repo, runId, token) {
-  const { json } = await gh('GET', `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  const artifact = newestArtifacts(json?.artifacts).find((a) => a.name === LEAVE_OUT_ARTIFACT);
+  const artifact = (await runArtifacts(gh, repo, runId)).find((a) => a.name === LEAVE_OUT_ARTIFACT);
   if (!artifact) return new Set();
   const res = await githubFetch(artifact.archive_download_url, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (res.status === 403 || res.status === 429) throw new Error(refusal(res, `the leave-out list of run ${runId}`));
