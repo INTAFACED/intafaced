@@ -375,17 +375,9 @@ async function recordWalkthrough(browser, width, height) {
 
   // Step 6: Close half through the review host and cancel there
   await page.locator('.bx-menu [role="menuitem"]', { hasText: /Close half/i }).click();
-  await page.waitForTimeout(2200);
+  await page.waitForTimeout(2400);
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(1100);
-
-  // Step 6b: Press F to show the real Flatten review, then Escape to cancel
-  await page.click('[data-testid="term-chart-pane"]', { position: { x: 40, y: 80 } });
-  await page.waitForTimeout(200);
-  await page.keyboard.press('f');
-  await page.waitForTimeout(1800);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(1400);
 
   // Step 7: Switch the background + measure frame timing with glass & background active!
   await page.click('[data-testid="term-appearance-btn"]');
