@@ -6,7 +6,7 @@ import { readDispatchedKey } from '../payout-dispatch.js';
 
 // The failure code the payout reconciler writes when it reverses a dispatched payout because the rail's status query
 // said the original key was not sent. Every other reversal follows a refusal the rail gave to the send itself.
-export const STATUS_QUERY_NOT_SENT = 'rail.not_sent';
+const STATUS_QUERY_NOT_SENT = 'rail.not_sent';
 
 export type PayoutFailoverRefusalCode = 'pay.guard_payout_prior_attempt_sent' | 'pay.guard_payout_prior_attempt_unconfirmed';
 
@@ -70,7 +70,7 @@ export async function askRailAgain(rails: PayoutStatusRails | undefined, prior: 
   return judgePriorAttempt(status);
 }
 
-export async function readPriorNotSentAttempts(tx: Sql, settlementId: string, attempt: number): Promise<PriorNotSentAttempt[]> {
+async function readPriorNotSentAttempts(tx: Sql, settlementId: string, attempt: number): Promise<PriorNotSentAttempt[]> {
   const rows = await tx<Array<{ admission_id: string; attempt: number; rail_id: string; dispatched: unknown; late_send: boolean }>>`
     SELECT a.id::text AS admission_id, a.attempt, a.rail_id, d.payload AS dispatched,
            EXISTS (SELECT 1 FROM pay.payout_late_sends l WHERE l.admission_id = a.id) AS late_send
@@ -91,7 +91,7 @@ export async function readPriorNotSentAttempts(tx: Sql, settlementId: string, at
   }));
 }
 
-export async function recordLateSend(
+async function recordLateSend(
   sql: Sql,
   input: { settlementId: string; prior: PriorNotSentAttempt; railRef: string; amount: Amount | null; assetId: string | null },
 ): Promise<void> {
