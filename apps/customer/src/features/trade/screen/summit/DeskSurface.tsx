@@ -1,5 +1,5 @@
 import { useResizeObserver } from '../../../../shared/outside';
-import { useState, type RefObject, type ReactNode, type CSSProperties, type KeyboardEventHandler } from 'react';
+import { useRef, useState, type RefObject, type ReactNode, type CSSProperties, type KeyboardEventHandler } from 'react';
 import type { DeskPanel, DeskWorkspaceV2 as Desk } from '@intafaced/contracts/desk-layouts-preferences';
 import { treeOf, moveBorder, resetBorder, type Tree } from '../perps/layouts';
 import { whole } from './desk-plan';
@@ -7,7 +7,6 @@ import { whole } from './desk-plan';
 function splitList(t: Tree | null): Extract<Tree, { kind: 'split' }>[] {
   return !t || t.kind === 'panel' ? [] : [t, ...splitList(t.a), ...splitList(t.b)];
 }
-const percent = (n: number) => (n / 24) * 100 + '%';
 
 interface SurfaceProps {
   desk: Desk;
@@ -33,6 +32,7 @@ export function DeskSurface({
   children,
   className = '',
 }: SurfaceProps) {
+  const dragFrom = useRef(0);
   const [ghost, preview] = useState<Desk | null>(null);
   const [{ w, h }, measure] = useState({ w: 0, h: 0 });
   useResizeObserver(stage, () => {
@@ -82,48 +82,59 @@ export function DeskSurface({
         splits.map(({ path, axis, region: r, at }) => {
           const col = axis === 'cols';
           const resize = (v: number) => moveBorder(desk, path, v, (p) => least(col, p));
+          const along = (e: React.PointerEvent) => (col ? e.clientX : e.clientY);
           const pointer = (e: React.PointerEvent) => {
-            const rect = stage.current!.getBoundingClientRect();
-            return resize(24 * (col ? (e.clientX - rect.x) / rect.width : (e.clientY - rect.y) / rect.height));
+            const room = stage.current!;
+            const size = col ? room.clientWidth : room.clientHeight;
+            return resize(at + (24 * (along(e) - dragFrom.current)) / size);
           };
           return (
             <div
               key={path}
-              role="separator"
-              tabIndex={0}
-              aria-label={labels[col ? 0 : 1]}
-              aria-orientation={col ? 'vertical' : 'horizontal'}
-              aria-valuenow={at}
-              aria-valuemax={24}
-              className={'sm-divider ' + axis}
+              className={'sm-track ' + axis}
               style={
                 col
-                  ? { left: percent(at), top: percent(r.y), height: percent(r.h) }
-                  : { top: percent(at), left: percent(r.x), width: percent(r.w) }
+                  ? { gridColumn: at + 1, gridRow: [r.y + 1, r.y + r.h + 1].join(' / ') }
+                  : { gridRow: at + 1, gridColumn: [r.x + 1, r.x + r.w + 1].join(' / ') }
               }
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                dismiss?.();
-              }}
-              onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) preview(pointer(e));
-              }}
-              onPointerUp={(e) => {
-                preview(null);
-                commit(pointer(e));
-              }}
-              onPointerCancel={() => preview(null)}
-              onDoubleClick={template ? () => commit(resetBorder(desk, path, template)) : undefined}
-              onKeyDown={(e) => {
-                if (e.altKey || e.ctrlKey || e.metaKey) return;
-                const delta = (col ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']).indexOf(e.key);
-                if (delta >= 0) {
+            >
+              <div
+                role="separator"
+                tabIndex={0}
+                aria-label={labels[col ? 0 : 1]}
+                aria-orientation={col ? 'vertical' : 'horizontal'}
+                aria-valuenow={at}
+                aria-valuemax={24}
+                className={'sm-divider ' + axis}
+                onPointerDown={(e) => {
+                  if (!e.isPrimary || e.button !== 0) return;
                   e.preventDefault();
-                  e.stopPropagation();
-                  commit(resize(at + (delta ? 1 : -1)));
-                }
-              }}
-            />
+                  e.currentTarget.focus({ preventScroll: true });
+                  dragFrom.current = along(e);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  dismiss?.();
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) preview(pointer(e));
+                }}
+                onPointerUp={(e) => {
+                  if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                  preview(null);
+                  commit(pointer(e));
+                }}
+                onPointerCancel={() => preview(null)}
+                onDoubleClick={template ? () => commit(resetBorder(desk, path, template)) : undefined}
+                onKeyDown={(e) => {
+                  if (e.altKey || e.ctrlKey || e.metaKey) return;
+                  const delta = (col ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']).indexOf(e.key);
+                  if (delta >= 0) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    commit(resize(at + (delta ? 1 : -1)));
+                  }
+                }}
+              />
+            </div>
           );
         })}
     </div>
