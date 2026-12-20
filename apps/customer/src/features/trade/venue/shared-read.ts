@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useSyncExternalStore } 
 import type { ApiResult } from '../../../shared/api';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
 export type SharedRead<T> = {
@@ -35,6 +36,7 @@ type Failure = SharedRead<unknown>['failure'];
 
 const STALE_INTERVALS = 3;
 const MIN_STALE_MS = 30_000;
+const NOT_OFFERED_RETRY_MS = 60_000;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
@@ -118,7 +120,9 @@ function start(entry: Entry) {
       entry.parked = true;
       return;
     }
-    entry.timer = setTimeout(() => void loop(), every(entry, entry.snapshot.failure === null ? 'everyMs' : 'retryMs'));
+    const { failure } = entry.snapshot;
+    const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
+    entry.timer = setTimeout(() => void loop(), isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
   };
   void loop();
 }

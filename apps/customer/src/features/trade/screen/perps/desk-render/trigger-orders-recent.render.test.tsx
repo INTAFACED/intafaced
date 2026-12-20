@@ -66,10 +66,10 @@ describe('Recent orders and History name a stop loss and a take profit by their 
     mockState.orders = [];
     render(perps());
     const expected = {
-      '0x51': 'Stop loss: armed, triggers at 1,455 on the mark price',
-      '0x7b': 'Take profit: armed, triggers at 1,679 on the mark price',
-      '0x52': 'Stop loss: triggered at 1,455 on the mark price',
-      '0x7c': 'Take profit: triggered at 1,679 on the mark price',
+      '0x51': 'Stop loss at 1,455: armed (mark price)',
+      '0x7b': 'Take profit at 1,679: armed (mark price)',
+      '0x52': 'Stop loss at 1,455: triggered (mark price)',
+      '0x7c': 'Take profit at 1,679: triggered (mark price)',
       '0x99': 'Market',
     };
     const recent = host.querySelector('[data-testid="perps-recent-orders"]')!;
@@ -93,6 +93,6 @@ describe('Recent orders and History name a stop loss and a take profit by their 
     render(perps());
     act(() => savePreferences({ hideBalances: true }));
     const recent = host.querySelector('[data-testid="perps-recent-orders"]')!;
-    expect(typeOf(recent, '0x51')).toBe(`Stop loss: armed, triggers at ${HIDDEN_MASK} on the mark price`);
+    expect(typeOf(recent, '0x51')).toBe(`Stop loss at ${HIDDEN_MASK}: armed (mark price)`);
   });
 });

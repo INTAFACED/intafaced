@@ -587,6 +587,39 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     expect(flagWith(null)).toBeNull();
     expect(flagWith('32')).toContain('the venue would liquidate this long before the stop triggers');
   });
+
+  // Catches: one cross order shown with two liquidation prices, the account's in the stop's warning and the order's own in the row below it; each figure is right by itself.
+  it('a cross order has one liquidation price: the row and the stop’s warning both count the whole account', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    const marginTiers = {
+      known: true as const,
+      value: [{ fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' }],
+    };
+    world.markets = [{ ...BTC, marginTiers }];
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    const shown = (crossAvailable: string | null) => {
+      world.crossAvailable = crossAvailable;
+      render();
+      order();
+      const row = () => summary().match(/Liquidation, est\.(.*)$/)?.[1] ?? '';
+      const before = row();
+      typeIn(field('input[aria-label="Stop loss (optional)"]'), '58000');
+      const after = row();
+      const warned = ticket()
+        .querySelector('[data-testid="venue-stop-past-liquidation"]')
+        ?.textContent?.match(/liquidation price, ([\d,.]+):/)?.[1];
+      act(() => root!.unmount());
+      root = null;
+      expect(after).toBe(before);
+      return { row: before, warned };
+    };
+    const short = shown('32');
+    expect(short.warned).toMatch(/^[\d,.]+$/);
+    expect(short.row.startsWith(short.warned!)).toBe(true);
+    expect(short.row).toContain('With your whole account behind it');
+    expect(shown('5000').row).toMatch(/^None: your whole account covers this order/);
+    expect(shown(null).row).toContain('If only this order’s margin backs it');
+  });
 });
 
 describe('J-derivatives-08 #1, issue 14857: the funding rate on the ticket', () => {

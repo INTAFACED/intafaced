@@ -443,6 +443,7 @@ export function VenueChartOrders({
         )
       : null;
 
+  const becomesPostOnly = movesPostOnly && move?.stage === 'review' && move.intent.timeInForce === 'GTC';
   return (
     <div className="lt-stack-tight lt-tight" data-testid="chart-trading" data-locked={locked ? 'true' : 'false'}>
       {overlay}
@@ -547,7 +548,7 @@ export function VenueChartOrders({
       {move?.stage === 'review' && (
         <div className="lt-callout" role="dialog" aria-label={t('Review move')} data-testid="chart-move-review">
           <p>
-            {t('Move line', {
+            {t(becomesPostOnly ? 'Move line post only' : 'Move line', {
               side: sideWord(move.order.side),
               amount: displayAmount(move.order.remaining),
               asset: market.baseAsset,
@@ -556,7 +557,7 @@ export function VenueChartOrders({
             })}
           </p>
           <p>{t('Move note')}</p>
-          {movesPostOnly && move.intent.timeInForce === 'GTC' ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
+          {becomesPostOnly ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
           <p data-testid="chart-move-lock" data-lock={move.preview.lock.amount}>
             {t('Move lock', { lock: `${displayAmount(move.preview.lock.amount)} ${move.preview.lock.asset}` })}
           </p>
