@@ -71,7 +71,12 @@ export function ExplorerPage({ title }: { title: string }) {
         headers['content-type'] = 'application/json';
         headers['idempotency-key'] = await businessKey(route, raw);
       }
-      const res = await fetch(`${origin}${pathOf(route, merchantId)}`, { method: route.method, headers, body: raw, credentials: 'omit' });
+      const res = await fetch(`${origin}${pathOf(route, merchantId)}`, {
+        method: route.method,
+        headers,
+        body: raw,
+        credentials: 'same-origin',
+      });
       const text = await res.text();
       let parsed: unknown = null;
       try {
