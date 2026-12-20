@@ -1,5 +1,6 @@
 import { useMemo, useState, Suspense, type ReactNode } from 'react';
 import { Coin, Key, Skel } from '@intafaced/ui/app';
+import { useMediaQuery } from '../../../shared/outside';
 import { useFavorites } from '../../../data';
 import { useSession } from '../../session';
 import { compareDecimal } from '../../../data/decimal';
@@ -58,7 +59,7 @@ function Watchlist({ markets, tickers }: { markets: Props['markets']; tickers: P
   const saved = list.filter((item) => isFavorite(item.symbol));
   return (
     <section className="portfolio-watch" aria-label={t('Watchlist')}>
-      <h2>
+      <h2 className="app-head">
         {t('Watchlist')} <span>{saved.length}</span>
       </h2>
       {!saved.length && <p>{t('Star a market')}</p>}
@@ -111,11 +112,19 @@ const absolute = (x: string | null) => {
 };
 function Impact({ value, maximum }: { value: Decimal | null; maximum: bigint }) {
   if (value === null || maximum === 0n) return null;
-  const end = 50 + Number(((dec(value) ?? 0n) * 5000n) / maximum) / 100;
+  const scaled = ((dec(value) ?? 0n) * 5000n) / maximum;
   return (
-    <svg aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none">
-      <path d="M50 0V10" stroke="currentColor" opacity=".35" />
-      <rect x={Math.min(50, end)} y="3" width={Math.abs(50 - end)} height="4" rx="1" fill="currentColor" />
+    <svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
+      <path d="M5000 0V10" strokeWidth="100" stroke="currentColor" opacity=".35" />
+      <rect
+        x={String(5000n + (scaled < 0n ? scaled : 0n))}
+        y="3"
+        width={String(scaled < 0n ? -scaled : scaled)}
+        height="4"
+        rx="100"
+        ry="1"
+        fill="currentColor"
+      />
     </svg>
   );
 }
@@ -145,7 +154,7 @@ function Contributors({
   const max = absolute(ranked[0]?.usdChange24h ?? null);
   return (
     <section className="portfolio-impact" aria-label={t('Top contributors')}>
-      <h2>
+      <h2 className="app-head">
         {t('Price moves')}{' '}
         <span data-trend={hidden ? undefined : trendOf(total)}>
           <Shown value={num.moneyChange(total)} hidden={hidden} />
@@ -193,6 +202,7 @@ export function PortfolioWorkspace({
   const { t } = commandCopy.useCopy();
   const copy = homeCopy.useCopy();
   const standing = useHomeStanding();
+  const wide = useMediaQuery('(min-width: 2200px)');
   const owner = useHomeOwner();
   const valuation = standing?.valuation;
   const bank = !launch && portfolio.status === 'ready' ? portfolio.data : null;
@@ -262,7 +272,7 @@ export function PortfolioWorkspace({
   return (
     <>
       <div className="portfolio-workspace">
-        <Watchlist markets={markets} tickers={tickers} />
+        {wide && <Watchlist markets={markets} tickers={tickers} />}
         <div className="portfolio-main">
           <section className="portfolio-scene" data-testid="home-hero">
             <div className="portfolio-overview">
@@ -369,7 +379,7 @@ export function PortfolioWorkspace({
             <div className="portfolio-snapshot">
               {selected ? (
                 <>
-                  <h2>
+                  <h2 className="app-head">
                     <a data-portfolio-symbol="" href={coinHref(selected.asset)}>
                       <Coin asset={selected.asset} />
                       {selected.asset}

@@ -213,12 +213,13 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await connectDemoWallet(page, { signedIn: true });
   const ticket = page.getByTestId('portfolio-order');
   const order = ticket.locator('input').first();
-  const holding = page.locator('.portfolio-table tbody tr');
+  const holding = page.locator('#root .portfolio-table tbody tr');
   const chart = page.getByTestId('home-value-chart').locator('.app-foil');
   await expect(holding.first()).toBeVisible();
+  await expect(page.locator('#boot-frame')).toBeHidden();
   await expect(page.locator('button[data-contributor]').first()).toBeVisible();
   await expect(order).toBeVisible();
-  await expect(page.locator('.portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
+  await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
   for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
     [1440, 900, 0, 1054, 363, 433, 604, 869],
     [2560, 1440, 589, 2128, 519, 589, 1091, 1129],
@@ -229,12 +230,12 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
     await expect
       .poll(
         async () => {
-          const overview = await page.locator('.portfolio-scene').boundingBox();
-          const companion = await page.locator('.portfolio-companion').boundingBox();
-          const selected = await page.locator('.portfolio-selected').boundingBox();
+          const overview = await page.locator('#root .portfolio-scene').boundingBox();
+          const companion = await page.locator('#root .portfolio-companion').boundingBox();
+          const selected = await page.locator('#root .portfolio-selected').boundingBox();
           const row = await holding.first().boundingBox();
-          const orderBox = await page.locator('.portfolio-ticket').boundingBox();
-          const table = await page.locator('.portfolio-table').boundingBox();
+          const orderBox = await page.locator('#root .portfolio-ticket').boundingBox();
+          const table = await page.locator('#root .portfolio-table').boundingBox();
           if (!orderBox || !table) return Infinity;
           if (!overview || !companion || !selected || !row) return Infinity;
           return Math.max(
@@ -291,7 +292,7 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await expect(dialog).toHaveCount(0);
   expect(accepts).toEqual([]);
   await page.locator('button[data-contributor]').filter({ hasText: 'ETH' }).click();
-  await expect(page.locator('.portfolio-snapshot h2')).toContainText('ETH');
+  await expect(page.locator('#root .portfolio-snapshot h2')).toContainText('ETH');
   await expect(page.getByRole('button', { name: 'Buy PURR' })).toHaveCount(0);
   await purr.click();
   await expect(order).toHaveValue('');
@@ -304,5 +305,5 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await expect(ticket).toHaveCount(0);
   await expect(page.locator('[data-contributor] button,button[data-contributor]')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.portfolio-workspace')).toHaveCount(0);
+  await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
 });

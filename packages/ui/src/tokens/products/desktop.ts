@@ -209,20 +209,25 @@ export const desktop: ProductSet = {
     'radius-panel': '6px',
     'radius-tile': '6px',
   },
-  parts: [
-    ['portfolio-page', '#0e1113', 'portfolio canvas'],
-    ['portfolio-text', '#f1f4f5', 'primary portfolio text'],
-    ['portfolio-mute', '#a2b1b7', 'portfolio captions'],
-    ['portfolio-line', 'rgba(214,235,234,0.10)', 'portfolio dividers'],
-    ['portfolio-light', 'radial-gradient(at 62% -12%, rgba(115,153,154,0.055), transparent 57%)', 'top of the portfolio'],
-    [
-      'portfolio-panel',
-      'linear-gradient(154deg,rgba(207,235,231,0.043),rgba(203,224,224,0.02) 76%)',
-      'selected asset and return breakdown',
+  own: {
+    prefix: 'app',
+    tokens: [
+      ['portfolio-page', '#0e1113', 'portfolio canvas'],
+      ['portfolio-text', '#f1f4f5', 'primary portfolio text'],
+      ['portfolio-mute', '#a2b1b7', 'portfolio captions'],
+      ['portfolio-line', 'rgba(214,235,234,0.10)', 'portfolio dividers'],
+      ['portfolio-light', 'radial-gradient(at 62% -12%, rgba(115,153,154,0.055), transparent 57%)', 'top of the portfolio'],
+      [
+        'portfolio-panel',
+        'linear-gradient(154deg,rgba(207,235,231,0.043),rgba(203,224,224,0.02) 76%)',
+        'selected asset and return breakdown',
+      ],
+      ['portfolio-trace', '#66e8ab', 'portfolio value, independent of sign'],
+      ['portfolio-chart', 'radial-gradient(73% 89% at 65% 58%,rgba(76,211,150,0.04),transparent)', 'light behind value history'],
+      ['portfolio-mark', 'rgba(100,190,145,.105)', 'selection'],
     ],
-    ['portfolio-trace', '#66e8ab', 'portfolio value, independent of sign'],
-    ['portfolio-chart', 'radial-gradient(73% 89% at 65% 58%,rgba(76,211,150,0.04),transparent)', 'light behind value history'],
-    ['portfolio-mark', 'rgba(100,190,145,.105)', 'selection'],
+  },
+  parts: [
     ['portfolio-rail', 'clamp(346px,26.8vw,432px)', 'trade and contribution column'],
     ['portfolio-spark', 'clamp(90px, 15dvh, 220px)', 'selected holding on tall displays'],
     ['portfolio-history', '280px', 'activity under holdings on tall displays'],
