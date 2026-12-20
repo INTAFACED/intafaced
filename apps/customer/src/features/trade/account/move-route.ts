@@ -13,6 +13,11 @@ export async function depositRoute(polled: VenueDepositRoute | null, readNow: ()
   return now.ok ? routeOf(now.data) : polled;
 }
 
+export function underMinimum(amount: string, route: Pick<VenueDepositRoute, 'minimum'> | null): string | null {
+  const minimum = route?.minimum;
+  return minimum && parseAmount(amount) < parseAmount(minimum) ? minimum : null;
+}
+
 type HeldSpace = {
   kind: string;
   assetId: string;

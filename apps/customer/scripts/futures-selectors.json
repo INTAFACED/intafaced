@@ -2171,6 +2171,7 @@
       "name": "move-review",
       "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-26.pw.mjs"]
     },
+    { "kind": "testid", "name": "move-terms", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     {
       "kind": "testid",
       "name": "nf-row",

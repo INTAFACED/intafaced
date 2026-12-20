@@ -212,6 +212,11 @@ function known(fee: { known: true; value: string } | { known: false } | undefine
   return fee && fee.known ? `${num.exactPrice(fee.value)} ${asset}` : t('Line not known');
 }
 
+function venueFeeText(terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset: string, t: T): string {
+  if (!terms || terms.fee.known) return known(terms?.fee, asset, t);
+  return t(terms.networkFee.known ? 'Line no fee besides' : 'Line not published');
+}
+
 function feeLine(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset: string, test: boolean, t: T): Line {
   const row = feeRow(read);
   const label = row.label === 'both' ? t('Line fees') : t('Line network fee');
@@ -705,7 +710,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
             { label: t('Line minimum'), value: routeOk.minimum ? `${routeOk.minimum} ${coin}` : t('Line minimum none') },
           ]
         : [
-            { label: t('Line venue fee'), value: known(termsNow?.fee, venueCoin, t) },
+            { label: t('Line venue fee'), value: venueFeeText(termsNow, venueCoin, t) },
             { label: t('Line network fee'), value: known(termsNow?.networkFee, venueCoin, t) },
           ];
     return (
@@ -934,7 +939,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   if (!venue) return plain(<Note center tight disc="alert" name={t('Venue off')} />);
   const arrives: Line = { label: t('Line arrives'), value: arrivesIn(termsNow?.arrivalSeconds ?? null, t) };
   const payoutLines: Line[] = [
-    { label: t('Line venue fee'), value: known(termsNow?.fee, venueCoin, t) },
+    { label: t('Line venue fee'), value: venueFeeText(termsNow, venueCoin, t) },
     { label: t('Line network fee'), value: known(termsNow?.networkFee, venueCoin, t) },
     arrives,
   ];

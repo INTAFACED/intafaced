@@ -22,7 +22,8 @@ import {
 } from '../../protocol';
 import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
-import { depositRoute, moveInRefusal, routeOf, type PartnerFree } from './move-route';
+import { depositRoute, moveInRefusal, routeOf, underMinimum, type PartnerFree } from './move-route';
+import { MoveTerms } from './MoveTerms';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 export const MOVE_ASSET = 'USDC';
@@ -137,6 +138,8 @@ export function MoveIn({
     const decimals = route?.tokenDecimals ?? 6;
     if (sent === null || toTokenUnits(amount, decimals) === null)
       return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
+    const minimum = underMinimum(sent, route);
+    if (minimum) return setRefusal({ body: t('moveBelowMinimum', { venue: venue.name, minimum, asset: ASSET, amount: sent }) });
     const over = moveInRefusal(sent, spending);
     if (over === 'other_asset' && spending)
       return setRefusal({
@@ -202,6 +205,12 @@ export function MoveIn({
     if (!route || units === null || route.chainId !== APP_CHAIN_ID) {
       setStage({ at: 'idle' });
       setRefusal({ body: t('moveNoRoute', { venue: venue.name, asset: ASSET }) });
+      return null;
+    }
+    const minimum = underMinimum(move.amount, route);
+    if (minimum) {
+      setStage({ at: 'idle' });
+      setRefusal({ body: t('moveDepositBelowMinimum', { venue: venue.name, minimum, asset: ASSET, amount: move.amount }) });
       return null;
     }
     return underMoveLock(
@@ -332,6 +341,7 @@ export function MoveIn({
             </li>
             <li data-leg="deposit">{t('moveLegDeposit', { amount: displayAmount(stage.amount, 2), asset: ASSET, venue: venue.name })}</li>
           </ol>
+          <MoveTerms owner={owner} route={route} asset={ASSET} partner={partnerName ?? t('spendingTitle')} venue={venue} />
           <StepUpConfirm
             key={stage.moveId}
             request={() => stepUp(stage.moveId, stage.amount)}

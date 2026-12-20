@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
+import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueUp } from '../venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
@@ -44,9 +45,11 @@ const world = vi.hoisted(() => ({
   deposits: null as null | { ok: boolean; data?: unknown },
   balances: null as null | { ok: boolean; data?: unknown },
   spaces: [] as unknown[],
+  minimum: null as string | null,
 }));
 
 function callFor(record: unknown, input: { depositTx?: string }) {
+  if (record === BANK_PAY_YOURSELF_SUMMARY) return { ok: true, data: { partnerFee: '0' } };
   if (record === BANK_SPACES_LIST) return { ok: true, data: world.spaces };
   if (record === BANK_OWN_MOVES_LIST)
     return { ok: true, data: [world.recorded.length > 0 && world.recordRefusals === 0 ? { ...MOVE, depositTx: world.recorded[0] } : MOVE] };
@@ -65,7 +68,16 @@ const api = {
   call: vi.fn(async (record: unknown, input: { depositTx?: string }) => callFor(record, input)),
   rest: vi.fn(async (path: string) => {
     if (path === '/venue/status')
-      return { ok: true, data: { enabled: true, available: true, test: true, chainId: ROUTE.chainId, deposit: ROUTE } };
+      return {
+        ok: true,
+        data: {
+          enabled: true,
+          available: true,
+          test: true,
+          chainId: ROUTE.chainId,
+          deposit: { ...ROUTE, minimum: world.minimum, arrivalSeconds: 60 },
+        },
+      };
     if (path === '/venue/deposits') return world.deposits;
     if (path === '/venue/balances') return world.balances;
     return refused('not.in.this.test');
@@ -136,6 +148,7 @@ beforeEach(() => {
   world.recordRefusals = 0;
   world.recorded = [];
   world.spaces = [];
+  world.minimum = null;
   world.deposits = { ok: true, data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00.000Z', value: [] } };
   world.balances = { ok: true, data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00.000Z', value: recorded.balances } };
   tabs = [];
@@ -345,5 +358,48 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     await review(tab, '1000');
     expect(tab.querySelector('[data-testid="move-refusal"]')).toBeNull();
     expect(tab.querySelector('[data-testid="move-review"]')).not.toBeNull();
+  });
+});
+
+describe('what the move costs and the least the venue credits (#16244)', () => {
+  const term = (host: HTMLElement, name: string) => host.querySelector(`[data-testid="move-review"] [data-term="${name}"] dd`)?.textContent;
+
+  // Catches: the review asking for the second factor with no fee, time or minimum; nothing typed links the review to the terms.
+  it('the review shows the fees, the arrival and the minimum above the second factor', async () => {
+    world.spaces = [held('USDC', '1000')];
+    world.minimum = '5';
+    const tab = await openTab();
+    await review(tab, '100');
+    expect(term(tab, 'partner-fee')).toBe('0 USDC');
+    expect(term(tab, 'network-fee')).toBe('Paid in ETH from your wallet');
+    expect(term(tab, 'arrives')).toBe('About a minute after your wallet deposits it');
+    expect(term(tab, 'minimum')).toBe('5 USDC');
+    const terms = tab.querySelector('[data-testid="move-terms"]')!;
+    const confirm = tab.querySelector('[data-testid="step-up-confirm"]')!;
+    expect(terms.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // Catches: a move the venue would never credit, so the money is lost; the amount is valid to every type and to the bank.
+  it('an amount under the minimum is refused at Review, and the minimum itself goes on', async () => {
+    world.spaces = [held('USDC', '1000')];
+    world.minimum = '5';
+    const tab = await openTab();
+    await review(tab, '4.999999');
+    expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toBe(
+      'TEST venue simulator credits no deposit under 5 USDC, so 4.999999 USDC cannot move. Nothing was sent.',
+    );
+    expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
+    await review(tab, '5');
+    expect(tab.querySelector('[data-testid="move-review"]')).not.toBeNull();
+  });
+
+  // Catches: finishing a move already in the wallet when the venue's minimum is above it: the review's check never runs there.
+  it('a move already in the wallet and under the minimum stays there: the wallet is not asked', async () => {
+    world.minimum = '601';
+    const tab = await openTab();
+    await act(async () => finish(tab)!.click());
+    await advance(10_000);
+    expect(world.sends).toBe(0);
+    expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toContain('stays in your wallet');
   });
 });
