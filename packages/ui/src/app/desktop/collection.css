@@ -645,51 +645,6 @@ dialog.app-plane--glass,
 }
 
 /* The table and its companion share the chart's lower edge across desktop sizes. */
-.app-shell.app-canvas:has(.portfolio-workspace) {
-  --app-page: var(--app-portfolio-page);
-  --app-canvas-header: transparent;
-  --app-text-1: var(--app-portfolio-text);
-  --app-text-3: var(--app-portfolio-mute);
-  --app-line: var(--app-portfolio-line);
-  background: var(--app-portfolio-light), var(--app-page);
-}
-.app-canvas:has(.portfolio-workspace) > .app-topbar-l {
-  block-size: var(--app-portfolio-top);
-  padding-inline: var(--app-portfolio-pad);
-  box-shadow: inset 0 calc(-1 * var(--app-hairline)) var(--app-line);
-}
-.app-canvas:has(.portfolio-workspace) > .app-topbar-l nav {
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
-}
-.app-canvas:has(.portfolio-workspace) > .app-topbar-l nav :is(a, button),
-.app-canvas:has(.portfolio-workspace) .app-search {
-  border-radius: var(--app-r-action);
-  padding-inline: var(--app-sp-2);
-  min-block-size: 0;
-  block-size: calc(var(--app-portfolio-row) + var(--app-sp-1));
-  font-size: var(--app-portfolio-caption);
-}
-.app-canvas:has(.portfolio-workspace) .app-search {
-  position: absolute;
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-  inline-size: min(26%, 412px);
-  box-shadow: var(--app-hair-inset-edge);
-  background: var(--app-portfolio-line);
-}
-.app-shell.app-canvas > .app-main:has(.portfolio-workspace) {
-  max-inline-size: none;
-  padding: 0;
-  display: block;
-}
-.app-room:has(.portfolio-workspace) .hm-app > .app-scope {
-  display: block;
-  max-inline-size: none;
-  padding: 0;
-  margin: 0;
-}
 .portfolio-workspace,
 .portfolio-footer {
   --app-t-body: var(--app-portfolio-caption);
@@ -718,6 +673,13 @@ dialog.app-plane--glass,
 .portfolio-workspace :is(button, a):focus-visible {
   outline: var(--app-hairline) solid var(--app-focus);
   outline-offset: calc(-1 * var(--app-hairline));
+}
+.portfolio-table,
+.portfolio-panels {
+  margin-inline: var(--app-portfolio-inset);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
 }
 .portfolio-main,
 .portfolio-companion {

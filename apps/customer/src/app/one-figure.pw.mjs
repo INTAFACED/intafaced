@@ -220,6 +220,7 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await expect(page.locator('button[data-contributor]').first()).toBeVisible();
   await expect(order).toBeVisible();
   await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
+  await expect(page.locator('#root .app-canvas[data-portfolio] .portfolio-workspace')).toBeVisible();
   for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
     [1440, 900, 0, 1054, 363, 433, 604, 869],
     [2560, 1440, 589, 2128, 519, 589, 1091, 1129],
@@ -306,4 +307,5 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await expect(page.locator('[data-contributor] button,button[data-contributor]')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
+  await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);
 });

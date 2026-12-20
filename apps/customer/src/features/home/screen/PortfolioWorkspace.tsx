@@ -183,6 +183,13 @@ function Contributors({
   );
 }
 
+function markPortfolioWhileMounted(node: HTMLDivElement | null) {
+  const frame = node?.closest('.app-canvas');
+  if (!frame) return;
+  frame.setAttribute('data-portfolio', '');
+  return () => frame.removeAttribute('data-portfolio');
+}
+
 export function PortfolioWorkspace({
   figure,
   hidden,
@@ -271,7 +278,7 @@ export function PortfolioWorkspace({
     );
   return (
     <>
-      <div className="portfolio-workspace">
+      <div className="portfolio-workspace" ref={markPortfolioWhileMounted}>
         {wide && <Watchlist markets={markets} tickers={tickers} />}
         <div className="portfolio-main">
           <section className="portfolio-scene" data-testid="home-hero">
