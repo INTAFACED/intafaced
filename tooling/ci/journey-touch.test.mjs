@@ -2559,6 +2559,21 @@ test('a pull request runs only the critical flows it reaches, and PR_JOURNEYS=al
       ['J-bank-13.pw.mjs'],
       'a journey its title names',
     );
+    assert.deepEqual(
+      prPick(
+        ['packages/venue-hyperliquid/recordings/J-cex-spot-04-hl-venue.json'],
+        files('J-bank-13.pw.mjs', 'J-cex-spot-04-hl-venue.pw.mjs', 'J-cex-spot-04-venue.pw.mjs', 'J-cex-spot-04.pw.mjs'),
+      ).files,
+      ['J-cex-spot-04-hl-venue.pw.mjs', 'J-cex-spot-04-venue.pw.mjs', 'J-cex-spot-04.pw.mjs'],
+      'every file of the journey its own file belongs to: the verdict judges every proven step of a journey that ran (#16240)',
+    );
+    assert.deepEqual(
+      prPick(product, files('J-bank-13.pw.mjs', 'J-bank-13-venue.pw.mjs', 'J-agents-12.pw.mjs'), {
+        named: { files: ['J-bank-13.pw.mjs'] },
+      }).files,
+      ['J-bank-13.pw.mjs', 'J-bank-13-venue.pw.mjs'],
+      'every file of a journey its title names',
+    );
     assert.equal(CRITICAL.size, 12);
     assert.deepEqual(['J-cex-spot-01-hl-venue.pw.mjs', 'apps/customer/tests/real-app/J-wallet-26.pw.mjs'].map(journeyOf), [
       'J-cex-spot-01',

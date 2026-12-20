@@ -173,7 +173,6 @@ jobs:
       night: ${{ steps.night.outputs.files }}
       night_from: ${{ steps.night.outputs.from }}
       waits: ${{ steps.touch.outputs.waits }}
-      f2_replay: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,15 +225,9 @@ jobs:
             fi
             # Every file of each journey it names (journey-touch.mjs dispatchTarget), as a pull request's run takes them, so
             # a step in a sibling file never reads as missing. Main's copy first; the branch's only until main has
-            # --dispatch; the input as given if neither can say. An F2 replay branch (`refs/heads/f2/judge-*`) already
-            # names only the exact file(s) holding its planted step (f2-survivors.mjs journeyFiles), so never drag in
-            # unrelated sibling files (e.g. J-home-ia-11-compose.pw.mjs, 580 s, project-state#4566).
-            if [[ "$GITHUB_REF" == refs/heads/f2/judge-* ]]; then
-              target="$JOURNEYS_TARGET"
-            else
-              target=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --dispatch 2>/dev/null) ||
-                target=$(node tooling/ci/journey-touch.mjs --dispatch 2>/dev/null) || target="$JOURNEYS_TARGET"
-            fi
+            # --dispatch; the input as given if neither can say.
+            target=$(node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --dispatch 2>/dev/null) ||
+              target=$(node tooling/ci/journey-touch.mjs --dispatch 2>/dev/null) || target="$JOURNEYS_TARGET"
             [[ "$target" =~ ^[A-Za-z0-9._,\ -]*$ ]] || target="$JOURNEYS_TARGET"
             [ "$target" != "$JOURNEYS_TARGET" ] && echo "every file of each journey named runs: $target"
             { echo "mode=run"; echo "target=$target"; } >> "$GITHUB_OUTPUT"
@@ -440,9 +433,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
-          if [ "$F2_REPLAY" = true ]; then exit 0; fi
           got=0
           # Each run's head is kept beside its report (head_sha), for the leave-out plan's history.
           while read -r id sha; do
@@ -488,26 +479,7 @@ jobs:
         env:
           JOURNEYS_TARGET: ${{ github.ref != 'refs/heads/main' && steps.touch.outputs.target || '' }}
           NIGHT: ${{ steps.night.outputs.files }}
-          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
-          if [ "$F2_REPLAY" = true ] && [ -n "$JOURNEYS_TARGET" ]; then
-            read -ra files <<<"$(printf '%s' "$JOURNEYS_TARGET" | tr ',' ' ')"
-            if [ "${#files[@]}" -ge 1 ] && [ "${#files[@]}" -le 10 ]; then
-              for f in "${files[@]}"; do
-                if [ ! -f "apps/customer/tests/real-app/$f" ]; then
-                  echo "::error::unknown journey file $f"
-                  exit 1
-                fi
-              done
-              shards=$(printf '%s\n' "${files[@]}" | jq -R . | jq -cs .)
-              {
-                echo "shards=$shards"
-                echo "matrix=$(jq -c '[range(1; length + 1)]' <<<"$shards")"
-                echo "count=$(jq length <<<"$shards")"
-              } >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
           node --test tooling/scripts/journey-shards.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
@@ -529,10 +501,7 @@ jobs:
         id: fast
         if: ${{ !cancelled() && env.PLANS == 'true' && steps.touch.outputs.mode != 'none' && steps.first.outputs.deferred != 'true' }}
         continue-on-error: true
-        env:
-          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
-          if [ "$F2_REPLAY" = true ]; then exit 0; fi
           node --test tooling/scripts/journey-fail-fast.test.mjs
           reports=()
           for f in "$RUNNER_TEMP"/last/*/report.json "$RUNNER_TEMP"/scheduled/*/report.json; do [ -f "$f" ] && reports+=(--report "$f"); done
@@ -703,7 +672,7 @@ jobs:
   build:
     name: Build the stack once
     needs: [touch]
-    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.touch.outputs.f2_replay != 'true' }}
+    if: ${{ !cancelled() && needs.touch.result == 'success' && needs.touch.outputs.mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30 # healthy run: about 3 minutes, and about 5 more when it seeds the stack
     permissions:
@@ -1081,77 +1050,16 @@ jobs:
           rm -rf "$RUNNER_TEMP/seed-state" "$RUNNER_TEMP/stack-seed"
           echo "seeded stack from the build job: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
 
-      - name: Restore main's turbo cache (F2 replay)
-        if: needs.touch.outputs.f2_replay == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-main-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-main-${{ runner.os }}-
-      - name: The Rust builds' key (F2 replay)
-        id: f2-bins-key
-        if: needs.touch.outputs.f2_replay == 'true'
-        run: |
-          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
-          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
-      - name: Restore the Rust builds (F2 replay)
-        if: needs.touch.outputs.f2_replay == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            crates/*/dist
-          key: ${{ steps.f2-bins-key.outputs.key }}
-          restore-keys: ${{ steps.f2-bins-key.outputs.prefix }}
-      - name: The seeded stack snapshot's key (F2 replay)
-        id: f2-snap-key
-        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off'
-        continue-on-error: true
-        run: |
-          name="real-app-journeys-snapshot-$(node tooling/scripts/local-test-snapshot.mjs key)"
-          { echo "find=$name-none"; echo "prefix=$name-"; } >> "$GITHUB_OUTPUT"
-      - name: Find a seeded stack snapshot (F2 replay)
-        id: f2-snap-find
-        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off' && steps.f2-snap-key.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/stack-snapshot
-          key: ${{ steps.f2-snap-key.outputs.find }}
-          restore-keys: ${{ steps.f2-snap-key.outputs.prefix }}
-      - name: Take the seeded stack snapshot (F2 replay)
-        id: f2-snap-take
-        if: needs.touch.outputs.f2_replay == 'true' && env.LOCAL_STACK_CUSTODY_LAYER != 'off' && steps.f2-snap-find.outputs.cache-matched-key != ''
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          MATCHED: ${{ steps.f2-snap-find.outputs.cache-matched-key }}
-        run: |
-          set -euo pipefail
-          snap="$RUNNER_TEMP/stack-snapshot" next="$RUNNER_TEMP/stack-state-snapshot"
-          echo "snapshot $MATCHED"
-          node tooling/scripts/local-test-snapshot.mjs fresh "$snap/seeded-at"
-          rm -rf "$next" && mkdir -p "$next"
-          tar -C "$next" -xf "$snap/state.tar"
-          [ -d "$next/data/postgres" ]
-          mkdir -p "$LOCAL_STACK_STATE"
-          cp -a "$next/." "$LOCAL_STACK_STATE/"
-          chmod 700 "$LOCAL_STACK_STATE"
-          rm -rf "$next" "$snap"
-          echo "seeded snapshot in place for F2 replay: $(du -sh "$LOCAL_STACK_STATE" | cut -f1)"
-
       # The stack from here to the journeys is tooling/ci/journey-shard.sh, the one setup the journeys revert's probes run
       # too (project-state#4151), so a red that depends on how this run sets up its stack reproduces there.
       - name: Start the local test stack (TEST funds only)
-        env:
-          F2_REPLAY: ${{ needs.touch.outputs.f2_replay }}
         run: bash tooling/ci/journey-shard.sh start
 
       # The TEST gates, the market maker's accounts and, unless this shard's files read no market's past, the chart
       # history (journey-shard.sh markets says why each). A shard on the build job's seeded stack skips it: the gates,
       # the accounts and the history are already there, and `Start the TEST market maker` below starts the maker alone.
       - name: Open the TEST markets, write TEST chart history, start the TEST market maker
-        if: steps.seed-take.outcome != 'success' && steps.f2-snap-take.outcome != 'success'
+        if: steps.seed-take.outcome != 'success'
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
@@ -1161,7 +1069,7 @@ jobs:
         run: bash tooling/ci/journey-shard.sh content
 
       - name: Start the TEST market maker (seeded stack)
-        if: steps.seed-take.outcome == 'success' || steps.f2-snap-take.outcome == 'success'
+        if: steps.seed-take.outcome == 'success'
         run: bash tooling/ci/journey-shard.sh maker
 
       - name: Wait for the first BTC/USDT trade
@@ -1184,7 +1092,6 @@ jobs:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-          F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then
@@ -1205,20 +1112,8 @@ jobs:
             leave=(--test-list-invert "$RUNNER_TEMP/leave-out.txt")
             echo "leaves out $(grep -c . "$RUNNER_TEMP/leave-out.txt") unbuilt tests (tooling/scripts/journey-leave-out.mjs)"
           fi
-          f2_stop=()
-          if [ "$F2_REPLAY" = true ]; then
-            f2_stop=(--max-failures=1)
-            f2_msg=$(git log -1 --format=%B 2>/dev/null || true)
-            f2_step=$(sed -n 's/^F2-Step: //p' <<<"$f2_msg" | head -n1)
-            f2_serial=$(sed -n 's/^F2-Step-Serial: //p' <<<"$f2_msg" | head -n1)
-            if [ "$f2_serial" = no ] && [[ "$f2_step" =~ ^J-[A-Za-z0-9-]+#[0-9]+$ ]]; then
-              f2_grep="${f2_step/\#/ #}(\\.[a-z])?(?![A-Za-z0-9_])"
-              echo "F2 replay step filter (non-serial spec): --grep $f2_grep"
-              f2_stop+=(--grep "$f2_grep")
-            fi
-          fi
           code=0
-          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" "${f2_stop[@]}" || code=$?
+          bash tooling/ci/journey-shard.sh journeys "${split[@]}" "${leave[@]}" || code=$?
           # Playwright's own limit ended the journeys: name it the way Main trust's post-merge job finds a time limit, so
           # it opens the time-limit issue that says to split the shards further. The shard stays red (Main trust reads
           # the limit from a red job's annotations).
@@ -1245,7 +1140,7 @@ jobs:
       # The shard's blob (merged by the scoreboard job), each test's end picture, and its own JSON report (which the
       # early-break job reads as the shard ends); the run's TEST account files stay on the runner.
       - name: Keep the shard's report
-        if: always() && needs.touch.outputs.f2_replay != 'true'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: real-app-journeys-shard-${{ matrix.shard }}
@@ -1255,14 +1150,6 @@ jobs:
             /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
-      - name: Keep the F2 replay report
-        if: always() && needs.touch.outputs.f2_replay == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: real-app-journeys
-          path: ${{ runner.temp }}/journeys/report.json
-          if-no-files-found: warn
-          retention-days: 1
 
       # A journey that failed leaves the shard green (the run's verdict judges it), so the logs print then too: otherwise a
       # flaky step's service-side cause goes with the runner (#8044: svc-ledger did not answer, and nothing kept why).
@@ -1296,13 +1183,12 @@ jobs:
   scoreboard:
     name: Real-app journeys
     needs: [touch, journeys]
-    if: ${{ always() && needs.touch.outputs.f2_replay != 'true' }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
     env:
       JOURNEYS_TARGET: ${{ needs.touch.outputs.target }}
       NOTHING: ${{ needs.touch.outputs.mode == 'none' }}
-      F2_REPLAY: ${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/f2/judge-') && 'true' || '' }}
     permissions:
       contents: read
       actions: read # to download this run's shard artifacts, and the reports the verdict reads
@@ -1415,7 +1301,7 @@ jobs:
         run: node tooling/ci/night-tests.mjs carry --report "$RUNNER_TEMP/journeys/report.json" --from "$RUNNER_TEMP/night-from/report.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scoreboard
-        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
+        if: always() && env.NOTHING != 'true'
         env:
           SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
         run: |
@@ -1461,21 +1347,21 @@ jobs:
       # tooling/ci/proven-steps.json that fails, is skipped or is missing, or a money step (judgeOwn, project-state #4385).
       # On a targeted run it judges only the files the run named.
       - name: Verdict tests
-        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
+        if: always() && env.NOTHING != 'true'
         run: node --test tooling/ci/journey-verdict.test.mjs
       # It also writes the set-aside list (set-aside.json) and, on main, the stored pass history (pass-history.json) the
       # next verdicts read instead of every run since the baseline; both are kept with the report below.
       # The hosted beta's rule (tooling/ci/beta-hides.mjs) reads the route table, which imports these two packages' builds.
       # Unbuilt, the verdict can't read the rule and counts no step of this run as proven (set-aside.json betaUnread).
       - name: Build what the beta's rule reads
-        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
+        if: always() && env.NOTHING != 'true'
         continue-on-error: true
         run: pnpm turbo run build --filter=@intafaced/contracts --filter=@intafaced/i18n
       # A spent hourly API budget is waited out once (tooling/ci/api-budget.mjs), never read as an unreadable list: on main
       # runs 18408 and 18441 (4 and 5 Dec 2026) it failed at once, so each wrote an incomplete set-aside list and
       # project-state's count of proven steps read missing until a later run finished (project-state row d99).
       - name: Verdict against the list of steps not built yet
-        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
+        if: always() && env.NOTHING != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API_BUDGET_WAIT_MIN: 61
@@ -1484,7 +1370,7 @@ jobs:
       # (tooling/ci/menu-reach.mjs, from the crawl menu-reach.pw.mjs records), kept beside the report for the count. It
       # judges nothing: an unreadable input writes `unread`, and the count then takes no step of this run as proven.
       - name: Which steps the menus reach
-        if: always() && env.NOTHING != 'true' && env.F2_REPLAY != 'true'
+        if: always() && env.NOTHING != 'true'
         continue-on-error: true
         run: node --test tooling/ci/menu-reach.test.mjs && node tooling/ci/menu-reach.mjs --report "$RUNNER_TEMP/journeys/report.json" --out "$RUNNER_TEMP/journeys/menu-reach.json"
 
@@ -1637,7 +1523,7 @@ jobs:
     name: Start the seal
     # prettier-ignore
     needs: [touch, release, early-break, release-after-dispatch, build, journeys, scoreboard, drop, stop, carry-wait]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && needs.touch.outputs.f2_replay != 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:

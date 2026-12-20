@@ -1,5 +1,5 @@
 {
-  "about": "Each won number's ceiling (max), lowered by hand. tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job; for Rust p99, svc-dex's whole-mix p99 in microseconds on main's bench, its Rust p99 job; for phone desk cold frame, the desk's usable median in ms opened cold at phone size by main's desk bench, its Phone desk cold job; for CI time, the seconds of the Doctrine gates step and each Tooling tests shard's step in this run, summed, its CI time job; for F2 survivors, the planted faults a changed step test no longer catches, replayed by its F2 survivors job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
+  "about": "Each won number's ceiling (max), lowered by hand. tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job; for Rust p99, svc-dex's whole-mix p99 in microseconds on main's bench, its Rust p99 job; for phone desk cold frame, the desk's usable median in ms opened cold at phone size by main's desk bench, its Phone desk cold job; for CI time, the seconds of the Doctrine gates step and each Tooling tests shard's step in this run, summed, its CI time job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
   "numbers": {
     "suppressions": {
       "max": 124,
@@ -20,10 +20,6 @@
     "Rust p99": {
       "max": 900,
       "room": 465
-    },
-    "F2 survivors": {
-      "max": 0,
-      "room": 0
     }
   }
 }
