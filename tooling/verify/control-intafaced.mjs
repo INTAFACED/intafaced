@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CdpClient, getVersion, pickPageTarget, resolveChromiumBinary } from './cdp-client.mjs';
+import { CdpClient, getVersion, parseChord, pickPageTarget, resolveChromiumBinary } from './cdp-client.mjs';
 import { assertHeadlessBrowserAllowed } from '../uiproof/playwright-browsers.mjs';
 import { assertCheckoutGuard, deriveCheckoutEndpoints, detectCheckout, discoverCheckoutStack } from './checkout-context.mjs';
 import { BETA_36_SCREENS } from './beta-screens.mjs';
@@ -473,6 +473,30 @@ async function pressChord(client, chord) {
   });
 }
 
+async function waitForVisible(client, selector, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const shown = await evalInPage(
+      client,
+      `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.getClientRects().length > 0)`,
+    ).catch((err) => {
+      if (!/Cannot find default execution context|Execution context was destroyed/i.test(err.message)) throw err;
+      return false;
+    });
+    if (shown) return true;
+    if (Date.now() >= deadline) return false;
+    await delay(100);
+  }
+}
+
+export async function runScreenAction(client, action, { readyMs = 15000, opensMs = 4000 } = {}) {
+  if (!(await waitForVisible(client, action.ready, readyMs))) return `never ready for ${action.chord}: no ${action.ready}`;
+  await pressChord(client, action.chord);
+  if (!(await waitForVisible(client, action.opens, opensMs))) return `${action.chord} opened nothing: no ${action.opens}`;
+  await waitForSettle(client, { timeoutMs: 4000, quietMs: 200 });
+  return null;
+}
+
 async function driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }) {
   const t0 = Date.now();
   const screenExceptions = [];
@@ -485,10 +509,7 @@ async function driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }
   try {
     await client.send('Page.navigate', { url: new URL(screen.sampleUrl, baseUrl).toString() });
     const settled = await waitForSettle(client, { timeoutMs: flags.timeout, quietMs: Math.min(flags.quiet, 250) });
-    if (screen.action?.kind === 'press') {
-      await pressChord(client, screen.action.chord);
-      await waitForSettle(client, { timeoutMs: 4000, quietMs: 200 });
-    }
+    const missed = screen.action ? await runScreenAction(client, screen.action, { readyMs: flags.timeout }) : null;
     const snap = await evalInPage(
       client,
       `({
@@ -520,6 +541,7 @@ async function driveScreen(client, screen, { baseUrl, signedIn, flags, shotDir }
       landedPath: snap.pathname,
       signInControls: snap.signInControls,
     });
+    if (missed) violations.unshift(missed);
     return {
       ...base,
       landedUrl: snap.pathname,

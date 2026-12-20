@@ -103,6 +103,11 @@
   },
   "overrides": [
     {
+      "files": ["**/*.{js,mjs,cjs,jsx}"],
+      "env": { "node": true, "browser": true, "es2024": true },
+      "rules": { "no-undef": "error" }
+    },
+    {
       "files": ["tooling/ci/**/*.mjs"],
       "excludeFiles": ["**/*.test.mjs", "tooling/ci/github-fetch.mjs", "tooling/ci/dependency-audit.mjs", "tooling/ci/rust-p99.mjs"],
       "rules": {

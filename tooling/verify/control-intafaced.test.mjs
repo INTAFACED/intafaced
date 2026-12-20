@@ -11,7 +11,15 @@ import {
   deriveCheckoutEndpoints,
   detectCheckout,
 } from './checkout-context.mjs';
-import { chromeArgs, evaluateScreenHealth, isBackendCall, parseCliArgs, verifyScreensRefusal } from './control-intafaced.mjs';
+import { BETA_36_SCREENS } from './beta-screens.mjs';
+import {
+  chromeArgs,
+  evaluateScreenHealth,
+  isBackendCall,
+  parseCliArgs,
+  runScreenAction,
+  verifyScreensRefusal,
+} from './control-intafaced.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -180,4 +188,31 @@ test('evaluateScreenHealth passes only the typed refusal of an unpublished devel
   assert.equal(health(at(503, 'trade.unavailable')).length, 1);
   assert.equal(health(at(503, 'edge.screening_unset')).length, 1);
   assert.equal(health(at(500, 'trade.developer_bot_policy_unset')).length, 1);
+});
+
+// Catches: the search screen passing with its box never opened, as it did on 18 Dec 2026, and the key press itself throwing (#16235).
+test('the search screen passes only when its key opens the box', async () => {
+  const { action } = BETA_36_SCREENS.find((screen) => screen.id === 'search-overlay');
+  const page = (keyWorks) => {
+    let open = false;
+    const keys = [];
+    const send = async (method, params) => {
+      if (method === 'Input.dispatchKeyEvent') {
+        keys.push([params.type, params.key, params.modifiers]);
+        open = keyWorks;
+      }
+      if (method !== 'Runtime.evaluate') return {};
+      if (params.expression.includes('__verifyQuietObserver'))
+        return { result: { value: { ready: 'complete', busy: false, quietFor: 1e6 } } };
+      return { result: { value: params.expression.includes(JSON.stringify(action.opens)) ? open : true } };
+    };
+    return { keys, client: { send, on: () => () => {} } };
+  };
+  const works = page(true);
+  assert.equal(await runScreenAction(works.client, action), null);
+  assert.deepEqual(works.keys, [
+    ['rawKeyDown', 'k', 2],
+    ['keyUp', 'k', 2],
+  ]);
+  assert.match(await runScreenAction(page(false).client, action, { opensMs: 0 }), /Control\+KeyK opened nothing/);
 });
