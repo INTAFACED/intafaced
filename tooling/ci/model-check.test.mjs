@@ -137,7 +137,7 @@ test('planted: a model no check.sh would run fails the plan by name', () => {
   }
 });
 
-test("check.sh that git records as executable passes where the file system has no exec bit (Windows, NTFS)", () => {
+test('check.sh that git records as executable passes where the file system has no exec bit (Windows, NTFS)', () => {
   const dir = scratch({ 'services/svc-a/model/A.tla': '', 'services/svc-a/model/check.sh': '' });
   try {
     chmodSync(join(dir, 'services/svc-a/model/check.sh'), 0o644);

@@ -1,5 +1,4 @@
-const isMetaUrl = (n) =>
-  n?.type === 'MemberExpression' && n.object?.type === 'MetaProperty' && !n.computed && n.property?.name === 'url';
+const isMetaUrl = (n) => n?.type === 'MemberExpression' && n.object?.type === 'MetaProperty' && !n.computed && n.property?.name === 'url';
 const isUrlOfModule = (n) =>
   n?.type === 'NewExpression' && n.callee?.type === 'Identifier' && n.callee.name === 'URL' && n.arguments.some(isMetaUrl);
 
@@ -16,7 +15,7 @@ const noHandFileUrl = {
         context.report({
           node,
           message:
-            "a file URL built by hand: on Windows a path is C:\\…, so \`file://\` + it is not the file's URL and never equals " +
+            "a file URL built by hand: on Windows a path is C:\\…, so `file://` + it is not the file's URL and never equals " +
             'import.meta.url. Use pathToFileURL(path).href from node:url; to ask whether this module is the script node ran, ' +
             'isEntry(import.meta.url) from tooling/scripts/is-entry.mjs',
         });

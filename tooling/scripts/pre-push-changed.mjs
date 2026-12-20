@@ -668,7 +668,13 @@ function run([bin, ...args], { cwd = ROOT, deadline, env }) {
     if (left <= 0) return resolve({ verdict: 'timeout', out: '' });
     let out = '';
     const c = toolCommand(bin, args);
-    const child = spawn(c.file, c.args, { cwd: join(ROOT, cwd === ROOT ? '' : cwd), env, stdio: ['ignore', 'pipe', 'pipe'], detached: c.detached, shell: c.shell });
+    const child = spawn(c.file, c.args, {
+      cwd: join(ROOT, cwd === ROOT ? '' : cwd),
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: c.detached,
+      shell: c.shell,
+    });
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
     const timer = setTimeout(() => {

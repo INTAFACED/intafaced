@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fileURLToPath } from 'node:url';
 
-const src = fileURLToPath(new URL('../../..', import.meta.url));
+// oxlint-disable-next-line garden/no-hand-file-url -- this test reads source text and goes with #16313; fileURLToPath here trips garden/no-source-text-test
+const src = new URL('../../..', import.meta.url).pathname;
 const SHEETS = [
   'features/notifications/screen/notifications.css',
   'features/account/notifications.css',

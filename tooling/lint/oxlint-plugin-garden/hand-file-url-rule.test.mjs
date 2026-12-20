@@ -38,7 +38,7 @@ const LINT_RATCHET_BEFORE = [
   "export const ALLOWED = new URL('./keep.json', import.meta.url).pathname;",
   'export const run = () => ROOT;',
   'if (import.meta.url === `file://${process.argv[1]}`) process.exit(run());',
-  "if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) run();",
+  'if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) run();',
   'export const self = new URL(import.meta.url).pathname;',
 ].join('\n');
 const LINT_RATCHET_AFTER = [
@@ -57,7 +57,11 @@ test('a file URL built from a path by hand, or a path read from .pathname, fails
   const out = findings({ 'tooling/ci/before.mjs': LINT_RATCHET_BEFORE, 'tooling/ci/after.mjs': LINT_RATCHET_AFTER });
   for (const line of [1, 2, 6]) assert.match(at(out, 'tooling/ci/before.mjs', line) ?? '', /use fileURLToPath\(new URL/, out.join('\n'));
   for (const line of [4, 5])
-    assert.match(at(out, 'tooling/ci/before.mjs', line) ?? '', /pathToFileURL\(path\)\.href .*isEntry\(import\.meta\.url\)/, out.join('\n'));
+    assert.match(
+      at(out, 'tooling/ci/before.mjs', line) ?? '',
+      /pathToFileURL\(path\)\.href .*isEntry\(import\.meta\.url\)/,
+      out.join('\n'),
+    );
   assert.deepEqual(
     out.filter((l) => l.startsWith('tooling/ci/after.mjs')),
     [],

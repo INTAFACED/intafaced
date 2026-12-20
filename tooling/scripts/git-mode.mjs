@@ -2,11 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/**
- * Whether git records `path` (relative to `root`) as executable (mode 100755). NTFS has no exec bit, so on Windows the
- * file system's mode says nothing; what git records is what CI checks out (#16310). A file git doesn't track is judged by
- * the file system.
- */
 export function executableInGit(root, path) {
   let line = '';
   try {
