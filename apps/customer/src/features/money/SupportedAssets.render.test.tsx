@@ -45,6 +45,27 @@ const asset = (over: Partial<SupportedAsset>): SupportedAsset => ({
 const ready = (assets: SupportedAsset[]) => ({ status: 'ready', data: { assets } }) as const;
 
 describe('supported assets and networks', () => {
+  // Catches: every person reading a retired asset they never held, such as the stack's own TESTRETIRED on the public beta,
+  // or a holder losing the row that leads to their history. Which rows show is data, so no type holds it.
+  it('a retired asset shows to someone who holds it, and to everyone while their holdings are unknown (intafaced#16309)', async () => {
+    const assets = ready([
+      asset({}),
+      asset({ assetId: asAssetId('OLD'), networks: [], defaultNetworkId: null, allowedActions: [], state: 'retired' }),
+    ]);
+    const view = (heldAssets: ReadonlySet<string> | null) => (
+      <TestSessionProvider value={{ userId: 'u1', api: {} }}>
+        <SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords heldAssets={heldAssets} />
+      </TestSessionProvider>
+    );
+    await mount(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords heldAssets={new Set(['USDT'])} />);
+    expect(host.querySelector('tr[data-asset="OLD"]')).toBeNull();
+    expect(row('USDT')).not.toBeNull();
+    await act(async () => root!.render(view(new Set(['USDT', 'OLD']))));
+    expect(row('OLD')).not.toBeNull();
+    await act(async () => root!.render(view(null)));
+    expect(row('OLD')).not.toBeNull();
+  });
+
   it('while the venue door has not answered, no history link is offered: it could still open the wrong history (#11288)', async () => {
     const assets = ready([
       asset({ assetId: asAssetId('OLD'), networks: [], defaultNetworkId: null, allowedActions: [], state: 'retired' }),

@@ -7,6 +7,7 @@ import { useMarketCatalogue } from '../../data/market-catalogue';
 import { useVenueMode } from '../trade';
 import { depositCoin, depositNetworkName, useVenueDepositRoute, VenueDepositPanel, type VenueDepositRoute } from '../protocol';
 import { supportedAssetsCopy } from './supported-assets-copy';
+import { useSpaces } from './components';
 import {
   useSupportedAssets,
   type SupportedAsset,
@@ -28,6 +29,7 @@ const STATE_KEY = { active: 'stateActive', halted: 'stateHalted', retired: 'stat
 
 export function SupportedAssets() {
   const { resource, reload } = useSupportedAssets();
+  const spaces = useSpaces(200);
   const venue = useVenueMode();
   const venueOn = venue.mode === 'on' && venue.status.available;
   const route = useVenueDepositRoute();
@@ -42,6 +44,7 @@ export function SupportedAssets() {
       venueDeposits={venueRoute ? <VenueDepositPanel route={venueRoute} /> : null}
       venueRoute={venueRoute}
       tradedCoins={venueOn && catalogue.source === 'venue' ? tradedCoinsOf(catalogue) : []}
+      heldAssets={spaces.resource.status === 'ready' ? new Set(spaces.resource.data.map((space) => space.assetId.toUpperCase())) : null}
     />
   );
 }
@@ -73,6 +76,7 @@ export function SupportedAssetsView({
   venueDeposits = null,
   venueRoute = null,
   tradedCoins = [],
+  heldAssets = null,
 }: {
   resource: Resource<SupportedAssetsData>;
   reload: () => void;
@@ -80,8 +84,13 @@ export function SupportedAssetsView({
   venueDeposits?: ReactNode;
   venueRoute?: VenueDepositRoute | null;
   tradedCoins?: readonly string[];
+  heldAssets?: ReadonlySet<string> | null;
 }) {
   const { t } = supportedAssetsCopy.useCopy();
+  const shown =
+    resource.status === 'ready'
+      ? resource.data.assets.filter((a) => a.state !== 'retired' || !heldAssets || heldAssets.has(a.assetId.toUpperCase()))
+      : [];
   return (
     <div data-testid="supported-assets-part">
       <p className="app-label app-t2">{t('lead')}</p>
@@ -90,11 +99,11 @@ export function SupportedAssetsView({
         <FailureBox result={resource.failure} retry={reload} />
       ) : resource.status === 'loading' || sourceRecords === 'checking' ? (
         <LoadingLine />
-      ) : resource.data.assets.length === 0 ? (
+      ) : shown.length === 0 ? (
         <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
       ) : (
         <>
-          <AssetTable assets={withVenueRoute(resource.data.assets, venueRoute)} sourceRecords={sourceRecords} />
+          <AssetTable assets={withVenueRoute(shown, venueRoute)} sourceRecords={sourceRecords} />
           <TradedOnly assets={resource.data.assets} tradedCoins={tradedCoins} route={venueRoute} />
         </>
       )}
