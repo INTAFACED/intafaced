@@ -323,6 +323,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Value below minimum': 'Under the venue’s smallest order: {minSize} {base}, which is {minValue} {quote} at this price.',
   'Nothing sent': 'Nothing was sent.',
   Price: 'Price',
+  'Review another market': 'The venue replied for a different market. Review this order again.',
+  'Quote expired': 'The price is out of date. Review the order again for a fresh price.',
   'Worst price': 'Worst price (slippage limit)',
   'Worst price wrong side buy':
     'A market buy’s worst price, {price} {quote}, is below the best ask of {best} {quote}, so it cannot fill. Raise it, or use a limit order. Nothing was sent.',

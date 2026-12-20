@@ -82,6 +82,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC];
@@ -119,6 +120,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   savePreferences({ deskKeys: true });
   if (root) {
     const mounted = root;
@@ -485,6 +487,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date(ASOF));
     savePreferences({ deskKeys: true });
     await key('KeyB');
     expect(preview).toHaveBeenCalledTimes(1);
