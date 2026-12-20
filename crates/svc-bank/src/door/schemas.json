@@ -7998,7 +7998,51 @@
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [1898, 1555] }
+    { "t": "union", "options": [1898, 1555] },
+    { "t": "optional", "in": 97 },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["amount", 1900],
+        ["note", 1838],
+        ["idempotencyKey", 1406]
+      ]
+    },
+    { "t": "object", "shape": [["askId", 1414]] },
+    {
+      "t": "object",
+      "shape": [
+        ["askId", 1414],
+        ["note", 1838]
+      ]
+    },
+    {
+      "t": "number",
+      "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000, "incl": true }]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["sequence", 1904],
+        ["amount", 97],
+        ["askId", 1842],
+        ["note", 1838],
+        ["stepUpApprovalId", 228]
+      ]
+    },
+    { "t": "object", "shape": [["transferId", 1835]] },
+    { "t": "enum", "values": ["open", "declined", "cancelled", "refunded"] },
+    { "t": "optional", "in": 1907 },
+    {
+      "t": "object",
+      "shape": [
+        ["direction", 1408],
+        ["status", 1908],
+        ["limit", 1411]
+      ]
+    }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8370,6 +8414,12 @@
     "ownMoves.toWallet": 1389,
     "payYourself.record": 1391,
     "payYourself.setRule": 1395,
+    "personalRefund.ask": 1901,
+    "personalRefund.cancel": 1902,
+    "personalRefund.decline": 1903,
+    "personalRefund.forTransfer": 1906,
+    "personalRefund.issue": 1905,
+    "personalRefund.list": 1909,
     "personalRequest.cancel": 1397,
     "personalRequest.create": 1399,
     "personalRequest.decline": 1397,
