@@ -2086,6 +2086,7 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.capture_exceeds_authorized':
       case 'pay.refund_exceeds_captured':
       case 'pay.refund_in_flight':
+      case 'pay.refund_disputed':
       case 'pay.refund_id_spent':
       case 'pay.refund_id_conflict':
       case 'pay.chargeback_plan_conflict':

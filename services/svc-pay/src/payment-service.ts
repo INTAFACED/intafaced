@@ -174,6 +174,7 @@ export type PayErrorCode =
   | 'pay.refund_exceeds_captured'
   | 'pay.nothing_captured'
   | 'pay.refund_in_flight'
+  | 'pay.refund_disputed'
   | 'pay.refund_id_spent'
   | 'pay.refund_id_conflict'
   | 'pay.refund_id_required'
