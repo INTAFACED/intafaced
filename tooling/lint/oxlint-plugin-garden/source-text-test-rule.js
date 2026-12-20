@@ -14,6 +14,7 @@ const FIX =
 
 const TEMP = '\u0000temp';
 const TEMP_CALLS = new Set(['mkdtempSync', 'mkdtemp', 'tmpdir']);
+const PATH_CALLS = new Set(['join', 'resolve', 'normalize', 'dirname', 'fileURLToPath', 'URL', 'pathToFileURL']);
 const at = (node) => node.range?.[0] ?? node.start ?? 0;
 function scopeOf(node) {
   for (let p = node.parent; p; p = p.parent)
@@ -24,6 +25,16 @@ function declOf(consts, name, use) {
   let best = null;
   for (const d of consts.get(name) ?? []) if (d.scope[0] <= use && use <= d.scope[1] && d.at <= use && (!best || d.at > best.at)) best = d;
   return best?.init ?? null;
+}
+
+function isThisFile(node, consts, depth) {
+  if (!node || depth > 4) return false;
+  if (node.type === 'MemberExpression' && !node.computed && node.object?.type === 'MetaProperty')
+    return node.property?.name === 'url' || node.property?.name === 'filename';
+  if (node.type === 'CallExpression' && node.callee?.name === 'fileURLToPath' && node.arguments.length === 1)
+    return isThisFile(node.arguments[0], consts, depth);
+  if (node.type === 'Identifier') return isThisFile(declOf(consts, node.name, at(node)), consts, depth + 1);
+  return false;
 }
 
 function pieces(node, consts, depth = 0) {
@@ -39,14 +50,19 @@ function pieces(node, consts, depth = 0) {
     case 'NewExpression': {
       const callee = node.callee?.type === 'MemberExpression' ? node.callee.property?.name : node.callee?.name;
       if (TEMP_CALLS.has(callee)) return [TEMP];
-      return node.arguments.flatMap((a) => pieces(a, consts, depth));
+      if (callee === 'dirname' && node.arguments.length === 1 && isThisFile(node.arguments[0], consts, depth)) return ['.'];
+      if (callee === 'URL' && node.arguments.length === 2)
+        return [node.arguments[1], node.arguments[0]].flatMap((a) => pieces(a, consts, depth));
+      return PATH_CALLS.has(callee) ? node.arguments.flatMap((a) => pieces(a, consts, depth)) : [];
     }
     case 'Identifier': {
       const init = declOf(consts, node.name, at(node));
       return init ? pieces(init, consts, depth + 1) : [];
     }
     case 'MemberExpression':
-      return !node.computed && node.property?.name === 'pathname' ? pieces(node.object, consts, depth) : [];
+      if (node.computed) return [];
+      if (node.object?.type === 'MetaProperty' && node.property?.name === 'dirname') return ['.'];
+      return node.property?.name === 'pathname' ? pieces(node.object, consts, depth) : [];
     case 'TSAsExpression':
     case 'TSNonNullExpression':
     case 'ParenthesizedExpression':
@@ -90,7 +106,7 @@ const noSourceTextTest = {
             code &&
             ((SRC_TREE.test(where) && (CODE_EXT.test(name) || !ANY_EXT.test(name))) ||
               (TOOLING_TREE.test(where) && nearTooling && CODE_EXT.test(name)));
-          if (source) context.report({ node, message: `this test reads source text (\`${path}\`): ${FIX}` });
+          if (source) context.report({ node, message: `this test reads source text (\`${posix.normalize(path)}\`): ${FIX}` });
         }
       },
     };
