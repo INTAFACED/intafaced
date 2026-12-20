@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assetIdSchema } from './asset-id.js';
 import { amountString } from './bank-earn-procedures.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
@@ -12,7 +13,7 @@ export const personalRefundAskSchema = z.object({
   transferId: z.string(),
   askerUserId: z.string(),
   recipientUserId: z.string(),
-  assetId: z.string(),
+  assetId: assetIdSchema,
   amount: amountString,
   note: z.string().nullable(),
   status: askStatus,
@@ -28,7 +29,7 @@ export const personalRefundSchema = z.object({
   transferId: z.string(),
   sequence: z.number().int().min(1),
   amount: amountString,
-  assetId: z.string(),
+  assetId: assetIdSchema,
   status: z.enum(['confirming', 'completed']),
   ledgerTxId: z.string().nullable(),
   askId: z.string().guid().nullable(),
@@ -41,7 +42,7 @@ export type PersonalRefund = z.output<typeof personalRefundSchema>;
 export const personalRefundPaymentSchema = z.object({
   transferId: z.string(),
   role: z.enum(['sender', 'recipient']),
-  assetId: z.string(),
+  assetId: assetIdSchema,
   amount: amountString,
   received: amountString,
   refunded: amountString,

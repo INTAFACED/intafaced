@@ -699,7 +699,7 @@ fn only_the_two_people_of_the_payment_see_or_move_it() {
         &b,
         BOB,
         "personalRefund.ask",
-        &format!(r#"{{"transferId":"{SEND}","idempotencyKey":"refund-ask-bob1"}}"#),
+        &format!(r#"{{"transferId":"{SEND}","idempotencyKey":"refund-ask-bob"}}"#),
     )
     .refused("bank.personal_transfer_not_found");
     let asked = ask_for(&b, Some("3"), "refund-ask-0001").ok();
