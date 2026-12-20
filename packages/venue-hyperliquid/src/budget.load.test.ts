@@ -22,6 +22,7 @@ interface Run {
   readonly refusedByMinute: number[];
   readonly answered429: number;
   readonly personRefused: number;
+  readonly orderRefused: number;
   readonly backgroundRefused: number;
 }
 
@@ -43,13 +44,13 @@ async function run(wave: Wave, box: Box_, minutes = 10): Promise<Run> {
   const spentAt: Array<{ atMs: number; weight: number }> = [];
   let answered429 = 0;
   const startAll = Date.now();
-  const sentBy: Array<{ person: number; background: number }> = [];
+  const sentBy: Array<Record<VenueLane, number>> = [];
   const refusedBy: number[] = [];
   const fetch: FetchLike = async (_url, init) => {
     const type = String((JSON.parse(init.body) as { type: string }).type);
     const nowMs = Date.now();
     const minute = Math.floor((nowMs - startAll) / 60_000);
-    const row = (sentBy[minute] ??= { person: 0, background: 0 });
+    const row = (sentBy[minute] ??= { order: 0, person: 0, background: 0 });
     row[lanes.getStore() ?? 'background'] += venueWeight(type);
     while (spentAt.length > 0 && spentAt[0]!.atMs <= nowMs - 60_000) spentAt.shift();
     spentAt.push({ atMs: nowMs, weight: venueWeight(type) });
@@ -69,6 +70,7 @@ async function run(wave: Wave, box: Box_, minutes = 10): Promise<Run> {
     ...(box.modeKeptMs ? { keepMs: { userAbstraction: box.modeKeptMs } } : {}),
   });
   let personRefused = 0;
+  let orderRefused = 0;
   let backgroundRefused = 0;
   const warmUpEndsMs = Date.now() + WARM_UP_MS;
   const as = (lane: VenueLane, body: Record<string, Json>) =>
@@ -76,9 +78,10 @@ async function run(wave: Wave, box: Box_, minutes = 10): Promise<Run> {
       venue.read(body).catch(() => {
         if (lane === 'person')
           refusedBy[Math.floor((Date.now() - startAll) / 60_000)] = (refusedBy[Math.floor((Date.now() - startAll) / 60_000)] ?? 0) + 1;
+        if (lane === 'order') orderRefused += 1;
         if (Date.now() < warmUpEndsMs) return;
         if (lane === 'person') personRefused += 1;
-        else backgroundRefused += 1;
+        if (lane === 'background') backgroundRefused += 1;
       }),
     );
   const wallet = (i: number) => `0x${i.toString(16).padStart(40, '0')}`;
@@ -144,8 +147,9 @@ async function run(wave: Wave, box: Box_, minutes = 10): Promise<Run> {
                   as('person', { type, user, ...(type === 'activeAssetData' ? { coin: 'ETH' } : {}) }),
                 ),
               );
+              await Promise.all(['frontendOpenOrders', 'clearinghouseState'].map((type) => as('order', { type, user })));
               venue.acted(user);
-              for (let i = 0; i < 3; i += 1) await as('person', { type: 'orderStatus', user, oid: i });
+              for (let i = 0; i < 3; i += 1) await as('order', { type: 'orderStatus', user, oid: i });
             })();
           },
           arrives,
@@ -181,11 +185,12 @@ async function run(wave: Wave, box: Box_, minutes = 10): Promise<Run> {
   await vi.advanceTimersByTimeAsync(10_000);
   const steady = sentBy.slice(WARM_UP_MS / 60_000, minutes);
   return {
-    minutes: steady.map((m) => m.person + m.background),
-    person: steady.map((m) => m.person),
+    minutes: steady.map((m) => m.order + m.person + m.background),
+    person: steady.map((m) => m.order + m.person),
     refusedByMinute: Array.from({ length: minutes }, (_, i) => refusedBy[i] ?? 0),
     answered429,
     personRefused,
+    orderRefused,
     backgroundRefused,
   };
 }
@@ -223,6 +228,7 @@ describe('the box under a wave of testers', { timeout: 180_000 }, () => {
     expect(worst(now)).toBeLessThanOrEqual(BOX_WEIGHT_BUDGET.limit);
     expect(now.answered429).toBe(0);
     expect(now.refusedByMinute.slice(6).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(now.orderRefused).toBe(0);
   });
 
   it("a background job can never take the persons' room: with 1,000 accounts watched, desks still read", async () => {
@@ -237,7 +243,7 @@ describe('the box under a wave of testers', { timeout: 180_000 }, () => {
 
 function report(name: string, was: Run | null, now: Run, idle: Run | null) {
   const line = (r: Run) =>
-    `worst minute ${worst(r)}, mean ${mean(r.minutes)} (persons' part: mean ${mean(r.person)}, worst ${Math.max(...r.person)}), 429s ${r.answered429}, person reads refused ${r.personRefused} (by minute from the start: ${r.refusedByMinute.join(' ')}), background reads deferred ${r.backgroundRefused}`;
+    `worst minute ${worst(r)}, mean ${mean(r.minutes)} (persons' part: mean ${mean(r.person)}, worst ${Math.max(...r.person)}), 429s ${r.answered429}, orders' reads refused ${r.orderRefused}, person reads refused ${r.personRefused} (by minute from the start: ${r.refusedByMinute.join(' ')}), background reads deferred ${r.backgroundRefused}`;
   process.stdout.write(
     `\n[load] ${name}\n${was ? `  before: ${line(was)}\n` : ''}  after:  ${line(now)}\n${idle ? `  idle box after: ${line(idle)}\n` : ''}`,
   );

@@ -1,15 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { FastifyInstance } from 'fastify';
 
-const personLane = new AsyncLocalStorage<true>();
+export type RequestLane = 'order' | 'person';
 
-function asPerson<T>(fn: () => T): T {
-  return personLane.run(true, fn);
-}
+const lanes = new AsyncLocalStorage<RequestLane>();
 
-export const inPersonLane = (): boolean => personLane.getStore() === true;
+export const requestLane = (): RequestLane | null => lanes.getStore() ?? null;
 
-export function installPersonLane(app: {
-  addHook(name: 'onRequest', hook: (req: unknown, reply: unknown, done: () => void) => void): unknown;
-}): void {
-  app.addHook('onRequest', (_req, _reply, done) => asPerson(done));
+export function installRequestLane(app: Pick<FastifyInstance, 'addHook'>): void {
+  app.addHook('onRequest', (req, _reply, done) => lanes.run(req.routeOptions.config.venueLane ?? 'person', done));
 }

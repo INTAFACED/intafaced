@@ -273,7 +273,7 @@ export abstract class HyperliquidCore {
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
-  private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string }>();
+  private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean }>();
   private readonly readsEpoch = new Map<string, { orders: number; rare: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
@@ -382,12 +382,14 @@ export abstract class HyperliquidCore {
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (this.keepMs[type] ?? freshFor(type))) return parseJson(kept.text);
     let inFlight = fresh ? undefined : this.reading.get(key);
+    if (this.laneOf() === 'order' && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       let startedMs = now;
+      let waitsForRoom = this.weightBudget !== null;
       const send = () => {
         startedMs = this.clock().getTime();
-        return this.readOnce(body, true);
+        return this.readOnce(body, true, false, () => (waitsForRoom = false));
       };
       const live = this.marketStream?.untilLive(body) ?? null;
       const onceLive = () => {
@@ -405,13 +407,13 @@ export abstract class HyperliquidCore {
         .finally(() => {
           if (this.reading.get(key)?.read === read) this.reading.delete(key);
         });
-      inFlight = { read, user, type };
+      inFlight = { read, user, type, waitsForRoom: () => waitsForRoom };
       this.reading.set(key, inFlight);
     }
     try {
       return parseJson(await inFlight.read);
     } catch (error) {
-      if (this.laneOf() === 'person' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
+      if (this.laneOf() !== 'background' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
         return parseJson(await this.readOnce(body, true));
       }
       throw error;
@@ -532,7 +534,7 @@ export abstract class HyperliquidCore {
     return current;
   }
 
-  private async readOnce(body: Record<string, Json>, retry429 = false, held = false): Promise<string> {
+  private async readOnce(body: Record<string, Json>, retry429 = false, held = false, onRoom?: () => void): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
@@ -550,6 +552,7 @@ export abstract class HyperliquidCore {
         throw refusal(this.venue.id, 'venue_down', `info ${type} not sent: ${words} for ${Math.ceil(retryInMs / 1000)} s more`);
       }
     }
+    onRoom?.();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
