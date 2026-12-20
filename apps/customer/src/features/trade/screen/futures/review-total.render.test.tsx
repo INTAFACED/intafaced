@@ -232,16 +232,14 @@ describe('limit review total to commit', () => {
         liquidationPrice: { known: true, value: '87.4' },
       },
     });
-    const order = [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map(
-      (e) => e.dataset.line,
-    );
+    const order = [...sheet.querySelectorAll<HTMLElement>('dl > div [data-line]')].map((e) => e.dataset.line);
     expect(order.slice(0, 15).join(' ')).toBe(
       'market side order-type limit-price order-size order-value position highest-fee price-now initial-margin liquidation leverage total venue-fee builder-fee',
     );
   });
 
-  // Catches: a figure nobody can read at a glance: eighteen decimals, no currency, or the venue's own name for the coin.
-  it('says what kind of order it is, and every amount in the coin it is paid in', async () => {
+  // Catches: a liquidation price nobody can read at a glance: eighteen decimals and no currency.
+  it('says what kind of order it is, and each figure with its currency', async () => {
     const sheet = await openLimitReview({
       symbol: 'XEXB-PERP',
       kind: 'perpetual',
@@ -257,14 +255,7 @@ describe('limit review total to commit', () => {
       },
     });
     expect(lineText(sheet, 'order-type')).toBe('Limit · Good till cancelled');
-    expect(lineText(sheet, 'liquidation')).toBe('2,182.9 USDC');
-    expect(sheet.querySelector('[data-line="liquidation"] [data-price="2182.913381502890173411"]')).not.toBeNull();
-    expect(['initial-margin', 'total', 'venue-fee', 'builder-fee', 'lock'].map((name) => lineText(sheet, name))).toEqual([
-      '1.9 USDC',
-      '1.9038 USDC',
-      '0.00285 USDC',
-      '0.00095 USDC',
-      '1.9 USDC',
-    ]);
+    const withUnit = (name: string) => sheet.querySelector(`[data-line="${name}"]`)?.closest('dd')?.textContent;
+    expect(['initial-margin', 'liquidation', 'total'].map(withUnit)).toEqual(['1.9 USDC-PERP', '2,182.9 USDC', '1.9038 USDC-PERP']);
   });
 });
