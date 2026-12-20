@@ -23,6 +23,7 @@ import {
 import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
+import { keyOf } from '../../../shared/object-key';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
@@ -431,7 +432,7 @@ export function ActivityBoard({
         </section>
       </Col>
       <Col span={4} stack="col">
-        {wide && view ? <EntryPanel {...view} /> : null}
+        {wide && view ? <EntryPanel key={keyOf(api)} {...view} /> : null}
         <div className="app-actone">
           <Panel surface="ledger" title={t('Statements and exports')} testId="money-exports">
             <Rows>

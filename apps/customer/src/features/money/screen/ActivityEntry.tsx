@@ -109,11 +109,13 @@ function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   );
 }
 
-function Tail({ view, t }: { view: EntryView; t: T }) {
+function Tail({ view, t, desktop = false }: { view: EntryView; t: T; desktop?: boolean }) {
   const { entry, onNote } = view;
   return (
     <>
-      <ActivityNoteField key={entry.id} id={noteId(entry)} note={entry.note} onSaved={onNote} />
+      {desktop && view.hidden ? null : (
+        <ActivityNoteField key={entry.id} id={noteId(entry)} note={entry.note} onSaved={onNote} keepDraft={desktop} />
+      )}
       {entry.coin ? <Door href={coinHref(entry.coin)}>{t('{coin}, its page', { coin: COIN_NAME[entry.coin] ?? entry.coin })}</Door> : null}
     </>
   );
@@ -140,7 +142,7 @@ export function EntryPanel(view: EntryView) {
       </PFig>
       <Lines lines={factLines(view, t, factsOf(entry, hidden))} />
       <PFig top>
-        <Tail view={view} t={t} />
+        <Tail view={view} t={t} desktop />
       </PFig>
     </section>
   );
