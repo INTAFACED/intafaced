@@ -41,7 +41,7 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
     expect(key.fades, at).toBe(false);
   }
   for (const key of m.steps) {
-    expect(key.height, at).toBeCloseTo(roles.columns, 0);
+    expect(key.height, at).toBeCloseTo(roles.control, 0);
     expect(key.fades, at).toBe(false);
   }
   expect(m.field.width, at).toBeGreaterThanOrEqual(40);

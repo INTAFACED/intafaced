@@ -10,6 +10,7 @@ import { CHAIN_ID, connectWhenAsked, fundOnTestChain, mineTestBlock, testChain }
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  deskAccount,
   otherTraderKey,
   sameDecimal,
   testDeposit,
@@ -127,11 +128,13 @@ const ledgerOf = async () => (await door()).balances();
 const LAPTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-/** The desk's own Deposit, in the account panel (a phone keeps that panel under Positions); the move it opens. */
+/** The desk's own Deposit, in the account beside the desk (a phone keeps it under Positions); the move it opens. */
 async function deskDeposit(page, size) {
-  if (size === PHONE) await page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }).click();
-  const panel = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'Perp account', exact: true }) });
-  await panel.last().getByRole('link', { name: 'Deposit', exact: true }).click();
+  if (size === PHONE) {
+    await page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }).click();
+    const panel = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'Perp account', exact: true }) });
+    await panel.last().getByRole('link', { name: 'Deposit', exact: true }).click();
+  } else await (await deskAccount(page)).getByRole('link', { name: 'Deposit', exact: true }).click();
   return page.getByRole('dialog', { name: 'Trading account', exact: true }).getByTestId('move-in');
 }
 
@@ -352,11 +355,11 @@ test(`${J} #2 moves TEST 600 USDC from spending into trading, with step-up: the 
     .poll(async () => sameDecimal(await cellAmount(mainRow(page).locator('[data-cell="balance"]')), spendingNow), { timeout: 30_000 })
     .toBe(true);
   await tradingEqualsVenue(page, owner);
-  // And the desk's own "Free to trade" shows what arrived, so a first order can be placed.
+  // And the desk's own Available shows what arrived, so a first order can be placed.
   await page.goto('/trade/futures');
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address').first());
-  const free = page.locator('div').filter({ has: page.getByText('Free to trade', { exact: true }) });
-  await expect(free.last()).toContainText('600.00 USDC', { timeout: 30_000 });
+  const free = (await deskAccount(page)).locator('div').filter({ has: page.getByText('Available', { exact: true }) });
+  await expect(free.last()).toContainText('600.00', { timeout: 30_000 });
   // The ledger posts nothing for the moves.
   expect(await ledgerOf()).toEqual(ledger);
   run.write({ spendingNow, moveId: kept.id });

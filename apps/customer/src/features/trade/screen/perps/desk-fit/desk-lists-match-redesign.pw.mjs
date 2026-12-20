@@ -83,7 +83,7 @@ for (const [width, height] of COMPUTERS) {
         tint: drawn(row, `color-mix(in srgb, var(${link}) 13%, var(--lit-solid-bg))`, 'background-color'),
         rankSize: parseFloat(getComputedStyle(rank).fontSize),
         rankColour: getComputedStyle(rank).color,
-        quiet: drawn(rank, 'var(--lit-text-3)'),
+        quiet: drawn(rank, 'var(--lit-text-2)'),
       };
     }, drawn.toString());
     expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(pad, 0);

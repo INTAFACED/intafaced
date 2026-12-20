@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -38,7 +38,7 @@ for (const [width, height] of [
     const word = await wordOf(chart);
     const at = JSON.stringify(word);
     expect(word.size, at).toBeCloseTo(11, 1);
-    expect(word.weight, at).toBe('700');
+    expect(word.weight, at).toBe((await deskRoles(page)).strong);
     expect(word.colour, at).toBe(word.text);
     expect(word.fill, at).toBe('rgba(0, 0, 0, 0)');
     expect(Math.abs(word.textStart - word.keyStart), at).toBeLessThanOrEqual(1);

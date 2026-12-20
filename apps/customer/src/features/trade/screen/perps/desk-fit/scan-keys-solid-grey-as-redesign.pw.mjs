@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { deskRoles, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -38,6 +38,7 @@ for (const { width, height } of [
         });
       });
     const keys = await read();
+    const { strong } = await deskRoles(page);
     const ready = keys.filter((k) => k.words !== 'Add filter');
     expect(ready.length).toBeGreaterThan(0);
     for (const k of ready)
@@ -45,13 +46,13 @@ for (const { width, height } of [
         true,
         '0px',
         true,
-        '700',
+        strong,
         'chip',
         '9px',
         'none',
       ]);
     const add = keys.find((k) => k.words === 'Add filter');
-    expect([add.clear, add.edge, add.mainText, add.weight], 'Add filter').toEqual([true, '0px', true, '700']);
+    expect([add.clear, add.edge, add.mainText, add.weight], 'Add filter').toEqual([true, '0px', true, strong]);
 
     await chips.locator('.scan-chip').first().click();
     await expect(page.locator('.scan-chip[aria-pressed="true"]').first()).toBeVisible();

@@ -376,6 +376,17 @@ export async function closeContractList(page) {
   await expect(drawer).not.toBeVisible();
 }
 
+/** The desk's account and its money keys: docked where the window has the room, else behind the You key, which is pressed. */
+export async function deskAccount(page) {
+  const wing = page.getByTestId('perps-wing-end');
+  const drawer = page.getByTestId('perps-drawer-end');
+  await expect(wing.or(page.getByTestId('perps-drawer-key-end')).first()).toBeVisible({ timeout: 30_000 });
+  if (await wing.isVisible()) return wing;
+  if (!(await drawer.isVisible())) await page.getByTestId('perps-drawer-key-end').click();
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
 /** The person picks the contract called `name` (`<symbol> · <venue>`, or a pattern of it) from the desk's list. */
 export async function pickContract(page, name) {
   const pick = (await contractList(page)).getByRole('button', { name, exact: true });

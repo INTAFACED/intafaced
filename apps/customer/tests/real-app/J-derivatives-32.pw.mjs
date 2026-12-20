@@ -417,9 +417,13 @@ test(`${J} #1 opens the futures desk: the chart first with the long's entry, sto
   await expect(line('target')).toHaveAttribute('data-net', fromUnits(netAt(basis, TARGET)));
   await expect(line('stop')).toHaveAttribute('data-net', fromUnits(atStop));
 
-  // The venue's book and tape beside the chart, in one column that collapses and reopens.
+  // The venue's book stands in its own panel. The chart's column of book and tape starts put away beside it, opens from
+  // its key, collapses and reopens.
+  await expect(page.locator('[data-type="depth"]').getByTestId('perps-book-row').first()).toBeVisible();
   const column = page.getByTestId('venue-book-tape');
   const toggle = page.getByTestId('venue-book-tape-toggle');
+  await expect(column).toBeHidden();
+  await toggle.click();
   await expect(column).toBeVisible();
   await expect(column.getByRole('tab', { name: 'Order book', exact: true })).toBeVisible();
   await expect(column.getByRole('tab', { name: 'Last trades', exact: true })).toBeVisible();
@@ -428,6 +432,8 @@ test(`${J} #1 opens the futures desk: the chart first with the long's entry, sto
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
   await expect(column).toBeVisible();
+  await toggle.click();
+  await expect(column).toBeHidden();
 
   // The position row under the chart.
   await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${LONG}"]`)).toBeVisible();

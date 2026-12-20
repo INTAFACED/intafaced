@@ -63,7 +63,7 @@ for (const [width, height] of [
     await expect(orders.locator('thead th[aria-sort="ascending"] .lt-arrow-up')).toBeVisible();
     const m = await measure(orders);
 
-    const pitch = (roles.columns + roles.row) / 2;
+    const pitch = (roles.control + roles.row) / 2;
     expect(Math.abs(m.market - m.heading - pitch), 'headings one row above the first order').toBeLessThanOrEqual(1.5);
     expect(m.heading - m.title, 'headings under the title').toBeGreaterThanOrEqual(roles.columns);
     expect(m.heading - m.title, 'headings under the title').toBeLessThanOrEqual(roles.head + 4);

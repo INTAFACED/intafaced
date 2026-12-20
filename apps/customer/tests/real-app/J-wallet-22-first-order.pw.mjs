@@ -6,7 +6,7 @@ import { walletSection } from './wallet-page.mjs';
 import { signIn } from './desk.mjs';
 import { api, journeyState, restartService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { continueInWallet, doorOk, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
+import { continueInWallet, doorOk, pickContract, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 import { device } from './embedded-wallet.mjs';
 import { aboutYou, reachAboutYou } from './way-in.mjs';
 
@@ -106,10 +106,7 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   const bound = Buffer.from(credential.credentialId, 'base64').toString('base64url');
   const signCount = async () => (await phone.held()).find((c) => c.credentialId === credential.credentialId).signCount;
   await page.goto('/trade/futures');
-  await page
-    .getByRole('button', { name: /^BTC-PERP · / })
-    .first()
-    .click({ timeout: 30_000 });
+  await pickContract(page, /^BTC-PERP · /);
   const ticket = page.getByTestId('venue-ticket');
   const ask = page.getByRole('dialog', { name: 'Let the desk place your orders', exact: true });
   const review = page.getByTestId('venue-review');

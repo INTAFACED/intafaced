@@ -36,8 +36,18 @@ for (const size of WINDOWS) {
         });
       found[tab] = await positions.evaluate((list) => {
         const words = (el) => {
+          const drawn = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (text) =>
+            text.parentElement.closest('.lit-sr, .sr-only') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+          );
           const range = document.createRange();
           range.selectNodeContents(el);
+          const first = drawn.nextNode();
+          let last = first;
+          for (let text = first; text; text = drawn.nextNode()) last = text;
+          if (first) {
+            range.setStart(first, 0);
+            range.setEnd(last, last.length);
+          }
           const b = range.getBoundingClientRect();
           const clip = el.querySelector('.lt-sort')?.getBoundingClientRect() ?? b;
           return { left: Math.max(b.left, clip.left), right: Math.min(b.right, clip.right), top: b.top, bottom: b.bottom };

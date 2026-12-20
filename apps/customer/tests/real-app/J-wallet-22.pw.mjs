@@ -9,6 +9,7 @@ import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import {
   otherTraderKey,
   otherTraderRun,
+  pickContract,
   sameDecimal,
   testDeposit,
   venueBalance,
@@ -1137,10 +1138,7 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
       .getByRole('dialog', { name: 'Check before you sign', exact: true })
       .getByRole('button', { name: 'Continue in wallet', exact: true })
       .click();
-  await page
-    .getByRole('button', { name: /^BTC-PERP · / })
-    .first()
-    .click();
+  await pickContract(page, /^BTC-PERP · /);
   const leverage = margin.getByTestId('venue-leverage-current');
   await expect(leverage).toHaveText(/^(None set on the venue|Set on the venue)/, { timeout: 20_000 });
   if ((await leverage.textContent()).startsWith('None set')) {
@@ -1155,10 +1153,7 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
     prompts.length = 0;
   }
   const ticket = page.getByTestId('venue-ticket');
-  await page
-    .getByRole('button', { name: /^BTC-PERP · / })
-    .first()
-    .click();
+  await pickContract(page, /^BTC-PERP · /);
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
   await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
@@ -1271,10 +1266,7 @@ test(`${J} outside: a position the wallet opened shows on the futures desk in a 
         .getByRole('dialog', { name: 'Check before you sign', exact: true })
         .getByRole('button', { name: 'Continue in wallet', exact: true })
         .click();
-    await page
-      .getByRole('button', { name: /^BTC-PERP · / })
-      .first()
-      .click();
+    await pickContract(page, /^BTC-PERP · /);
     const margin = page.getByTestId('venue-margin');
     const leverage = margin.getByTestId('venue-leverage-current');
     await expect(leverage).toHaveText(/^(None set on the venue|Set on the venue)/, { timeout: 20_000 });
@@ -1322,10 +1314,7 @@ test(`${J} outside: a position the wallet opened shows on the futures desk in a 
     const tabPrompts = walletPrompts(tab);
     await tab.goto('/trade/futures');
     await expect(tab.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
-    await tab
-      .getByRole('button', { name: /^BTC-PERP · / })
-      .first()
-      .click();
+    await pickContract(tab, /^BTC-PERP · /);
     const row = tab.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
     await expect(row).toBeVisible({ timeout: 12_000 });
     await expect(row.locator('[data-cell="size"]')).toHaveText(size);

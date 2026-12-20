@@ -38,7 +38,7 @@ test('desk at 1710x985: a column heading is a drag area as large as itself, and 
         motion: s.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0) ? 'moves' : 'still',
       };
     }),
-  ).toEqual({ height: roles.columns, fills: true, font: `${roles.micro} 400`, corners: '0px', motion: 'still' });
+  ).toEqual({ height: roles.control, fills: true, font: `${roles.micro} 400`, corners: '0px', motion: 'still' });
 
   await page.mouse.move(1, 1);
   const rest = await look(area);

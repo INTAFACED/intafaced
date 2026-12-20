@@ -171,6 +171,9 @@
 [data-lit-density='desk'] .lt-kv > :is(div, section) {
   border-block-end: 0;
 }
+[data-lit-density='desk'] .lt-kv > div > :is(dt, dd) {
+  font-size: inherit;
+}
 
 /* The book and the tape in the interface's own face: a level is 16 px, a trade 14, and the book's middle one 26 px line. */
 [data-lit-density='desk'] :is(.lt-book, .lt-tape) {
@@ -232,17 +235,17 @@
 
 /* A ladder's keys and its size, beside a chart too: 24 px, flat. Its − and + are icons, so they take none of a key's own padding. */
 [data-lit-density='desk'] [data-lit-keys='track'] {
-  grid-template-columns: 20px minmax(0, 1fr) 20px;
+  grid-template-columns: var(--lit-control-h) minmax(0, 1fr) var(--lit-control-h);
   gap: 0;
   block-size: var(--lit-control-h);
-  padding-inline: 2px;
+  padding-inline: 0;
   background: var(--ds-lift-control);
 }
 [data-lit-density='desk'] [data-lit-keys='track'] > .lit-button.lit-button[data-size] {
-  inline-size: 20px;
-  min-inline-size: 20px;
-  block-size: 20px;
-  min-block-size: 20px;
+  inline-size: var(--lit-control-h);
+  min-inline-size: var(--lit-control-h);
+  block-size: var(--lit-control-h);
+  min-block-size: var(--lit-control-h);
   padding: 0;
   background: none;
 }
@@ -259,10 +262,10 @@
   color: var(--lit-down-text);
 }
 [data-lit-density='desk'] :is([data-lit-keys='joined'], [data-lit-keys='stepper']) > .lit-button.lit-button[data-size] {
-  inline-size: 20px;
-  min-inline-size: 20px;
-  block-size: 20px;
-  min-block-size: 20px;
+  inline-size: var(--lit-control-h);
+  min-inline-size: var(--lit-control-h);
+  block-size: var(--lit-control-h);
+  min-block-size: var(--lit-control-h);
   padding: 0;
   border: 0;
   border-radius: var(--ds-r-key);

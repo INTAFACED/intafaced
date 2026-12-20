@@ -15,7 +15,7 @@ import { SocialPanel } from '../DeskSocial';
 import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
-import { has, withSettings } from '../layouts';
+import { withSettings } from '../layouts';
 import { DeckOrders } from './DeckOrders';
 import { foldedInto } from './desk-fold';
 import { isRecent } from './panel-names';
@@ -180,7 +180,6 @@ export function PanelBody({
     </WithLayers>
   ) : (
     <>
-      {wide && !parts.account && !has(drawn, 'account') ? <div className="account-step">{parts.nextStep}</div> : null}
       {parts.ticket}
       {totalsHere}
     </>

@@ -25,6 +25,7 @@ const typeDrawn = (page) =>
       if (el.closest('.lit-sr, .lit-asset, svg') || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
       if (!el.checkVisibility() || !el.getClientRects().length) continue;
       const size = parseFloat(getComputedStyle(el).fontSize);
+      if (!size) continue;
       if (!sizes.has(size)) sizes.set(size, el.textContent.trim().slice(0, 40));
     }
     return Object.fromEntries(sizes);
@@ -66,7 +67,7 @@ for (const { name, width, height, strip, deck, columns } of SIZES) {
 
     expect((await boxOf(panelOf(page, 'depth').getByTestId('perps-book-row').first())).height).toBeCloseTo(16, 0);
     if (columns.tape) expect((await boxOf(panelOf(page, 'tape').getByTestId('perps-tape-row').first())).height).toBeCloseTo(14, 0);
-    expect((await boxOf(page.getByTestId('venue-positions').locator('tbody tr').first())).height).toBeCloseTo(22, 0);
+    expect((await boxOf(page.getByTestId('venue-positions').locator('tbody tr').first())).height).toBeCloseTo(24, 0);
     const review = page.getByTestId('perps-ticket').getByRole('button', { name: 'Review long', exact: true });
     expect((await boxOf(review)).height).toBeCloseTo(32, 0);
     await expect(review).toBeInViewport({ ratio: 1 });

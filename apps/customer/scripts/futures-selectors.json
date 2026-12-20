@@ -2184,12 +2184,16 @@
     },
     { "kind": "testid", "name": "perps-blotter", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "perps-blotter-venues", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
+    { "kind": "testid", "name": "perps-book-row", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "perps-chart", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "perps-chart-interval", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
+    { "kind": "testid", "name": "perps-drawer-end", "from": ["apps/customer/tests/real-app/venue.mjs"] },
+    { "kind": "testid", "name": "perps-drawer-key-end", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "perps-drawer-key-start", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "perps-drawer-start", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "perps-layouts", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "perps-phone-tabs", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
+    { "kind": "testid", "name": "perps-wing-end", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     { "kind": "testid", "name": "pm-figures", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-rule", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
@@ -2905,13 +2909,13 @@
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"
       ]
     },
+    { "kind": "text", "name": "Available", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     {
       "kind": "text",
       "name": "Confirm the send to TEST partner bank in your wallet.",
       "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"]
     },
     { "kind": "text", "name": "Free balance", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
-    { "kind": "text", "name": "Free to trade", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "text", "name": "Funding rate", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     {
       "kind": "text",

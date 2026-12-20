@@ -30,7 +30,7 @@ test('desk at 1710x985: every table key in a panel head looks and reacts the sam
 });
 
 // Catches: a heading whose sort key covers only part of it, so a press beside the word does nothing
-test('desk at 1710x985: every sortable header key is its whole header cell, one column-name row high', async ({ page }) => {
+test('desk at 1710x985: every sortable header key is its whole header cell, one control high', async ({ page }) => {
   await openOwnDesk(page, ...SIZE);
   await expect(page.locator('.pdm .lt-sort').first()).toBeVisible();
   const keys = await page.locator('.pd .lt-sort').evaluateAll((all) =>
@@ -45,8 +45,8 @@ test('desk at 1710x985: every sortable header key is its whole header cell, one 
       }),
   );
   expect(keys.length).toBeGreaterThan(3);
-  const { columns } = await deskRoles(page);
-  expect(keys.filter((k) => k.height !== columns || !k.fills)).toEqual([]);
+  const { control } = await deskRoles(page);
+  expect(keys.filter((k) => k.height !== control || !k.fills)).toEqual([]);
 });
 
 // Catches: the watchlist's title switch drawn smaller or larger than every other key of the desk

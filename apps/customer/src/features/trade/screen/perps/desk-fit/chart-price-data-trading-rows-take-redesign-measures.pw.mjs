@@ -1,4 +1,4 @@
-import { boxOf, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, deskRoles, openDesk, routeDeskSettings, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -56,7 +56,9 @@ for (const [width, height] of [
     expect(await sized(row(page, 'showTime').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '400' });
 
     await tab('chart-trading');
-    expect(await sized(row(page, 'openOrders').locator('.lo-row-label'), 'font-weight')).toEqual({ 'font-weight': '700' });
+    expect(await sized(row(page, 'openOrders').locator('.lo-row-label'), 'font-weight')).toEqual({
+      'font-weight': (await deskRoles(page)).strong,
+    });
     const kinds = page.locator('[data-testid^="perps-settings-chart-orderKinds-"]');
     expect(await kinds.count()).toBe(5);
     const kindRow = (n) => kinds.nth(n).locator('xpath=ancestor::label[1]');

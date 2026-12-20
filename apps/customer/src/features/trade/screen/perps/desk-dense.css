@@ -771,8 +771,9 @@
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-table[data-view] > thead > tr > th:first-child {
   font-size: 0;
 }
+/* A market is pressed, so its line is as tall as any control. */
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-table tbody tr {
-  block-size: var(--lit-row-h);
+  block-size: var(--lit-control-h);
 }
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense :is(th, td):first-child {
   padding-inline-start: var(--lit-pad-panel);
@@ -789,12 +790,16 @@
   .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense th:is(:nth-child(3), :nth-child(4)) {
     min-inline-size: 15.4cqi; /* look-drift-allow: a column's share of its list, not a size */
   }
+  /* The seventh starts past the edge even when the first six leave a little room. */
+  .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense th:nth-child(7) {
+    min-inline-size: 26cqi; /* look-drift-allow: a column's share of its list, not a size */
+  }
   .pd .rd[data-lit-density='desk'] .pdm-table .lt-table-dense :is(th, td):not(:first-child, :last-child) {
     padding-inline: var(--ds-gap-hair);
   }
 }
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-market-pick {
-  min-block-size: 0;
+  min-block-size: var(--lit-control-h);
 }
 /* The row's own keys show over it on hover; at rest their cell hides no figure, the chosen row's included. */
 .pd .rd.rd[data-lit-density='desk'] .pdm-table .lt-table tbody td:has(.pdm-row-keys) {
@@ -808,7 +813,6 @@
   font-weight: var(--ds-w-label);
 }
 .pd .rd[data-lit-density='desk'] .pdm-table .lt-market-rank {
-  color: var(--lit-text-3);
   font-size: var(--lit-type-micro-size);
   font-weight: var(--lit-type-body-weight);
 }
@@ -1039,6 +1043,10 @@
   :is(.account-head, .account-balance, .account-change, .account-timeframes, .account-overview, .account-note, .scan-body) {
   padding-inline: var(--pd-inset);
 }
+/* The spot desk's fees and venue account, and what the chart couldn't read, start at the same inset. */
+.pd .rd[data-lit-density='desk'] :is([data-type='account'] > .pd-panel-body > .lt-stack, .pdc-main > .lt-note) {
+  padding-inline: var(--pd-inset);
+}
 .pd .rd[data-lit-density='desk'] .pd-panel .scan-tabs {
   margin-inline: calc(-1 * var(--pd-inset));
 }
@@ -1148,6 +1156,9 @@
   font-size: var(--lit-type-label-size);
   font-weight: var(--ds-w-label);
 }
+.pd .rd[data-lit-density='desk'] .chart-panel > .chart-header .chart-price {
+  color: var(--lit-text-2);
+}
 .pd .rd[data-lit-density='desk'] .chart-panel > .chart-header :is(.chart-symbol, .chart-search) {
   block-size: var(--lit-control-h);
 }
@@ -1166,7 +1177,7 @@
 .pd .rd[data-lit-density='desk'] .order-bar > :is(.buy-btn, .short-btn) {
   block-size: var(--lit-control-h);
   border-radius: var(--lit-radius-chip);
-  background: var(--ds-lift-control);
+  background: var(--lit-solid-bg-raised);
   font-size: var(--lit-type-label-size);
   font-weight: var(--ds-w-strong);
 }
@@ -1563,24 +1574,35 @@
   font-size: var(--lit-type-micro-size);
   font-weight: var(--lit-type-body-weight);
 }
+/* Headings that sort are keys, as tall as any control; a heading that only names its column stays shorter. */
 .pd .rd.rd[data-lit-density='desk'] .lt-table[data-view][data-view] > thead > tr > th {
-  block-size: var(--lit-table-head-h);
+  block-size: var(--lit-control-h);
   padding-block: 0;
 }
 .pd .rd.rd[data-lit-density='desk'] .lt-table-tools[data-corner] {
   inset-block-start: 0;
 }
 .pd .rd[data-lit-density='desk'] .lt-sort {
-  block-size: var(--lit-table-head-h);
+  block-size: var(--lit-control-h);
   min-block-size: 0;
 }
 .pd .rd[data-lit-density='desk'] .pd-blotter .lt-table-scroll .lt-table tbody tr {
   block-size: var(--lit-row-h);
 }
+/* A row that holds keys is as tall as a control, so two rows' keys are never closer than a pointer can tell apart. */
+.pd
+  .rd[data-lit-density='desk']
+  .pd-blotter
+  .lt-table-scroll
+  .lt-table
+  tbody
+  tr:has(> td:is([data-cell='keys'], [data-cell='actions'], [data-cell='again'])) {
+  block-size: var(--lit-control-h);
+}
 .pd .rd[data-lit-density='desk'] .pd-blotter .lt-table-scroll .lt-table tbody td {
   font-size: var(--lit-type-label-size);
 }
-/* An order is one 22 px line too: its side with an arrow, its keys as plain words, its tick box 14 px. */
+/* An order is one line too: its side with an arrow, its keys as plain words, its tick box 14 px. */
 .pd .rd[data-lit-density='desk'] .pd-blotter .lt-table :is(td, span)[data-side='buy']::before {
   content: '▲ ' / '';
 }
@@ -1612,7 +1634,7 @@
   background: var(--ds-lift-chosen);
   color: var(--lit-text-1);
 }
-/* A position is one 22 px line: its figures, then its keys as plain words, the last of them pinned at the end edge. */
+/* A position is one line: its figures, then its keys as plain words, the last of them pinned at the end edge. */
 .pd .rd[data-lit-density='desk'] .pd-blotter .pd-part {
   color: var(--lit-text-3);
 }
@@ -1706,7 +1728,7 @@
   }
   /* A row is as tall as the lines it holds: held to one line, its keys lay over the next position's. */
   .pd .rd[data-lit-density='desk'] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody tr {
-    grid-auto-rows: minmax(var(--ds-h-columns), auto);
+    grid-auto-rows: minmax(var(--lit-control-h), auto);
     row-gap: 0;
     block-size: auto;
     padding-block-end: 0;
