@@ -239,4 +239,24 @@ describe('limit review total to commit', () => {
       'market side limit-price order-size order-value position highest-fee price-now initial-margin liquidation leverage total lock venue-fee builder-fee',
     );
   });
+
+  // Catches: a liquidation price printed with eighteen decimals, which nobody can read at a glance.
+  it("shows the liquidation price at the market's own step, with the venue's exact figure behind it", async () => {
+    const sheet = await openLimitReview({
+      symbol: 'XEXB-PERP',
+      kind: 'perpetual',
+      lock: { asset: 'USDC', amount: '1.9' },
+      role: 'maker',
+      venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
+      builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
+      perpetual: {
+        leverageBps: 100_000,
+        marginMode: 'isolated',
+        initialMargin: { known: true, value: '1.9' },
+        liquidationPrice: { known: true, value: '2182.913381502890173411' },
+      },
+    });
+    expect(lineText(sheet, 'liquidation')).toBe('2,182.9');
+    expect(sheet.querySelector('[data-line="liquidation"] [title="2182.913381502890173411"]')).not.toBeNull();
+  });
 });

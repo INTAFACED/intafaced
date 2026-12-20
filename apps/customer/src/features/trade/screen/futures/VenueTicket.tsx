@@ -1923,7 +1923,7 @@ export function Ticket({
           lines={(ready) => reviewLines(ready ? { ...reviewed, intent: ready.order } : reviewed)}
           details={(ready) => (
             <>
-              {perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} /> : null}
+              {perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} tick={market.tickSize} /> : null}
               <ReviewRows
                 preview={ready.preview.value}
                 intent={ready.order}
@@ -2220,7 +2220,7 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
   return { marginAndFees, total: marginAndFees, extraLock: null };
 }
 
-function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: OpeningOrder }) {
+function PerpCommitRows({ preview, opens, tick }: { preview: VenuePreview; opens: OpeningOrder; tick?: string }) {
   const { t } = futuresVenueCopy.useCopy();
   const perp = preview.perpetual;
   if (!perp) return null;
@@ -2237,7 +2237,10 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
       <div>
         <dt>{t('Liquidation price')}</dt>
         <dd className="lt-num" data-line="liquidation">
-          <Known value={perp.liquidationPrice} />
+          <Known
+            value={perp.liquidationPrice}
+            {...(tick === undefined ? {} : { render: (price) => <span title={price}>{fmtPrice(price, tick)}</span> })}
+          />
         </dd>
       </div>
       <div>
