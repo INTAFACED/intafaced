@@ -113,7 +113,6 @@ const absolute = (x: string | null) => {
   const v = dec(x) ?? 0n;
   return v < 0n ? -v : v;
 };
-/** What the eye hides: how much the person holds. Prices and their moves stay. */
 const masked = (hidden: boolean, text: ReactNode, slot?: 'amount') => (hidden ? <Shown value={null} hidden slot={slot} /> : text);
 function Impact({ value, maximum }: { value: Decimal | null; maximum: bigint }) {
   if (value === null || maximum === 0n) return null;

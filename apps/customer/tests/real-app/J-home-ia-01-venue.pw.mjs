@@ -364,7 +364,7 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
     await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
     // Each holding keeps its row and its price; its amount, worth, share and gain are bullets.
-    expect(await holdings.locator('td:nth-of-type(1)').allTextContents()).toEqual(pricesShown);
+    await expect(holdings.locator('td:nth-of-type(1)')).toHaveText(pricesShown);
     for (const cell of await holdings.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);
     await openMore(page);
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
