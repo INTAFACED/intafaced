@@ -3,17 +3,29 @@ import type { UserVenueFill } from './user-venue.js';
 
 const BPS = 10_000n;
 
+type OpeningFill = Pick<UserVenueFill, 'side' | 'amount' | 'venueFee' | 'builderFee' | 'filledAt'>;
+
 export function openingFeesOf(
   position: { readonly side: 'long' | 'short'; readonly size: Amount },
-  fills: readonly Pick<UserVenueFill, 'side' | 'amount' | 'venueFee' | 'builderFee' | 'filledAt'>[],
+  fills: readonly OpeningFill[],
 ): Amount | null {
+  return openingOf(position, fills)?.fees ?? null;
+}
+
+/** The fees the open position still carries, and when the fill that opened it from flat (or flipped it) landed: the trade's identity, null when flat. */
+export function openingOf(
+  position: { readonly side: 'long' | 'short'; readonly size: Amount },
+  fills: readonly OpeningFill[],
+): { readonly fees: Amount; readonly openedAt: Date | null } | null {
   const sorted = [...fills].sort((x, y) => x.filledAt.getTime() - y.filledAt.getTime());
   let held = ZERO;
   let fees = ZERO;
+  let openedAt: Date | null = null;
   for (const f of sorted) {
     const move = f.side === 'buy' ? f.amount : -f.amount;
     const paid = add(f.venueFee, f.builderFee);
     if (held === ZERO || held > ZERO === move > ZERO) {
+      if (held === ZERO) openedAt = f.filledAt;
       held = add(held, move);
       fees = add(fees, paid);
       continue;
@@ -29,9 +41,10 @@ export function openingFeesOf(
     const over = sub(amount, size);
     fees = (paid * over) / amount;
     held = move > ZERO ? over : -over;
+    openedAt = f.filledAt;
   }
   const want = position.side === 'long' ? position.size : -position.size;
-  return held === want ? fees : null;
+  return held === want ? { fees, openedAt: held === ZERO ? null : openedAt } : null;
 }
 
 export function netIfClosedAt(input: {
