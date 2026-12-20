@@ -88,6 +88,8 @@ mod cards_secrets_db;
 mod closure_body;
 #[path = "credit_previews.rs"]
 mod credit_previews;
+#[path = "dispute_desk_db.rs"]
+mod dispute_desk_db;
 #[path = "earn_db.rs"]
 mod earn_db;
 #[path = "env_parity.rs"]
