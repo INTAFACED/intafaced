@@ -16,6 +16,7 @@ export const reviewCopy = defineCopy('actions.review', {
   'Highest fee value': '{fee} {asset}',
   'Price now': 'Price now',
   'Price now value': '{price} {asset}, read {time}',
+  'As confirmed': 'Below are the figures you confirmed, from before it was sent.',
   'Price unread': 'not known, asked {time}',
   'Pending known': 'An earlier order on this market, {side} {size} {asset} sent {time}, has no answer yet.',
   'Pending other': 'An earlier action on this market, sent {time}, has no answer yet.',

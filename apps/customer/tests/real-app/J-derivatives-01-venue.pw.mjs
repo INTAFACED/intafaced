@@ -514,7 +514,18 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   const { owner, wallet } = await desk(page);
   const sheet = await reviewLong(page);
   // Every figure the person decides on stands in the open window, without scrolling.
-  for (const name of ['market', 'order-size', 'position', 'highest-fee', 'price-now', 'liquidation', 'total', 'venue-fee', 'builder-fee'])
+  for (const name of [
+    'market',
+    'order-type',
+    'order-size',
+    'position',
+    'highest-fee',
+    'price-now',
+    'liquidation',
+    'total',
+    'venue-fee',
+    'builder-fee',
+  ])
     await expect(line(sheet, name)).toBeInViewport({ ratio: 1 });
   await expect(line(sheet, 'builder-approval')).toHaveText('Signed, up to 0.5 bps');
   const submits = [];
@@ -523,6 +534,10 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   await sheet.getByRole('button', { name: 'Open long' }).dblclick();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
+  // What it really paid, from the venue's own fills, beside the figures it was confirmed on.
+  await expect(sheet.getByTestId('venue-fill')).toContainText(/BTC at an average price of [\d,.]+ USDC\. Fees paid: [\d.]+ USDC\./, {
+    timeout: 15_000,
+  });
   await page.waitForTimeout(1_500);
   expect(wallet.requests).toHaveLength(1);
   expect(submits).toHaveLength(1);

@@ -177,16 +177,16 @@ async function sell(size: string, value: VenuePreview) {
 describe('closing a position costs its fee, not the margin of opening one (#12979)', () => {
   it('the 0.5 long sold in full: 3, where the margin of a new 0.5 short would make it 3,003', async () => {
     const shown = await sell('0.5', venuePreview('3000', '1.5', '3003'));
-    expect(shown).toEqual({ cost: '3', costText: '3.00 USDC', margin: '0', total: '3 USDC' });
+    expect(shown).toEqual({ cost: '3', costText: '3.00 USDC', margin: '0 USDC', total: '3 USDC' });
   });
 
   it('half of it: its own 1.5 fee, no margin', async () => {
     const shown = await sell('0.25', venuePreview('1500', '0.75', '1501.5'));
-    expect(shown).toEqual({ cost: '1.5', costText: '1.50 USDC', margin: '0', total: '1.5 USDC' });
+    expect(shown).toEqual({ cost: '1.5', costText: '1.50 USDC', margin: '0 USDC', total: '1.5 USDC' });
   });
 
   it('past it, to a 0.25 short: the margin of that 0.25 only, 1,500, and the whole 4.5 fee', async () => {
     const shown = await sell('0.75', venuePreview('4500', '2.25', '4504.5'));
-    expect(shown).toEqual({ cost: '1504.5', costText: '1,504.50 USDC', margin: '1,500', total: '1,504.5 USDC' });
+    expect(shown).toEqual({ cost: '1504.5', costText: '1,504.50 USDC', margin: '1,500 USDC', total: '1,504.5 USDC' });
   });
 });

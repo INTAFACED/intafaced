@@ -195,6 +195,11 @@ export function ReviewSheet({
         {unknown ? <Unknown review={review} assets={assets} /> : ready ? <Pending ready={ready} assets={assets} /> : null}
         {answerLine}
         {steps.parts}
+        {answer?.kind === 'outcome' && answer.outcome.accepted ? (
+          <p className="lt-quiet" data-testid="review-as-confirmed">
+            {t('As confirmed')}
+          </p>
+        ) : null}
         <dl className="lt-kv">
           {lines(ready)}
           {ready ? <Plan ready={ready} assets={assets} /> : null}

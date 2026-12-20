@@ -1685,9 +1685,11 @@ button.lt-menu-item:focus-visible {
   padding-inline: 0.875rem;
   pointer-events: none;
 }
-/* While a modal sheet or dialog is open the region is a popover inside it (toast.tsx), drawn over it: it keeps the place
-   and the clear box above, not the browser's centred, bordered popover box. */
+/* While a modal sheet or dialog is open the region is a popover inside it (toast.tsx), drawn over it: it keeps the clear
+   box above, not the browser's centred, bordered popover box. The top bar lies under the modal's shade then, so a toast
+   stands over the bar, clear of the head of a sheet as tall as 85vh. */
 .lit-toasts[popover] {
+  inset-block-start: calc(env(safe-area-inset-top, 0px) + 0.65625rem);
   inset-block-end: auto;
   inline-size: auto;
   block-size: auto;
