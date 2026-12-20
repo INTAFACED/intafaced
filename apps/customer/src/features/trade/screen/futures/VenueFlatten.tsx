@@ -43,7 +43,7 @@ function flattenCancelKey(base: string, draft: string, tries: number): string {
 }
 
 export interface FlattenHoldHandle {
-  start(only?: string | null): void;
+  start(symbol: string): void;
   stop(): void;
 }
 
@@ -294,7 +294,7 @@ export function FlattenHold({
   const retry = (leg: FlattenLeg) =>
     leg.kind === 'close' ? review.open({ only: onlyMarket.current, retry: leg }) : guarded(() => send(leg));
 
-  const start = (only: string | null = null) => {
+  const beginHold = (only: string | null) => {
     if (running.current || timer.current || positions === null || review.shown || review.stage !== 'idle') return;
     if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return;
     setHolding(true);
@@ -310,7 +310,12 @@ export function FlattenHold({
     setHolding(false);
   };
   const pct = closeSlippageBps === null ? null : String(closeSlippageBps / 100);
-  useImperativeHandle(handle, () => ({ start, stop }));
+  useImperativeHandle(handle, () => ({
+    start(symbol: string) {
+      if (symbol) beginHold(symbol);
+    },
+    stop,
+  }));
   if (!anything && legs.length === 0 && !review.shown) return null;
 
   return (
@@ -321,14 +326,14 @@ export function FlattenHold({
         data-holding={holding || undefined}
         aria-disabled={busy || !anything || unread || undefined}
         aria-describedby="venue-flatten-how"
-        onPointerDown={() => start()}
+        onPointerDown={() => beginHold(null)}
         onPointerUp={stop}
         onPointerLeave={stop}
         onPointerCancel={stop}
         onKeyDown={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
             e.preventDefault();
-            start();
+            beginHold(null);
           }
         }}
         onKeyUp={stop}
