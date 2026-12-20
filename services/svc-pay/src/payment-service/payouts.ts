@@ -3,6 +3,7 @@ import { clearingPendingMessage, heldInSettlementOf } from './funds.js';
 import { postPayRecipe } from '../ledger-receipt.js';
 import { FRESH, settleGuardRefusal } from '../seams/guards.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { formatAmount, merchantProceeds, parseAmount, recipes } from '@intafaced/ledger-client';
 import { assertRailMayMoveValue } from '../rails/posture.js';
 import { assertPayoutDestinationKind, DestinationKindError } from '../payout-destination.js';
@@ -51,16 +52,12 @@ import {
 
 const PAST_THE_FINAL_CHECKPOINT = ['dispatched', 'rail_accepted', 'rail_refused', 'settled', 'reversed'];
 
-/**
- * The final checkpoint cancelled this attempt (its identity intent is 'identity_cancelled', as a
- * suspension's drain or identity's own refusal leaves it), and nothing was held or sent for it.
- * The attempt closes so the settlement stays payable: once the merchant may be paid again, the next
- * call admits attempt + 1 and asks identity afresh. Without this the cancelled admission answered
- * every later call with pay.identity_admission_denied and the merchant's proceeds could never leave.
- * Runs under the payout lock; the update is a compare-and-set on the attempt, so a replay is a no-op.
- */
+const PayoutOutcomeKindRow = z.object({ kind: z.string() });
+
 async function closeCancelledPayoutAttempt(svc: PayServiceInternal, connection: Sql, admission: PayoutAdmission): Promise<boolean> {
-  const rows = await connection<Array<{ kind: string }>>`SELECT kind FROM pay.payout_outcomes WHERE admission_id=${admission.id}`;
+  const rows = PayoutOutcomeKindRow.array().parse(
+    await connection`SELECT kind FROM pay.payout_outcomes WHERE admission_id=${admission.id}`,
+  );
   const kinds = new Set(rows.map((row) => row.kind));
   if (!kinds.has('identity_cancelled')) return false;
   if (PAST_THE_FINAL_CHECKPOINT.some((kind) => kinds.has(kind))) return false;
@@ -75,7 +72,6 @@ async function closeCancelledPayoutAttempt(svc: PayServiceInternal, connection: 
   return moved.length > 0;
 }
 
-/** The rail did not answer within the owner's wait. Not a rail answer: the outcome is unknown. */
 class RailWaitElapsed extends Error {
   constructor(readonly waitedMs: number) {
     super(`rail did not answer within ${waitedMs} ms`);
@@ -83,11 +79,6 @@ class RailWaitElapsed extends Error {
   }
 }
 
-/**
- * Waits on the rail for at most `waitMs`; null waits as long as the rail takes. A late answer is
- * dropped on purpose: the dispatched key is already journalled, so reconcileDispatchedPayout asks
- * the rail what happened to it instead of trusting a reply nobody was waiting for.
- */
 async function boundedRailWait<T>(call: Promise<T>, waitMs: number | null): Promise<T> {
   if (waitMs === null) return call;
   let timer: ReturnType<typeof setTimeout> | undefined;

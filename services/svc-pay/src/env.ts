@@ -26,7 +26,6 @@ const schema = serviceEnvSchema
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.coerce.number().int().min(1).optional(),
       ),
-      /** PH-merchant-13: how long a merchant payout waits on the rail's answer. Owner-published: blank / unset waits as long as the rail takes (as before). Set, a rail that has not answered by then leaves the hold and the dispatched key in place and the payout refuses `pay.rail_outcome_unknown`; the payout reconciler asks the rail about the original key. Never defaulted. */
       PAY_PAYOUT_RAIL_WAIT_MS: z.preprocess(
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.coerce.number().int().min(1).optional(),

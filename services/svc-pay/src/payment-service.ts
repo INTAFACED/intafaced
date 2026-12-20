@@ -646,11 +646,6 @@ export interface PayServiceOptions {
   readonly identityOperationAdmission?: IdentityPayoutAdmissionPort;
   readonly identityAuthorityGuard?: OwnerIdentityAuthorityPort;
   readonly afterPayoutAdmission?: () => void | Promise<void>;
-  /**
-   * How long a merchant payout waits on the rail's answer, in milliseconds (`PAY_PAYOUT_RAIL_WAIT_MS`).
-   * Owner-set. Unset waits as long as the rail takes. Past it the payout refuses
-   * `pay.rail_outcome_unknown`, keeps the hold and the dispatched key, and the reconciler decides.
-   */
   readonly payoutRailWaitMs?: number | null;
 
   readonly chargebackOutcomeSlots?: number;

@@ -1,7 +1,3 @@
-// PH-merchant-13: a merchant payout under a rail that does not answer, under concurrent calls, and with
-// a suspension that lands at the final checkpoint (the identity grant). Real Postgres, MemoryLedger,
-// the crypto rail on the in-memory chain. rail.bank stays the outside payout call: nothing here talks
-// to a bank.
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -40,8 +36,9 @@ const SECRET = 'svc-pay-payout-timeout-secret-at-least-32';
 const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f13' };
 const FOUNDER = '13131313-1313-4131-8131-131313131313';
 const WAIT_MS = 40;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const SESSION_EXPIRES_AT = new Date('2099-01-01T00:00:00.000Z');
+const DECIDED_AT = '2026-12-20T00:00:00.000Z';
+const RAIL_ANSWERED_AT = new Date('2026-12-20T00:00:00.000Z');
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -63,7 +60,7 @@ function founderContext(): Context {
       scopes: [...SESSION_SCOPES],
       mfa: true,
       tier: 'full',
-      expiresAt: new Date(Date.now() + 600_000),
+      expiresAt: SESSION_EXPIRES_AT,
     },
     service: null,
     region: 'ID',
@@ -81,13 +78,12 @@ function accountCommand(merchantId: string, action: 'restrict' | 'restore', expe
   };
 }
 
-/** Identity: grants what is asked at the final checkpoint; a suspension's drain cancels what is still pending. `asked` lists payouts only. */
 function identityPort(options: { refuseGrant?: () => boolean } = {}): IdentityOperationDecisionPort & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
     decide: async (input) => {
-      const decidedAt = new Date().toISOString();
+      const decidedAt = DECIDED_AT;
       const payout = input.intent.operation.kind === 'payout';
       if (payout) asked.push(`${input.mode}:${input.intent.businessId}`);
       if (input.mode === 'resolve_or_cancel' || (payout && options.refuseGrant?.())) {
@@ -98,7 +94,7 @@ function identityPort(options: { refuseGrant?: () => boolean } = {}): IdentityOp
   };
 }
 
-describe('PH-merchant-13 payout timeout, concurrency and suspension at the final checkpoint', { timeout: 60_000 }, () => {
+describe('PH-merchant-13 payout timeout, concurrency and suspension at the final checkpoint', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
@@ -114,12 +110,12 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await db?.drop();
     await adminStop();
-  }, 30_000);
+  });
 
   afterEach(() => {
     restorePayoutShim?.();
@@ -157,7 +153,7 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
     crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
     rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }), crypto, new BankPayoutAbsentAdapter()]);
     pay = service({ payoutRailWaitMs: WAIT_MS });
-  }, 30_000);
+  });
 
   async function readySettlement(window: string, amount = '10', merchantUserId: string = randomUUID()) {
     const merchant = await pay.createMerchant({ userId: merchantUserId, pricing: { feeBps: 0 } });
@@ -195,33 +191,45 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
   const sentTotal = () => formatAmount(chain.outboundTransfers().reduce((acc, t) => acc + t.amount, 0n));
   const journal = (reason: string) => ledger.journal().filter((tx) => tx.reason === reason);
 
-  /** The crypto rail answers only after `ms`; `send` false means it never reaches the chain at all. */
-  function slowRail(ms: number, send = true): { settled: () => Promise<void> } {
+  function heldRail() {
     const original = crypto.payout.bind(crypto);
-    const pending: Promise<unknown>[] = [];
+    const held: Array<() => void> = [];
+    const answers: Promise<unknown>[] = [];
+    const callWaiters: Array<{ calls: number; reached: () => void }> = [];
+    let answered = 0;
     crypto.payout = (s: SettlementInstruction): Promise<RailResult> => {
-      const answer = (async () => {
-        await sleep(ms);
-        if (!send) return new Promise<RailResult>(() => undefined);
-        return original(s);
-      })();
-      pending.push(answer.catch(() => undefined));
+      const answer = new Promise<void>((resolve) => held.push(resolve))
+        .then(() => original(s))
+        .finally(() => {
+          answered += 1;
+        });
+      answers.push(answer.catch(() => undefined));
+      for (const waiter of callWaiters.filter((w) => answers.length >= w.calls)) waiter.reached();
       return answer;
     };
-    return { settled: async () => void (await Promise.all(pending)) };
+    return {
+      calls: () => answers.length,
+      answered: () => answered,
+      reached: (calls: number) =>
+        answers.length >= calls ? Promise.resolve() : new Promise<void>((reached) => callWaiters.push({ calls, reached })),
+      release: async () => {
+        for (const answer of held.splice(0)) answer();
+        await Promise.all(answers);
+      },
+    };
   }
 
   describe('the wait on the rail', () => {
     // Catches: a timed-out rail call treated as a refusal (hold reversed while the rail may still send: paid twice) or a payout lock held forever by a rail that never answers; the existing dispatch tests only cover a rail that throws or answers.
     it('a rail that has not answered within the wait keeps the hold and the dispatched key, and refuses typed', async () => {
       const { merchant, settlement } = await readySettlement('timeout-keeps-hold');
-      slowRail(60_000, false);
-      const started = Date.now();
+      const silent = heldRail();
       await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
         code: 'pay.rail_outcome_unknown',
         detail: { settlementId: settlement.id, idempotencyKey: `pay.payout:${settlement.id}`, state: 'dispatched', waitedMs: WAIT_MS },
       });
-      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(silent.calls()).toBe(1);
+      expect(silent.answered()).toBe(0);
       const row = await pay.getSettlement(settlement.id);
       expect(row.status).toBe('posted');
       expect(row.payoutAttempts).toBe(0);
@@ -233,7 +241,6 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
       expect(journal('pay.proceeds.payout.reversed')).toHaveLength(0);
       expect(chain.outboundTransfers()).toHaveLength(0);
 
-      // The payout lock was released: the next call is bounded too, re-asks the same key and never re-holds.
       await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
         code: 'pay.rail_outcome_unknown',
         detail: { state: 'dispatched', idempotencyKey: `pay.payout:${settlement.id}` },
@@ -246,9 +253,9 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
     // Catches: a late rail answer booked after the caller was told the outcome is unknown, or settled a second time by the reconciler; nothing else drives an answer that arrives after the wait.
     it('a late answer books nothing by itself; the reconciler finds the send and settles it once', async () => {
       const { merchant, settlement } = await readySettlement('timeout-late-send');
-      const late = slowRail(WAIT_MS * 4);
+      const late = heldRail();
       await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
-      await late.settled();
+      await late.release();
       expect(chain.outboundTransfers()).toHaveLength(1);
       expect(await sql`SELECT kind FROM pay.payout_outcomes WHERE kind IN ('rail_accepted','settled')`).toHaveLength(0);
       expect(journal('pay.proceeds.payout.settled')).toHaveLength(0);
@@ -268,12 +275,12 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
     // Catches: a send that lands after the reconciler reversed the hold (money back in proceeds and on the chain); only an in-flight call outliving the wait reaches this order.
     it('a rail that never sent: the reconciler reverses once and a send after that is refused by the closed key', async () => {
       const { merchant, settlement } = await readySettlement('timeout-never-sent');
-      const late = slowRail(WAIT_MS * 6);
+      const late = heldRail();
       await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
       const failed = await pay.reconcileDispatchedPayout(settlement.id);
       expect(failed.status).toBe('failed');
       expect(failed.payoutAttempts).toBe(1);
-      await late.settled();
+      await late.release();
       expect(chain.outboundTransfers()).toHaveLength(0);
       expect(journal('pay.proceeds.payout.reversed')).toHaveLength(1);
       expect(await proceeds(merchant.id)).toBe(formatAmount(settlement.net));
@@ -286,13 +293,13 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
     // Catches: a resume that re-sends under a new key, or re-holds, while the first rail call is still in flight; the existing concurrency tests have no call outliving its caller.
     it('a resume racing a timed-out call that is still in flight sends once', async () => {
       const { merchant, settlement } = await readySettlement('concurrent-inflight');
-      const late = slowRail(WAIT_MS * 3);
+      const late = heldRail();
       await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
       const resumed = await Promise.allSettled([
         pay.payoutSettlement(request(settlement.id)),
         pay.payoutSettlement(request(settlement.id)),
       ]);
-      await late.settled();
+      await late.release();
       for (const result of resumed) {
         if (result.status === 'rejected') expect(result.reason).toMatchObject({ code: 'pay.rail_outcome_unknown' });
       }
@@ -310,8 +317,12 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
       const merchantUser = randomUUID();
       const { merchant, settlement: first } = await readySettlement('concurrent-a', '7', merchantUser);
       const second = await settleFor(merchant.id, 'concurrent-b', '5');
-      slowRail(WAIT_MS / 4);
-      const results = await Promise.all([pay.payoutSettlement(request(first.id)), pay.payoutSettlement(request(second.id))]);
+      pay = service();
+      const rail = heldRail();
+      const both = Promise.all([pay.payoutSettlement(request(first.id)), pay.payoutSettlement(request(second.id))]);
+      await rail.reached(2);
+      await rail.release();
+      const results = await both;
       expect(results.map((r) => r.status)).toEqual(['paid_out', 'paid_out']);
       expect(chain.outboundTransfers()).toHaveLength(2);
       expect(sentTotal()).toBe(formatAmount(first.net + second.net));
@@ -433,7 +444,6 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
       let plantHold: (() => Promise<void>) | null = null;
       pay = service({ payoutRailWaitMs: WAIT_MS, identityOperationAdmission: port, afterPayoutAdmission: async () => plantHold?.() });
       const { merchant, settlement } = await readySettlement('cancel-with-hold');
-      // A hold booked between admission and the grant, as an old crash could leave it.
       plantHold = async () => {
         plantHold = null;
         const plan = settlementLedgerPlan({
@@ -457,9 +467,6 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
   });
 
   describe('invariant', () => {
-    // Seeded walk over rail behaviour (answers, slow past the wait then sends, never sends, refuses)
-    // and cancellations at the final checkpoint, driven until every settlement is paid out. Whatever
-    // the order, money that left equals what was paid out, nothing stays held, and the book balances.
     function lcg(seed: number) {
       let state = seed >>> 0;
       return () => {
@@ -472,6 +479,7 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
       // Catches: any order of slow, lost, refused and cancelled payouts that sends twice, strands a hold or unbalances the book; floor 3 invariant over the paths above.
       it(`seed ${seed}: sent equals paid out, nothing held, book balances`, async () => {
         const random = lcg(seed);
+        const lateAnswerArrives = lcg(seed + 1000);
         let refuseGrant = false;
         const port = identityPort({ refuseGrant: () => refuseGrant });
         pay = service({ payoutRailWaitMs: WAIT_MS, identityOperationAdmission: port });
@@ -484,13 +492,18 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
         ];
         const original = crypto.payout.bind(crypto);
         const inFlight: Promise<unknown>[] = [];
+        const lateAnswers: Array<() => void> = [];
+        const answerLate = () => {
+          for (const answer of lateAnswers.splice(0)) answer();
+        };
         for (let step = 0; step < 40; step++) {
+          if (lateAnswerArrives() < 0.5) answerLate();
           const target = settlements[Math.floor(random() * settlements.length)]!;
           const behaviour = Math.floor(random() * 5);
           refuseGrant = behaviour === 4;
           crypto.payout = (s) => {
             if (behaviour === 1) {
-              const late = sleep(WAIT_MS * 2).then(() => original(s));
+              const late = new Promise<void>((resolve) => lateAnswers.push(resolve)).then(() => original(s));
               inFlight.push(late.catch(() => undefined));
               return late;
             }
@@ -502,7 +515,7 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
                 status: 'failed',
                 amount: s.amount,
                 assetId: s.assetId,
-                at: new Date(),
+                at: RAIL_ANSWERED_AT,
                 failureCode: 'rail.failed',
                 failureReason: 'TEST refusal',
               } satisfies RailResult);
@@ -511,6 +524,7 @@ describe('PH-merchant-13 payout timeout, concurrency and suspension at the final
           const action = random() < 0.25 ? pay.reconcileDispatchedPayout(target.id) : pay.payoutSettlement(request(target.id));
           await action.catch(() => undefined);
         }
+        answerLate();
         await Promise.all(inFlight);
         crypto.payout = original;
         refuseGrant = false;
