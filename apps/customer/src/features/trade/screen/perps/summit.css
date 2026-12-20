@@ -198,7 +198,7 @@
     text-align: start;
   }
   & .sm-figures th {
-    color: var(--lit-ink-muted);
+    color: var(--sm-soft);
     font-size: 0.6875rem;
   }
 }
@@ -414,7 +414,7 @@
       color: var(--lit-down-text);
     }
     & .sm-leverage {
-      border-top: 1px solid var(--sm-line);
+      border-block-start: 1px solid var(--sm-line);
     }
     & .sm-leverage summary {
       padding: 0.5rem 0;

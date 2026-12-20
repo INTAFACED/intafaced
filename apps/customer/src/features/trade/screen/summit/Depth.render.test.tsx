@@ -11,11 +11,13 @@ const levels = [
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+// Catches: fractional lots gaining a rounding error or mutating the shared feed. Venue strings type-check either way.
 it('accumulates exactly in venue order without changing the source', () => {
   expect(depthTotals(levels).map((r) => r.total)).toEqual(['0.1', '0.3']);
   expect(levels[0]?.price).toBe('23.5');
   expect(depthTotals([])).toEqual([]);
 });
+// Catches: reversing asks twice or submitting a formatted price. Arithmetic tests never click rendered rows.
 it('keeps the best ask at the spread and selects the actual price on either side', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const div = document.createElement('div');

@@ -6,6 +6,7 @@ const market = { symbol: 'A-PERP', kind: 'perpetual', venue: 'test' } as const;
 const others = ['B', 'C', 'D', 'E', 'F', 'G', 'H'].map((symbol) => symbol + '-PERP');
 const planAt = (width: number, plan: Plan) => summitDesk({ market, others, width, plan });
 describe('Summit workspaces', () => {
+  // Catches: a gap, overlap or lost widget after restoring a preset at a width boundary. Valid individual grids can still leave holes.
   it.each([1024, 1239, 1240, 1440, 1649, 1650, 1700, 1900, 2350, 2560, 2999, 3000, 5120])(
     'keeps every cell covered once and the saved layout intact at %i',
     (width) => {
@@ -30,11 +31,13 @@ describe('Summit workspaces', () => {
       }
     },
   );
+  // Catches: one interval change overwriting every linked chart. The saved schema allows both sync modes.
   it('keeps the four timeframes independently adjustable', () => {
     const desk = planAt(1440, 'timeframes');
     const changed = withChartView(desk, 'chart-2', { interval: '1d' });
     expect(changed.panels.filter((p) => p.type === 'chart').map((p) => p.settings.interval)).toEqual(['5m', '1d', '1h', '4h']);
   });
+  // Catches: a comparison changing the order market. Valid link groups can still assign the wrong chart to the ticket.
   it('keeps the ticket on its market while a comparison is being changed', () => {
     const desk = planAt(2560, 4);
     const selected = chooseIn(desk, 'chart-2', { ...market, symbol: others[4]! }, market);
@@ -49,6 +52,7 @@ describe('Summit workspaces', () => {
     expect(shown('order')).toBe(market.symbol);
     expect(shown('chart')).toBe(market.symbol);
   });
+  // Catches: splitting the positions table instead of the chart or inheriting its market. Both arrangements are valid grids.
   it('opens an independent chart beside the first and leaves the records area alone', () => {
     const desk = planAt(1440, 'trade');
     const added = addIndependent(desk, 'chart', market, others);

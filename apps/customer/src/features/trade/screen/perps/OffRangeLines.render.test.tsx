@@ -76,6 +76,7 @@ const tags = () => [...box.querySelectorAll<HTMLElement>('[data-testid="chart-of
 const shown = () => tags().filter((el) => !el.hidden);
 
 describe('a line outside the chart’s view is named at its edge (#14551, #14548)', () => {
+  // Catches: a duplicate price hiding breakeven or a missing label after zoom. Only the Summit host hides both axis and line.
   it('Summit draws one price for a level beyond the plot and restores its axis label on re-entry', () => {
     drawnLines = [20_000, 48_000];
     act(() =>

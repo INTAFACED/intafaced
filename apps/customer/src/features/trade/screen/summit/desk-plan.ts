@@ -96,32 +96,7 @@ export function whole(desk: Desk) {
   return desk.panels.some((p) => p.type === 'order-entry' && p.settings.summitGrid === true);
 }
 
-export function includeDocks(previous: Desk, market: DeskLinkContext, width: number): Desk | null {
-  if (whole(previous)) return previous;
-  const old = previous.panels.find((p) => p.type === 'order-entry');
-  if (!old) return null;
-  const base = summitDesk({ market, width, others: [], plan: 1, watch: old.settings.summitRail !== false });
-  const area = base.panels.find((p) => p.type === 'chart')!.grid;
-  const placed = previous.panels.filter((p) => p !== old);
-  const docks = base.panels.filter((p) => p.type !== 'chart' && !placed.some((a) => a.id === p.id));
-  const members = { ...previous.links?.members };
-  for (const p of docks) members[p.id] = 'green';
-  const scaleX = (n: number) => Math.round((n * area.w) / 24);
-  const scaleY = (n: number) => Math.round((n * area.h) / 24);
-  const panels = placed.map((p) => {
-    const { x, y, w, h } = p.grid;
-    return { ...p, grid: { x: area.x + scaleX(x), y: scaleY(y), w: scaleX(x + w) - scaleX(x), h: scaleY(y + h) - scaleY(y) } };
-  });
-  const result: Desk = {
-    v: 2,
-    columns: 24,
-    panels: [...docks, ...panels],
-    links: { members, groups: { ...previous.links?.groups, green: market } },
-  };
-  return drawable(result) ? result : null;
-}
-
-export function splitForPanel(desk: Desk, host: DeskPanel, panel: Pick<DeskPanel, 'id' | 'type' | 'settings'>, stacked: boolean) {
+function splitForPanel(desk: Desk, host: DeskPanel, panel: Pick<DeskPanel, 'id' | 'type' | 'settings'>, stacked: boolean) {
   const g = host.grid;
   const cut = Math.floor((stacked ? g.h : g.w) / 2);
   const kept = stacked ? { ...g, h: g.h - cut } : { ...g, w: g.w - cut };
