@@ -301,6 +301,7 @@ const withdrawalLimitReader = createWithdrawalLimitReader({
 const payGuards = buildPayGuards({
   sql,
   ledger,
+  rails,
   kycTierOf: kycTierSource,
   kycGatesOf: kycGatesSource,
   kycGatesMode: 'required',
