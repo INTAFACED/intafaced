@@ -3019,12 +3019,10 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
                 var t = _j.context;
                 var i = e.S + e.C + e.A + e.P / 2;
                 t.textAlign = "center", t.textBaseline = "middle", t.fillStyle = _this.H(), t.font = _this.ym();
-                // INTAFACED: opt in to keeping time labels whole without locking chart panning.
-                var alignTimeEdges = _this.Gv.N().timeScale.ensureEdgeTickMarksVisible;
                 for (var _k = 0, n_47 = n; _k < n_47.length; _k++) {
                     var e_18 = n_47[_k];
                     if (e_18.weight < s) {
-                        var n_49 = alignTimeEdges || e_18.needAlignCoordinate ? _this.tg(t, e_18.coord, e_18.label) : e_18.coord;
+                        var n_49 = e_18.needAlignCoordinate ? _this.tg(t, e_18.coord, e_18.label) : e_18.coord;
                         t.fillText(e_18.label, n_49, i);
                     }
                 }
@@ -3032,7 +3030,7 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
                 for (var _q = 0, n_48 = n; _q < n_48.length; _q++) {
                     var e_19 = n_48[_q];
                     if (e_19.weight >= s) {
-                        var n_50 = alignTimeEdges || e_19.needAlignCoordinate ? _this.tg(t, e_19.coord, e_19.label) : e_19.coord;
+                        var n_50 = e_19.needAlignCoordinate ? _this.tg(t, e_19.coord, e_19.label) : e_19.coord;
                         t.fillText(e_19.label, n_50, i);
                     }
                 }

@@ -31,7 +31,7 @@ import {
   type Marker,
 } from './chart-data';
 import { boxColours } from '../../../../shared/box-colours';
-import { PRICE_AXIS_TYPE, tickClearance } from '../../../charts';
+import { tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
 import { clockTime, dayDate, monthShort, stamp, yearOf, type Zone as ShownZone } from '../../../../shared/time';
 
@@ -156,6 +156,7 @@ const MA_PERIODS = [5, 10, 20] as const;
 const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
+const AXIS_TYPE = 13;
 
 function clearTopOf(el: HTMLElement | null): number {
   if (!el) return 0;
@@ -251,18 +252,17 @@ export function PriceChart({
         background: { type: 'solid', color: c.bg },
         textColor: c.text,
         fontFamily: getComputedStyle(element).fontFamily,
-        fontSize: PRICE_AXIS_TYPE,
+        fontSize: AXIS_TYPE,
         attributionLogo: true,
         panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
       },
       grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-      rightPriceScale: { borderVisible: false, entireTextOnly: true },
+      rightPriceScale: { borderVisible: false },
       localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
       timeScale: {
         borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
-        ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,
         tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
       },
@@ -331,9 +331,9 @@ export function PriceChart({
       let own: SeriesApi | null = null;
       const clearance = tickClearance(
         () => (own && main.current === own ? own : null),
-        PRICE_AXIS_TYPE,
-        (price) => own?.priceFormatter().format(price) ?? format.formatter(price),
-        (tickmarksFormatter) => own?.applyOptions({ priceFormat: { tickmarksFormatter } }),
+        AXIS_TYPE,
+        format.formatter,
+        (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
       );
       const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {

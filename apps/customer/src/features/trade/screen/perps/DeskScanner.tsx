@@ -1,4 +1,3 @@
-import { useSummit } from '../summit/summit-context';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
@@ -498,7 +497,6 @@ export function DeskScanner({
     scan({ filters: EVERY_PERPETUAL });
     setDraft(draftOf(EVERY_PERPETUAL));
   };
-  const summit = useSummit();
   const start = startOf(sort);
   const idle = sort === undefined && narrowed.length === 0;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
@@ -646,7 +644,7 @@ export function DeskScanner({
       </Popover>
       <Popover>
         <PopoverTrigger ref={head} render={<Button tone="bare" className="scan-title" />} title={s('saved')} data-testid="perps-scan-saved">
-          <span>{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
+          <span>{saves.openScreen?.name ?? t('Untitled scan')}</span>
           <span className="scan-sort" aria-hidden="true">
             <DeskIcon name="upDown" />
           </span>

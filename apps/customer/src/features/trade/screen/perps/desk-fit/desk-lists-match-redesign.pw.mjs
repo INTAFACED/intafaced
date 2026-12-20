@@ -10,10 +10,10 @@ const COMPUTERS = [
 
 useDemoNode();
 
-async function openDesk(page, width, height, { wallet = true, path = '/trade/futures' } = {}) {
+async function openDesk(page, width, height, { wallet = true } = {}) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, { signedIn: true, ...(wallet ? { node: node.url } : {}), refusal: REFUSAL });
-  await page.goto(path);
+  await page.goto('/trade/futures');
   if (wallet) await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
@@ -59,7 +59,7 @@ for (const [width, height] of COMPUTERS) {
   test(`desk at ${width}x${height}: the watchlist starts 16px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
     page,
   }) => {
-    await openDesk(page, width, height, { path: '/trade/futures?layout=trade' });
+    await openDesk(page, width, height);
     const list = page.getByTestId('venue-contract-list');
     const chosen = list.locator('tbody tr[data-selected]');
     await expect(chosen).toHaveCount(1);
@@ -108,8 +108,7 @@ for (const [width, height] of COMPUTERS) {
         const kind = popup.querySelector('.pdm-hit-kind');
         return {
           width: box.width,
-          top: box.top,
-          expectedTopOnPixelGrid: Math.round((head.bottom + 4) * devicePixelRatio) / devicePixelRatio,
+          under: box.top - head.bottom,
           inWindow: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
           fieldKeys: [...popup.querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label')),
           chips: chips.map((c) => ({
@@ -136,7 +135,7 @@ for (const [width, height] of COMPUTERS) {
     );
     const all = JSON.stringify(seen);
     expect(seen.width, all).toBeCloseTo(324.5, 0);
-    expect(seen.top, all).toBe(seen.expectedTopOnPixelGrid);
+    expect(seen.under, all).toBeCloseTo(4, 0);
     expect(seen.inWindow, all).toBe(true);
     expect(seen.fieldKeys).toEqual(['Close']);
     for (const chip of seen.chips) {

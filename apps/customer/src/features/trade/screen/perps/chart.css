@@ -315,7 +315,7 @@
    the lock stands alone, as before, and the interval shows only its value beside its picker, so S01's eight ranges fit
    beside them; each word stays its name for a screen reader. A phone's foot wraps, so keeps them. */
 @container room (min-width: 1024px) {
-  @container pdc (max-width: 40rem) {
+  @container pdc (max-width: 33.25rem) {
     .chart-footer .autoscale-name,
     .chart-footer .interval-label {
       position: absolute;
@@ -346,40 +346,6 @@
   padding-inline: 0.75rem;
   font-size: var(--lit-type-body-size);
   font-weight: 700;
-}
-
-/* Keep the eight shortcuts when they fit. Use the Range picker earlier for extra controls such as pinned intervals or Options. */
-@container room (min-width: 1024px) {
-  @container pdc (max-width: 29rem) {
-    .chart-footer > .chart-timeframes {
-      gap: 0.125rem;
-    }
-    .chart-footer > .autoscale-cell {
-      margin-inline-start: -0.75rem;
-    }
-  }
-  @container pdc (max-width: 18rem) {
-    .pdc-main .chart-footer {
-      padding-inline: 0.125rem;
-    }
-    .pdc-main .chart-footer > .range-menu .interval-btn {
-      padding-inline: 0.25rem;
-    }
-    .chart-footer .interval {
-      gap: 0;
-    }
-    .chart-footer .interval .interval-btn {
-      inline-size: 1.5rem;
-    }
-  }
-  @container pdc (max-width: 46rem) {
-    .chart-footer:has(.interval-favourites > .timeframe-row, .chart-of) > .chart-timeframes {
-      display: none;
-    }
-    .chart-footer:has(.interval-favourites > .timeframe-row, .chart-of) > .range-menu {
-      display: flex;
-    }
-  }
 }
 
 /* Our chart fills the redesign's chart body. */
@@ -1148,16 +1114,7 @@
   .chart-footer > .interval {
     margin-inline-end: 0;
   }
-  /* A long list of favourites scrolls with the toolbar. Never let a second row cover the plot or the lock. */
-  .chart-footer {
-    overflow-x: auto;
-    /* Leave the full Range button in view when tabbing back from a favourite. */
-    scroll-padding-inline: 5rem;
-    scrollbar-width: thin;
-  }
   .chart-footer > .interval-favourites {
-    flex: none;
-    flex-wrap: nowrap;
     margin-inline-start: -0.75rem;
     margin-inline-end: auto;
   }

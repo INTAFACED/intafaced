@@ -1,4 +1,4 @@
-import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -19,26 +19,12 @@ const measure = (locator) =>
   });
 
 test('desk at 1710x985: the chart and account keys take the redesign size, type, corners and motion (issue 13769)', async ({ page }) => {
-  await openTradeDesk(page, 1710, 985);
-  await checkControls(page, 43);
-});
-
-// Catches: the taller Trade symbol field spilling out of Summit's header while the rest of the controls still fit.
-test('Summit at 1710x985: the symbol field fits the compact header and the desk controls keep their targets', async ({ page }) => {
   await openDesk(page, 1710, 985);
-  await checkControls(page, 32);
-});
-
-async function checkControls(page, symbolHeight) {
   const chart = page.getByTestId('perps-chart');
   const key24 = { height: 24, font: '13px 700', padding: '8px 8px', corners: '4px' };
 
   expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({ ...key24, motion: 'still' });
-  expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({
-    height: symbolHeight,
-    padding: '8px 12px',
-    corners: '4px',
-  });
+  expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({ height: 43, padding: '8px 12px', corners: '4px' });
   expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject(key24);
   expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject(key24);
   for (const id of ['perps-chart-position', 'perps-chart-workbench', 'perps-chart-volume-fold'])
@@ -71,4 +57,4 @@ async function checkControls(page, symbolHeight) {
   expect(on && off, JSON.stringify(looks)).toBeTruthy();
   expect(on.text).toBe(off.text);
   expect(on.fill).not.toBe(off.fill);
-}
+});

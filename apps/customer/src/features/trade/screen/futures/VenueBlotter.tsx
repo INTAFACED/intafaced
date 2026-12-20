@@ -71,7 +71,6 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
-import { useSummit } from '../summit/summit-context';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
 import type { TicketFill } from './VenueTicket';
@@ -120,7 +119,6 @@ function VenueCalculatorWithFees({
 
 export interface BlotterDesk {
   onTrade: () => void;
-  placeAgain?: (order: VenueOrder, fill: TicketFill) => (() => void) | null;
   allVenues?: React.ReactNode;
 }
 
@@ -153,7 +151,6 @@ export function Blotter({
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
   const place = useDeskPlace();
-  const summit = useSummit();
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
@@ -316,11 +313,7 @@ export function Blotter({
       ) : tab === 'funding' || tab === 'calculator' || tab === 'venues' ? null : (
         <>
           <Settlements owner={owner} />
-          <RecentOrders
-            owner={owner}
-            fills={account.fills.data?.value ?? null}
-            panel={summit ? { ...desk, venueName: status.venue.displayName, asset: market.baseAsset } : undefined}
-          />
+          <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} />
           <History fills={account.fills.data} desk={empty('history', v('No fills'))} />
         </>
       )}
@@ -920,6 +913,7 @@ export function RecentOrders({
   panel?: BlotterDesk & {
     venueName: string;
     asset: string;
+    placeAgain?: (order: VenueOrder, fill: TicketFill) => (() => void) | null;
   };
 }) {
   const { t } = futuresVenueCopy.useCopy();

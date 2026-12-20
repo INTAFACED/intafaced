@@ -1,10 +1,10 @@
-import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
 test('desk at 1440x900: a press that starts before the last column comes to rest still presses its key', async ({ page }) => {
-  await openTradeDesk(page, 1440, 900);
+  await openDesk(page, 1440, 900);
   const ticket = page.getByTestId('perps-ticket');
   await ticket.scrollIntoViewIfNeeded();
   await expect(ticket).toBeInViewport({ ratio: 0.99 });

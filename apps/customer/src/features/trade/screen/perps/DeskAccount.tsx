@@ -1,4 +1,3 @@
-import { useSummit } from '../summit/summit-context';
 import { Suspense, lazy, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
@@ -143,20 +142,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         [t('Margin in use'), equity.usedMargin],
       ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
     : [];
-  const summit = useSummit();
-  const overview = (
-    <div className="account-overview">
-      {!summit && <h3 className="overview-title">{t('Overview')}</h3>}
-      {rows.map((row) => (
-        <div key={row.name} className="overview-row">
-          <span className="overview-label">{row.name}</span>
-          <span className="overview-value lt-num">
-            {shown(displayAmount(row.value, 2))} {asset}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
   return (
     <>
       <p className="account-balance lt-num">
@@ -165,7 +150,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           {equity ? <Rolling text={`${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
-      {summit && overview}
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">
           <span className="muted">
@@ -218,7 +202,17 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           options={ranges.map((r) => ({ value: r, label: r, name: t(`Range ${r} name`) }))}
         />
       </div>
-      {!summit && overview}
+      <div className="account-overview">
+        <h3 className="overview-title">{t('Overview')}</h3>
+        {rows.map((row) => (
+          <div key={row.name} className="overview-row">
+            <span className="overview-label">{row.name}</span>
+            <span className="overview-value lt-num">
+              {shown(displayAmount(row.value, 2))} {asset}
+            </span>
+          </div>
+        ))}
+      </div>
     </>
   );
 }

@@ -1,7 +1,6 @@
 import type { ChartSeries } from './chart-host';
 import { stackLabels, type StackedLabel } from './label-stack';
 
-export const PRICE_AXIS_TYPE = 13;
 export const tagHeight = (fontSize: number) => fontSize + 2 * ((2.5 / 12) * fontSize);
 
 export function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly number[], fontSize: number): boolean[] {
@@ -13,23 +12,18 @@ export type TaggedSeries = Pick<ChartSeries, 'options' | 'priceToCoordinate' | '
 
 function tagRows(main: TaggedSeries, fontSize: number): number[] {
   const options = main.options();
-  const last = options.lastValueVisible === false ? null : main.lastValueData(options.priceLineSource !== 1);
-  const at = !last || last.noData || last.price === undefined ? null : main.priceToCoordinate(last.price);
-  return stackedPriceRows(main, at, main.getPane().getHeight(), fontSize);
-}
-
-export function stackedPriceRows(
-  main: Pick<TaggedSeries, 'priceToCoordinate' | 'priceLines'>,
-  last: number | null,
-  height: number,
-  fontSize: number,
-): number[] {
-  const labels: StackedLabel[] = last === null ? [] : [{ at: last, y: last }];
+  const labels: StackedLabel[] = [];
+  if (options.lastValueVisible !== false) {
+    const last = main.lastValueData(options.priceLineSource !== 1);
+    const at = last.noData || last.price === undefined ? null : main.priceToCoordinate(last.price);
+    if (at !== null) labels.push({ at, y: at });
+  }
   for (const line of main.priceLines()) {
     const { axisLabelVisible, price } = line.options();
     const at = axisLabelVisible ? main.priceToCoordinate(price) : null;
     if (at !== null) labels.push({ at, y: at });
   }
+  const height = main.getPane().getHeight();
   stackLabels(labels, { height, labelHeight: tagHeight(fontSize), centre: labels[0]?.at ?? height / 2 });
   return labels.map((label) => label.y);
 }

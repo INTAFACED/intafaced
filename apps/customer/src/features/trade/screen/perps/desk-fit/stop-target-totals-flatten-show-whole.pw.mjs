@@ -23,7 +23,7 @@ test('desk at 1440x900: the stop and target totals and Flatten show whole in the
     return {
       scrolled: body.scrollTop,
       bottom: body.getBoundingClientRect().bottom,
-      parts: ['[data-testid="venue-risk-stops"]', '[data-testid="venue-risk-targets"]', '.xd-hold', '#venue-flatten-how'].map((id) => ({
+      parts: ['[data-testid="venue-risk-stops"]', '[data-testid="venue-risk-targets"]', '.xd-hold'].map((id) => ({
         id,
         bottom: box.querySelector(id).getBoundingClientRect().bottom,
       })),

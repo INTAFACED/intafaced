@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -8,7 +8,7 @@ const SIZE = [1710, 985];
 test('desk at 1710x985: every table key in a panel head looks and reacts the same, at rest, under the pointer and pressed', async ({
   page,
 }) => {
-  await openTradeDesk(page, ...SIZE);
+  await openDesk(page, ...SIZE);
   await expect(page.locator('.pd .pd-panel-body .lt-table-key')).toHaveCount(0);
   const keys = page.locator('.pd .pd-panel-head .lt-table-key');
   await expect(keys).toHaveCount(3);
