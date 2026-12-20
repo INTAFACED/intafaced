@@ -1388,6 +1388,29 @@
     backdrop-filter: blur(calc(var(--bx-veil-step) * var(--bx-veil-times)));
     mask-image: linear-gradient(to top, transparent var(--bx-veil-from), var(--bx-shade) calc(var(--bx-veil-from) + 12.5%));
   }
+  /* Until the list is scrolled nothing lies under the header, so there is nothing to blur. */
+  @supports (timeline-scope: --bx-list) {
+    .bx-box {
+      timeline-scope: --bx-list;
+    }
+    .bx-list {
+      scroll-timeline-name: --bx-list;
+    }
+    .bx .bx-veils {
+      visibility: hidden;
+      animation: bx-veils-on linear both !important;
+      animation-timeline: --bx-list !important;
+      animation-range: 0 1px !important;
+    }
+  }
+}
+@keyframes bx-veils-on {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
 }
 @keyframes bx-top-left {
   0% {
