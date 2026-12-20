@@ -140,6 +140,8 @@ fn said(text: &str) -> Extra<'static> {
     }
 }
 
+// Catches: a case opened on an invented window or reason while the owner's terms are blank (floor 8), or a
+// half-written case left behind by the refusal.
 #[test]
 fn no_case_opens_while_the_owner_has_published_no_terms_and_nothing_is_written() {
     let Some(db) = db() else { return };
@@ -167,6 +169,8 @@ fn no_case_opens_while_the_owner_has_published_no_terms_and_nothing_is_written()
     );
 }
 
+// Catches: the recipient or a stranger opening a case on someone else's payment, a case on a send still in flight,
+// past the window or for an unpublished reason; who sent the payment is only in its row.
 #[test]
 fn only_the_sender_opens_a_case_on_a_completed_payment_within_the_window_for_a_published_reason() {
     let Some(db) = db() else { return };
@@ -300,6 +304,8 @@ fn only_the_sender_opens_a_case_on_a_completed_payment_within_the_window_for_a_p
     assert_eq!(kinds(&c), ["opened"]);
 }
 
+// Catches: a retried open making a second case or refusing the first, or a second case on the same payment under
+// other words (floor 3: the payment is the business key).
 #[test]
 fn a_payment_has_one_case_a_retry_answers_it_and_other_words_refuse() {
     let Some(db) = db() else { return };
@@ -360,6 +366,8 @@ fn a_payment_has_one_case_a_retry_answers_it_and_other_words_refuse() {
     );
 }
 
+// Catches: two concurrent opens of the same payment both writing a case and an opening event; only the database's
+// unique key and conflict path hold it.
 #[test]
 fn two_opens_at_once_make_one_case() {
     let Some(db) = db() else { return };
@@ -396,6 +404,8 @@ fn two_opens_at_once_make_one_case() {
     );
 }
 
+// Catches: a stranger reading or acting on a case, an evidence or offer key reused for other words, an offer above
+// the payment, or an answered offer taken again.
 #[test]
 fn the_parties_add_evidence_and_the_recipient_offers_or_contests_and_no_one_else_reads_the_case() {
     let Some(db) = db() else { return };
@@ -588,6 +598,8 @@ fn the_parties_add_evidence_and_the_recipient_offers_or_contests_and_no_one_else
     );
 }
 
+// Catches: a party reaching the review-only decision through the store, a decision taken while the owner's appeal
+// time is unpublished, or a final decision that leaves the case open.
 #[test]
 fn a_claim_goes_to_review_whose_decision_the_losing_party_may_appeal_once() {
     let Some(db) = db() else { return };
@@ -726,6 +738,8 @@ fn a_claim_goes_to_review_whose_decision_the_losing_party_may_appeal_once() {
     );
 }
 
+// Catches: the dispute centre's SQL filter disagreeing with the machine about a decision whose appeal time has
+// passed, or one party seeing the other's list.
 #[test]
 fn a_decision_nobody_appeals_closes_by_itself_and_the_centre_files_it_under_closed() {
     let Some(db) = db() else { return };
@@ -792,6 +806,8 @@ fn a_decision_nobody_appeals_closes_by_itself_and_the_centre_files_it_under_clos
     }
 }
 
+// Catches: an offer left pending on a closed case, which the sender could still take, or the winner closing the
+// loser's appeal.
 #[test]
 fn a_withdrawn_case_lapses_its_pending_offer_and_accepting_a_decision_closes_it_early() {
     let Some(db) = db() else { return };
@@ -879,6 +895,8 @@ impl Rng {
     }
 }
 
+// Catches: a sequence of steps that writes a row the table's checks refuse (an untyped 500), leaves two pending
+// offers, or a gap in the timeline; the invariant test of the case path.
 #[test]
 fn whatever_the_parties_and_review_do_the_stored_case_keeps_its_invariants() {
     let Some(db) = db() else { return };
@@ -1074,6 +1092,8 @@ fn data(j: &Json) -> Json {
         .unwrap_or(Json::Null)
 }
 
+// Catches: a person or a service other than svc-support deciding a claim, or a stranger reading a case through the
+// door.
 #[test]
 fn the_door_serves_the_calls_to_the_parties_and_lets_only_svc_support_decide() {
     let Some(db) = db() else { return };

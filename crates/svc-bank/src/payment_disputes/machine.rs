@@ -442,6 +442,8 @@ mod tests {
         }
     }
 
+    // Catches: a step that stores the wrong next state, side or appeal deadline (days read as hours, the deadline
+    // taken from the response time); every field is a plain enum or Instant, so types accept any of them.
     #[test]
     fn a_case_runs_from_opening_through_contest_claim_decision_and_appeal_to_a_final_decision() {
         let open = case(Status::AwaitingResponse);
@@ -488,6 +490,8 @@ mod tests {
         );
     }
 
+    // Catches: a recipient answering after the owner's response time, or a retried answer refused or turned into a
+    // second answer; the deadline is a runtime comparison no type or schema holds.
     #[test]
     fn the_recipient_may_accept_or_contest_only_before_the_deadline_and_a_repeat_is_the_same_answer()
      {
@@ -528,6 +532,8 @@ mod tests {
         );
     }
 
+    // Catches: a sender sending a case to review before the recipient's time to answer has ended, or the recipient
+    // escalating their own case.
     #[test]
     fn the_sender_escalates_after_a_contest_or_once_the_response_time_has_passed() {
         let open = case(Status::AwaitingResponse);
@@ -563,6 +569,8 @@ mod tests {
         );
     }
 
+    // Catches: two live offers on one case, the recipient accepting their own offer, or an offer taken after a
+    // decision; who may act is a runtime role the schema cannot see.
     #[test]
     fn one_offer_at_a_time_from_the_recipient_which_only_the_sender_takes_or_declines() {
         for s in [Status::AwaitingResponse, Status::Contested, Status::Claim] {
@@ -622,6 +630,7 @@ mod tests {
         );
     }
 
+    // Catches: a sender withdrawing a case after review decided it against them, so the decision is lost.
     #[test]
     fn the_sender_withdraws_a_live_case_but_not_a_decided_one() {
         for s in [Status::AwaitingResponse, Status::Contested, Status::Claim] {
@@ -653,6 +662,8 @@ mod tests {
         );
     }
 
+    // Catches: the winning party appealing, or waiving the other side's appeal by accepting early, or an appeal after
+    // its time; the losing side is derived, not typed.
     #[test]
     fn only_the_party_a_decision_went_against_may_accept_or_appeal_it_and_only_in_time() {
         let decided = case(Status::Decided);
@@ -723,6 +734,7 @@ mod tests {
         );
     }
 
+    // Catches: a decision nobody appeals staying open for ever, or closing for the wrong side.
     #[test]
     fn a_decided_case_closes_by_itself_for_its_side_when_the_appeal_time_ends() {
         let decided = case(Status::Decided);
@@ -738,6 +750,8 @@ mod tests {
         );
     }
 
+    // Catches: a party deciding its own claim, a second decision overturning the first without an appeal, or a
+    // decision that invents an appeal time when the owner published none (floor 8).
     #[test]
     fn only_review_decides_a_claim_or_an_appeal_and_a_claim_needs_the_published_appeal_time() {
         let claim = case(Status::Claim);
@@ -837,6 +851,7 @@ mod tests {
         );
     }
 
+    // Catches: evidence added to a decided or closed case, changing the record a decision rests on.
     #[test]
     fn evidence_comes_from_either_party_while_the_case_is_open_to_it() {
         for s in [
@@ -890,6 +905,8 @@ mod tests {
         }
     }
 
+    // Catches: an order of steps no hand-written case tries that reopens a closed case, leaves an offer live on a
+    // decided one, or appeals without a decision; the invariant test the floor asks of a case path.
     #[test]
     fn no_walk_of_the_machine_leaves_a_case_inconsistent_or_reopens_a_closed_one() {
         let actions = [

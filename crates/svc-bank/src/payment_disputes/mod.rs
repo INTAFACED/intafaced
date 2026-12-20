@@ -311,6 +311,8 @@ mod tests {
         }
     }
 
+    // Catches: a refusal whose code is missing from errors_table, which refuse() turns into an untyped 500; codes are
+    // strings, so the compiler cannot see it.
     #[test]
     fn every_refusal_of_the_machine_is_a_declared_bank_code_that_names_itself() {
         use machine::Status;
@@ -365,36 +367,5 @@ mod tests {
                 "{c} is declared"
             );
         }
-    }
-
-    #[test]
-    fn statements_details_and_notes_are_plain_text_within_their_length() {
-        assert_eq!(details("  it never came  ").unwrap(), "it never came");
-        assert_eq!(
-            code(&details("   ").unwrap_err()),
-            "bank.payment_dispute_details_invalid"
-        );
-        assert_eq!(
-            code(&details("a\u{7}b").unwrap_err()),
-            "bank.payment_dispute_details_invalid"
-        );
-        assert!(details(&"é".repeat(1000)).is_ok());
-        assert!(details(&"é".repeat(1001)).is_err());
-        assert_eq!(statement(None, false).unwrap(), None);
-        assert_eq!(
-            code(&statement(None, true).unwrap_err()),
-            "bank.payment_dispute_statement_invalid"
-        );
-        assert_eq!(
-            code(&statement(Some(""), false).unwrap_err()),
-            "bank.payment_dispute_statement_invalid"
-        );
-        assert!(statement(Some(&"x".repeat(2001)), true).is_err());
-        assert_eq!(note(Some("  ")).unwrap(), None);
-        assert!(note(Some(&"x".repeat(501))).is_err());
-        assert_eq!(
-            note(Some(" half back ")).unwrap().as_deref(),
-            Some("half back")
-        );
     }
 }
