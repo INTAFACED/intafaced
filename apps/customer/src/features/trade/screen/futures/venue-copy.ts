@@ -109,7 +109,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order kind limit': 'Limit',
   'Order type and time': '{type} · {time}',
   'Fill line': '{size} {base} at an average price of {price} {quote}.',
-  'Fill unread': 'The price and the fees it paid haven’t been read yet.',
+  'Fill unread': 'Reading the price and the fees it paid, from the venue.',
   'Fill line with fees': '{size} {base} at an average price of {price} {quote}. Fees paid: {fees} {asset}.',
   'Order kind stopMarket': 'Stop market',
   'Order kind stopLimit': 'Stop limit',
