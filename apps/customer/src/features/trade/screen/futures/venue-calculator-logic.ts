@@ -1,6 +1,6 @@
 import { liquidationPriceOf, maintenanceMarginOf } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import type { VenueMarket } from '../../venue-api';
+import type { VenueMarket, VenuePosition } from '../../venue-api';
 
 const ONE = parseAmount('1');
 const BPS = parseAmount('10000');
@@ -21,6 +21,8 @@ function divFloor(a: bigint, b: bigint): bigint {
   return (a * ONE) / b;
 }
 
+export type HeldInCalc = Pick<VenuePosition, 'side' | 'size' | 'markPrice' | 'unrealisedPnl' | 'margin'>;
+
 export interface VenueCalcInput {
   side: 'long' | 'short';
   size: string;
@@ -28,6 +30,7 @@ export interface VenueCalcInput {
   exitPrice?: string;
   leverage: string;
   crossAvailable?: string;
+  held?: HeldInCalc;
 }
 
 export interface VenueCalcResult {
@@ -72,11 +75,9 @@ export function calculateVenueMargin(
   const tiers = market.marginTiers?.known && market.marginTiers.value.length > 0 ? market.marginTiers.value : null;
   let tier: VenueCalcResult['tier'] = null;
   let maintenanceRate: bigint | null = null;
+  const tierAt = (value: bigint) => (tiers ?? []).reduce((at, x, i) => (value >= parseAmount(x.fromNotional) ? i : at), 0);
   if (tiers) {
-    let idx = 0;
-    for (let i = 0; i < tiers.length; i += 1) {
-      if (notional >= parseAmount(tiers[i]!.fromNotional)) idx = i;
-    }
+    const idx = tierAt(notional);
     const chosen = tiers[idx]!;
     tier = { index: idx + 1, maxLeverageBps: chosen.maxLeverageBps, maintenanceRate: chosen.maintenanceRate };
     maintenanceRate = parseAmount(chosen.maintenanceRate);
@@ -94,19 +95,38 @@ export function calculateVenueMargin(
   const feeBps = market.takerFeeBps.known
     ? parseAmount(market.takerFeeBps.value) + (builderFeeBps !== null ? parseAmount(builderFeeBps) : 0n)
     : null;
+  const long = input.side === 'long';
+  const heldSize = input.held ? parseAmount(input.held.size) * (input.held.side === 'long' ? 1n : -1n) : 0n;
+  const heldValue = input.held ? mulFloor(parseAmount(input.held.markPrice), heldSize) : 0n;
+  const sizeAfter = (long ? size : -size) + heldSize;
   if (deducted.length > 0) {
     maintenanceMargin = maintenanceMarginOf(deducted, notional);
     const backing = input.crossAvailable === undefined ? initialMargin : parseAmount(input.crossAvailable);
     const fee = feeBps === null ? 0n : divCeil(mulCeil(notional, feeBps), BPS);
-    const cash = backing - fee + (input.side === 'long' ? -notional : notional);
+    const heldBacking = !input.held
+      ? 0n
+      : input.crossAvailable === undefined
+        ? parseAmount(input.held.margin) + parseAmount(input.held.unrealisedPnl)
+        : maintenanceMarginOf(deducted, heldValue < 0n ? -heldValue : heldValue);
+    const cash = backing - fee + (long ? -notional : notional) + heldBacking - heldValue;
     const step = market.tickSize ? parseAmount(market.tickSize) : 1n;
-    liquidationPrice = liquidationPriceOf({ tiers: deducted, size: input.side === 'long' ? size : -size, cash, step });
+    liquidationPrice = liquidationPriceOf({ tiers: deducted, size: sizeAfter, cash, step });
   } else if (maintenanceRate !== null) {
     maintenanceMargin = mulFloor(notional, maintenanceRate);
-    const diff = initialMargin - maintenanceMargin;
-    const cushion = diff >= 0n ? divFloor(diff, size) : -divCeil(-diff, size);
-    const rawLiq = input.side === 'long' ? entry - cushion : entry + cushion;
-    liquidationPrice = rawLiq > 0n ? rawLiq : 0n;
+    if (input.held) {
+      const entered = heldValue - parseAmount(input.held.unrealisedPnl);
+      const cash = initialMargin + parseAmount(input.held.margin) - (long ? notional : -notional) - entered;
+      const notionalAfter = notional + (entered < 0n ? -entered : entered);
+      const rate = tiers ? parseAmount(tiers[tierAt(notionalAfter)]!.maintenanceRate) : maintenanceRate;
+      const owed = mulCeil(notionalAfter, rate) - cash;
+      const raw = sizeAfter === 0n ? 0n : sizeAfter > 0n ? divCeil(owed, sizeAfter) : divFloor(-owed, -sizeAfter);
+      liquidationPrice = raw > 0n ? raw : 0n;
+    } else {
+      const diff = initialMargin - maintenanceMargin;
+      const cushion = diff >= 0n ? divFloor(diff, size) : -divCeil(-diff, size);
+      const rawLiq = long ? entry - cushion : entry + cushion;
+      liquidationPrice = rawLiq > 0n ? rawLiq : 0n;
+    }
   }
 
   let leverageWarning: VenueCalcResult['leverageWarning'] = null;

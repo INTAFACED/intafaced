@@ -2,9 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueMarket, VenueUp } from '../../venue-api';
+import type { VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -30,11 +31,12 @@ const world = {
   leverageChange: null as unknown,
   leverageSet: null as unknown,
   crossAvailable: null as string | null,
+  positions: null as VenuePosition[] | null,
   builder: null as VenueUp['builder'],
 };
 const EMPTY_READ = { data: null, failure: null, reload: vi.fn() };
 const quietApi = { call: () => new Promise(() => {}) };
-vi.mock('../desk/VenueMarketData', () => ({ VenueMarketPanel: () => null }));
+vi.mock('../desk/VenueMarketData', () => ({ VenueMarketPanel: () => null, TAPE_ROWS: 20 }));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -87,6 +89,7 @@ beforeEach(() => {
   world.leverageChange = null;
   world.leverageSet = null;
   world.crossAvailable = null;
+  world.positions = null;
   world.builder = null;
 });
 
@@ -124,7 +127,14 @@ function render() {
         resource
         actions={{ run: world.run, resend: vi.fn() }}
         api={{}}
-        account={{ balances: EMPTY_READ, positions: EMPTY_READ, openOrders: EMPTY_READ, fills: EMPTY_READ }}
+        account={{
+          balances: EMPTY_READ,
+          positions: world.positions
+            ? { data: { asOf: '2026-11-27T00:00:00Z', value: world.positions }, failure: null, reload: vi.fn() }
+            : EMPTY_READ,
+          openOrders: EMPTY_READ,
+          fills: EMPTY_READ,
+        }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets')
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
@@ -562,6 +572,41 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     typeIn(stop, '62000');
     expect(ticket().querySelector('[data-testid="venue-stop-past-liquidation"]')).toBeNull();
     expect(world.run).not.toHaveBeenCalled();
+  });
+
+  // Catches: the ticket and its stop warning reading the liquidation of the new order alone while the trader adds to a long; only the drawn ticket joins the position, the figure and the warning.
+  it('#16252: adding to an isolated long shows the whole position’s liquidation, and flags a stop past it', async () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.markets = [{ ...BTC, tickSize: '0.1', maintenanceMarginRate: { known: true, value: '0.005' } }];
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
+    const [recorded] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).positions;
+    world.positions = [
+      {
+        ...recorded!,
+        symbol: 'BTC-PERP',
+        size: '0.246',
+        entryPrice: '3001',
+        markPrice: '3000',
+        unrealisedPnl: '-0.246',
+        marginMode: 'isolated',
+        margin: '147.6492',
+        leverageBps: 50_000,
+        liquidationPrice: { known: true, value: '2415.8' },
+      },
+    ];
+    render();
+    typeIn(field('input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input'), '0.1');
+    typeIn(field('input[data-testid="perps-ticket-price"], [data-testid="perps-ticket-price"] input'), '2000');
+    const row = [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] [data-slot="key-value-row"]')].find((r) =>
+      r.textContent?.startsWith('Liquidation, est.'),
+    );
+    expect(row?.querySelector('dd bdi')?.textContent).toBe('2,182.9');
+    expect(row?.querySelector('.lt-kv-note')?.textContent).toBe('For your whole position after this order');
+    const stop = field('input[aria-label="Stop loss (optional)"]');
+    typeIn(stop, '1800');
+    expect(ticket().querySelector('[data-testid="venue-stop-past-liquidation"]')?.textContent).toContain('liquidation price, 2,182.9');
+    typeIn(stop, '2300');
+    expect(ticket().querySelector('[data-testid="venue-stop-past-liquidation"]')).toBeNull();
   });
 
   // Catches: a cross long told its stop comes after a liquidation that its account's free money keeps away, as if only the order's own margin backed it; only the account's own figure tells the two apart.
