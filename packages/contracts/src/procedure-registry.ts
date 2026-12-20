@@ -3237,6 +3237,7 @@ const part_quant_backtest_procedures: readonly ProcedureRecord[] = [
   m_quant_backtest_procedures.QUANT_BACKTEST_MONTE_CARLO,
   m_quant_backtest_procedures.QUANT_BACKTEST_HISTORY,
   m_quant_backtest_procedures.QUANT_BACKTEST_RENAME,
+  m_quant_backtest_procedures.QUANT_BACKTEST_GET,
 ];
 
 const part_quant_health_procedures: readonly ProcedureRecord[] = [m_quant_health_procedures.QUANT_HEALTH];
@@ -3300,6 +3301,7 @@ const part_quant_result_share_procedures: readonly ProcedureRecord[] = [
   m_quant_result_share_procedures.QUANT_RESULT_SHARE_CREATE,
   m_quant_result_share_procedures.QUANT_RESULT_SHARE_REVOKE,
   m_quant_result_share_procedures.QUANT_RESULT_SHARE_PUBLIC,
+  m_quant_result_share_procedures.QUANT_RESULT_SHARE_EMBED,
 ];
 
 const part_quant_sandbox_procedures: readonly ProcedureRecord[] = [
