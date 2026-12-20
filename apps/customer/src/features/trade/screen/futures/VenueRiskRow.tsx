@@ -13,6 +13,8 @@ export interface VenueRiskRowProps {
   owner: string | null;
   positions: VenuePosition[] | null;
   orders: VenueOrder[];
+  /** Whether `orders` is a read of the venue now; when it isn't, the stop and target totals say so instead of none set. */
+  ordersRead?: 'answered' | 'waiting' | 'failed';
   netAt: NetAt;
   whyUnknown: WhyUnknown;
   run: RunAction;
@@ -28,6 +30,7 @@ export function VenueRiskRow({
   owner,
   positions,
   orders,
+  ordersRead = 'answered',
   netAt,
   whyUnknown,
   run,
@@ -37,7 +40,14 @@ export function VenueRiskRow({
 }: VenueRiskRowProps) {
   return (
     <div className="xd-risk-row">
-      <RiskStrip positions={positions ?? []} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
+      <RiskStrip
+        positions={positions ?? []}
+        orders={ordersRead === 'answered' ? orders : null}
+        ordersFailed={ordersRead === 'failed'}
+        quote={market.quoteAsset}
+        netAt={netAt}
+        whyUnknown={whyUnknown}
+      />
       {owner ? (
         <FlattenHold
           positions={positions}

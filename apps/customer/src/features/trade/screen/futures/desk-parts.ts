@@ -56,6 +56,8 @@ export interface AccountNow {
   positions: VenuePosition[];
   positionsAnswered: boolean;
   orders: VenueOrder[];
+  /** Whether the open orders are read now: an empty list read now is not the same as one not read yet or not read again. */
+  ordersRead: 'answered' | 'waiting' | 'failed';
   fills: VenueFill[];
 }
 

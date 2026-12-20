@@ -40,7 +40,8 @@ afterEach(() => {
 });
 const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent;
 
-const net = (p: VenuePosition, price: string) => str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(p.size)!));
+const net = (p: VenuePosition, price: string, slice?: { size: string }) =>
+  str(times(sub(dec(price)!, dec(p.entryPrice)!), dec(slice?.size ?? p.size)!));
 
 describe('RiskStrip', () => {
   it('with nothing resting, the stop and target totals say none is set, never the open result passed off as one', () => {
@@ -109,6 +110,51 @@ describe('RiskStrip', () => {
     );
     for (const id of ['venue-risk-open', 'venue-risk-stops', 'venue-risk-targets'])
       expect(text(id)).toBe('Not known: a fee isn’t published');
+  });
+
+  it('a stop for part of the position shows what it closes and what stays open, never the whole position (J-derivatives-32 #1)', () => {
+    const part = { ...stop, remaining: '0.1' } as VenueOrder;
+    act(() => root.render(<RiskStrip positions={[position]} orders={[part]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('-100.00 USDC · closes 0.1 of 0.5 BTC-PERP; 0.4 stays open');
+    expect(host.querySelector('[data-testid="venue-risk-stops"]')?.getAttribute('data-covers')).toBe('part');
+    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('-500.00 USDC');
+  });
+
+  it('a target for part of the position reads the same way', () => {
+    const target = { ...stop, remaining: '0.2', trigger: { ...stop.trigger!, price: '98500', role: 'take_profit' } } as VenueOrder;
+    act(() => root.render(<RiskStrip positions={[position]} orders={[target]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-targets')).toBe('+500.00 USDC · closes 0.2 of 0.5 BTC-PERP; 0.3 stays open');
+  });
+
+  it('open orders not read yet, or not read again, say so; only a read that answered empty says none set (J-derivatives-32 #1)', () => {
+    act(() => root.render(<RiskStrip positions={[position]} orders={null} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('Not known yet: your open orders are loading');
+    expect(text('venue-risk-targets')).toBe('Not known yet: your open orders are loading');
+    expect(text('venue-risk-open')).toBe('+500.00 USDC');
+    expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
+    act(() => root.render(<RiskStrip positions={[position]} orders={null} ordersFailed quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('Not known: your open orders couldn’t be read just now');
+    expect(text('venue-risk-targets')).toBe('Not known: your open orders couldn’t be read just now');
+    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('None set');
+    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} />));
+    expect(text('venue-risk-stops')).toBe('-500.00 USDC');
+  });
+
+  it('privacy mode masks the sizes a part-covering stop names', () => {
+    const part = { ...stop, remaining: '0.1' } as VenueOrder;
+    act(() =>
+      root.render(
+        <DeskViewProvider value={{ hideBalances: true }}>
+          <RiskStrip positions={[position]} orders={[part]} quote="USDC" netAt={net} />
+        </DeskViewProvider>,
+      ),
+    );
+    const cell = text('venue-risk-stops')!;
+    expect(cell).not.toContain('0.1');
+    expect(cell).not.toContain('0.4');
+    expect(cell).toContain('BTC-PERP');
   });
 
   it('privacy mode masks each figure and keeps its value and sign out of the page', () => {

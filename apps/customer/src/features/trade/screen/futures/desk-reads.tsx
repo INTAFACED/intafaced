@@ -47,7 +47,8 @@ export function AccountRow(base: AccountRowBase) {
       {...base}
       positions={now.positionsAnswered ? now.positions : null}
       orders={now.orders}
-      netAt={(p, price) => netAt(p, price, basisOf(p))}
+      ordersRead={now.ordersRead}
+      netAt={(p, price, slice) => netAt(p, price, basisOf(p), slice)}
       whyUnknown={(p) => {
         const basis = basisOf(p);
         return basis.ok ? null : basis.missing;
