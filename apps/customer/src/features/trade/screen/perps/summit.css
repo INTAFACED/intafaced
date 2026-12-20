@@ -363,9 +363,18 @@
       margin-block-start: 0;
     }
     & .pdm-table {
+      --sm-watch-row: 1.75rem;
       margin-block-start: 0;
       /* Fit whole rows between the two headings and the Add action. */
-      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.25rem, 1.75rem));
+      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.25rem, var(--sm-watch-row)));
+      & .lt-table tbody tr {
+        block-size: var(--sm-watch-row);
+      }
+      /* Let the row set the height. The shared dense cells otherwise force it taller. */
+      & .lt-table tbody td {
+        block-size: auto;
+        padding-block: 0;
+      }
     }
   }
   & [data-kind='watchlist'] .pd-panel-body .pdm .watchlist-title {
@@ -600,12 +609,6 @@
       scrollbar-width: thin;
       scrollbar-color: var(--ds-summit-scroll) transparent;
     }
-  }
-  & [data-kind='watchlist'] .pdm-table .lt-table tbody tr {
-    block-size: 1.75rem;
-  }
-  & [data-kind='watchlist'] .pdm-table .lt-table tbody td {
-    padding-block: 0.125rem;
   }
   & [data-kind='watchlist'] .pdm-table .lt-table thead th {
     font-weight: 500;
