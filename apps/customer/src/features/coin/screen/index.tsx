@@ -228,7 +228,7 @@ function CoinPage({
         {account ? <CoinActivity asset={asset} name={name ?? asset} account={account} own={!venue} /> : null}
       </Col>
       <div className="app-c4 app-stack app-stack--col coin-side">
-        {account ? <YourPosition asset={asset} account={account} holding={holds} /> : null}
+        {account ? <YourPosition asset={asset} account={account} holding={holds} venue={venue} /> : null}
         <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
         <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
       </div>

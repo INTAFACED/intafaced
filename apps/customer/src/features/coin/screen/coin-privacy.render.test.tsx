@@ -70,9 +70,14 @@ it('keeps masked Coin panels identical for perp, spot and no position and restor
   const visible = panels([position], [fill], null);
   const held = panels([], [], spot);
   for (const value of ['Long', '57,638.20', 'private-fill', '0.15 BTC', 'app-gain', 'app-down']) expect(visible).toContain(value);
+  expect(visible).toContain('href="/trade/futures/BTC-PERP"');
+  expect(held).not.toContain('coin-position-desk');
+  const both = panels([position], [fill], spot);
+  for (const value of ['Spot balance', '0.876 BTC', '0.15 BTC', '59,000', 'View BTC-PERP chart']) expect(both).toContain(value);
   expect(held).toContain('0.876 BTC');
   savePreferences({ hideBalances: true });
   const masked = panels([position], [fill], null);
+  expect(masked).toBe(panels([position], [fill], spot));
   expect(masked).toBe(panels([], [], spot));
   expect(masked).toBe(panels([], [], null));
   expect(masked.match(/aria-label="Hidden"/g)).toHaveLength(2);

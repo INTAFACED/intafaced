@@ -7,6 +7,7 @@ import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress } from '../..
 import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
+import { num } from '../../../data';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { HeroNumber } from '../../../shared/hero-number';
@@ -17,6 +18,7 @@ import { StandingTotal, type DrawnFace, type PartnerRead } from '../../money';
 import { standingCopy } from '../../money';
 import { commandCopy } from './command-copy';
 import { spendableFrom, type Spendable } from './pay-yourself';
+import { UNKNOWN } from './app-parts';
 import { StepCard } from './StepCard';
 import { tradingAccounts } from './trading-accounts';
 
@@ -89,6 +91,33 @@ function OwnerRead({ owner, status, chainId, children }: { owner: string; status
 
 export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | null {
   return useContext(StandingContext)?.standing?.standing ?? null;
+}
+
+export function HomeAssetAmount({ asset }: { asset: string }) {
+  const status = useLaunchVenue();
+  const { hideBalances } = usePreferences();
+  if (!status || hideBalances) return <>{UNKNOWN}</>;
+  const chainId = status.chainId ?? APP_CHAIN_ID;
+  return (
+    <WalletProvider chainId={chainId} scope="home">
+      <ConnectedAmount asset={asset} status={status} chainId={chainId} />
+    </WalletProvider>
+  );
+}
+
+function ConnectedAmount({ asset, status, chainId }: { asset: string; status: VenueUp; chainId: number }) {
+  const owner = useTradingAddress();
+  if (!owner) return <>{UNKNOWN}</>;
+  return (
+    <OwnerRead key={owner} owner={owner} status={status} chainId={chainId}>
+      <HeldAmount asset={asset} />
+    </OwnerRead>
+  );
+}
+
+function HeldAmount({ asset }: { asset: string }) {
+  const row = useHomeStanding()?.valuation?.rows.find((item) => item.asset === asset);
+  return <>{row ? `${num.coin(row.amount)} ${asset}` : UNKNOWN}</>;
 }
 
 export const useHomeOwner = (): string | null => useContext(StandingContext)?.owner ?? null;
