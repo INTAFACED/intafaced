@@ -4654,6 +4654,36 @@
                     },
                     "required": ["referrer", "referee"],
                     "additionalProperties": false
+                  },
+                  "tiers": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "qualified": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1000000
+                        },
+                        "reward": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            }
+                          },
+                          "required": ["asset", "amount"]
+                        }
+                      },
+                      "required": ["qualified", "reward"],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": ["sides", "criteria", "rewards"],
@@ -5843,6 +5873,37 @@
                     },
                     "required": ["referrer", "referee"],
                     "additionalProperties": false
+                  },
+                  "tiers": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "qualified": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1000000
+                        },
+                        "reward": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            }
+                          },
+                          "required": ["asset", "amount"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["qualified", "reward"],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": ["sides", "criteria", "rewards"],
@@ -7136,6 +7197,37 @@
                                 },
                                 "required": ["referrer", "referee"],
                                 "additionalProperties": false
+                              },
+                              "tiers": {
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "qualified": {
+                                      "type": "integer",
+                                      "minimum": 2,
+                                      "maximum": 1000000
+                                    },
+                                    "reward": {
+                                      "type": "object",
+                                      "properties": {
+                                        "asset": {
+                                          "type": "string",
+                                          "pattern": "^[A-Z0-9]{2,12}$"
+                                        },
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                        }
+                                      },
+                                      "required": ["asset", "amount"],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["qualified", "reward"],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": ["sides", "criteria", "rewards"],
@@ -9173,6 +9265,37 @@
                     },
                     "required": ["referrer", "referee"],
                     "additionalProperties": false
+                  },
+                  "tiers": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "qualified": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1000000
+                        },
+                        "reward": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            }
+                          },
+                          "required": ["asset", "amount"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["qualified", "reward"],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": ["sides", "criteria", "rewards"],
@@ -10466,6 +10589,37 @@
                                 },
                                 "required": ["referrer", "referee"],
                                 "additionalProperties": false
+                              },
+                              "tiers": {
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "qualified": {
+                                      "type": "integer",
+                                      "minimum": 2,
+                                      "maximum": 1000000
+                                    },
+                                    "reward": {
+                                      "type": "object",
+                                      "properties": {
+                                        "asset": {
+                                          "type": "string",
+                                          "pattern": "^[A-Z0-9]{2,12}$"
+                                        },
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                        }
+                                      },
+                                      "required": ["asset", "amount"],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["qualified", "reward"],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": ["sides", "criteria", "rewards"],
@@ -11732,6 +11886,37 @@
                       },
                       "required": ["referrer", "referee"],
                       "additionalProperties": false
+                    },
+                    "tiers": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "qualified": {
+                            "type": "integer",
+                            "minimum": 2,
+                            "maximum": 1000000
+                          },
+                          "reward": {
+                            "type": "object",
+                            "properties": {
+                              "asset": {
+                                "type": "string",
+                                "pattern": "^[A-Z0-9]{2,12}$"
+                              },
+                              "amount": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                              }
+                            },
+                            "required": ["asset", "amount"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["qualified", "reward"],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": ["sides", "criteria", "rewards"],
@@ -13025,6 +13210,37 @@
                                   },
                                   "required": ["referrer", "referee"],
                                   "additionalProperties": false
+                                },
+                                "tiers": {
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "qualified": {
+                                        "type": "integer",
+                                        "minimum": 2,
+                                        "maximum": 1000000
+                                      },
+                                      "reward": {
+                                        "type": "object",
+                                        "properties": {
+                                          "asset": {
+                                            "type": "string",
+                                            "pattern": "^[A-Z0-9]{2,12}$"
+                                          },
+                                          "amount": {
+                                            "type": "string",
+                                            "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                          }
+                                        },
+                                        "required": ["asset", "amount"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["qualified", "reward"],
+                                    "additionalProperties": false
+                                  }
                                 }
                               },
                               "required": ["sides", "criteria", "rewards"],
@@ -14304,6 +14520,37 @@
                     },
                     "required": ["referrer", "referee"],
                     "additionalProperties": false
+                  },
+                  "tiers": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "qualified": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1000000
+                        },
+                        "reward": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            }
+                          },
+                          "required": ["asset", "amount"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["qualified", "reward"],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": ["sides", "criteria", "rewards"],
@@ -15597,6 +15844,37 @@
                                 },
                                 "required": ["referrer", "referee"],
                                 "additionalProperties": false
+                              },
+                              "tiers": {
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "qualified": {
+                                      "type": "integer",
+                                      "minimum": 2,
+                                      "maximum": 1000000
+                                    },
+                                    "reward": {
+                                      "type": "object",
+                                      "properties": {
+                                        "asset": {
+                                          "type": "string",
+                                          "pattern": "^[A-Z0-9]{2,12}$"
+                                        },
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                        }
+                                      },
+                                      "required": ["asset", "amount"],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["qualified", "reward"],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": ["sides", "criteria", "rewards"],
@@ -16959,6 +17237,36 @@
                         },
                         "required": ["referrer", "referee"],
                         "additionalProperties": false
+                      },
+                      "tiers": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "qualified": {
+                              "type": "integer",
+                              "minimum": 2,
+                              "maximum": 1000000
+                            },
+                            "reward": {
+                              "type": "object",
+                              "properties": {
+                                "asset": {
+                                  "type": "string",
+                                  "pattern": "^[A-Z0-9]{2,12}$"
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                }
+                              },
+                              "required": ["asset", "amount"]
+                            }
+                          },
+                          "required": ["qualified", "reward"],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "required": ["sides", "criteria", "rewards"],
@@ -18152,6 +18460,37 @@
                     },
                     "required": ["referrer", "referee"],
                     "additionalProperties": false
+                  },
+                  "tiers": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "qualified": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1000000
+                        },
+                        "reward": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            }
+                          },
+                          "required": ["asset", "amount"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["qualified", "reward"],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": ["sides", "criteria", "rewards"],
@@ -19445,6 +19784,37 @@
                                 },
                                 "required": ["referrer", "referee"],
                                 "additionalProperties": false
+                              },
+                              "tiers": {
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "qualified": {
+                                      "type": "integer",
+                                      "minimum": 2,
+                                      "maximum": 1000000
+                                    },
+                                    "reward": {
+                                      "type": "object",
+                                      "properties": {
+                                        "asset": {
+                                          "type": "string",
+                                          "pattern": "^[A-Z0-9]{2,12}$"
+                                        },
+                                        "amount": {
+                                          "type": "string",
+                                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                        }
+                                      },
+                                      "required": ["asset", "amount"],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["qualified", "reward"],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": ["sides", "criteria", "rewards"],
@@ -21781,6 +22151,757 @@
         {
           "verdict": "refuse",
           "input": 7
+        }
+      ]
+    },
+    "campaigns.ops.payouts.list": {
+      "service": "svc-campaigns",
+      "module": "campaigns",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.payouts.list",
+      "access": {
+        "caller": "scope",
+        "scope": "campaigns:ops",
+        "module": "campaigns",
+        "plane": "fiat",
+        "check": "requireOpsMfa"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rewardKey": {
+                  "type": "string"
+                },
+                "campaignId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "asset": {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9]{2,12}$"
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "held",
+                    "review",
+                    "reclaiming",
+                    "cancelled",
+                    "qualified",
+                    "posting",
+                    "owed",
+                    "paid",
+                    "locked",
+                    "settling",
+                    "posted",
+                    "pending_funding",
+                    "pending_retry",
+                    "unknown",
+                    "withheld",
+                    "failed",
+                    "forfeited"
+                  ]
+                },
+                "reason": {
+                  "type": ["string", "null"]
+                },
+                "ledgerTxId": {
+                  "type": ["string", "null"]
+                },
+                "owed": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "txId": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        }
+                      },
+                      "required": ["txId", "at"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "payout": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "chainTx": {
+                          "type": "string"
+                        },
+                        "toWallet": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "networkFee": {
+                          "default": null,
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "asset": {
+                                  "type": "string"
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                                },
+                                "paidBy": {
+                                  "type": "string",
+                                  "const": "intafaced"
+                                }
+                              },
+                              "required": ["asset", "amount", "paidBy"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["chainTx", "toWallet", "at", "networkFee"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "postedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "holdUntil": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "form": {
+                  "type": "string",
+                  "enum": ["paid", "locked", "bonus"]
+                },
+                "lock": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "txId": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "condition": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "done": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "target": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": ["title", "done", "target"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "appliesTo": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": ["derivatives", "copy_trading", "bots", "fiat", "other"]
+                          }
+                        },
+                        "outcome": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": ["unlock", "forfeit"]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["txId", "until", "condition", "appliesTo", "outcome"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rollback": {
+                  "type": "object",
+                  "properties": {
+                    "windowSeconds": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closesAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closesOn": {
+                      "default": "posting",
+                      "type": "string",
+                      "enum": ["posting", "payment"]
+                    },
+                    "blocker": {
+                      "type": "string",
+                      "const": "campaigns.reclaim_unavailable"
+                    }
+                  },
+                  "required": ["windowSeconds", "closesAt", "closesOn", "blocker"],
+                  "additionalProperties": false
+                },
+                "attempts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "outcome": {
+                        "type": "string",
+                        "enum": [
+                          "held",
+                          "released",
+                          "qualified",
+                          "owed",
+                          "paid",
+                          "posted",
+                          "locked",
+                          "unlocked",
+                          "refused",
+                          "unknown",
+                          "withheld",
+                          "forfeited",
+                          "cancelled"
+                        ]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["at", "outcome", "reason"],
+                    "additionalProperties": false
+                  }
+                },
+                "accountId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rewardKey",
+                "campaignId",
+                "asset",
+                "amount",
+                "state",
+                "reason",
+                "ledgerTxId",
+                "owed",
+                "payout",
+                "createdAt",
+                "postedAt",
+                "holdUntil",
+                "form",
+                "lock",
+                "rollback",
+                "attempts",
+                "accountId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["records"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "campaignId": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "campaignId": ""
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 7
+        }
+      ]
+    },
+    "campaigns.ops.pot.approve": {
+      "service": "svc-campaigns",
+      "module": "campaigns",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ops.pot.approve",
+      "access": {
+        "caller": "scope",
+        "scope": "campaigns:ops",
+        "module": "campaigns",
+        "plane": "fiat",
+        "check": "requireOpsMfa"
+      },
+      "refusals": {
+        "campaigns.funding_unknown": "NOT_FOUND",
+        "campaigns.reward_saga_unwired": "PRECONDITION_FAILED",
+        "campaigns.second_person_required": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,63}$"
+          }
+        },
+        "required": ["reference"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,63}$"
+          },
+          "sourceModule": {
+            "type": "string",
+            "enum": ["trade", "builder"]
+          },
+          "asset": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{2,12}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["requested", "posting", "posted", "refused", "unknown"]
+          },
+          "reason": {
+            "type": ["string", "null"]
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": ["string", "null"]
+          },
+          "ledgerTxId": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "reference",
+          "sourceModule",
+          "asset",
+          "amount",
+          "state",
+          "reason",
+          "requestedBy",
+          "approvedBy",
+          "ledgerTxId",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "reference": "pot-2026-12"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "reference": "pot-2026-12",
+            "amount": "1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "campaigns.ops.pot.list": {
+      "service": "svc-campaigns",
+      "module": "campaigns",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.pot.list",
+      "access": {
+        "caller": "scope",
+        "scope": "campaigns:ops",
+        "module": "campaigns",
+        "plane": "fiat",
+        "check": "requireOpsMfa"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,63}$"
+            },
+            "sourceModule": {
+              "type": "string",
+              "enum": ["trade", "builder"]
+            },
+            "asset": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{2,12}$"
+            },
+            "amount": {
+              "type": "string",
+              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+            },
+            "state": {
+              "type": "string",
+              "enum": ["requested", "posting", "posted", "refused", "unknown"]
+            },
+            "reason": {
+              "type": ["string", "null"]
+            },
+            "requestedBy": {
+              "type": "string"
+            },
+            "approvedBy": {
+              "type": ["string", "null"]
+            },
+            "ledgerTxId": {
+              "type": ["string", "null"]
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          "required": [
+            "reference",
+            "sourceModule",
+            "asset",
+            "amount",
+            "state",
+            "reason",
+            "requestedBy",
+            "approvedBy",
+            "ledgerTxId",
+            "createdAt",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "campaigns.ops.pot.request": {
+      "service": "svc-campaigns",
+      "module": "campaigns",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ops.pot.request",
+      "access": {
+        "caller": "scope",
+        "scope": "campaigns:ops",
+        "module": "campaigns",
+        "plane": "fiat",
+        "check": "requireOpsMfa"
+      },
+      "refusals": {
+        "campaigns.budget_unset": "PRECONDITION_FAILED",
+        "campaigns.funding_reference_taken": "CONFLICT",
+        "campaigns.number_on_wire": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,63}$"
+          },
+          "sourceModule": {
+            "type": "string",
+            "enum": ["trade", "builder"]
+          },
+          "asset": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "amount": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "required": ["reference", "sourceModule", "asset", "amount"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{2,63}$"
+          },
+          "sourceModule": {
+            "type": "string",
+            "enum": ["trade", "builder"]
+          },
+          "asset": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{2,12}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["requested", "posting", "posted", "refused", "unknown"]
+          },
+          "reason": {
+            "type": ["string", "null"]
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": ["string", "null"]
+          },
+          "ledgerTxId": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "reference",
+          "sourceModule",
+          "asset",
+          "amount",
+          "state",
+          "reason",
+          "requestedBy",
+          "approvedBy",
+          "ledgerTxId",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "reference": "pot-2026-12",
+            "sourceModule": "builder",
+            "asset": "USDC",
+            "amount": "25.50"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "reference": "pot-2026-12",
+            "sourceModule": "treasury",
+            "asset": "USDC",
+            "amount": "25.50"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "reference": "-x",
+            "sourceModule": "builder",
+            "asset": "USDC",
+            "amount": "25.50"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
         }
       ]
     },
@@ -26050,6 +27171,349 @@
         {
           "verdict": "refuse",
           "input": {}
+        }
+      ]
+    },
+    "campaigns.referral.earnings": {
+      "service": "svc-campaigns",
+      "module": "campaigns",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "referral.earnings",
+      "access": {
+        "caller": "scope",
+        "scope": "campaigns:read",
+        "module": "campaigns",
+        "plane": "fiat"
+      },
+      "refusals": {
+        "campaigns.store_unwired": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "earnings": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "side": {
+                  "type": "string",
+                  "enum": ["referrer", "referee"]
+                },
+                "place": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "programme": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["id", "name"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "qualifiedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "qualifiedCount": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "tier": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reward": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "rewardKey": {
+                          "type": "string"
+                        },
+                        "asset": {
+                          "type": "string",
+                          "pattern": "^[A-Z0-9]{2,12}$"
+                        },
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "held",
+                            "review",
+                            "reclaiming",
+                            "cancelled",
+                            "qualified",
+                            "posting",
+                            "owed",
+                            "paid",
+                            "locked",
+                            "settling",
+                            "posted",
+                            "pending_funding",
+                            "pending_retry",
+                            "unknown",
+                            "withheld",
+                            "failed",
+                            "forfeited"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["on_hold", "still_open", "owed", "paid", "locked", "posted", "closed"]
+                        },
+                        "reason": {
+                          "type": ["string", "null"]
+                        },
+                        "tries": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["rewardKey", "asset", "amount", "state", "status", "reason", "tries"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "skipped": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "campaigns.reward_unset",
+                        "campaigns.budget_unset",
+                        "campaigns.budget_asset_mismatch",
+                        "campaigns.budget_exhausted",
+                        "campaigns.per_customer_limit_unset",
+                        "campaigns.customer_limit_reached",
+                        "campaigns.redemption_limit_reached"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["side", "place", "programme", "qualifiedAt", "qualifiedCount", "tier", "reward", "skipped"],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": ["on_hold", "still_open", "owed", "paid", "locked", "posted", "closed"]
+                },
+                "asset": {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9]{2,12}$"
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["status", "asset", "amount", "count"],
+              "additionalProperties": false
+            }
+          },
+          "programmes": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "programme": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "name"],
+                  "additionalProperties": false
+                },
+                "qualified": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "tier": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "next": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "tier": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "qualified": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "reward": {
+                          "type": "object",
+                          "properties": {
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            }
+                          },
+                          "required": ["asset", "amount"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["tier", "qualified", "reward"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cycle": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "periodSeconds": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "used": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["count", "periodSeconds", "used"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["programme", "qualified", "tier", "next", "cycle"],
+              "additionalProperties": false
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": ["earnings", "totals", "programmes", "more"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "referrerId": "someone-else"
+          }
         }
       ]
     },

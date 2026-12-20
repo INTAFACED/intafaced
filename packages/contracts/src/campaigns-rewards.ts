@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CAMPAIGN_STATES, asset, campaignDecimal, campaignRewardSchema, id, iso } from './campaigns-base.js';
 import { BONUS_APPLIES_TO, KYC_GATES, TASK_EVENTS } from './campaigns-tasks.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 export const REWARD_STATES = [
   'held',
@@ -214,6 +215,11 @@ export const potFundingSchema = z.object({
 });
 export type PotFunding = z.infer<typeof potFundingSchema>;
 export const potFundingRequestInputSchema = z
-  .object({ reference, sourceModule: z.enum(POT_SOURCE_MODULES), asset: z.string().max(16), amount: z.unknown() })
+  .object({
+    reference,
+    sourceModule: z.enum(POT_SOURCE_MODULES),
+    asset: z.string().max(16),
+    amount: jsonValueSchema.optional().nonoptional(),
+  })
   .strict();
 export const potFundingApproveInputSchema = z.object({ reference }).strict();

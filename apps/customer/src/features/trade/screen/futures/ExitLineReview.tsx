@@ -5,6 +5,7 @@ import { SendReviewSheet } from '../../venue/SendReviewSheet';
 import type { SendReview } from '../../venue/use-send-review';
 import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
+import { closableSize } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { closingSide } from './venue-protect-logic';
@@ -34,7 +35,7 @@ export function ExitLineReview<A>({
   const v = venueCopy.useCopy().t;
   const { kind, to, position, order, readAt } = shown;
   const from = order?.trigger?.price ?? null;
-  const size = order?.remaining ?? position.size;
+  const size = closableSize(order, position) ?? order?.remaining ?? position.size;
   const side = closingSide(position.side);
   const limit =
     order?.type === 'limit' && from !== null ? movedLimitPrice(side, { limit: order.price, from, to, tick: market.tickSize }) : null;

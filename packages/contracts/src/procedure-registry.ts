@@ -171,7 +171,9 @@ import * as m_campaigns_drops_procedures from './campaigns-drops-procedures.js';
 import * as m_campaigns_ops_procedures from './campaigns-ops-procedures.js';
 import * as m_campaigns_participation_procedures from './campaigns-participation-procedures.js';
 import * as m_campaigns_points_procedures from './campaigns-points-procedures.js';
+import * as m_campaigns_pot_procedures from './campaigns-pot-procedures.js';
 import * as m_campaigns_procedures from './campaigns-procedures.js';
+import * as m_campaigns_referral_earnings_procedures from './campaigns-referral-earnings-procedures.js';
 import * as m_campaigns_referral_procedures from './campaigns-referral-procedures.js';
 import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
 import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
@@ -1660,6 +1662,13 @@ const part_campaigns_points_procedures: readonly ProcedureRecord[] = [
   m_campaigns_points_procedures.CAMPAIGNS_POINTS_REDEEM,
 ];
 
+const part_campaigns_pot_procedures: readonly ProcedureRecord[] = [
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_LIST,
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_REQUEST,
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_APPROVE,
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_PAYOUTS_LIST,
+];
+
 const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_JOIN,
   m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
@@ -1694,6 +1703,10 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CODES_PUBLISH,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_REQUEST,
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD,
+];
+
+const part_campaigns_referral_earnings_procedures: readonly ProcedureRecord[] = [
+  m_campaigns_referral_earnings_procedures.CAMPAIGNS_REFERRAL_EARNINGS,
 ];
 
 const part_campaigns_referral_procedures: readonly ProcedureRecord[] = [m_campaigns_referral_procedures.CAMPAIGNS_REFERRAL_INVITEES];
@@ -3980,7 +3993,9 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_ops_procedures,
   ...part_campaigns_participation_procedures,
   ...part_campaigns_points_procedures,
+  ...part_campaigns_pot_procedures,
   ...part_campaigns_procedures,
+  ...part_campaigns_referral_earnings_procedures,
   ...part_campaigns_referral_procedures,
   ...part_campaigns_rewards_procedures,
   ...part_campaigns_risk_procedures,
