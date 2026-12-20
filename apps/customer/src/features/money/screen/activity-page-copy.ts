@@ -77,6 +77,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   Today: 'Today',
   Yesterday: 'Yesterday',
   'Nothing matches': 'Nothing matches these filters.',
+  'Entry missing': 'Your selected entry is missing from these results. Choose another entry or check your filters.',
   'Nothing so far': 'Nothing matches in the lines read so far.',
   'Load more': 'Load more',
   'Load more failed': 'Couldn’t load more. The rows above are kept.',
