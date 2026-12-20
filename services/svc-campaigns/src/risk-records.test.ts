@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type postgres from 'postgres';
 import { type Principal, type Scope } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import type { MyRiskCase, RiskSignalInput } from '@intafaced/contracts/campaigns-risk';
+import type { RiskSignalInput } from '@intafaced/contracts/campaigns-risk';
 import { CampaignsError } from './codes.js';
 import { createCampaignsRouter, type CampaignServices } from './router.js';
 import { RiskService } from './risk.js';
 import type { CampaignsLedger } from './ledger-client.js';
 import { partial } from '@intafaced/service-kit/testing';
+
+process.env.PROCEDURE_REFUSALS_STRICT = '1';
 
 const SECRET = 'a-campaigns-risk-records-edge-secret-long-enough';
 const INTERNAL = 'a-campaigns-risk-records-internal-secret-long-enough';
@@ -34,74 +36,50 @@ function contextFor(scopes: readonly Scope[], mfa: boolean) {
   return { ...edge({ headers } as never), sourceAddress: null };
 }
 
-type Calls = { appeal: Array<{ accountId: string; text: string }>; mine: string[]; signal: Array<[RiskSignalInput, string]> };
+type Calls = { appeal: Array<{ accountId: string; text: string }>; signal: Array<[RiskSignalInput, string]> };
 
-const NOTHING_OPEN: MyRiskCase = { flagged: false, revokedAt: null, appealUntil: null, appeal: null };
-
-function fakeRisk(overrides: Partial<Pick<RiskService, 'appeal' | 'mine' | 'recordSignal'>> = {}) {
-  const calls: Calls = { appeal: [], mine: [], signal: [] };
+function fakeRisk(appeal?: RiskService['appeal']) {
+  const calls: Calls = { appeal: [], signal: [] };
   const risk = partial<RiskService>({
-    mine: async (accountId: string) => {
-      calls.mine.push(accountId);
-      return NOTHING_OPEN;
-    },
-    appeal: async (input: { accountId: string; text: string }) => {
-      calls.appeal.push(input);
-      return {
-        flagged: true,
-        revokedAt: '2026-12-01T00:00:00.000Z',
-        appealUntil: '2026-12-08T00:00:00.000Z',
-        appeal: {
-          filedAt: '2026-12-02T00:00:00.000Z',
-          text: input.text,
-          decidedBy: null,
-          outcome: null,
-          decisionReason: null,
-          decidedAt: null,
-        },
-      };
-    },
+    appeal:
+      appeal ??
+      (async (input: { accountId: string; text: string }) => {
+        calls.appeal.push(input);
+        return { flagged: true, revokedAt: null, appealUntil: null, appeal: null };
+      }),
     recordSignal: async (input: RiskSignalInput, actor: string) => {
       calls.signal.push([input, actor]);
       return { recorded: input.accountIds.map((accountId) => ({ accountId, created: true })) };
     },
-    ...overrides,
   });
   return { risk, calls };
 }
 
-function callerWith(risk: RiskService | undefined, scopes: readonly Scope[], mfa = true) {
-  const services = partial<CampaignServices>(risk ? { risk } : {});
-  return createCampaignsRouter(services).createCaller(contextFor(scopes, mfa) as never);
+function callerWith(risk: RiskService, scopes: readonly Scope[], mfa = true) {
+  return createCampaignsRouter(partial<CampaignServices>({ risk })).createCaller(contextFor(scopes, mfa) as never);
 }
 
 const SIGNAL: RiskSignalInput = { kind: 'device', subject: 'device:abc123', accountIds: [ME, SOMEONE_ELSE] };
 const APPEAL_TEXT = 'TEST I hold one account and one phone.';
 
 describe('the risk records a customer and an operator call (J-campaigns-18)', () => {
+  // Catches: an appeal filed against another person's revocation by naming their account in the input; the schema strips
+  // unknown keys silently and the wire replay sends no such input, so only a call through the mounted record shows whose case is touched.
   it('an appeal is filed for the signed-in account only: an account id in the input is never used (#5)', async () => {
     const { risk, calls } = fakeRisk();
-    const me = callerWith(risk, ['campaigns:write']);
-    const filed = await me.risk.appeal({ text: APPEAL_TEXT, accountId: SOMEONE_ELSE } as never);
+    await callerWith(risk, ['campaigns:write']).risk.appeal({ text: APPEAL_TEXT, accountId: SOMEONE_ELSE } as never);
     expect(calls.appeal).toEqual([{ accountId: ME, text: APPEAL_TEXT }]);
-    expect(filed.appeal?.text).toBe(APPEAL_TEXT);
   });
 
-  it('a customer reads only their own case (#5)', async () => {
-    const { risk, calls } = fakeRisk();
-    expect(await callerWith(risk, ['campaigns:read']).risk.mine()).toEqual(NOTHING_OPEN);
-    expect(calls.mine).toEqual([ME]);
-  });
-
-  it('an appeal the service refuses keeps its typed code and status (#5)', async () => {
+  // Catches: a refusal the appeal can give that its record does not declare, or declares with another status; under
+  // PROCEDURE_REFUSALS_STRICT the mount throws for it, and neither the samples nor the wire replay reach the service's refusals.
+  it('an appeal the service refuses keeps its declared code and status (#5)', async () => {
     for (const [code, status] of [
       ['campaigns.appeal_window_closed', 'CONFLICT'],
       ['campaigns.appeal_not_open', 'CONFLICT'],
     ] as const) {
-      const { risk } = fakeRisk({
-        appeal: async () => {
-          throw new CampaignsError(code, 'refused');
-        },
+      const { risk } = fakeRisk(async () => {
+        throw new CampaignsError(code, 'refused');
       });
       await expect(callerWith(risk, ['campaigns:write']).risk.appeal({ text: APPEAL_TEXT })).rejects.toMatchObject({
         code: status,
@@ -110,52 +88,14 @@ describe('the risk records a customer and an operator call (J-campaigns-18)', ()
     }
   });
 
-  it('an appeal outside the text bounds is refused before the service is asked (#5)', async () => {
-    const { risk, calls } = fakeRisk();
-    const me = callerWith(risk, ['campaigns:write']);
-    await expect(me.risk.appeal({ text: 'too short' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    await expect(me.risk.appeal({ text: 'x'.repeat(2001) })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect(calls.appeal).toEqual([]);
-  });
-
-  it('an appeal needs campaigns:write and reading a case needs campaigns:read', async () => {
-    const { risk, calls } = fakeRisk();
-    await expect(callerWith(risk, ['campaigns:read']).risk.appeal({ text: APPEAL_TEXT })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(callerWith(risk, []).risk.mine()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(calls).toEqual({ appeal: [], mine: [], signal: [] });
-  });
-
-  it('an operator records a shared-device signal as themselves (#1)', async () => {
-    const { risk, calls } = fakeRisk();
-    const result = await callerWith(risk, ['campaigns:ops']).ops.risk.signal(SIGNAL);
-    expect(calls.signal).toEqual([[SIGNAL, ME]]);
-    expect(result.recorded.map((r) => r.accountId)).toEqual([ME, SOMEONE_ELSE]);
-  });
-
-  it('recording a signal needs campaigns:ops and a second factor; nothing is stored otherwise (#1)', async () => {
+  // Catches: a risk signal recorded by an operator without a second factor, or under someone else's name; the record's
+  // access names only the scope, the MFA check lives in the handler, and the wire replay's ops callers all carry MFA.
+  it('recording a signal needs a second factor, and the operator is recorded as its author (#1)', async () => {
     const { risk, calls } = fakeRisk();
     await expect(callerWith(risk, ['campaigns:ops'], false).ops.risk.signal(SIGNAL)).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(callerWith(risk, ['campaigns:read', 'campaigns:write']).ops.risk.signal(SIGNAL)).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
     expect(calls.signal).toEqual([]);
-  });
-
-  it('a signal of an unknown kind, with no account or a loose subject is refused before anything is stored (#1)', async () => {
-    const { risk, calls } = fakeRisk();
-    const ops = callerWith(risk, ['campaigns:ops']).ops.risk;
-    await expect(ops.signal({ ...SIGNAL, kind: 'login_country' } as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    await expect(ops.signal({ ...SIGNAL, accountIds: [] })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    await expect(ops.signal({ ...SIGNAL, subject: 'a b' })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    await expect(ops.signal({ ...SIGNAL, accountIds: ['not-a-uuid'] })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect(calls.signal).toEqual([]);
-  });
-
-  it('with the risk review unwired each record refuses with campaigns.store_unwired, never an empty case', async () => {
-    const want = { code: 'PRECONDITION_FAILED', message: expect.stringContaining('[campaigns.store_unwired]') };
-    await expect(callerWith(undefined, ['campaigns:read']).risk.mine()).rejects.toMatchObject(want);
-    await expect(callerWith(undefined, ['campaigns:write']).risk.appeal({ text: APPEAL_TEXT })).rejects.toMatchObject(want);
-    await expect(callerWith(undefined, ['campaigns:ops']).ops.risk.signal(SIGNAL)).rejects.toMatchObject(want);
+    await callerWith(risk, ['campaigns:ops']).ops.risk.signal(SIGNAL);
+    expect(calls.signal).toEqual([[SIGNAL, ME]]);
   });
 });
 
@@ -167,16 +107,15 @@ describe('a revocation refuses before it touches a row (#4)', () => {
     },
   });
 
-  it('a blank appeal window refuses with campaigns.appeal_window_unset', async () => {
-    const risk = new RiskService({ sql: untouched, ledger, participants: null, threshold: 2, appealWindowSeconds: null });
-    await expect(risk.revoke({ accountId: SOMEONE_ELSE, reason: 'TEST shared device', actor: 'operator-a' })).rejects.toMatchObject({
+  // Catches: a revocation that flags the account and opens its appeal window while the owner's appeal window is blank or
+  // the ledger is unwired, leaving owed rewards half cancelled; the Postgres suite runs only where a database is given.
+  it('a blank appeal window or an unwired ledger refuses with its typed code', async () => {
+    const blankWindow = new RiskService({ sql: untouched, ledger, participants: null, threshold: 2, appealWindowSeconds: null });
+    await expect(blankWindow.revoke({ accountId: SOMEONE_ELSE, reason: 'TEST shared device', actor: 'operator-a' })).rejects.toMatchObject({
       code: 'campaigns.appeal_window_unset',
     });
-  });
-
-  it('an unwired ledger refuses with campaigns.reward_saga_unwired', async () => {
-    const risk = new RiskService({ sql: untouched, ledger: null, participants: null, threshold: 2, appealWindowSeconds: 86_400 });
-    await expect(risk.revoke({ accountId: SOMEONE_ELSE, reason: 'TEST shared device', actor: 'operator-a' })).rejects.toMatchObject({
+    const noLedger = new RiskService({ sql: untouched, ledger: null, participants: null, threshold: 2, appealWindowSeconds: 86_400 });
+    await expect(noLedger.revoke({ accountId: SOMEONE_ELSE, reason: 'TEST shared device', actor: 'operator-a' })).rejects.toMatchObject({
       code: 'campaigns.reward_saga_unwired',
     });
   });

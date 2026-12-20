@@ -371,6 +371,8 @@ if (!db) {
       await invariant();
     });
 
+    // Catches: a revocation of an account nobody flagged that opens a case, flags it and starts an appeal window, or an
+    // appeal filed with nothing revoked; the other cases here all start from a signal, so none reaches the empty account.
     it('an account with no signal, case or withheld reward has no case: reading or revoking it refuses and opens nothing (#2 #4)', async () => {
       const before = [...wire.mode.posts];
       await expect(risk.caseOf(OTHER)).rejects.toMatchObject({ code: 'campaigns.risk_case_unknown' });
