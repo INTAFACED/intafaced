@@ -13,9 +13,12 @@ export type SearchField = (by: SearchPress, event: KeyboardEvent) => HTMLElement
 
 const OPEN = 'intafaced:open-search';
 const page = typeof window === 'undefined' ? null : window;
+const modalOpen = () => document.querySelector('dialog[open], [aria-modal="true"]') !== null;
 
-export const openSearch = (startText?: string): boolean =>
-  !window.dispatchEvent(new CustomEvent(OPEN, { detail: startText, cancelable: true }));
+const TOGGLE = Symbol('toggle search');
+type SearchRequest = string | typeof TOGGLE | null;
+const request = (detail: SearchRequest): boolean => !window.dispatchEvent(new CustomEvent(OPEN, { detail, cancelable: true }));
+export const openSearch = (startText?: string): boolean => request(startText ?? null);
 
 function pressOf(event: KeyboardEvent): SearchPress | null {
   if (event.defaultPrevented || event.altKey) return null;
@@ -31,29 +34,28 @@ export function useSearchField(find: SearchField): void {
       const by = pressOf(event);
       const field = by && find(by, event);
       if (!field) return;
+      if (by === 'chord' && !event.repeat && request(TOGGLE)) {
+        event.preventDefault();
+        return;
+      }
+      if (modalOpen()) return;
       event.preventDefault();
-      field.focus();
+      if (!event.repeat) field.focus();
     },
     true,
   );
 }
 
 export function useSearchBox(box: SearchBox): void {
-  const take = (event: Event, startText?: string) => {
-    if (!box.shown && document.querySelector('dialog[open], [aria-modal="true"]')) return;
+  useEventListener<CustomEvent<SearchRequest>>(page, OPEN, (event) => {
+    if (event.defaultPrevented || (!box.shown && modalOpen())) return;
     event.preventDefault();
-    box.open(startText);
-  };
-  useEventListener<CustomEvent<string | null>>(page, OPEN, (event) => {
-    if (!event.defaultPrevented) take(event, event.detail ?? undefined);
+    if (event.detail === TOGGLE && box.shown) box.close();
+    else box.open(typeof event.detail === 'string' ? event.detail : undefined);
   });
   useEventListener<KeyboardEvent>(page, 'keydown', (event) => {
     const by = pressOf(event);
-    if (by === 'slash' && box.slashText) take(event, box.slashText());
-    else if (by === 'chord' && !box.shown) take(event);
-    else if (by === 'chord') {
-      event.preventDefault();
-      box.close();
-    }
+    if (by === 'slash' && box.slashText && openSearch(box.slashText())) event.preventDefault();
+    if (by === 'chord' && (event.repeat || request(TOGGLE))) event.preventDefault();
   });
 }
