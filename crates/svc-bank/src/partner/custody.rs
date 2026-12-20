@@ -187,7 +187,7 @@ impl Held<'_> {
     }
 
     pub fn label(&self) -> &'static str {
-        super::LABEL
+        super::label()
     }
 
     pub fn move_(&self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
