@@ -130,11 +130,7 @@ function Choices<T extends string>({
         onClick={() => (at === null ? open() : close())}
       >
         <span className="bx-cut">{options[now]?.[1]}</span>
-        <span className="bxt-arrow">
-          <svg viewBox="0 0 8.5 14" aria-hidden="true">
-            <path d="M1.25 4.5 4.25 1.5l3 3M1.25 9.5l3 3 3-3" />
-          </svg>
-        </span>
+        <Icon name="chevdown" small />
       </Key>
       {at === null ? null : (
         <div ref={revealBelowField} className="bxt-list">

@@ -877,6 +877,7 @@ function List({ active }: { active: boolean }) {
           action={row?.kind === 'act' ? row.action : undefined}
           row={rowId}
           told={active}
+          plain={!ui.context && !w.refreshFailed}
         />
       )}
     </>
@@ -895,6 +896,7 @@ function Foot({
   action,
   row,
   told = true,
+  plain = false,
 }: {
   where: ReactNode;
   does: string | null;
@@ -907,11 +909,12 @@ function Foot({
   action?: string;
   row?: string;
   told?: boolean;
+  plain?: boolean;
 }) {
   return (
     <>
       <OwnSign />
-      <div className="bx-foot" data-main-button={main || undefined}>
+      <div className="bx-foot" data-main-button={main || undefined} data-plain={plain || undefined}>
         {told ? <BarLeft where={where} /> : <div className="bx-cut">{where}</div>}
         <div>
           {does ? (
@@ -1397,6 +1400,7 @@ function ActionMenu({ menu }: { menu: Menu }) {
       </div>
       <Foot
         where={nameOf(thing)}
+        plain
         does={chosen ? 'Keep it' : (shown[at]?.does ?? null)}
         off={Boolean(chosen && (!pressed || problem))}
         run={chosen ? keep : shown[at]?.run}
@@ -1436,7 +1440,9 @@ function Price({ value }: { value: string }) {
 const Head = ({ title, coin, icon, right }: { title: string; coin?: string; icon?: IconName; right?: ReactNode }) => (
   <div className="bx-crumb">
     <Key variant="quiet" data-hint-keys={`${MOD}[`} aria-label="One step back" onClick={back}>
-      <Icon name="back" small />
+      <svg viewBox="0 0 8.5 14" aria-hidden="true">
+        <path d="m7.5 1-6.5 6 6.5 6" />
+      </svg>
     </Key>
     <Mark coin={coin} icon={icon} />
     <b>{title}</b>

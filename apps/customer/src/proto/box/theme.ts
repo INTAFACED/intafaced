@@ -151,7 +151,6 @@ export function glassOver(t: Theme, behind: string) {
 }
 
 const READS_LEAST = 4.5;
-// The dark greys keep their measured strength unless they read too faintly on the glass over a middle grey page.
 function greysOf(t: Theme) {
   const { window, windowEnd, menu, bar } = layersOf(t);
   const plates = [window, windowEnd].map((l) => mix(GREY, l.color, l.strength));

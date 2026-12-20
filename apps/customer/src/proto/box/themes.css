@@ -333,7 +333,7 @@
   justify-content: space-between;
   inline-size: 100%;
   block-size: var(--bx-field-h);
-  padding-inline: var(--app-sp-3) var(--bx-arrow-end);
+  padding-inline: var(--app-sp-3);
   border-radius: var(--bx-field-r);
   background: var(--bx-fill);
   box-shadow: 0 0 0 var(--app-hairline) var(--bx-edge);
@@ -343,22 +343,11 @@
   outline: none;
   box-shadow: 0 0 0 calc(var(--app-hairline) * 2) var(--bx-edge-on);
 }
-.bxt-arrow {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: var(--bx-arrow-key-w);
-  block-size: var(--bx-arrow-key-h);
-  color: var(--app-text-2);
-}
 .bx button[data-bx='field'] svg {
-  inline-size: var(--bx-arrow-w);
-  block-size: var(--bx-arrow-h);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  transition: rotate var(--bx-m-arrow);
+}
+.bx button[data-bx='field'][aria-expanded='true'] svg {
+  rotate: 180deg;
 }
 .bxt-list {
   position: absolute;
