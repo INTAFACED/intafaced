@@ -297,7 +297,7 @@
     padding-block: 0 0.5rem;
   }
   & .sm-cell .off-range-line {
-    margin-inline-end: clamp(0.25rem, calc(100% - 18rem), 11rem);
+    margin-inline-end: clamp(0.25rem, calc(100% - 24rem), 6rem);
     font-weight: 550;
     background: var(--ds-summit-raised);
   }
@@ -328,6 +328,11 @@
   }
   & .sm-cell .pdm-table .lt-table :is(th, td):first-child {
     padding-inline-start: 0.625rem;
+  }
+  & .sm-cell .pdm-table .lt-market-table .lt-table[data-view] thead th:last-child {
+    min-inline-size: 1.5rem;
+    font-size: 0;
+    padding-inline: 0;
   }
   & .sm-cell .pdm-table .lt-market-full {
     font-weight: 500;
