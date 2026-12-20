@@ -44897,9 +44897,14 @@
         "pay.identity_admission_conflict": "CONFLICT",
         "pay.identity_admission_denied": "FORBIDDEN",
         "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
+        "pay.invalid_amount": "BAD_REQUEST",
         "pay.invalid_refund_id": "BAD_REQUEST",
         "pay.invalid_transition": "CONFLICT",
         "pay.nothing_captured": "CONFLICT",
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.payment_not_in_our_custody": "CONFLICT",
+        "pay.rail_failed": "BAD_REQUEST",
+        "pay.rail_outcome_unknown": "PRECONDITION_FAILED",
         "pay.refund_exceeds_captured": "CONFLICT",
         "pay.refund_id_conflict": "CONFLICT",
         "pay.refund_id_required": "BAD_REQUEST",
@@ -45192,6 +45197,14 @@
         "refund_id_holds": {
           "at": "input.refundId",
           "says": "refundId must not be blank"
+        },
+        "refund_amount_above_zero": {
+          "at": "input.amount",
+          "says": "a refund amount is above zero"
+        },
+        "refund_amount_fits_ledger": {
+          "at": "input.amount",
+          "says": "a refund amount has at most 20 whole digits, the most the ledger carries"
         }
       },
       "samples": [
@@ -45201,6 +45214,22 @@
             "paymentId": "11111111-1111-4111-8111-111111111111",
             "amount": "1",
             "refundId": "USDC"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "0.000000000000000001",
+            "refundId": "r-1"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "99999999999999999999.999999999999999999",
+            "refundId": "r-2"
           }
         },
         {
@@ -45214,6 +45243,24 @@
             "paymentId": "11111111-1111-4111-8111-111111111111",
             "amount": "1",
             "refundId": " "
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "refund_amount_above_zero",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "0.000",
+            "refundId": "r-3"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "refund_amount_fits_ledger",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "100000000000000000000",
+            "refundId": "r-4"
           }
         }
       ]
@@ -46094,6 +46141,336 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "pay.payment.void": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "payment.void",
+      "access": {
+        "caller": "scope",
+        "scope": "pay:write",
+        "module": "pay"
+      },
+      "refusals": {
+        "pay.invalid_transition": "CONFLICT",
+        "pay.invalid_void_id": "BAD_REQUEST",
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.rail_failed": "BAD_REQUEST",
+        "pay.sandbox_looks_live": "FORBIDDEN",
+        "pay.submerchant_permission_denied": "FORBIDDEN",
+        "pay.void_id_conflict": "CONFLICT",
+        "pay.void_unsupported": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "voidId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["paymentId", "voidId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "merchantId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "assetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "method": {
+            "type": "string"
+          },
+          "railAdapter": {
+            "type": "string"
+          },
+          "railRef": {
+            "type": ["string", "null"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["created", "authorized", "captured", "settled", "refunded", "disputed", "failed"]
+          },
+          "capturedAmount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "refundedAmount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "customerRef": {
+            "type": ["string", "null"]
+          },
+          "pricingSnapshot": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "fee": {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d{1,18})?$"
+                      },
+                      "assetCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      },
+                      "appliedLayer": {
+                        "type": "string",
+                        "enum": ["global", "tier", "merchant"]
+                      },
+                      "ruleId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      "feeBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "flatFee": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "spreadBps": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "roundingBeneficiary": {
+                        "type": "string",
+                        "enum": ["platform", "merchant"]
+                      },
+                      "roundingMode": {
+                        "type": "string",
+                        "enum": ["ceil", "floor"]
+                      },
+                      "bookedFee": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reserveAmount": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "recordedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "parts": {
+                        "anyOf": [
+                          {
+                            "minItems": 1,
+                            "maxItems": 4,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": ["percent", "flat", "minimum", "maximum"]
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^\\d+(\\.\\d{1,18})?$"
+                                }
+                              },
+                              "required": ["kind", "amount"],
+                              "additionalProperties": false
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "fee",
+                      "assetCode",
+                      "appliedLayer",
+                      "ruleId",
+                      "feeBps",
+                      "flatFee",
+                      "spreadBps",
+                      "roundingBeneficiary",
+                      "roundingMode",
+                      "bookedFee",
+                      "reserveAmount",
+                      "recordedAt",
+                      "parts"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "fee": {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d{1,18})?$"
+                      }
+                    },
+                    "required": ["fee"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9._]{0,63}$"
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": ["code", "message"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "merchantId",
+          "profileId",
+          "amount",
+          "assetId",
+          "method",
+          "railAdapter",
+          "railRef",
+          "status",
+          "capturedAmount",
+          "refundedAmount",
+          "createdAt",
+          "customerRef",
+          "pricingSnapshot",
+          "failure"
+        ],
+        "additionalProperties": false
+      },
+      "checks": {
+        "void_id_holds": {
+          "at": "input.voidId",
+          "says": "voidId must not be blank"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "voidId": "order-42:cancel"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "void_id_holds",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "voidId": "  "
+          }
         }
       ]
     },

@@ -2982,6 +2982,7 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_GET,
   m_pay_payment_procedures.PAY_PAYMENT_VIEWS_LIST,
   m_pay_payment_procedures.PAY_PAYMENT_REFUND,
+  m_pay_payment_procedures.PAY_PAYMENT_VOID,
   m_pay_payment_procedures.PAY_PAYMENT_VIEWS_DELETE,
   m_pay_payment_procedures.PAY_PAYMENT_UNMASK,
   m_pay_payment_procedures.PAY_PAYMENT_VIEWS_CREATE,

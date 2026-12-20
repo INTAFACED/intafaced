@@ -50,6 +50,7 @@ import { ControlError } from './control/errors.js';
 import { toTrpcError as controlToTrpcError } from './namespaces/control-errors.js';
 import { PayError, type PayService } from './payment-service.js';
 import { openingTxIdFromDetail } from './payment-service/internal.js';
+import { refundAmountFrom } from './payment-service/refund-amount.js';
 import { assertSandboxKeyDoesNotLookLive } from './sandbox-key-routing.js';
 import { merchantFeeView, type MerchantStarterFee } from './starter-fee.js';
 import { DestinationKindError } from './payout-destination.js';
@@ -123,6 +124,7 @@ import {
   PAY_PAYMENT_REFUNDS_GET,
   PAY_PAYMENT_REFUND,
   PAY_PAYMENT_REFUNDS_LIST,
+  PAY_PAYMENT_VOID,
 } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_STARTER_FEE,
@@ -1010,7 +1012,7 @@ export function createPayRouter(
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.refund');
             assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
-              await pay.refund(input.paymentId, parseAmount(input.amount), {
+              await pay.refund(input.paymentId, refundAmountFrom(input.amount), {
                 refundId: input.refundId,
                 identityAuthority: credentialAuthority(ctx.principal),
                 ...sandboxKeyEnv(ctx.principal),
@@ -1018,6 +1020,18 @@ export function createPayRouter(
               'owner',
               true,
             );
+          }),
+        payRefusal,
+      ),
+
+      void: mountRecord(
+        PAY_PAYMENT_VOID,
+        ({ ctx, input }) =>
+          wrap(async () => {
+            const payment = await pay.getPayment(input.paymentId);
+            await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.void');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
+            return paymentOut(await pay.voidAuthorization(input.paymentId, { voidId: input.voidId }), 'owner', true);
           }),
         payRefusal,
       ),
@@ -2078,6 +2092,7 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.product_archived':
       case 'pay.payout_clearing_pending':
       case 'pay.withdrawal_tag_unsupported':
+      case 'pay.void_unsupported':
         return 'PRECONDITION_FAILED' as const;
       case 'pay.invalid_transition':
       case 'pay.payout_recovery_conflict':
@@ -2088,6 +2103,7 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.refund_in_flight':
       case 'pay.refund_id_spent':
       case 'pay.refund_id_conflict':
+      case 'pay.void_id_conflict':
       case 'pay.chargeback_plan_conflict':
       case 'pay.settlement_in_flight':
       case 'pay.payout_destination_in_flight':
