@@ -38,7 +38,7 @@ The owner must still obtain for production money: a production or public-testnet
 
 ### PayFac sub-merchant trees (§6.1)
 
-`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list. The tree decides who may ask, never where money sits.
+`merchants.settling_party` accepts `'self'` only (settling out of our account is acquiring, on the owner's list). The acting node comes from the token; delegation flows down and only what you hold. Money and merchant procedures call `assertMerchantAreaAccess`. `PERMISSION_AREAS` in `src/submerchants.ts` is eleven; there is no "14 permission areas" list. The tree decides who may ask, never where money sits. So no payout destination write takes a tree grant: set, add and change need the owner or a team admin, and the default, removal and cancelling a hold the owner alone; each needs an interactive session and refuses an API key. Seeing a merchant's destinations (a read role, a tree grant) never lets you change them.
 
 ### Founder merchant controls and payout recovery
 

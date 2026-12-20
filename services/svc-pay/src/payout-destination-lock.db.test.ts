@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
+import { issueAccessToken, SESSION_SCOPES, verifyAccessToken } from '@intafaced/auth';
 import type { ActionApproval, ActionApprovalConsumeInput, Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ActionApprovalConsumer } from './action-approval-consume.js';
 import { MerchantPayoutDestinationStore } from './merchant-payout-destination.js';
+import { teamReadFromSql } from './merchant-team-read.js';
 import { PayService } from './payment-service.js';
 import { createPayRouter } from './router.js';
 import { UserMoneyService } from './user-money-service.js';
@@ -23,6 +24,7 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { RailRegistry } from './rails/registry.js';
+import { SubMerchantService } from './submerchants.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -467,5 +469,111 @@ describe('payout destination lock', () => {
       if (previousHold === undefined) delete process.env.PAY_DESTINATION_HOLD_SECONDS;
       else process.env.PAY_DESTINATION_HOLD_SECONDS = previousHold;
     }
+  });
+
+  // Catches: a write to the payout destination book gated by what lets a caller inspect it (PH-merchant-17): setDefault
+  // and remove took the sub-merchant tree area the list uses, so a tree root or a settlement.payout grantee could change
+  // a child's book, and the owner's API key could too. Types and the scope check pass either way; no other test drives
+  // a destination write as a tree actor, a read-only team role or a key.
+  it('PH-merchant-17: whoever can inspect a merchant’s destinations cannot write to them, and the book is unchanged', async () => {
+    const trees = new SubMerchantService(sql);
+    const node = async (parentId: string | null) => {
+      const id = randomUUID();
+      const userId = randomUUID();
+      await sql`INSERT INTO pay.merchants (id, user_id, parent_merchant_id, status, pricing) VALUES (${id}, ${userId}, ${parentId}, 'active', '{"feeBps":0}')`;
+      return { id, userId };
+    };
+    const member = async (merchantId: string, role: string, invitedBy: string) => {
+      const userId = randomUUID();
+      await sql`INSERT INTO pay.merchant_team_members (merchant_id, user_id, role, status, invited_by, activated_at) VALUES (${merchantId}, ${userId}, ${role}, 'active', ${invitedBy}, now())`;
+      return userId;
+    };
+    const contextOf = (userId: string, apiKey = false): Context =>
+      ({
+        principal: {
+          userId,
+          sub: userId,
+          sid: randomUUID(),
+          ...(apiKey ? { kid: randomUUID() } : {}),
+          scopes: [...SESSION_SCOPES, 'pay:read', 'pay:write', 'pay:payout'],
+          mfa: !apiKey,
+          tier: 'full',
+          expiresAt: new Date('2099-01-01T00:00:00Z'),
+        },
+        service: null,
+        region: 'DE',
+        requestId: randomUUID(),
+      }) as Context;
+    const root = await node(null);
+    const middle = await node(root.id);
+    const child = await node(middle.id);
+    await trees.grantPermission({
+      actorMerchantId: root.id,
+      granteeMerchantId: middle.id,
+      subjectMerchantId: child.id,
+      area: 'settlement.payout',
+      reason: 'Inspect child payouts',
+      actorId: root.userId,
+      actorScope: 'pay:write',
+    });
+    await book.seedVerified({ merchantId: child.id, railId: RAIL, kind: 'crypto', ref: A });
+    await book.persist({ merchantId: child.id, railId: 'bank-payout', kind: 'bank', ref: 'DE89370400440532013000' });
+    const ids = await sql<
+      Array<{ id: string; rail_id: string }>
+    >`SELECT id, rail_id FROM pay.merchant_payout_destinations WHERE merchant_id = ${child.id}`;
+    const verifiedId = ids.find((r) => r.rail_id === RAIL)!.id;
+    const savedId = ids.find((r) => r.rail_id === 'bank-payout')!.id;
+    const snapshot = () => sql`SELECT * FROM pay.merchant_payout_destinations WHERE merchant_id = ${child.id} ORDER BY rail_id`;
+    const before = await snapshot();
+    const rails = new RailRegistry([]);
+    const api = (ctx: Context) =>
+      createPayRouter(
+        pay,
+        rails,
+        {} as UserMoneyService,
+        trees,
+        book,
+        acceptingApprovals(),
+        teamReadFromSql(sql),
+        undefined,
+        sql,
+      ).createCaller(ctx);
+
+    const absent = { trpc: 'NOT_FOUND', pay: 'pay.merchant_not_found' };
+    const role = { trpc: 'FORBIDDEN', pay: 'pay.destination_role_forbidden' };
+    const inspectors: Array<[string, Context, { trpc: string; pay: string }]> = [
+      ['tree root', contextOf(root.userId), absent],
+      ['settlement.payout grantee', contextOf(middle.userId), absent],
+      ['team viewer', contextOf(await member(child.id, 'viewer', child.userId)), role],
+      ['team developer', contextOf(await member(child.id, 'developer', child.userId)), role],
+      ['team finance', contextOf(await member(child.id, 'finance', child.userId)), role],
+      ['owner’s API key', contextOf(child.userId, true), { trpc: 'FORBIDDEN', pay: 'pay.destination_api_key_refused' }],
+    ];
+    for (const [who, ctx, refusal] of inspectors) {
+      const caller = api(ctx);
+      const listed = await caller.merchant.payoutDestinations.list({ merchantId: child.id, limit: 10 });
+      expect(listed.items.map((i) => i.id).sort(), `${who} inspects`).toEqual([verifiedId, savedId].sort());
+      const swap = { merchantId: child.id, railId: RAIL, kind: 'crypto', ref: B, stepUpApprovalId: 'ok' };
+      const writes = {
+        setDefault: () => caller.merchant.payoutDestinations.setDefault({ merchantId: child.id, destinationId: savedId }),
+        remove: () => caller.merchant.payoutDestinations.remove({ merchantId: child.id, destinationId: savedId }),
+        add: () =>
+          caller.merchant.payoutDestinations.add({
+            merchantId: child.id,
+            railId: 'bank-payout',
+            kind: 'bank',
+            ref: 'GB82WEST12345698765432',
+          }),
+        change: () => caller.merchant.payoutDestinations.change(swap),
+        setPayoutDestination: () => caller.merchant.setPayoutDestination(swap),
+        cancelHold: () => caller.merchant.payoutDestinations.cancelHold({ merchantId: child.id, destinationId: verifiedId }),
+      };
+      for (const [write, run] of Object.entries(writes)) expect(await refused(run()), `${who} → ${write}`).toEqual(refusal);
+    }
+    const ghost = await refused(
+      api(contextOf(root.userId)).merchant.payoutDestinations.setDefault({ merchantId: randomUUID(), destinationId: savedId }),
+    );
+    expect(ghost, 'a tree root learns nothing a stranger would not').toEqual(absent);
+    expect(await snapshot()).toEqual(before);
   });
 });
