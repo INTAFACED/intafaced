@@ -110,5 +110,11 @@
   "business-payouts": ["businessPayouts.*"],
   "business-spend": ["businessBills.*", "businessCards.*", "businessBooks.*"],
   "bank-api": ["bankApi.*"],
-  "payment-disputes": ["paymentDisputes.*"]
+  "payment-disputes": [
+    "paymentDisputes.*",
+    "ops.paymentDisputeDesk",
+    "ops.paymentDisputeCase",
+    "ops.paymentDisputeAsk",
+    "ops.paymentDisputeDecide"
+  ]
 }

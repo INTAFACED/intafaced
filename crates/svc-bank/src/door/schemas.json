@@ -8235,7 +8235,76 @@
         ["reason", 1945]
       ],
       "catchall": "strict"
-    }
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1948],
+        ["party", 1949],
+        ["question", 1950],
+        ["askKey", 1951]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "enum", "values": ["sender", "recipient"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 1000 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "object", "shape": [["caseId", 1948]], "catchall": "strict" },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1948],
+        ["outcome", 1949],
+        ["reason", 1954],
+        ["approvalId", 1955],
+        ["operationId", 1957]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 2000 }
+      ]
+    },
+    { "t": "optional", "in": 1956 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
+      ]
+    },
+    { "t": "optional", "in": 1958 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
+      ]
+    },
+    { "t": "object", "shape": [["limit", 1960]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    { "t": "object", "shape": [["caseId", 1948]], "catchall": "strict" }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8734,6 +8803,11 @@
     "ops.cardProgrammeConfigure#bin": 1875,
     "ops.cardProgrammeConfigure#fees": 1879,
     "ops.cardProgrammeConfigure#threeds": 1884,
-    "ops.cardProgrammeRuleCreate#params": 1074
+    "ops.cardProgrammeRuleCreate#params": 1074,
+    "ops.paymentDisputeAsk": 1947,
+    "ops.paymentDisputeCase": 1952,
+    "ops.paymentDisputeDecide": 1953,
+    "ops.paymentDisputeDesk": 1959,
+    "paymentDisputes.questions": 1961
   }
 }
