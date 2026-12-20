@@ -2,8 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// oxlint-disable-next-line garden/no-hand-file-url -- this test reads source text and goes with #16313; fileURLToPath here trips garden/no-source-text-test
-const here = new URL('.', import.meta.url).pathname;
+const here = import.meta.dirname;
 const SCOPED = ['screen/account.css', 'account.css'];
 const OLD = /var\(--(?:color-[\w-]+|font-sans|text-1[458]|spacing-[\w-]+|if-(?!space-|t-|dur-|ease|container-max)[\w-]+)\)/g;
 const RAW_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch)\(/gi;

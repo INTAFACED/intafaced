@@ -137,6 +137,7 @@ test('planted: a model no check.sh would run fails the plan by name', () => {
   }
 });
 
+// Catches: the model plan refusing check.sh on a Windows checkout, whose file system has no exec bit (#16310).
 test('check.sh that git records as executable passes where the file system has no exec bit (Windows, NTFS)', () => {
   const dir = scratch({ 'services/svc-a/model/A.tla': '', 'services/svc-a/model/check.sh': '' });
   try {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { executableInGit } from './git-mode.mjs';
 
+// Catches: model-check and run-tlc refusing check.sh as not executable on NTFS (#16310), or passing one git records as 100644, which CI then cannot run.
 test("git's recorded mode decides, whatever the file system says (NTFS has no exec bit); an untracked file goes by the file system", () => {
   const dir = mkdtempSync(join(tmpdir(), 'git-mode-'));
   const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -53,6 +53,7 @@ const LINT_RATCHET_AFTER = [
   'export const route = (req) => new URL(req.url, `http://${req.host}`).pathname;',
 ].join('\n');
 
+// Catches: a new script that builds its main check from `file://` + argv[1], or a path from .pathname, which run on Linux CI and break only on Windows (#16310).
 test('a file URL built from a path by hand, or a path read from .pathname, fails naming the node:url fix', { skip }, () => {
   const out = findings({ 'tooling/ci/before.mjs': LINT_RATCHET_BEFORE, 'tooling/ci/after.mjs': LINT_RATCHET_AFTER });
   for (const line of [1, 2, 6]) assert.match(at(out, 'tooling/ci/before.mjs', line) ?? '', /use fileURLToPath\(new URL/, out.join('\n'));

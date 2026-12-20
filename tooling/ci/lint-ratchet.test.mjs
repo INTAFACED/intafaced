@@ -83,6 +83,7 @@ test('a pull request adding one `as unknown as` fails and names the rule', skip,
   }
 });
 
+// Catches: the ratchet exiting 0 without judging when argv[1] is not spelled like its file URL (#16310), which every planted test above misses because they start it by its real path.
 test('started through a path that is not its file URL (a symlink here, C:\\… on Windows), the ratchet still judges', skip, () => {
   const r = repo(ENFORCING);
   const links = mkdtempSync(join(tmpdir(), 'lint-ratchet-link-'));

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { toolCommand } from './tool-spawn.mjs';
 
+// Catches: the pre-push hook failing with ENOENT on Windows, where node_modules/.bin holds only .cmd shims (#16310), or cmd eating a turbo filter's ^; no Windows runner checks it.
 test('on Windows a node_modules/.bin tool and pnpm run as their .cmd shims through a shell, args quoted for cmd', () => {
   assert.deepEqual(toolCommand('node_modules/.bin/vitest', ['run', 'src/a b.test.ts', '--x=1'], 'win32'), {
     file: 'node_modules\\.bin\\vitest.cmd',
@@ -17,6 +18,7 @@ test('on Windows a node_modules/.bin tool and pnpm run as their .cmd shims throu
   });
 });
 
+// Catches: the Windows shim path leaking into Linux and macOS pushes, which would lose the process group the timeout stops.
 test('node itself, and every command off Windows, is spawned as written', () => {
   assert.deepEqual(toolCommand('node', ['--test', 'a.test.mjs'], 'win32'), {
     file: 'node',

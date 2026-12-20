@@ -37,12 +37,11 @@ const CHECKOUTS = [
 ];
 const onWindows = ([dir, url], f) => ({ argv1: `${dir}\\${f.replaceAll('/', '\\')}`, moduleUrl: new URL(f, url).href });
 
+// Catches: a script whose main check builds `file://` + argv[1] exiting 0 on Windows without running (the lint ratchet, #16310); lint sees the hand-built URL, not a wrong comparison inside the helper.
 test('each changed main check, run on Windows, sees its own script and no other', () => {
   for (const checkout of CHECKOUTS) {
     for (const f of SCRIPTS) {
       const { argv1, moduleUrl } = onWindows(checkout, f);
-      // oxlint-disable-next-line garden/no-hand-file-url -- the old main check, written out to show it never matched on Windows
-      assert.notEqual(`file://${argv1}`, moduleUrl, `the old check never matched ${f}`);
       assert.equal(isEntry(moduleUrl, argv1, true), true, `${f} from ${checkout[0]}`);
       assert.equal(
         isEntry(
@@ -58,6 +57,7 @@ test('each changed main check, run on Windows, sees its own script and no other'
   }
 });
 
+// Catches: a script started through a symlinked path skipping its own run, or running when imported by node -e; types and lint cannot see what argv[1] holds.
 test('on POSIX the check sees the script through a symlink, and no script when node was given none', () => {
   const dir = mkdtempSync(join(tmpdir(), 'is-entry-'));
   try {
@@ -65,8 +65,6 @@ test('on POSIX the check sees the script through a symlink, and no script when n
     const link = join(dir, 'lint-ratchet.mjs');
     symlinkSync(real, link);
     const moduleUrl = pathToFileURL(real).href;
-    // oxlint-disable-next-line garden/no-hand-file-url -- the old main check, written out to show it missed a symlinked start
-    assert.notEqual(`file://${link}`, moduleUrl);
     assert.equal(isEntry(moduleUrl, link, false), true);
     assert.equal(isEntry(moduleUrl, real, false), true);
     assert.equal(isEntry(moduleUrl, join(ROOT, 'tooling', 'ci', 'look-drift.mjs'), false), false);
