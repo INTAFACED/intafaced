@@ -691,21 +691,6 @@
 }
 
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app'] {
-  --app-portfolio-rail: clamp(346px, 26.8vw, 432px); /* trade and contribution column */
-  --app-portfolio-spark: clamp(90px, 15dvh, 220px); /* selected holding on tall displays */
-  --app-portfolio-history: 280px; /* activity under holdings on tall displays */
-  --app-portfolio-top: 47px; /* navigation */
-  --app-portfolio-foot: 31px; /* quick actions */
-  --app-portfolio-head: clamp(260px, 35.1dvh, 472px); /* align value history and contributors */
-  --app-portfolio-row: 24px; /* desktop holdings row */
-  --app-portfolio-tabs: 43px; /* holdings navigation */
-  --app-portfolio-ticket: clamp(237px, 29.45dvh, 318px); /* order entry */
-  --app-portfolio-caption: 12px; /* desktop data labels */
-  --app-portfolio-value: 32px; /* desktop portfolio balance */
-  --app-portfolio-inset: clamp(6px, calc(1.68vw - 11px), 21px); /* table gutter */
-  --app-portfolio-pad: clamp(12px, calc(2.88vw - 17.5px), 32px); /* main view gutter */
-  --app-portfolio-short: max(260px, 35.15dvh); /* short laptop overview */
-  --app-portfolio-split: minmax(0, 1fr) var(--app-portfolio-rail); /* holdings and contextual column */
   --app-page: var(--lit-page); /* the page */
   --app-panel: var(--lit-solid-bg); /* a panel */
   --app-raised: var(--lit-solid-bg-raised); /* a key, chip or chosen tab */
@@ -985,22 +970,6 @@
   --app-chart-h-home: 316px; /* Home's chart on a laptop, level with What's moving beside it (parts-home.css) */
   --app-price-col: 80px; /* a market list's price column, so every line starts at one place (parts-home.css) */
   --app-m-stagger: 150ms; /* the delay between waiting rows' pulses (parts.css .skel) */
-}
-
-:root:where(:not([data-product='phone'], [data-product='desk'])) {
-  --app-portfolio-page: #0e1113; /* portfolio canvas */
-  --app-portfolio-text: #f1f4f5; /* primary portfolio text */
-  --app-portfolio-mute: #a2b1b7; /* portfolio captions */
-  --app-portfolio-line: rgba(214, 235, 234, 0.1); /* portfolio dividers */
-  --app-portfolio-light: radial-gradient(at 62% -12%, rgba(115, 153, 154, 0.055), transparent 57%); /* top of the portfolio */
-  --app-portfolio-panel: linear-gradient(
-    154deg,
-    rgba(207, 235, 231, 0.043),
-    rgba(203, 224, 224, 0.02) 76%
-  ); /* selected asset and return breakdown */
-  --app-portfolio-trace: #66e8ab; /* portfolio value, independent of sign */
-  --app-portfolio-chart: radial-gradient(73% 89% at 65% 58%, rgba(76, 211, 150, 0.04), transparent); /* light behind value history */
-  --app-portfolio-mark: rgba(100, 190, 145, 0.105); /* selection */
 }
 
 @media (prefers-reduced-motion: reduce) {

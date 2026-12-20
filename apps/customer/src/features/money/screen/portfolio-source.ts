@@ -230,7 +230,7 @@ function pickMoneyView(fallback: boolean, server: Loadable<ServerSummary>, deriv
   return view.status === 'empty' && server.status === 'error' ? server : view;
 }
 
-export type HomeHolding = Omit<Holding, 'available' | 'inOrders'> & { changeRatio?: MoneyRow['changeRatio'] };
+export type HomeHolding = Omit<Holding, 'available' | 'inOrders'>;
 export type HomePortfolio = Omit<PortfolioSummary, 'holdings'> & {
   holdings: HomeHolding[];
   btc?: MoneyView['btc'];
@@ -251,8 +251,6 @@ function toHomePortfolio(view: MoneyView): HomePortfolio {
       usdChange24h: row.usdChange24h,
       share: row.share,
       priceSymbol: row.priceSymbol,
-      priceUsd: row.priceUsd,
-      changeRatio: row.changeRatio,
     })),
     unpriced: view.unpriced,
     source: view.source,

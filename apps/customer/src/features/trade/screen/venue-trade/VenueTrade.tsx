@@ -15,7 +15,7 @@ import { useConvertApi } from '../convert/venue-conversion';
 import { SheetLine, SheetNotice, SheetState } from '../sheet-parts';
 import { venueTradeCopy } from './copy';
 import { useBuySellForm, useConvertForm } from './forms';
-import { PAY, type TradeTab } from './math';
+import type { TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
@@ -170,43 +170,7 @@ function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: strin
   );
 }
 
-export function PortfolioTicket({
-  asset,
-  owner,
-  status,
-  fallback,
-}: {
-  asset: string;
-  owner: string;
-  status: VenueUp;
-  fallback: ReactNode;
-}) {
-  const session = useDeskSession(owner, status);
-  const pairs = usePairs();
-  const [tab, setTab] = useState<TradeTab>('buy');
-  if (!pairs.data?.pairs.some((p) => p.base === asset && p.quote === PAY)) return <>{fallback}</>;
-  return (
-    <DeskSessionScope session={session} owner={owner} status={status}>
-      <Trading
-        inline
-        key={owner + ':' + asset}
-        status={status}
-        owner={owner}
-        session={session}
-        pairs={pairs.data}
-        asked={{ asset, from: null, to: null }}
-        tab={tab}
-        onTab={setTab}
-        open
-        onOpen={() => {}}
-        onClose={() => {}}
-      />
-    </DeskSessionScope>
-  );
-}
-
 function Trading({
-  inline = false,
   status,
   tab,
   onTab,
@@ -217,7 +181,7 @@ function Trading({
   session,
   pairs,
   asked,
-}: Shared & { inline?: boolean; owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
+}: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
   const vt = venueConvertCopy.useCopy().t;
@@ -249,7 +213,7 @@ function Trading({
     void connectMade().finally(() => setDepositing(true));
   };
   const onStep = (step: PickKind | 'desk') => setAside(step === 'desk' ? { at: 'desk' } : { at: 'pick', kind: step });
-  const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
+  const buySell = useBuySellForm(trade, onStep, onDeposit);
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
   const receipt = useReceiptStep(trade, owner, close);
@@ -379,28 +343,6 @@ function Trading({
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
-  if (inline && shown.step === 'form') {
-    return (
-      <div data-testid="portfolio-order">
-        <Seg
-          label={t('Buy, sell or convert')}
-          chosen={tab}
-          options={[
-            { id: 'buy', label: t('Buy') + ' ' + trade.base },
-            { id: 'sell', label: t('Sell') + ' ' + trade.base },
-          ]}
-          onChoose={(next) => {
-            if (next !== tab) {
-              trade.restart();
-              onTab(next);
-            }
-          }}
-        />
-        {shown.body}
-        {shown.foot}
-      </div>
-    );
-  }
   return (
     <TradeSheet
       testId="cvt-card"

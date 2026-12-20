@@ -4,7 +4,7 @@ import { trpc } from '../shared/wire.fixtures.mjs';
 const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
 
-const PHONE_BLOCKS = [
+const BLOCKS = [
   ['top bar', '.bf-top', 'header:is(.app-topbar-l, .app-topbar-p)', true],
   ['tabs', '.bf-doors', '.app-tabbar', true],
   ['hero', '.app-wealth', '[data-testid="home-hero"]'],
@@ -29,16 +29,7 @@ const PHONE_BLOCKS = [
   ['activity row', '.bf-activity .app-skel > li', '[data-testid="home-activity"] .app-skel > li', true],
 ];
 
-const DESKTOP_BLOCKS = [
-  ['top bar', '.bf-top', 'header.app-topbar-l'],
-  ...['workspace', 'scene', 'tabs', 'table', 'companion', 'impact', 'selected'].map((name) => [
-    name,
-    '.portfolio-' + name,
-    '.portfolio-' + name,
-  ]),
-];
-
-async function boxes(browser, { width, height, frame, blocks }) {
+async function boxes(browser, { width, height, frame }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: width < 600 });
   const page = await context.newPage();
   await page.addInitScript(
@@ -62,8 +53,7 @@ async function boxes(browser, { width, height, frame, blocks }) {
   } else {
     await page.goto('/home');
     await expect(page.getByTestId('home-total')).toBeVisible();
-    if (width < 1024) await expect(page.getByTestId('home-next')).toBeVisible();
-    else await expect(page.locator('#root .portfolio-table .app-skel')).toBeVisible();
+    await expect(page.getByTestId('home-next')).toBeVisible();
     await expect(page.getByTestId('home-value-loading')).toBeVisible();
     await page.evaluate(() => document.fonts.load('400 1rem Inter'));
   }
@@ -77,7 +67,7 @@ async function boxes(browser, { width, height, frame, blocks }) {
           .filter((r) => r.height > 0)
           .map((r) => [r.x, r.y, r.width, r.height].map(Math.round));
       }),
-    [blocks, frame],
+    [BLOCKS, frame],
   );
   await context.close();
   return found;
@@ -88,12 +78,10 @@ for (const [width, height] of [
   [1440, 900],
 ]) {
   test(`at ${width}, the frame's blocks sit on Home's loading boxes`, async ({ browser }) => {
-    const blocks = width < 1024 ? PHONE_BLOCKS : DESKTOP_BLOCKS;
-    const frame = await boxes(browser, { width, height, frame: true, blocks });
-    const home = await boxes(browser, { width, height, frame: false, blocks });
+    const frame = await boxes(browser, { width, height, frame: true });
+    const home = await boxes(browser, { width, height, frame: false });
     const off = [];
-    blocks.forEach(([name], i) => {
-      if (width >= 1024) expect(frame[i], name).toHaveLength(1);
+    BLOCKS.forEach(([name], i) => {
       const count = Math.max(frame[i].length, home[i].length);
       for (let k = 0; k < count; k++) {
         const a = frame[i][k];

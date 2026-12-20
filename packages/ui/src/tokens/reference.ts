@@ -38,7 +38,7 @@ export function renderReference(product: Product): string {
   const atRoot = new Map(Object.entries(set.root));
   const revalued = Object.entries(product === 'desk' ? (set.workspace ?? {}) : set.frame);
   const inside = split(revalued.filter(([name, value]) => value !== atRoot.get(name)));
-  const named = product === 'desk' ? (set.own?.tokens ?? []) : [...(set.own?.tokens ?? []), ...set.parts];
+  const named = product === 'desk' ? (set.own?.tokens ?? []) : set.parts;
   const own = split(named.map(([name, value]) => [name, value] as const));
   const prefix = product === 'desk' ? `--${set.own?.prefix}-` : '--app-';
   const mixed = root.mixed + inside.mixed + own.mixed;
