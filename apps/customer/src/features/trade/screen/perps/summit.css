@@ -101,6 +101,10 @@
     min-height: 0;
     position: relative;
   }
+  & .sm-cell .chart-panel .chart-body {
+    --lt-ground: transparent;
+    background: transparent;
+  }
   & .sm-cell > .pd-slot {
     width: 100%;
     height: 100%;
@@ -145,7 +149,6 @@
     --market-vol-down: color-mix(in srgb, var(--market-down) 25%, transparent);
     --lit-line: var(--ds-summit-grid);
     --lit-page: var(--ds-summit-chart);
-    --lt-ground: var(--ds-summit-chart);
     --lit-line-strong: var(--ds-summit-line);
   }
 }
