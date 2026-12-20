@@ -15,6 +15,7 @@ import type { EntryExit, EntryExitStore } from './entry-exit-store.js';
 import { admitEngineOrder, engineActor, restsStill, signForEngine, stopWorstPrice, type EngineGates } from './protections.js';
 import type { ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
+import { inOrderLane } from './venue-lane.js';
 
 const ENTRY_READ_MS = 5_000;
 const UNAPPROVED_READ_MS = 15_000;
@@ -119,7 +120,7 @@ export class VenueEntryExits {
         continue;
       }
       if (due !== row.unprotected) await this.deps.store.setUnprotected(row.id, due, this.deps.now());
-      approved = (await this.protect(row, { venue, account, entry, due, n: part.sent + 1 })) && approved;
+      approved = (await inOrderLane(() => this.protect(row, { venue, account, entry, due, n: part.sent + 1 }))) && approved;
     }
     return approved;
   }

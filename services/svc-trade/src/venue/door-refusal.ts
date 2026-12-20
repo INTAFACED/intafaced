@@ -1,3 +1,4 @@
+import type { VenueRefusalError } from '@intafaced/venue-contracts';
 import { TradeError } from '../spot/types.js';
 import { UserVenueDoorError, type UserVenueDoorCode } from './user-venue-door.js';
 
@@ -9,6 +10,8 @@ const FINAL_DOOR_CODES: ReadonlySet<UserVenueDoorCode> = new Set<UserVenueDoorCo
   'trade.venue_order_above_limit',
   'trade.equity_licence_unset',
 ]);
+
+export const venueNotAsked = (err: VenueRefusalError): boolean => err.refusal.code === 'venue_down';
 
 export function finalOrderRefusal(err: unknown): string | null {
   if (err instanceof UserVenueDoorError && FINAL_DOOR_CODES.has(err.code)) return err.message;

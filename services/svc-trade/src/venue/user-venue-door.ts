@@ -423,6 +423,7 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 
 const IDEMPOTENCY_KEY_MAX = 255;
 const SEND_CLAIM_MS = 30_000;
+const ORDER_KEYS_PAGE = 500;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
 /**
@@ -972,6 +973,7 @@ export class UserVenueDoor {
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
+      replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2895,6 +2897,23 @@ export class UserVenueDoor {
     const orders: VenueOrderByKey[] = [];
     for (const row of page) orders.push(await this.orderState(principal.userId, row));
     return { orders, nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]!) : null };
+  }
+
+  async placedOrderKeys(
+    principal: Principal,
+    account: UserVenueAccount,
+  ): Promise<readonly { readonly venueClientOrderId: string; readonly clientOrderKey: string }[]> {
+    const out: { venueClientOrderId: string; clientOrderKey: string }[] = [];
+    let after: StoredVenueAction | null = null;
+    for (;;) {
+      const rows: readonly StoredVenueAction[] = await this.deps.store.listSignedOrders(principal.userId, account, after, ORDER_KEYS_PAGE);
+      for (const { prepared } of rows) {
+        if (prepared.intent.kind === 'place_order' && prepared.venueClientOrderId)
+          out.push({ venueClientOrderId: prepared.venueClientOrderId, clientOrderKey: prepared.intent.clientOrderKey });
+      }
+      after = rows.at(-1) ?? null;
+      if (after === null || rows.length < ORDER_KEYS_PAGE) return out;
+    }
   }
 
   private enrichOrder(order: UserVenueOrder, notes: OwnOrderNotes): UserVenueOrder {

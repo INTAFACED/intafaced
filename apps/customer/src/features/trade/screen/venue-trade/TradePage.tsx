@@ -287,8 +287,13 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   const v = venueCopy.useCopy().t;
   const time = useStamp();
   const side = (o: VenueOrder) => (o.side === 'buy' ? t('Buy') : t('Sell'));
-  const key = (o: VenueOrder) =>
-    isOpen(o) && cancel.can(o.symbol, o.venueClientOrderId) ? <CancelKey cancel={cancel} order={o} label={t('Cancel order')} /> : null;
+  const exit = (o: VenueOrder) => (o.trigger ? word(v, 'type', o.trigger.role) : null);
+  const key = (o: VenueOrder) => {
+    if (!isOpen(o) || !cancel.can(o.symbol, o.venueClientOrderId)) return null;
+    const kind = exit(o);
+    const label = kind ? t('Cancel exit', { kind }) : t('Cancel order');
+    return <CancelKey cancel={cancel} order={o} label={label} named={kind ? `${label}, ${marketName(o.symbol)}` : undefined} />;
+  };
   return (
     <>
       <OnlyOn on="phone">
@@ -300,7 +305,7 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
                 <li key={idOf(o)}>
                   <Row
                     lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
-                    name={`${side(o)} ${amountWords(o, t)}`}
+                    name={`${exit(o) ?? side(o)} ${amountWords(o, t)}`}
                     sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
                     note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
                     trailing={press ?? undefined}
@@ -329,7 +334,7 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
               cells: {
                 time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
                 market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
-                side: side(o),
+                side: o.trigger ? `${side(o)} · ${exit(o)}` : side(o),
                 amount: <span className="app-num">{amountWords(o, t)}</span>,
                 filled: <span className="app-num">{num.exact(o.filled)}</span>,
                 status: isOpen(o) ? (
@@ -351,10 +356,12 @@ function CancelKey({
   cancel,
   order,
   label,
+  named,
 }: {
   cancel: Cancel;
   order: Pick<VenueOrder, 'symbol' | 'side' | 'venueClientOrderId'>;
   label: string;
+  named?: string;
 }) {
   const { t } = venueTradeCopy.useCopy();
   const id = order.venueClientOrderId;
@@ -362,7 +369,7 @@ function CancelKey({
   return (
     <TextKey
       disabled={cancel.busy !== null}
-      label={t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
+      label={named ?? t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
       onPress={() => cancel.press(order.symbol, id)}
     >
       {cancel.busy === id ? t('Cancelling') : label}

@@ -1316,6 +1316,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly amendsInPlace?: boolean;
   readonly replacesCarryBuilderFee?: boolean;
   readonly movesTriggersInPlace?: boolean;
+  readonly replacedOrdersPostOnly?: boolean;
   readonly cancelsPerAction?: number;
   readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };
   readonly positionModes?: readonly VenuePositionMode[];

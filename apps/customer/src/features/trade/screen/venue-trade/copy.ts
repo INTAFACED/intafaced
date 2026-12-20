@@ -215,6 +215,7 @@ const messages = {
   Status: 'Status',
   '{amount} at {price}': '{amount} at {price}',
   'Cancel order': 'Cancel order',
+  'Cancel exit': 'Cancel: {kind}',
   'Cancel named': 'Cancel the {side} order for {market}',
   Cancel: 'Cancel',
   Cancelling: 'Cancelling…',

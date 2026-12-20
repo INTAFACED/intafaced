@@ -2,6 +2,7 @@ import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
 import { MarginStep, NO_LEVERAGE_DRAFT, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { stopPastLiquidation } from './stop-past-liquidation';
+import { useCrossAvailable } from './use-cross-available';
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
@@ -336,9 +337,15 @@ export function Ticket({
   const [leverageDraft, setLeverageDraft] = useState<LeverageDraft>(NO_LEVERAGE_DRAFT);
   const chosenLeverage = leverageDraftOf(market, leverageSet.data?.value ?? null, leverageSet.data !== null, leverageDraft).unsignedSetting;
   const ticketBook = best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null;
+  const { free: crossAvailable } = useCrossAvailable(market, {
+    owner,
+    venueId: status.venue.id,
+    wanted: stopLoss.trim() !== '' && (chosenLeverage ?? inForce)?.marginMode === 'cross',
+  });
   const summary = ladder
     ? null
     : ticketSummary({
+        crossAvailable,
         market,
         side,
         type,
@@ -363,7 +370,7 @@ export function Ticket({
       })
     : null;
   const fundingRow = useTicketFundingRow(market, side);
-  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationMarginAlone) : null;
+  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
   const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));

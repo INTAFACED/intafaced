@@ -1,4 +1,3 @@
-import { createServer } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { createEdgeContext } from '@intafaced/contracts';
@@ -7,27 +6,12 @@ import { SessionRelay } from '../session/relay.js';
 import { DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 import { ProtocolChain } from './client.js';
 
-async function closedPort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (typeof address === 'string' || address === null) {
-        server.close();
-        reject(new Error('no port'));
-        return;
-      }
-      const { port } = address;
-      server.close(() => resolve(port));
-    });
-  });
-}
+/** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+const CLOSED_PORT = 4;
 
 const PATH_KEY = 'fk_test_path_key_9f3a';
 const QUERY_KEY = 'fk_test_query_key_77c1';
-const port = await closedPort();
-const rpcUrl = `http://rpcuser:${PATH_KEY}@127.0.0.1:${port}/v2/${PATH_KEY}?apikey=${QUERY_KEY}`;
+const rpcUrl = `http://rpcuser:${PATH_KEY}@127.0.0.1:${CLOSED_PORT}/v2/${PATH_KEY}?apikey=${QUERY_KEY}`;
 
 const FACTORY: Address = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
 const IMPLEMENTATION: Address = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
@@ -82,7 +66,7 @@ describe('public chainStatus redacts the RPC URL', () => {
 
     const line = logs.find((entry) => entry.includes('svc-protocol chain refusal'));
     expect(line).toBeDefined();
-    expect(line).toContain(`http://127.0.0.1:${port}`);
+    expect(line).toContain(`http://127.0.0.1:${CLOSED_PORT}`);
     expect(line).not.toContain(PATH_KEY);
     expect(line).not.toContain(QUERY_KEY);
     expect(line).not.toContain('/v2/');
