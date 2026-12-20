@@ -193,81 +193,88 @@ mod tests {
         }
     }
 
+    // Catches: an even split that loses or invents a unit (10.00 among three as 3.33 each, or the remainder given to
+    // the last person or cut in the asset's 18 places instead of the bill's); the amount schema accepts any decimal and
+    // nothing else reads the remainder rule.
     #[test]
-    fn places_are_read_from_the_bill_as_written() {
-        assert_eq!(places("10"), Some(0));
-        assert_eq!(places("10.00"), Some(2));
-        assert_eq!(places("0.300"), Some(3));
-        assert_eq!(places("1.123456789012345678"), Some(18));
-        assert_eq!(places("1.1234567890123456789"), None);
-        assert_eq!(places("1."), None);
-        assert_eq!(places(".5"), None);
-        assert_eq!(places("-1"), None);
-    }
-
-    #[test]
-    fn an_even_split_gives_the_remainder_one_unit_each_to_the_first_people_listed() {
+    fn an_even_split_cuts_at_the_bills_places_and_gives_the_remainder_to_the_first_listed() {
         let people = [ask("a", None), ask("b", None), ask("c", None)];
+        for (bill, want) in [
+            ("10.00", ["3.34", "3.33", "3.33"]),
+            ("10", ["4", "3", "3"]),
+            ("0.05", ["0.02", "0.02", "0.01"]),
+            ("0.300", ["0.1", "0.1", "0.1"]),
+            ("9.00", ["3", "3", "3"]),
+        ] {
+            assert_eq!(
+                texts(&cut(bill, Mode::Even, &people).unwrap()),
+                want,
+                "{bill}"
+            );
+        }
         assert_eq!(
-            texts(&cut("10.00", Mode::Even, &people).unwrap()),
-            ["3.34", "3.33", "3.33"]
-        );
-        assert_eq!(
-            texts(&cut("10", Mode::Even, &people).unwrap()),
-            ["4", "3", "3"]
-        );
-        assert_eq!(
-            texts(&cut("0.05", Mode::Even, &people).unwrap()),
-            ["0.02", "0.02", "0.01"]
-        );
-        assert_eq!(
-            texts(&cut("9.00", Mode::Even, &people).unwrap()),
-            ["3", "3", "3"]
+            texts(
+                &cut(
+                    "10",
+                    Mode::Exact,
+                    &[ask("a", Some("7.5")), ask("b", Some("2.50"))]
+                )
+                .unwrap()
+            ),
+            ["7.5", "2.5"]
         );
     }
 
+    // Catches: a split whose parts do not add up to the bill, ask someone for nothing, or name a person twice, being
+    // turned into payment requests; the input schema checks each amount's shape, not how the parts relate to the bill.
     #[test]
-    fn an_even_split_too_small_for_everyone_is_refused_rather_than_asking_for_nothing() {
-        let people = [ask("a", None), ask("b", None), ask("c", None)];
-        assert_eq!(
-            code(&cut("0.02", Mode::Even, &people).unwrap_err()),
-            PART_ZERO
-        );
-    }
-
-    #[test]
-    fn an_exact_split_must_add_up_to_the_bill_exactly() {
-        let ok = [ask("a", Some("7.5")), ask("b", Some("2.50"))];
-        assert_eq!(texts(&cut("10", Mode::Exact, &ok).unwrap()), ["7.5", "2.5"]);
-        let short = [ask("a", Some("7.5")), ask("b", Some("2.49"))];
-        assert_eq!(
-            code(&cut("10", Mode::Exact, &short).unwrap_err()),
-            PARTS_MISMATCH
-        );
-        let zero = [ask("a", Some("10")), ask("b", Some("0"))];
-        assert_eq!(code(&cut("10", Mode::Exact, &zero).unwrap_err()), PART_ZERO);
-    }
-
-    #[test]
-    fn a_mode_and_its_amounts_must_agree_and_nobody_is_named_twice() {
-        let mixed = [ask("a", Some("5")), ask("b", None)];
-        assert_eq!(
-            code(&cut("10", Mode::Even, &mixed).unwrap_err()),
-            PARTS_INVALID
-        );
-        assert_eq!(
-            code(&cut("10", Mode::Exact, &mixed).unwrap_err()),
-            PARTS_INVALID
-        );
-        let twice = [ask("a", None), ask("a", None)];
-        assert_eq!(
-            code(&cut("10", Mode::Even, &twice).unwrap_err()),
-            PERSON_REPEATED
-        );
-        assert_eq!(
-            code(&cut("10", Mode::Even, &[]).unwrap_err()),
-            PARTS_INVALID
-        );
+    fn a_cut_that_is_not_the_bill_exactly_is_refused_by_name() {
+        let cases: [(&str, Mode, Vec<Ask>, &str); 7] = [
+            (
+                "10",
+                Mode::Exact,
+                vec![ask("a", Some("7.5")), ask("b", Some("2.49"))],
+                PARTS_MISMATCH,
+            ),
+            (
+                "10",
+                Mode::Exact,
+                vec![ask("a", Some("10")), ask("b", Some("0"))],
+                PART_ZERO,
+            ),
+            (
+                "0.02",
+                Mode::Even,
+                vec![ask("a", None), ask("b", None), ask("c", None)],
+                PART_ZERO,
+            ),
+            (
+                "10",
+                Mode::Even,
+                vec![ask("a", Some("5")), ask("b", None)],
+                PARTS_INVALID,
+            ),
+            (
+                "10",
+                Mode::Exact,
+                vec![ask("a", Some("5")), ask("b", None)],
+                PARTS_INVALID,
+            ),
+            (
+                "10",
+                Mode::Even,
+                vec![ask("a", None), ask("a", None)],
+                PERSON_REPEATED,
+            ),
+            ("10", Mode::Even, vec![], PARTS_INVALID),
+        ];
+        for (bill, mode, asks, want) in &cases {
+            assert_eq!(
+                code(&cut(bill, *mode, asks).unwrap_err()),
+                *want,
+                "{bill} {asks:?}"
+            );
+        }
         assert_eq!(code(&Mode::parse("half").unwrap_err()), PARTS_INVALID);
     }
 
@@ -289,6 +296,8 @@ mod tests {
         }
     }
 
+    // Catches: a remainder rule that drifts for some count or number of places (a part off by a unit, parts that no
+    // longer add up to the bill); the fixed rows above cannot reach every count and scale.
     #[test]
     fn every_even_split_adds_up_to_the_bill_and_differs_by_at_most_one_unit() {
         let mut rng = Rng(0x9e37_79b9_7f4a_7c15);

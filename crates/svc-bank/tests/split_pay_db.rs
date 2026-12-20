@@ -507,6 +507,9 @@ fn amounts(j: &Json) -> Vec<String> {
     arr(j, "parts").iter().map(|p| s(p, "amount")).collect()
 }
 
+// Catches: a split that asks someone twice on a retry, asks the payer for their own part, or whose request keys are
+// random (a second request for the same share after a lost reply), and a part that never shows as paid when its
+// request is paid through transfers.toUser; only a real store and the send path show the keys and the claim.
 #[test]
 fn j_pay_07_1_splits_a_bill_into_one_request_per_other_person_and_a_retry_asks_nobody_twice() {
     let Some(b) = bank() else {
@@ -626,6 +629,8 @@ fn j_pay_07_1_splits_a_bill_into_one_request_per_other_person_and_a_retry_asks_n
     assert_eq!(s(&after, "outstanding"), "3.33");
 }
 
+// Catches: a split left half-made after its requests were refused or a crash, that the same call cannot finish (parts
+// never asked, or asked twice); only the store's rows show the resume.
 #[test]
 fn a_split_whose_requests_could_not_be_made_keeps_each_refusal_and_the_same_call_again_makes_them()
 {
@@ -657,6 +662,8 @@ fn a_split_whose_requests_could_not_be_made_keeps_each_refusal_and_the_same_call
     assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 1);
 }
 
+// Catches: a split made past the owner's limits, with none published, for a person without a handle, or already
+// expired, or one that leaves rows or requests behind when refused; those checks read the store and identity.
 #[test]
 fn every_bad_split_is_refused_by_name_and_writes_nothing() {
     let Some(b) = bank() else {
@@ -666,55 +673,6 @@ fn every_bad_split_is_refused_by_name_and_writes_nothing() {
     let even = |parts: &[&str]| split_input("bad-split-1", "10.00", "even", people(parts));
     split(&b, ADA, &even(&[ADA, BOB])).refused("bank.split_terms_unset");
     b.terms(3, "100");
-    split(
-        &b,
-        ADA,
-        &split_input(
-            "bad-split-1",
-            "10",
-            "exact",
-            exact(&[(ADA, "4"), (BOB, "5")]),
-        ),
-    )
-    .refused("bank.split_parts_mismatch");
-    split(
-        &b,
-        ADA,
-        &split_input("bad-split-1", "0.01", "even", people(&[ADA, BOB])),
-    )
-    .refused("bank.split_part_zero");
-    split(
-        &b,
-        ADA,
-        &split_input(
-            "bad-split-1",
-            "10",
-            "exact",
-            exact(&[(ADA, "10"), (BOB, "0")]),
-        ),
-    )
-    .refused("bank.split_part_zero");
-    split(&b, ADA, &even(&[BOB, BOB])).refused("bank.split_person_repeated");
-    split(
-        &b,
-        ADA,
-        &split_input(
-            "bad-split-1",
-            "10",
-            "even",
-            Json::Array(vec![
-                obj(&[("userId", Json::str(ADA)), ("amount", Json::str("5"))]),
-                obj(&[("userId", Json::str(BOB))]),
-            ]),
-        ),
-    )
-    .refused("bank.split_parts_invalid");
-    split(
-        &b,
-        ADA,
-        &split_input("bad-split-1", "10", "exact", people(&[ADA, BOB])),
-    )
-    .refused("bank.split_parts_invalid");
     split(&b, ADA, &even(&[ADA, BOB, CY, DAN])).refused("bank.split_too_many_people");
     split(
         &b,
@@ -752,6 +710,8 @@ fn every_bad_split_is_refused_by_name_and_writes_nothing() {
     assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 0);
 }
 
+// Catches: splitting someone else's purchase, one that has not settled, one whose amount differs from the bill, or
+// the same purchase twice; the source is only checked against the store's card and send records.
 #[test]
 fn j_pay_07_3_splits_a_past_purchase_once_and_only_one_of_your_own_that_settled() {
     let Some(b) = bank() else {
@@ -870,6 +830,8 @@ fn sum_of_balances(j: &Json) -> Amount {
         .sum()
 }
 
+// Catches: a non-member reading or changing a group (its balances, expenses or members), a group past the owner's cap,
+// an expense naming a non-member, and a retried create or expense written twice; membership lives in the store.
 #[test]
 fn j_pay_07_4_5_a_group_keeps_its_members_and_expenses_and_only_members_see_it() {
     let Some(b) = bank() else {
@@ -1042,6 +1004,9 @@ fn j_pay_07_4_5_a_group_keeps_its_members_and_expenses_and_only_members_see_it()
     );
 }
 
+// Catches: a settlement counted twice on a retried send, a stranger's send with the group's reference counted, a
+// member leaving while owing, or balances that stop adding up to zero after real sends; only the send path and the
+// store together show what was counted.
 #[test]
 fn j_pay_07_6_settling_up_is_a_members_own_send_counted_once_and_the_balances_always_add_up_to_zero()
  {

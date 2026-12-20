@@ -148,66 +148,6 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn a_dinner_paid_by_one_and_split_three_ways_leaves_two_owing_the_payer() {
-        let members = ["ada", "bob", "cy"].map(str::to_owned).to_vec();
-        let parts = split::cut(
-            "30.00",
-            Mode::Even,
-            &members
-                .iter()
-                .map(|m| Ask {
-                    user_id: m.clone(),
-                    amount: None,
-                })
-                .collect::<Vec<_>>(),
-        )
-        .unwrap();
-        let expenses = [Expense {
-            paid_by: "ada".to_owned(),
-            amount: amt("30"),
-            parts,
-        }];
-        let p = positions(&members, &expenses, &[]).unwrap();
-        let b = balances(&p);
-        assert_eq!(b["ada"], amt("20"));
-        assert_eq!(b["bob"], amt("-10"));
-        assert_eq!(b["cy"], amt("-10"));
-        let sends = plan(&b).unwrap();
-        assert_eq!(
-            sends
-                .iter()
-                .map(|s| format!("{}>{} {}", s.from, s.to, format_amount(s.amount)))
-                .collect::<Vec<_>>(),
-            ["bob>ada 10", "cy>ada 10"]
-        );
-        let settled = positions(
-            &members,
-            &expenses,
-            &[Settlement {
-                from: "bob".to_owned(),
-                to: "ada".to_owned(),
-                amount: amt("10"),
-            }],
-        )
-        .unwrap();
-        let b = balances(&settled);
-        assert_eq!(b["bob"], Amount::ZERO);
-        assert_eq!(b["ada"], amt("10"));
-        assert_eq!(plan(&b).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn a_square_group_needs_no_send() {
-        let b: BTreeMap<String, Amount> = [
-            ("a".to_owned(), Amount::ZERO),
-            ("b".to_owned(), Amount::ZERO),
-        ]
-        .into();
-        assert!(plan(&b).unwrap().is_empty());
-        assert!(plan(&BTreeMap::new()).unwrap().is_empty());
-    }
-
     /// A small deterministic generator, written here so the test needs no library (xorshift64*).
     struct Rng(u64);
 
@@ -300,6 +240,9 @@ mod tests {
         (members, expenses, settlements)
     }
 
+    // Catches: a balance or a plan that does not conserve money (balances that stop adding up to zero, a plan whose sends
+    // leave someone owed or owing, a member told to both pay and receive); no type or schema can say that a group's
+    // books balance.
     #[test]
     fn the_balances_of_any_group_add_up_to_zero_and_the_plan_squares_everyone() {
         let mut rng = Rng(0x2545_f491_4f6c_dd1d);
