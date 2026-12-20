@@ -60,6 +60,8 @@ export const moveCopy = defineCopy('money.move', {
   'Line venue fee': 'Venue fee',
   'Line partner fee': 'Partner fee',
   'Line not known': 'Not known',
+  'Line not published': 'Not published by the venue',
+  'Line no fee besides': 'None published besides the network fee',
   'Line to address': 'Address',
   'Line from address': 'From',
   'Line to': 'To',
