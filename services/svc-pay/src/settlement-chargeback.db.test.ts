@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
+  houseFees,
   merchantClearing,
   type MemoryLedgerBook,
   MemoryLedger,
@@ -191,5 +192,44 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
     const settlement = await pay.settleWindow({ merchantId: merchant.id, ...window() });
     expect(settlement.status).toBe('posted');
     expect(base.journal().filter((tx) => tx.reason === 'pay.settled')).toHaveLength(1);
+  });
+
+  // Catches: a released window whose payments never rejoin a later one, or a later window that charges its fee on the
+  // frozen gross instead of what is left; the case above stops at the refusal and never settles again.
+  it('releases the window, and the next window settles what is left with the fee recomputed on it', async () => {
+    const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 250 } });
+    const disputed = await captured(merchant.id, '100');
+    const kept = await captured(merchant.id, '50');
+
+    await expect(pay.settleWindow({ merchantId: merchant.id, ...window() })).rejects.toThrow(/simulated ledger outage/);
+    await pay.handleWebhook(
+      'card-sandbox',
+      signed({
+        id: 'evt-correction-open',
+        type: 'dispute.opened',
+        ref: disputed.railRef,
+        assetId: 'USDT',
+        disputeId: 'dp-correction-1',
+        amount: '100',
+      }),
+    );
+    gate.blockSettle = false;
+    await expect(pay.settleWindow({ merchantId: merchant.id, ...window() })).rejects.toMatchObject({ code: 'pay.settlement_desynced' });
+    const released = await sql<Array<{ status: string; failure_code: string | null }>>`
+      SELECT status::text AS status, failure_code FROM pay.settlements WHERE merchant_id = ${merchant.id}
+    `;
+    expect(released).toEqual([{ status: 'failed', failure_code: 'pay.settlement_released' }]);
+
+    const next = await pay.settleWindow({ merchantId: merchant.id, ...window(), window: 'w-after-correction' });
+
+    expect(next.status).toBe('posted');
+    expect([formatAmount(next.gross), formatAmount(next.fees), formatAmount(next.net)]).toEqual(['50', '1.25', '48.75']);
+    expect((await pay.getPayment(kept.id)).status).toBe('settled');
+    expect((await pay.getPayment(disputed.id)).status).toBe('disputed');
+    expect(base.journal().filter((tx) => tx.reason === 'pay.settled')).toHaveLength(1);
+    expect(formatAmount((await base.balance(merchantProceeds(merchant.id, 'USDT'))).amount)).toBe('48.75');
+    expect(formatAmount((await base.balance(houseFees('pay', 'USDT'))).amount)).toBe('1.25');
+    expect(formatAmount((await base.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
+    expect(base.reconcile()).toEqual({ ok: true });
   });
 });

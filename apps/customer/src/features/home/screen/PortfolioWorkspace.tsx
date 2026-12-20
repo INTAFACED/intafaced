@@ -1,4 +1,4 @@
-import { useMemo, useState, Suspense, type ReactNode } from 'react';
+import { useMemo, useRef, useState, Suspense, type ReactNode } from 'react';
 import { Coin, Key, Skel } from '@intafaced/ui/app';
 import { useMediaQuery } from '../../../shared/outside';
 import { useFavorites } from '../../../data';
@@ -190,7 +190,35 @@ function markPortfolioWhileMounted(node: HTMLDivElement | null) {
   return () => frame.removeAttribute('data-portfolio');
 }
 
-export function PortfolioWorkspace({
+type HoldingView = {
+  scope: string;
+  choice: string | null;
+  sort: 'usdValue' | 'usdChange24h' | 'share';
+  ascending: boolean;
+};
+
+function holdingFromHistory(scope: string): HoldingView {
+  const saved: Partial<HoldingView> | undefined = typeof history === 'undefined' ? undefined : history.state?.portfolioView;
+  if (
+    saved?.scope === scope &&
+    typeof saved.choice === 'string' &&
+    (saved.sort === 'usdValue' || saved.sort === 'usdChange24h' || saved.sort === 'share') &&
+    typeof saved.ascending === 'boolean'
+  ) {
+    return { scope, choice: saved.choice, sort: saved.sort, ascending: saved.ascending };
+  }
+  return { scope, choice: null, sort: 'usdValue', ascending: false };
+}
+
+export function PortfolioWorkspace(props: Props) {
+  const { userId, session } = useSession();
+  const owner = useHomeOwner();
+  const scope = JSON.stringify([userId, session?.subAccountId, owner, props.launch?.chainId]);
+  return <PortfolioContents key={scope} scope={scope} {...props} />;
+}
+
+function PortfolioContents({
+  scope,
   view,
   setView,
   figure,
@@ -207,7 +235,7 @@ export function PortfolioWorkspace({
   positions,
   panels,
   connect,
-}: Props) {
+}: Props & { scope: string }) {
   const { t } = commandCopy.useCopy();
   const copy = homeCopy.useCopy();
   const standing = useHomeStanding();
@@ -215,9 +243,26 @@ export function PortfolioWorkspace({
   const owner = useHomeOwner();
   const valuation = standing?.valuation;
   const bank = !launch && portfolio.status === 'ready' ? portfolio.data : null;
-  const [choice, choose] = useState<string | null>(null);
-  const [sort, setSort] = useState<'usdValue' | 'usdChange24h' | 'share'>('usdValue');
-  const [ascending, reverse] = useState(false);
+  const [selection, setSelection] = useState(() => holdingFromHistory(scope));
+  const { choice, sort, ascending } = selection;
+  const returning = useRef(choice);
+  const choose = (asset: string, field = sort, up = ascending) => {
+    returning.current = null;
+    const next = { scope, choice: asset, sort: field, ascending: up };
+    setSelection(next);
+    try {
+      history.replaceState({ ...history.state, portfolioView: next }, '');
+    } catch {
+      return;
+    }
+  };
+  const restoreFocus = (row: HTMLTableRowElement | null) => {
+    if (!row || !returning.current || returning.current !== choice || row.closest('[hidden], [inert]')) return;
+    returning.current = null;
+    if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) {
+      row.querySelector('button')?.focus({ preventScroll: true });
+    }
+  };
   const rows = useMemo(() => {
     const data: Holding[] = launch ? [...(valuation?.rows ?? [])] : (bank?.holdings.map((h) => ({ ...h, amount: h.total })) ?? []);
     return data.sort((a, b) => {
@@ -256,9 +301,7 @@ export function PortfolioWorkspace({
         variant="quiet"
         type="button"
         onClick={() => {
-          if (selected) choose(selected.asset);
-          reverse(sort === field && !ascending);
-          setSort(field);
+          if (selected) choose(selected.asset, field, sort === field && !ascending);
         }}
       >
         {title}
@@ -332,7 +375,12 @@ export function PortfolioWorkspace({
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.asset} data-current={r.asset === chosen || undefined} onClick={() => choose(r.asset)}>
+                    <tr
+                      key={r.asset}
+                      ref={r.asset === choice ? restoreFocus : undefined}
+                      data-current={r.asset === chosen || undefined}
+                      onClick={() => choose(r.asset)}
+                    >
                       <th scope="row">
                         <Key
                           variant="quiet"

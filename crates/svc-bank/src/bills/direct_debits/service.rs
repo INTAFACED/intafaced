@@ -579,7 +579,7 @@ pub fn block(d: &Deps<'_>, user_id: &str, mandate_id: &str) -> Result<Json, Refu
         (
             "sentTo",
             if at_partner.is_some() {
-                Json::str(crate::partner::LABEL)
+                Json::str(crate::partner::label())
             } else {
                 Json::Null
             },
