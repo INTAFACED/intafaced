@@ -68,7 +68,7 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
     assert_eq!(db.count("SELECT count(*) FROM bank.__migrations"), 131);
     assert_eq!(
         db.count("SELECT count(*) FROM pg_tables WHERE schemaname = 'bank' AND tablename <> '__migrations'"),
-        176
+        182
     );
 
     let (code, out) = db.binary(false);
