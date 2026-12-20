@@ -13,11 +13,3 @@ export async function moreOrderOptions(ticket) {
   // Either way the fields it keeps are shown now; a key this helper failed to find fails here, not steps later.
   await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).waitFor();
 }
-
-/** On Summit, the current setting is shown on the ticket and Change opens its editor. */
-export async function openMarginSettings(page) {
-  const margin = page.getByTestId('venue-margin');
-  await page.getByTestId('venue-ticket-leverage-change').click();
-  await margin.getByRole('textbox', { name: 'Leverage (times)', exact: true }).waitFor();
-  return margin;
-}

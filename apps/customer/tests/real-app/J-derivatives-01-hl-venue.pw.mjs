@@ -3,7 +3,6 @@ import { test, expect } from './journey.mjs';
 import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { openMarginSettings } from './ticket-more.mjs';
 import { hyperliquidForThisFile, openVenueDesk, recordPerpDesk, sameDecimal, venueInfo, venueRecord } from './venue.mjs';
 
 // J-derivatives-01 #4, #5 and #7 on Hyperliquid's own test network: the steps every figure of which the test network
@@ -115,7 +114,8 @@ test(`${J} #5 chooses the margin mode: the modes the venue offers for the contra
   const notOffered = MODES.filter((m) => !market.marginModes.includes(m));
   expect(offered.length, `${SYMBOL} offers at least one margin mode`).toBeGreaterThan(0);
 
-  const margin = await openMarginSettings(page);
+  await page.getByTestId('venue-ticket-leverage-change').click();
+  const margin = page.getByTestId('venue-margin');
   // Each mode the venue offers is a choice; each it does not is listed, disabled, as not offered by this venue.
   for (const m of offered) {
     await expect(margin.locator(`[data-mode="${m}"]`)).toHaveAttribute('data-offered', 'true');
