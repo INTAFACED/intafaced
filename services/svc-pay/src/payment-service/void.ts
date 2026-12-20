@@ -5,7 +5,7 @@ import { withMoneySpan, withRailSpan } from '../tracing.js';
 import type { PayServiceInternal, PaymentView } from '../payment-service.js';
 import { PayError, appendEvent, lockPayment, movePayment, railPayload, refuseUnusableRail } from './internal.js';
 
-export const VOID_ID_MAX_LENGTH = 200;
+const VOID_ID_MAX_LENGTH = 200;
 
 const VoidedRow = z.object({ void_id: z.string().nullable() });
 
