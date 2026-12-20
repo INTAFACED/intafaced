@@ -893,3 +893,42 @@ dialog.app-plane--glass,
 .app-marketpage .app-gridtable tr[data-current] td:first-child {
   box-shadow: inset var(--app-hairline) 0 var(--app-portfolio-trace);
 }
+
+@media (min-width: 2200px) {
+  .app-marketpage:has(> .portfolio-watch) {
+    grid-template-columns: 21% minmax(0, 1fr) 29%;
+    grid-template-rows: repeat(6, auto) 1fr;
+    min-block-size: calc(100dvh - var(--app-portfolio-top));
+    align-content: start;
+  }
+  .app-marketpage:has(> .portfolio-watch) > * {
+    grid-column: 2;
+    min-inline-size: 0;
+  }
+  .app-marketpage > :is(.portfolio-watch, .app-marketpositions) {
+    grid-row: 1 / -1;
+    max-block-size: calc(100dvh - var(--app-portfolio-top) - var(--app-sp-4));
+    overflow: auto;
+    background: var(--app-portfolio-panel);
+  }
+  .app-marketpage:has(> .portfolio-watch) > .portfolio-watch {
+    grid-column: 1;
+  }
+  .app-marketpage .portfolio-watch th button {
+    font: inherit;
+    padding-inline: var(--app-sp-1);
+  }
+  .app-marketpage .portfolio-watch tr:has(button:last-child[aria-pressed='true']) {
+    background: var(--app-portfolio-mark);
+  }
+  .app-marketpage:has(> .portfolio-watch) > .app-marketpositions {
+    grid-column: 3;
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+    padding: var(--app-sp-4);
+  }
+  .app-marketpositions .app-panel {
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

@@ -172,7 +172,7 @@ export function OpenPositions({
                 rows={drawn.map((row) => ({
                   id: row.id,
                   onPress: () => {
-                    onVisit?.(row.id);
+                    onVisit?.(row.symbol);
                     navigate(deskOf(row.symbol));
                   },
                   cells: {
@@ -180,10 +180,10 @@ export function OpenPositions({
                       <TableMark mark={<Coin asset={marketCoin(row.symbol)} />}>
                         <a
                           href={deskOf(row.symbol)}
-                          ref={returning.current === row.id ? focusPosition : undefined}
+                          ref={returning.current === row.symbol ? focusPosition : undefined}
                           onClick={(event) => {
                             event.stopPropagation();
-                            onVisit?.(row.id);
+                            onVisit?.(row.symbol);
                           }}
                         >
                           {row.name}
@@ -191,9 +191,17 @@ export function OpenPositions({
                         {row.note ? <span className="app-t3"> {row.note.replace(' · ', '')}</span> : null}
                       </TableMark>
                     ),
-                    side: <b className="hm-side">{row.side}</b>,
+                    side: (
+                      <b className="hm-side">
+                        <Shown value={row.side} hidden={hidden} slot="amount" />
+                      </b>
+                    ),
                     size: <span className="app-num">{row.size}</span>,
-                    entry: <span className="app-num">{row.entry}</span>,
+                    entry: (
+                      <span className="app-num">
+                        <Shown value={row.entry} hidden={hidden} slot="amount" />
+                      </span>
+                    ),
                     mark: <span className="app-num">{row.mark}</span>,
                     pnl: (
                       <span className={`app-num${row.tone}`}>

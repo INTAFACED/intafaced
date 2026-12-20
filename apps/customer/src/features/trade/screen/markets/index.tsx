@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChipGroup,
   useAppProduct,
@@ -16,6 +16,9 @@ import {
   asOfIso,
   formatAsOf,
 } from '@intafaced/ui/app';
+import { lazyRoom } from '../../../../shared/lazy-room';
+import { useMediaQuery } from '../../../../shared/outside';
+import { loadMarketContext } from '../../../home';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
 import { DESK_PATH, isHiddenPath } from './deps';
@@ -66,6 +69,8 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useSearchField } from '../../../../shared/search-entry';
 import type { ScreenProps } from '../../../../app/screen-types';
 
+const MarketContext = lazyRoom(loadMarketContext);
+
 type TabValue = Tab | 'gainers' | 'losers';
 const STALE_AFTER_MS = 30_000;
 
@@ -88,6 +93,7 @@ function MarketPage({ path, search, scope }: ScreenProps & { scope: string }) {
     [venueStates, ownStatuses],
   );
 
+  const wide = useMediaQuery('(min-width: 2200px)');
   const storageKey = viewKey(userId);
   const [visit, setVisit] = useState(() =>
     marketVisit(
@@ -99,7 +105,7 @@ function MarketPage({ path, search, scope }: ScreenProps & { scope: string }) {
   );
   const { view, query, selected } = visit;
   const remember = (patch: Partial<MarketVisit>) => {
-    const next = { ...visit, focus: null, ...patch };
+    const next = { ...visit, focus: null, position: null, ...patch };
     setVisit(next);
     if (!scope) return;
     try {
@@ -376,6 +382,18 @@ function MarketPage({ path, search, scope }: ScreenProps & { scope: string }) {
         />
       </div>
       <NotOffered />
+      {scope && wide && signedIn ? (
+        <Suspense fallback={null}>
+          <MarketContext
+            markets={markets}
+            tickers={tickers}
+            selected={selected}
+            onSelect={(symbol) => remember({ selected: symbol })}
+            restore={visit.position}
+            onVisit={(position) => remember({ position })}
+          />
+        </Suspense>
+      ) : null}
     </Frame>
   );
 }

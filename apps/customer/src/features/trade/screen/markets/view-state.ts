@@ -106,6 +106,7 @@ export interface MarketVisit {
   query: string;
   selected: string | null;
   focus: string | null;
+  position: string | null;
 }
 
 export function marketVisit(scope: string, search: string, defaults: ViewState, saved?: Partial<MarketVisit>): MarketVisit {
@@ -119,5 +120,6 @@ export function marketVisit(scope: string, search: string, defaults: ViewState, 
         ? back.selected
         : new URLSearchParams(search).get('market') || null,
     focus: typeof back?.focus === 'string' ? back.focus : null,
+    position: typeof back?.position === 'string' ? back.position : null,
   };
 }

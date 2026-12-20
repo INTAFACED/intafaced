@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, Suspense, type ReactNode } from 'react';
 import { Coin, Key, Skel } from '@intafaced/ui/app';
+import { usePreferences } from '../../../shared/preferences';
 import { useMediaQuery } from '../../../shared/outside';
 import { useFavorites } from '../../../data';
 import { useSession } from '../../session';
@@ -52,7 +53,21 @@ type Holding = {
   priceUsd?: Decimal | null;
   changeRatio?: Decimal | null;
 };
-function Watchlist({ markets, tickers }: { markets: Props['markets']; tickers: Props['tickers'] }) {
+type WatchProps = Pick<Props, 'markets' | 'tickers'> & { selected?: string | null; onSelect?: (market: string) => void };
+
+export function MarketContext({ restore, onVisit, ...watch }: WatchProps & { restore: string | null; onVisit: (id: string) => void }) {
+  const { hideBalances } = usePreferences();
+  return (
+    <>
+      <Watchlist {...watch} />
+      <aside className="app-marketpositions">
+        <OpenPositions hidden={hideBalances} restore={restore ?? undefined} onVisit={onVisit} />
+      </aside>
+    </>
+  );
+}
+
+function Watchlist({ markets, tickers, selected, onSelect }: WatchProps) {
   const { userId } = useSession();
   const { isFavorite, toggle } = useFavorites(userId);
   const { t } = commandCopy.useCopy();
@@ -89,7 +104,13 @@ function Watchlist({ markets, tickers }: { markets: Props['markets']; tickers: P
                     >
                       {pinned ? '★' : '☆'}
                     </Key>
-                    <a href={coinHref(m.base)}>{marketName(m.symbol.replace('-', '/'))}</a>
+                    {onSelect ? (
+                      <Key variant="quiet" aria-pressed={selected === m.symbol} onPress={() => onSelect(m.symbol)}>
+                        {marketName(m.symbol.replace('-', '/'))}
+                      </Key>
+                    ) : (
+                      <a href={coinHref(m.base)}>{marketName(m.symbol.replace('-', '/'))}</a>
+                    )}
                   </th>
                   <td>{num.price(price?.last)}</td>
                   <td data-trend={trendOf(price?.changePct24h)}>{moveText(price?.changePct24h) ?? UNKNOWN}</td>
