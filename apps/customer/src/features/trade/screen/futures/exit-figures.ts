@@ -41,15 +41,23 @@ export function feeBasis(
   return { ok: true, openingFees: paid, closeFeeBps };
 }
 
-export function netAt(position: VenuePosition, price: string, basis: FeeBasis): string | null {
+export function netAt(position: VenuePosition, price: string, basis: FeeBasis, slice?: { size: string; before: string }): string | null {
   if (!basis.ok) return null;
-  const size = dec(position.size);
+  const whole = dec(position.size);
   const entryPrice = dec(position.entryPrice);
   const at = dec(price);
-  if (size === null || entryPrice === null || at === null) return null;
-  return str(
-    netIfClosedAt({ side: position.side, size, entryPrice, openingFees: basis.openingFees, closeFeeBps: basis.closeFeeBps, price: at }),
-  );
+  if (whole === null || entryPrice === null || at === null) return null;
+  let size = whole;
+  let openingFees = basis.openingFees;
+  if (slice) {
+    const part = dec(slice.size);
+    const before = dec(slice.before);
+    if (part === null || before === null || whole <= ZERO || part <= ZERO || before < ZERO || add(before, part) > whole) return null;
+    const upTo = (closed: Scaled) => (basis.openingFees * closed) / whole;
+    size = part;
+    openingFees = upTo(add(before, part)) - upTo(before);
+  }
+  return str(netIfClosedAt({ side: position.side, size, entryPrice, openingFees, closeFeeBps: basis.closeFeeBps, price: at }));
 }
 
 export function rAt(net: string | null, riskNet: string | null): string | null {
