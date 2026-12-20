@@ -624,7 +624,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
   });
 
   it('holding F past 0.65 s (including key repeats) opens the flatten review, which sends only once it is confirmed', async () => {
-    held.positions = [LONG];
+    held.positions = [LONG, { ...LONG, symbol: 'ETH-PERP', size: '2' }];
     run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     render();
     vi.useFakeTimers();
@@ -639,6 +639,9 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
       });
       await key('KeyF', { up: true });
       await act(async () => void (await vi.advanceTimersByTimeAsync(4_000)));
+      const shown = document.querySelector('[data-testid="venue-flatten-review"]');
+      expect(shown?.textContent).toContain('BTC-PERP');
+      expect(shown?.textContent).not.toContain('ETH-PERP');
       expect(run).not.toHaveBeenCalled();
       await act(async () => {
         [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm flatten')!.click();
@@ -652,6 +655,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
       kind: 'place_order',
       symbol: 'BTC-PERP',
       side: 'sell',
+      amount: LONG.size,
       type: 'market',
       reduceOnly: true,
     });
