@@ -6,7 +6,7 @@ import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator } from './identity-factors.mjs';
 import { personDoor, totp } from './person-door.mjs';
-import { CHAIN_ID, connectWhenAsked, fundOnTestChain, mineTestBlock, testChain } from './dex.mjs';
+import { CHAIN_ID, chainBalance, connectWhenAsked, fundOnTestChain, mineTestBlock, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
@@ -73,16 +73,6 @@ async function partnerMain(userId) {
 /** Every move on the person's record at the TEST partner, as its own book lists it. */
 const partnerMoves = async (userId) => (await venueRecord(userId, '/moves', {}, PARTNER_RECORD, null)).value;
 
-/** The TEST chain's own figure: `token`'s balance of `address`, in its smallest unit. */
-async function chainBalance(token, address) {
-  const data = `0x70a08231${address.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`;
-  const res = await fetch(testChain().gateUrl, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: token, data }, 'latest'] }),
-  });
-  return BigInt((await res.json()).result);
-}
 /**
  * The TEST chain's receipt of `hash`, once mined. The chain mines a block a second, so a hash the wallet has just sent can
  * still be pending, with no receipt yet. Still unmined after 30 s fails, naming the hash.
