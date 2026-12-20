@@ -106,7 +106,7 @@ it('a first move out with no second factor adds a passkey there, then goes on wi
   });
   await press(/^Review move out$/);
   const keys = () => [...document.querySelectorAll('[data-testid="step-up-confirm"] button')].map((each) => each.textContent);
-  expect(keys()).toEqual(['Add passkey']);
+  expect(keys()).toEqual(['Add passkey', 'Use an authenticator app']);
 
   await press(/^Add passkey$/);
   expect(says()).toContain('Adding the passkey was cancelled');

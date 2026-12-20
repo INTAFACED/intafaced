@@ -98,10 +98,18 @@ export const securityCopy = defineCopy(
       'A known result was received, but the record this browser saved for it could not be cleared safely. Contact Support before another action in this group.',
     another: 'Another tab is preparing or sending a security action for this account. Nothing was sent here.',
     locks: 'This browser can’t do this safely. Nothing was sent. Try Chrome, Safari or Firefox.',
-    unsupported: 'Passkeys require a supported browser and a secure connection. No registration was sent.',
+    unsupported:
+      'This browser can’t make a passkey here, so nothing was added to your account. Use an authenticator app instead, or open this page in an up-to-date Chrome, Safari or Firefox.',
     cancelled: 'Adding the passkey was cancelled, so nothing changed on your account. Press Add passkey to try again.',
     ceremonyFailed:
-      'The browser credential could not be verified. No account registration was sent; a local device credential may have been created.',
+      'Your device couldn’t make the passkey, so nothing was added to your account. Press Add passkey to try again, or use an authenticator app instead.',
+    useAuthenticator: 'Use an authenticator app',
+    setupBack: 'Back',
+    setupCodeWrong: 'That code didn’t match. Check your authenticator app and enter the code it shows now.',
+    setupOn: 'Your authenticator app is on. Save your recovery codes before you go on.',
+    setupUnknown:
+      'We couldn’t tell whether your authenticator app was turned on. If it was, these are its recovery codes, so keep them. We check again when you go on.',
+    setupNextCode: 'When you are asked for a code next, wait for a new one in your app. The code you just used works only once.',
     blockedSessions: 'Global sign-out is unconfirmed. Session revocations remain blocked; the live list is available for inspection.',
     inspectSessions: 'Refresh session inspection',
   } as const,
@@ -210,10 +218,18 @@ export const securityCopy = defineCopy(
         'Se recibió un resultado conocido, pero el registro que guardó este navegador no se pudo borrar con seguridad. Contacta con soporte antes de otra acción de este grupo.',
       another: 'Otra pestaña está preparando o enviando una acción de seguridad para esta cuenta. Aquí no se envió nada.',
       locks: 'La coordinación segura entre pestañas no está disponible. No se envió ninguna acción de seguridad.',
-      unsupported: 'Las claves de acceso requieren un navegador compatible y una conexión segura. No se envió ningún registro.',
+      unsupported:
+        'Este navegador no puede crear una clave de acceso aquí, así que no se añadió nada a tu cuenta. Usa una app de autenticación, o abre esta página en una versión reciente de Chrome, Safari o Firefox.',
       cancelled: 'Se canceló la nueva clave de acceso, así que tu cuenta no cambió. Pulsa Añadir clave de acceso para intentarlo de nuevo.',
       ceremonyFailed:
-        'No se pudo verificar la credencial del navegador. No se envió ningún registro de cuenta; puede haberse creado una credencial local en el dispositivo.',
+        'Tu dispositivo no pudo crear la clave de acceso, así que no se añadió nada a tu cuenta. Pulsa Añadir clave de acceso para intentarlo de nuevo, o usa una app de autenticación.',
+      useAuthenticator: 'Usar una app de autenticación',
+      setupBack: 'Volver',
+      setupCodeWrong: 'Ese código no coincide. Mira tu app de autenticación e introduce el código que muestra ahora.',
+      setupOn: 'Tu app de autenticación está activada. Guarda tus códigos de recuperación antes de continuar.',
+      setupUnknown:
+        'No pudimos saber si tu app de autenticación se activó. Si se activó, estos son sus códigos de recuperación, así que guárdalos. Lo comprobamos de nuevo cuando continúes.',
+      setupNextCode: 'Cuando se te pida un código, espera a que tu app muestre uno nuevo. El que acabas de usar solo sirve una vez.',
       blockedSessions:
         'El cierre de todas las sesiones no está confirmado. Las revocaciones siguen bloqueadas; la lista activa se puede consultar.',
       inspectSessions: 'Actualizar consulta de sesiones',
@@ -322,11 +338,20 @@ export const securityCopy = defineCopy(
         'Un résultat connu a été reçu, mais la trace enregistrée par ce navigateur n’a pas pu être effacée en sécurité. Contactez l’assistance avant une autre action de ce groupe.',
       another: 'Un autre onglet prépare ou envoie une action de sécurité pour ce compte. Rien n’a été envoyé ici.',
       locks: 'La coordination sûre entre onglets est indisponible. Aucune action de sécurité n’a été envoyée.',
-      unsupported: 'Les clés d’accès nécessitent un navigateur compatible et une connexion sûre. Aucun enregistrement n’a été envoyé.',
+      unsupported:
+        'Ce navigateur ne peut pas créer de clé d’accès ici : rien n’a été ajouté à votre compte. Utilisez une application d’authentification, ou ouvrez cette page dans une version récente de Chrome, Safari ou Firefox.',
       cancelled:
         'L’ajout de la clé d’accès a été annulé : rien n’a changé sur votre compte. Appuyez sur Ajouter une clé d’accès pour réessayer.',
       ceremonyFailed:
-        'L’identifiant du navigateur n’a pas pu être vérifié. Aucun enregistrement de compte n’a été envoyé ; un identifiant local a pu être créé sur l’appareil.',
+        'Votre appareil n’a pas pu créer la clé d’accès : rien n’a été ajouté à votre compte. Appuyez sur Ajouter une clé d’accès pour réessayer, ou utilisez une application d’authentification.',
+      useAuthenticator: 'Utiliser une application d’authentification',
+      setupBack: 'Retour',
+      setupCodeWrong: 'Ce code ne correspond pas. Regardez votre application d’authentification et saisissez le code affiché maintenant.',
+      setupOn: 'Votre application d’authentification est activée. Enregistrez vos codes de récupération avant de continuer.',
+      setupUnknown:
+        'Nous n’avons pas pu savoir si votre application d’authentification a été activée. Si c’est le cas, voici ses codes de récupération : gardez-les. Nous vérifions à nouveau quand vous continuez.',
+      setupNextCode:
+        'Quand un code vous sera demandé, attendez que votre application en affiche un nouveau. Celui que vous venez d’utiliser ne sert qu’une fois.',
       blockedSessions:
         'La déconnexion générale n’est pas confirmée. Les révocations restent bloquées ; la liste active peut être consultée.',
       inspectSessions: 'Actualiser la consultation des sessions',
