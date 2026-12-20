@@ -143,7 +143,9 @@ contract PoolRouterSoloAttacker {
         amountIn = amountIn.bound(0, held);
         uint256 fair = PoolRouterMath.amountOut(amountIn, rIn, rOut, pool.feeBps());
         // Ask near the fair output most of the time, so the edge (fair, fair + 1) is hit often.
-        amountOutAsked = amountOutAsked % 4 == 0 ? amountOutAsked.bound(1, rOut - 1) : (fair + (amountOutAsked % 3)).bound(1, rOut - 1);
+        amountOutAsked = amountOutAsked % 4 == 0
+            ? amountOutAsked.bound(1, rOut - 1)
+            : (fair + (amountOutAsked % 3)).bound(1, rOut - 1);
         Snap memory was = _snap();
         bool clean = _clean();
         if (amountIn > 0) _tokenIn(zeroIn).transfer(address(pool), amountIn);
@@ -232,11 +234,13 @@ contract PoolRouterSoloAttacker {
         pools[0] = address(pool);
     }
 
-    function _swapArgs(address[] memory path, address[] memory pools, uint256 amount, uint256 limit, uint256[] memory mins)
-        private
-        view
-        returns (SovereignRouterV2.Swap memory)
-    {
+    function _swapArgs(
+        address[] memory path,
+        address[] memory pools,
+        uint256 amount,
+        uint256 limit,
+        uint256[] memory mins
+    ) private view returns (SovereignRouterV2.Swap memory) {
         return SovereignRouterV2.Swap({
             path: path,
             pools: pools,

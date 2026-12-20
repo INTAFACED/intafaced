@@ -214,8 +214,7 @@ contract PoolRouterAttackFuzzTest {
         uint256 victimIn,
         uint256 slipBps
     ) public {
-        IPoolRouterPool pool =
-            _pool(v2, tokenA, tokenB, _fee(fee), seed0.bound(1e18, 1e30), seed1.bound(1e18, 1e30));
+        IPoolRouterPool pool = _pool(v2, tokenA, tokenB, _fee(fee), seed0.bound(1e18, 1e30), seed1.bound(1e18, 1e30));
         MockERC20 t0 = _t0(pool);
         Sandwich memory s;
         (s.r0, s.r1) = _reserves(pool);
@@ -461,7 +460,9 @@ contract PoolRouterAttackFuzzTest {
         if (v2 && viaRouter) {
             try liquidityRouter.addLiquidity(
                 LiquidityPool(address(pool)), victimIn, victimIn, 0, 0, 1, VICTIM, block.timestamp
-            ) returns (uint256, uint256, uint256 minted) {
+            ) returns (
+                uint256, uint256, uint256 minted
+            ) {
                 victimShares = minted;
             } catch {}
         } else {
@@ -510,7 +511,9 @@ contract PoolRouterAttackFuzzTest {
         MockERC20[3] memory ts = [tokenA, tokenB, tokenC];
         address[3] memory routers = [address(routerV1), address(routerV2), address(liquidityRouter)];
         for (uint256 i = 0; i < 3; i++) {
-            for (uint256 t = 0; t < 3; t++) require(ts[t].balanceOf(routers[i]) == 0, "a router kept tokens");
+            for (uint256 t = 0; t < 3; t++) {
+                require(ts[t].balanceOf(routers[i]) == 0, "a router kept tokens");
+            }
         }
     }
 
@@ -553,7 +556,9 @@ contract PoolRouterAttackFuzzTest {
         uint256 got = routerV2.exactIn(_swap(path, pools, amountIn, 1, quote, SEARCHER));
         require(got == quote[2], "the cycle paid other than its quote");
         require(tokenA.balanceOf(SEARCHER) <= before, "a cycle through consistent pools came back larger");
-        require(tokenB.balanceOf(SEARCHER) == FUNDS && tokenC.balanceOf(SEARCHER) == FUNDS, "a cycle left tokens behind");
+        require(
+            tokenB.balanceOf(SEARCHER) == FUNDS && tokenC.balanceOf(SEARCHER) == FUNDS, "a cycle left tokens behind"
+        );
         _routersEmpty();
     }
 
@@ -662,7 +667,9 @@ contract PoolRouterAttackFuzzTest {
      * the outer call still settles, and the reserves equal the balances after it.
      */
     // Catches: a missing lock on any LiquidityPool entry, which a hook token turns into a reentrant drain; Liquidity.t.sol re-enters only sync from one transferFrom.
-    function testFuzz_a_callback_token_cannot_reenter_the_liquidity_pool(uint256 outer, uint256 inner, uint256 amount) public {
+    function testFuzz_a_callback_token_cannot_reenter_the_liquidity_pool(uint256 outer, uint256 inner, uint256 amount)
+        public
+    {
         PoolRouterHookToken hook = new PoolRouterHookToken();
         LiquidityPool pool = LiquidityPool(v2Factory.createPool(address(hook), address(tokenA), 30));
         hook.mint(LP, 1e27);
@@ -706,8 +713,12 @@ contract PoolRouterAttackFuzzTest {
         require(hook.attempted(), "the hook never fired");
         require(!hook.reentered(), "a callback re-entered the pool");
         (uint112 r0, uint112 r1,) = pool.getReserves();
-        uint256 b0 = IPoolRouterPool(address(pool)).token0() == address(hook) ? hook.balanceOf(address(pool)) : tokenA.balanceOf(address(pool));
-        uint256 b1 = IPoolRouterPool(address(pool)).token1() == address(hook) ? hook.balanceOf(address(pool)) : tokenA.balanceOf(address(pool));
+        uint256 b0 = IPoolRouterPool(address(pool)).token0() == address(hook)
+            ? hook.balanceOf(address(pool))
+            : tokenA.balanceOf(address(pool));
+        uint256 b1 = IPoolRouterPool(address(pool)).token1() == address(hook)
+            ? hook.balanceOf(address(pool))
+            : tokenA.balanceOf(address(pool));
         require(r0 == b0 && r1 == b1, "reserves differ from balances after a callback");
     }
 }

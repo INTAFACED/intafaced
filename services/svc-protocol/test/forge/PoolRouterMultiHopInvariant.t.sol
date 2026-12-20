@@ -99,8 +99,12 @@ contract PoolRouterMultiHopCrowd {
             else continue;
             address[] memory nextPath = new address[](path.length + 1);
             address[] memory nextUsed = new address[](used.length + 1);
-            for (uint256 j = 0; j < path.length; j++) nextPath[j] = path[j];
-            for (uint256 j = 0; j < used.length; j++) nextUsed[j] = used[j];
+            for (uint256 j = 0; j < path.length; j++) {
+                nextPath[j] = path[j];
+            }
+            for (uint256 j = 0; j < used.length; j++) {
+                nextUsed[j] = used[j];
+            }
             nextPath[path.length] = to;
             nextUsed[used.length] = address(p);
             _routes.push(Route(nextPath, nextUsed));
@@ -109,7 +113,9 @@ contract PoolRouterMultiHopCrowd {
     }
 
     function _contains(address[] memory xs, address x) private pure returns (bool) {
-        for (uint256 i = 0; i < xs.length; i++) if (xs[i] == x) return true;
+        for (uint256 i = 0; i < xs.length; i++) {
+            if (xs[i] == x) return true;
+        }
         return false;
     }
 
@@ -199,7 +205,9 @@ contract PoolRouterMultiHopCrowd {
         if (have == 0) return;
         amount = amount.bound(1, have);
         uint256[] memory quote = router.quoteExactIn(t.r.path, t.r.pools, amount);
-        for (uint256 i = 0; i < quote.length; i++) if (quote[i] == 0) return;
+        for (uint256 i = 0; i < quote.length; i++) {
+            if (quote[i] == 0) return;
+        }
         uint256 expected = quote[quote.length - 1];
 
         bool pending = _pendingAlong(t.r.pools);
@@ -426,7 +434,9 @@ contract PoolRouterMultiHopInvariantTest {
             for (uint256 t = 0; t < 3; t++) {
                 IPoolRouterToken(tokens[t]).approve(address(router), type(uint256).max);
                 IPoolRouterToken(tokens[t]).approve(address(liquidityRouter), type(uint256).max);
-                for (uint256 p = 0; p < 4; p++) IPoolRouterToken(tokens[t]).approve(pools[p], type(uint256).max);
+                for (uint256 p = 0; p < 4; p++) {
+                    IPoolRouterToken(tokens[t]).approve(pools[p], type(uint256).max);
+                }
             }
             LiquidityPool(pools[0]).approve(address(liquidityRouter), type(uint256).max);
             LiquidityPool(pools[1]).approve(address(liquidityRouter), type(uint256).max);
@@ -502,7 +512,9 @@ contract PoolRouterMultiHopInvariantTest {
             (address p,) = crowd.poolAt(i);
             (uint112 r0, uint112 r1,) = IPoolRouterPool(p).getReserves();
             require(
-                PoolRouterMath.perShareNotBelow(r0, r1, IPoolRouterPool(p).totalSupply(), r0Open[i], r1Open[i], supplyOpen[i]),
+                PoolRouterMath.perShareNotBelow(
+                    r0, r1, IPoolRouterPool(p).totalSupply(), r0Open[i], r1Open[i], supplyOpen[i]
+                ),
                 "a pool's reserves per share are below its opening"
             );
         }
