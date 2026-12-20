@@ -1752,3 +1752,11 @@
 .pd-result[data-sign='down']::before {
   content: '▼ ' / '';
 }
+
+/* The venue's balances stand in the ticket's narrow column: four figures a row, with the panel's own edge as their margin. */
+.pd .rd[data-lit-density='desk'] [data-testid='venue-balances'] .lt-table :is(th, td) {
+  padding-inline: var(--ds-gap-tight) 0;
+}
+.pd .rd[data-lit-density='desk'] [data-testid='venue-balances'] .lt-table :is(th, td):first-child {
+  padding-inline-start: 0;
+}

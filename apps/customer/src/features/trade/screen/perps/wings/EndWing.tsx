@@ -409,10 +409,10 @@ function WhatIf({ owner, positions }: { owner: string; positions: readonly Venue
               { key: 'result', label: t('Your result'), align: 'end', cell: (row) => <Result value={row.pnl} /> },
               { key: 'equity', label: t('Equity after'), align: 'end', cell: (row) => <Money value={row.equity} /> },
               {
-                key: 'ratio',
-                label: t('Margin ratio'),
+                key: 'used',
+                label: t('Margin used'),
                 align: 'end',
-                cell: (row) => shown(fmtPct(row.marginRatio, { places: 1, signed: false })),
+                cell: (row) => shown(fmtPct(row.marginUsed, { places: 1, signed: false })),
               },
               {
                 key: 'liquidated',

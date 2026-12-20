@@ -71,7 +71,7 @@ export interface MoveResult {
   percent: number;
   pnl: string;
   equity: string;
-  marginRatio: string | null;
+  marginUsed: string | null;
   liquidated: number;
 }
 const MARKET_MOVES = [-20, -10, -5, 5, 10, 20] as const;
@@ -96,7 +96,7 @@ export function ifMarketsMove(positions: readonly VenuePosition[], equity: strin
     }
     const after = add(held, pnl);
     const left = after > 0n ? ratio(used, after) : null;
-    return { percent, pnl: str(pnl), equity: str(after), marginRatio: left === null ? null : str(left), liquidated };
+    return { percent, pnl: str(pnl), equity: str(after), marginUsed: left === null ? null : str(left), liquidated };
   });
 }
 
