@@ -137,6 +137,11 @@ export function groupWidthProblems(file, text, source = sourceOf) {
   const unsized = new Set();
   const field = (id) => {
     if (id === 'github.workflow') return String(wf?.name ?? `.github/workflows/${file}`).length;
+    if (
+      file === 'main-bisect.yml' &&
+      ['needs.revert-find.outputs.lone', 'needs.revert-probe.outputs.culprit', 'needs.bisect.outputs.culprit'].includes(id)
+    )
+      return LONGEST['github.sha'];
     if (id.startsWith('inputs.')) {
       const input = inputs[id.slice('inputs.'.length)] ?? {};
       if (input.type === 'boolean') return 5;

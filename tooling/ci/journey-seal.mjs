@@ -41,7 +41,7 @@ import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsB
 import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
 import { httpMessage, runGh, titleFor } from './api-budget.mjs';
-import { redRunOf, spentWhy } from './journeys-revert.mjs';
+import { pastEveryRed, spentWhy } from './journeys-revert.mjs';
 
 export const JOURNEYS_WORKFLOW = '.github/workflows/real-app-journeys.yml';
 const SHA40 = /^[0-9a-f]{40}$/;
@@ -1271,12 +1271,14 @@ export async function revertSpent({ io, repo, pull, culprit }) {
   if (!newest || !SHA40.test(String(newest.head_sha))) return null;
   const rep = await io.reportOf(newest);
   if (!rep || rep.error) return null;
-  const redHead = all.find((r) => r.id === redRunOf(pull.body))?.head_sha;
   const d = spentWhy(pull, {
     repo,
     states: new Map(Object.entries(rep.states ?? {})),
     holdsCulprit: SHA40.test(String(culprit)) ? await io.contains(culprit, newest.head_sha) : false,
-    pastRed: SHA40.test(String(redHead ?? '')) ? await io.contains(redHead, newest.head_sha) : false,
+    pastRed: await pastEveryRed(pull.body, (id) => {
+      const redHead = all.find((r) => r.id === id)?.head_sha;
+      return SHA40.test(String(redHead ?? '')) && io.contains(redHead, newest.head_sha);
+    }),
   });
   return d.close
     ? `main no longer needs this revert: main's journeys run ${newest.run_number ?? newest.id} on ${newest.head_sha.slice(0, 10)} ${d.why}, so it would undo a change that is not the cause (journeys-revert.mjs spent closes it)`

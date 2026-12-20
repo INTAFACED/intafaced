@@ -686,6 +686,40 @@ test('spent: an open automatic revert closes once main passes its failing steps 
   left({ pr: pr({ draft: true }) }, 'a draft: never');
 });
 
+// Catches: #16260 lost Home when the wallet probe won the race. A single probe never exercises a second proven cause.
+test('the same undo stays live for every confirmed step until all pass together', async () => {
+  const sha = '3b22293c81' + '0'.repeat(30);
+  const repo = 'o/r';
+  const pr = {
+    number: 16260,
+    state: 'open',
+    draft: false,
+    base: { ref: 'main' },
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: revertBranch(sha), repo: { full_name: repo } },
+    body: revertBody({ repo, sha, subject: 'Home', steps: ['J-wallet-22#5'], redRun: 91, base: 'main' }),
+  };
+  const next = { repo, sha, base: 'main', steps: ['J-home-ia-01#2', 'J-home-ia-01#6'], redRun: 91 };
+  const added = revert.extendRevert(pr, next);
+  assert.deepEqual(added.steps, next.steps);
+  pr.body = added.body;
+  assert.equal(revert.extendRevert(pr, next), null);
+  assert.equal(revert.extendRevert({ ...pr, draft: true }, { ...next, steps: ['J-z-01#3'] }), null);
+  const all = ['J-wallet-22#5', ...next.steps];
+  assert.deepEqual(failingSteps(pr.body), all);
+  const later = revert.extendRevert(pr, { ...next, steps: ['J-z-01#3'], redRun: 98 });
+  assert.equal(await revert.pastEveryRed(later.body, async (id) => id === 91), false);
+  assert.equal(await revert.pastEveryRed(later.body, async (id) => id === 91 || id === 98), true);
+  const states = new Map([[all[0], 'passed']]);
+  const done = () => spentWhy(pr, { repo, states, holdsCulprit: true, pastRed: true }).close;
+  assert.equal(done(), false);
+  states.set(all[1], 'passed');
+  states.set(all[2], 'failed');
+  assert.equal(done(), false);
+  states.set(all[2], 'passed');
+  assert.equal(done(), true);
+});
+
 test("spent: a revert of main's CI red closes once main's CI passes on its first attempt with the culprit still in", () => {
   const body = [
     'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
