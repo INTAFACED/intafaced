@@ -85,7 +85,7 @@ export { protectionCheck, samePrice, snapToTick } from './screen/trading/chart-o
 export { refusalText, StatusBanner, StatusChip } from './screen/DataStatus';
 export { rememberLastTrade, useServerClock } from './screen/market-state';
 export { templatesCopy } from './screen/templates-copy';
-export { tickClearance } from './screen/tick-clearance';
+export { PRICE_AXIS_TYPE, tickClearance } from './screen/tick-clearance';
 export { type AccountStudies, StudiesBar } from './screen/studies/StudiesBar';
 export { type ChartTemplate, planTemplate, readStudies, type TemplateRefusal } from './screen/templates';
 export { type ComparedMarket, CompareTools } from './screen/CompareTools';

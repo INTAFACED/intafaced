@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -8,7 +8,7 @@ for (const { width, height } of [
   { width: 1440, height: 900 },
 ])
   test(`desk at ${width}x${height}: the chart's head ends with the panels' ⋮, as S01 draws it (#12921)`, async ({ page }) => {
-    await openDesk(page, width, height);
+    await openTradeDesk(page, width, height);
     const chart = page.getByTestId('perps-chart');
     await expect(chart.locator('.chart-tools')).toBeVisible();
     const orders = page.locator('section.pd-panel[data-type="orders"]').first();

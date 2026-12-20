@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -17,7 +17,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: every Trade panel's title sits 16 px under its head, in the pane's type, and the secondary keys are filled`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openTradeDesk(page, width, height);
     await expect(page.locator('[data-panel="positions"] [data-testid="venue-blotter"]')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Close \d+%$/ }).first()).toBeVisible();
     const seen = await page.evaluate((titles) => {
