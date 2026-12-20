@@ -7,6 +7,7 @@ export const nowOf = (account: Pick<VenueAccount, 'positions' | 'openOrders' | '
   positions: account.positions.data?.value ?? NONE,
   positionsAnswered: account.positions.data !== null,
   orders: account.openOrders.data?.value ?? NONE,
+  ordersRead: account.openOrders.data !== null ? 'answered' : account.openOrders.failure !== null ? 'failed' : 'waiting',
   fills: account.fills.data?.value ?? NONE,
 });
 
