@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { parseChord } from './cdp-client.mjs';
 import {
   MAIN_CDP_PORT,
@@ -215,4 +216,29 @@ test('the search screen passes only when its key opens the box', async () => {
     ['keyUp', 'k', 2],
   ]);
   assert.match(await runScreenAction(page(false).client, action, { opensMs: 0 }), /Control\+KeyK opened nothing/);
+});
+
+// Catches: the whole phone run ending with no report because the page was read before it had a root element, as on 19 Dec 2026.
+test('a page with no root element yet is waited for, not a crash', async () => {
+  const roots = [null, {}];
+  const window = {};
+  let now = 0;
+  const send = async (method, params) => {
+    if (method !== 'Runtime.evaluate') return {};
+    if (!params.expression.includes('__verifyQuietObserver')) return { result: { value: true } };
+    const documentElement = roots.length > 1 ? roots.shift() : roots[0];
+    const observe = (node) => assert.ok(node, "Failed to execute 'observe' on 'MutationObserver': parameter 1 is not of type 'Node'.");
+    const page = {
+      document: { documentElement, readyState: 'complete', querySelector: () => null },
+      window,
+      performance: { now: () => (now += 1000) },
+      MutationObserver: class {
+        observe = observe;
+      },
+    };
+    return { result: { value: runInNewContext(params.expression, page) } };
+  };
+  const action = { chord: 'Control+KeyK', ready: 'button', opens: 'dialog' };
+  assert.equal(await runScreenAction({ send, on: () => () => {} }, action), null);
+  assert.equal(roots.length, 1);
 });

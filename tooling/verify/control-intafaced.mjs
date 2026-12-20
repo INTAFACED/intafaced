@@ -179,6 +179,7 @@ async function waitForSettle(client, { timeoutMs = 15000, quietMs = 400 } = {}) 
     evalInPage(
       client,
       `(() => {
+        if (!document.documentElement) return null;
         if (!window.__verifyQuietObserver) {
           window.__verifyLastMutation = performance.now();
           const obs = new MutationObserver(() => { window.__verifyLastMutation = performance.now(); });
