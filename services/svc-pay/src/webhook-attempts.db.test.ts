@@ -426,18 +426,18 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
   });
 
   describe('PH-merchant-11: redelivered, crashed, or replayed from quarantine', () => {
-    // A resend queues at the database's now(), so here the sender's clock starts at real time.
+    const databaseClock = async () => (await sql<Array<{ now: Date }>>`SELECT now() AS now`)[0]!.now.getTime();
     let saved = at;
-    beforeEach(() => {
+    beforeEach(async () => {
       saved = at;
-      at = Date.now();
+      at = await databaseClock();
     });
     afterEach(() => {
       at = saved;
     });
 
     const store = () => new PostgresMerchantWebhookStore(sql, KEY);
-    // Schedule [5] allows two tries, so the third lost claim in a row sets a delivery aside.
+    const TWO_TRIES_THEN_LOST_CLAIM_THREE_SETS_ASIDE = [5];
     const sender = (script: number[], posts: PinnedPostRequest[]) =>
       new MerchantWebhookService(store(), {
         now,
@@ -446,12 +446,12 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
           return { status: script.shift() ?? 200 };
         },
         resolver,
-        retryScheduleSeconds: [5],
+        retryScheduleSeconds: TWO_TRIES_THEN_LOST_CLAIM_THREE_SETS_ASIDE,
       });
     const ops = () =>
       new WebhookOps(sql, { retry: { maxPerWindow: 50, windowMs: 60_000 }, settings: { resendWindowSeconds: 86_400 }, secretKey: KEY });
     const caller = (): MerchantCaller => ({ merchantId, userId: 'developer-1', role: 'owner', viaApiKey: false, interactive: true });
-    const sinceAnHour = () => new Date(Date.now() - 3_600_000).toISOString();
+    const sinceAnHour = () => new Date(at - 3_600_000).toISOString();
 
     const deliveriesOn = async (endpointId: string) =>
       (
@@ -530,7 +530,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
 
       const requestId = randomUUID();
       expect(await ops().recover(caller(), { requestId, endpointId, since: sinceAnHour() })).toEqual({ recovered: true, queued: 1 });
-      at = Date.now() + 1_000;
+      at = (await databaseClock()) + 1_000;
       expect(await svc.processDue(25)).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });
       const [stored] = await sql<Array<{ event_id: string }>>`SELECT event_id FROM pay.merchant_webhook_deliveries WHERE id = ${id!}`;
       expect(posts.map((p) => p.headers['x-intafaced-event-id'])).toEqual([stored!.event_id]);
@@ -572,7 +572,7 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
       expect(await store().finishAttempt(busy!, failedOutcome(busy!, busyClaim, 2))).toBe(true);
       const requestId = randomUUID();
       expect((await ops().retry(caller(), { requestId, deliveryId: busy! })).retried).toBe(true);
-      at = Date.now() + 1_000;
+      at = (await databaseClock()) + 1_000;
       expect(await sender([200, 200], posts).processDue(25)).toEqual({ delivered: 2, failed: 0, unknown: 0, disabled: 0 });
       expect(posts).toHaveLength(4);
       expect(await row(busy!)).toMatchObject({ status: 'delivered', claimed_at: null, resend_request_id: null });

@@ -695,7 +695,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
     expect(posts).toHaveLength(1);
     expect([...store.deliveries.values()].map((d) => d.attempts)).toEqual([1, 0, 0]);
-    // The events it skipped are let go, so their next claim does not count a crashed sender (PH-merchant-11).
     expect([...store.deliveries.values()].map((d) => d.claimedAt)).toEqual([null, null, null]);
   });
 
@@ -840,7 +839,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(delivery!.lastStatusCode).toBe(200);
   });
 
-  // PH-merchant-11: a sender that dies holding a claim leaves exactly what claimDue left, so these claim and walk away.
   async function abandonClaims(store: MemoryMerchantWebhookStore, now: () => Date, advance: (ms: number) => void, times: number) {
     for (let i = 0; i < times; i++) {
       await store.claimDue(25, now());
@@ -851,8 +849,8 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
   // Catches: a delivery whose sender dies on every claim (a payload that kills it, a database that drops mid-attempt)
   // claimed, and perhaps sent, every lease for ever (PH-merchant-11); a dead sender writes nothing, so no outcome test saw it.
   it('PH-merchant-11 a delivery whose sender dies on every claim is set aside as dead, unsent, and its endpoint is not blamed', async () => {
-    // Schedule [5] allows two tries, so the third lost claim in a row sets it aside.
-    const { store, svc, posts, now, advance } = harness([], { schedule: [5] });
+    const twoTriesSoTheThirdLostClaimSetsAside = [5];
+    const { store, svc, posts, now, advance } = harness([], { schedule: twoTriesSoTheThirdLostClaimSetsAside });
     const id = await endpointFor(store);
     await svc.enqueue({ type: 'payment.captured', payment: payment() });
     const row = [...store.deliveries.values()][0]!;
@@ -933,7 +931,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     await svc.processDue(25);
     expect(row.status).toBe('dead');
 
-    // Its sender dies again: back to dead at the next claim, with no second send.
     const lostAgain = '66666666-6666-4666-8666-000000000001';
     store.requestResend(row.id, lostAgain, now());
     await abandonClaims(store, now, advance, 1);
@@ -941,7 +938,6 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(posts).toHaveLength(0);
     expect(row.status).toBe('dead');
 
-    // The next resend gets through: its own event id and stored body, and the count of lost claims starts again.
     const delivered = '66666666-6666-4666-8666-000000000002';
     store.requestResend(row.id, delivered, now());
     expect(await svc.processDue(25)).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });

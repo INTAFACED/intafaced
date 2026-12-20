@@ -69,11 +69,8 @@ export interface ClaimedWebhookDelivery extends MerchantWebhookDelivery {
   readonly previousSecret: string | null;
   readonly previousSecretUntil: Date | null;
   readonly resendRequestId: string | null;
-  /** This claim's fence: only the sender holding it records the attempt's outcome or lets the claim go. */
   readonly claimedAt: Date;
-  /** The claim before this one ended with no outcome recorded: its sender crashed or lost the database mid-attempt. */
   readonly lostClaim: boolean;
-  /** Claims lost in a row, this one's predecessor included. A recorded send outcome sets it back to 0. */
   readonly lostClaims: number;
 }
 
@@ -97,7 +94,6 @@ export interface WebhookAttemptResult {
   readonly error: string | null;
   readonly deliveredAt: Date | null;
   readonly attempt: WebhookAttempt;
-  /** The claim this outcome belongs to. A sender whose claim was taken over records nothing. */
   readonly claimedAt: Date;
   readonly lostClaims: number;
 }
@@ -146,7 +142,6 @@ function isTimeout(err: unknown): boolean {
 
 export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
-/** The error a delivery is set aside with when it lost more claims in a row than it may be tried. */
 export const WEBHOOK_ATTEMPT_LOST = 'webhook_attempt_lost';
 
 export interface EndpointFailure {
@@ -269,9 +264,7 @@ export interface MerchantWebhookStore {
     nextAttemptAt: Date;
   }): Promise<MerchantWebhookDelivery | null>;
   claimDue(limit: number, now: Date): Promise<ClaimedWebhookDelivery[]>;
-  /** Records the attempt and lets the claim go. False when the claim was no longer this sender's: nothing was written. */
   finishAttempt(id: string, result: WebhookAttemptResult): Promise<boolean>;
-  /** Lets a claim go with no attempt made: the delivery waits for its lease to end, and no claim is counted lost. */
   releaseClaim(id: string, claimedAt: Date): Promise<void>;
   listDeliveries(merchantId: string, opts: { status?: WebhookDeliveryStatus; limit: number }): Promise<MerchantWebhookDelivery[]>;
   listAttempts(merchantId: string, deliveryId: string): Promise<WebhookAttempt[]>;
@@ -1122,10 +1115,8 @@ export class MerchantWebhookService {
           continue;
         }
 
-        if (item.lostClaim && item.lostClaims > this.maxAttempts) {
-          // Its sender died or lost the database on every claim: whatever in it stops a sender, it is set aside here
-          // instead of being claimed for ever. Whether a lost claim reached the receiver is unknown, so it is not counted
-          // against the endpoint. A resend from Deliveries gives it one more try.
+        const itsSenderDiesOnEveryClaim = item.lostClaim && item.lostClaims > this.maxAttempts;
+        if (itsSenderDiesOnEveryClaim) {
           const at = this.now();
           const recorded = await this.store.finishAttempt(item.id, {
             status: 'dead',
@@ -1219,9 +1210,8 @@ export class MerchantWebhookService {
         await fail(item, startedAt, res.status, err);
       }
     } finally {
-      // A pass that stops part-way lets go of the claims it never reached, so they are not counted lost. The item it
-      // stopped on keeps its claim: it may have been sent, and the next claim counts it.
-      for (const left of due.slice(reached)) await this.store.releaseClaim(left.id, left.claimedAt).catch(() => undefined);
+      const neverReachedSoNotLost = due.slice(reached);
+      for (const left of neverReachedSoNotLost) await this.store.releaseClaim(left.id, left.claimedAt).catch(() => undefined);
     }
 
     return { delivered, failed, unknown, disabled, ...converted, ...(unreadable > 0 ? { unreadable } : {}) };

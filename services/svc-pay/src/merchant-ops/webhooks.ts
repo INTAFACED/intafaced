@@ -502,9 +502,9 @@ export class WebhookOps {
       const row = found[0];
       if (!row) throw deliveryNotFound();
       if (row.created_at.getTime() < Date.now() - windowMs) throw new MerchantOpsError('pay.webhook_resend_outside_window', 'precondition');
-      // A claimed row has an attempt under way, or one whose sender died and that the next pass settles. Queueing it
-      // again would start a second send beside the first, and that attempt's outcome would overwrite this resend.
-      if (row.status === 'pending' || row.claimed_at !== null || (row.status === 'unknown' && row.next_attempt_at.getTime() > Date.now())) {
+      const queuedOrHeldBySender =
+        row.status === 'pending' || row.claimed_at !== null || (row.status === 'unknown' && row.next_attempt_at.getTime() > Date.now());
+      if (queuedOrHeldBySender) {
         throw new MerchantOpsError('pay.webhook_resend_already_queued', 'conflict');
       }
       if (row.endpoint_status !== 'active') throw new MerchantOpsError('pay.webhook_endpoint_disabled', 'precondition');
