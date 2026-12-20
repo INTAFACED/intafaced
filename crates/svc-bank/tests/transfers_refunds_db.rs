@@ -609,6 +609,8 @@ fn reserved(b: &Bank) -> i64 {
     b.count("SELECT count(*) FROM bank.personal_refunds WHERE status = 'reserved'")
 }
 
+// Catches: a refund posted under the send's own key or a fresh one on each retry, so the sender is paid back twice or
+// the send is overwritten; only the ledger's journal of keys after a real post shows it.
 #[test]
 fn a_recipient_refunds_in_full_and_the_money_goes_back_once() {
     let Some(b) = bank() else { return };
@@ -650,6 +652,8 @@ fn a_recipient_refunds_in_full_and_the_money_goes_back_once() {
     issue(&b, BOB, 2, "0.01").refused("bank.personal_refund_nothing_left");
 }
 
+// Catches: a refund that takes more than is left of the payment, skips a refund number, or reuses one on other terms;
+// the cap is read under the payment's lock from rows only Postgres holds.
 #[test]
 fn partial_refunds_add_up_to_what_was_received_and_never_past_it() {
     let Some(b) = bank() else { return };
@@ -676,6 +680,8 @@ fn partial_refunds_add_up_to_what_was_received_and_never_past_it() {
     issue(&b, BOB, 3, "0.000000000000000001").refused("bank.personal_refund_nothing_left");
 }
 
+// Catches: a stranger, or the wrong party, reading a payment's refunds or moving money from it by its id; the door's
+// scope check admits any signed-in customer.
 #[test]
 fn only_the_two_people_of_the_payment_see_or_move_it() {
     let Some(b) = bank() else { return };
@@ -711,6 +717,8 @@ fn only_the_two_people_of_the_payment_see_or_move_it() {
     assert_eq!(b.ledger.available(BOB), "10");
 }
 
+// Catches: an ask answered twice, withdrawn after it was refunded, or a second open ask on one payment; held by row
+// locks and a partial unique index only a database run exercises.
 #[test]
 fn an_ask_is_open_until_answered_and_one_refund_answers_it() {
     let Some(b) = bank() else { return };
@@ -818,6 +826,8 @@ fn an_ask_is_open_until_answered_and_one_refund_answers_it() {
     ask_for(&b, Some("8.01"), "refund-ask-0006").refused("bank.personal_refund_exceeds_received");
 }
 
+// Catches: a lost ledger reply treated as a failure (amount freed while the money moved) or re-posted blind; the
+// fake ledger lands the post and drops its answer.
 #[test]
 fn a_lost_reply_is_read_back_by_its_key_and_never_posted_twice() {
     let Some(b) = bank() else { return };
@@ -855,6 +865,8 @@ fn a_lost_reply_is_read_back_by_its_key_and_never_posted_twice() {
     assert_eq!(b.ledger.refunded_in_ledger(&id), amt("7"));
 }
 
+// Catches: a refused post leaving its reservation behind, so the payment can never be refunded in full; or a locked
+// space refunded from.
 #[test]
 fn a_refused_post_strands_nothing_and_the_same_refund_can_be_made_again() {
     let Some(b) = bank() else { return };
@@ -881,6 +893,8 @@ fn a_refused_post_strands_nothing_and_the_same_refund_can_be_made_again() {
     assert_eq!(b.ledger.available(ADA), "95");
 }
 
+// Catches: a refund of unknown outcome released before a late post could still land, which would let the payment be
+// refunded past what it brought in.
 #[test]
 fn an_unknown_outcome_waits_out_the_bound_before_the_refund_is_released() {
     let Some(b) = bank() else { return };
@@ -913,6 +927,8 @@ fn an_unknown_outcome_waits_out_the_bound_before_the_refund_is_released() {
     assert_eq!(b.ledger.available(ADA), "96");
 }
 
+// Catches: a retry's definite refusal freeing a reservation whose first attempt may still land (a planted fault that
+// always frees it fails here).
 #[test]
 fn a_retry_inside_the_bound_keeps_its_reservation_when_the_ledger_refuses_it() {
     let Some(b) = bank() else { return };
@@ -933,6 +949,38 @@ fn a_retry_inside_the_bound_keeps_its_reservation_when_the_ledger_refuses_it() {
     assert_eq!(b.ledger.refunded_in_ledger(&id), amt("6"));
 }
 
+// Catches: a post that lands after its reservation was released (past the in-flight bound) left with no row, so what is
+// left of the payment is overstated and it can be refunded past what it brought in.
+#[test]
+fn a_post_that_lands_after_its_reservation_was_released_is_still_recorded() {
+    let Some(b) = bank() else { return };
+    let id = b.paid("10");
+    let key = format!("bank.transfer.p2p:{id}:1");
+    b.ledger.lose_reply(&key);
+    b.ledger.hide(Some(&key));
+    issue(&b, BOB, 1, "4").refused("bank.personal_refund_unconfirmed");
+    let row = b.with("on", None, |d| {
+        space::with(d.store, |c| refunds::refunds_of(c, &id)).unwrap()
+    });
+    assert_eq!(row.len(), 1);
+    b.sql("DELETE FROM bank.personal_refunds");
+    b.ledger.hide(None);
+    let tx = b.ledger.keys(&key);
+    assert_eq!(tx.len(), 1);
+    let tx_id = b.ledger.tx_by_key(&key).unwrap().map(|t| t.id).unwrap();
+    let kept = b.with("on", None, |d| {
+        refunds::mark_posted(d, &row[0], &tx_id).unwrap()
+    });
+    assert_eq!(kept.status, "posted");
+    let p = payment(&b, ADA);
+    assert_eq!(s(&p, "refunded"), "4");
+    assert_eq!(s(&p, "refundable"), "6");
+    issue(&b, BOB, 2, "6.01").refused("bank.personal_refund_exceeds_received");
+    assert_eq!(b.ledger.refunded_in_ledger(&id), amt("4"));
+}
+
+// Catches: a held, returned or partner-moved payment refunded through the ledger, paying the sender twice or moving
+// money this ledger does not hold.
 #[test]
 fn a_payment_on_hold_or_held_at_the_partner_is_not_refunded_here() {
     let Some(b) = bank() else { return };
@@ -967,6 +1015,8 @@ fn a_payment_on_hold_or_held_at_the_partner_is_not_refunded_here() {
     assert_eq!(b.ledger.available(BOB), "10");
 }
 
+// Catches: a customer-to-customer post attempted with the custodial layer off (launch), or a reservation left behind
+// by the refusal.
 #[test]
 fn with_the_custody_layer_off_nothing_is_reserved_or_posted() {
     let Some(b) = bank() else { return };
@@ -995,6 +1045,8 @@ fn with_the_custody_layer_off_nothing_is_reserved_or_posted() {
     assert_eq!(b.ledger.refunded_in_ledger(&id), Amount::ZERO);
 }
 
+// Catches: concurrent retries of one refund posting twice or leaving a ledger post without its row, so the rows and
+// the ledger disagree on what was paid back; only real threads against Postgres race.
 #[test]
 fn the_refund_rows_and_the_ledger_agree_after_racing_retries_and_crashes() {
     let Some(b) = bank() else { return };

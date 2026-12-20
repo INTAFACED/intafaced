@@ -375,26 +375,29 @@ fn abandon(d: &Deps<'_>, refund_id: &str) -> Result<(), Refusal> {
     })
 }
 
-fn mark_posted(d: &Deps<'_>, row: &RefundRow, ledger_tx_id: &str) -> Result<RefundRow, Refusal> {
+fn restore_posted(
+    tx: &mut Transaction<'_>,
+    row: &RefundRow,
+    ledger_tx_id: &str,
+    now: i64,
+) -> Result<RefundRow, Refusal> {
     let sequence = i32::try_from(row.sequence)
         .map_err(|_| Refusal::Other(format!("refund sequence {} is out of range", row.sequence)))?;
-    let now = d.now.0;
-    in_tx(d.store, |tx| {
+    let sql = format!(
+        "INSERT INTO bank.personal_refunds ( \
+           refund_id, transfer_id, sequence, from_user_id, from_space_id, to_user_id, to_space_id, \
+           asset_id, amount, ask_id, note, status, ledger_tx_id, created_at, posted_at \
+         ) VALUES ($1, $2, $3, $4, $5::text::uuid, $6, $7::text::uuid, $8, $9::text::numeric, \
+           $10::text::uuid, $11, 'posted', $12, {}, {}) \
+         ON CONFLICT DO NOTHING RETURNING {REFUND_COLS}",
+        at("$13"),
+        at("$14")
+    );
+    let amount = format_amount(row.amount);
+    for ask_id in [row.ask_id.as_ref(), None] {
         let rows = tx
             .query(
-                &format!(
-                    "INSERT INTO bank.personal_refunds ( \
-                       refund_id, transfer_id, sequence, from_user_id, from_space_id, to_user_id, to_space_id, \
-                       asset_id, amount, ask_id, note, status, ledger_tx_id, created_at, posted_at \
-                     ) VALUES ($1, $2, $3, $4, $5::text::uuid, $6, $7::text::uuid, $8, $9::text::numeric, \
-                       $10::text::uuid, $11, 'posted', $12, {}, {}) \
-                     ON CONFLICT (refund_id) DO UPDATE SET status = 'posted', \
-                       ledger_tx_id = EXCLUDED.ledger_tx_id, posted_at = EXCLUDED.posted_at \
-                     WHERE bank.personal_refunds.status = 'reserved' \
-                     RETURNING {REFUND_COLS}",
-                    at("$13"),
-                    at("$14")
-                ),
+                &sql,
                 &[
                     &row.refund_id,
                     &row.transfer_id,
@@ -404,8 +407,8 @@ fn mark_posted(d: &Deps<'_>, row: &RefundRow, ledger_tx_id: &str) -> Result<Refu
                     &row.to_user_id,
                     &row.to_space_id,
                     &row.asset_id,
-                    &format_amount(row.amount),
-                    &row.ask_id,
+                    &amount,
+                    &ask_id,
                     &row.note,
                     &ledger_tx_id,
                     &row.created_at.0,
@@ -413,11 +416,42 @@ fn mark_posted(d: &Deps<'_>, row: &RefundRow, ledger_tx_id: &str) -> Result<Refu
                 ],
             )
             .map_err(|e| pg(&e))?;
-        let done = match refund_rows(&rows)?.into_iter().next() {
+        if let Some(r) = refund_rows(&rows)?.into_iter().next() {
+            return Ok(r);
+        }
+        if let Some(r) = refund_by_id(tx, &row.refund_id)? {
+            return Ok(r);
+        }
+    }
+    Err(Refusal::Other(format!(
+        "refund {} could not be recorded as posted",
+        row.refund_id
+    )))
+}
+
+pub fn mark_posted(
+    d: &Deps<'_>,
+    row: &RefundRow,
+    ledger_tx_id: &str,
+) -> Result<RefundRow, Refusal> {
+    let now = d.now.0;
+    in_tx(d.store, |tx| {
+        let updated = tx
+            .query(
+                &format!(
+                    "UPDATE bank.personal_refunds SET status = 'posted', ledger_tx_id = $2, posted_at = {} \
+                     WHERE refund_id = $1 AND status = 'reserved' RETURNING {REFUND_COLS}",
+                    at("$3")
+                ),
+                &[&row.refund_id, &ledger_tx_id, &now],
+            )
+            .map_err(|e| pg(&e))?;
+        let done = match refund_rows(&updated)?.into_iter().next() {
             Some(r) => r,
-            None => refund_by_id(tx, &row.refund_id)?.ok_or_else(|| {
-                Refusal::Other(format!("refund {} vanished while posting", row.refund_id))
-            })?,
+            None => match refund_by_id(tx, &row.refund_id)? {
+                Some(r) => r,
+                None => restore_posted(tx, row, ledger_tx_id, now)?,
+            },
         };
         if let Some(ask_id) = &done.ask_id {
             tx.execute(
