@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assetIdSchema } from './asset-id.js';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/);
@@ -67,7 +68,7 @@ const GROUP_ID = 'c4b8d2f3-5e6a-4b7c-9d0e-1f2a3b4c5d6e';
 export const billSplitSchema = z.object({
   splitId: z.string().guid(),
   payeeUserId: z.string(),
-  assetId: z.string(),
+  assetId: assetIdSchema,
   total: amount,
   mode,
   note: z.string().nullable(),
@@ -215,7 +216,7 @@ const memberSchema = z.object({
 export const payGroupSchema = z.object({
   groupId: z.string().guid(),
   name: z.string(),
-  assetId: z.string(),
+  assetId: assetIdSchema,
   createdBy: z.string(),
   createdAt: z.string().datetime(),
   members: z.array(memberSchema),
@@ -237,7 +238,7 @@ export type PayGroupExpense = z.output<typeof payGroupExpenseSchema>;
 
 export const payGroupBalancesSchema = z.object({
   groupId: z.string().guid(),
-  assetId: z.string(),
+  assetId: assetIdSchema,
   settled: z.boolean(),
   members: z.array(
     z.object({
@@ -299,9 +300,9 @@ export const BANK_PAY_GROUP_CREATE = defineProcedure({
   samples: [
     {
       verdict: 'accept',
-      input: { idempotencyKey: 'group-flat-2026', name: 'Flat', assetId: 'USDT', memberUserIds: [BOB] },
+      input: { idempotencyKey: 'group-flat-share', name: 'Flat', assetId: 'USDT', memberUserIds: [BOB] },
     },
-    { verdict: 'refuse', input: { idempotencyKey: 'group-flat-2026', name: '', assetId: 'USDT', memberUserIds: [] } },
+    { verdict: 'refuse', input: { idempotencyKey: 'group-flat-share', name: '', assetId: 'USDT', memberUserIds: [] } },
   ],
 });
 

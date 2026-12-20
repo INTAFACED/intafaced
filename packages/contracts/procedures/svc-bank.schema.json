@@ -45902,7 +45902,7 @@
         {
           "verdict": "accept",
           "input": {
-            "idempotencyKey": "group-flat-2026",
+            "idempotencyKey": "group-flat-share",
             "name": "Flat",
             "assetId": "USDT",
             "memberUserIds": ["22222222-2222-4222-8222-222222222222"]
@@ -45911,7 +45911,7 @@
         {
           "verdict": "refuse",
           "input": {
-            "idempotencyKey": "group-flat-2026",
+            "idempotencyKey": "group-flat-share",
             "name": "",
             "assetId": "USDT",
             "memberUserIds": []
