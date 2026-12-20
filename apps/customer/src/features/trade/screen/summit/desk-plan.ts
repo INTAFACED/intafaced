@@ -41,7 +41,10 @@ export function summitDesk({ market, others, width, plan, chart = {}, watch = tr
     add('watchlist', 'markets', left, 6, rail, 12);
   }
   const orders = width >= 1900 ? Math.min(7, Math.floor((right - left) / 3)) : 0;
-  add('positions', 'positions', left, bottom, right - left - orders, 6);
+  // On a compact desktop keep equity and its privacy control below the chart.
+  const dock = watch && !rail ? 5 : 0;
+  if (dock) add('account', 'equity', left, bottom, dock, 6);
+  add('positions', 'positions', left + dock, bottom, right - left - orders - dock, 6);
   if (orders) add('orders', 'orders', right - orders, bottom, orders, 6);
   const depth = plan === 'trade' && book ? (width < 1240 ? 6 : width < 1650 ? 4 : 3) : 0;
   const tape = depth && width >= 1900 ? 3 : 0;

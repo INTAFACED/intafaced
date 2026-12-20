@@ -17,6 +17,7 @@ describe('Summit workspaces', () => {
         const side = width >= 3000 && (plan === 'trade' || plan === 'focus') ? 6 : 0;
         expect(charts).toHaveLength(main + side);
         expect(desk.panels.filter((p) => p.type === 'order-entry')).toHaveLength(1);
+        expect(desk.panels.filter((p) => p.id === 'equity' && p.type === 'account')).toHaveLength(1);
         const cells = new Uint8Array(24 * 24);
         for (const {
           grid: { x, y, w, h },

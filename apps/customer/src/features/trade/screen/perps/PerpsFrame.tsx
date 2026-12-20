@@ -1,7 +1,8 @@
+import { SummitMode } from '../summit/summit-context';
 import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
 import { DeskSurface } from '../summit/DeskSurface';
 import { addIndependent, summitDesk, whole, type Plan } from '../summit/desk-plan';
-import '../summit/surface.css';
+import './summit.css';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -362,7 +363,7 @@ export function PerpsFrame(parts: DeskParts) {
         return { id: panel.id, host: chartHosts[panel.id] ?? null, group: desk.links?.members[panel.id] ?? null, ...sync };
       }),
   );
-  return (
+  const frame = (
     <RoomFrame
       template="desk"
       mode="pro"
@@ -554,6 +555,7 @@ export function PerpsFrame(parts: DeskParts) {
       </ToastProvider>
     </RoomFrame>
   );
+  return <SummitMode.Provider value={summit}>{frame}</SummitMode.Provider>;
 }
 
 function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
