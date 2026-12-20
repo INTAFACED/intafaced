@@ -9,6 +9,7 @@ export interface TicketSummary {
   readonly margin: string | null;
   readonly liquidation: string | null;
   readonly liquidationMarginAlone: string | null;
+  readonly liquidationOnAccount: string | null;
   readonly liquidationGap: 'leverage' | 'opens-nothing' | 'not-published' | null;
   readonly fee: string | null;
   readonly feeRole: 'maker' | 'taker' | null;
@@ -70,6 +71,7 @@ function feeRoleOf(type: 'limit' | 'market', side: 'buy' | 'sell', price: string
 }
 
 export function ticketSummary(input: {
+  crossAvailable?: string | null;
   market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'>;
   side: 'buy' | 'sell';
   type: 'limit' | 'market';
@@ -87,10 +89,10 @@ export function ticketSummary(input: {
   const feeRole = feeRoleOf(input.type, input.side, input.entry, input.book);
   const rate =
     feeRole === 'maker' ? input.market.makerFeeBps : feeRole === 'taker' ? input.market.takerFeeBps : ({ known: false } as const);
-  const figures = (size: string) =>
+  const figures = (size: string, onAccount: { crossAvailable?: string } = {}) =>
     calculateVenueMargin(
       { ...input.market, takerFeeBps: rate },
-      { side, size, entryPrice: input.entry!, exitPrice: input.entry!, leverage: leverage ?? '1' },
+      { side, size, entryPrice: input.entry!, exitPrice: input.entry!, leverage: leverage ?? '1', ...onAccount },
       input.builderFeeBps,
     );
   const calc = figures(input.size);
@@ -106,6 +108,13 @@ export function ticketSummary(input: {
         ? calc.liquidationPrice
         : (figures(formatAmount(opens))?.liquidationPrice ?? null);
   const isolated = input.position?.marginMode === 'isolated';
+  const free = isolated ? null : (input.crossAvailable ?? null);
+  const tiers = input.market.marginTiers;
+  const accountCounts = tiers?.known === true && tiers.value.some((tier) => tier.maintenanceDeduction !== undefined);
+  const onAccount =
+    opened === null || opens === null || free === null || !accountCounts
+      ? null
+      : (figures(formatAmount(opens), { crossAvailable: free })?.liquidationPrice ?? null);
   const venueFee = rate.known ? partOf(calc.notional, rate.value) : null;
   const builderFee = input.builderFeeBps === null ? null : partOf(calc.notional, input.builderFeeBps);
   return {
@@ -114,6 +123,7 @@ export function ticketSummary(input: {
     margin: leverage ? openingShare(calc.initialMargin, opening) : null,
     liquidation: isolated ? opened : null,
     liquidationMarginAlone: isolated ? null : opened,
+    liquidationOnAccount: onAccount,
     liquidationGap: !leverage ? 'leverage' : opens === null || opens === 0n ? 'opens-nothing' : opened === null ? 'not-published' : null,
     fee,
     feeRole,

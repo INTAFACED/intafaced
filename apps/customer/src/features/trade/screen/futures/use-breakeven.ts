@@ -3,11 +3,13 @@ import { displayAmount } from '../../../../shared/money';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { exitLinesCopy } from './exit-lines-copy';
-import { refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
+import { runExitMove } from './exit-move-steps';
+import type { HeldExit } from './use-held-exit';
+import { mayPass, refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { protectionClientId } from './venue-protect-logic';
 import type { SessionSigning } from '../../venue/session-signer';
 
-export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null };
+export type BreakevenNote = { tone: 'good' | 'bad'; text: string; code: string | null; held?: HeldExit };
 
 export type BreakevenPlace = 'row' | 'chart';
 
@@ -36,27 +38,33 @@ export function useBreakeven(owner: string, onChanged: () => void, signing?: Ses
         const chosen = exitSigner();
         if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
         const clientOrderId = protectionClientId(Date.now(), counter.current++);
-        for (let call = 0; call < MOST_CALLS; call += 1) {
+        const end = await runExitMove<{ message: string; code: string | null }>(MOST_CALLS, async () => {
           const answer = await connected(() => venue.breakeven({ owner, symbol, clientOrderId, signer: chosen.signer }));
-          if (!answer.ok)
-            return setNote({ tone: 'bad', text: t('Breakeven refused', { detail: answer.message }), code: answer.code ?? null });
+          if (!answer.ok) return { kind: 'refused', refusal: { message: answer.message, code: answer.code ?? null }, again: true };
           for (const step of answer.data.steps) {
-            const refused = refusalOf(await sign(step), (r) => outcomeText(v, r));
-            if (refused) return setNote({ tone: 'bad', text: refused.message, code: refused.code });
+            const result = await sign(step);
+            const refused = refusalOf(result, (r) => outcomeText(v, r));
+            if (refused) return { kind: 'refused', refusal: refused, again: mayPass(result) };
           }
-          if (answer.data.next === 'done') {
-            return setNote({
-              tone: 'good',
-              text: t('Breakeven done', {
-                price: displayAmount(answer.data.triggerPrice),
-                entry: displayAmount(answer.data.entryPrice),
-                bps: displayAmount(answer.data.closeFeeBps),
-              }),
-              code: null,
-            });
-          }
+          if (answer.data.next !== 'done') return { kind: 'more', placed: answer.data.steps.some((step) => step.does === 'place_stop') };
+          setNote({
+            tone: 'good',
+            text: t('Breakeven done', {
+              price: displayAmount(answer.data.triggerPrice),
+              entry: displayAmount(answer.data.entryPrice),
+              bps: displayAmount(answer.data.closeFeeBps),
+            }),
+            code: null,
+            held: { symbol, role: 'stop_loss', price: answer.data.triggerPrice },
+          });
+          return { kind: 'done' };
+        });
+        if (end.kind === 'refused') {
+          const { message: detail, code } = end.refusal;
+          setNote({ tone: 'bad', text: t(end.placed ? 'Breakeven both rest' : 'Breakeven refused', { detail }), code });
         }
-        setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });
+        if (end.kind === 'unfinished')
+          setNote({ tone: 'bad', text: t('Breakeven not finished', { count: String(MOST_CALLS) }), code: null });
       } catch {
         setNote({ tone: 'bad', text: t('No answer'), code: null });
       } finally {

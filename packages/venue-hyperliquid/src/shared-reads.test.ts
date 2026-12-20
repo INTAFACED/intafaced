@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { VenueLane } from './budget.js';
 import { READ_FRESH_MS, type FetchLike, type Json } from './core.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
@@ -147,5 +148,45 @@ describe('shared venue reads', () => {
     s.release();
     await after;
     expect(s.calls).toEqual(['activeAssetData', 'activeAssetData', 'activeAssetData']);
+  });
+});
+
+describe("an order's reads when the page has spent the room", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Catches: a cancel that joins the page's own read of the same open orders while that read waits for room, so the old stop rests for seconds more beside the new one; the budget's tests see one read at a time, and types see two equal reads.
+  it('a cancel reads the open orders at once, though the page waits for the same read', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-20T00:00:00.000Z') });
+    let lane: VenueLane = 'person';
+    const sent: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      sent.push(`${lane} ${String((JSON.parse(init.body) as { type: string }).type)}`);
+      return { ok: true, status: 200, text: async () => '[]' };
+    };
+    const venue = new Probe({
+      appEnv: 'test',
+      fetch,
+      shareReads: true,
+      lane: () => lane,
+      budget: { limit: 100, background: 40, backgroundFloor: 20, orderFloor: 20, perAccount: 60, waitMs: 8_000 },
+    });
+    await venue.read({ type: 'userFees', user: '0xa' });
+    await vi.advanceTimersByTimeAsync(55_000);
+    for (const type of ['maxBuilderFee', 'extraAgents']) await venue.read({ type, user: '0xa' });
+    let pageAnswered = false;
+    const page = venue.read({ type: 'frontendOpenOrders', user: '0xa' }).then(() => (pageAnswered = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(3);
+    lane = 'order';
+    void venue.read({ type: 'frontendOpenOrders', user: '0xa' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.slice(3)).toEqual(['order frontendOpenOrders']);
+    expect(pageAnswered).toBe(false);
+    lane = 'person';
+    await vi.advanceTimersByTimeAsync(8_000);
+    await page;
+    expect(pageAnswered).toBe(true);
   });
 });

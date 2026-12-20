@@ -22,7 +22,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
-import { inPersonLane } from './venue-lane.js';
+import { requestLane } from './venue-lane.js';
 
 export interface HttpUserVenueOptions {
   readonly baseUrl: string;
@@ -191,11 +191,12 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     timeoutMs = this.opts.timeoutMs,
   ): Promise<{ ok: true; value: T } | { ok: false; failure: Failure }> {
     const f = this.opts.fetch ?? fetch;
+    const lane = requestLane();
     let res: Response;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
-        headers: { 'content-type': 'application/json', ...(inPersonLane() ? { [VENUE_LANE_HEADER]: 'person' } : {}) },
+        headers: { 'content-type': 'application/json', ...(lane === null ? {} : { [VENUE_LANE_HEADER]: lane }) },
         body: JSON.stringify(encodeVenueWire(body)),
         signal: AbortSignal.timeout(timeoutMs),
       });

@@ -2,7 +2,7 @@
 
 GENERATED from [desktop.ts](desktop.ts) by `pnpm --filter @intafaced/ui exec tsx src/tokens/generate.ts`. Change the values there; a test fails when this page and the code differ.
 
-Draws with the app's parts: the `--app-*` names, over the `--lit-*` roles. Never `--ds-*`.
+Draws with the app's parts: the `--app-*` names, over the `--lit-*` roles. Never `--ds-*`. Its own copy of every part's styles is in [src/app/desktop](../../app/desktop): a change there moves no other product.
 
 ## Colours
 

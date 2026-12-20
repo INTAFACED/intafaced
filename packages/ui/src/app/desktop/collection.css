@@ -27,7 +27,6 @@
   background: var(--app-veil);
   box-shadow: var(--app-hair-inset-edge);
 }
-.app-canvas > .app-tabbar,
 .app-plane--glass,
 .app-canvas .app-sheet[role='dialog'],
 dialog.app-sheet.app-plane--glass {
@@ -60,15 +59,6 @@ dialog.app-plane--glass,
 .app-plane {
   border-radius: var(--app-r-sheet);
   color: var(--app-text-1);
-}
-/* A modal owns the foreground. Don't composite a third lens behind it. */
-@media (max-width: 1023.98px) {
-  body:has(> .finder-portal, > dialog[open], > [aria-modal='true']) .app-canvas > .app-tabbar,
-  .app-canvas:has(dialog[open], [aria-modal='true']) > .app-tabbar {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: var(--app-raised);
-  }
 }
 .app-actionbar {
   display: grid;
@@ -353,71 +343,61 @@ dialog.app-plane--glass,
   position: absolute;
   inset: 0;
 }
-@media (min-width: 1024px) {
-  .app-canvas .app-scope {
-    --app-gap-panel: var(--app-sp-5);
-  }
-  .app-canvas > .app-topbar-l {
-    padding-inline: max(var(--app-margin-laptop), calc((100% - var(--app-canvas-width)) / 2 + var(--app-margin-laptop)));
-    block-size: calc(var(--app-sp-7) + var(--app-sp-5));
-    gap: var(--app-sp-4);
-  }
-  .app-canvas .app-topbar-l nav {
-    padding: var(--app-sp-1);
-    border-radius: var(--app-r-round);
-    background: var(--app-veil);
-    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
-  }
-  .app-canvas .app-topbar-l nav :is(a, button) {
-    display: inline-flex;
-    align-items: center;
-    padding-inline: var(--app-sp-4);
-    border: 0;
-    border-radius: var(--app-r-round);
-    background: transparent;
-    color: var(--app-text-2);
-    font-size: var(--app-t-body);
-    font-weight: var(--app-w-strong);
-    cursor: pointer;
-  }
-  .app-canvas .app-topbar-l nav :is([aria-current], a:hover, button:hover) {
-    background: var(--app-raised-hover);
-    color: var(--app-text-1);
-  }
-  .app-canvas .app-topbar-l nav [aria-current] {
-    color: var(--app-text-1);
-    box-shadow: var(--app-e2-depth);
-    background: var(--app-polish), var(--app-raised);
-  }
-  .app-statement > .app-wealth,
-  .app-columns {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--app-sp-7);
-  }
-  .app-statement > .app-wealth {
-    align-items: center;
-  }
-  .app-history .app-chart {
-    margin-inline-end: var(--app-chart-gutter);
-  }
-  .app-history .app-chart__side {
-    inset-inline-end: calc(-1 * var(--app-chart-gutter));
-  }
-  .app-wealth:has(.app-history) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .app-wealth:has(.app-history) > :not(:first-child, .app-chips) {
-    grid-column: 1/-1;
-  }
+.app-canvas .app-scope {
+  --app-gap-panel: var(--app-sp-5);
 }
-@media (max-width: 1023.98px) {
-  .app-wealth > .app-chips {
-    justify-self: center;
-  }
-  .app-actionbar > :is(a, button) {
-    letter-spacing: -0.02em;
-  }
+.app-canvas > .app-topbar-l {
+  padding-inline: max(var(--app-margin-laptop), calc((100% - var(--app-canvas-width)) / 2 + var(--app-margin-laptop)));
+  block-size: calc(var(--app-sp-7) + var(--app-sp-5));
+  gap: var(--app-sp-4);
+}
+.app-canvas .app-topbar-l nav {
+  padding: var(--app-sp-1);
+  border-radius: var(--app-r-round);
+  background: var(--app-veil);
+  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
+}
+.app-canvas .app-topbar-l nav :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--app-sp-4);
+  border: 0;
+  border-radius: var(--app-r-round);
+  background: transparent;
+  color: var(--app-text-2);
+  font-size: var(--app-t-body);
+  font-weight: var(--app-w-strong);
+  cursor: pointer;
+}
+.app-canvas .app-topbar-l nav :is([aria-current], a:hover, button:hover) {
+  background: var(--app-raised-hover);
+  color: var(--app-text-1);
+}
+.app-canvas .app-topbar-l nav [aria-current] {
+  color: var(--app-text-1);
+  box-shadow: var(--app-e2-depth);
+  background: var(--app-polish), var(--app-raised);
+}
+.app-statement > .app-wealth,
+.app-columns {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--app-sp-7);
+}
+.app-statement > .app-wealth {
+  align-items: center;
+}
+.app-history .app-chart {
+  margin-inline-end: var(--app-chart-gutter);
+}
+.app-history .app-chart__side {
+  inset-inline-end: calc(-1 * var(--app-chart-gutter));
+}
+.app-wealth:has(.app-history) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.app-wealth:has(.app-history) > :not(:first-child, .app-chips) {
+  grid-column: 1/-1;
 }
 .app-commandbar {
   flex: none;
@@ -526,36 +506,6 @@ dialog.app-plane--glass,
   translate: 0 calc(-2 * var(--app-hairline));
   box-shadow: var(--app-glass-rim);
 }
-@media (max-width: 650px) {
-  .app-widgetgrid {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .app-widgetgrid > .app-widget:last-child:nth-child(odd) {
-    grid-column: 1/-1;
-  }
-  .app-widget {
-    padding: var(--app-sp-2) var(--app-sp-3);
-    gap: var(--app-sp-1);
-  }
-  .app-commandbar {
-    padding: var(--app-sp-2);
-    gap: 0;
-  }
-}
-@media (max-width: 360px) {
-  .app-widgetgrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .app-widget {
-    display: grid;
-    min-block-size: var(--app-hit);
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .app-widget > small {
-    grid-column: 1/-1;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .app-widget:is(:hover, :focus-visible),
   .app-widget:active,
@@ -641,71 +591,6 @@ dialog.app-plane--glass,
 }
 .app-sortkey span {
   inline-size: var(--app-sp-3);
-}
-@media (max-width: 1023.98px) {
-  .app-gridtable[data-phone='line'] thead {
-    position: absolute;
-    inline-size: var(--app-hairline);
-    block-size: var(--app-hairline);
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .app-gridtable[data-phone='line'] thead .app-sortkey {
-    display: none;
-  }
-  .app-gridtable td[data-phone='hide'] {
-    display: none;
-  }
-  .app-gridtable[data-phone='line'] thead th[data-said]::before {
-    content: attr(data-said);
-  }
-  .app-gridtable,
-  .app-gridtable tbody {
-    display: block;
-  }
-  .app-gridtable tr[data-row] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'name top' 'name bottom';
-    column-gap: var(--app-sp-2);
-    align-items: center;
-    border-block-start: var(--app-hairline) solid var(--app-line);
-    padding-block: var(--app-sp-3);
-  }
-  .app-gridtable tr[data-row] td {
-    padding: 0;
-    border: 0;
-    block-size: auto;
-  }
-  .app-gridtable[data-pin] td:first-child {
-    position: static;
-    background: transparent;
-  }
-  .app-gridtable td[data-phone='name'] {
-    grid-area: name;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    min-inline-size: 0;
-  }
-  .app-gridtable td[data-phone='top'] {
-    grid-area: top;
-    font-weight: var(--app-w-strong);
-  }
-  .app-gridtable td[data-phone='bottom'] {
-    grid-area: bottom;
-  }
-  .app-gridtable td:not([data-phone]) {
-    display: flex;
-    grid-column: 1/-1;
-    justify-content: space-between;
-  }
-  .app-gridtable td:not([data-phone])::before {
-    content: attr(data-label);
-    color: var(--app-text-2);
-  }
-  .app-gridpair {
-    flex-wrap: wrap;
-  }
 }
 
 .app-marketpage {
