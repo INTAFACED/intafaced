@@ -4,6 +4,7 @@ import { HOME_LINKS } from './links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
+  useAppProduct,
   Col,
   Ledger,
   LedgerLine,
@@ -73,6 +74,7 @@ import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
+import { PortfolioWorkspace } from './PortfolioWorkspace';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -409,6 +411,7 @@ function HomeFace({
   const command = commandCopy.useCopy();
   const { hideBalances } = usePreferences();
   const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
+  const desktop = useAppProduct() === 'desktop';
   const start = useHomeStart();
   const fresh =
     !hideBalances &&
@@ -427,7 +430,7 @@ function HomeFace({
     notice,
     steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
-    connect: start.connect ? <ConnectCard /> : null,
+    connect: start.connect && (!desktop || fresh || refused) ? <ConnectCard /> : null,
   };
 
   const drawn: DrawnFace = {
@@ -494,20 +497,23 @@ function HomeFace({
   const [first, second, third] = order.map((id) => panels[id]);
   const stepsInHero = fresh && order[0] === 'work';
 
+  const figure = (
+    <div>
+      {launch ? (
+        <StandingFigure hidden={hideBalances} drawn={drawn} change={<StandingChange hidden={hideBalances} />} />
+      ) : (
+        <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
+      )}
+      {fresh && launch ? (
+        <p className="app-balance__change" data-testid="home-new-line">
+          <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
+        </p>
+      ) : null}
+    </div>
+  );
   const hero = (
     <HeroBalance masked={hideBalances} testId="home-hero" label={command.t('Your balance')}>
-      <div>
-        {launch ? (
-          <StandingFigure hidden={hideBalances} drawn={drawn} change={<StandingChange hidden={hideBalances} />} />
-        ) : (
-          <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
-        )}
-        {fresh && launch ? (
-          <p className="app-balance__change" data-testid="home-new-line">
-            <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
-          </p>
-        ) : null}
-      </div>
+      {figure}
       {refused || fresh ? null : <ValueRanges range={range} onRange={setRange} />}
       {refused || fresh ? null : (
         <div className="app-history">
@@ -529,29 +535,63 @@ function HomeFace({
     >
       <AppScope>
         <h1 data-sr-only="">{t('Home')}</h1>
-        <Grid>
-          <Col span={12} stack>
+        {desktop && !fresh && !refused ? (
+          <>
             <HomeNotices />
-          </Col>
-          <Col span={7} stack="col">
-            {hero}
-            {fresh ? null : (
-              <StandingStrip
-                hidden={hideBalances}
-                onSpendable={() => {
-                  setSpent(true);
-                  setSpending(true);
-                }}
-              />
-            )}
-            {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
-          </Col>
-          <Col span={5} stack="col">
-            {stepsInHero ? null : first}
-            {second}
-            {third}
-          </Col>
-        </Grid>
+            <PortfolioWorkspace
+              figure={figure}
+              hidden={hideBalances}
+              portfolio={portfolio}
+              launch={launch}
+              source={source}
+              markets={markets}
+              tickers={tickers}
+              ranges={<ValueRanges range={range} onRange={setRange} />}
+              chart={<ValueChart range={range} hidden={hideBalances} />}
+              actions={<HomeActions mode={actionMode} onMove={setMove} />}
+              balances={
+                <StandingStrip
+                  hidden={hideBalances}
+                  onSpendable={() => {
+                    setSpent(true);
+                    setSpending(true);
+                  }}
+                />
+              }
+              positions={<OpenPositions hidden={hideBalances} />}
+              connect={start.connect ? <ConnectCard /> : null}
+              panels={order.map((id) => (
+                <div key={id} data-portfolio-panel={id}>
+                  {panels[id]}
+                </div>
+              ))}
+            />
+          </>
+        ) : (
+          <Grid>
+            <Col span={12} stack>
+              <HomeNotices />
+            </Col>
+            <Col span={7} stack="col">
+              {hero}
+              {fresh ? null : (
+                <StandingStrip
+                  hidden={hideBalances}
+                  onSpendable={() => {
+                    setSpent(true);
+                    setSpending(true);
+                  }}
+                />
+              )}
+              {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
+            </Col>
+            <Col span={5} stack="col">
+              {stepsInHero ? null : first}
+              {second}
+              {third}
+            </Col>
+          </Grid>
+        )}
         {spent && spending ? (
           <Sheet title={command.t('Spendable now')} testId="home-spendable-sheet" test={false} onClose={() => setSpending(false)}>
             <StandingSpendable hidden={hideBalances} waiting={<Skel rows={3} label={command.t('Spendable now')} />} />
