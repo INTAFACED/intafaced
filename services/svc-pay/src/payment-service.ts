@@ -646,6 +646,12 @@ export interface PayServiceOptions {
   readonly identityOperationAdmission?: IdentityPayoutAdmissionPort;
   readonly identityAuthorityGuard?: OwnerIdentityAuthorityPort;
   readonly afterPayoutAdmission?: () => void | Promise<void>;
+  /**
+   * How long a merchant payout waits on the rail's answer, in milliseconds (`PAY_PAYOUT_RAIL_WAIT_MS`).
+   * Owner-set. Unset waits as long as the rail takes. Past it the payout refuses
+   * `pay.rail_outcome_unknown`, keeps the hold and the dispatched key, and the reconciler decides.
+   */
+  readonly payoutRailWaitMs?: number | null;
 
   readonly chargebackOutcomeSlots?: number;
 }
@@ -773,6 +779,14 @@ function checkoutRailsAreUnsetPsp(checkoutRails: readonly CheckoutRail[], rails:
   return checkoutRails.every((r) => !rails.has(r.railId) || rails.get(r.railId).mode === 'absent');
 }
 
+function payoutRailWaitOf(value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error('pay.payout_rail_wait_invalid: PAY_PAYOUT_RAIL_WAIT_MS must be a positive whole number of milliseconds');
+  }
+  return value;
+}
+
 export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   sql: PayService['sql'];
   ledger: PayService['ledger'];
@@ -783,6 +797,7 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   affiliateAccrue: PayService['affiliateAccrue'];
   affiliatePayout: PayService['affiliatePayout'];
   afterPayoutAdmission: PayService['afterPayoutAdmission'];
+  payoutRailWaitMs: PayService['payoutRailWaitMs'];
   afterSettlementMerchantLock: PayService['afterSettlementMerchantLock'];
   applyWebhook: PayService['applyWebhook'];
   assertListStatus: PayService['assertListStatus'];
@@ -883,6 +898,7 @@ export class PayService {
   private readonly identityOperationAdmission: IdentityPayoutAdmissionPort | undefined;
   private readonly identityAuthorityGuard: OwnerIdentityAuthorityPort | undefined;
   private readonly afterPayoutAdmission: (() => void | Promise<void>) | undefined;
+  private readonly payoutRailWaitMs: number | null;
   private readonly guards: PayGuards;
   private readonly haltStore: PayHaltStore | undefined;
   private readonly disputeCases: DisputeCaseStore;
@@ -922,6 +938,7 @@ export class PayService {
     this.identityOperationAdmission = options.identityOperationAdmission;
     this.identityAuthorityGuard = options.identityAuthorityGuard;
     this.afterPayoutAdmission = options.afterPayoutAdmission;
+    this.payoutRailWaitMs = payoutRailWaitOf(options.payoutRailWaitMs);
     this.guards = options.guards ?? NOOP_GUARDS;
     this.haltStore = options.haltStore;
     this.disputeCases = options.disputeCases ?? defaultDisputeCaseStore;

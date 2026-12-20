@@ -48,6 +48,33 @@ import {
   toSettlement,
 } from './internal.js';
 
+/** The rail did not answer within the owner's wait. Not a rail answer: the outcome is unknown. */
+export class RailWaitElapsed extends Error {
+  constructor(readonly waitedMs: number) {
+    super(`rail did not answer within ${waitedMs} ms`);
+    this.name = 'RailWaitElapsed';
+  }
+}
+
+/**
+ * Waits on the rail for at most `waitMs`; null waits as long as the rail takes. A late answer is
+ * dropped on purpose: the dispatched key is already journalled, so reconcileDispatchedPayout asks
+ * the rail what happened to it instead of trusting a reply nobody was waiting for.
+ */
+export async function boundedRailWait<T>(call: Promise<T>, waitMs: number | null): Promise<T> {
+  if (waitMs === null) return call;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const elapsed = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RailWaitElapsed(waitMs)), waitMs);
+  });
+  call.catch(() => undefined);
+  try {
+    return await Promise.race([call, elapsed]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function payoutSettlement(
   svc: PayServiceInternal,
   input: {
@@ -310,7 +337,7 @@ export async function payoutSettlement(
           });
         let result: Awaited<ReturnType<typeof adapter.payout>>;
         try {
-          result = await withRailSpan(adapter.id, 'payout', () => adapter.payout(instruction));
+          result = await withRailSpan(adapter.id, 'payout', () => boundedRailWait(adapter.payout(instruction), svc.payoutRailWaitMs));
         } catch (error) {
           await svc.accountRailOutcome({
             kind: 'throw',
@@ -318,6 +345,13 @@ export async function payoutSettlement(
             railId: admission.rail_id,
             connection,
           });
+          if (error instanceof RailWaitElapsed) {
+            throw new PayError(
+              `Payout rail did not answer within ${error.waitedMs} ms; the hold stays until the rail says what happened to the original key`,
+              'pay.rail_outcome_unknown',
+              { settlementId: admission.settlement_id, idempotencyKey, state: 'dispatched', waitedMs: error.waitedMs },
+            );
+          }
           if (priorDispatched) throw unknownDispatch('Earlier payout dispatch is unknown; original hold remains');
           throw error;
         }
