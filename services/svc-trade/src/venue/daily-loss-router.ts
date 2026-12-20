@@ -3,6 +3,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { DAILY_LOSS_GET, DAILY_LOSS_OFF, DAILY_LOSS_SET } from '@intafaced/contracts/trade-daily-loss-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { DailyLossError, type VenueDailyLossLimits } from './daily-loss-limit.js';
+import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<DailyLossError['code'], TRPCError['code']> = {
   'trade.daily_loss_unavailable': 'SERVICE_UNAVAILABLE',
@@ -21,6 +22,8 @@ const refusalOf: RefusalOf = (err) => {
   return e ? { code: e.code, error: new TRPCError({ code: STATUS[e.code], message: e.message, cause: e }) } : undefined;
 };
 
+const guards = { refusalOf, checks: venueChecks };
+
 export function dailyLossRouter(limits: VenueDailyLossLimits | null | undefined) {
   const call = async <T>(fn: (l: VenueDailyLossLimits) => Promise<T>): Promise<T> => {
     if (!limits)
@@ -34,9 +37,9 @@ export function dailyLossRouter(limits: VenueDailyLossLimits | null | undefined)
     get: mountRecord(
       DAILY_LOSS_GET,
       ({ ctx, input }) => call((l) => l.get(ctx.principal, input.owner, { terms: input.terms === true })),
-      refusalOf,
+      guards,
     ),
-    set: mountRecord(DAILY_LOSS_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), refusalOf),
-    off: mountRecord(DAILY_LOSS_OFF, ({ ctx, input }) => call((l) => l.off(ctx.principal, input.owner)), refusalOf),
+    set: mountRecord(DAILY_LOSS_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), guards),
+    off: mountRecord(DAILY_LOSS_OFF, ({ ctx, input }) => call((l) => l.off(ctx.principal, input.owner)), guards),
   });
 }

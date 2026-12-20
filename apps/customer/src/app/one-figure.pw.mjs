@@ -304,10 +304,24 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await expect(holding.locator('button[aria-pressed=true]')).toBeFocused();
   await page.getByTestId('portfolio-positions').click();
   await expect(page.getByTestId('home-open')).toBeVisible();
+  await page.getByRole('button', { name: /^Holdings/ }).click();
+  const held = await holding.count();
+  const whichHavePrices = async () => (await holding.locator('td:nth-of-type(1)').allTextContents()).map((price) => /\d/.test(price));
+  const before = await whichHavePrices();
+  expect(before).toContain(true);
   await page.getByRole('button', { name: 'Hide balances' }).click();
-  await expect(holding).toHaveCount(0);
   await expect(ticket).toHaveCount(0);
-  await expect(page.locator('[data-contributor] button,button[data-contributor]')).toHaveCount(0);
+  await expect(holding).toHaveCount(held);
+  await expect.poll(whichHavePrices).toEqual(before);
+  for (const cell of await holding.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);
+  await expect(page.locator('#root .portfolio-price strong')).toHaveText(/\d/);
+  for (const figure of await page.locator('#root .portfolio-owned bdi').all()) await expect(figure).toHaveText(/^•+( [A-Z]+)?$/);
+  const contributors = page.locator('button[data-contributor]');
+  await expect(contributors.first()).toBeVisible();
+  for (const row of await contributors.all()) {
+    await expect(row.locator('> span').last()).toHaveText(/^•+$/);
+    await expect(row.locator('rect')).toHaveCount(0);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
   await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);

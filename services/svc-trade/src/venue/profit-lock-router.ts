@@ -4,6 +4,7 @@ import { PROFIT_LOCK_DECLINE, PROFIT_LOCK_GET, PROFIT_LOCK_SET } from '@intaface
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { ProfitLockError, type VenueProfitLocks } from './profit-lock.js';
 import { UserVenueDoorError } from './user-venue-door.js';
+import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<ProfitLockError['code'], TRPCError['code']> = {
   'trade.profit_lock_unavailable': 'SERVICE_UNAVAILABLE',
@@ -26,6 +27,8 @@ const refusalOf: RefusalOf = (err) => {
   return e ? { code: e.code, error: new TRPCError({ code: STATUS[e.code], message: e.message, cause: e }) } : undefined;
 };
 
+const guards = { refusalOf, checks: venueChecks };
+
 export function profitLockRouter(locks: VenueProfitLocks | null | undefined) {
   const call = async <T>(fn: (l: VenueProfitLocks) => Promise<T>): Promise<T> => {
     if (!locks)
@@ -33,12 +36,12 @@ export function profitLockRouter(locks: VenueProfitLocks | null | undefined) {
     return fn(locks);
   };
   return router({
-    get: mountRecord(PROFIT_LOCK_GET, ({ ctx, input }) => call((l) => l.get(ctx.principal, input.owner)), refusalOf),
-    set: mountRecord(PROFIT_LOCK_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), refusalOf),
+    get: mountRecord(PROFIT_LOCK_GET, ({ ctx, input }) => call((l) => l.get(ctx.principal, input.owner)), guards),
+    set: mountRecord(PROFIT_LOCK_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), guards),
     decline: mountRecord(
       PROFIT_LOCK_DECLINE,
       ({ ctx, input }) => call((l) => l.decline(ctx.principal, input.owner, input.offerKey)),
-      refusalOf,
+      guards,
     ),
   });
 }

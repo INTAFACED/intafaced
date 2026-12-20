@@ -28,7 +28,7 @@ export const readStreamHosts = (api: ApiClient, signal: AbortSignal): Promise<Ap
 
 async function readStreamService<T>(path: string, schema: z.ZodType<T>, signal: AbortSignal): Promise<ApiResult<T>> {
   try {
-    const response = await fetch(`/ws${path}`, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
+    const response = await fetch(`/ws${path}`, { signal, credentials: 'same-origin', headers: { accept: 'application/json' } });
     if (!response.ok)
       return { ok: false, reason: 'unreachable', message: `svc-ws ${path} answered ${response.status}`, status: response.status };
     const parsed = schema.safeParse(await response.json());

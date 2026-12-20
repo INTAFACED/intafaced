@@ -3,6 +3,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { COOL_DOWN_GET, COOL_DOWN_OFF, COOL_DOWN_SET } from '@intafaced/contracts/trade-cool-down-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { CoolDownError, type VenueCoolDowns } from './cool-down.js';
+import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<CoolDownError['code'], TRPCError['code']> = {
   'trade.cool_down_unavailable': 'SERVICE_UNAVAILABLE',
@@ -20,6 +21,8 @@ const refusalOf: RefusalOf = (err) => {
   return e ? { code: e.code, error: new TRPCError({ code: STATUS[e.code], message: e.message, cause: e }) } : undefined;
 };
 
+const guards = { refusalOf, checks: venueChecks };
+
 export function coolDownRouter(coolDowns: VenueCoolDowns | null | undefined) {
   const call = async <T>(fn: (c: VenueCoolDowns) => Promise<T>): Promise<T> => {
     if (!coolDowns)
@@ -30,8 +33,8 @@ export function coolDownRouter(coolDowns: VenueCoolDowns | null | undefined) {
     return fn(coolDowns);
   };
   return router({
-    get: mountRecord(COOL_DOWN_GET, ({ ctx, input }) => call((c) => c.get(ctx.principal, input.owner)), refusalOf),
-    set: mountRecord(COOL_DOWN_SET, ({ ctx, input }) => call((c) => c.set(ctx.principal, input)), refusalOf),
-    off: mountRecord(COOL_DOWN_OFF, ({ ctx, input }) => call((c) => c.off(ctx.principal, input.owner)), refusalOf),
+    get: mountRecord(COOL_DOWN_GET, ({ ctx, input }) => call((c) => c.get(ctx.principal, input.owner)), guards),
+    set: mountRecord(COOL_DOWN_SET, ({ ctx, input }) => call((c) => c.set(ctx.principal, input)), guards),
+    off: mountRecord(COOL_DOWN_OFF, ({ ctx, input }) => call((c) => c.off(ctx.principal, input.owner)), guards),
   });
 }
