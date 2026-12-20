@@ -203,6 +203,17 @@ describe('the F key over one market’s panel flattens that market alone', () =>
     expect(verdict()?.textContent).toContain('All clear on ETH-PERP: TEST venue reads no open position and no open order on it');
   });
 
+  // Catches: a missing market opening a review for every position. Types cannot check a missing runtime argument, and the other holds all pass a symbol.
+  it('an omitted market on the shortcut cannot open an account-wide review', async () => {
+    const run = vi.fn<RunAction>();
+    const handle = createRef<FlattenHoldHandle>();
+    render(run, [position('BTC-PERP', 'long', '0.5'), position('ETH-PERP', 'short', '2')], [], vi.fn(), 20, handle);
+    act(() => Reflect.apply(handle.current!.start, handle.current, []));
+    await pass(700);
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('a market with no position and no order starts no hold', async () => {
     const run = vi.fn<RunAction>();
     const handle = createRef<FlattenHoldHandle>();
@@ -238,7 +249,11 @@ describe('Flatten everything (J-derivatives-33)', () => {
       return filled;
     });
     render(run, [position('BTC-PERP', 'long', '0.5'), position('ETH-PERP', 'short', '2')], [order('BTC-PERP', '0xa1')], onSettled);
-    await flatten();
+    await hold();
+    expect(review()?.textContent).toContain('BTC-PERP');
+    expect(review()?.textContent).toContain('ETH-PERP');
+    expect(run).not.toHaveBeenCalled();
+    await confirm();
     expect(run).toHaveBeenCalledTimes(3);
     const [cancel, btc, eth] = run.mock.calls.map((c) => c[0] as Record<string, unknown>) as [
       Record<string, unknown>,
