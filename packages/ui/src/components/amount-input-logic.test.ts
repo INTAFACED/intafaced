@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SUPPORTED_LOCALES, formatNumber } from '@intafaced/i18n';
 import {
   decimalsOf,
   fromScaled,
@@ -284,5 +285,69 @@ describe('parsePasted (no silent misreads)', () => {
     expect(parsePasted('1.5e-3', p8)).toBeNull();
     expect(parsePasted('1.5 BTC (2 orders)', p8)).toBeNull();
     expect(parsePasted('1x2', p8)).toBeNull();
+  });
+});
+
+describe("parsePasted (the app's own figures in the person's language, #16307)", () => {
+  const p2 = (locale: string) => ({ precision: 2, locale });
+
+  it('reads lakh grouping where the language groups in lakhs', () => {
+    expect(parsePasted('12,34,567.89', p2('hi'))).toBe('1234567.89');
+    expect(parsePasted('12,34,567.89', p2('bn'))).toBe('1234567.89');
+    expect(parsePasted('12,34,567', p2('hi'))).toBe('1234567');
+    expect(parsePasted('1,00,000', p2('hi'))).toBe('100000');
+    expect(parsePasted('₹ 1,23,45,678.90', p2('hi'))).toBe('12345678.90');
+    expect(parsePasted('1,234,567.89', p2('hi'))).toBe('1234567.89');
+  });
+
+  it('still refuses lakh grouping in a language that groups in thousands', () => {
+    expect(parsePasted('1,23,456', p2('en'))).toBeNull();
+    expect(parsePasted('12,34,567.89', p2('en'))).toBeNull();
+    expect(parsePasted('12,34,567.89', p2('de'))).toBeNull();
+    expect(parsePasted('1.23.456', p2('de'))).toBeNull();
+  });
+
+  it('refuses a malformed lakh grouping in Hindi', () => {
+    expect(parsePasted('1,2,34,567', p2('hi'))).toBeNull();
+    expect(parsePasted('123,45,678', p2('hi'))).toBeNull();
+    expect(parsePasted('12,34,56', p2('hi'))).toBeNull();
+    expect(parsePasted('12,345,67', p2('hi'))).toBeNull();
+  });
+
+  it('reads native digits and Arabic-script marks', () => {
+    expect(parsePasted('১২,৩৪,৫৬৭.৮৯', p2('bn'))).toBe('1234567.89');
+    expect(parsePasted('١٬٢٣٤٬٥٦٧٫٨٩', p2('ar'))).toBe('1234567.89');
+    expect(parsePasted('۱٬۲۳۴٬۵۶۷٫۸۹', p2('fa'))).toBe('1234567.89');
+    expect(parsePasted('١٬٢٣٤.٥٦', p2('sd'))).toBe('1234.56');
+    expect(parsePasted('٠٫٥', { precision: 8, locale: 'ar' })).toBe('0.5');
+    expect(parsePasted('١٫٢٣٤', { precision: 8, locale: 'ar' })).toBe('1.234');
+  });
+
+  it('refuses Arabic-script marks that are not a figure', () => {
+    expect(parsePasted('١٬٢٣', p2('ar'))).toBeNull();
+    expect(parsePasted('١٬٢٣٤.٥٦٫٧', p2('ar'))).toBeNull();
+    expect(parsePasted('١٬٢٣٤,٥', p2('ar'))).toBeNull();
+    expect(parsePasted('١٫٢٫٣', p2('ar'))).toBeNull();
+  });
+
+  it('refuses a digit it cannot read instead of dropping it', () => {
+    expect(parsePasted('12\u{1D7D3}', p2('en'))).toBeNull();
+    expect(parsePasted('\u{1D7D3}12', p2('en'))).toBeNull();
+  });
+
+  // Catches: a figure the app itself shows in a supported language that pastes back as nothing (lakh grouping in
+  // hi, bn, gu; native digits in bn, mr, ne, my; Arabic marks in ar, fa, sd), whatever decimal mark the box is set to.
+  it('reads back every figure the app formats, in every supported language', () => {
+    const missed: string[] = [];
+    for (const { code } of SUPPORTED_LOCALES) {
+      for (const value of ['1234.56', '12345.67', '1234567.89', '0.50']) {
+        const shown = formatNumber(value, code, { minFractionDigits: 2, maxFractionDigits: 2 });
+        for (const decimalSeparator of ['.', ','] as const) {
+          const read = parsePasted(shown, { precision: 2, locale: code, decimalSeparator });
+          if (read !== value) missed.push(`${code} ${decimalSeparator} ${shown} -> ${read}`);
+        }
+      }
+    }
+    expect(missed).toEqual([]);
   });
 });
