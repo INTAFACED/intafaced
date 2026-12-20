@@ -321,7 +321,7 @@ test('judgeFile: rule 6, a room never reads an old token name, and is told the r
 });
 
 // Catches: a migrated room's sheet reading an old kit's name, sizing in pixels inside a query, or naming a font of its own;
-// the account, money and Notifications rooms held this with tests that read their CSS (#16313).
+// the account, money and Notifications rooms' tests that read their CSS hold it too, until their 90-day windows end (#16313).
 test("judgeFile: a migrated room's sheet reads only the kit's names and fonts, and sizes in rem inside a query too (#16313)", () => {
   const eq = counter();
   const rooms = new Set(['apps/customer/src/features/money']);
