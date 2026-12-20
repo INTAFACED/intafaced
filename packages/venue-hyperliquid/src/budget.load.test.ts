@@ -80,8 +80,8 @@ async function run(wave: Wave, box: Box_, minutes = 10): Promise<Run> {
           refusedBy[Math.floor((Date.now() - startAll) / 60_000)] = (refusedBy[Math.floor((Date.now() - startAll) / 60_000)] ?? 0) + 1;
         if (lane === 'order') orderRefused += 1;
         if (Date.now() < warmUpEndsMs) return;
-        if (lane === 'person') personRefused += 1;
         if (lane === 'background') backgroundRefused += 1;
+        else personRefused += 1;
       }),
     );
   const wallet = (i: number) => `0x${i.toString(16).padStart(40, '0')}`;
@@ -217,6 +217,7 @@ describe('the box under a wave of testers', { timeout: 180_000 }, () => {
     expect(worst(now) - worst(idleNow)).toBeLessThan(BOX_WEIGHT_BUDGET.limit / 5);
     expect(now.answered429).toBe(0);
     expect(now.personRefused).toBe(0);
+    expect(now.orderRefused).toBe(0);
   });
 
   it("measured: Phantom's wave, 50 open desks with 5 trading and their journals open, stays under the budget", async () => {
