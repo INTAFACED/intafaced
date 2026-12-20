@@ -213,6 +213,15 @@ export class PayoutDestinationChange {
     return { destinationId: input.destinationId, state: 'unverified', changed: out.changed };
   }
 
+  /**
+   * The gate for the owner's own writes to the destination book that need no step-up: choosing the default and
+   * removing an unverified destination. Being able to inspect a merchant — a team read role, a sub-merchant tree
+   * grant, a read scope — never reaches here; only the merchant's owner, in an interactive session, not by API key.
+   */
+  async assertOwnerWrite(caller: DestinationCaller, merchantId: string): Promise<void> {
+    await this.assertCaller(caller, merchantId, ['owner']);
+  }
+
   private async assertCaller(
     caller: DestinationCaller,
     merchantId: string,
