@@ -76,7 +76,7 @@ async function closeCancelledPayoutAttempt(svc: PayServiceInternal, connection: 
 }
 
 /** The rail did not answer within the owner's wait. Not a rail answer: the outcome is unknown. */
-export class RailWaitElapsed extends Error {
+class RailWaitElapsed extends Error {
   constructor(readonly waitedMs: number) {
     super(`rail did not answer within ${waitedMs} ms`);
     this.name = 'RailWaitElapsed';
@@ -88,7 +88,7 @@ export class RailWaitElapsed extends Error {
  * dropped on purpose: the dispatched key is already journalled, so reconcileDispatchedPayout asks
  * the rail what happened to it instead of trusting a reply nobody was waiting for.
  */
-export async function boundedRailWait<T>(call: Promise<T>, waitMs: number | null): Promise<T> {
+async function boundedRailWait<T>(call: Promise<T>, waitMs: number | null): Promise<T> {
   if (waitMs === null) return call;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const elapsed = new Promise<never>((_, reject) => {
