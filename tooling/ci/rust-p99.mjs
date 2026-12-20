@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NUMBERS } from './ceilings.mjs';
 import { autoRevertOf } from './exact-revert.mjs';
 
@@ -69,7 +69,7 @@ async function main(argv) {
   const [dex, drive, file] = ['--dex', '--drive', '--ceilings'].map(arg);
   const c = JSON.parse(readFileSync(file, 'utf8')).numbers?.[NAME];
   if (!c) return void console.log(`${file} holds no ${NAME} ceiling yet: nothing to judge by`);
-  const requests = new URL('../bench/shadow/dex-requests.mjs', import.meta.url).pathname;
+  const requests = fileURLToPath(new URL('../bench/shadow/dex-requests.mjs', import.meta.url));
   const upstream = spawn(drive, ['--serve-upstream', String(UPSTREAM)], { stdio: 'ignore' });
   const p99s = [];
   try {

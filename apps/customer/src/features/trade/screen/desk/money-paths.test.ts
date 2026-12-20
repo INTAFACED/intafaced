@@ -5,7 +5,7 @@ import { findFloatViolations } from '../../../../data/money-paths.test';
 
 describe('no float in the desk', () => {
   it('no desk source file converts a money value to a float', () => {
-    const here = new URL('.', import.meta.url).pathname;
+    const here = import.meta.dirname;
     const files = readdirSync(here).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name));
     expect(files.length).toBeGreaterThan(10);
     const offenders = files
