@@ -13,7 +13,7 @@ export interface VenueRiskRowProps {
   owner: string | null;
   positions: VenuePosition[] | null;
   orders: VenueOrder[];
-  ordersRead?: 'answered' | 'waiting' | 'failed';
+  ordersRead: 'answered' | 'waiting' | 'failed';
   netAt: NetAt;
   whyUnknown: WhyUnknown;
   run: RunAction;
@@ -29,7 +29,7 @@ export function VenueRiskRow({
   owner,
   positions,
   orders,
-  ordersRead = 'answered',
+  ordersRead,
   netAt,
   whyUnknown,
   run,

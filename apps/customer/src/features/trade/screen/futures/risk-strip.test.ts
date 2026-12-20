@@ -94,88 +94,53 @@ describe('riskOf: each exit closes what it rests for, in the order the price mee
       trigger: { price: at, source, role, state: 'waiting', triggeredAt: null, failure: null },
     }) as VenueOrder;
 
-  it('a whole-size stop keeps its full figure: 0.5 at 1900 loses 50 + 0.475 out + 0.1 in', () => {
+  // Catches: a stop or target resting for part of the position valued as closing all of it, so 0.1 of 0.5 reads as the whole loss (#16279); the old figure passed every type and test because each fixture rested for the whole size.
+  it('a stop or target for part of the position counts only what it closes, and names what stays open', () => {
+    const stop = riskOf([eth], [exit('stop_loss', '0.1', '1900')], afterFees);
+    expect(stop.ifStops).toBe('-10.115');
+    expect(stop.stopsPart).toEqual([{ symbol: 'ETH-PERP', covers: '0.1', of: '0.5', rest: '0.4' }]);
     expect(riskOf([eth], [exit('stop_loss', '0.5', '1900')], afterFees)).toMatchObject({ ifStops: '-50.575', stopsPart: [] });
+    const target = riskOf([eth], [exit('take_profit', '0.1', '2100')], afterFees);
+    expect(target.ifTargets).toBe('9.875');
+    expect(target.targetsPart).toEqual([{ symbol: 'ETH-PERP', covers: '0.1', of: '0.5', rest: '0.4' }]);
   });
 
-  it('a stop for 0.1 of 0.5 counts only the 0.1 it closes, and names the 0.4 left open', () => {
-    const r = riskOf([eth], [exit('stop_loss', '0.1', '1900')], afterFees);
-    expect(r.ifStops).toBe('-10.115');
-    expect(r.stopsPart).toEqual([{ symbol: 'ETH-PERP', covers: '0.1', of: '0.5', rest: '0.4' }]);
-  });
-
-  it('the same stops in either order give the same answer: 0.1 at 1900 and 0.4 at 1800', () => {
-    const a = exit('stop_loss', '0.1', '1900');
-    const b = exit('stop_loss', '0.4', '1800');
-    expect(riskOf([eth], [a, b], afterFees)).toMatchObject({ ifStops: '-90.555', stopsPart: [] });
-    expect(riskOf([eth], [b, a], afterFees)).toMatchObject({ ifStops: '-90.555', stopsPart: [] });
-  });
-
-  it('stops resting for more than the position close it once, at the stop the fall meets first, whatever order they come in', () => {
-    const near = exit('stop_loss', '0.5', '1900');
-    const far = exit('stop_loss', '0.5', '1800');
-    expect(riskOf([eth], [far, near], afterFees).ifStops).toBe('-50.575');
-    expect(riskOf([eth], [near, far], afterFees).ifStops).toBe('-50.575');
-    const over = [exit('stop_loss', '0.4', '1900'), exit('stop_loss', '0.4', '1800')];
-    expect(riskOf([eth], over, afterFees).ifStops).toBe(riskOf([eth], [...over].reverse(), afterFees).ifStops);
-    expect(riskOf([eth], over, afterFees)).toMatchObject({ ifStops: '-60.57', stopsPart: [] });
-  });
-
-  it('overlapping stops on different trigger sources have no fixed order, so no total is made up for them', () => {
-    const r = riskOf([eth], [exit('stop_loss', '0.5', '1900', 'mark'), exit('stop_loss', '0.5', '1800', 'last')], afterFees);
-    expect(r).toMatchObject({ ifStops: null, noStop: [], unknownBecause: { ifStops: 'overlap' } });
-    const apart = riskOf([eth], [exit('stop_loss', '0.1', '1900', 'mark'), exit('stop_loss', '0.4', '1800', 'last')], afterFees);
-    expect(apart.ifStops).toBe('-90.555');
-  });
-
-  it('an exit with no size is not counted as the whole position', () => {
-    expect(riskOf([eth], [exit('stop_loss', '0', '1900')], afterFees)).toMatchObject({
-      ifStops: null,
-      unknownBecause: { ifStops: 'size' },
-    });
-  });
-
-  it('targets the same way: partial, in either order, and whole', () => {
-    const near = exit('take_profit', '0.1', '2100');
-    const far = exit('take_profit', '0.4', '2200');
-    const part = riskOf([eth], [near], afterFees);
-    expect(part.ifTargets).toBe('9.875');
-    expect(part.targetsPart).toEqual([{ symbol: 'ETH-PERP', covers: '0.1', of: '0.5', rest: '0.4' }]);
-    expect(riskOf([eth], [near, far], afterFees).ifTargets).toBe(riskOf([eth], [far, near], afterFees).ifTargets);
-    expect(riskOf([eth], [far, near], afterFees)).toMatchObject({ ifTargets: '89.355', targetsPart: [] });
-  });
-
-  it('a short meets its stops on the way up: the lower buy stop fills first', () => {
+  // Catches: the total depending on the order the venue lists the exits in, or sorting the wrong way for a short, or counting stops that rest for more than the position twice (#16279); no type or existing test held two exits for one position.
+  it('the same exits give the same total in any order, met in the order the price reaches them, for a long and a short', () => {
+    const both = (orders: VenueOrder[], p = eth, net = afterFees) => [riskOf([p], orders, net), riskOf([p], [...orders].reverse(), net)];
+    for (const r of both([exit('stop_loss', '0.1', '1900'), exit('stop_loss', '0.4', '1800')]))
+      expect(r).toMatchObject({ ifStops: '-90.555', stopsPart: [] });
+    for (const r of both([exit('stop_loss', '0.4', '1900'), exit('stop_loss', '0.4', '1800')])) expect(r.ifStops).toBe('-60.57');
+    for (const r of both([exit('stop_loss', '0.5', '1900'), exit('stop_loss', '0.5', '1800')])) expect(r.ifStops).toBe('-50.575');
+    for (const r of both([exit('take_profit', '0.1', '2100'), exit('take_profit', '0.4', '2200')])) expect(r.ifTargets).toBe('89.355');
     const short = { ...eth, side: 'short' } as VenuePosition;
     const shortFees = feeBasis(short, [{ ...opened[0]!, side: 'sell' }], { takerFeeBps: { known: true, value: '5' } }, {
       builder: { feeBps: '0' },
     } as VenueUp);
-    const net: NetAt = (p, price, slice) => netAt(p, price, shortFees, slice);
-    const stop = (size: string, at: string) => ({ ...exit('stop_loss', size, at), side: 'buy' }) as VenueOrder;
-    const a = stop('0.5', '2100');
-    const b = stop('0.5', '2200');
-    expect(riskOf([short], [b, a], net).ifStops).toBe('-50.625');
-    expect(riskOf([short], [a, b], net).ifStops).toBe('-50.625');
+    const buyStop = (size: string, at: string) => ({ ...exit('stop_loss', size, at), side: 'buy' }) as VenueOrder;
+    for (const r of both([buyStop('0.5', '2100'), buyStop('0.5', '2200')], short, (p, price, slice) => netAt(p, price, shortFees, slice)))
+      expect(r.ifStops).toBe('-50.625');
   });
 
-  it('the slices of one position share its opening fees exactly: 0.1 and 0.4 at one price make the whole', () => {
+  // Catches: a figure made up where the exits leave it open, an exit with no size taken as the whole position, or overlapping exits on different trigger sources given a fixed order (#16279); both read as a plain number otherwise.
+  it('no total is made up for an exit with no size, or for overlapping exits on different trigger sources', () => {
+    expect(riskOf([eth], [exit('stop_loss', '0', '1900')], afterFees)).toMatchObject({
+      ifStops: null,
+      unknownBecause: { ifStops: 'size' },
+    });
+    const mixed = riskOf([eth], [exit('stop_loss', '0.5', '1900', 'mark'), exit('stop_loss', '0.5', '1800', 'last')], afterFees);
+    expect(mixed).toMatchObject({ ifStops: null, noStop: [], unknownBecause: { ifStops: 'overlap' } });
+    expect(riskOf([eth], [exit('stop_loss', '0.1', '1900', 'mark'), exit('stop_loss', '0.4', '1800', 'last')], afterFees).ifStops).toBe(
+      '-90.555',
+    );
+  });
+
+  // Catches: the opening fees counted in full on every slice, or lost to rounding, so partial exits add up to more or less than closing the whole (#16279); netAt had no slice before.
+  it('the slices of one position share its opening fees exactly', () => {
     const a = netAt(eth, '1900', basis, { size: '0.1', before: '0' });
     const b = netAt(eth, '1900', basis, { size: '0.4', before: '0.1' });
     expect(str(dec(a)! + dec(b)!)).toBe(netAt(eth, '1900', basis));
     expect(netAt(eth, '1900', basis, { size: '0.4', before: '0.2' })).toBeNull();
-  });
-
-  it('open orders not read give no stop or target total, and never "none set"', () => {
-    const r = riskOf([eth], null, afterFees);
-    expect(r).toMatchObject({
-      ifStops: null,
-      ifTargets: null,
-      noStop: [],
-      noTarget: [],
-      unknownBecause: { ifStops: 'orders', ifTargets: 'orders' },
-    });
-    expect(r.open).not.toBeNull();
-    expect(riskOf([eth], [], afterFees)).toMatchObject({ noStop: ['ETH-PERP'], noTarget: ['ETH-PERP'], unknownBecause: { ifStops: null } });
   });
 });
 

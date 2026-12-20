@@ -37,7 +37,7 @@ export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: re
   );
 }
 
-export type AccountRowBase = Omit<VenueRiskRowProps, 'positions' | 'orders' | 'netAt' | 'whyUnknown'>;
+export type AccountRowBase = Omit<VenueRiskRowProps, 'positions' | 'orders' | 'ordersRead' | 'netAt' | 'whyUnknown'>;
 
 export function AccountRow(base: AccountRowBase) {
   const now = nowOf(useVenueAccount(base.owner, { positions: true }));
