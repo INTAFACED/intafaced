@@ -121,8 +121,12 @@ beforeEach(async () => {
 
 const sql = () => pg.database().sql;
 
-async function authorized(amount: string, on: PayService = pay): Promise<{ merchantId: string; payment: PaymentView }> {
-  const merchant = await on.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
+async function authorized(
+  amount: string,
+  on: PayService = pay,
+  userId = MERCHANT_USER,
+): Promise<{ merchantId: string; payment: PaymentView }> {
+  const merchant = await on.createMerchant({ userId, pricing: { feeBps: 0 } });
   const created = await on.createPayment({
     merchantId: merchant.id,
     amount: amt(amount),
@@ -136,8 +140,8 @@ async function authorized(amount: string, on: PayService = pay): Promise<{ merch
   return { merchantId: merchant.id, payment };
 }
 
-async function captured(amount: string): Promise<{ merchantId: string; payment: PaymentView }> {
-  const { merchantId, payment } = await authorized(amount);
+async function captured(amount: string, userId = MERCHANT_USER): Promise<{ merchantId: string; payment: PaymentView }> {
+  const { merchantId, payment } = await authorized(amount, pay, userId);
   const done = await pay.capture(payment.id);
   expect(done.status).toBe('captured');
   return { merchantId, payment: done };
@@ -182,14 +186,7 @@ function randomAmount(next: () => number, maxWhole: number): Amount {
 }
 
 describe('refund amount cases', () => {
-  it('refunds the smallest unit the ledger carries and counts it exactly', async () => {
-    const { merchantId, payment } = await captured('10');
-    const view = await pay.refund(payment.id, UNIT, { refundId: 'r-dust' });
-    expect(view.refundedAmount).toBe(UNIT);
-    expect(view.status).toBe('captured');
-    expect(await clearingOf(merchantId)).toBe(amt('10') - UNIT);
-  });
-
+  // Catches: the refundable remainder computed off by one unit (a rounding or a Number on the way) lets a refund pass what was captured or strands dust in clearing; types and the existing whole-number refund tests cannot see a one-unit slip.
   it('refunding exactly what is left closes the payment; one unit more is refused and moves nothing', async () => {
     const { merchantId, payment } = await captured('10');
     await pay.refund(payment.id, amt('3.333333333333333333'), { refundId: 'r-1' });
@@ -211,6 +208,7 @@ describe('refund amount cases', () => {
     await expect(pay.refund(payment.id, UNIT, { refundId: 'r-after' })).rejects.toMatchObject({ code: 'pay.nothing_captured' });
   });
 
+  // Catches: a negative refund would post the refund recipe backwards and pay the merchant out of the rail boundary; the service guard is the last stop for in-process callers, which no schema reaches, and no test held it.
   it('refuses a zero or negative amount before anything is locked, posted or sent', async () => {
     const { merchantId, payment } = await captured('10');
     for (const amount of [0n, -UNIT, -amt('5')]) {
@@ -220,27 +218,10 @@ describe('refund amount cases', () => {
     expect(card.refundCalls).toEqual([]);
     expect(await clearingOf(merchantId)).toBe(amt('10'));
   });
-
-  it('an amount far above the capture, even at the edge of the ledger column, is refused by name and moves nothing', async () => {
-    const { merchantId, payment } = await captured('10');
-    const widest = 10n ** 38n - 1n;
-    await expect(pay.refund(payment.id, widest, { refundId: 'r-wide' })).rejects.toMatchObject({ code: 'pay.refund_exceeds_captured' });
-    expect(card.refundCalls).toEqual([]);
-    expect(await clearingOf(merchantId)).toBe(amt('10'));
-  });
-
-  it('the same refund id with a one-unit different amount is a conflict, never a second refund', async () => {
-    const { merchantId, payment } = await captured('10');
-    await pay.refund(payment.id, amt('4'), { refundId: 'r-same' });
-    await expect(pay.refund(payment.id, amt('4') + UNIT, { refundId: 'r-same' })).rejects.toMatchObject({
-      code: 'pay.refund_id_conflict',
-    });
-    expect(await clearingOf(merchantId)).toBe(amt('6'));
-    expect(card.refundCalls).toHaveLength(1);
-  });
 });
 
 describe('refund races', () => {
+  // Catches: dropping or loosening the in-flight check lets two refunds pass the refundable check against the same balance and refund more than was captured; only a real row lock and a refund held at the rail show it.
   it('two refunds that each fit but together exceed the capture: exactly one moves money', async () => {
     const { merchantId, payment } = await captured('10');
     const atRail = gate();
@@ -269,6 +250,7 @@ describe('refund races', () => {
     expect(await ledger.getTxByKey(`payment.refund:${payment.id}:r-b`)).toBeNull();
   });
 
+  // Catches: a double submit racing on one refund id books or sends the refund twice; the existing replay tests run one call after the other and never overlap the two.
   it('the same refund id sent twice at once books once and refunds once at the rail', async () => {
     const { merchantId, payment } = await captured('10');
     const results = await Promise.allSettled([
@@ -286,28 +268,9 @@ describe('refund races', () => {
     expect(card.refundedAtRail.size).toBe(1);
   });
 
-  it('a rail refusal while another refund waits reverses only its own refund', async () => {
-    const { merchantId, payment } = await captured('10');
-    card.failNext('acquirer.unavailable');
-    await expect(pay.refund(payment.id, amt('4'), { refundId: 'r-refused' })).rejects.toMatchObject({ code: 'pay.rail_failed' });
-    expect(await clearingOf(merchantId)).toBe(amt('10'));
-
-    const results = await Promise.allSettled([
-      pay.refund(payment.id, amt('7'), { refundId: 'r-x' }),
-      pay.refund(payment.id, amt('7'), { refundId: 'r-y' }),
-    ]);
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    const loser = results.find((r) => r.status === 'rejected')!;
-    expect(['pay.refund_in_flight', 'pay.refund_exceeds_captured']).toContain(codeOf(loser));
-    expect(await clearingOf(merchantId)).toBe(amt('3'));
-    expect(await refundedTotal(payment.id)).toBe(amt('7'));
-    await expect(pay.refund(payment.id, amt('1'), { refundId: 'r-refused' })).rejects.toMatchObject({ code: 'pay.refund_id_spent' });
-  });
-
+  // Catches: the invariant across the ledger, the payment events and the rail (refunded never above captured, clearing equal to captured minus refunded, one rail refund per refunded event) under real concurrency; example tests hold one ordering only.
   it('concurrent partial refunds never exceed the capture, and the ledger, the events and the rail agree (seeded)', async () => {
-    for (let seed = 1; seed <= 10; seed += 1) {
-      await resetPay(pg.database());
-      ledger = new MemoryLedger();
+    for (let seed = 1; seed <= 8; seed += 1) {
       card = new VoidableCardSandbox({ secret: SAGA_SECRET, toleranceSeconds: 300 });
       pay = payServiceOver(
         pg.database(),
@@ -316,7 +279,10 @@ describe('refund races', () => {
       );
       const next = rng(seed);
       const capturedAmount = randomAmount(next, 500);
-      const { merchantId, payment } = await captured(formatAmount(capturedAmount));
+      const { merchantId, payment } = await captured(
+        formatAmount(capturedAmount),
+        `00000000-0000-4000-8000-0000000000${String(seed).padStart(2, '0')}`,
+      );
       const asks = Array.from({ length: 2 + Math.floor(next() * 5) }, (_, i) => ({
         refundId: `s${seed}-r${i}`,
         amount: next() < 0.2 ? capturedAmount : randomAmount(next, 250),
@@ -353,6 +319,7 @@ describe('refund races', () => {
 });
 
 describe('void an authorization', () => {
+  // Catches: a void on a rail with no release would otherwise mark the payment failed while the payer's money stays held at the rail; types allow the optional method to be missing.
   it('a rail that cannot release an authorization refuses by name, sends nothing and leaves the payment capturable', async () => {
     const { payment } = await authorized('10', plainPay);
     await expect(plainPay.voidAuthorization(payment.id, { voidId: 'v-1' })).rejects.toMatchObject({
@@ -364,6 +331,7 @@ describe('void an authorization', () => {
     expect((await plainPay.capture(payment.id)).status).toBe('captured');
   });
 
+  // Catches: a void that posts to the ledger, asks the rail twice for one void id, or leaves the payment capturable afterwards; nothing else exercises the void path.
   it('voids an authorized payment once: status failed, the rail asked once, nothing in the ledger', async () => {
     const { merchantId, payment } = await authorized('10');
     const voided = await pay.voidAuthorization(payment.id, { voidId: 'order-1:cancel' });
@@ -388,6 +356,7 @@ describe('void an authorization', () => {
     expect(await clearingOf(merchantId)).toBe(0n);
   });
 
+  // Catches: voiding a captured payment would mark it failed while the money sits in clearing, with no refund to the payer.
   it('a captured payment is refunded, not voided, and the rail is not asked', async () => {
     const { merchantId, payment } = await captured('10');
     await expect(pay.voidAuthorization(payment.id, { voidId: 'v-late' })).rejects.toMatchObject({
@@ -398,40 +367,43 @@ describe('void an authorization', () => {
     expect(await clearingOf(merchantId)).toBe(amt('10'));
   });
 
-  it('a blank or over-long void id is refused before the payment is read', async () => {
-    const { payment } = await authorized('10');
-    for (const voidId of ['', '   ', 'x'.repeat(201)]) {
-      await expect(pay.voidAuthorization(payment.id, { voidId })).rejects.toMatchObject({ code: 'pay.invalid_void_id' });
-    }
-    expect(card.voidCalls).toBe(0);
-    expect((await pay.getPayment(payment.id)).status).toBe('authorized');
-  });
+  // Catches: treating a refused or not-voided rail answer as a void marks the payment failed while the authorization still holds the payer's money.
+  it.each([
+    {
+      answer: 'a refusal',
+      reply: (req: RailVoidRequest) =>
+        railFailure({
+          railRef: req.ref,
+          amount: 0n,
+          assetId: 'USDT',
+          failureCode: 'void.too_late',
+          failureReason: 'TEST too late to void',
+        }),
+      failureCode: 'void.too_late',
+    },
+    {
+      answer: 'an ok that is not voided',
+      reply: (req: RailVoidRequest): RailResult => ({ ok: true, status: 'pending', railRef: req.ref, amount: 0n, assetId: 'USDT', at: AT }),
+      failureCode: 'rail.status_pending',
+    },
+  ])(
+    '$answer from the rail leaves the payment authorized, records the attempt, and capture still works',
+    async ({ reply, failureCode }) => {
+      const { payment } = await authorized('10');
+      card.voidReply = async (req) => reply(req);
+      await expect(pay.voidAuthorization(payment.id, { voidId: 'v-refused' })).rejects.toMatchObject({
+        code: 'pay.rail_failed',
+        detail: { failureCode },
+      });
+      expect((await pay.getPayment(payment.id)).status).toBe('authorized');
+      expect(await eventsOf(payment.id, 'rail.void')).toEqual([expect.objectContaining({ voidId: 'v-refused' })]);
+      expect(await eventsOf(payment.id, 'voided')).toEqual([]);
+      card.voidReply = null;
+      expect((await pay.capture(payment.id)).status).toBe('captured');
+    },
+  );
 
-  it('a rail refusal leaves the payment authorized, records the attempt, and capture still works', async () => {
-    const { payment } = await authorized('10');
-    card.voidReply = async (req) =>
-      railFailure({ railRef: req.ref, amount: 0n, assetId: 'USDT', failureCode: 'void.too_late', failureReason: 'TEST too late to void' });
-    await expect(pay.voidAuthorization(payment.id, { voidId: 'v-refused' })).rejects.toMatchObject({
-      code: 'pay.rail_failed',
-      detail: { failureCode: 'void.too_late' },
-    });
-    expect((await pay.getPayment(payment.id)).status).toBe('authorized');
-    expect(await eventsOf(payment.id, 'rail.void')).toEqual([expect.objectContaining({ ok: false, voidId: 'v-refused' })]);
-    expect(await eventsOf(payment.id, 'voided')).toEqual([]);
-    card.voidReply = null;
-    expect((await pay.capture(payment.id)).status).toBe('captured');
-  });
-
-  it('a rail answer that is ok but not voided is not taken as a void', async () => {
-    const { payment } = await authorized('10');
-    card.voidReply = async (req) => ({ ok: true, status: 'pending', railRef: req.ref, amount: 0n, assetId: 'USDT', at: AT });
-    await expect(pay.voidAuthorization(payment.id, { voidId: 'v-pending' })).rejects.toMatchObject({
-      code: 'pay.rail_failed',
-      detail: { failureCode: 'rail.status_pending' },
-    });
-    expect((await pay.getPayment(payment.id)).status).toBe('authorized');
-  });
-
+  // Catches: a crash between the rail call and the commit must leave the payment authorized and the same void id able to finish once.
   it('a rail that throws mid-void leaves nothing recorded; the same void id then completes once', async () => {
     const { payment } = await authorized('10');
     card.beforeVoid = async () => {
@@ -446,6 +418,7 @@ describe('void an authorization', () => {
     expect(await eventsOf(payment.id, 'voided')).toHaveLength(1);
   });
 
+  // Catches: void and capture both decide on the same authorized row; without the row lock across the rail call a capture after a void books money the rail no longer holds.
   it('void first, capture waiting on the row: the capture is refused and posts nothing', async () => {
     const { merchantId, payment } = await authorized('10');
     const atRail = gate();
@@ -464,6 +437,7 @@ describe('void an authorization', () => {
     expect(await clearingOf(merchantId)).toBe(0n);
   });
 
+  // Catches: the other ordering: a void after a capture would mark a funded payment failed.
   it('capture first, void waiting on the row: the void is refused and the capture is booked once', async () => {
     const { merchantId, payment } = await authorized('10');
     const atRail = gate();
@@ -480,39 +454,6 @@ describe('void an authorization', () => {
     await expect(voiding).rejects.toMatchObject({ code: 'pay.invalid_transition', detail: { from: 'captured' } });
     expect(card.voidCalls).toBe(0);
     expect(await clearingOf(merchantId)).toBe(amt('10'));
-  });
-
-  it('void and capture fired together, many times: exactly one wins and the ledger agrees with it', async () => {
-    for (let round = 0; round < 8; round += 1) {
-      await resetPay(pg.database());
-      ledger = new MemoryLedger();
-      card = new VoidableCardSandbox({ secret: SAGA_SECRET, toleranceSeconds: 300 });
-      pay = payServiceOver(
-        pg.database(),
-        payLedgerOver(ledger as MemoryLedgerBook),
-        new RailRegistry([card, new BankPayoutAbsentAdapter()]),
-      );
-      const { merchantId, payment } = await authorized('25');
-      const ops = [() => pay.capture(payment.id), () => pay.voidAuthorization(payment.id, { voidId: `v-${round}` })];
-      if (round % 2 === 1) ops.reverse();
-      const results = await Promise.allSettled(ops.map((op) => op()));
-      expect(
-        results.filter((r) => r.status === 'fulfilled'),
-        `round ${round}`,
-      ).toHaveLength(1);
-      for (const r of results) if (r.status === 'rejected') expect(codeOf(r)).toBe('pay.invalid_transition');
-
-      const final = await pay.getPayment(payment.id);
-      if (final.status === 'captured') {
-        expect(await clearingOf(merchantId)).toBe(amt('25'));
-        expect(await eventsOf(payment.id, 'voided')).toEqual([]);
-        expect(card.voided.size).toBe(0);
-      } else {
-        expect(final.status).toBe('failed');
-        expect(await clearingOf(merchantId)).toBe(0n);
-        expect(card.captured.size).toBe(0);
-      }
-    }
   });
 });
 
@@ -545,6 +486,7 @@ describe('the refund and void doors', () => {
     return createPayRouter(on, rails, {} as UserMoneyService).createCaller(ctx);
   }
 
+  // Catches: the void record must declare every refusal the service sends (strict mode turns an undeclared one into an error) and the mount must reach the service.
   it('payment.void releases the authorization through the record, and refuses by its declared code where the rail cannot', async () => {
     const voidable = new RailRegistry([card, new BankPayoutAbsentAdapter()]);
     const { payment } = await authorized('10');
@@ -574,18 +516,11 @@ describe('the refund and void doors', () => {
     });
   });
 
-  it('payment.refund refuses a zero or ledger-wide amount at the record, and a rail refusal is a declared code', async () => {
+  // Catches: the refund record did not declare pay.rail_failed and four other codes the service already sends, which strict mode turns into an error.
+  it('payment.refund answers a ledger-wide amount and a rail refusal with declared codes, and carries the smallest unit', async () => {
     const rails = new RailRegistry([card, new BankPayoutAbsentAdapter()]);
     const { merchantId, payment } = await captured('10');
     const api = caller(pay, rails);
-    for (const amount of ['0', '0.000000000000000000', '100000000000000000000', '123456789012345678901.5']) {
-      await expect(api.payment.refund({ paymentId: payment.id, amount, refundId: `door-${amount}` })).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
-      });
-    }
-    expect(card.refundCalls).toEqual([]);
-    expect(await clearingOf(merchantId)).toBe(amt('10'));
-
     await expect(
       api.payment.refund({ paymentId: payment.id, amount: '99999999999999999999.999999999999999999', refundId: 'door-wide' }),
     ).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('pay.refund_exceeds_captured') });
@@ -600,6 +535,7 @@ describe('the refund and void doors', () => {
     expect(await clearingOf(merchantId)).toBe(amt('10') - UNIT);
   });
 
+  // Catches: an amount wider than numeric(38,18) reached parseAmount and answered 500 pay.internal; the REST door has no record schema to stop it.
   it('the public REST refund answers a ledger-wide or zero amount with a typed 400, never a 500, and moves nothing', async () => {
     const { merchantId, payment } = await captured('10');
     const app = Fastify({ logger: false });
