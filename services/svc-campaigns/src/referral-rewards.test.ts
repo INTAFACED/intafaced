@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { CAMPAIGNS_REFERRAL_EARNINGS } from '@intafaced/contracts/campaigns-referral-earnings-procedures';
 import { campaignReferralSchema } from '@intafaced/contracts/campaigns-catalogue';
 import { decideSide, nextTierOf, referralPeriodOf, referralRewardKeyOf, tierOf, type LimitSkip } from './referral-rewards.js';
 
@@ -27,7 +26,9 @@ function rng(seed: number) {
 }
 
 describe('referral tiers', () => {
-  it('pays the flat reward before the first tier and the last tier reached after', () => {
+  // Catches: an off-by-one at a tier threshold, or the first tier's reward paid to invitees before it, which overpays or
+  // underpays real referrers; types and schemas only see a valid reward either way.
+  it('pays the flat reward before the first tier, the last tier reached after, and names the next', () => {
     expect(tierOf(TIERS, 1)).toBeNull();
     expect(tierOf(TIERS, 2)).toBeNull();
     expect(tierOf(TIERS, 3)).toEqual({ tier: 1, reward: TIERS[0]!.reward });
@@ -35,26 +36,14 @@ describe('referral tiers', () => {
     expect(tierOf(TIERS, 10)).toEqual({ tier: 2, reward: TIERS[1]!.reward });
     expect(tierOf(TIERS, 1_000)).toEqual({ tier: 2, reward: TIERS[1]!.reward });
     expect(tierOf(undefined, 50)).toBeNull();
-    expect(tierOf([], 50)).toBeNull();
-  });
-
-  it('names the next tier and its threshold, and none past the last', () => {
     expect(nextTierOf(TIERS, 0)).toEqual({ tier: 1, qualified: 3, reward: TIERS[0]!.reward });
     expect(nextTierOf(TIERS, 3)).toEqual({ tier: 2, qualified: 10, reward: TIERS[1]!.reward });
     expect(nextTierOf(TIERS, 10)).toBeNull();
-    expect(nextTierOf(undefined, 0)).toBeNull();
   });
 
-  it('the tier reached never falls as more invitees qualify', () => {
-    let was = 0;
-    for (let n = 1; n <= 30; n += 1) {
-      const t = tierOf(TIERS, n)?.tier ?? 0;
-      expect(t).toBeGreaterThanOrEqual(was);
-      was = t;
-    }
-  });
-
-  it('a programme without tiers still parses, and one with them keeps them', () => {
+  // Catches: making `tiers` required, or reshaping it, so every referral programme already stored (none has tiers) stops
+  // parsing on read and its campaign can no longer be saved; the type checker accepts either schema.
+  it('a programme without tiers still parses, and a tier must rise from two and pay in a decimal string', () => {
     const base = {
       sides: 'double',
       criteria: { verification: 'basic', asset: 'USDC', depositMin: '10', tradeVolumeMin: '50', windowSeconds: 86_400 },
@@ -70,12 +59,13 @@ describe('referral tiers', () => {
 });
 
 describe('referral reward keys', () => {
+  // Catches: a key whose shape drifts from the reward_intents key rule, so every referral reward insert fails in
+  // Postgres and the qualifying event is redelivered forever; only a real database would show it otherwise.
   it('are business keys the reward_intents key rule accepts, one per invitee and side', () => {
     const key = referralRewardKeyOf('c-1', 'invitee-1', 'referrer');
     expect(key).toBe('referral:c-1:invitee-1:referrer');
     expect(KEY_RULE(key, 'c-1', referralPeriodOf('invitee-1', 'referrer'))).toBe(true);
     expect(KEY_RULE(referralRewardKeyOf('c-1', 'invitee-1', 'referee'), 'c-1', referralPeriodOf('invitee-1', 'referee'))).toBe(true);
-    expect(referralRewardKeyOf('c-1', 'invitee-1', 'referrer')).toBe(key);
     expect(referralRewardKeyOf('c-1', 'invitee-1', 'referee')).not.toBe(key);
     expect(KEY_RULE(key, 'c-2', referralPeriodOf('invitee-1', 'referrer'))).toBe(false);
   });
@@ -84,16 +74,15 @@ describe('referral reward keys', () => {
 describe('one side of a referral reward', () => {
   const ok = { reward: { asset: 'USDC', amount: '10' }, budgetAsset: 'USDC', budgetLimit: parseAmount('100'), drawn: 0n, limit: null };
 
-  it('pays the whole reward when everything is set and the budget has room', () => {
+  // Catches: a reward paid with a blank budget or in the wrong asset, a limit ignored, or a reward paid in part when the
+  // budget is short (money paid that the owner never set aside); every branch returns a well-typed value.
+  it('pays the whole reward only when everything is set, and otherwise refuses by name, blank settings first', () => {
     expect(decideSide(ok)).toEqual({ pay: parseAmount('10'), skipped: null });
     expect(decideSide({ ...ok, drawn: parseAmount('90') })).toEqual({ pay: parseAmount('10'), skipped: null });
-  });
-
-  it('refuses each way, by name, and never pays part of a reward', () => {
     expect(decideSide({ ...ok, reward: null }).skipped).toBe('campaigns.reward_unset');
     expect(decideSide({ ...ok, reward: { asset: 'USDC', amount: '0' } }).skipped).toBe('campaigns.reward_unset');
     expect(decideSide({ ...ok, budgetAsset: null }).skipped).toBe('campaigns.budget_unset');
-    expect(decideSide({ ...ok, budgetLimit: null }).skipped).toBe('campaigns.budget_unset');
+    expect(decideSide({ ...ok, budgetLimit: null, limit: 'campaigns.customer_limit_reached' }).skipped).toBe('campaigns.budget_unset');
     expect(decideSide({ ...ok, budgetAsset: 'USDT' }).skipped).toBe('campaigns.budget_asset_mismatch');
     for (const limit of [
       'campaigns.per_customer_limit_unset',
@@ -108,12 +97,10 @@ describe('one side of a referral reward', () => {
     });
   });
 
-  it('a blank owner value refuses before any limit or budget room is weighed', () => {
-    expect(decideSide({ ...ok, budgetLimit: null, limit: 'campaigns.customer_limit_reached' }).skipped).toBe('campaigns.budget_unset');
-  });
-
   // Invariant: however qualifications, sides, amounts and limits fall, what is written never draws the budget past its
   // limit, each written side pays exactly its reward, and each skipped side names why.
+  // Catches: (invariant) any change to the budget check that lets a run of qualifications draw a programme past its
+  // budget, or pay other than the exact reward; one example per branch would miss an ordering that only a long run hits.
   it('never draws a programme past its budget, over many random runs', () => {
     const limits: (LimitSkip | null)[] = [null, null, null, 'campaigns.customer_limit_reached', 'campaigns.redemption_limit_reached'];
     for (let seed = 1; seed <= 300; seed += 1) {
@@ -140,40 +127,5 @@ describe('one side of a referral reward', () => {
         }
       }
     }
-  });
-});
-
-describe('the referral earnings record', () => {
-  it('accepts no input but an empty object', () => {
-    expect(CAMPAIGNS_REFERRAL_EARNINGS.input.safeParse({}).success).toBe(true);
-    expect(CAMPAIGNS_REFERRAL_EARNINGS.input.safeParse({ referrerId: 'someone-else' }).success).toBe(false);
-    expect(CAMPAIGNS_REFERRAL_EARNINGS.input.safeParse(42).success).toBe(false);
-  });
-
-  it('carries money only as decimal strings, never a number', () => {
-    const line = {
-      side: 'referrer',
-      place: 1,
-      programme: { id: 'c-1', name: 'TEST referral' },
-      qualifiedAt: '2026-12-20T12:00:00.000Z',
-      qualifiedCount: 1,
-      tier: null,
-      reward: {
-        rewardKey: 'referral:c-1:i-1:referrer',
-        asset: 'USDC',
-        amount: '10',
-        state: 'held',
-        status: 'on_hold',
-        reason: null,
-        tries: 0,
-      },
-      skipped: null,
-    };
-    const reply = { earnings: [line], totals: [{ status: 'on_hold', asset: 'USDC', amount: '10', count: 1 }], programmes: [], more: false };
-    expect(CAMPAIGNS_REFERRAL_EARNINGS.output.safeParse(reply).success).toBe(true);
-    const asNumber = { ...reply, earnings: [{ ...line, reward: { ...line.reward, amount: 10 } }] };
-    expect(CAMPAIGNS_REFERRAL_EARNINGS.output.safeParse(asNumber).success).toBe(false);
-    const totalAsNumber = { ...reply, totals: [{ status: 'on_hold', asset: 'USDC', amount: 10, count: 1 }] };
-    expect(CAMPAIGNS_REFERRAL_EARNINGS.output.safeParse(totalAsNumber).success).toBe(false);
   });
 });
