@@ -465,9 +465,9 @@ export const journeyOf = (file) => /^(J-[a-z][\w-]*?-\d+)(?![\d])/.exec(String(f
 export function prPick(paths, touch, opts = {}) {
   const pick = pullPick(paths, touch, opts);
   if (pick.mode !== 'files' || process.env.PR_JOURNEYS === 'all') return pick;
-  const own = new Set([...(paths ?? [])].map(pathKind).flatMap((k) => (k.kind === 'file' ? [k.file] : [])));
-  const named = new Set(opts.named?.files ?? []);
-  const files = pick.files.filter((f) => CRITICAL.has(journeyOf(f)) || own.has(f) || named.has(f));
+  const own = [...(paths ?? [])].map(pathKind).flatMap((k) => (k.kind === 'file' ? [k.file] : []));
+  const wholeJourneys = new Set([...own, ...(opts.named?.files ?? [])].map(journeyOf).filter(Boolean));
+  const files = pick.files.filter((f) => CRITICAL.has(journeyOf(f)) || wholeJourneys.has(journeyOf(f)));
   if (files.length) return { ...pick, files };
   return {
     mode: 'none',
