@@ -57,11 +57,12 @@ test('desk at 1710x985: the chart foot shows the word Auto-scale beside its lock
   await expect(key).toHaveAttribute('aria-pressed', 'true');
 });
 
-// Catches: a foot key added past the room the 487-wide chart has (S01's 5Y), where the interval favourites then lie over
-for (const [where, path, signedIn] of [
+// Catches: favourites covering the lock or wrapping out of the toolbar on Home's narrow chart. The reload check uses a wider chart.
+for (const [where, path, signedIn, pin] of [
   ['futures', '/trade/futures', true],
   ['spot', '/trade/spot/PURR-USDC', true],
   ['signed-out home', '/', false],
+  ['signed-out home with favourites', '/', false, true],
 ])
   test(`${where} desk at 1440x900: the chart foot, Auto-scale included, lies whole inside the chart's column (#12921)`, async ({
     page,
@@ -78,9 +79,16 @@ for (const [where, path, signedIn] of [
     const chart = page.getByTestId('perps-chart');
     await expect(chart.locator('.chart-footer')).toBeVisible();
     await expect(chart.getByRole('button', { name: 'Auto-scale', exact: true })).toHaveAttribute('data-testid', 'perps-chart-autoscale');
+    if (pin) {
+      await chart.getByTestId('perps-chart-favourites-edit').click();
+      for (const id of ['5m', '4h']) await page.getByTestId(`perps-chart-favourite-edit-${id}`).click();
+      await page.keyboard.press('Escape');
+      await expect(chart.getByTestId('perps-chart-favourites').getByRole('button')).toHaveText(['5m', '4h']);
+    }
     const foot = await chart.evaluate((panel) => {
       const column = panel.querySelector('.pdc-main').getBoundingClientRect();
       const row = panel.querySelector('.chart-footer');
+      const bounds = row.getBoundingClientRect();
       const drawn = [...row.querySelectorAll('*')].filter((el) => {
         const box = el.getBoundingClientRect();
         return box.width > 2 && box.height > 2 && getComputedStyle(el).visibility !== 'hidden';
@@ -95,7 +103,12 @@ for (const [where, path, signedIn] of [
         .filter((el) => drawn.includes(el))
         .map((el) => {
           const box = el.getBoundingClientRect();
-          return { name: el.getAttribute('aria-label') ?? el.textContent.trim(), left: box.left, right: box.right };
+          return {
+            name: el.getAttribute('aria-label') ?? el.textContent.trim(),
+            left: box.left,
+            right: box.right,
+            inside: box.top >= bounds.top && box.bottom <= bounds.bottom,
+          };
         })
         .sort((a, b) => a.left - b.left);
       return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts, keys };
@@ -107,6 +120,7 @@ for (const [where, path, signedIn] of [
       expect(part.left, `${part.text}: ${at}`).toBeGreaterThanOrEqual(foot.start - 0.5);
       expect(part.right, `${part.text}: ${at}`).toBeLessThanOrEqual(foot.end + 0.5);
     }
+    for (const key of foot.keys) expect(key.inside, at).toBe(true);
     for (const [before, after] of foot.keys.slice(0, -1).map((key, i) => [key, foot.keys[i + 1]]))
       expect(after.left, `${after.name} over ${before.name}: ${at}`).toBeGreaterThanOrEqual(before.right - 0.5);
   });
