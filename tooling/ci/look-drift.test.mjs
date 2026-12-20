@@ -320,6 +320,65 @@ test('judgeFile: rule 6, a room never reads an old token name, and is told the r
   assert.equal(eq.count, old.length * 2 + 1 + stays.length + 6, 'every case ran');
 });
 
+// Catches: a migrated room's sheet reading an old kit's name, sizing in pixels inside a query, or naming a font of its own;
+// the account, money and Notifications rooms held this with tests that read their CSS (#16313).
+test("judgeFile: a migrated room's sheet reads only the kit's names and fonts, and sizes in rem inside a query too (#16313)", () => {
+  const eq = counter();
+  const rooms = new Set(['apps/customer/src/features/money']);
+  const rule = (path, text) => judgeFile(path, text, null, rooms).findings.map((x) => [x.rule, x.use]);
+  const lit = (line) => rule('apps/customer/src/features/money/money.css', `.m {\n${line}\n}`);
+  const old = (line) => rule('apps/customer/src/features/x/x.css', `.x {\n${line}\n}`);
+  for (const name of ['--if-gutter', '--if-row-h', '--if-shadow-menu', '--text-xs', '--font-mono', '--leading-tight', '--font-weight-bold'])
+    eq(lit(`  gap: var(${name});`), [['old token name', [`${name} -> a --lit-* role`]]], `${name} in a migrated room`);
+  eq(lit('  color: var(--if-fg);'), [['old token name', ['--if-fg -> --lit-text-1']]], 'a mapped name keeps its role');
+  for (const name of [
+    '--if-space-2',
+    '--if-t-fast',
+    '--if-dur-200',
+    '--if-ease',
+    '--if-container-max',
+    '--if-banner-offset',
+    '--lit-text-1',
+  ])
+    eq(lit(`  gap: var(${name});`), [], `${name} passes in a migrated room`);
+  eq(old('  gap: var(--if-gutter);'), [], 'a room not migrated keeps the old names issue 13342 left');
+  eq(
+    rule('apps/customer/src/features/money/M.tsx', '<div className="px-(--if-gutter)" />'),
+    [['old token name', ['--if-gutter -> a --lit-* role']]],
+    "in a migrated room's TSX too",
+  );
+
+  eq(lit("  font-family: 'Inter', sans-serif;"), [['font of its own', undefined]], 'a font stack of its own');
+  eq(
+    lit('  font-family: var(--font-mono, monospace);'),
+    [
+      ['old token name', ['--font-mono -> a --lit-* role']],
+      ['font of its own', undefined],
+    ],
+    'an old font name with a fallback',
+  );
+  for (const ok of ['var(--lit-font-mono)', 'var(--lit-font-ui) !important', 'var(--app-font-ui)', 'inherit'])
+    eq(lit(`  font-family: ${ok};`), [], `font-family: ${ok} passes`);
+  eq(old("  font-family: 'Inter', sans-serif;"), [], 'a room not migrated is not judged for fonts');
+
+  const query = (path, body) =>
+    judgeFile(path, `@media (max-width: 640px) {\n  .m {\n${body}\n  }\n}`, null, rooms).findings.map((x) => [x.line, x.rule]);
+  eq(
+    query('apps/customer/src/features/money/money.css', '    width: 180px;'),
+    [[3, 'pixel size']],
+    "a pixel size inside a migrated room's query",
+  );
+  eq(query('apps/customer/src/features/money/money.css', '    width: 11.25rem;'), [], 'the query itself may name pixels');
+  eq(
+    judgeFile('apps/customer/src/features/money/money.css', '@media (max-width:\n  640px) {\n  .m { gap: 0; }\n}', null, rooms).findings,
+    [],
+    'a query whose condition spans lines',
+  );
+  eq(query('apps/customer/src/features/x/x.css', '    width: 180px;'), [], 'a room not migrated keeps pixels inside a query');
+  eq(query('packages/ui/src/lit/templates/x.css', '    width: 180px;'), [], 'the kit keeps its own rule');
+  assert.equal(eq.count, 7 + 1 + 7 + 1 + 1 + 2 + 4 + 1 + 5, 'every case ran');
+});
+
 // Catches: the desk built from the app's parts and values again, or the app reading the desk's, so a change to one
 // product's look redraws the other; types and the sheets' own names do not stop either.
 test('the desk never draws with the app, nor the app with the desk (project-state decision PR #5070)', () => {
