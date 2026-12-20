@@ -368,7 +368,7 @@ export abstract class HyperliquidCore {
 
   protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
-    if (this.ownRead()) return parseJson(await this.readOnce(body, true));
+    if (this.ownRead()) return parseJson(await this.readOnce(body, { retry429: true }));
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
       this.streamed(body, streamed);
@@ -389,7 +389,7 @@ export abstract class HyperliquidCore {
       let waitsForRoom = this.weightBudget !== null;
       const send = () => {
         startedMs = this.clock().getTime();
-        return this.readOnce(body, true, false, () => (waitsForRoom = false));
+        return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false) });
       };
       const live = this.marketStream?.untilLive(body) ?? null;
       const onceLive = () => {
@@ -414,7 +414,7 @@ export abstract class HyperliquidCore {
       return parseJson(await inFlight.read);
     } catch (error) {
       if (this.laneOf() !== 'background' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
-        return parseJson(await this.readOnce(body, true));
+        return parseJson(await this.readOnce(body, { retry429: true }));
       }
       throw error;
     }
@@ -534,7 +534,10 @@ export abstract class HyperliquidCore {
     return current;
   }
 
-  private async readOnce(body: Record<string, Json>, retry429 = false, held = false, onRoom?: () => void): Promise<string> {
+  private async readOnce(
+    body: Record<string, Json>,
+    { retry429 = false, held = false, onRoom }: { retry429?: boolean; held?: boolean; onRoom?: () => void } = {},
+  ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
@@ -587,7 +590,7 @@ export abstract class HyperliquidCore {
         if (retry429) {
           clearTimeout(timer);
           await new Promise((r) => setTimeout(r, holdMs));
-          return await this.readOnce(body, false, true);
+          return await this.readOnce(body, { held: true });
         }
         throw new VenueReadsHeldError(
           this.venue.id,

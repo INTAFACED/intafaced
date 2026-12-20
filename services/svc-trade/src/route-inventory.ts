@@ -21,7 +21,9 @@ export const publicRead = { config: { inventory: { access: 'public', scopes: ['t
 export const publicWrite = { config: { inventory: { access: 'public', scopes: ['trade:write'] } } } as const;
 export const privateRead = { config: { inventory: { access: 'private', scopes: ['trade:read'] } } } as const;
 export const privateWrite = { config: { inventory: { access: 'private', scopes: ['trade:write'] } } } as const;
-export const orderWrite = { config: { ...privateWrite.config, venueLane: 'order' } } as const;
+export const orderWrite = {
+  config: { inventory: { access: 'private', scopes: ['trade:write'] }, venueLane: 'order' },
+} as const;
 export const internalRoute = { config: { inventory: { access: 'internal' } } } as const;
 export const privateWith = (...scopes: Scope[]) => ({ config: { inventory: { access: 'private' as const, scopes } } });
 

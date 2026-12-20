@@ -11,7 +11,7 @@ export function tradeDeclarations(files: readonly { file: string; text: string }
     sources.flatMap(({ source }) => [...source.matchAll(/const (\w+_PATH) = '([^']+)'/g)].map((m) => [m[1]!, m[2]!] as const)),
   );
   const registration =
-    /\bapp\.(get|post|put|delete|patch)(?:<[^(]*?>)?\(\s*([^,]+?),\s*(?:\{\s*\.\.\.)?(publicRead|publicWrite|privateRead|privateWrite|internalRoute|privateWith\(([^)]*)\))/g;
+    /\bapp\.(get|post|put|delete|patch)(?:<[^(]*?>)?\(\s*([^,]+?),\s*(?:\{\s*\.\.\.)?(publicRead|publicWrite|privateRead|privateWrite|orderWrite|internalRoute|privateWith\(([^)]*)\))/g;
   const declared: DeclaredRoute[] = [];
   for (const { file, source } of sources) {
     const loop = /for \(const path of \[([^\]]+)\]\) \{/.exec(source);

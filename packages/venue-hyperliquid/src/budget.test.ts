@@ -91,6 +91,7 @@ describe('the box venue weight budget', () => {
     expect((await idle.admit('background', null, 20)).ok).toBe(false);
   });
 
+  // Catches: page refreshes that use up the whole minute, so a cancel or a close is refused and the old stop rests beside the new one; types see one more number and the other cases ask for one kind of read.
   it("an order's read goes when page reads have spent the persons' room, and page reads can't take what is kept for it", async () => {
     const { b } = setup({ orderFloor: 20, perAccount: 30, waitMs: 0 });
     for (let i = 0; i < 3; i += 1) expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
@@ -101,6 +102,7 @@ describe('the box venue weight budget', () => {
     expect(b.used()).toBe(100);
   });
 
+  // Catches: an order refused for what its own account's open screens read, or one account's orders taking everyone's room; both answer a well-typed refusal, and the random test has one account only.
   it("an order's read is not held to the share the same account's page has spent, and still can't take everyone's room", async () => {
     const { b } = setup({ backgroundFloor: 0, orderFloor: 10, perAccount: 30, waitMs: 0 });
     expect((await b.admit('person', '0xb', 5)).ok).toBe(true);
