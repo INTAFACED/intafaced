@@ -7998,7 +7998,94 @@
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [1898, 1555] }
+    { "t": "union", "options": [1898, 1555] },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 1901],
+        ["clientKey", 1902],
+        ["assetId", 1903],
+        ["amount", 1905],
+        ["note", 1907],
+        ["expiresAt", 1909]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["personal", "one_time"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._:-]+$/" }
+      ]
+    },
+    { "t": "optional", "in": 1904 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
+      ]
+    },
+    { "t": "optional", "in": 1906 },
+    {
+      "t": "string",
+      "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
+    },
+    { "t": "optional", "in": 1908 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
+    { "t": "optional", "in": 1910 },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "format",
+          "format": "datetime",
+          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/"
+        }
+      ]
+    },
+    { "t": "object", "shape": [["limit", 1912]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    {
+      "t": "object",
+      "shape": [
+        ["linkId", 1914],
+        ["fromSpaceId", 1915],
+        ["payId", 1916],
+        ["amount", 1918],
+        ["note", 1919],
+        ["stepUpApprovalId", 1920]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z2-7]{20}$/" }] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "optional", "in": 1917 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "optional", "in": 1906 },
+    { "t": "optional", "in": 1908 },
+    { "t": "optional", "in": 1921 },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 128 }
+      ]
+    },
+    { "t": "object", "shape": [["linkId", 1914]], "catchall": "strict" },
+    { "t": "object", "shape": [["linkId", 1914]], "catchall": "strict" }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8368,6 +8455,11 @@
     "ownMoves.message": 1384,
     "ownMoves.recordDeposit": 1387,
     "ownMoves.toWallet": 1389,
+    "payLinks.create": 1900,
+    "payLinks.list": 1911,
+    "payLinks.pay": 1913,
+    "payLinks.resolve": 1922,
+    "payLinks.revoke": 1923,
     "payYourself.record": 1391,
     "payYourself.setRule": 1395,
     "personalRequest.cancel": 1397,

@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 622] = [
+pub static CODES: [Row; 635] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -3744,6 +3744,84 @@ pub static CODES: [Row; 622] = [
     Row {
         code: "bank.limit_grant_unset",
         trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_not_found",
+        trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_revoked",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_expired",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_spent",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_self",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_amount_fixed",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_amount_unset",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_amount_needs_asset",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_asset_mismatch",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_pay_id_unset",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_expiry_past",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_personal_exists",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_link_conflict",
+        trpc: "CONFLICT",
         copy: None,
         suffix: false,
     },
