@@ -6,6 +6,7 @@ import { EDGE, ORIGIN, api, journeyState, restartWithSetting } from './stack.mjs
 import { closeHow, openHow, signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain, openMoneyBreakdown } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { openMore } from './home-steps.mjs';
 import { setPartner } from './partner.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 
@@ -357,6 +358,7 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     await expect(page.getByTestId('home-step')).toHaveCount(0);
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
     await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
+    await openMore(page);
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
     // The busiest markets, unmasked: BTC's own row, at exactly the price it last traded at on the venue.
     await markets.getByRole('button', { name: 'Volume', exact: true }).click();

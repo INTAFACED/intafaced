@@ -74,7 +74,7 @@ import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
-import { PortfolioWorkspace } from './PortfolioWorkspace';
+import { PortfolioWorkspace, type PortfolioView } from './PortfolioWorkspace';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -372,7 +372,8 @@ function useOpened() {
   const [spending, setSpending] = useState(false);
   const [spent, setSpent] = useState(false);
   const [range, setRange] = useValueRange();
-  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange };
+  const [view, setView] = useState<PortfolioView>('holdings');
+  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView };
 }
 
 export default function Home() {
@@ -410,7 +411,7 @@ function HomeFace({
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
+  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView } = opened;
   const desktop = useAppProduct() === 'desktop';
   const start = useHomeStart();
   const fresh =
@@ -545,6 +546,8 @@ function HomeFace({
             <HomeNotices />
             <NextStep {...next} part="waiting" />
             <PortfolioWorkspace
+              view={view}
+              setView={setView}
               figure={figure}
               hidden={hideBalances}
               portfolio={portfolio}
