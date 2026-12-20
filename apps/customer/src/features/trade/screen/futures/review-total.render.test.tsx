@@ -209,11 +209,8 @@ describe('limit review total to commit', () => {
     const order = [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map(
       (e) => e.dataset.line,
     );
-    expect(order.slice(0, 15)).toEqual([
-      ...['market', 'side', 'limit-price', 'order-size', 'order-value'],
-      ...['position', 'highest-fee', 'price-now'],
-      ...['initial-margin', 'liquidation', 'leverage', 'total'],
-      ...['lock', 'venue-fee', 'builder-fee'],
-    ]);
+    expect(order.slice(0, 15).join(' ')).toBe(
+      'market side limit-price order-size order-value position highest-fee price-now initial-margin liquidation leverage total lock venue-fee builder-fee',
+    );
   });
 });
