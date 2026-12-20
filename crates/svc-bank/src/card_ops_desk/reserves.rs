@@ -6,7 +6,7 @@ use crate::cards::issuer::Issuer;
 use crate::cards::terms::{PartnerTerms, Reserve};
 use crate::door::BankDoor;
 use crate::errors::Refusal;
-use crate::partner::{LABEL, TestPartner};
+use crate::partner::{TestPartner, label};
 
 fn status(s: &str) -> Json {
     Json::obj([("status", Json::str(s))])
@@ -17,7 +17,7 @@ pub fn read(partner: Option<&TestPartner>, card: Option<&PartnerTerms>, now: Ins
     if partner.is_some() {
         partners.push(Json::obj([
             ("partner", Json::str("bank")),
-            ("label", Json::str(LABEL)),
+            ("label", Json::str(label())),
             ("test", Json::Bool(true)),
             ("reserve", status("not_known")),
         ]));

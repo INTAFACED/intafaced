@@ -51,6 +51,8 @@ import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { MARKET_INTERVAL_ENV, staleAfterMs, startArgs } from '../scripts/local-test-market.mjs';
 import { STACK_CODE_REACH_ENV, nodeServiceReach } from '../scripts/service-reach.mjs';
 import { pgDurable, pgServerFlags } from '../scripts/local-test-db-state.mjs';
+import { publicCopy, stackPublicOrigin } from '../scripts/public-words.mjs';
+import { TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS } from '../scripts/local-test-gates.mjs';
 
 const environ = (obj) =>
   Object.entries(obj)
@@ -663,6 +665,12 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
   try {
     delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
     assert.equal(identityEnv().WEBAUTHN_RP_ID, 'localhost', 'unset: the stack keeps its localhost relying party');
+    assert.equal(
+      localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env.BANK_TEST_PARTNER_LABEL,
+      undefined,
+      'unset: the journeys keep the TEST partner bank',
+    );
+    assert.equal(publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS), TEST_ASSET_ROWS, 'unset: the journeys keep their TEST rows');
     process.env.LOCAL_STACK_PUBLIC_ORIGIN = origin;
     const identity = identityEnv();
     assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
@@ -672,15 +680,24 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       [],
     );
     const protocol = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
+    const bank = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env;
     const customerReads =
-      /^(?:WEBAUTHN_RP_NAME|IDENTITY_KYC_\w*(?:REASONS|TYPES_BY_COUNTRY)|IDENTITY_\w+_REASONS|PROTOCOL_REPRESENTATION_\w+)$/;
-    const read = Object.entries({ ...identity, ...protocol }).filter(([name]) => customerReads.test(name));
-    assert.equal(read.length, 9);
+      /^(?:WEBAUTHN_RP_NAME|IDENTITY_KYC_\w*(?:REASONS|TYPES_BY_COUNTRY)|IDENTITY_\w+_REASONS|PROTOCOL_REPRESENTATION_\w+|BANK_TEST_PARTNER_LABEL)$/;
+    const read = Object.entries({ ...identity, ...protocol, ...bank }).filter(([name]) => customerReads.test(name));
+    assert.equal(read.length, 10);
     assert.deepEqual(
       read.filter(([, words]) => /\bTEST\b/.test(words)),
       [],
       'no beta screen shows the word TEST',
     );
+    assert.equal(bank.BANK_TEST_PARTNER_LABEL, 'Partner bank (test)');
+    const published = publicCopy(stackPublicOrigin(), [TEST_ASSET_ROWS, TEST_DEPOSIT_NETWORKS, TEST_DEPOSIT_TERMS]);
+    assert.deepEqual(
+      JSON.stringify(published).match(/[^"]*\bTEST\b[^"]*/g),
+      null,
+      'the asset and deposit rows the beta publishes read no TEST',
+    );
+    assert.match(JSON.stringify(published), /"Ethereum \(test\)"/);
     assert.ok(protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').includes('https://beta.intafaced.com'));
     assert.ok(
       protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').some((o) => /^http:\/\/localhost:\d+$/.test(o)),
