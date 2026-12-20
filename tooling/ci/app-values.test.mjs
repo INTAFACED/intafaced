@@ -15,8 +15,8 @@ const PLANTED_TOKENS = "[data-system='app'] {\n  --app-key: var(--lit-primary-bg
 const PLANTED_PART = '.app-num {\n  font-size: var(--app-t-body);\n  color: #A6D94E;\n  font-size: 14px;\n}\n';
 const PARTS = 'packages/ui/src/app/components/parts.css';
 
-const check = (cwd, args = ['--base', 'HEAD']) => {
-  const r = spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' });
+const check = (cwd, args = ['--base', 'HEAD'], env = process.env) => {
+  const r = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
@@ -177,6 +177,34 @@ test('the backlog may fall: one fewer than main passes; with no main to read it 
   const none = check(dir, []);
   assert.equal(none.status, 1, none.out);
   assert.match(none.out, /no main to hold the backlog to/);
+});
+
+// Catches: #16260 blocked the exact undo of Home. The ordinary rise tests never exercise the bot's commit or a lookalike.
+test('only a verified automatic revert can restore the previous inline CSS count', () => {
+  const dir = tree(MAIN);
+  put(dir, { 'apps/customer/index.html': '<html></html>\n' });
+  commit(dir);
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+  const sha = git('rev-parse', 'HEAD');
+  git('revert', '--no-edit', sha);
+  const env = {
+    ...process.env,
+    GITHUB_REPOSITORY: 'o/r',
+    PR_HEAD_REPO: 'o/r',
+    PR_HEAD_REF: 'revert/auto-' + sha.slice(0, 10),
+    PR_AUTHOR: 'intafaced-mac-agents[bot]',
+    PR_AUTHOR_TYPE: 'Bot',
+    PR_COMMITS: '1',
+    PR_HEAD_SHA: git('rev-parse', 'HEAD'),
+  };
+  const run = (over) => check(dir, ['--base', sha], { ...env, ...over });
+  const restored = run();
+  assert.equal(restored.status, 0, restored.out);
+  assert.equal(run({ PR_AUTHOR_TYPE: 'User' }).status, 1);
+  put(dir, { 'apps/customer/index.html': MAIN['apps/customer/index.html'] + '<!-- added -->\n' });
+  git('commit', '-a', '--amend', '--no-edit');
+  assert.equal(run({ PR_HEAD_SHA: git('rev-parse', 'HEAD') }).status, 1);
 });
 
 // Catches: one product's backlog growing under cover of the other's falling (both counted as one), or the desk held to the

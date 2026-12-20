@@ -157,6 +157,7 @@ function decide() {
   let lines;
   if (search) {
     culprit = search.culprit || null;
+    if (culprit && !commits.includes(culprit)) throw new Error('The search named a commit outside the candidates');
     lines = [search.error ? `The search stopped: ${search.error}` : `The binary search ran on one runner (${commits.length} candidates).`];
   } else {
     const results = new Map(rows.map((r) => [r.point, r.error ? { error: r.error } : { bad: r.bad === true }]));

@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DESK_HOME } from './look-drift.mjs';
+import { autoRevertOf } from './exact-revert.mjs';
 
 export const APP_ROOTS = ['packages/ui/src/app/', 'packages/ui/app-screens/'];
 const NOT_JUDGED = /(?:^|\/)(?:tokens\.ts|app\.css|generate\.ts|format\.ts)$|\.test\.|\.spec\.|\.pw\.|playwright\.config\.|vite\.config\./;
@@ -367,12 +368,12 @@ export function backlog(texts, lime = new Set()) {
 
 export const totals = (b) => Object.fromEntries(Object.entries(b).map(([k, fs]) => [k, Object.values(fs).reduce((a, n) => a + n, 0)]));
 
-export function rises(was, now) {
+export function rises(was, now, restored = {}) {
   const a = totals(was),
     b = totals(now),
     out = [];
   for (const kind of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if ((b[kind] ?? 0) <= (a[kind] ?? 0)) continue;
+    if ((b[kind] ?? 0) <= Math.max(a[kind] ?? 0, restored[kind] ?? 0)) continue;
     const grew = Object.entries(now[kind] ?? {})
       .filter(([f, n]) => n > (was[kind]?.[f] ?? 0))
       .map(([f, n]) => `${f} (${was[kind]?.[f] ?? 0} → ${n})`);
@@ -469,7 +470,12 @@ export function ratchet(root, base) {
   const lime = (t) => (t['packages/ui/src/app/app.css'] ? limeTokens(t['packages/ui/src/app/app.css']) : new Set());
   const a = backlog(was, lime(was)),
     b = backlog(here, lime(here));
-  return { rose: rises(a, b), was: totals(a), now: totals(b) };
+  const culprit = autoRevertOf(process.env, base, (args) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }),
+  );
+  const prior = culprit && textsAt(root, `${culprit}^`);
+  const restored = prior ? totals(backlog(prior, lime(prior))) : undefined;
+  return { rose: rises(a, b, restored), was: totals(a), now: totals(b), culprit };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -487,6 +493,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.log('✖ app-values: no main to hold the backlog to (pass --base <ref>, or fetch main): the backlog was not read');
       process.exitCode = 1;
     } else {
+      if (held.culprit)
+        console.log(`app-values: verified automatic revert, also allowing counts restored from ${held.culprit.slice(0, 10)}^`);
       for (const k of new Set([...Object.keys(held.was), ...Object.keys(held.now)]))
         console.log(`app-values backlog: ${k}: ${held.was[k] ?? 0} on main, ${held.now[k] ?? 0} here`);
       for (const r of held.rose) console.log(`::error::app-values: the backlog only falls: ${r}`);

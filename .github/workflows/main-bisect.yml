@@ -496,6 +496,10 @@ jobs:
   # the control instead of after them; revert-open makes it ready and arms it only once they name it, and
   # revert-withdraw closes it when they don't (intafaced #14658: #14471 was armed at once, before any verdict).
   revert-draft:
+    # Only writers of the same undo share a turn. Independent probes still run in parallel.
+    concurrency:
+      group: revert-write-${{ needs.revert-find.outputs.lone }}
+      queue: max
     name: 'Journeys revert: open the lone candidate as a draft'
     needs: revert-find
     if: needs.revert-find.outputs.probe == 'true' && needs.revert-find.outputs.lone != ''
@@ -531,6 +535,9 @@ jobs:
 
   # The draft the probe and the control did not prove: closed, never merged on a guess.
   revert-withdraw:
+    concurrency:
+      group: revert-write-${{ needs.revert-find.outputs.lone }}
+      queue: max
     name: 'Journeys revert: close the unproven draft'
     needs: [revert-find, revert-draft, revert-probe, revert-control]
     if: ${{ !cancelled() && needs.revert-draft.outputs.opened != '' && !(needs.revert-probe.outputs.culprit == needs.revert-find.outputs.lone && needs.revert-control.outputs.passes == 'true') }}
@@ -555,6 +562,9 @@ jobs:
         run: node tooling/ci/journeys-revert.mjs withdraw
 
   revert-open:
+    concurrency:
+      group: revert-write-${{ needs.revert-probe.outputs.culprit || needs.bisect.outputs.culprit }}
+      queue: max
     name: 'Revert on main: open the revert'
     # One revert for both reds on main: a journeys step (revert-find, revert-probe) or a CI job (bisect, with red_run).
     # A journeys culprit is blamed only when the control passed: the last passing commit still passes, so the red is a merge's.

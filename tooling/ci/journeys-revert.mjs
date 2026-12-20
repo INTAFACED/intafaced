@@ -904,6 +904,33 @@ async function open(env) {
   return out;
 }
 
+export function extendRevert(pr, { repo, sha, base, steps, redRun, control }) {
+  if (!isAutoRevert(pr, repo) || pr.state !== 'open' || pr.base?.ref !== base || isCiRevert(pr)) return null;
+  if (pr.head.ref !== revertBranch(sha) || culpritOf(pr.body) !== sha.slice(0, 10)) return null;
+  const known = failingSteps(pr.body);
+  const added = steps.filter((s) => !known.includes(s));
+  if (!known.length || !added.length) return null;
+  const failing = failingText({ steps: [...known, ...added] });
+  const proof =
+    redRunOf(pr.body) === Number(redRun)
+      ? ''
+      : `\n- Red run: https://github.com/${repo}/actions/runs/${redRun} also confirmed ${failingText({ steps: added })}${SHA.test(control ?? '') ? ' against `' + control.slice(0, 10) + '`' : ''}`;
+  const body = pr.body.replace(/^- Failing: .+$/m, `- Failing: ${failing}${proof}`);
+  return { body, steps: added };
+}
+
+async function noteConfirmed(env, number, steps, runUrl) {
+  const repo = env.GITHUB_REPOSITORY;
+  const revertUrl = `https://github.com/${repo}/pull/${number}`;
+  const notes = breakIssueNotes({ steps, revertUrl, redRunUrl: runUrl });
+  summary(['', ...(await noteBreakIssues(env.ISSUES_TOKEN, repo, notes).catch((e) => [`- Break issue not noted: ${e.message}`]))]);
+  summary([
+    ...(await closeSettledFlaky(env.ISSUES_TOKEN, repo, { steps, redRun: env.RED_RUN, revertUrl }).catch((e) => [
+      `- Flaky issues not checked: ${e.message}`,
+    ])),
+  ]);
+}
+
 async function openRevert(env, revoke) {
   const kind = Object.hasOwn(CHECK_REVERTS, env.KIND) ? env.KIND : 'journeys';
   const check = kind !== 'journeys';
@@ -961,7 +988,26 @@ async function openRevert(env, revoke) {
     const state = revertPullState(
       (await gh('GET', `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=100`)).json,
     );
-    if (state.ready) return summary([`Journeys revert: #${state.ready.number} is open on \`${branch}\` already; nothing new.`]);
+    if (state.ready) {
+      const { number } = state.ready;
+      const extra =
+        !draftMode &&
+        !check &&
+        extendRevert(state.ready, {
+          repo,
+          sha,
+          base: env.BASE,
+          steps,
+          redRun: env.RED_RUN,
+          control: env.CONTROL,
+        });
+      if (!extra) return summary([`Journeys revert: #${number} is open on \`${branch}\` already; nothing new.`]);
+      const updated = await gh('PATCH', `/repos/${repo}/pulls/${number}`, { body: extra.body });
+      if (!dry && (updated.status !== 200 || updated.json?.state !== 'open'))
+        throw new Error(`could not extend open revert #${number}: HTTP ${updated.status}`);
+      if (!dry) await noteConfirmed(env, number, extra.steps, runUrl);
+      return summary([`Journeys revert: #${number} now also covers ${extra.steps.join(', ')}.`]);
+    }
     if (state.merged) return summary([`Journeys revert: #${state.merged.number} on \`${branch}\` merged already; nothing new.`]);
     if (state.draft && draftMode) return summary([`Journeys revert: the draft #${state.draft.number} is open already; nothing new.`]);
     if (!state.draft) {
@@ -1112,16 +1158,7 @@ async function openRevert(env, revoke) {
       `Auto-merge: ${armed}.`,
       `Culprit: ${pr ? `#${pr.number}` : 'no pull request'} \`${sha.slice(0, 10)}\` ${subject}`,
     ]);
-    if (kind === 'journeys' && number && !dry) {
-      const revertUrl = `https://github.com/${repo}/pull/${number}`;
-      const notes = breakIssueNotes({ steps, revertUrl, redRunUrl: runUrl });
-      summary(['', ...(await noteBreakIssues(env.ISSUES_TOKEN, repo, notes).catch((e) => [`- Break issue not noted: ${e.message}`]))]);
-      summary([
-        ...(await closeSettledFlaky(env.ISSUES_TOKEN, repo, { steps, redRun: env.RED_RUN, revertUrl }).catch((e) => [
-          `- Flaky issues not checked: ${e.message}`,
-        ])),
-      ]);
-    }
+    if (kind === 'journeys' && number && !dry) await noteConfirmed(env, number, steps, runUrl);
   } finally {
     if (token && !dry) {
       // External: Revoke, then prove it: GitHub must refuse the token afterwards (401). A revoke takes a moment to reach every
@@ -1227,8 +1264,23 @@ async function refresh(env) {
   summary(lines);
 }
 
-export const redRunOf = (body) =>
-  Number(/^- Red run: \S*\/actions\/runs\/(\d+)\b/m.exec(String(body ?? '').replace(/\r/g, ''))?.[1]) || null;
+const redRuns = (body) => [
+  ...new Set(
+    [
+      ...String(body ?? '')
+        .replace(/\r/g, '')
+        .matchAll(/^- Red run: \S*\/actions\/runs\/(\d+)\b/gm),
+    ].map((m) => Number(m[1])),
+  ),
+];
+
+export const redRunOf = (body) => redRuns(body)[0] || null;
+
+export async function pastEveryRed(body, containsRun) {
+  const ids = redRuns(body);
+  for (const id of ids) if (!id || !(await containsRun(id))) return false;
+  return ids.length > 0;
+}
 
 export function spentWhy(pr, { repo, states, holdsCulprit, pastRed, ci, money }) {
   if (!isAutoRevert(pr, repo)) return { close: false, why: "not main-bisect's revert" };
@@ -1303,18 +1355,26 @@ async function spent(env) {
     }
     const head = ciKind ? checkRun?.head : run.head_sha;
     const culprit = culpritOf(pr.body) ?? AUTO_REVERT_BRANCH.exec(pr.head.ref)?.[1];
-    const red = redRunOf(pr.body);
-    const redHead = red && head ? (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha : null;
     const d = spentWhy(pr, {
       repo,
       states,
       ci,
       money,
       holdsCulprit: culprit && head ? await holds(culprit, head) : false,
-      pastRed: head && SHA.test(String(redHead ?? '')) ? await holds(redHead, head) : false,
+      pastRed:
+        head &&
+        (await pastEveryRed(pr.body, async (red) => {
+          const redHead = (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha;
+          return SHA.test(String(redHead ?? '')) && holds(redHead, head);
+        })),
     });
     if (!d.close) {
       lines.push(`- #${pr.number}: left (${d.why})`);
+      continue;
+    }
+    const latest = await gh('GET', `/repos/${repo}/pulls/${pr.number}`);
+    if (latest.json?.state !== 'open' || latest.json.body !== pr.body || latest.json.head?.sha !== pr.head.sha) {
+      lines.push(`- #${pr.number}: left (could not confirm the same open revert)`);
       continue;
     }
     const runUrl = `https://github.com/${repo}/actions/runs/${ciKind ? checkRun.id : run.id}`;
