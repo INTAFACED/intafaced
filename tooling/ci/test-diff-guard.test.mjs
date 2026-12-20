@@ -64,7 +64,16 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
   eq(t({ removed: ['  expect(a).toBe(1);'], added: ['  expect(a).toBe(2);', '  expect(c).toBe(3);'] }).length, 0, 'more assertions fine');
   eq(t({ removed: ['  expect(a).toEqual({ x: 1 });'], added: ['  expect(a).toBeDefined();'] }).length, 1, 'weaker matcher');
   eq(judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: true }]).length, 1, 'deleted with source');
-  eq(judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: false }]).length, 0, 'deleted with source gone');
+  eq(
+    judge([{ path: 'a/x.test.ts', status: 'D', removed: [], added: [], sourceExists: false, sourceDeleted: true }]).length,
+    0,
+    'deleted with its source, gone in the same change',
+  );
+  eq(
+    judge([{ path: 'a/account-sheets.test.ts', status: 'D', removed: [], added: [], sourceExists: false, sourceDeleted: false }])[0]?.why,
+    'test file deleted while the code it tests may still exist (no source file of its name was here, so nothing shows that code is gone)',
+    'deleted with no source of its name: a finding, never a pass by silence',
+  );
   const has =
     (...files) =>
     (p) =>
@@ -489,6 +498,94 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     assert.doesNotMatch(refused.out, /waited|judge down/);
     assert.match(refused.out, /title=Test-diff guard::could not read this pull request's earlier heads[^\n]*GitHub 403 Forbidden on /);
     assert.equal(refused.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Catches: a test with no source file of its own name (account-sheets.test.ts, a *.render.test.tsx named after a behaviour) deleted while it
+// still caught a bug inside the 90 days, passed as "clean" because only a namesake source sent a deletion to the list; the unit cases above
+// feed judge() a ready sourceExists, so they miss how the CLI decides it from the diff, renames included.
+test('row d76 judges every deleted test file, whatever its name (#16316)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'test-diff-guard-'));
+  try {
+    const repo = join(dir, 'repo');
+    const src = 'apps/customer/src/features/account';
+    mkdirSync(join(repo, src), { recursive: true });
+    mkdirSync(join(repo, 'tooling/ci'), { recursive: true });
+    const git = (...args) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: repo });
+    const files = {
+      'sheets.ts': 'export const a = 1;\n',
+      'account-sheets.test.ts': "it('opens the sheet', () => { expect(a).toBe(1); });\n",
+      'quiet-sheet.render.test.tsx': "it('draws', () => { expect(a).toBe(1); });\n",
+      'gone.ts': 'export const g = 1;\n',
+      'gone.test.ts': "it('g', () => { expect(g).toBe(1); });\n",
+      'moved.ts': 'export const m = 1;\n',
+      'moved.test.ts': "it('m', () => { expect(m).toBe(1); });\n",
+    };
+    for (const [f, text] of Object.entries(files)) writeFileSync(join(repo, src, f), text);
+    const now = '2026-12-20T12:00:00.000Z';
+    const day = '2026-12-10T12:00:00Z';
+    const clock = join(dir, 'clock.mjs');
+    writeFileSync(clock, `const t = Date.parse(${JSON.stringify(now)}); Date.now = () => t;\n`);
+    writeFileSync(
+      join(repo, 'tooling/ci/test-catches.json'),
+      JSON.stringify({
+        generatedAt: now,
+        catches: { [`${src}/account-sheets.test.ts`]: `${day} bug #16201`, [`${src}/gone.test.ts`]: `${day} bug #16202` },
+      }),
+    );
+    git('init', '-q');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('branch', 'base');
+    const guard = (body = '') => {
+      const run = spawnSync(
+        process.execPath,
+        ['--import', pathToFileURL(clock).href, fileURLToPath(new URL('./test-diff-guard.mjs', import.meta.url))],
+        {
+          cwd: repo,
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH, GUARD_BASE: 'base', PR_BODY: body },
+        },
+      );
+      return { status: run.status, out: run.stdout + run.stderr };
+    };
+    const change = (fn) => {
+      git('checkout', '-q', '-B', 'head', 'base');
+      fn();
+      git('commit', '-qam', 'change');
+    };
+    const declared = 'Test-change: its checks moved into a lint with a planted fault shown';
+
+    change(() => git('rm', '-q', `${src}/account-sheets.test.ts`));
+    let r = guard(declared);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /account-sheets\.test\.ts\n\s+→ row d76, the 90-day rule: it caught a bug \([^)]*bug #16201\), so it stays/);
+    assert.doesNotMatch(r.out, /✓ test-diff-guard clean/);
+
+    change(() => git('rm', '-q', `${src}/quiet-sheet.render.test.tsx`));
+    r = guard();
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /quiet-sheet\.render\.test\.tsx\n\s+→ test file deleted while the code it tests may still exist/);
+    r = guard(declared);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /90-day list: 1 test file\(s\) cut by the d76 route, 0 of them still catching/);
+
+    change(() => git('rm', '-q', `${src}/gone.test.ts`, `${src}/gone.ts`));
+    r = guard();
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /deleted with the code it tests[^\n]*gone\.test\.ts/);
+    assert.match(r.out, /✓ test-diff-guard clean — 1 test file\(s\) deleted only with the code they test/);
+
+    change(() => {
+      git('mv', `${src}/moved.ts`, `${src}/moved-now.ts`);
+      git('rm', '-q', `${src}/moved.test.ts`);
+    });
+    r = guard();
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /moved\.test\.ts\n\s+→ test file deleted while the code it tests still exists/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

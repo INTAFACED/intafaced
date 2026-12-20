@@ -45,6 +45,8 @@ function pieces(node, consts, depth = 0) {
       const init = declOf(consts, node.name, at(node));
       return init ? pieces(init, consts, depth + 1) : [];
     }
+    case 'MemberExpression':
+      return !node.computed && node.property?.name === 'pathname' ? pieces(node.object, consts, depth) : [];
     case 'TSAsExpression':
     case 'TSNonNullExpression':
     case 'ParenthesizedExpression':

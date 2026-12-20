@@ -55,6 +55,10 @@ test('every way a test reads source text fires and names the fix', skip, () => {
       "const d = readFileSync(routerPath, 'utf8');",
       "const e = await readFile(join(ROOT, 'apps', 'customer', 'src', 'App.tsx'), 'utf8');",
       "const f = readFileSync(join(HERE, 'freeze.ts'), 'utf8');",
+      "const here = new URL('.', import.meta.url).pathname;",
+      "const l = readFileSync(join(here, name), 'utf8');",
+      "const src = fileURLToPath(new URL('..', import.meta.url));",
+      "const m = readFileSync(join(src, 'cards', name), 'utf8');",
     ].join('\n'),
     [TOOLING_TEST]: [
       HEAD,
@@ -66,8 +70,8 @@ test('every way a test reads source text fires and names the fix', skip, () => {
     ].join('\n'),
   });
   const { total, files } = countOf(diagnostics, RULE);
-  assert.deepEqual(files, { [SERVICE_TEST]: 6, [TOOLING_TEST]: 5 });
-  assert.equal(total, 11);
+  assert.deepEqual(files, { [SERVICE_TEST]: 8, [TOOLING_TEST]: 5 });
+  assert.equal(total, 13);
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-source-text-test)'))
     assert.match(d.message, /call the code and assert on its answer/u);
 });
