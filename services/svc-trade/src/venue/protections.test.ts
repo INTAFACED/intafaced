@@ -26,6 +26,8 @@ import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-key
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { requestLane } from './venue-lane.js';
+import { watchedVenue } from './watched-venue.test-harness.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 let testNowMs = TEST_NOW_MS;
@@ -1015,6 +1017,74 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // Catches: a move whose second step was refused leaving two stops that no later move can clear, or a move back to a price whose order is gone cancelling the one that still rests; only the venue's orders after each signed step show either.
+  it('a move left halfway is finished by the next move of either order, with one order at the end and never none on the way', async () => {
+    sim.declareMovesTriggersInPlace(false);
+    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    build();
+    const account = await door.account(owner);
+    try {
+      for (const [kind, role, prices] of [
+        ['stop_loss', 'stop_loss', ['2900', '2950', '2925', '2930', '2940']],
+        ['stop_limit', 'stop_loss', ['2900', '2950', '2925', '2930', '2940']],
+        ['take_profit', 'take_profit', ['3100', '3150', '3125', '3130', '3140']],
+      ] as const) {
+        await flat();
+        await long('1');
+        const waiting = async () =>
+          (await sim.openOrders(account)).value
+            .filter((o) => o.symbol === ETH && o.trigger?.state === 'waiting')
+            .map((o) => ({ id: o.venueClientOrderId!, at: formatAmount(o.trigger!.price), role: o.trigger!.role }));
+        const at = async () => (await waiting()).map((o) => o.at).sort();
+        const idAt = async (price: string) => (await waiting()).find((o) => o.at === price)!.id;
+        const step = async (venueClientOrderId: string, triggerPrice: string) => {
+          const asked = await p.move(person, { owner, symbol: ETH, venueClientOrderId, triggerPrice });
+          expect(triggerMoveAnswerSchema.safeParse(encodeVenueWire(asked)).success).toBe(true);
+          expect((await send(asked)).outcome).toMatchObject({ definite: true, accepted: true });
+          return { does: asked.does, next: asked.next, rest: await at() };
+        };
+        const [first, second, third, fourth, fifth] = prices;
+        const limit = kind === 'stop_limit' ? { limitPrice: '2890' } : {};
+        const made = await p.create(person, base({ kind, triggerPrice: first, ...limit }), REGION);
+        expect((await send(made as never)).outcome).toMatchObject({ accepted: true });
+
+        const old = await idAt(first);
+        expect(await step(old, second)).toEqual({ does: 'place', next: 'call_again', rest: [first, second].sort() });
+        const halfway = await idAt(second);
+        expect([await step(halfway, third), await step(halfway, third), await step(halfway, third)]).toEqual([
+          { does: 'cancel', next: 'call_again', rest: [second] },
+          { does: 'place', next: 'call_again', rest: [second, third].sort() },
+          { does: 'cancel', next: 'done', rest: [third] },
+        ]);
+
+        const kept = await idAt(third);
+        expect((await step(kept, fourth)).rest).toEqual([third, fourth].sort());
+        expect([await step(kept, fifth), await step(kept, fifth)]).toEqual([
+          { does: 'cancel', next: 'call_again', rest: [third] },
+          { does: 'place', next: 'call_again', rest: [third, fifth].sort() },
+        ]);
+        expect([await step(kept, fourth), await step(kept, fourth), await step(kept, fourth)]).toEqual([
+          { does: 'cancel', next: 'call_again', rest: [third] },
+          { does: 'place', next: 'call_again', rest: [third, fourth].sort() },
+          { does: 'cancel', next: 'done', rest: [fourth] },
+        ]);
+        expect((await waiting()).map((o) => o.role)).toEqual([role]);
+        const last = (await p.list(person, owner)).find((v) => v.status === 'armed')!;
+        const off = await door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: { kind: 'cancel_order', symbol: ETH, clientOrderKey: last.actionKey! },
+          removesStop: true,
+        });
+        expect((await send(off)).outcome).toMatchObject({ accepted: true });
+        expect(await waiting()).toEqual([]);
+      }
+    } finally {
+      sim.declareMovesTriggersInPlace(true);
+      await flat();
+    }
+  });
+
   it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
     await flat();
     await long('1');
@@ -1141,8 +1211,9 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   });
 
   describe('#12956: a fired stop whose first send got no answer', () => {
-    let plan: ('lose' | 'land_then_lose')[] = [];
+    let plan: ('lose' | 'land_then_lose' | 'down')[] = [];
     let sent: PreparedVenueAction[] = [];
+    let lanes: (string | null)[] = [];
     const isClose = (prepared: PreparedVenueAction) =>
       prepared.intent.kind === 'place_order' && prepared.intent.clientOrderKey.startsWith('protection:fire:');
 
@@ -1155,8 +1226,11 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
           return async (prepared: PreparedVenueAction, signature: Parameters<HttpUserVenue['submit']>[1]) => {
             if (!isClose(prepared) || prepared.intent.kind !== 'place_order') return target.submit(prepared, signature);
             sent.push(prepared);
+            lanes.push(requestLane());
             const step = plan.shift();
             if (step === 'lose') return { definite: false as const, reason: 'timeout' as const };
+            if (step === 'down')
+              throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: the venue could not be asked' });
             if (step === 'land_then_lose') {
               await target.submit(prepared, signature);
               return { definite: false as const, reason: 'connection_lost' as const };
@@ -1182,6 +1256,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     beforeEach(() => {
       plan = [];
       sent = [];
+      lanes = [];
       door = doorOn(lossy);
       build('intafaced unit TEST protection seed #12956');
     });
@@ -1227,6 +1302,27 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect(sent).toHaveLength(2);
       expect(await ourFills()).toHaveLength(1);
       expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({ status: 'filled', failure: null });
+    });
+
+    // Catches: a triggered stop written off as failed because the venue could not be asked for a moment, so the position stays open with no stop; "venue_down" and a real refusal are one error class, so types pass.
+    it('a closing order that could not be sent, because the venue could not be asked, leaves the stop firing, and the next pass closes the position once', async () => {
+      plan = ['down'];
+      const stop = await crossedStop();
+      expect(sent).toHaveLength(1);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'firing' });
+      expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({
+        status: 'triggered',
+        failure: expect.stringMatching(/could not send the closing order .* it tries again on every pass$/),
+      });
+      expect(await position()).toMatchObject({ size: a('1') });
+      await p.tick();
+      await p.tick();
+      expect(sent).toHaveLength(2);
+      expect(lanes).toEqual(['order', 'order']);
+      expect(sent[1]!.digest).toBe(sent[0]!.digest);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired', failure: null });
+      expect(await position()).toBeUndefined();
+      expect(await ourFills()).toHaveLength(1);
     });
 
     it('a mark past the stored worst price: the stored order is refused, then one fresh order from the new mark closes the position', async () => {
@@ -1310,8 +1406,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
   }
 
+  let watched: ReturnType<typeof watchedVenue>;
   function onVenueLikeHyperliquid(keySeed?: string) {
-    door = doorOn(likeHyperliquid);
+    watched = watchedVenue(likeHyperliquid);
+    door = doorOn(watched.connect);
     build(keySeed);
   }
 
@@ -1439,8 +1537,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       await pass();
       expect(await armed()).toEqual([]);
 
+      watched.asked.length = 0;
       await fill('0.5');
       await pass();
+      expect(watched.asked.map((a) => `${a.step}: ${a.lane}`)).toEqual([
+        'prepare: order',
+        'submit: order',
+        'prepare: order',
+        'submit: order',
+      ]);
       const first = [
         ['stop_loss', '2850', '0.5'],
         ['take_profit', '3200', '0.5'],

@@ -63,6 +63,7 @@ it('a price picked on the chart is the nearest one the venue takes, and one type
               host={chart}
               market={market}
               venueName="TEST Venue"
+              movesPostOnly
               owner="0x1111111111111111111111111111111111111111"
               openOrders={[]}
               run={vi.fn()}

@@ -4,7 +4,7 @@ import { WeightBudget, type VenueWeightBudget } from './budget.js';
 function setup(budget: Partial<VenueWeightBudget> = {}) {
   let nowMs = Date.parse('2026-12-05T00:00:00.000Z');
   const b = new WeightBudget(
-    { limit: 100, background: 60, backgroundFloor: 20, perAccount: 50, waitMs: 5_000, ...budget },
+    { limit: 100, background: 60, backgroundFloor: 20, orderFloor: 0, perAccount: 50, waitMs: 5_000, ...budget },
     () => new Date(nowMs),
     async (ms) => {
       nowMs += ms;
@@ -43,7 +43,7 @@ describe('the box venue weight budget', () => {
     let nowMs = Date.parse('2026-12-05T00:00:00.000Z');
     const sleeping: Array<{ ms: number; wake: () => void }> = [];
     const b = new WeightBudget(
-      { limit: 100, background: 60, backgroundFloor: 20, perAccount: 30, waitMs: 5_000 },
+      { limit: 100, background: 60, backgroundFloor: 20, orderFloor: 0, perAccount: 30, waitMs: 5_000 },
       () => new Date(nowMs),
       (ms) => new Promise<void>((wake) => sleeping.push({ ms, wake })),
     );
@@ -91,6 +91,28 @@ describe('the box venue weight budget', () => {
     expect((await idle.admit('background', null, 20)).ok).toBe(false);
   });
 
+  // Catches: page refreshes that use up the whole minute, so a cancel or a close is refused and the old stop rests beside the new one; types see one more number and the other cases ask for one kind of read.
+  it("an order's read goes when page reads have spent the persons' room, and page reads can't take what is kept for it", async () => {
+    const { b } = setup({ orderFloor: 20, perAccount: 30, waitMs: 0 });
+    for (let i = 0; i < 3; i += 1) expect((await b.admit('person', '0xa', 20)).ok).toBe(true);
+    expect(await b.admit('person', '0xa', 20)).toMatchObject({ ok: false, refusal: { reason: 'box_limit' } });
+    expect((await b.admit('order', '0xa', 20)).ok).toBe(true);
+    expect(await b.admit('order', '0xa', 20)).toMatchObject({ ok: false, refusal: { reason: 'box_limit' } });
+    expect((await b.admit('background', null, 20)).ok).toBe(true);
+    expect(b.used()).toBe(100);
+  });
+
+  // Catches: an order refused for what its own account's open screens read, or one account's orders taking everyone's room; both answer a well-typed refusal, and the random test has one account only.
+  it("an order's read is not held to the share the same account's page has spent, and still can't take everyone's room", async () => {
+    const { b } = setup({ backgroundFloor: 0, orderFloor: 10, perAccount: 30, waitMs: 0 });
+    expect((await b.admit('person', '0xb', 5)).ok).toBe(true);
+    expect((await b.admit('person', '0xa', 40)).ok).toBe(true);
+    expect(await b.admit('person', '0xa', 10)).toMatchObject({ ok: false, refusal: { reason: 'account_share_spent' } });
+    expect((await b.admit('order', '0xa', 40)).ok).toBe(true);
+    expect(await b.admit('order', '0xa', 15)).toMatchObject({ ok: false, refusal: { reason: 'account_share_spent' } });
+    expect((await b.admit('order', '0xb', 15)).ok).toBe(true);
+  });
+
   it('an answer heavier than its base counts what it weighed', async () => {
     const { b } = setup();
     const read = await b.admit('person', '0xa', 20);
@@ -101,6 +123,7 @@ describe('the box venue weight budget', () => {
 
   it('refuses a budget that could not hold', () => {
     expect(() => setup({ background: 200 })).toThrow(/backgroundFloor <= background <= limit/);
-    expect(() => setup({ perAccount: 90 })).toThrow(/perAccount <= limit - backgroundFloor/);
+    expect(() => setup({ perAccount: 90 })).toThrow(/perAccount <= limit - backgroundFloor - orderFloor/);
+    expect(() => setup({ orderFloor: 40 })).toThrow(/perAccount <= limit - backgroundFloor - orderFloor/);
   });
 });
