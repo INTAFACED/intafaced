@@ -4,7 +4,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { LoadingLine } from '../../shared/record/record-parts';
 import { useResource } from '../../shared/resource';
 import { useSession } from '../session';
-import { confirmWithStepUp, useAddPasskey, type StepUpBegin, type StepUpMethod } from '../account';
+import { AddAuthenticator, confirmWithStepUp, useAddAuthenticator, useAddPasskey, type StepUpBegin, type StepUpMethod } from '../account';
 import { stepUpRefusalKeys, withdrawStepUpCopy } from './withdraw-step-up-copy';
 import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 
@@ -79,21 +79,29 @@ export function StepUpConfirm({ request, words, disabled, onApproved }: StepUpPa
     withCode,
   } = useStepUpConfirm({ request, words, disabled, onApproved });
   const passkey = useAddPasskey(reload);
+  const authenticator = useAddAuthenticator(reload);
+  const adding = passkey.busy || authenticator.busy;
+  const addProblem = authenticator.problem ?? passkey.problem;
   if (status.status === 'loading') return <LoadingLine label={t('checking')} />;
   const none = status.status === 'ready' && !status.data.authenticator.on && status.data.passkeys.count === 0;
   const passkeyOnly = status.status === 'ready' && !status.data.authenticator.on && status.data.passkeys.count > 0;
   return (
     <section className="lt-review" aria-label={t('title')} data-testid="step-up-confirm">
       <h3 className="lt-sheet-title">{t('title')}</h3>
-      {none ? (
+      {none && authenticator.setup ? (
+        <AddAuthenticator adding={authenticator} />
+      ) : none ? (
         <>
           <p className="lt-hint">{words.noFactor}</p>
-          <Button tone="primary" disabled={disabled || passkey.busy} onClick={() => void passkey.add()}>
+          <Button tone="primary" disabled={disabled || adding} onClick={() => (authenticator.close(), void passkey.add())}>
             {passkey.busy ? t('passkeyWaiting') : passkey.label}
           </Button>
-          {passkey.problem ? (
+          <Button tone="secondary" disabled={disabled || adding} onClick={() => void authenticator.start()}>
+            {authenticator.label}
+          </Button>
+          {addProblem ? (
             <p data-testid="failure" className="lt-refusal" role="alert">
-              {passkey.problem}
+              {addProblem}
             </p>
           ) : null}
         </>

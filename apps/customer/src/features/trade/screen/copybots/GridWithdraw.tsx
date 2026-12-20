@@ -123,7 +123,7 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: RoomApi;
                     codeHint: t('The 6-digit code from your authenticator app'),
                     codeShort: t('Enter all 6 digits'),
                     noFactor: t(
-                      'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
+                      'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this withdrawal goes on.',
                     ),
                   }}
                   disabled={busy}

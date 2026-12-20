@@ -68,7 +68,7 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveStepUpCodeHint: 'The 6-digit code from your authenticator app.',
   moveStepUpCodeShort: 'Enter the 6-digit code.',
   moveStepUpNoFactor:
-    'A move needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this move goes on.',
+    'A move needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this move goes on.',
   moveSigning: 'Confirm in your wallet that it is yours.',
   moveSending: 'Your partner bank is sending it to your wallet…',
   moveDepositing: 'Confirm the deposit in your wallet…',

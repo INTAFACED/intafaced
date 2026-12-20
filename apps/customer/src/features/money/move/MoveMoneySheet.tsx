@@ -55,7 +55,7 @@ import {
   type VenueDepositRoute,
 } from '../../protocol';
 import { loadMoveFromSpending, partnerFreeOf, useOwner, useVenueApi, useVenueMode } from '../../trade';
-import { useAddPasskey } from '../../account';
+import { AddAuthenticator, useAddAuthenticator, useAddPasskey } from '../../account';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
 import { usePartnerSpaces } from '../screen/standing-data';
@@ -1101,6 +1101,9 @@ function StepUpSheet({
     onApproved,
   });
   const passkey = useAddPasskey(reload);
+  const authenticator = useAddAuthenticator(reload);
+  const adding = passkey.busy || authenticator.busy;
+  const addProblem = authenticator.problem ?? passkey.problem;
   const kept = { amount: ask.amount, asset: depositCoin(ask), address: shortAddress(ask.destination) };
   const none = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count === 0;
   const passkeyOnly = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count > 0;
@@ -1114,14 +1117,18 @@ function StepUpSheet({
       title={t('Step up why')}
       onClose={onClose}
       foot={
-        <Key variant="grey" onClick={onBack}>
-          {t('Step up back')}
-        </Key>
+        authenticator.setup ? undefined : (
+          <Key variant="grey" onClick={onBack}>
+            {t('Step up back')}
+          </Key>
+        )
       }
     >
       <section data-testid="step-up-confirm" aria-label={t('Step up why')}>
         {factors.status === 'loading' ? (
           <Note center tight disc="clock" name={t('Step up checking')} />
+        ) : none && authenticator.setup ? (
+          <AddAuthenticator adding={authenticator} />
         ) : none ? (
           <Note
             center
@@ -1130,9 +1137,14 @@ function StepUpSheet({
             name={t('Step up no factor')}
             sub={t('Step up no factor body', kept)}
             keys={
-              <Key variant="lime" disabled={passkey.busy} onClick={() => void passkey.add()}>
-                {passkey.busy ? t('Step up adding') : passkey.label}
-              </Key>
+              <>
+                <Key variant="lime" disabled={adding} onClick={() => (authenticator.close(), void passkey.add())}>
+                  {passkey.busy ? t('Step up adding') : passkey.label}
+                </Key>
+                <Key variant="grey" disabled={adding} onClick={() => void authenticator.start()}>
+                  {authenticator.label}
+                </Key>
+              </>
             }
           />
         ) : passkeyOnly ? (
@@ -1160,7 +1172,7 @@ function StepUpSheet({
             </div>
           </form>
         )}
-        {none && passkey.problem ? <ErrLine>{passkey.problem}</ErrLine> : null}
+        {none && !authenticator.setup && addProblem ? <ErrLine>{addProblem}</ErrLine> : null}
         {problem ? <ErrLine>{problem}</ErrLine> : null}
       </section>
     </Sheet>

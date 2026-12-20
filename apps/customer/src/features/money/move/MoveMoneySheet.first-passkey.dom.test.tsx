@@ -14,6 +14,11 @@ const bytes = (text: string) => new TextEncoder().encode(text).buffer;
 
 const known: Record<string, (input: never) => unknown> = {
   'identity.factorStatus': () => ({ authenticator: { on: false }, passkeys: { count: server.passkeys } }),
+  'identity.totp.enrol': () => ({
+    secret: 'TESTSECRETTESTSECRET',
+    uri: 'otpauth://totp/TEST?secret=TESTSECRETTESTSECRET',
+    recoveryCodes: ['TEST1-CODE1'],
+  }),
   'identity.webauthn.registerOptions': () => ({
     challenge: id('challenge'),
     rp: { name: 'TEST' },
@@ -112,6 +117,12 @@ it('a first withdrawal with no second factor adds a passkey in the sheet, then g
   await press(/^Withdraw .*250/);
   expect(says()).toContain('Your withdrawal of 250 USDC to 0x1111');
   expect(says()).not.toContain('signature alone');
+
+  await press(/^Use an authenticator app$/);
+  const backs = () => [...document.querySelectorAll('button')].filter((each) => each.textContent === 'Back');
+  expect(backs(), 'the sheet’s own Back would leave the setup and lose its recovery codes').toHaveLength(1);
+  await press(/^Back$/);
+  expect(says()).toContain('Your withdrawal of 250 USDC to 0x1111');
 
   await press(/^Add passkey$/);
   expect(says()).toContain('Adding the passkey was cancelled');

@@ -1351,9 +1351,8 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
     const confirmIt = desk.getByRole('dialog', { name: 'Confirm it’s you' });
     await expect(confirmIt).toContainText('A withdrawal needs a second factor and you have none.');
     const confirmKeys = confirmIt.getByTestId('step-up-confirm').getByRole('button');
-    await expect(confirmKeys, 'adding a passkey is the only way on').toHaveCount(1);
-    await expect(confirmKeys).toHaveText('Add passkey');
-    await expect(confirmKeys).toBeEnabled();
+    await expect(confirmKeys, 'adding a second factor is the only way on').toHaveText(['Add passkey', 'Use an authenticator app']);
+    for (const key of await confirmKeys.all()) await expect(key).toBeEnabled();
     expect(prepares, 'the desk sends no withdrawal without a confirmation').toEqual([]);
     expect(deskWallet.requests.length, 'the wallet is not asked without a confirmation').toBe(deskAsked);
     expect(wireUnits((await venueBalance(person, owner, 'USDC')).free)).toBe(free);

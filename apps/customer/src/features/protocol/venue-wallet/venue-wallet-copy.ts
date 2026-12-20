@@ -92,7 +92,7 @@ const en = {
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
   stepUpNoFactor:
-    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this withdrawal goes on.',
   stepUpRefusedTitle: 'Confirm it’s you first',
   stepUpRefusedBody: 'A withdrawal needs a fresh confirmation for exactly this amount and address. Nothing was sent.',
   insufficientTitle: 'Not enough on the venue',
