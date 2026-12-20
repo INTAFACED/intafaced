@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CAMPAIGN_STATES, asset, campaignDecimal, campaignRewardSchema, id, iso } from './campaigns-base.js';
 import { BONUS_APPLIES_TO, KYC_GATES, TASK_EVENTS } from './campaigns-tasks.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 export const REWARD_STATES = [
   'held',
@@ -213,7 +214,15 @@ export const potFundingSchema = z.object({
   updatedAt: iso,
 });
 export type PotFunding = z.infer<typeof potFundingSchema>;
+// The amount is any JSON value on the wire so svc-campaigns answers a number or a blank with its own typed refusal
+// (`campaigns.number_on_wire`, `campaigns.budget_unset`) rather than a schema error; money is never kept in a number.
+// A missing amount stays the schema's "expected nonoptional" refusal, as it was before the call had a record.
 export const potFundingRequestInputSchema = z
-  .object({ reference, sourceModule: z.enum(POT_SOURCE_MODULES), asset: z.string().max(16), amount: z.unknown() })
+  .object({
+    reference,
+    sourceModule: z.enum(POT_SOURCE_MODULES),
+    asset: z.string().max(16),
+    amount: jsonValueSchema.optional().nonoptional(),
+  })
   .strict();
 export const potFundingApproveInputSchema = z.object({ reference }).strict();
