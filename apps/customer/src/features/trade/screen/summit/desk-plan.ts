@@ -8,10 +8,11 @@ type Options = {
   width: number;
   plan: Plan;
   chart?: DeskPanel['settings'];
+  publicDesk?: boolean;
   watch?: boolean;
   book?: boolean;
 };
-export function summitDesk({ market, others, width, plan, chart = {}, watch = true, book = true }: Options): Desk {
+export function summitDesk({ market, others, width, plan, publicDesk = false, chart = {}, watch = true, book = true }: Options): Desk {
   const desk: Desk = { v: 2, columns: 24, panels: [], links: { groups: { green: market }, members: {} } };
   const add = (
     type: PerpPanelType,
@@ -41,7 +42,9 @@ export function summitDesk({ market, others, width, plan, chart = {}, watch = tr
   const orders = width >= 1900 ? Math.min(7, Math.floor((right - left) / 3)) : 0;
   const dock = watch && !rail ? 5 : 0;
   if (dock) add('account', 'equity', left, bottom, dock, 6);
-  add('positions', 'positions', left + dock, bottom, right - left - orders - dock, 6);
+  const list = publicDesk && dock ? 5 : 0;
+  if (list) add('watchlist', 'markets', left + dock, bottom, list, 6);
+  add('positions', 'positions', left + dock + list, bottom, right - left - orders - dock - list, 6);
   if (orders) add('orders', 'orders', right - orders, bottom, orders, 6);
   const depth = plan === 'trade' && book ? (width < 1240 ? 6 : width < 1650 ? 4 : 3) : 0;
   const tape = depth && width >= 1900 ? 3 : 0;
@@ -92,8 +95,16 @@ export function summitDesk({ market, others, width, plan, chart = {}, watch = tr
   return desk;
 }
 
+export function summitPlanOf(desk: Desk): Plan | undefined {
+  const meta = desk.panels.find((p) => (p.type === 'order-entry' || p.type === 'positions') && p.settings.summitGrid === true);
+  if (!meta) return;
+  const plan = meta.settings.summitPlan;
+  if (typeof plan === 'number' && Number.isInteger(plan) && plan >= 1 && plan <= 8) return plan;
+  return plan === 'focus' || plan === 'timeframes' ? plan : 'trade';
+}
+
 export function whole(desk: Desk) {
-  return desk.panels.some((p) => p.type === 'order-entry' && p.settings.summitGrid === true);
+  return summitPlanOf(desk) !== undefined;
 }
 
 function splitForPanel(desk: Desk, host: DeskPanel, panel: Pick<DeskPanel, 'id' | 'type' | 'settings'>, stacked: boolean) {

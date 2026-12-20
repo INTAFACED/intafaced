@@ -3,7 +3,7 @@ import { withTableView } from './table-views';
 import { SummitMode } from '../summit/summit-context';
 import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
 import { DeskSurface } from '../summit/DeskSurface';
-import { addIndependent, summitDesk, whole, type Plan } from '../summit/desk-plan';
+import { addIndependent, summitDesk, summitPlanOf, type Plan } from '../summit/desk-plan';
 import './summit.css';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -81,13 +81,16 @@ function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   return ids;
 }
 
-export function PerpsFrame(parts: DeskParts) {
+export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) {
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
-  const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind };
+  const deskMarket = useMemo<DeskLinkContext>(
+    () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
+    [parts.market.symbol, parts.status.venue.id, parts.kind],
+  );
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
@@ -95,43 +98,43 @@ export function PerpsFrame(parts: DeskParts) {
   const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const wide = useAppProduct() === 'desktop';
-  function buildPlan(plan: Plan) {
-    const symbols = parts.perps.filter((a) => a.symbol !== deskMarket.symbol).map((a) => a.symbol);
-    const next = summitDesk({ market: deskMarket, others: symbols, width: window.innerWidth, plan });
-    for (const panel of next.panels) {
-      if (panel.type === 'watchlist') {
-        panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
-          order: ['price', 'dayChangePct', 'dayChange', 'dayVolume'],
-          hide:
-            window.innerWidth < 3000
-              ? ['dayChange', 'dayVolume', 'averageVolume', 'bid', 'ask', 'range', 'funding', 'openInterest']
-              : undefined,
-        });
+  const publicDesk = useUnverified();
+  const width = window.innerWidth;
+  const listed = parts.perps;
+  const buildPlan = useCallback(
+    (plan: Plan) => {
+      const symbols = listed
+        .slice(0, 8)
+        .filter((a) => a.symbol !== deskMarket.symbol)
+        .map((a) => a.symbol);
+      const next = summitDesk({ market: deskMarket, others: symbols, width, plan, publicDesk });
+      for (const panel of next.panels) {
+        if (panel.type === 'watchlist') {
+          panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
+            order: ['price', 'dayChangePct', 'dayChange', 'dayVolume'],
+            hide: width < 3000 ? ['dayChange', 'dayVolume', 'averageVolume', 'bid', 'ask', 'range', 'funding', 'openInterest'] : undefined,
+          });
+        }
+        if (panel.type === 'positions' && width < 1240) {
+          panel.settings.tables = withTableView(panel.settings, 'positions', {
+            hide: ['value', 'last', 'margin', 'leverage', 'unrealised-pct'],
+          });
+        }
+        if (panel.type === 'scanner') {
+          const sort = panel.settings.summitView === 'losers' ? SCREEN_STARTS.losers : SCREEN_STARTS.gainers;
+          panel.settings.scan = { filters: { ...BLANK_FILTERS, kind: 'perpetual' }, sort, screen: null };
+        }
+        if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
       }
-      if (panel.type === 'positions' && window.innerWidth < 1240) {
-        panel.settings.tables = withTableView(panel.settings, 'positions', {
-          hide: ['value', 'last', 'margin', 'leverage', 'unrealised-pct'],
-        });
-      }
-      if (panel.type === 'scanner') {
-        const sort = panel.settings.summitView === 'losers' ? SCREEN_STARTS.losers : SCREEN_STARTS.gainers;
-        panel.settings.scan = { filters: { ...BLANK_FILTERS, kind: 'perpetual' }, sort, screen: null };
-      }
-      if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
-    }
-    return next;
-  }
+      return next;
+    },
+    [deskMarket, listed, width, publicDesk],
+  );
   const [first] = useState(() => {
     const initial = firstLayouts(names, markets, presets);
-    if (!wide || parts.kind !== 'perpetual') return book.firstOf(initial);
-    const layouts = initial.layouts.map((one) =>
-      one.id === 'trade'
-        ? { ...one, name: t('Summit'), desk: buildPlan('trade') }
-        : one.id === 'chart-focus'
-          ? { ...one, desk: buildPlan('focus') }
-          : one,
-    );
-    return book.firstOf({ ...initial, layouts });
+    if (!wide || parts.kind !== 'perpetual' || parts.starter !== 'summit') return book.firstOf(initial);
+    const starter = { id: 'summit', name: t('Summit'), desk: buildPlan('trade') };
+    return book.firstOf({ active: starter.id, layouts: [starter, ...initial.layouts.filter((one) => one.id !== 'trade')] });
   });
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
@@ -196,7 +199,9 @@ export function PerpsFrame(parts: DeskParts) {
       return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
-  const summit = wide && parts.kind === 'perpetual' && whole(desk);
+  const plan = wide && parts.kind === 'perpetual' ? summitPlanOf(desk) : undefined;
+  const summit = plan !== undefined;
+  const template = useMemo(() => (plan === undefined ? undefined : buildPlan(plan)), [plan, buildPlan]);
   const stage = useRef<HTMLDivElement>(null);
   function createSummit(plan: Plan) {
     keyed.current.back = null;
@@ -205,7 +210,7 @@ export function PerpsFrame(parts: DeskParts) {
       plan === 'trade'
         ? t('Summit')
         : plan === 'focus'
-          ? names['chart-focus']
+          ? t('Linked charts')
           : plan === 'timeframes'
             ? t('Summit timeframes')
             : t('Summit charts', { count: plan });
@@ -263,7 +268,8 @@ export function PerpsFrame(parts: DeskParts) {
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id);
-  const stepFirst = useUnverified() || !parts.owner;
+  const panels = !order && template ? [...desk.panels, ...template.panels.filter((panel) => panel.type === 'order-entry')] : desk.panels;
+  const stepFirst = publicDesk || !parts.owner;
   const tree = treeOf(desk);
   const phoneStrip =
     parts.ticker ??
@@ -350,6 +356,7 @@ export function PerpsFrame(parts: DeskParts) {
     settlePanels(layer.current, before);
   };
   const panelProps = {
+    template,
     parts,
     options,
     desk,
@@ -466,7 +473,7 @@ export function PerpsFrame(parts: DeskParts) {
           />
           <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
           <AccountSheet status={parts.status} owner={parts.owner} />
-          {!order && ticket.spot
+          {!order && !template && ticket.spot
             ? createPortal(
                 <section
                   className="pd-panel"
@@ -532,6 +539,7 @@ export function PerpsFrame(parts: DeskParts) {
             </div>
           ) : tree && summit ? (
             <DeskSurface
+              template={template}
               stage={stage}
               key={layout.id}
               desk={desk}
@@ -551,7 +559,7 @@ export function PerpsFrame(parts: DeskParts) {
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
             : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">

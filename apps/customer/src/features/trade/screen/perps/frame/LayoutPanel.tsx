@@ -53,6 +53,7 @@ import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
 
 export type PanelProps = {
+  template?: DeskWorkspaceV2 | undefined;
   parts: DeskParts;
   options: DeskOptions;
   desk: DeskWorkspaceV2;
@@ -94,6 +95,7 @@ export function LayoutPanel({
   liveCharts,
   onChartHost,
   unsavedChart,
+  template,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -146,7 +148,7 @@ export function LayoutPanel({
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const visitor = usePublicStep() === 'sign-in' && wide;
   const same = desk.panels.filter((one) => one.type === panel.type);
-  const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
+  const testId = same.length && same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
   const linkItems = DESK_LINK_COLOURS.map((each) => ({
     key: `link-${each}`,
@@ -213,8 +215,8 @@ export function LayoutPanel({
     perps: parts.perps,
     listing: parts.listing,
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
-    restore: () => setDesk(resetLayout(desk, deskMarket)),
-    reset: resetStateOf(desk),
+    restore: () => setDesk(resetLayout(desk, deskMarket, template)),
+    reset: resetStateOf(desk, template),
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }

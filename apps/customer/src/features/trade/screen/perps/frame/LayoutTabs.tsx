@@ -220,7 +220,7 @@ export function LayoutTabs({
                   {t('Summit')}
                 </Button>
                 <Button tone="bare" onClick={() => summit('focus')} data-testid="perps-preset-focus">
-                  {names['chart-focus']}
+                  {t('Linked charts')}
                 </Button>
                 <Button tone="bare" onClick={() => summit('timeframes')} data-testid="perps-preset-timeframes">
                   {t('Summit timeframes')}

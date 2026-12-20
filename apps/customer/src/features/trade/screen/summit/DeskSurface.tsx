@@ -1,7 +1,7 @@
 import { useResizeObserver } from '../../../../shared/outside';
 import { useState, type RefObject, type ReactNode, type CSSProperties, type KeyboardEventHandler } from 'react';
 import type { DeskPanel, DeskWorkspaceV2 as Desk } from '@intafaced/contracts/desk-layouts-preferences';
-import { treeOf, moveBorder, type Tree } from '../perps/layouts';
+import { treeOf, moveBorder, resetBorder, type Tree } from '../perps/layouts';
 import { whole } from './desk-plan';
 
 function splitList(t: Tree | null): Extract<Tree, { kind: 'split' }>[] {
@@ -11,6 +11,7 @@ const percent = (n: number) => (n / 24) * 100 + '%';
 
 interface SurfaceProps {
   desk: Desk;
+  template?: Desk;
   commit: (d: Desk) => void;
   focus?: string;
   dismiss?: () => void;
@@ -20,7 +21,18 @@ interface SurfaceProps {
   children: (panel: DeskPanel, box: CSSProperties, compact: boolean, current: Desk) => ReactNode;
   className?: string;
 }
-export function DeskSurface({ desk, commit, focus = '', dismiss, onKeyDown, stage, labels, children, className = '' }: SurfaceProps) {
+export function DeskSurface({
+  desk,
+  template,
+  commit,
+  focus = '',
+  dismiss,
+  onKeyDown,
+  stage,
+  labels,
+  children,
+  className = '',
+}: SurfaceProps) {
   const [ghost, preview] = useState<Desk | null>(null);
   const [{ w, h }, measure] = useState({ w: 0, h: 0 });
   useResizeObserver(stage, () => {
@@ -32,6 +44,7 @@ export function DeskSurface({ desk, commit, focus = '', dismiss, onKeyDown, stag
 
   const panels = current.panels.filter((p) => full || p.type !== 'order-entry');
   const splits = splitList(treeOf(desk));
+  const single = panels.filter((p) => p.type === 'chart').length === 1;
   function minimum(p: DeskPanel, cols: boolean) {
     if (p.type === 'order-entry') return cols ? 255 : 330;
     if (cols) return p.type === 'chart' ? 228 : p.type === 'depth' || p.type === 'tape' ? 172 : 182;
@@ -41,7 +54,10 @@ export function DeskSurface({ desk, commit, focus = '', dismiss, onKeyDown, stag
     w > 0 && h > 0 && !focus && panels.some((p) => (p.grid.w * w) / 24 < minimum(p, true) || (p.grid.h * h) / 24 < minimum(p, false));
   const sequence = compact ? [...panels].sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x) : panels;
   const least = (cols: boolean, p: DeskPanel) =>
-    Math.ceil((24 * minimum(p, cols)) / Math.max(1, (cols ? stage.current?.clientWidth : stage.current?.clientHeight) || 1));
+    Math.ceil(
+      (24 * (cols && single && p.type === 'chart' ? 448 : minimum(p, cols))) /
+        ((cols ? stage.current?.clientWidth : stage.current?.clientHeight) || (cols ? window.innerWidth : window.innerHeight)),
+    );
 
   return (
     <div
@@ -97,7 +113,9 @@ export function DeskSurface({ desk, commit, focus = '', dismiss, onKeyDown, stag
                 commit(pointer(e));
               }}
               onPointerCancel={() => preview(null)}
+              onDoubleClick={template ? () => commit(resetBorder(desk, path, template)) : undefined}
               onKeyDown={(e) => {
+                if (e.altKey || e.ctrlKey || e.metaKey) return;
                 const delta = (col ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']).indexOf(e.key);
                 if (delta >= 0) {
                   e.preventDefault();
