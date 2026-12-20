@@ -491,8 +491,10 @@ export class WebhookOps {
       await tx`SELECT id FROM pay.merchants WHERE id = ${caller.merchantId} FOR UPDATE`;
       const again = await replay();
       if (again) return again;
-      const found = await tx<Array<{ status: WebhookDeliveryStatus; created_at: Date; next_attempt_at: Date; endpoint_status: string }>>`
-        SELECT d.status, d.created_at, d.next_attempt_at, e.status AS endpoint_status
+      const found = await tx<
+        Array<{ status: WebhookDeliveryStatus; created_at: Date; next_attempt_at: Date; claimed_at: Date | null; endpoint_status: string }>
+      >`
+        SELECT d.status, d.created_at, d.next_attempt_at, d.claimed_at, e.status AS endpoint_status
           FROM pay.merchant_webhook_deliveries d
           JOIN pay.merchant_webhook_endpoints e ON e.id = d.endpoint_id
          WHERE d.id = ${input.deliveryId}::uuid AND d.merchant_id = ${caller.merchantId}
@@ -500,7 +502,9 @@ export class WebhookOps {
       const row = found[0];
       if (!row) throw deliveryNotFound();
       if (row.created_at.getTime() < Date.now() - windowMs) throw new MerchantOpsError('pay.webhook_resend_outside_window', 'precondition');
-      if (row.status === 'pending' || (row.status === 'unknown' && row.next_attempt_at.getTime() > Date.now())) {
+      // A claimed row has an attempt under way, or one whose sender died and that the next pass settles. Queueing it
+      // again would start a second send beside the first, and that attempt's outcome would overwrite this resend.
+      if (row.status === 'pending' || row.claimed_at !== null || (row.status === 'unknown' && row.next_attempt_at.getTime() > Date.now())) {
         throw new MerchantOpsError('pay.webhook_resend_already_queued', 'conflict');
       }
       if (row.endpoint_status !== 'active') throw new MerchantOpsError('pay.webhook_endpoint_disabled', 'precondition');
@@ -549,6 +553,7 @@ export class WebhookOps {
            SET status = 'pending', next_attempt_at = now(), last_error = NULL, resend_request_id = ${input.requestId}::uuid
          WHERE merchant_id = ${caller.merchantId} AND endpoint_id = ${input.endpointId}::uuid
            AND status IN ('failed', 'dead')
+           AND claimed_at IS NULL
            AND created_at >= ${new Date(since)}
          RETURNING id`;
       await tx`

@@ -69,6 +69,12 @@ export interface ClaimedWebhookDelivery extends MerchantWebhookDelivery {
   readonly previousSecret: string | null;
   readonly previousSecretUntil: Date | null;
   readonly resendRequestId: string | null;
+  /** This claim's fence: only the sender holding it records the attempt's outcome or lets the claim go. */
+  readonly claimedAt: Date;
+  /** The claim before this one ended with no outcome recorded: its sender crashed or lost the database mid-attempt. */
+  readonly lostClaim: boolean;
+  /** Claims lost in a row, this one's predecessor included. A recorded send outcome sets it back to 0. */
+  readonly lostClaims: number;
 }
 
 export interface WebhookAttempt {
@@ -91,6 +97,9 @@ export interface WebhookAttemptResult {
   readonly error: string | null;
   readonly deliveredAt: Date | null;
   readonly attempt: WebhookAttempt;
+  /** The claim this outcome belongs to. A sender whose claim was taken over records nothing. */
+  readonly claimedAt: Date;
+  readonly lostClaims: number;
 }
 
 export interface PaymentEventNotify {
@@ -136,6 +145,9 @@ function isTimeout(err: unknown): boolean {
 }
 
 export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
+
+/** The error a delivery is set aside with when it lost more claims in a row than it may be tried. */
+export const WEBHOOK_ATTEMPT_LOST = 'webhook_attempt_lost';
 
 export interface EndpointFailure {
   readonly at: Date;
@@ -257,7 +269,10 @@ export interface MerchantWebhookStore {
     nextAttemptAt: Date;
   }): Promise<MerchantWebhookDelivery | null>;
   claimDue(limit: number, now: Date): Promise<ClaimedWebhookDelivery[]>;
-  finishAttempt(id: string, result: WebhookAttemptResult): Promise<void>;
+  /** Records the attempt and lets the claim go. False when the claim was no longer this sender's: nothing was written. */
+  finishAttempt(id: string, result: WebhookAttemptResult): Promise<boolean>;
+  /** Lets a claim go with no attempt made: the delivery waits for its lease to end, and no claim is counted lost. */
+  releaseClaim(id: string, claimedAt: Date): Promise<void>;
   listDeliveries(merchantId: string, opts: { status?: WebhookDeliveryStatus; limit: number }): Promise<MerchantWebhookDelivery[]>;
   listAttempts(merchantId: string, deliveryId: string): Promise<WebhookAttempt[]>;
 }
@@ -293,6 +308,8 @@ type MemDelivery = {
   createdAt: Date;
   deliveredAt: Date | null;
   resendRequestId: string | null;
+  claimedAt: Date | null;
+  lostClaims: number;
 };
 
 const CLAIMABLE: ReadonlySet<WebhookDeliveryStatus> = new Set(['pending', 'failed', 'unknown']);
@@ -414,6 +431,8 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
       createdAt: now,
       deliveredAt: null,
       resendRequestId: null,
+      claimedAt: null,
+      lostClaims: 0,
     };
     this.deliveries.set(delivery.id, delivery);
     return publicDelivery(delivery);
@@ -431,7 +450,10 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     for (const d of due) {
       const ep = this.endpoints.get(d.endpointId);
       if (!ep || ep.status !== 'active') continue;
+      const lostClaim = d.claimedAt !== null;
+      if (lostClaim) d.lostClaims += 1;
       d.nextAttemptAt = leaseUntil;
+      d.claimedAt = new Date(now.getTime());
       out.push({
         ...publicDelivery(d),
         secret: ep.secret,
@@ -439,14 +461,17 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
         previousSecret: ep.previousSecret,
         previousSecretUntil: ep.previousSecretUntil,
         resendRequestId: d.resendRequestId,
+        claimedAt: d.claimedAt,
+        lostClaim,
+        lostClaims: d.lostClaims,
       });
     }
     return out;
   }
 
-  async finishAttempt(id: string, result: WebhookAttemptResult): Promise<void> {
+  async finishAttempt(id: string, result: WebhookAttemptResult): Promise<boolean> {
     const d = this.deliveries.get(id);
-    if (!d) return;
+    if (!d || d.claimedAt?.getTime() !== result.claimedAt.getTime()) return false;
     d.status = result.status;
     d.attempts = result.attempts;
     d.nextAttemptAt = result.nextAttemptAt;
@@ -454,7 +479,15 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     d.lastError = result.error;
     if (result.deliveredAt) d.deliveredAt = result.deliveredAt;
     d.resendRequestId = null;
+    d.claimedAt = null;
+    d.lostClaims = result.lostClaims;
     this.attempts.push(result.attempt);
+    return true;
+  }
+
+  async releaseClaim(id: string, claimedAt: Date): Promise<void> {
+    const d = this.deliveries.get(id);
+    if (d?.claimedAt?.getTime() === claimedAt.getTime()) d.claimedAt = null;
   }
 
   async listDeliveries(merchantId: string, opts: { status?: WebhookDeliveryStatus; limit: number }): Promise<MerchantWebhookDelivery[]> {
@@ -504,7 +537,7 @@ function publicEndpoint(ep: MemEndpoint): MerchantWebhookEndpoint {
 }
 
 function publicDelivery(d: MemDelivery): MerchantWebhookDelivery {
-  const { resendRequestId: _resend, ...rest } = d;
+  const { resendRequestId: _resend, claimedAt: _claim, lostClaims: _lost, ...rest } = d;
   return { ...rest };
 }
 
@@ -514,6 +547,8 @@ const FailingEndpoint = z.object({
   status: z.enum(['active', 'disabled']),
   failing_since: z.date(),
 });
+
+const FencedRows = z.object({ n: z.number() });
 
 const StoredSecretsRow = z.object({
   id: z.string(),
@@ -686,7 +721,7 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
     const nowIso = now.toISOString();
     const rows = (await this.sql`
       WITH due AS (
-        SELECT d.id
+        SELECT d.id, d.claimed_at IS NOT NULL AS lost_claim
           FROM pay.merchant_webhook_deliveries d
           JOIN pay.merchant_webhook_endpoints e ON e.id = d.endpoint_id
          WHERE e.status = 'active'
@@ -698,16 +733,19 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
       ),
       claimed AS (
         UPDATE pay.merchant_webhook_deliveries d
-           SET next_attempt_at = ${leaseUntil}
+           SET next_attempt_at = ${leaseUntil},
+               claimed_at = ${nowIso},
+               lost_claims = d.lost_claims + CASE WHEN due.lost_claim THEN 1 ELSE 0 END
           FROM due
          WHERE d.id = due.id
       RETURNING d.id, d.endpoint_id, d.merchant_id, d.event_id, d.event_type, d.payload, d.status,
                 d.attempts, d.next_attempt_at, d.last_status_code, d.last_error, d.created_at, d.delivered_at,
-                d.resend_request_id
+                d.resend_request_id, d.claimed_at, d.lost_claims, due.lost_claim
       )
       SELECT c.id, c.endpoint_id, c.merchant_id, c.event_id, c.event_type, c.payload, c.status,
              c.attempts, c.next_attempt_at, c.last_status_code, c.last_error, c.created_at, c.delivered_at,
-             c.resend_request_id, e.signing_secret, e.url, e.previous_signing_secret, e.previous_secret_until
+             c.resend_request_id, c.claimed_at, c.lost_claims, c.lost_claim,
+             e.signing_secret, e.url, e.previous_signing_secret, e.previous_secret_until
         FROM claimed c
         JOIN pay.merchant_webhook_endpoints e ON e.id = c.endpoint_id
     `) as ReadonlyArray<
@@ -717,6 +755,9 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
         previous_signing_secret: string | null;
         previous_secret_until: Date | string | null;
         resend_request_id: string | null;
+        claimed_at: Date | string;
+        lost_claims: number;
+        lost_claim: boolean;
       }
     >;
     return rows.map((r) => ({
@@ -726,12 +767,15 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
       previousSecret: r.previous_signing_secret === null ? null : this.open(r.endpoint_id, r.previous_signing_secret),
       previousSecretUntil: r.previous_secret_until ? new Date(r.previous_secret_until) : null,
       resendRequestId: r.resend_request_id,
+      claimedAt: new Date(r.claimed_at),
+      lostClaim: r.lost_claim,
+      lostClaims: r.lost_claims,
     }));
   }
 
-  async finishAttempt(id: string, result: WebhookAttemptResult): Promise<void> {
+  async finishAttempt(id: string, result: WebhookAttemptResult): Promise<boolean> {
     const a = result.attempt;
-    await this.sql`
+    const rows = await this.sql`
       WITH updated AS (
         UPDATE pay.merchant_webhook_deliveries
            SET status = ${result.status},
@@ -740,16 +784,31 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
                last_status_code = ${result.statusCode},
                last_error = ${result.error},
                delivered_at = COALESCE(${result.deliveredAt ? result.deliveredAt.toISOString() : null}::timestamptz, delivered_at),
-               resend_request_id = NULL
+               resend_request_id = NULL,
+               claimed_at = NULL,
+               lost_claims = ${result.lostClaims}
          WHERE id = ${id}
+           AND claimed_at = ${result.claimedAt.toISOString()}::timestamptz
          RETURNING id
+      ),
+      journal AS (
+        INSERT INTO pay.merchant_webhook_attempts
+          (delivery_id, merchant_id, attempt_no, started_at, finished_at, outcome, status_code, error, resend_request_id)
+        SELECT updated.id, ${a.merchantId}, ${a.attemptNo}, ${a.startedAt.toISOString()}, ${a.finishedAt.toISOString()},
+               ${a.outcome}, ${a.statusCode}, ${a.error}, ${a.resendRequestId}::uuid
+          FROM updated
+        ON CONFLICT DO NOTHING
       )
-      INSERT INTO pay.merchant_webhook_attempts
-        (delivery_id, merchant_id, attempt_no, started_at, finished_at, outcome, status_code, error, resend_request_id)
-      SELECT updated.id, ${a.merchantId}, ${a.attemptNo}, ${a.startedAt.toISOString()}, ${a.finishedAt.toISOString()},
-             ${a.outcome}, ${a.statusCode}, ${a.error}, ${a.resendRequestId}::uuid
-        FROM updated
-      ON CONFLICT DO NOTHING
+      SELECT count(*)::int AS n FROM updated
+    `;
+    return FencedRows.parse(rows[0]).n > 0;
+  }
+
+  async releaseClaim(id: string, claimedAt: Date): Promise<void> {
+    await this.sql`
+      UPDATE pay.merchant_webhook_deliveries
+         SET claimed_at = NULL
+       WHERE id = ${id} AND claimed_at = ${claimedAt.toISOString()}::timestamptz
     `;
   }
 
@@ -1025,7 +1084,7 @@ export class MerchantWebhookService {
       const backoff = schedule[Math.min(attempts - 1, schedule.length - 1)]!;
       let next = new Date(this.now().getTime() + backoff * 1000);
       if (outcome === 'unknown' && item.nextAttemptAt.getTime() > next.getTime()) next = item.nextAttemptAt;
-      await this.store.finishAttempt(item.id, {
+      const recorded = await this.store.finishAttempt(item.id, {
         status: dead ? 'dead' : outcome,
         attempts,
         nextAttemptAt: next,
@@ -1033,7 +1092,10 @@ export class MerchantWebhookService {
         error,
         deliveredAt: null,
         attempt: attemptOf(item, startedAt, outcome, statusCode, error),
+        claimedAt: item.claimedAt,
+        lostClaims: 0,
       });
+      if (!recorded) return;
       if (outcome === 'unknown') unknown += 1;
       else failed += 1;
       const wentOff = await this.store.recordEndpointFailure(item.endpointId, {
@@ -1046,82 +1108,120 @@ export class MerchantWebhookService {
     };
 
     const hungThisPass = new Set<string>();
-    for (const item of due) {
-      if (hungThisPass.has(item.endpointId)) continue;
-      const liveEndpoint = await this.store.getEndpoint(item.endpointId);
-      if (!liveEndpoint || liveEndpoint.status !== 'active') continue;
+    let reached = 0;
+    try {
+      for (const item of due) {
+        reached += 1;
+        if (hungThisPass.has(item.endpointId)) {
+          await this.store.releaseClaim(item.id, item.claimedAt);
+          continue;
+        }
+        const liveEndpoint = await this.store.getEndpoint(item.endpointId);
+        if (!liveEndpoint || liveEndpoint.status !== 'active') {
+          await this.store.releaseClaim(item.id, item.claimedAt);
+          continue;
+        }
 
-      if (item.secret === null) {
-        unreadable += 1;
-        continue;
-      }
-      const startedAt = this.now();
-      if (!item.secret || item.secret.trim().length < 32) {
-        await fail(item, startedAt, null, 'pay.webhook_not_configured');
-        continue;
-      }
+        if (item.lostClaim && item.lostClaims > this.maxAttempts) {
+          // Its sender died or lost the database on every claim: whatever in it stops a sender, it is set aside here
+          // instead of being claimed for ever. Whether a lost claim reached the receiver is unknown, so it is not counted
+          // against the endpoint. A resend from Deliveries gives it one more try.
+          const at = this.now();
+          const recorded = await this.store.finishAttempt(item.id, {
+            status: 'dead',
+            attempts: item.attempts + 1,
+            nextAttemptAt: item.nextAttemptAt,
+            statusCode: null,
+            error: WEBHOOK_ATTEMPT_LOST,
+            deliveredAt: null,
+            attempt: attemptOf(item, at, 'unknown', null, WEBHOOK_ATTEMPT_LOST),
+            claimedAt: item.claimedAt,
+            lostClaims: item.lostClaims,
+          });
+          if (recorded) unknown += 1;
+          continue;
+        }
 
-      const deadline = Date.now() + DELIVERY_TIMEOUT_MS;
-      let url: URL;
-      try {
-        url = assertPublicWebhookUrl(item.url, { allowLocalHttp: this.allowLocalHttp });
-      } catch {
-        await fail(item, startedAt, null, 'webhook_target_not_public');
-        continue;
-      }
-      let addresses: readonly ResolvedAddress[];
-      try {
-        addresses = await withDeadline(
-          resolvePublicAddresses(url.hostname, this.resolver, { allowLoopback: this.allowLocalHttp }),
-          deadline - Date.now(),
-        );
-      } catch (err) {
-        const timedOut = err instanceof DeadlineExceeded;
-        if (timedOut) hungThisPass.add(item.endpointId);
-        await fail(item, startedAt, null, timedOut ? 'webhook_dns_timeout' : 'webhook_target_not_public');
-        continue;
-      }
+        if (item.secret === null) {
+          unreadable += 1;
+          await this.store.releaseClaim(item.id, item.claimedAt);
+          continue;
+        }
+        const startedAt = this.now();
+        if (!item.secret || item.secret.trim().length < 32) {
+          await fail(item, startedAt, null, 'pay.webhook_not_configured');
+          continue;
+        }
 
-      const rawBody = JSON.stringify(item.payload);
-      const now = this.now();
-      const timestamp = String(Math.floor(now.getTime() / 1000));
-      const overlap = item.previousSecret && item.previousSecretUntil && item.previousSecretUntil.getTime() > now.getTime();
-      const headers = buildSignedHeaders(item.secret, timestamp, rawBody, overlap ? item.previousSecret : null);
-      headers['x-intafaced-event-id'] = item.eventId;
+        const deadline = Date.now() + DELIVERY_TIMEOUT_MS;
+        let url: URL;
+        try {
+          url = assertPublicWebhookUrl(item.url, { allowLocalHttp: this.allowLocalHttp });
+        } catch {
+          await fail(item, startedAt, null, 'webhook_target_not_public');
+          continue;
+        }
+        let addresses: readonly ResolvedAddress[];
+        try {
+          addresses = await withDeadline(
+            resolvePublicAddresses(url.hostname, this.resolver, { allowLoopback: this.allowLocalHttp }),
+            deadline - Date.now(),
+          );
+        } catch (err) {
+          const timedOut = err instanceof DeadlineExceeded;
+          if (timedOut) hungThisPass.add(item.endpointId);
+          await fail(item, startedAt, null, timedOut ? 'webhook_dns_timeout' : 'webhook_target_not_public');
+          continue;
+        }
 
-      let res: { status: number };
-      try {
-        res = await this.transport({
-          url,
-          addresses,
-          headers,
-          body: rawBody,
-          timeoutMs: Math.max(1, deadline - Date.now()),
-        });
-      } catch (err) {
-        if (isTimeout(err)) {
-          hungThisPass.add(item.endpointId);
-          await fail(item, startedAt, null, 'webhook_timeout', 'unknown');
-        } else await fail(item, startedAt, null, err instanceof Error ? err.message : 'delivery_error');
-        continue;
+        const rawBody = JSON.stringify(item.payload);
+        const now = this.now();
+        const timestamp = String(Math.floor(now.getTime() / 1000));
+        const overlap = item.previousSecret && item.previousSecretUntil && item.previousSecretUntil.getTime() > now.getTime();
+        const headers = buildSignedHeaders(item.secret, timestamp, rawBody, overlap ? item.previousSecret : null);
+        headers['x-intafaced-event-id'] = item.eventId;
+
+        let res: { status: number };
+        try {
+          res = await this.transport({
+            url,
+            addresses,
+            headers,
+            body: rawBody,
+            timeoutMs: Math.max(1, deadline - Date.now()),
+          });
+        } catch (err) {
+          if (isTimeout(err)) {
+            hungThisPass.add(item.endpointId);
+            await fail(item, startedAt, null, 'webhook_timeout', 'unknown');
+          } else await fail(item, startedAt, null, err instanceof Error ? err.message : 'delivery_error');
+          continue;
+        }
+        if (res.status >= 200 && res.status < 300) {
+          const at = this.now();
+          const recorded = await this.store.finishAttempt(item.id, {
+            status: 'delivered',
+            attempts: item.attempts + 1,
+            nextAttemptAt: item.nextAttemptAt,
+            statusCode: res.status,
+            error: null,
+            deliveredAt: at,
+            attempt: attemptOf(item, startedAt, 'delivered', res.status, null),
+            claimedAt: item.claimedAt,
+            lostClaims: 0,
+          });
+          if (!recorded) continue;
+          await this.store.resetEndpointFailures(item.endpointId);
+          delivered += 1;
+          continue;
+        }
+        const err = res.status >= 300 && res.status < 400 ? `webhook_redirect_not_followed (HTTP ${res.status})` : `HTTP ${res.status}`;
+        await fail(item, startedAt, res.status, err);
       }
-      if (res.status >= 200 && res.status < 300) {
-        const at = this.now();
-        await this.store.finishAttempt(item.id, {
-          status: 'delivered',
-          attempts: item.attempts + 1,
-          nextAttemptAt: item.nextAttemptAt,
-          statusCode: res.status,
-          error: null,
-          deliveredAt: at,
-          attempt: attemptOf(item, startedAt, 'delivered', res.status, null),
-        });
-        await this.store.resetEndpointFailures(item.endpointId);
-        delivered += 1;
-        continue;
-      }
-      const err = res.status >= 300 && res.status < 400 ? `webhook_redirect_not_followed (HTTP ${res.status})` : `HTTP ${res.status}`;
-      await fail(item, startedAt, res.status, err);
+    } finally {
+      // A pass that stops part-way lets go of the claims it never reached, so they are not counted lost. The item it
+      // stopped on keeps its claim: it may have been sent, and the next claim counts it.
+      for (const left of due.slice(reached)) await this.store.releaseClaim(left.id, left.claimedAt).catch(() => undefined);
     }
 
     return { delivered, failed, unknown, disabled, ...converted, ...(unreadable > 0 ? { unreadable } : {}) };
