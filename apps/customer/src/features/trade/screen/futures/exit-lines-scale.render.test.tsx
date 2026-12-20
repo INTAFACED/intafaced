@@ -42,7 +42,7 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
   }) as VenueOrder;
 const resting = (side: 'buy' | 'sell', price: string, status = 'open', symbol = 'BTC-PERP') =>
   ({ symbol, side, type: 'limit', reduceOnly: false, status, price, venueClientOrderId: `0x${side}${price}` }) as VenueOrder;
-const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n } as const;
+const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n, trade: null } as const;
 const bars = () => ({ priceRange: { minValue: 51500, maxValue: 57000 } });
 
 let host: HTMLDivElement;

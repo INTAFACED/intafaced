@@ -1,6 +1,7 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { closableSize } from './exit-figures';
 
 export interface Uncovered {
   readonly symbol: string;
@@ -248,8 +249,12 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
   const targetOrder = mine.find(isTarget);
   const stop = stopOrder?.trigger;
   const target = targetOrder?.trigger;
-  if (stop) lines.push({ kind: 'stop', price: stop.price, result: str(resultAt(position, num(stop.price))), order: stopOrder });
-  if (target) lines.push({ kind: 'target', price: target.price, result: str(resultAt(position, num(target.price))), order: targetOrder });
+  const closing = (o: VenueOrder, price: string) => {
+    const size = closableSize(o, position);
+    return size === null ? null : str(resultAt({ ...position, size }, num(price)));
+  };
+  if (stop) lines.push({ kind: 'stop', price: stop.price, result: closing(stopOrder!, stop.price), order: stopOrder });
+  if (target) lines.push({ kind: 'target', price: target.price, result: closing(targetOrder!, target.price), order: targetOrder });
   if (position.liquidationPrice.known) lines.push({ kind: 'liquidation', price: position.liquidationPrice.value, result: null });
   return lines;
 }
