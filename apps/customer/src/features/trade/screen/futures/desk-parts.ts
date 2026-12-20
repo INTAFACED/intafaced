@@ -56,6 +56,7 @@ export interface AccountNow {
   positions: VenuePosition[];
   positionsAnswered: boolean;
   orders: VenueOrder[];
+  ordersRead: 'answered' | 'waiting' | 'failed';
   fills: VenueFill[];
 }
 
