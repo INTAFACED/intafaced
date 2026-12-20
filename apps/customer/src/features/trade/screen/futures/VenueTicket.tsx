@@ -26,6 +26,7 @@ import {
   sumDecimals,
   type AsOf,
   type KeptSignature,
+  type LiquidationPrice,
   type OrderIntent,
   type ProtectionCreated,
   type ProtectionRequest,
@@ -1925,12 +1926,10 @@ export function Ticket({
           lines={(ready) => reviewLines(ready ? { ...reviewed, intent: ready.order } : reviewed)}
           details={(ready) => (
             <>
-              {perp && reviewOpens ? (
-                <PerpCommitRows preview={inCoin(ready.preview.value, market.quoteAsset)} opens={reviewOpens} market={market} />
-              ) : null}
+              {perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} market={market} /> : null}
               <ReviewRows
                 orderFirst
-                preview={inCoin(ready.preview.value, market.quoteAsset)}
+                preview={ready.preview.value}
                 intent={ready.order}
                 status={status}
                 approved
@@ -2236,13 +2235,6 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
   return { marginAndFees, total: marginAndFees, extraLock: null };
 }
 
-/** External: Hyperliquid names its perpetual collateral after the coin in it (`USDC-PERP`). */
-function inCoin(p: VenuePreview, quote: string): VenuePreview {
-  const coin = (asset: string) => (asset === `${quote}-PERP` ? quote : asset);
-  const fee = (of: VenuePreview['venueFee']) => (of.known ? { ...of, value: { ...of.value, asset: coin(of.value.asset) } } : of);
-  return { ...p, lock: { ...p.lock, asset: coin(p.lock.asset) }, venueFee: fee(p.venueFee), builderFee: fee(p.builderFee) };
-}
-
 function FillLine({ answer, fills, market }: { answer: ActionResult | null; fills: readonly VenueFill[] | null; market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   if (answer?.kind !== 'outcome' || !answer.outcome.accepted) return null;
@@ -2277,31 +2269,30 @@ function PerpCommitRows({ preview, opens, market }: { preview: VenuePreview; ope
   if (!perp) return null;
   const commit = commitBreakdown(preview, opens);
   const total = commit?.total ?? null;
+  const figure = (line: string, value: PerpMargin | LiquidationPrice, unit: string | undefined, render?: (value: string) => string) =>
+    market ? (
+      <dd className="lt-num">
+        <span>
+          <span data-line={line}>
+            <Known value={value} {...(render && { render })} />
+          </span>
+          {value.known ? ` ${unit}` : null}
+        </span>
+      </dd>
+    ) : (
+      <dd className="lt-num" data-line={line}>
+        <Known value={value} />
+      </dd>
+    );
   return (
     <>
       <div>
         <dt>{t('Initial margin')}</dt>
-        <dd className="lt-num" data-line="initial-margin">
-          <Known
-            value={openingMarginOf(perp.initialMargin, opens)}
-            {...(market && { render: (margin) => `${displayAmount(margin)} ${market.quoteAsset}` })}
-          />
-        </dd>
+        {figure('initial-margin', openingMarginOf(perp.initialMargin, opens), preview.lock.asset)}
       </div>
       <div>
         <dt>{t('Liquidation price')}</dt>
-        <dd className="lt-num" data-line="liquidation">
-          <Known
-            value={perp.liquidationPrice}
-            {...(market && {
-              render: (price) => (
-                <span data-price={price}>
-                  {fmtPrice(price, market.tickSize)} {market.quoteAsset}
-                </span>
-              ),
-            })}
-          />
-        </dd>
+        {figure('liquidation', perp.liquidationPrice, market?.quoteAsset, (price) => fmtPrice(price, market?.tickSize))}
       </div>
       <div>
         <dt>{t('Leverage and mode')}</dt>
