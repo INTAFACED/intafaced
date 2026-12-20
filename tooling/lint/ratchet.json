@@ -39,6 +39,7 @@
     "garden/no-raw-resize-observer"
   ],
   "fixes": {
+    "eslint/no-undef": "nothing defines this name, so the line throws when it runs: import it, or delete the code that still uses it.",
     "garden/no-raw-code-on-screen": "a failure's code goes through the room's words (refusals.ts) or <RefusalReference code={…} />; a stored time through the locale's formatter (stamp, dayTime), the raw value kept on <time dateTime>.",
     "eslint/no-console": "log through the service's structured logger (Fastify's app.log or req.log, an object first, then the message), not console.",
     "eslint/max-params": "take one object of named fields instead of more than three positional parameters (the limit of 3 is ours).",

@@ -9,7 +9,11 @@ export const BETA_36_SCREENS = [
     id: 'search-overlay',
     blueprintRow: '(search overlay)',
     sampleUrl: '/trade',
-    action: { kind: 'press', chord: 'Control+KeyK' },
+    action: {
+      chord: 'Control+KeyK',
+      ready: 'button[aria-haspopup="dialog"][aria-label^="Search"]',
+      opens: '[role="dialog"] input[role="combobox"]',
+    },
   },
   { id: 'developers', blueprintRow: '/developers', sampleUrl: '/developers' },
   { id: 'fees', blueprintRow: '/fees', sampleUrl: '/fees' },
