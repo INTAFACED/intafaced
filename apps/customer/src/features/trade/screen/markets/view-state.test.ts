@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyAddress,
+  marketVisit,
   clearView,
   DEFAULT_VIEW,
   parseView,
@@ -93,4 +94,21 @@ describe('address parameters', () => {
     expect(queryFromAddress('?q=btc%2Fusdt')).toBe('btc/usdt');
     expect(queryFromAddress('')).toBe('');
   });
+});
+
+// Catches: restoring another account's market and search after switching accounts. A valid saved view can belong to someone else.
+it('keeps search, sorting and the visited pair with the right account and history entry', () => {
+  const address = '?market=PURR-USDC&tab=spot';
+  const start = marketVisit('one', address, DEFAULT_VIEW);
+  expect(start).toMatchObject({ selected: 'PURR-USDC', focus: null, query: '', view: { tab: 'spot' } });
+  const saved = {
+    ...start,
+    view: parseView({ tab: 'all', sort: { columnId: 'volume', direction: 'desc' } }),
+    selected: 'ETH-PERP',
+    query: 'eth',
+    focus: 'ETH-PERP',
+  };
+  expect(marketVisit('one', address, DEFAULT_VIEW, saved)).toEqual(saved);
+  expect(marketVisit('two', address, DEFAULT_VIEW, saved)).toEqual({ ...start, scope: 'two' });
+  expect(marketVisit('one', address, DEFAULT_VIEW, { ...saved, selected: null })).toMatchObject({ selected: null });
 });

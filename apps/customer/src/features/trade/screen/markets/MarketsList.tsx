@@ -1,5 +1,5 @@
 import { drawsSpark, venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
-import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
 import { assetName, marketsCopy } from './copy';
@@ -132,6 +132,9 @@ function SparkCell({ symbol, label, trend }: { symbol: string; label: string; tr
 }
 
 export interface MarketsListProps {
+  selected?: string | null;
+  restore?: string | null;
+  onVisit?: (symbol: string) => void;
   entries: readonly Entry[];
   mode: Mode;
   density: Density;
@@ -154,6 +157,9 @@ interface SortSpec {
 }
 
 export function MarketsList({
+  selected,
+  restore,
+  onVisit,
   entries,
   mode,
   density,
@@ -170,6 +176,7 @@ export function MarketsList({
   const { t } = copy;
   const { timeZone } = usePreferences();
   const pausedNote = useId();
+  const returning = useRef(restore);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const pro = mode === 'pro';
   const withPerps = useMemo(() => entries.some(isPerp), [entries]);
@@ -288,7 +295,18 @@ export function MarketsList({
               {isAnnounced(market) || target === null ? (
                 <span className="app-gridlines">{pair}</span>
               ) : (
-                <a className="app-gridlink" data-row-link="" href={target}>
+                <a
+                  className="app-gridlink"
+                  data-row-link=""
+                  href={target}
+                  onClick={() => onVisit?.(market.symbol)}
+                  ref={(link) => {
+                    if (!link || returning.current !== market.symbol || link.closest('[inert], [hidden]')) return;
+                    returning.current = null;
+                    if (document.activeElement === document.body || document.activeElement === document.getElementById('main'))
+                      link.focus();
+                  }}
+                >
                   <span className="app-gridlines">{pair}</span>
                 </a>
               )}
@@ -439,7 +457,7 @@ export function MarketsList({
         const target = targetOf(entry);
         if (target === null) return wrap(null);
         return wrap(
-          <a className="app-key app-key--grey" href={target} aria-label={aria}>
+          <a className="app-key app-key--grey" href={target} onClick={() => onVisit?.(market.symbol)} aria-label={aria}>
             {text}
           </a>,
         );
@@ -471,10 +489,11 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-  }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
+  }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t, onVisit]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
-  const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
+  const visible = restore ? Math.max(limit, sorted.findIndex((entry) => entry.market.symbol === restore) + 1) : limit;
+  const page = useMemo(() => sorted.slice(0, visible), [sorted, visible]);
   const { lines, days } = useDayLines(page);
   const shown = useMemo(() => page.map((entry) => withDayRange(entry, days)), [page, days]);
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
@@ -497,9 +516,16 @@ export function MarketsList({
         }
         onRowActivate={(entry) => {
           const target = isAnnounced(entry.market) ? null : targetOf(entry);
-          if (target !== null) navigate(target);
+          if (target !== null) {
+            onVisit?.(entry.market.symbol);
+            navigate(target);
+          }
         }}
-        rowMarks={(entry) => ({ 'data-testid': 'mkt-row', 'data-symbol': entry.market.symbol })}
+        rowMarks={(entry) => ({
+          'data-testid': 'mkt-row',
+          'data-symbol': entry.market.symbol,
+          ...(selected === entry.market.symbol ? { 'data-current': 'true' } : {}),
+        })}
         headMarks={{ 'data-testid': 'mkt-header' }}
       />
       {anyPausedShown ? (
@@ -510,7 +536,7 @@ export function MarketsList({
       {more > 0 ? (
         <div className="app-gridmore">
           <span className="app-label app-t2">{t('Showing of markets', { shown: shown.length, count: sorted.length })}</span>
-          <Key variant="grey" onClick={() => setLimit(limit + PAGE_SIZE)}>
+          <Key variant="grey" onClick={() => setLimit(visible + PAGE_SIZE)}>
             {t('Show more markets', { count: more })}
           </Key>
         </div>
