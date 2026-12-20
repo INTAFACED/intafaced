@@ -1,10 +1,10 @@
-import { boxOf, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, openDesk, openTradeDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
 test("desk at 1710x985: every panel head has the redesign's draggable handle, and its arrow keys move the panel", async ({ page }) => {
-  await openDesk(page, 1710, 985);
+  await openTradeDesk(page, 1710, 985);
   const grips = page.locator('.pd-panel-head > .pd-panel-grip');
   await expect(page.getByTestId('perps-chart').locator('.pd-panel-grip[role=button]')).toBeVisible();
   await expect(grips.first()).toBeVisible();
