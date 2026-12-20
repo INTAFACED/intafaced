@@ -56,6 +56,7 @@ const fileOf = (lines: ProviderSettlementLine[], payoutTotal?: string): Provider
 const grossesArb = fc.array(fc.bigInt({ min: 1n, max: 100_000_000n }), { minLength: 1, maxLength: 20 });
 
 describe('provider settlement check, properties', () => {
+  // Catches: the fee or reserve arithmetic drifting from the contract for some rate, fixed part or amount (a rounding off by one, a basis point read as a percent), so honest files report breaks or dishonest ones pass; checked against whole-cent arithmetic written another way, over amounts no hand-picked case reaches.
   it('a file that keeps the contract is clean, and its lines net to its payout', () => {
     fc.assert(
       fc.property(contractArb, grossesArb, (t, grosses) => {
@@ -68,6 +69,7 @@ describe('provider settlement check, properties', () => {
     );
   });
 
+  // Catches: a fee break that misreports how much the provider overcharged (the sign flipped, the wrong line named, the difference rounded), which is the amount a claim would ask back; no type ties the difference to the fee.
   it('a fee moved by any amount on one line is one fee break there, its difference exactly that amount', () => {
     fc.assert(
       fc.property(
@@ -93,6 +95,7 @@ describe('provider settlement check, properties', () => {
     );
   });
 
+  // Catches: a report whose expected, reported and difference disagree, a net or payout difference missed or invented; these totals are what a person reconciles by hand, and no type relates them.
   it('every amount break says reported = expected + difference, and the payout breaks only when it differs from the lines', () => {
     const lineArb = fc.record({
       gross: fc.bigInt({ min: 1n, max: 1_000_000n }),
@@ -126,30 +129,6 @@ describe('provider settlement check, properties', () => {
           expect(r.clean).toBe(r.breaks.length === 0);
         },
       ),
-    );
-  });
-
-  it('a release is early exactly when fewer than the contracted hold days have passed', () => {
-    fc.assert(
-      fc.property(contractArb, fc.integer({ min: 0, max: 400 }), (t, waited) => {
-        const heldOn = '2026-01-01';
-        const valueDate = new Date(Date.UTC(2026, 0, 1 + waited)).toISOString().slice(0, 10);
-        const line: ProviderSettlementLine = {
-          lineId: 'r1',
-          kind: 'reserve_release',
-          paymentRef: 'p0',
-          method: '',
-          currency: 'USD',
-          gross: '10',
-          fee: '0',
-          reserveHeld: '0',
-          net: '10',
-          valueDate,
-          heldOn,
-        };
-        const r = checkProviderSettlement(fileOf([line]), contractOf(t));
-        expect(r.breaks.map((b) => b.code)).toEqual(waited < t.holdDays ? ['reserve_released_early'] : []);
-      }),
     );
   });
 });

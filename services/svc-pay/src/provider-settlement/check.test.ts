@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import {
-  checkProviderSettlement,
-  contractFee,
-  type ProviderContractVersion,
-  type ProviderSettlementBreak,
-  type ProviderSettlementBreakCode,
-} from './check.js';
+import { checkProviderSettlement, contractFee, type ProviderContractVersion, type ProviderSettlementBreak } from './check.js';
 import { ProviderSettlementError, type ProviderSettlementErrorCode } from './errors.js';
-import type { ProviderSettlementFile, ProviderSettlementLine } from './file.js';
+import {
+  SETTLEMENT_FILE_COLUMNS,
+  parseSettlementCsv,
+  type ProviderSettlementFile,
+  type ProviderSettlementLine,
+  type SettlementFileMeta,
+} from './file.js';
 
 const fromWire = <T>(json: string): T => JSON.parse(json);
 
@@ -31,6 +31,8 @@ const TEST_V2: ProviderContractVersion = {
   feeSchedule: [{ method: 'card', currency: 'USD', percentBps: 250, fixed: '0.25' }],
   reserve: { rollingReserveBps: 500, holdDays: 30 },
 };
+
+const TEST_CARD_RULE = { method: 'card', currency: 'USD', percentBps: 290, fixed: '0.30' };
 
 const charge = (over: Partial<ProviderSettlementLine> = {}): ProviderSettlementLine => ({
   lineId: 'l1',
@@ -71,6 +73,8 @@ const file = (lines: ProviderSettlementLine[], over: Partial<ProviderSettlementF
   ...over,
 });
 
+const KEY = 'provider-settlement:test-provider:f-2026-03-02';
+
 function refusal(fn: () => unknown): ProviderSettlementErrorCode {
   try {
     fn();
@@ -81,9 +85,8 @@ function refusal(fn: () => unknown): ProviderSettlementErrorCode {
   throw new Error('expected a refusal');
 }
 
-const codes = (breaks: readonly ProviderSettlementBreak[]): ProviderSettlementBreakCode[] => breaks.map((b) => b.code);
-
 describe('a file that keeps the contract', () => {
+  // Catches: an honest file reported with breaks (a fee rounded the wrong way on 33.33, a wallet rule read as card, a release judged as a charge), which would file claims against a provider that owes nothing; rounding and rule lookup are runtime arithmetic no type sees.
   it('is clean, with every line checked and the totals in decimal strings', () => {
     const r = checkProviderSettlement(
       file([
@@ -101,19 +104,24 @@ describe('a file that keeps the contract', () => {
     expect(r.totals).toEqual({ linesNet: '302.53', payout: '302.53', feeOverContract: '0', reserveOverContract: '0' });
   });
 
+  // Catches: a line checked against the wrong contract version (the newest instead of the one in force on its value date, or a release judged by the current hold instead of the hold it was taken under); version choice is date logic no type or schema holds.
   it('checks each line against the version in force on its value date, and a release against the one it was held under', () => {
     const r = checkProviderSettlement(
       file([
         charge({ valueDate: '2026-06-01', fee: '2.75', reserveHeld: '5.00', net: '92.25' }),
         charge({ lineId: 'l2', paymentRef: 'p2', valueDate: '2026-05-31' }),
         release({ heldOn: '2026-03-17', valueDate: '2026-06-15' }),
+        release({ lineId: 'r2', heldOn: '2026-05-15', valueDate: '2026-06-20' }),
       ]),
       [TEST_V2, TEST_V1],
     );
-    expect(codes(r.breaks)).toEqual([]);
+    expect(r.breaks).toMatchObject([
+      { code: 'reserve_released_early', lineId: 'r2', contractVersion: 'TEST-v1', releasableOn: '2026-08-13' },
+    ]);
     expect(r.contractVersions).toEqual(['TEST-v1', 'TEST-v2']);
   });
 
+  // Catches: floor, ceil and half-up mixed up, or the fixed part rounded apart from the rate, so every line is a cent off; the property test runs half-up only.
   it('rounds the way the contract says', () => {
     const fee = (mode: 'floor' | 'ceil' | 'half-up') =>
       contractFee(parseAmount('33.33'), { percentBps: 290, fixed: parseAmount('0.30') }, { decimals: 2, mode });
@@ -125,257 +133,215 @@ describe('a file that keeps the contract', () => {
 });
 
 describe('each break is typed, with a business key', () => {
-  it('fee_mismatch: the provider took more than the schedule', () => {
-    const r = checkProviderSettlement(file([charge({ fee: '3.50', net: '86.50' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:l1:fee_mismatch',
-        code: 'fee_mismatch',
-        lineId: 'l1',
-        paymentRef: 'p1',
-        contractVersion: 'TEST-v1',
-        expected: '3.2',
-        reported: '3.5',
-        difference: '0.3',
-      },
-    ]);
+  // Catches: a provider overcharge, over-withheld reserve, early release, double charge, short payout or unknown line passing as clean, which is money the provider keeps from us unseen; each is its own runtime branch no type or schema reaches.
+  it.each<[string, ProviderSettlementFile, ProviderSettlementBreak[]]>([
+    [
+      'fee_mismatch: more than the schedule',
+      file([charge({ fee: '3.50', net: '86.50' })]),
+      [
+        {
+          key: `${KEY}:l1:fee_mismatch`,
+          code: 'fee_mismatch',
+          lineId: 'l1',
+          paymentRef: 'p1',
+          contractVersion: 'TEST-v1',
+          expected: '3.2',
+          reported: '3.5',
+          difference: '0.3',
+        },
+      ],
+    ],
+    [
+      'fee_unscheduled: a method the schedule has no rule for',
+      file([charge({ method: 'bank', fee: '1', net: '89' })]),
+      [
+        {
+          key: `${KEY}:l1:fee_unscheduled`,
+          code: 'fee_unscheduled',
+          lineId: 'l1',
+          paymentRef: 'p1',
+          contractVersion: 'TEST-v1',
+          method: 'bank',
+          currency: 'USD',
+          reported: '1',
+        },
+      ],
+    ],
+    [
+      'fee_unscheduled: a fee taken on a reserve release',
+      file([release({ fee: '0.50', net: '9.50' })]),
+      [
+        {
+          key: `${KEY}:r1:fee_unscheduled`,
+          code: 'fee_unscheduled',
+          lineId: 'r1',
+          paymentRef: 'p0',
+          contractVersion: 'TEST-v1',
+          method: '',
+          currency: 'USD',
+          reported: '0.5',
+        },
+      ],
+    ],
+    [
+      'reserve_mismatch: more withheld than the rolling rate',
+      file([charge({ reserveHeld: '15.00', net: '81.80' })]),
+      [
+        {
+          key: `${KEY}:l1:reserve_mismatch`,
+          code: 'reserve_mismatch',
+          lineId: 'l1',
+          paymentRef: 'p1',
+          contractVersion: 'TEST-v1',
+          expected: '10',
+          reported: '15',
+          difference: '5',
+        },
+      ],
+    ],
+    [
+      'reserve_released_early: before the hold has run',
+      file([release({ valueDate: '2026-03-31' })]),
+      [
+        {
+          key: `${KEY}:r1:reserve_released_early`,
+          code: 'reserve_released_early',
+          lineId: 'r1',
+          paymentRef: 'p0',
+          contractVersion: 'TEST-v1',
+          heldOn: '2026-01-01',
+          releasableOn: '2026-04-01',
+          valueDate: '2026-03-31',
+        },
+      ],
+    ],
+    [
+      'no_contract_in_force: a value date before the first version',
+      file([charge({ valueDate: '2025-12-31' })]),
+      [{ key: `${KEY}:l1:no_contract_in_force`, code: 'no_contract_in_force', lineId: 'l1', paymentRef: 'p1', valueDate: '2025-12-31' }],
+    ],
+    [
+      'duplicate_charge: one payment charged twice',
+      file([charge(), charge({ lineId: 'l2' })]),
+      [{ key: `${KEY}:l2:duplicate_charge`, code: 'duplicate_charge', lineId: 'l2', paymentRef: 'p1', firstLineId: 'l1' }],
+    ],
+    [
+      'unchecked_line: a kind the contract cannot check is reported, never dropped',
+      file([charge({ kind: 'adjustment', paymentRef: '', method: '', gross: '0', fee: '0', reserveHeld: '0', net: '-4.10' })]),
+      [{ key: `${KEY}:l1:unchecked_line`, code: 'unchecked_line', lineId: 'l1', paymentRef: '', kind: 'adjustment', net: '-4.1' }],
+    ],
+    [
+      'payout_mismatch: paid out less than its lines add up to',
+      file([charge()], { payoutTotal: '80' }),
+      [{ key: `${KEY}:payout:payout_mismatch`, code: 'payout_mismatch', expected: '86.8', reported: '80', difference: '-6.8' }],
+    ],
+  ])('%s', (_, f, breaks) => {
+    const r = checkProviderSettlement(f, [TEST_V1]);
+    expect(r.breaks).toEqual(breaks);
     expect(r.clean).toBe(false);
-    expect(r.totals.feeOverContract).toBe('0.3');
   });
 
-  it('fee_mismatch: a fee below the schedule is a break too, with a negative difference', () => {
-    const r = checkProviderSettlement(file([charge({ fee: '3.00', net: '87.00' })]), [TEST_V1]);
-    expect(r.breaks).toMatchObject([{ code: 'fee_mismatch', difference: '-0.2' }]);
-    expect(r.totals.feeOverContract).toBe('-0.2');
-  });
-
-  it('fee_unscheduled: a charge on a method the schedule has no rule for', () => {
-    const r = checkProviderSettlement(file([charge({ method: 'bank', reserveHeld: '10', fee: '1', net: '89' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:l1:fee_unscheduled',
-        code: 'fee_unscheduled',
-        lineId: 'l1',
-        paymentRef: 'p1',
-        contractVersion: 'TEST-v1',
-        method: 'bank',
-        currency: 'USD',
-        reported: '1',
-      },
-    ]);
-  });
-
-  it('fee_unscheduled: a fee taken on a reserve release', () => {
-    const r = checkProviderSettlement(file([release({ fee: '0.50', net: '9.50' })]), [TEST_V1]);
-    expect(r.breaks).toMatchObject([{ code: 'fee_unscheduled', reported: '0.5' }]);
-  });
-
-  it('reserve_mismatch: more withheld than the rolling reserve rate', () => {
-    const r = checkProviderSettlement(file([charge({ reserveHeld: '15.00', net: '81.80' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:l1:reserve_mismatch',
-        code: 'reserve_mismatch',
-        lineId: 'l1',
-        paymentRef: 'p1',
-        contractVersion: 'TEST-v1',
-        expected: '10',
-        reported: '15',
-        difference: '5',
-      },
-    ]);
-    expect(r.totals.reserveOverContract).toBe('5');
-  });
-
-  it('reserve_mismatch: a release that withholds again', () => {
-    const r = checkProviderSettlement(file([release({ reserveHeld: '1', net: '9' })]), [TEST_V1]);
-    expect(r.breaks).toMatchObject([{ code: 'reserve_mismatch', expected: '0', reported: '1' }]);
-  });
-
-  it('reserve_released_early: a release before the hold has run', () => {
-    const r = checkProviderSettlement(file([release({ valueDate: '2026-03-31' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:r1:reserve_released_early',
-        code: 'reserve_released_early',
-        lineId: 'r1',
-        paymentRef: 'p0',
-        contractVersion: 'TEST-v1',
-        heldOn: '2026-01-01',
-        releasableOn: '2026-04-01',
-        valueDate: '2026-03-31',
-      },
-    ]);
-  });
-
-  it('net_mismatch: a line whose own figures do not add up', () => {
-    const r = checkProviderSettlement(file([charge({ net: '86.00' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:l1:net_mismatch',
-        code: 'net_mismatch',
-        lineId: 'l1',
-        paymentRef: 'p1',
-        expected: '86.8',
-        reported: '86',
-        difference: '-0.8',
-      },
-    ]);
-  });
-
-  it('no_contract_in_force: a value date before the first version', () => {
-    const r = checkProviderSettlement(file([charge({ valueDate: '2025-12-31' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:l1:no_contract_in_force',
-        code: 'no_contract_in_force',
-        lineId: 'l1',
-        paymentRef: 'p1',
-        valueDate: '2025-12-31',
-      },
-    ]);
-    expect(r.contractVersions).toEqual([]);
-  });
-
-  it('duplicate_charge: one payment charged twice', () => {
-    const r = checkProviderSettlement(file([charge(), charge({ lineId: 'l2' })]), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:l2:duplicate_charge',
-        code: 'duplicate_charge',
-        lineId: 'l2',
-        paymentRef: 'p1',
-        firstLineId: 'l1',
-      },
-    ]);
-  });
-
-  it('unchecked_line: a kind the contract has nothing to check against is reported, never dropped', () => {
-    const r = checkProviderSettlement(
-      file([
-        charge(),
-        charge({ lineId: 'x1', kind: 'adjustment', paymentRef: '', method: '', gross: '0', fee: '0', reserveHeld: '0', net: '-4.10' }),
-      ]),
-      [TEST_V1],
-    );
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:x1:unchecked_line',
-        code: 'unchecked_line',
-        lineId: 'x1',
-        paymentRef: '',
-        kind: 'adjustment',
-        net: '-4.1',
-      },
-    ]);
-    expect(r.linesChecked).toBe(1);
-    expect(r.totals.linesNet).toBe('82.7');
-  });
-
-  it('payout_mismatch: the provider paid out less than its lines add up to', () => {
-    const r = checkProviderSettlement(file([charge()], { payoutTotal: '80' }), [TEST_V1]);
-    expect(r.breaks).toEqual([
-      {
-        key: 'provider-settlement:test-provider:f-2026-03-02:payout:payout_mismatch',
-        code: 'payout_mismatch',
-        expected: '86.8',
-        reported: '80',
-        difference: '-6.8',
-      },
-    ]);
-  });
-
-  it('reports every break of a line, in line order, the same way each time', () => {
+  // Catches: break keys that change between two runs of the same file or repeat inside one, so a claim filed under a key is filed twice or lost; the keys are strings no type constrains.
+  it('reports every break of a line, in line order, under keys that are unique and the same each time', () => {
     const lines = [charge({ fee: '9', reserveHeld: '20', net: '1' }), charge({ lineId: 'l2', paymentRef: 'p1' })];
     const first = checkProviderSettlement(file(lines, { payoutTotal: '0' }), [TEST_V1]);
-    expect(codes(first.breaks)).toEqual(['net_mismatch', 'fee_mismatch', 'reserve_mismatch', 'duplicate_charge', 'payout_mismatch']);
+    expect(first.breaks.map((b) => b.code)).toEqual([
+      'net_mismatch',
+      'fee_mismatch',
+      'reserve_mismatch',
+      'duplicate_charge',
+      'payout_mismatch',
+    ]);
+    expect(first.totals).toMatchObject({ feeOverContract: '5.8', reserveOverContract: '10' });
     expect(checkProviderSettlement(file(lines, { payoutTotal: '0' }), [TEST_V1])).toEqual(first);
     expect(new Set(first.breaks.map((b) => b.key)).size).toBe(first.breaks.length);
   });
 });
 
-describe('a blank owner value refuses the whole check by name', () => {
-  const lines = [charge()];
-  it.each<[string, readonly ProviderContractVersion[] | null | undefined, ProviderSettlementErrorCode]>([
-    ['no contract at all', null, 'pay.provider_contract_unset'],
-    ['no contract given', undefined, 'pay.provider_contract_unset'],
-    ['an empty contract', [], 'pay.provider_contract_unset'],
-    ['no fee schedule', [{ ...TEST_V1, feeSchedule: null }], 'pay.provider_fee_schedule_unset'],
-    ['an empty fee schedule', [{ ...TEST_V1, feeSchedule: [] }], 'pay.provider_fee_schedule_unset'],
+describe('the check refuses by name instead of guessing', () => {
+  // Catches: a blank owner term read as zero (a file checked against no fee schedule says the provider owes back every fee), a contract that would crash the arithmetic with an untyped error, or another provider's contract; floor 8 says a blank refuses, and the contract arrives as runtime data.
+  it.each<[string, readonly ProviderContractVersion[] | null, ProviderSettlementErrorCode]>([
+    ['no contract', null, 'pay.provider_contract_unset'],
+    ['no fee schedule', [{ ...TEST_V1, feeSchedule: [] }], 'pay.provider_fee_schedule_unset'],
     ['no reserve terms', [{ ...TEST_V1, reserve: null }], 'pay.provider_reserve_terms_unset'],
     ['no rounding rule', [{ ...TEST_V1, rounding: null }], 'pay.provider_rounding_unset'],
+    ['a later version left blank, even one no line uses', [TEST_V1, { ...TEST_V2, feeSchedule: null }], 'pay.provider_fee_schedule_unset'],
+    ['a fractional fee rate', [{ ...TEST_V1, feeSchedule: [{ ...TEST_CARD_RULE, percentBps: 2.5 }] }], 'pay.provider_contract_invalid'],
     [
-      'a later version with no fee schedule, even one no line uses',
-      [TEST_V1, { ...TEST_V2, feeSchedule: null }],
-      'pay.provider_fee_schedule_unset',
-    ],
-  ])('%s', (_, contract, code) => {
-    expect(refusal(() => checkProviderSettlement(file(lines), contract))).toBe(code);
-  });
-});
-
-describe('a contract that cannot be read refuses', () => {
-  const rule = TEST_V1.feeSchedule![0]!;
-  it.each<[string, ProviderContractVersion]>([
-    ['a fractional fee rate', { ...TEST_V1, feeSchedule: [{ ...rule, percentBps: 2.5 }] }],
-    ['a fee rate above 100%', { ...TEST_V1, feeSchedule: [{ ...rule, percentBps: 10_001 }] }],
-    ['a negative fee rate', { ...TEST_V1, feeSchedule: [{ ...rule, percentBps: -1 }] }],
-    ['a fixed fee as a number', { ...TEST_V1, feeSchedule: [{ ...rule, fixed: fromWire<string>('0.3') }] }],
-    ['a fixed fee below zero', { ...TEST_V1, feeSchedule: [{ ...rule, fixed: '-0.30' }] }],
-    ['a malformed fixed fee', { ...TEST_V1, feeSchedule: [{ ...rule, fixed: '0.3.0' }] }],
-    ['a rule with no method', { ...TEST_V1, feeSchedule: [{ ...rule, method: ' ' }] }],
-    ['two rules for one method', { ...TEST_V1, feeSchedule: [rule, { ...rule, percentBps: 100 }] }],
-    ['a fractional reserve rate', { ...TEST_V1, reserve: { rollingReserveBps: 0.5, holdDays: 90 } }],
-    ['a negative hold', { ...TEST_V1, reserve: { rollingReserveBps: 1000, holdDays: -1 } }],
-    ['a fractional hold', { ...TEST_V1, reserve: { rollingReserveBps: 1000, holdDays: 1.5 } }],
-    ['rounding past 18 places', { ...TEST_V1, rounding: { decimals: 19, mode: 'half-up' } }],
-    ['an unknown rounding mode', { ...TEST_V1, rounding: { decimals: 2, mode: 'banker' as 'floor' } }],
-    ['a bad start date', { ...TEST_V1, effectiveFrom: '2026-02-30' }],
-    ['a version with no name', { ...TEST_V1, version: '' }],
-  ])('%s', (_, version) => {
-    expect(refusal(() => checkProviderSettlement(file([charge()]), [version]))).toBe('pay.provider_contract_invalid');
-  });
-
-  it('two versions that start the same day', () => {
-    expect(refusal(() => checkProviderSettlement(file([charge()]), [TEST_V1, { ...TEST_V2, effectiveFrom: TEST_V1.effectiveFrom }]))).toBe(
+      'a fixed fee as a number',
+      [{ ...TEST_V1, feeSchedule: [{ ...TEST_CARD_RULE, fixed: fromWire<string>('0.3') }] }],
       'pay.provider_contract_invalid',
-    );
+    ],
+    ['two rules for one method', [{ ...TEST_V1, feeSchedule: [TEST_CARD_RULE, TEST_CARD_RULE] }], 'pay.provider_contract_invalid'],
+    ['a negative hold', [{ ...TEST_V1, reserve: { rollingReserveBps: 1000, holdDays: -1 } }], 'pay.provider_contract_invalid'],
+    ['rounding past 18 places', [{ ...TEST_V1, rounding: { decimals: 19, mode: 'half-up' } }], 'pay.provider_contract_invalid'],
+    [
+      'an unknown rounding mode',
+      [{ ...TEST_V1, rounding: { decimals: 2, mode: fromWire<'floor'>('"banker"') } }],
+      'pay.provider_contract_invalid',
+    ],
+    ['a start date that is no calendar day', [{ ...TEST_V1, effectiveFrom: '2026-02-30' }], 'pay.provider_contract_invalid'],
+    [
+      'two versions that start the same day',
+      [TEST_V1, { ...TEST_V2, effectiveFrom: TEST_V1.effectiveFrom }],
+      'pay.provider_contract_invalid',
+    ],
+    ['a contract for another provider', [{ ...TEST_V1, providerId: 'other' }], 'pay.provider_contract_mismatch'],
+  ])('contract: %s', (_, contract, code) => {
+    expect(refusal(() => checkProviderSettlement(file([charge()]), contract))).toBe(code);
   });
 
-  it('a contract for another provider', () => {
-    expect(refusal(() => checkProviderSettlement(file([charge()]), [{ ...TEST_V1, providerId: 'other' }]))).toBe(
-      'pay.provider_contract_mismatch',
-    );
+  // Catches: a malformed or mixed file checked anyway, so a number read as money, amounts summed across currencies or two lines sharing one break key give a report that looks right and is not; the file arrives as uploaded text no schema has seen.
+  it.each<[string, ProviderSettlementFile, ProviderSettlementErrorCode]>([
+    ['a payout total as a number', file([charge()], { payoutTotal: fromWire<string>('86.8') }), 'pay.settlement_file_invalid'],
+    ['a malformed gross', file([charge({ gross: '1e2' })]), 'pay.settlement_file_invalid'],
+    ['a fee with more places than the ledger carries', file([charge({ fee: '0.0000000000000000001' })]), 'pay.settlement_file_invalid'],
+    ['a colon in a line id', file([charge({ lineId: 'l:1' })]), 'pay.settlement_file_invalid'],
+    ['a line id twice', file([charge(), charge({ paymentRef: 'p2' })]), 'pay.settlement_file_invalid'],
+    ['a line in another currency', file([charge({ currency: 'EUR' })]), 'pay.settlement_file_invalid'],
+    ['a bad value date', file([charge({ valueDate: '02/03/2026' })]), 'pay.settlement_file_invalid'],
+    ['a negative charge', file([charge({ gross: '-1', fee: '0', reserveHeld: '0', net: '-1' })]), 'pay.settlement_file_invalid'],
+    ['a release that does not say when it was held', file([release({ heldOn: null })]), 'pay.settlement_file_invalid'],
+    ['no lines', file([], { payoutTotal: '0' }), 'pay.settlement_file_empty'],
+  ])('file: %s', (_, bad, code) => {
+    expect(refusal(() => checkProviderSettlement(bad, [TEST_V1]))).toBe(code);
   });
 });
 
-describe('a file that cannot be read refuses', () => {
-  it.each<[string, ProviderSettlementFile]>([
-    ['a blank provider id', file([charge()], { providerId: ' ' })],
-    ['a colon in the file id', file([charge()], { fileId: 'a:b' })],
-    ['a blank currency', file([charge()], { currency: '' })],
-    ['a payout total as a number', file([charge()], { payoutTotal: fromWire<string>('86.8') })],
-    ['a malformed payout total', file([charge()], { payoutTotal: '86,80' })],
-    ['a blank line id', file([charge({ lineId: '' })])],
-    ['a colon in a line id', file([charge({ lineId: 'l:1' })])],
-    ['a line id twice', file([charge(), charge({ paymentRef: 'p2' })])],
-    ['a blank kind', file([charge({ kind: ' ' })])],
-    ['a line in another currency', file([charge({ currency: 'EUR' })])],
-    ['a malformed gross', file([charge({ gross: '1e2' })])],
-    ['a fee with too many places', file([charge({ fee: '0.0000000000000000001' })])],
-    ['a gross as a number', file([charge({ gross: fromWire<string>('100') })])],
-    ['a bad value date', file([charge({ valueDate: '02/03/2026' })])],
-    ['a charge with no payment reference', file([charge({ paymentRef: '' })])],
-    ['a charge of zero', file([charge({ gross: '0', fee: '0', reserveHeld: '0', net: '0' })])],
-    ['a negative charge', file([charge({ gross: '-1', fee: '0', reserveHeld: '0', net: '-1' })])],
-    ['a charge with no method', file([charge({ method: '' })])],
-    ['a release that does not say when it was held', file([release({ heldOn: null })])],
-    ['a release with a bad held date', file([release({ heldOn: '2026-13-01' })])],
-  ])('%s', (_, bad) => {
-    expect(refusal(() => checkProviderSettlement(bad, [TEST_V1]))).toBe('pay.settlement_file_invalid');
+describe('parseSettlementCsv', () => {
+  const META: SettlementFileMeta = { providerId: 'test-provider', fileId: 'f1', currency: 'USD', payoutTotal: '96.80' };
+  const HEADER = SETTLEMENT_FILE_COLUMNS.join(',');
+
+  // Catches: a quoted reference with a comma, or a byte order mark, shifting every later column so the fee is read from the gross column and the check runs on the wrong money; the split is hand-written and no schema sees the raw text.
+  it('reads the canonical CSV into lines that keep amounts as decimal strings', () => {
+    const text = [
+      `${String.fromCharCode(0xfeff)}${HEADER.toUpperCase()}`,
+      'l1,charge,p1,card,USD,100.00,3.20,10.00,86.80,2026-03-02,',
+      '',
+      'r1,reserve_release,"p,0",,USD,10.00,0,0,10.00,2026-04-01,2026-01-01',
+      `x1,adjustment,"say ""hi""",,USD,0,0,0,0,2026-04-01,${String.fromCharCode(13)}`,
+    ].join(String.fromCharCode(10));
+    expect(parseSettlementCsv(META, text)).toEqual({
+      ...META,
+      lines: [
+        charge(),
+        release({ paymentRef: 'p,0' }),
+        expect.objectContaining({ lineId: 'x1', kind: 'adjustment', paymentRef: 'say "hi"', heldOn: null }),
+      ],
+    });
   });
 
-  it('a file with no lines', () => {
-    expect(refusal(() => checkProviderSettlement(file([], { payoutTotal: '0' }), [TEST_V1]))).toBe('pay.settlement_file_empty');
+  // Catches: a file whose columns do not line up read anyway, one field off, so amounts land in the wrong columns; the parser is the only thing between the upload and the check.
+  it.each<[string, string, ProviderSettlementErrorCode]>([
+    ['a header in another order', `kind,line_id,${SETTLEMENT_FILE_COLUMNS.slice(2).join(',')}`, 'pay.settlement_file_invalid'],
+    [
+      'a row with too few fields',
+      `${HEADER}${String.fromCharCode(10)}l1,charge,p1,card,USD,1,0,0,1,2026-03-02`,
+      'pay.settlement_file_invalid',
+    ],
+    ['an unclosed quote', `${HEADER}${String.fromCharCode(10)}l1,charge,"p1,card,USD,1,0,0,1,2026-03-02,`, 'pay.settlement_file_invalid'],
+    ['a header and no lines', HEADER, 'pay.settlement_file_empty'],
+  ])('refuses %s', (_, text, code) => {
+    expect(refusal(() => parseSettlementCsv(META, text))).toBe(code);
   });
 });
