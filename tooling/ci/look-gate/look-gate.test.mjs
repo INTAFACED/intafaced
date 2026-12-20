@@ -17,6 +17,7 @@ import {
   HIDE_TEXT_CSS,
   LOADING,
   bindSide,
+  BOOK_ROWS,
   contrastFindings,
   fitToPage,
   focusState,
@@ -73,7 +74,7 @@ async function contrastOn(html, viewport, fit = fitToPage) {
 const measured = async (html) => {
   const { page, close } = await pageOf(html);
   try {
-    return await page.evaluate(measure, { maxText: 400 });
+    return await page.evaluate(measure, { maxText: 400, bookRows: BOOK_ROWS });
   } finally {
     await close();
   }
@@ -327,6 +328,18 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
       'the gallery picture',
     );
     assert.deepEqual((await measured(`<details><summary>More</summary>${pair}</details>`)).small, [], 'in a closed <details>');
+  });
+
+  // Catches: the order book's allowance reaching the desk's other controls, or any other product's book
+  test("targets: only the desk's own book levels may be 16 px; the keys beside them and any other book may not", { skip }, async () => {
+    const level = (n) =>
+      `<tr class="lt-book-row"><td><button style="display:block;width:70px;height:16px;padding:0;border:0">${n}</button></td></tr>`;
+    const book = `<table style="border-spacing:0"><tbody>${level(1)}${level(2)}</tbody></table>`;
+    const pair =
+      '<button style="display:block;width:20px;height:16px;padding:0">+</button><button style="display:block;width:20px;height:16px;padding:0">-</button>';
+    assert.equal((await measured(`<div style="margin:40px">${book}</div>`)).small.length, 2, 'a book outside the desk');
+    assert.deepEqual((await measured(`<div style="margin:40px" data-lit-density="desk">${book}</div>`)).small, [], 'the desk’s book');
+    assert.equal((await measured(`<div style="margin:40px" data-lit-density="desk">${pair}</div>`)).small.length, 2, 'the desk’s keys');
   });
 
   test('copy at 130%: a row that cuts its label fails; the same in a closed section is not judged', { skip }, async () => {

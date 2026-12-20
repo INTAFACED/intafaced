@@ -215,7 +215,12 @@ const INIT = `(() => {
 const FREEZE_CSS = `*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition: none !important; caret-color: transparent !important; } * { scrollbar-width: none !important; }`;
 export const HIDE_TEXT_CSS = `* { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; } ::placeholder { color: transparent !important; }`;
 
-export function measure({ maxText }) {
+// External: The trading desk's order book is set at 16 px a level on purpose (project-state decision PR
+// #OWNER-WORDS-PENDING(number)), so a level's price key can't have 24 px of its own. WCAG 2.5.8 allows that where another
+// control on the page does the same: the ticket's price field. Every other control of the desk keeps the 24 px floor.
+export const BOOK_ROWS = '[data-lit-density="desk"] .lt-book-row';
+
+export function measure({ maxText, bookRows = ':not(*)' }) {
   const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   const seenColours = new Map();
   const rgba = (s) => {
@@ -407,6 +412,7 @@ export function measure({ maxText }) {
     if (r.width >= 24 && r.height >= 24) continue;
     if (r.width <= 2 || r.height <= 2) continue;
     if (inText(el)) continue;
+    if (el.closest(bookRows)) continue;
     const cx = d.left + d.width / 2;
     const cy = d.top + d.height / 2;
     const clash = controls.some((oc) => {
@@ -734,7 +740,7 @@ async function check(context, origin, target, vpName, opts) {
     const shotOpts = { animations: 'disabled', caret: 'hide', timeout: 30_000 };
     const shoot = (o) => (target.scope ? page.locator(target.scope).screenshot(o) : page.screenshot(o));
     const seen = await shoot(shotOpts);
-    const m = await page.evaluate(measure, { maxText: 400 });
+    const m = await page.evaluate(measure, { maxText: 400, bookRows: BOOK_ROWS });
     const hide = await page.addStyleTag({ content: HIDE_TEXT_CSS });
     const blankPng = await shoot(shotOpts);
     await hide.evaluate((el) => el.remove());
@@ -961,7 +967,19 @@ async function axeSerious(page, scope, { forced = false } = {}) {
       violations.push(...own.violations);
     }
   }
-  return violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  return (await withoutBookRows(page, violations)).filter((v) => v.impact === 'serious' || v.impact === 'critical');
+}
+
+async function withoutBookRows(page, violations) {
+  const small = violations.find((v) => v.id === 'target-size');
+  if (!small) return violations;
+  const inBook = await page.evaluate(
+    ([rows, selectors]) => selectors.map((sel) => !!document.querySelector(sel)?.closest(rows)),
+    [BOOK_ROWS, small.nodes.map((n) => n.target.at(-1))],
+  );
+  const nodes = small.nodes.filter((_, i) => !inBook[i]);
+  const rest = violations.filter((v) => v !== small);
+  return nodes.length ? [...rest, { ...small, nodes }] : rest;
 }
 
 const VARIANT_SETUPS = [
