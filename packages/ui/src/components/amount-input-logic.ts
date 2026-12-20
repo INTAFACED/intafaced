@@ -65,16 +65,34 @@ export function parseTyped(raw: string, { precision, decimalSeparator = '.' }: T
   return frac === undefined ? normalised : `${normalised}.${frac}`;
 }
 
+const GROUP_MARK_NOT_LINE_BREAK = /[\p{Zs}'’]/u;
 const GROUP_MARKS_NOT_LINE_BREAKS = /[\p{Zs}'’]/gu;
 
 const count = (text: string, ch: string) => text.split(ch).length - 1;
 
+function readSpaceGrouped(core: string): { int: string; frac: string } | null {
+  const marks = new Set(core.match(GROUP_MARKS_NOT_LINE_BREAKS));
+  if (marks.size !== 1) return null;
+  const [mark = ''] = marks;
+  const [decimal, ...more] = core.match(/[.,]/g) ?? [];
+  if (more.length > 0) return null;
+  const [ip = '', fp = ''] = decimal === undefined ? [core] : core.split(decimal);
+  const [head = '', ...groups] = ip.split(mark);
+  if (!/^\d{1,3}$/.test(head) || groups.length === 0 || !groups.every((g) => /^\d{3}$/.test(g))) return null;
+  if (fp !== '' && !DIGITS.test(fp)) return null;
+  return { int: head + groups.join(''), frac: fp };
+}
+
 export function parsePasted(text: string, { precision, decimalSeparator = '.' }: TypedOptions): string | null {
-  const compact = text.replace(GROUP_MARKS_NOT_LINE_BREAKS, '');
-  const core = compact.replace(/^[^0-9.,]+/, '').replace(/[^0-9.,]+$/, '');
+  const core = text.replace(/^[^0-9.,]+/, '').replace(/[^0-9.,]+$/, '');
+  if (!/\d/.test(core)) return null;
+  if (GROUP_MARK_NOT_LINE_BREAK.test(core)) {
+    const grouped = readSpaceGrouped(core);
+    if (grouped === null) return null;
+    return cutToPrecision(grouped.int, grouped.frac, precision);
+  }
   if (/[^0-9.,]/.test(core)) return null;
   const t = core;
-  if (!/\d/.test(t)) return null;
 
   const dots = count(t, '.');
   const commas = count(t, ',');
@@ -112,6 +130,10 @@ export function parsePasted(text: string, { precision, decimalSeparator = '.' }:
     int = t;
   }
 
+  return cutToPrecision(int, frac, precision);
+}
+
+function cutToPrecision(int: string, frac: string, precision: number): string {
   const cut = precision === 0 ? '' : frac.slice(0, precision);
   const whole = normaliseInt(int);
   return cut === '' ? whole : `${whole}.${cut}`;

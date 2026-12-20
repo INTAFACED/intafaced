@@ -151,6 +151,24 @@ describe('parsePasted (paste and locale separators)', () => {
     expect(parsePasted('1\u2009234,56', de)).toBe('1234.56');
     expect(parsePasted('1 234\t5', de)).toBeNull();
     expect(parsePasted('12\u202834', { precision: 2 })).toBeNull();
+    expect(parsePasted('1\u00a0234,56', de)).toBe('1234.56');
+    expect(parsePasted('1\u202f234\u202f567,89', de)).toBe('1234567.89');
+    expect(parsePasted('1’234’567.89', en)).toBe('1234567.89');
+    expect(parsePasted('1 234.56', en)).toBe('1234.56');
+    expect(parsePasted('1 234', en)).toBe('1234');
+    expect(parsePasted('EUR 1 234,56 €\r\n', de)).toBe('1234.56');
+    expect(parsePasted("CHF 1'234.50\n", en)).toBe('1234.50');
+    const de2 = { precision: 2, decimalSeparator: ',' as const };
+    expect(parsePasted('12 34', de2)).toBeNull();
+    expect(parsePasted("12'34", de2)).toBeNull();
+    expect(parsePasted('1,2 345', de2)).toBeNull();
+    expect(parsePasted('1.2 345', en)).toBeNull();
+    expect(parsePasted('1234 567', en)).toBeNull();
+    expect(parsePasted('1 2345', en)).toBeNull();
+    expect(parsePasted('1  234', en)).toBeNull();
+    expect(parsePasted("1 234'567", en)).toBeNull();
+    expect(parsePasted('1 234.567,89', en)).toBeNull();
+    expect(parsePasted('1 234,56 7', de)).toBeNull();
   });
 
   it('strips currency symbols and units', () => {

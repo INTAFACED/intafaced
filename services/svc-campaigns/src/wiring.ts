@@ -95,7 +95,7 @@ export function wireCampaigns(deps: {
   });
   const payTo = (accountId: string, forwarded: Parameters<TaskService['recordPayTo']>[1]) => tasks.recordPayTo(accountId, forwarded);
   const drops = new DropService({ sql, tgeSchedule: () => tgeSchedule, saga, payTo, campaigns, log: warn });
-  const referrals = new ReferralService({ sql, markets });
+  const referrals = new ReferralService({ sql, markets, release: () => tasks.releaseHolds(), log: warn });
 
   const attemptLimits =
     env.CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ACCOUNT && env.CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ADDRESS && env.CAMPAIGNS_VOUCHER_ATTEMPT_WINDOW_SECONDS
