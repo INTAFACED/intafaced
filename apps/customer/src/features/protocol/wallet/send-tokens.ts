@@ -31,7 +31,7 @@ const nativeToken = (chainId: number): SendToken[] => {
   return [{ id, chainId, address: null, symbol: native.symbol, label: native.symbol, name: native.symbol, decimals: native.decimals }];
 };
 
-export function sendTokens(pools: readonly PoolToken[], deposit: VenueDepositRoute | null): SendToken[] {
+function sendTokens(pools: readonly PoolToken[], deposit: VenueDepositRoute | null): SendToken[] {
   const listed = deposit?.chainId === APP_CHAIN_ID && pools.some((pool) => sameAddress(pool.address, deposit.token));
   const coin: SendToken[] =
     deposit && !listed
