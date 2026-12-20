@@ -25,12 +25,14 @@ import {
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { closeTolerancePrice, requireCloseSlippageBps } from './close-slippage.js';
+import { venueNotAsked } from './door-refusal.js';
 import type { VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { venueBoundPrice } from './venue-price.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime } from './venue-bot-runtime.js';
+import { inOrderLane } from './venue-lane.js';
 import {
   assertTradingLevel,
   type PreparedAnswer,
@@ -998,7 +1000,7 @@ export class VenueProtections {
     for (const row of live) {
       try {
         if (row.status === 'firing') {
-          await this.send(row);
+          await inOrderLane(() => this.send(row));
           continue;
         }
         const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
@@ -1034,7 +1036,7 @@ export class VenueProtections {
         if (!crossed) continue;
         if (!(await this.deps.store.move(row.id, 'armed', 'firing', this.deps.now()))) continue;
         fired += 1;
-        await this.send({ ...row, status: 'firing' }, market);
+        await inOrderLane(() => this.send({ ...row, status: 'firing' }, market));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         process.stderr.write(
@@ -1150,7 +1152,7 @@ export class VenueProtections {
       if (!outcome.definite) return { pending: true as const };
       return outcome.accepted ? { order: outcome.order } : { refusal: outcome.refusal.detail };
     } catch (err) {
-      if (err instanceof VenueRefusalError) return { refusal: err.refusal.detail };
+      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return { refusal: err.refusal.detail };
       throw err;
     }
   }
