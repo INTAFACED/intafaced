@@ -1,4 +1,4 @@
-import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -17,7 +17,7 @@ for (const [width, height] of [
   [1440, 900],
 ])
   test(`desk at ${width}x${height}: Trade's panels sit as the redesign's S01`, async ({ page }) => {
-    await openTradeDesk(page, width, height);
+    await openDesk(page, width, height);
     await expect(page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'Trade', exact: true })).toHaveAttribute(
       'aria-current',
       'true',

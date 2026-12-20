@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -56,7 +56,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: Recent orders' headings sit as S01's, the market bold, the sort mark a full arrow (#12921)`, async ({
     page,
   }) => {
-    await openTradeDesk(page, width, height);
+    await openDesk(page, width, height);
     const orders = page.getByTestId('perps-recent-orders');
     await expect(orders.locator('tbody tr td:first-child > bdi').first()).toBeVisible();
     await expect(orders.locator('thead th[aria-sort="ascending"] .lt-arrow-up')).toBeVisible();

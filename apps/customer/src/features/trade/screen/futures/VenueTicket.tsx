@@ -1,4 +1,3 @@
-import { useSummit } from '../summit/summit-context';
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
 import { MarginStep, NO_LEVERAGE_DRAFT, leverageDraftOf, type LeverageDraft } from './MarginStep';
@@ -167,7 +166,6 @@ export function Ticket({
   feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
 }) {
-  const summit = useSummit();
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
@@ -1157,18 +1155,6 @@ export function Ticket({
       />
     </>
   );
-  const marginStep = (
-    <MarginStep
-      market={market}
-      owner={owner}
-      run={run}
-      disabled={false}
-      held={heldPosition !== undefined}
-      draft={leverageDraft}
-      onDraft={setLeverageDraft}
-      round={reviews}
-    />
-  );
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
@@ -1197,32 +1183,13 @@ export function Ticket({
           data-lit-part="types"
           data-value={ladder ? 'ladder' : type}
         >
-          {summit ? (
-            offered.map((kind) => (
-              <Button
-                tone="bare"
-                key={kind}
-                type="button"
-                className="sm-switch"
-                aria-pressed={!exitType && !ladder && type === kind}
-                onClick={() => {
-                  setExitType(null);
-                  chooseType(kind);
-                }}
-              >
-                {word(v, 'type', kind)}
-              </Button>
-            ))
-          ) : (
-            <span className="pdt-types-words" aria-hidden="true">
-              {t('Order type')}
-            </span>
-          )}
+          <span className="pdt-types-words" aria-hidden="true">
+            {t('Order type')}
+          </span>
           <ListSelect
             label={t('Order type')}
             size="sm"
-            value={ladder ? 'ladder' : summit ? '' : type}
-            placeholder={summit ? t('More types') : undefined}
+            value={ladder ? 'ladder' : type}
             options={[
               ...(['limit', 'market'] as const)
                 .filter((x) => offered.includes(x))
@@ -1490,14 +1457,16 @@ export function Ticket({
             ) : null}
           </div>
         ) : null}
-        {summit ? (
-          <details className="sm-leverage" open={!inForce || chosenLeverage !== null}>
-            <summary>{t('Leverage')}</summary>
-            {marginStep}
-          </details>
-        ) : (
-          marginStep
-        )}
+        <MarginStep
+          market={market}
+          owner={owner}
+          run={run}
+          disabled={false}
+          held={heldPosition !== undefined}
+          draft={leverageDraft}
+          onDraft={setLeverageDraft}
+          round={reviews}
+        />
         <Disclosure
           items={[
             {
@@ -1545,7 +1514,7 @@ export function Ticket({
           {reviewKey}
         </div>
       </div>
-      {summary && (!summit || !review || asking) ? (
+      {summary ? (
         <div data-testid="venue-ticket-summary">
           <KeyValue
             rows={[
@@ -1709,7 +1678,6 @@ export function Ticket({
       ) : null}
       {review && !asking ? (
         <ReviewDialog
-          orderFirst={summit}
           title={t('Review open', { side: review.intent.side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
           preview={review.preview}
           intent={review.intent}
@@ -2240,8 +2208,6 @@ const LEVERAGE_NOT_SET = 'trade.venue.leverage_not_set';
 function goToLeverage(symbol: string) {
   const box = document.getElementById(leverageFieldId(symbol));
   if (!box) return;
-  const details = box.closest<HTMLDetailsElement>('details.sm-leverage');
-  if (details) details.open = true;
   box.scrollIntoView({ block: 'center' });
   box.focus();
 }

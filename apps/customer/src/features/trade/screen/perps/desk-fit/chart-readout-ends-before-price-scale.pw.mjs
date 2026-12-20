@@ -4,7 +4,7 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-const LAYOUTS = ['Summit', 'Trade', 'Options', 'Scanner'];
+const LAYOUTS = ['Trade', 'Options', 'Scanner'];
 const WINDOWS = [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
@@ -21,8 +21,6 @@ for (const size of WINDOWS) {
     await page.goto('/trade/perps');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-    await page.getByTestId('perps-layout-add').first().click();
-    await page.getByTestId('perps-preset-trade').click();
     const layouts = page.getByRole('navigation', { name: 'Layouts' });
     const found = {};
     for (const tab of LAYOUTS) {

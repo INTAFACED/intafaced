@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { connectDeskWallet, openTradeDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -8,7 +8,7 @@ for (const [width, height] of [
   [390, 844],
 ]) {
   test(`desk at ${width}x${height}: /trade/screener opens the Scanner layout with the person's saved screens`, async ({ page }) => {
-    await openTradeDesk(page, width, height, () => publishLiveFigures(page));
+    await openDesk(page, width, height, () => publishLiveFigures(page));
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
     if (width < 1024) await showPart(page, 'Markets');
     const scan = page.getByTestId('perps-scanner').getByTestId('perps-scan');

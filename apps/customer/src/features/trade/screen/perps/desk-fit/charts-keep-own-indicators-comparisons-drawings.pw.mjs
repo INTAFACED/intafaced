@@ -1,4 +1,4 @@
-import { connectDeskWallet, openDesk, openTradeDesk, routeChartMarkets, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openDesk, routeChartMarkets, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -49,7 +49,7 @@ for (const [width, height] of [
       await store(p);
       await routeChartMarkets(p, { more: true });
     };
-    await openTradeDesk(page, width, height, answers(page));
+    await openDesk(page, width, height, answers(page));
 
     const charts = (p) => ({ first: p.getByTestId('perps-chart'), second: p.getByTestId('perps-chart-2') });
     const shown = async (p, which) => {

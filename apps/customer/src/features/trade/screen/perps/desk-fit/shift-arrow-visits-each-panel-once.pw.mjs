@@ -5,7 +5,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 useDemoNode();
 
 const PRESETS = [
-  { tab: 'Summit', panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-depth'] },
   { tab: 'Trade', panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
@@ -39,8 +38,6 @@ test('desk at 1440x900: on each preset Shift with ↓ visits every panel once an
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  await page.getByTestId('perps-layout-add').first().click();
-  await page.getByTestId('perps-preset-trade').click();
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   for (const preset of PRESETS) {
     await layouts.getByRole('button', { name: preset.tab, exact: true }).click();

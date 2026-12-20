@@ -11,7 +11,7 @@ test('desk at 1440x900: All venues in Trade’s narrow column shows each row’s
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/positions?layout=trade');
+  await page.goto('/trade/positions');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const table = page.getByTestId('positions-all');

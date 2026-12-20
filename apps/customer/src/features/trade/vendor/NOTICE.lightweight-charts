@@ -12,14 +12,9 @@ e21cc5caa0226ef30bd8549c50b9ef926615f2a4ee6b4e486353477a55f598cf
 Webpack 3/Uglify cannot parse the official bundle's modern JavaScript syntax.
 The checked-in standalone is a mechanical syntax downlevel of that exact
 official file using TypeScript 5.9.3 with `allowJs`, `target=ES5`, `module=none`,
-and legal comments retained. The unmodified downlevel SHA-256 is:
+and legal comments retained. No source semantics or license text were edited.
+Checked-in downlevel SHA-256:
 4be63f3bf444da3641add791571d768d15ef81a65b774724b149cbc2072024a8
-
-INTAFACED change to the time axis renderer: when the time scale opts in
-with ensureEdgeTickMarksVisible, use the existing edge alignment for both
-normal and bold time labels even while panning. The license is unchanged.
-Checked-in SHA-256:
-2348245c5b4127d2bf2f5e202d42064ce180a6e39ddca839545724b5f0f7a752
 
 The distribution incorporates parts of tslib, Copyright Microsoft
 Corporation, licensed under the BSD Zero Clause License. See the upstream
