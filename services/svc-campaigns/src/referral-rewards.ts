@@ -1,7 +1,9 @@
+import { z } from 'zod';
 import type postgres from 'postgres';
 import type { Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import {
+  REWARD_STATES,
   REWARD_STATUS_OF,
   type CampaignLimits,
   type CampaignReferral,
@@ -12,6 +14,8 @@ import {
 import {
   REFERRAL_EARNINGS_LIMIT,
   REFERRAL_PROGRAMMES_LIMIT,
+  REFERRAL_REWARD_SKIPS,
+  REFERRAL_SIDES,
   type ReferralEarning,
   type ReferralEarnings,
   type ReferralRewardSkip,
@@ -23,21 +27,54 @@ import { drawnOf, limitRefusalOf } from './tasks.js';
 type Sql = postgres.Sql;
 type Reward = { asset: string; amount: string };
 
-// J-campaigns-06 #3 to #8 (CM-referral-03, CM-referral-04). When an invitee qualifies, each side the programme rewards
-// gets one reward intent under a business key, written in the transaction that writes qualified. It starts held: the
-// reward pass (`TaskService.releaseHolds`) reads the account, releases it to the reward saga, which owes it on the
-// ledger's rewardOwe recipe, and the reward payer pays it to the connected wallet. Nothing here posts or holds a balance.
+const jsonObject = <T>() => z.custom<T>((v) => typeof v === 'object' && v !== null && !Array.isArray(v));
+
+const CampaignBudgetRow = z.object({
+  budget_asset: z.string().nullable(),
+  budget_limit: z.string().nullable(),
+  limits: jsonObject<CampaignLimits>().nullable(),
+});
+const CountRow = z.object({ n: z.number() });
+
+const EarningRow = z.object({
+  invitee_id: z.string(),
+  side: z.enum(REFERRAL_SIDES),
+  campaign_id: z.string(),
+  name: z.string().nullable(),
+  qualified_count: z.number().nullable(),
+  tier: z.number().nullable(),
+  reward_key: z.string().nullable(),
+  skipped: z.enum(REFERRAL_REWARD_SKIPS).nullable(),
+  qualified_at: z.date(),
+  place: z.number().nullable(),
+  asset: z.string().nullable(),
+  amount: z.string().nullable(),
+  state: z.enum(REWARD_STATES).nullable(),
+  reason: z.string().nullable(),
+  attempts: z.number().nullable(),
+  hold_until: z.date().nullable(),
+});
+type EarningRow = z.infer<typeof EarningRow>;
+
+const TotalRow = z.object({ state: z.enum(REWARD_STATES), asset: z.string(), held: z.boolean(), total: z.string(), n: z.number() });
+
+const StandingRow = z.object({
+  campaign_id: z.string(),
+  name: z.string(),
+  limits: jsonObject<CampaignLimits>().nullable(),
+  qualified: z.number(),
+  terms: jsonObject<CampaignReferral>().nullable(),
+});
 
 export const referralRewardKeyOf = (campaignId: string, inviteeId: string, side: ReferralSide) =>
   `referral:${campaignId}:${inviteeId}:${side}`;
 export const referralPeriodOf = (inviteeId: string, side: ReferralSide) => `referral:${inviteeId}:${side}`;
 
-// The tier the referrer's `qualified`th qualified invitee earns: the last tier whose threshold it has reached. Tiers are
-// kept in rising order (the campaign refuses any other), so the last reached is the highest.
 export function tierOf(tiers: readonly ReferralTier[] | undefined, qualified: number): { tier: number; reward: Reward } | null {
   const list = tiers ?? [];
   for (let i = list.length - 1; i >= 0; i -= 1) {
-    if (list[i]!.qualified <= qualified) return { tier: i + 1, reward: list[i]!.reward };
+    const reached = list[i];
+    if (reached && reached.qualified <= qualified) return { tier: i + 1, reward: reached.reward };
   }
   return null;
 }
@@ -46,8 +83,10 @@ export function nextTierOf(
   tiers: readonly ReferralTier[] | undefined,
   qualified: number,
 ): { tier: number; qualified: number; reward: Reward } | null {
-  const i = (tiers ?? []).findIndex((t) => t.qualified > qualified);
-  return i < 0 ? null : { tier: i + 1, qualified: tiers![i]!.qualified, reward: tiers![i]!.reward };
+  const list = tiers ?? [];
+  const i = list.findIndex((t) => t.qualified > qualified);
+  const next = list[i];
+  return i < 0 || !next ? null : { tier: i + 1, qualified: next.qualified, reward: next.reward };
 }
 
 export type LimitSkip = Extract<
@@ -57,9 +96,6 @@ export type LimitSkip = Extract<
 
 export type SideDecision = { pay: Amount; skipped: null } | { pay: null; skipped: ReferralRewardSkip };
 
-// One side's outcome against the programme's budget (asset and limit, and what is already drawn from it) and the
-// per-customer limit. Order matters and is fixed: a reward that isn't set, then the budget's own settings, then the
-// per-customer limit, then the room left. Never pays more than the room left, never pays part of a reward.
 export function decideSide(input: {
   reward: Reward | null;
   budgetAsset: string | null;
@@ -85,16 +121,18 @@ export type QualifiedInvitee = {
   terms: CampaignReferral;
 };
 
-// Runs inside the transaction that wrote the invitee's qualified, with the invitee's row locked. Locks the campaign so
-// two qualifications in one programme draw on its budget one after the other. Returns the reward keys written, held.
 export async function writeReferralRewards(tx: Queryable, invitee: QualifiedInvitee): Promise<string[]> {
-  const [campaign] = await tx<{ budget_asset: string | null; budget_limit: string | null; limits: CampaignLimits | null }[]>`
-    SELECT budget_asset, budget_limit::text AS budget_limit, limits FROM campaigns.campaigns
-    WHERE id = ${invitee.campaign_id} FOR UPDATE`;
+  const [campaign] = CampaignBudgetRow.array().parse(
+    await tx`
+      SELECT budget_asset, budget_limit::text AS budget_limit, limits FROM campaigns.campaigns
+      WHERE id = ${invitee.campaign_id} FOR UPDATE`,
+  );
   if (!campaign) return [];
-  const [counted] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM campaigns.referral_invitees
-    WHERE referrer_id = ${invitee.referrer_id} AND campaign_id = ${invitee.campaign_id} AND qualified_at IS NOT NULL`;
+  const [counted] = CountRow.array().parse(
+    await tx`
+      SELECT count(*)::int AS n FROM campaigns.referral_invitees
+      WHERE referrer_id = ${invitee.referrer_id} AND campaign_id = ${invitee.campaign_id} AND qualified_at IS NOT NULL`,
+  );
   const qualified = Math.max(counted?.n ?? 1, 1);
   const terms = invitee.terms;
   const reached = tierOf(terms.tiers, qualified);
@@ -113,11 +151,11 @@ export async function writeReferralRewards(tx: Queryable, invitee: QualifiedInvi
       drawn: await drawnOf(tx, invitee.campaign_id),
       limit: await limitRefusalOf(tx, invitee.campaign_id, accountId, campaign.limits),
     });
-    const key = decision.pay === null ? null : referralRewardKeyOf(invitee.campaign_id, invitee.invitee_id, side);
-    if (key && decision.pay !== null) {
+    const key = decision.pay === null || !reward ? null : referralRewardKeyOf(invitee.campaign_id, invitee.invitee_id, side);
+    if (key && decision.pay !== null && reward) {
       await tx`
         INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, hold_until, form)
-        VALUES (${key}, ${invitee.campaign_id}, ${accountId}, ${referralPeriodOf(invitee.invitee_id, side)}, ${reward!.asset},
+        VALUES (${key}, ${invitee.campaign_id}, ${accountId}, ${referralPeriodOf(invitee.invitee_id, side)}, ${reward.asset},
           ${formatAmount(decision.pay)}, 'held', now(), 'paid')`;
       await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${key}, 'held')`;
       written.push(key);
@@ -148,60 +186,68 @@ function statusOf(state: RewardState, holdUntil: Date | null, now: Date): Reward
   return REWARD_STATUS_OF[state];
 }
 
-// Counted against the per-customer limit as `limitRefusalOf` counts: every intent but those that gave nothing.
-const NOT_COUNTED = ['failed', 'forfeited', 'withheld', 'cancelled'] as const;
+const NOT_COUNTED_AGAINST_PER_CUSTOMER_LIMIT = ['failed', 'forfeited', 'withheld', 'cancelled'] as const;
 
-type EarningRow = {
-  invitee_id: string;
-  side: ReferralSide;
-  campaign_id: string;
-  name: string | null;
-  qualified_count: number | null;
-  tier: number | null;
-  reward_key: string | null;
-  skipped: ReferralRewardSkip | null;
-  qualified_at: Date;
-  place: number | null;
-  asset: string | null;
-  amount: string | null;
-  state: RewardState | null;
-  reason: string | null;
-  attempts: number | null;
-  hold_until: Date | null;
-};
-
-type StandingRow = { campaign_id: string; name: string; limits: CampaignLimits | null; qualified: number; terms: CampaignReferral };
+function earningOf(r: EarningRow, now: Date): ReferralEarning {
+  return {
+    side: r.side,
+    place: r.side === 'referrer' ? r.place : null,
+    programme: r.name ? { id: r.campaign_id, name: r.name } : null,
+    qualifiedAt: r.qualified_at.toISOString(),
+    qualifiedCount: r.side === 'referrer' ? r.qualified_count : null,
+    tier: r.side === 'referrer' ? r.tier : null,
+    reward:
+      r.reward_key && r.state && r.asset && r.amount !== null
+        ? {
+            rewardKey: r.reward_key,
+            asset: r.asset,
+            amount: decimalOf(r.amount),
+            state: r.state,
+            status: statusOf(r.state, r.hold_until, now),
+            reason: r.reason,
+            tries: r.attempts ?? 0,
+          }
+        : null,
+    skipped: r.reward_key ? null : r.skipped,
+  };
+}
 
 export async function referralEarnings(sql: Sql, input: { accountId: string; now: Date }): Promise<ReferralEarnings> {
   const me = input.accountId.toLowerCase();
-  const rows = await sql<EarningRow[]>`
-    SELECT r.invitee_id, r.side, r.campaign_id, c.name, r.qualified_count, r.tier, r.reward_key, r.skipped, i.qualified_at,
-      CASE WHEN r.side = 'referrer' THEN (
-        SELECT count(*)::int FROM campaigns.referral_invitees x
-        WHERE x.referrer_id = i.referrer_id AND (x.attached_at, x.invitee_id) <= (i.attached_at, i.invitee_id)) END AS place,
-      ri.asset, ri.amount::text AS amount, ri.state, ri.reason, ri.attempts, ri.hold_until
-    FROM campaigns.referral_rewards r
-    JOIN campaigns.referral_invitees i ON i.invitee_id = r.invitee_id
-    LEFT JOIN campaigns.campaigns c ON c.id = r.campaign_id
-    LEFT JOIN campaigns.reward_intents ri ON ri.reward_key = r.reward_key
-    WHERE r.account_id = ${me}
-    ORDER BY r.created_at DESC, r.invitee_id, r.side
-    LIMIT ${REFERRAL_EARNINGS_LIMIT + 1}`;
-  const sums = await sql<{ state: RewardState; asset: string; held: boolean; total: string; n: number }[]>`
-    SELECT ri.state, ri.asset, (ri.hold_until IS NOT NULL AND ri.hold_until > ${input.now}) AS held,
-      sum(ri.amount)::text AS total, count(*)::int AS n
-    FROM campaigns.referral_rewards r JOIN campaigns.reward_intents ri ON ri.reward_key = r.reward_key
-    WHERE r.account_id = ${me}
-    GROUP BY 1, 2, 3`;
-  const standings = await sql<StandingRow[]>`
-    SELECT i.campaign_id, c.name, c.limits,
-      (count(*) FILTER (WHERE i.qualified_at IS NOT NULL))::int AS qualified,
-      (array_agg(i.terms ORDER BY i.attached_at DESC, i.invitee_id DESC))[1] AS terms
-    FROM campaigns.referral_invitees i JOIN campaigns.campaigns c ON c.id = i.campaign_id
-    WHERE i.referrer_id = ${me} AND i.campaign_id IS NOT NULL
-    GROUP BY i.campaign_id, c.name, c.limits
-    ORDER BY max(i.attached_at) DESC, i.campaign_id
-    LIMIT ${REFERRAL_PROGRAMMES_LIMIT}`;
+  const rows = EarningRow.array().parse(
+    await sql`
+      SELECT r.invitee_id, r.side, r.campaign_id, c.name, r.qualified_count, r.tier, r.reward_key, r.skipped, i.qualified_at,
+        CASE WHEN r.side = 'referrer' THEN (
+          SELECT count(*)::int FROM campaigns.referral_invitees x
+          WHERE x.referrer_id = i.referrer_id AND (x.attached_at, x.invitee_id) <= (i.attached_at, i.invitee_id)) END AS place,
+        ri.asset, ri.amount::text AS amount, ri.state, ri.reason, ri.attempts, ri.hold_until
+      FROM campaigns.referral_rewards r
+      JOIN campaigns.referral_invitees i ON i.invitee_id = r.invitee_id
+      LEFT JOIN campaigns.campaigns c ON c.id = r.campaign_id
+      LEFT JOIN campaigns.reward_intents ri ON ri.reward_key = r.reward_key
+      WHERE r.account_id = ${me}
+      ORDER BY r.created_at DESC, r.invitee_id, r.side
+      LIMIT ${REFERRAL_EARNINGS_LIMIT + 1}`,
+  );
+  const sums = TotalRow.array().parse(
+    await sql`
+      SELECT ri.state, ri.asset, (ri.hold_until IS NOT NULL AND ri.hold_until > ${input.now}) AS held,
+        sum(ri.amount)::text AS total, count(*)::int AS n
+      FROM campaigns.referral_rewards r JOIN campaigns.reward_intents ri ON ri.reward_key = r.reward_key
+      WHERE r.account_id = ${me}
+      GROUP BY 1, 2, 3`,
+  );
+  const standings = StandingRow.array().parse(
+    await sql`
+      SELECT i.campaign_id, c.name, c.limits,
+        (count(*) FILTER (WHERE i.qualified_at IS NOT NULL))::int AS qualified,
+        (array_agg(i.terms ORDER BY i.attached_at DESC, i.invitee_id DESC))[1] AS terms
+      FROM campaigns.referral_invitees i JOIN campaigns.campaigns c ON c.id = i.campaign_id
+      WHERE i.referrer_id = ${me} AND i.campaign_id IS NOT NULL
+      GROUP BY i.campaign_id, c.name, c.limits
+      ORDER BY max(i.attached_at) DESC, i.campaign_id
+      LIMIT ${REFERRAL_PROGRAMMES_LIMIT}`,
+  );
 
   const totals = new Map<string, { status: RewardStatus; asset: string; amount: Amount; count: number }>();
   for (const s of sums) {
@@ -216,10 +262,12 @@ export async function referralEarnings(sql: Sql, input: { accountId: string; now
     const per = s.limits?.perCustomer;
     let cycle: ReferralStanding['cycle'] = null;
     if (per?.count && per.periodSeconds) {
-      const [used] = await sql<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM campaigns.reward_intents
-        WHERE campaign_id = ${s.campaign_id} AND account_id = ${me} AND state NOT IN ${sql(NOT_COUNTED)}
-          AND created_at > ${input.now} - make_interval(secs => ${per.periodSeconds})`;
+      const [used] = CountRow.array().parse(
+        await sql`
+          SELECT count(*)::int AS n FROM campaigns.reward_intents
+          WHERE campaign_id = ${s.campaign_id} AND account_id = ${me} AND state NOT IN ${sql(NOT_COUNTED_AGAINST_PER_CUSTOMER_LIMIT)}
+            AND created_at > ${input.now} - make_interval(secs => ${per.periodSeconds})`,
+      );
       cycle = { count: per.count, periodSeconds: per.periodSeconds, used: used?.n ?? 0 };
     }
     programmes.push({
@@ -232,27 +280,7 @@ export async function referralEarnings(sql: Sql, input: { accountId: string; now
   }
 
   return {
-    earnings: rows.slice(0, REFERRAL_EARNINGS_LIMIT).map((r): ReferralEarning => ({
-      side: r.side,
-      place: r.side === 'referrer' ? r.place : null,
-      programme: r.name ? { id: r.campaign_id, name: r.name } : null,
-      qualifiedAt: r.qualified_at.toISOString(),
-      qualifiedCount: r.side === 'referrer' ? r.qualified_count : null,
-      tier: r.side === 'referrer' ? r.tier : null,
-      reward:
-        r.reward_key && r.state && r.asset && r.amount !== null
-          ? {
-              rewardKey: r.reward_key,
-              asset: r.asset,
-              amount: decimalOf(r.amount),
-              state: r.state,
-              status: statusOf(r.state, r.hold_until, input.now),
-              reason: r.reason,
-              tries: r.attempts ?? 0,
-            }
-          : null,
-      skipped: r.reward_key ? null : r.skipped,
-    })),
+    earnings: rows.slice(0, REFERRAL_EARNINGS_LIMIT).map((r) => earningOf(r, input.now)),
     totals: [...totals.values()].map((t) => ({ status: t.status, asset: t.asset, amount: formatAmount(t.amount), count: t.count })),
     programmes,
     more: rows.length > REFERRAL_EARNINGS_LIMIT,

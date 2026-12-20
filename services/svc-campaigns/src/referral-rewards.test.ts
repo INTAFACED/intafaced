@@ -8,12 +8,10 @@ const TIERS = [
   { qualified: 10, reward: { asset: 'USDC', amount: '25' } },
 ];
 
-// The same rule the reward_intents_key_ck clause for referrals states, so a key this code writes is one Postgres takes.
-const KEY_RULE = (key: string, campaignId: string, period: string) =>
+const REWARD_INTENTS_KEY_CK_REFERRAL_CLAUSE = (key: string, campaignId: string, period: string) =>
   /^referral:[^:]+:(referrer|referee)$/.test(period) && key === `referral:${campaignId}:${period.split(':')[1]}:${period.split(':')[2]}`;
 
-// A small seeded generator, so a failing run can be replayed from its seed.
-function rng(seed: number) {
+function seededRng(seed: number) {
   let s = seed >>> 0 || 1;
   return () => {
     s ^= s << 13;
@@ -64,10 +62,16 @@ describe('referral reward keys', () => {
   it('are business keys the reward_intents key rule accepts, one per invitee and side', () => {
     const key = referralRewardKeyOf('c-1', 'invitee-1', 'referrer');
     expect(key).toBe('referral:c-1:invitee-1:referrer');
-    expect(KEY_RULE(key, 'c-1', referralPeriodOf('invitee-1', 'referrer'))).toBe(true);
-    expect(KEY_RULE(referralRewardKeyOf('c-1', 'invitee-1', 'referee'), 'c-1', referralPeriodOf('invitee-1', 'referee'))).toBe(true);
+    expect(REWARD_INTENTS_KEY_CK_REFERRAL_CLAUSE(key, 'c-1', referralPeriodOf('invitee-1', 'referrer'))).toBe(true);
+    expect(
+      REWARD_INTENTS_KEY_CK_REFERRAL_CLAUSE(
+        referralRewardKeyOf('c-1', 'invitee-1', 'referee'),
+        'c-1',
+        referralPeriodOf('invitee-1', 'referee'),
+      ),
+    ).toBe(true);
     expect(referralRewardKeyOf('c-1', 'invitee-1', 'referee')).not.toBe(key);
-    expect(KEY_RULE(key, 'c-2', referralPeriodOf('invitee-1', 'referrer'))).toBe(false);
+    expect(REWARD_INTENTS_KEY_CK_REFERRAL_CLAUSE(key, 'c-2', referralPeriodOf('invitee-1', 'referrer'))).toBe(false);
   });
 });
 
@@ -104,7 +108,7 @@ describe('one side of a referral reward', () => {
   it('never draws a programme past its budget, over many random runs', () => {
     const limits: (LimitSkip | null)[] = [null, null, null, 'campaigns.customer_limit_reached', 'campaigns.redemption_limit_reached'];
     for (let seed = 1; seed <= 300; seed += 1) {
-      const r = rng(seed);
+      const r = seededRng(seed);
       const budget = parseAmount(String(1 + Math.floor(r() * 500)));
       let drawn = 0n;
       for (let q = 0; q < 60; q += 1) {

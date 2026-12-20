@@ -2,11 +2,6 @@ import { z } from 'zod';
 import { asset, campaignDecimal, campaignRewardSchema, id, iso } from './campaigns-base.js';
 import { REWARD_STATES, REWARD_STATUSES } from './campaigns-rewards.js';
 
-// J-campaigns-06, CM-referral-03 and CM-referral-04: what a person earned from referrals, on either side. A referrer sees
-// one line per qualified invitee (by its place in their invitee list, never the invitee's account); an invitee sees the
-// reward their own qualifying earned them. Each line carries its reward's payout state, or the refusal that kept a side
-// from being written (the programme's budget or per-customer limit), never a made-up amount.
-
 export const REFERRAL_SIDES = ['referrer', 'referee'] as const;
 export type ReferralSide = (typeof REFERRAL_SIDES)[number];
 

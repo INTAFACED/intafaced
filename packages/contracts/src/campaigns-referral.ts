@@ -14,9 +14,6 @@ export const referralCriteriaSchema = z
   .strict();
 export type ReferralCriteria = z.infer<typeof referralCriteriaSchema>;
 
-// CM-referral-04: the referrer's reward by how many of their invitees have qualified in this programme. The referrer's
-// nth qualified invitee earns the reward of the last tier whose `qualified` is at most n; before the first tier, the
-// programme's flat referrer reward. Absent or empty: the flat reward for every invitee.
 export const REFERRAL_TIER_LIMIT = 10;
 export const referralTierSchema = z.object({ qualified: z.number().int().min(2).max(1_000_000), reward: campaignRewardSchema }).strict();
 export type ReferralTier = z.infer<typeof referralTierSchema>;

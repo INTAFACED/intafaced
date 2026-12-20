@@ -4,8 +4,6 @@ import { CAMPAIGNS_REFUSAL_STATUS } from './campaigns-procedures.js';
 
 const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc' } as const;
 
-// J-campaigns-06 #3 to #8: each referral reward I earned, on either side, with its payout state, my standing in each
-// programme (qualified count, tier, next tier) and how much of the programme's per-customer limit this cycle has used.
 export const CAMPAIGNS_REFERRAL_EARNINGS = defineProcedure({
   ...base,
   name: 'campaigns.referral.earnings',

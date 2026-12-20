@@ -56,8 +56,6 @@ export class ReferralService {
   private readonly release: (() => Promise<unknown>) | null;
   private readonly log: (msg: string, detail: Record<string, unknown>) => void;
 
-  // `release`: the reward pass that reads each held reward's account and hands it to the reward saga; called once a
-  // qualification has written rewards, so they need not wait for the next pass. Absent: they wait for that pass.
   constructor(deps: {
     sql: Sql;
     markets: MarketNames | null;
@@ -118,8 +116,9 @@ export class ReferralService {
       const [invitee] = await tx<InviteeRow[]>`
         SELECT * FROM campaigns.referral_invitees WHERE invitee_id = ${userId.toLowerCase()} FOR UPDATE`;
       const no = { recorded: false, rewards: [] };
-      if (!invitee?.terms) return no;
+      if (!invitee?.terms || invitee.campaign_id === null) return no;
       const terms = invitee.terms;
+      const campaignId = invitee.campaign_id;
       const closes = windowClosesAt(invitee.attached_at, terms);
       if (at < invitee.attached_at || !closes || at > closes) return no;
       if (kind === 'verified' && !tierMeets(detail.tier ?? null, terms.criteria.verification)) return no;
@@ -138,12 +137,12 @@ export class ReferralService {
         if (qualified.count === 0) return { recorded: true, rewards: [] };
         await tx`
           INSERT INTO campaigns.audit_log (actor, action, target, detail)
-          VALUES (${invitee.invitee_id}, ${'campaign.referral.qualify'}, ${invitee.campaign_id!},
+          VALUES (${invitee.invitee_id}, ${'campaign.referral.qualify'}, ${campaignId},
             ${tx.json({ referrer: invitee.referrer_id, revision: invitee.revision })})`;
         const rewards = await writeReferralRewards(tx, {
           invitee_id: invitee.invitee_id,
           referrer_id: invitee.referrer_id,
-          campaign_id: invitee.campaign_id!,
+          campaign_id: campaignId,
           revision: invitee.revision,
           terms,
         });

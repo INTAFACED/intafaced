@@ -15,7 +15,7 @@ export function referralRoutes({ referrals }: CampaignServices) {
           async ({ ctx }) => {
             try {
               if (!referrals) throw new CampaignsError('campaigns.store_unwired', 'Referral progress is not wired');
-              return await referrals.myInvitees({ referrerId: ctx.principal!.userId });
+              return await referrals.myInvitees({ referrerId: ctx.principal.userId });
             } catch (err) {
               mapError(err);
             }
@@ -27,7 +27,7 @@ export function referralRoutes({ referrals }: CampaignServices) {
           async ({ ctx }) => {
             try {
               if (!referrals) throw new CampaignsError('campaigns.store_unwired', 'Referral rewards are not wired');
-              return await referrals.earnings({ accountId: ctx.principal!.userId });
+              return await referrals.earnings({ accountId: ctx.principal.userId });
             } catch (err) {
               mapError(err);
             }

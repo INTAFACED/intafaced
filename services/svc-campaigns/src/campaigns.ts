@@ -836,9 +836,6 @@ function parseReferral(type: CampaignType, input: CampaignReferral): CampaignRef
   };
 }
 
-// CM-referral-04: tiers raise the referrer's reward by how many invitees have qualified. They rise strictly, pay in the
-// flat referrer reward's asset, and pay something; a programme with tiers and no flat referrer reward is refused, since
-// invitees before the first tier would have nothing named.
 function parseReferralTiers(input: CampaignReferral): NonNullable<CampaignReferral['tiers']> {
   const tiers = input.tiers ?? [];
   if (tiers.length === 0) return [];
