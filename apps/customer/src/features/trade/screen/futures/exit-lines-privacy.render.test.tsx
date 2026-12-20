@@ -58,10 +58,12 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
     type: 'stop_market',
     reduceOnly: true,
     status: 'open',
+    amount: '0.05',
+    remaining: '0.05',
     venueClientOrderId: `0x${role}`,
     trigger: { price, role, state: 'waiting' },
   }) as VenueOrder;
-const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n } as const;
+const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n, trade: null } as const;
 
 let host: HTMLDivElement;
 let root: Root;

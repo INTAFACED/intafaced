@@ -870,8 +870,14 @@ async function launch(opts, io) {
   } else {
     io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
     if (!opts.only) {
-      const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), 'options'], { capture: false });
-      if (r.code !== 0) io.say(`${PREFIX} launch: the TEST paper options were not listed again (exited ${r.code})`);
+      for (const [step, what] of [
+        ['options', 'the TEST paper options were not listed again'],
+        ['assets', 'the asset registry was not published again'],
+        ['deposit-terms', 'the deposit networks and terms were not published again'],
+      ]) {
+        const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), step], { capture: false });
+        if (r.code !== 0) io.say(`${PREFIX} launch: ${what} (exited ${r.code})`);
+      }
     }
   }
   const d = await doctor(io, { quiet: true });
