@@ -253,7 +253,7 @@ describe('a decimal box holds only an amount the person entered, never a differe
   });
 
   // Catches: a box refusing the figure the app itself shows in the person's language (12,34,567.89 in Hindi), or
-  // reading that grouping in a language that never writes it (#16307).
+  // reading that grouping in a language that never writes it. Only a rendered box shows its paste uses the language.
   it('reads lakh grouping only in the language the person sees figures in', async () => {
     const kinds: Kind[] = ['Input', 'DecimalInput', 'labelled DecimalInput', 'AmountField', 'hero AmountField'];
     try {

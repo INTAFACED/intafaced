@@ -288,55 +288,10 @@ describe('parsePasted (no silent misreads)', () => {
   });
 });
 
-describe("parsePasted (the app's own figures in the person's language, #16307)", () => {
-  const p2 = (locale: string) => ({ precision: 2, locale });
-
-  it('reads lakh grouping where the language groups in lakhs', () => {
-    expect(parsePasted('12,34,567.89', p2('hi'))).toBe('1234567.89');
-    expect(parsePasted('12,34,567.89', p2('bn'))).toBe('1234567.89');
-    expect(parsePasted('12,34,567', p2('hi'))).toBe('1234567');
-    expect(parsePasted('1,00,000', p2('hi'))).toBe('100000');
-    expect(parsePasted('₹ 1,23,45,678.90', p2('hi'))).toBe('12345678.90');
-    expect(parsePasted('1,234,567.89', p2('hi'))).toBe('1234567.89');
-  });
-
-  it('still refuses lakh grouping in a language that groups in thousands', () => {
-    expect(parsePasted('1,23,456', p2('en'))).toBeNull();
-    expect(parsePasted('12,34,567.89', p2('en'))).toBeNull();
-    expect(parsePasted('12,34,567.89', p2('de'))).toBeNull();
-    expect(parsePasted('1.23.456', p2('de'))).toBeNull();
-  });
-
-  it('refuses a malformed lakh grouping in Hindi', () => {
-    expect(parsePasted('1,2,34,567', p2('hi'))).toBeNull();
-    expect(parsePasted('123,45,678', p2('hi'))).toBeNull();
-    expect(parsePasted('12,34,56', p2('hi'))).toBeNull();
-    expect(parsePasted('12,345,67', p2('hi'))).toBeNull();
-  });
-
-  it('reads native digits and Arabic-script marks', () => {
-    expect(parsePasted('১২,৩৪,৫৬৭.৮৯', p2('bn'))).toBe('1234567.89');
-    expect(parsePasted('١٬٢٣٤٬٥٦٧٫٨٩', p2('ar'))).toBe('1234567.89');
-    expect(parsePasted('۱٬۲۳۴٬۵۶۷٫۸۹', p2('fa'))).toBe('1234567.89');
-    expect(parsePasted('١٬٢٣٤.٥٦', p2('sd'))).toBe('1234.56');
-    expect(parsePasted('٠٫٥', { precision: 8, locale: 'ar' })).toBe('0.5');
-    expect(parsePasted('١٫٢٣٤', { precision: 8, locale: 'ar' })).toBe('1.234');
-  });
-
-  it('refuses Arabic-script marks that are not a figure', () => {
-    expect(parsePasted('١٬٢٣', p2('ar'))).toBeNull();
-    expect(parsePasted('١٬٢٣٤.٥٦٫٧', p2('ar'))).toBeNull();
-    expect(parsePasted('١٬٢٣٤,٥', p2('ar'))).toBeNull();
-    expect(parsePasted('١٫٢٫٣', p2('ar'))).toBeNull();
-  });
-
-  it('refuses a digit it cannot read instead of dropping it', () => {
-    expect(parsePasted('12\u{1D7D3}', p2('en'))).toBeNull();
-    expect(parsePasted('\u{1D7D3}12', p2('en'))).toBeNull();
-  });
-
+describe("parsePasted (the app's own figures in the person's language)", () => {
   // Catches: a figure the app itself shows in a supported language that pastes back as nothing (lakh grouping in
   // hi, bn, gu; native digits in bn, mr, ne, my; Arabic marks in ar, fa, sd), whatever decimal mark the box is set to.
+  // Only a sweep over every language's real formatter output sees a language whose figures are refused.
   it('reads back every figure the app formats, in every supported language', () => {
     const missed: string[] = [];
     for (const { code } of SUPPORTED_LOCALES) {
@@ -349,5 +304,31 @@ describe("parsePasted (the app's own figures in the person's language, #16307)",
       }
     }
     expect(missed).toEqual([]);
+  });
+
+  // Catches: a reader made looser for lakhs, native digits or Arabic marks that now takes two numbers, or a lakh
+  // grouping in a language that never writes one, as a single larger amount, or drops a digit it cannot read
+  // (12𝟓 read as 12). The sweep above only pastes well-formed figures, so it can't see a misread.
+  it('refuses lakh grouping outside lakh languages, malformed groups and digits it cannot read', () => {
+    const p2 = (locale: string) => ({ precision: 2, locale });
+    expect(parsePasted('12,34,567.89', p2('hi'))).toBe('1234567.89');
+    expect(parsePasted('1,00,000', p2('hi'))).toBe('100000');
+    for (const [pasted, locale] of [
+      ['1,23,456', 'en'],
+      ['12,34,567.89', 'en'],
+      ['1.23.456', 'de'],
+      ['1,2,34,567', 'hi'],
+      ['123,45,678', 'hi'],
+      ['12,34,56', 'hi'],
+      ['12,345,67', 'hi'],
+      ['١٬٢٣', 'ar'],
+      ['١٬٢٣٤.٥٦٫٧', 'ar'],
+      ['١٬٢٣٤,٥', 'ar'],
+      ['١٫٢٫٣', 'ar'],
+      ['12\u{1D7D3}', 'en'],
+      ['\u{1D7D3}12', 'en'],
+    ] as const) {
+      expect({ pasted, locale, read: parsePasted(pasted, p2(locale)) }).toEqual({ pasted, locale, read: null });
+    }
   });
 });
