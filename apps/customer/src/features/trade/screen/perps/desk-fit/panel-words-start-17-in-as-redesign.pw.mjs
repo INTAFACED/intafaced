@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -22,7 +22,7 @@ for (const [width, height] of [
   [1440, 900],
 ]) {
   test(`desk at ${width}x${height}: every panel's words start 17 in from its tile's edge, as the redesign's (#12921)`, async ({ page }) => {
-    await openDesk(page, width, height);
+    await openTradeDesk(page, width, height);
     await expect(page.getByTestId('perps-recent-orders')).toBeVisible();
     await expect(page.locator('.pd-panel[data-type="account"] .account-balance')).toBeVisible();
     const m = await insets(page);

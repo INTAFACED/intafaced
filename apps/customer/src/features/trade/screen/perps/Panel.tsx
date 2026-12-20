@@ -1,3 +1,4 @@
+import { useSummit } from '../summit/summit-context';
 import { useId, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
@@ -150,6 +151,7 @@ export function Panel({
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
+  const compact = useSummit() && (type === 'order-entry' || type === 'depth' || type === 'tape');
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
@@ -194,6 +196,11 @@ export function Panel({
             ) : null}
           </span>
         )}
+        {compact ? (
+          <h2 className="sm-heading" data-panel-title="">
+            {title ?? name} {mark}
+          </h2>
+        ) : null}
         {figures}
         <span className="chrome-actions">
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
@@ -210,7 +217,7 @@ export function Panel({
           />
         </span>
       </header>
-      {title ? (
+      {title && !compact ? (
         <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>
