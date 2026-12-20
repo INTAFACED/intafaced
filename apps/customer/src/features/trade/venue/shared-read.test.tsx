@@ -181,6 +181,28 @@ describe('an answer too old to show', () => {
     expect(seen.get('ticket')?.failure?.code).toBe(READ_STALE);
   });
 
+  // Catches: a desk that asks a venue every two seconds for something that venue never offers; the screen reads the same either way.
+  it('a read the venue doesn’t offer is asked again a minute later, not at every interval', async () => {
+    let answer: ApiResult<number> = {
+      ok: false,
+      reason: 'not_supported',
+      code: 'trade.venue.not_offered',
+      message: 'TEST: this venue states none',
+    };
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => answer);
+    await act(async () => root.render(<Panel name="step" load={load} readKey="levchg:ETH" />));
+    await flush();
+    expect(seen.get('step')?.failure).toMatchObject({ code: 'trade.venue.not_offered' });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(59_000)));
+    expect(load).toHaveBeenCalledTimes(1);
+    answer = { ok: true, data: 7 };
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(seen.get('step')).toMatchObject({ data: 7, failure: null });
+    await tick();
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
   it('eight hours asleep: the first read after waking that fails takes the answer away at once', async () => {
     let answer: ApiResult<number> = { ok: true, data: 5 };
     const load = vi.fn(async (_signal: AbortSignal) => answer);

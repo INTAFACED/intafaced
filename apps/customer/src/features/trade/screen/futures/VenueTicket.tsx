@@ -340,7 +340,7 @@ export function Ticket({
   const { free: crossAvailable } = useCrossAvailable(market, {
     owner,
     venueId: status.venue.id,
-    wanted: stopLoss.trim() !== '' && (chosenLeverage ?? inForce)?.marginMode === 'cross',
+    wanted: (chosenLeverage ?? inForce)?.marginMode === 'cross',
   });
   const summary = ladder
     ? null
@@ -371,6 +371,7 @@ export function Ticket({
     : null;
   const fundingRow = useTicketFundingRow(market, side);
   const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
+  const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
   const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));
@@ -1529,10 +1530,12 @@ export function Ticket({
                 value:
                   summary.liquidationGap !== null
                     ? t(`Liquidation gap ${summary.liquidationGap}`)
-                    : priced(summary.liquidation ?? summary.liquidationMarginAlone),
+                    : coveredByAccount
+                      ? t('Liquidation none')
+                      : priced(liquidationEstimate ?? summary.liquidationMarginAlone),
                 note:
                   summary.liquidationMarginAlone !== null
-                    ? t('Liquidation margin alone')
+                    ? t(summary.liquidationOnAccount === null ? 'Liquidation margin alone' : 'Liquidation on account')
                     : chosenLeverage && summary.leverage && summary.liquidationGap === null
                       ? t('Liquidation at unsigned', { times: summary.leverage })
                       : undefined,
