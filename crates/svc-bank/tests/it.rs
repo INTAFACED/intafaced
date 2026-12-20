@@ -146,6 +146,8 @@ mod ramps_offramp_db;
 mod ramps_onramp_db;
 #[path = "spaces_db.rs"]
 mod spaces_db;
+#[path = "split_pay_db.rs"]
+mod split_pay_db;
 #[path = "store_pg.rs"]
 mod store_pg;
 #[path = "test_seed_db.rs"]
