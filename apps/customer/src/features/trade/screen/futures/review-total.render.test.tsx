@@ -236,7 +236,35 @@ describe('limit review total to commit', () => {
       (e) => e.dataset.line,
     );
     expect(order.slice(0, 15).join(' ')).toBe(
-      'market side limit-price order-size order-value position highest-fee price-now initial-margin liquidation leverage total lock venue-fee builder-fee',
+      'market side order-type limit-price order-size order-value position highest-fee price-now initial-margin liquidation leverage total venue-fee builder-fee',
     );
+  });
+
+  // Catches: a figure nobody can read at a glance: eighteen decimals, no currency, or the venue's own name for the coin.
+  it('says what kind of order it is, and every amount in the coin it is paid in', async () => {
+    const sheet = await openLimitReview({
+      symbol: 'XEXB-PERP',
+      kind: 'perpetual',
+      lock: { asset: 'USDC-PERP', amount: '1.9' },
+      role: 'maker',
+      venueFee: { known: true, value: { asset: 'USDC-PERP', amount: '0.00285' } },
+      builderFee: { known: true, value: { asset: 'USDC-PERP', amount: '0.00095' } },
+      perpetual: {
+        leverageBps: 100_000,
+        marginMode: 'isolated',
+        initialMargin: { known: true, value: '1.9' },
+        liquidationPrice: { known: true, value: '2182.913381502890173411' },
+      },
+    });
+    expect(lineText(sheet, 'order-type')).toBe('Limit · Good till cancelled');
+    expect(lineText(sheet, 'liquidation')).toBe('2,182.9 USDC');
+    expect(sheet.querySelector('[data-line="liquidation"] [data-price="2182.913381502890173411"]')).not.toBeNull();
+    expect(['initial-margin', 'total', 'venue-fee', 'builder-fee', 'lock'].map((name) => lineText(sheet, name))).toEqual([
+      '1.9 USDC',
+      '1.9038 USDC',
+      '0.00285 USDC',
+      '0.00095 USDC',
+      '1.9 USDC',
+    ]);
   });
 });

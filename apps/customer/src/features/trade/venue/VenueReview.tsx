@@ -71,6 +71,7 @@ export function ReviewRows({
   approved,
   figures,
   extra,
+  orderFirst = false,
 }: {
   preview: VenuePreview;
   intent: Pick<OrderIntent, 'timeInForce' | 'clientOrderKey'>;
@@ -78,17 +79,21 @@ export function ReviewRows({
   approved: boolean | null;
   figures?: ReactNode;
   extra?: ReactNode;
+  orderFirst?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
   const carries = carriesBuilderFee(p);
+  const lock = (
+    <div>
+      <dt>{t('Venue locks')}</dt>
+      <dd className="lt-num lt-end" data-line="lock">
+        {displayAmount(p.lock.amount)} {p.lock.asset}
+      </dd>
+    </div>
+  );
   return (
     <>
-      <div>
-        <dt>{t('Venue locks')}</dt>
-        <dd className="lt-num lt-end" data-line="lock">
-          {displayAmount(p.lock.amount)} {p.lock.asset}
-        </dd>
-      </div>
+      {orderFirst ? null : lock}
       <div>
         <dt>{t('Venue fee')}</dt>
         <dd className="lt-num lt-end" data-line="venue-fee">
@@ -112,15 +117,18 @@ export function ReviewRows({
           </dd>
         </div>
       ) : null}
+      {orderFirst ? lock : null}
       {figures}
       <div>
         <dt>{t('Fee role')}</dt>
         <dd data-line="role">{word(t, 'role', p.role)}</dd>
       </div>
-      <div>
-        <dt>{t('Time in force')}</dt>
-        <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
-      </div>
+      {orderFirst ? null : (
+        <div>
+          <dt>{t('Time in force')}</dt>
+          <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
+        </div>
+      )}
       <div>
         <dt>{t('Sent once')}</dt>
         <dd className="lt-end" data-line="client-id" data-order-key={intent.clientOrderKey}>

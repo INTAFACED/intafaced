@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { confirmReview, reviewReady } from '../../../../actions/review/review.testkit';
-import type { VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
+import type { VenueFill, VenueMarket, VenuePreview, VenueUp } from '../../venue-api';
 import type { Ref } from '@intafaced/contracts/actions/ref';
 import type { ReviewedOrder } from '@intafaced/contracts/trade-venue-review-procedures';
 import { deviceStore, saveChecklist } from './pre-trade-checklist';
@@ -57,8 +57,10 @@ const XEXB: VenueMarket = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 let parts: DeskParts | null = null;
+let fills: VenueFill[] | null = [];
 
 beforeEach(() => {
+  fills = [];
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(ASOF) });
   host = document.createElement('div');
   document.body.append(host);
@@ -98,7 +100,7 @@ function render() {
           balances: EMPTY_LIST,
           positions: EMPTY_LIST,
           openOrders: EMPTY_LIST,
-          fills: EMPTY_LIST,
+          fills: { ...EMPTY_LIST, data: fills && { asOf: ASOF, value: fills } },
           approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
         }}
         read={(_fn: unknown, key: string) => {
@@ -162,6 +164,33 @@ const quoted = (target: Ref, order: ReviewedOrder) => ({
   ok: true as const,
   data: reviewReady({ target, order, preview: { venueId: 'test-venue', asOf: ASOF, value: PREVIEW } }),
 });
+const filled = (fillId: string, venueClientOrderId: string, price: string): VenueFill => ({
+  fillId,
+  venueClientOrderId,
+  symbol: 'XEXB-PERP',
+  side: 'buy',
+  price,
+  amount: '0.1',
+  role: 'taker',
+  venueFee: '0.00425',
+  builderFee: '0.0005',
+  feeAsset: 'USDC',
+  realisedPnl: null,
+  filledAt: ASOF,
+});
+const fillsAtOnce = async (order: ReviewedOrder) => ({
+  kind: 'outcome',
+  outcome: {
+    definite: true,
+    accepted: true,
+    venueRef: 'TEST-1',
+    order: { ...order, filled: '0.2', remaining: '0', averagePrice: null, status: 'filled', venueClientOrderId: null },
+    asOf: ASOF,
+  },
+  reused: false,
+  clientOrderId: '0xTEST1',
+  nonce: '1',
+});
 const sheet = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const box = (testId: string, at = 0) =>
   sheet()!.querySelectorAll<HTMLInputElement>(`[data-testid="${testId}"] input[type="checkbox"]`)[at]!;
@@ -194,6 +223,33 @@ describe('a single order goes from the ticket through the one review', () => {
     render();
     await fill('0.2');
     expect(sheet()!.querySelector<HTMLElement>('[data-line="order-size"]')?.dataset.size).toBe('0.1');
+  });
+
+  // Catches: a filled order that still reads as a plan, with its estimates and no word of what it really paid.
+  it('says what filled and at what price, apart from the figures it was confirmed on', async () => {
+    run.mockImplementation(fillsAtOnce);
+    fills = [filled('1', '0xtest1', '94.9'), filled('2', '0xtest1', '95'), filled('3', '0xother', '40')];
+    render();
+    await fill('0.2');
+    expect(sheet()!.querySelector('[data-testid="venue-fill"], [data-testid="review-as-confirmed"]')).toBeNull();
+    act(() => box('venue-tier-confirm').click());
+    await confirmReview(confirm());
+    expect(sheet()!.querySelector('[data-testid="venue-fill"]')?.textContent).toBe(
+      '0.2 XEXB at an average price of 95.0 USDC. Fees paid: 0.0095 USDC.',
+    );
+    expect(sheet()!.querySelector('[data-testid="review-as-confirmed"]')).not.toBeNull();
+  });
+
+  // Catches: fills that haven't come yet passed over in silence, as if the order had paid nothing.
+  it('says that the price and fees of a filled order are still to be read', async () => {
+    run.mockImplementation(fillsAtOnce);
+    fills = null;
+    render();
+    await fill('0.2');
+    act(() => box('venue-tier-confirm').click());
+    await confirmReview(confirm());
+    expect(sheet()!.querySelector('[data-testid="venue-fill"]')).toBeNull();
+    expect(sheet()!.querySelector('[data-testid="venue-fill-unread"]')).not.toBeNull();
   });
 
   // Catches: a window for the order the person has just changed, opened by an answer that came back late.

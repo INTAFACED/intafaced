@@ -29,6 +29,7 @@ import {
   type OrderIntent,
   type ProtectionCreated,
   type ProtectionRequest,
+  type VenueFill,
   type VenueMarket,
   type VenuePosition,
   type VenuePreview,
@@ -52,6 +53,7 @@ import {
 } from '../../venue/VenueKit';
 import { builderApproved, ReviewAnswer, ReviewDialog, ReviewRows } from '../../venue/VenueReview';
 import { venueCopy } from '../../venue/venue-copy';
+import { groupVenueFillsByOrder } from '../../venue/venue-fill-groups';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
 import { betaRooms } from '../../../../app/beta-volt';
@@ -1271,7 +1273,7 @@ export function Ticket({
   );
   const reviewLines = (of: ReviewedOrderFacts) => (
     <>
-      <OrderRows intent={of.intent} exits={of.exits} market={market} />
+      <OrderRows intent={of.intent} exits={of.exits} market={market} withType />
       <SizeRows size={of.intent.amount} worth={of.worth} market={market} />
       {pricesOf(of)}
     </>
@@ -1923,9 +1925,12 @@ export function Ticket({
           lines={(ready) => reviewLines(ready ? { ...reviewed, intent: ready.order } : reviewed)}
           details={(ready) => (
             <>
-              {perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} /> : null}
+              {perp && reviewOpens ? (
+                <PerpCommitRows preview={inCoin(ready.preview.value, market.quoteAsset)} opens={reviewOpens} market={market} />
+              ) : null}
               <ReviewRows
-                preview={ready.preview.value}
+                orderFirst
+                preview={inCoin(ready.preview.value, market.quoteAsset)}
                 intent={ready.order}
                 status={status}
                 approved
@@ -1942,6 +1947,7 @@ export function Ticket({
           answer={
             <>
               <ReviewAnswer answer={reviewing.shown.answer} owner={owner} />
+              <FillLine answer={reviewing.shown.answer} fills={account.fills.data?.value ?? null} market={market} />
               {refusedSteps(reviewing.shown.answer)}
             </>
           }
@@ -1964,11 +1970,13 @@ function OrderRows({
   exits,
   market,
   notSentOn = null,
+  withType = false,
 }: {
   intent: OrderIntent;
   exits: ExitLeg[];
   market: VenueMarket;
   notSentOn?: string | null;
+  withType?: boolean;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
@@ -1986,6 +1994,14 @@ function OrderRows({
           {intent.side === 'buy' ? t('Long') : t('Short')}
         </dd>
       </div>
+      {withType ? (
+        <div>
+          <dt>{t('Order type')}</dt>
+          <dd data-line="order-type" data-tif={intent.timeInForce}>
+            {t('Order type and time', { type: t(`Order kind ${intent.type}`), time: t(`tif_${intent.timeInForce}`) })}
+          </dd>
+        </div>
+      ) : null}
       {intent.type === 'limit' ? (
         <div>
           <dt>{t('Limit price')}</dt>
@@ -2220,7 +2236,42 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
   return { marginAndFees, total: marginAndFees, extraLock: null };
 }
 
-function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: OpeningOrder }) {
+/** External: Hyperliquid names its perpetual collateral after the coin in it (`USDC-PERP`). */
+function inCoin(p: VenuePreview, quote: string): VenuePreview {
+  const coin = (asset: string) => (asset === `${quote}-PERP` ? quote : asset);
+  const fee = (of: VenuePreview['venueFee']) => (of.known ? { ...of, value: { ...of.value, asset: coin(of.value.asset) } } : of);
+  return { ...p, lock: { ...p.lock, asset: coin(p.lock.asset) }, venueFee: fee(p.venueFee), builderFee: fee(p.builderFee) };
+}
+
+function FillLine({ answer, fills, market }: { answer: ActionResult | null; fills: readonly VenueFill[] | null; market: VenueMarket }) {
+  const { t } = futuresVenueCopy.useCopy();
+  if (answer?.kind !== 'outcome' || !answer.outcome.accepted) return null;
+  const { order } = answer.outcome;
+  const id = (order?.venueClientOrderId ?? answer.clientOrderId)?.toLowerCase();
+  const filled = fills && id ? groupVenueFillsByOrder(fills).find((group) => group.order?.toLowerCase() === id) : undefined;
+  if (!filled || filled.average === null)
+    return order && parseAmount(order.filled) > 0n ? (
+      <p className="lt-quiet" data-testid="venue-fill-unread">
+        {t('Fill unread')}
+      </p>
+    ) : null;
+  const { amount, average, venueFee, builderFee, feeAsset } = filled;
+  const facts = {
+    size: displayAmount(amount),
+    base: market.baseAsset,
+    price: fmtPrice(average, market.tickSize),
+    quote: market.quoteAsset,
+  };
+  return (
+    <p className="lt-num" data-testid="venue-fill" data-price={average}>
+      {venueFee === null || builderFee === null || feeAsset === null
+        ? t('Fill line', facts)
+        : t('Fill line with fees', { ...facts, fees: displayAmount(sumDecimals([venueFee, builderFee])), asset: feeAsset })}
+    </p>
+  );
+}
+
+function PerpCommitRows({ preview, opens, market }: { preview: VenuePreview; opens: OpeningOrder; market?: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   const perp = preview.perpetual;
   if (!perp) return null;
@@ -2231,13 +2282,25 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
       <div>
         <dt>{t('Initial margin')}</dt>
         <dd className="lt-num" data-line="initial-margin">
-          <Known value={openingMarginOf(perp.initialMargin, opens)} />
+          <Known
+            value={openingMarginOf(perp.initialMargin, opens)}
+            {...(market && { render: (margin) => `${displayAmount(margin)} ${market.quoteAsset}` })}
+          />
         </dd>
       </div>
       <div>
         <dt>{t('Liquidation price')}</dt>
         <dd className="lt-num" data-line="liquidation">
-          <Known value={perp.liquidationPrice} />
+          <Known
+            value={perp.liquidationPrice}
+            {...(market && {
+              render: (price) => (
+                <span data-price={price}>
+                  {fmtPrice(price, market.tickSize)} {market.quoteAsset}
+                </span>
+              ),
+            })}
+          />
         </dd>
       </div>
       <div>
@@ -2252,7 +2315,9 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
           <span data-line="total">
             <Known value={total === null ? { known: false } : { known: true, value: total }} /> {preview.lock.asset}
           </span>
-          {commit?.extraLock ? (
+        </dd>
+        {commit?.extraLock ? (
+          <dd>
             <span className="lt-kv-note" data-line="total-note">
               {t('Total lock note', {
                 extra: displayAmount(commit.extraLock),
@@ -2260,8 +2325,8 @@ function PerpCommitRows({ preview, opens }: { preview: VenuePreview; opens: Open
                 asset: preview.lock.asset,
               })}
             </span>
-          ) : null}
-        </dd>
+          </dd>
+        ) : null}
       </div>
     </>
   );
