@@ -61,7 +61,6 @@ export function netAt(position: VenuePosition, price: string, basis: FeeBasis, s
   return str(netIfClosedAt({ side: position.side, size, entryPrice, openingFees, closeFeeBps: basis.closeFeeBps, price: at }));
 }
 
-/** What an exit can close: the size it rests for, never more than the position. Null when either size can't be read. A new stop from the entry closes the whole position. */
 export function closableSize(order: Pick<VenueOrder, 'remaining'> | null, position: Pick<VenuePosition, 'size'>): string | null {
   const whole = dec(position.size);
   if (whole === null || whole <= ZERO) return null;
@@ -100,8 +99,6 @@ export function exitOf(
   );
 }
 
-// One entry per owner and market, for the trade open there now. A trade is named by the fill that opened it, so a
-// position closed and opened again at the same price and size starts with no opening stop of an earlier trade.
 const OPENING_STOPS = 'intafaced.desk.opening-stops.v2';
 const RETIRED = 'intafaced.desk.opening-stops.v1';
 type Kept = { readonly trade: string; readonly stop: string };
@@ -117,7 +114,6 @@ function readAll(store: Store | null): Record<string, Kept> {
   }
 }
 
-/** The first stop seen resting in this trade: the risk an R multiple is counted against. Null when the trade can't be named. */
 export function openingStop(
   owner: string,
   position: VenuePosition,

@@ -390,7 +390,7 @@ describe('each exit line counts the size it closes, the same on the chart, while
   });
   const shown = (kind: 'stop' | 'target') => line(kind).dataset.net;
 
-  // Catches: a stop or target resting for 0.1 of a 0.5 position valued on the chart, while dragged and in the review as if it closed all 0.5 (#16302); the types allow any size and every other exit fixture rests for the whole position.
+  // Catches: a stop or target resting for 0.1 of a 0.5 position valued on the chart, while dragged and in the review as if it closed all 0.5; the types allow any size and every other exit fixture rests for the whole position.
   it.each([
     ['long stop for part', 'long', 'stop', '0.1', 2900, 2950, '-10', '-5'],
     ['long target for part', 'long', 'target', '0.1', 3300, 3200, '30', '20'],
@@ -411,7 +411,7 @@ describe('each exit line counts the size it closes, the same on the chart, while
     expect(moves).toEqual([]);
   });
 
-  // Catches: a partial exit charged all the opening fee, or none of it, or a size that can't be read shown as a figure (#16302).
+  // Catches: a partial exit charged all the opening fee, or none of it, or a size that can't be read shown as a figure; the other exit fixtures carry no fees.
   it('a part exit carries its share of the opening fee, and an exit of no readable size has no figure', () => {
     position = { ...position, entryPrice: '2000' };
     render([sized('stop_loss', '1900', '0.1')], { basis: { ...NO_FEES, openingFees: dec('0.1')!, closeFeeBps: dec('5')! } });
@@ -420,7 +420,7 @@ describe('each exit line counts the size it closes, the same on the chart, while
     expect(shown('stop')).toBe('');
   });
 
-  // Catches: a closed trade's opening stop counted as the risk of a new trade at the same price and size, so R says 3 where it is 1.5 (#16302); the stored key had no trade in it, and only a close and reopen shows it.
+  // Catches: a closed trade's opening stop counted as the risk of a new trade at the same price and size, so R says 3 where it is 1.5; the stored key had no trade in it, and only a close and reopen shows it.
   it('R keeps the opening stop through one trade, and a trade opened again after flat counts its own', () => {
     const t = (iso: string) => `2026-12-19T${iso}:00.000Z`;
     const fill = (side: 'buy' | 'sell', at: string) =>

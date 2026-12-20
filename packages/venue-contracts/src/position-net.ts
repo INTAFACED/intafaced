@@ -12,7 +12,6 @@ export function openingFeesOf(
   return openingOf(position, fills)?.fees ?? null;
 }
 
-/** The fees the open position still carries, and when the fill that opened it from flat (or flipped it) landed: the trade's identity, null when flat. */
 export function openingOf(
   position: { readonly side: 'long' | 'short'; readonly size: Amount },
   fills: readonly OpeningFill[],

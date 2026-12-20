@@ -107,7 +107,6 @@ export function ExitLines({
   const shownTarget = drawn(target);
   const trade = basis?.ok ? basis.trade : null;
   const opened = position ? openingStop(owner, position, trade, stop?.trigger?.price ?? null, deviceStore()) : null;
-  // Each figure counts only the size its exit closes, and its R counts the opening risk on that same size.
   const figures = (price: string, exit: VenueOrder | null, of: VenuePosition | null = position) => {
     const size = of ? closableSize(exit, of) : null;
     if (!of || !basis || size === null) return { net: null, r: null };
