@@ -818,6 +818,7 @@ function parseReferral(type: CampaignType, input: CampaignReferral): CampaignRef
     throw new CampaignsError('campaigns.referral_invalid', 'A single-sided programme rewards the referrer only');
   }
   const c = input.criteria;
+  const tiers = parseReferralTiers(input);
   return {
     sides: input.sides,
     criteria: {
@@ -831,7 +832,28 @@ function parseReferral(type: CampaignType, input: CampaignReferral): CampaignRef
       referrer: input.rewards.referrer ? { asset: input.rewards.referrer.asset, amount: decimalOf(input.rewards.referrer.amount) } : null,
       referee: input.rewards.referee ? { asset: input.rewards.referee.asset, amount: decimalOf(input.rewards.referee.amount) } : null,
     },
+    ...(tiers.length > 0 ? { tiers } : {}),
   };
+}
+
+// CM-referral-04: tiers raise the referrer's reward by how many invitees have qualified. They rise strictly, pay in the
+// flat referrer reward's asset, and pay something; a programme with tiers and no flat referrer reward is refused, since
+// invitees before the first tier would have nothing named.
+function parseReferralTiers(input: CampaignReferral): NonNullable<CampaignReferral['tiers']> {
+  const tiers = input.tiers ?? [];
+  if (tiers.length === 0) return [];
+  const flat = input.rewards.referrer;
+  if (!flat) throw new CampaignsError('campaigns.referral_invalid', 'Set the referrer reward before its tiers');
+  let last = 1;
+  return tiers.map((t) => {
+    if (t.qualified <= last)
+      throw new CampaignsError('campaigns.referral_invalid', 'Each tier needs more qualified invitees than the one before');
+    if (t.reward.asset !== flat.asset)
+      throw new CampaignsError('campaigns.referral_invalid', 'Every tier pays in the referrer reward’s asset');
+    if (!/[1-9]/.test(t.reward.amount)) throw new CampaignsError('campaigns.referral_invalid', 'A tier must pay more than zero');
+    last = t.qualified;
+    return { qualified: t.qualified, reward: { asset: t.reward.asset, amount: decimalOf(t.reward.amount) } };
+  });
 }
 
 function limitsOf(input: CampaignLimits): CampaignLimits {

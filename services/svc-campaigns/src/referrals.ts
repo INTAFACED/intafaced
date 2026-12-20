@@ -3,6 +3,8 @@ import { transaction, type Queryable } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { INVITEE_LIST_LIMIT, type CampaignReferral, type MyInvitee, type MyInvitees } from '@intafaced/contracts/campaigns-catalogue';
 import type { MarketNames } from './markets.js';
+import { referralEarnings, writeReferralRewards } from './referral-rewards.js';
+import type { ReferralEarnings } from '@intafaced/contracts/campaigns-referral-earnings';
 
 type Sql = postgres.Sql;
 
@@ -51,11 +53,23 @@ export class ReferralService {
   private readonly sql: Sql;
   private readonly markets: MarketNames | null;
   private readonly now: () => Date;
+  private readonly release: (() => Promise<unknown>) | null;
+  private readonly log: (msg: string, detail: Record<string, unknown>) => void;
 
-  constructor(deps: { sql: Sql; markets: MarketNames | null; now?: () => Date }) {
+  // `release`: the reward pass that reads each held reward's account and hands it to the reward saga; called once a
+  // qualification has written rewards, so they need not wait for the next pass. Absent: they wait for that pass.
+  constructor(deps: {
+    sql: Sql;
+    markets: MarketNames | null;
+    now?: () => Date;
+    release?: (() => Promise<unknown>) | null;
+    log?: (msg: string, detail: Record<string, unknown>) => void;
+  }) {
     this.sql = deps.sql;
     this.markets = deps.markets;
     this.now = deps.now ?? (() => new Date());
+    this.release = deps.release ?? null;
+    this.log = deps.log ?? (() => undefined);
   }
 
   async onAttached(input: { userId: string; referrerId: string; attachedAt: string }): Promise<boolean> {
@@ -100,33 +114,56 @@ export class ReferralService {
   ): Promise<boolean> {
     const at = new Date(rawAt);
     if (Number.isNaN(at.getTime())) return false;
-    return transaction(this.sql, async (tx) => {
+    const outcome = await transaction(this.sql, async (tx): Promise<{ recorded: boolean; rewards: string[] }> => {
       const [invitee] = await tx<InviteeRow[]>`
         SELECT * FROM campaigns.referral_invitees WHERE invitee_id = ${userId.toLowerCase()} FOR UPDATE`;
-      if (!invitee?.terms) return false;
+      const no = { recorded: false, rewards: [] };
+      if (!invitee?.terms) return no;
       const terms = invitee.terms;
       const closes = windowClosesAt(invitee.attached_at, terms);
-      if (at < invitee.attached_at || !closes || at > closes) return false;
-      if (kind === 'verified' && !tierMeets(detail.tier ?? null, terms.criteria.verification)) return false;
-      if (kind !== 'verified' && detail.asset !== terms.criteria.asset) return false;
+      if (at < invitee.attached_at || !closes || at > closes) return no;
+      if (kind === 'verified' && !tierMeets(detail.tier ?? null, terms.criteria.verification)) return no;
+      if (kind !== 'verified' && detail.asset !== terms.criteria.asset) return no;
       const made = await tx`
         INSERT INTO campaigns.referral_events (invitee_id, kind, event_id, occurred_at, asset, amount, tier)
         VALUES (${invitee.invitee_id}, ${kind}, ${eventId}, ${at}, ${detail.asset ?? null}, ${detail.amount ?? null},
           ${detail.tier ?? null})
         ON CONFLICT (invitee_id, kind, event_id) DO NOTHING`;
-      if (made.count === 0 || invitee.qualified_at) return made.count > 0;
+      if (made.count === 0 || invitee.qualified_at) return { recorded: made.count > 0, rewards: [] };
       const steps = stepsOf(terms, await this.totals(tx, invitee.invitee_id));
       if (steps.verified && steps.deposited && steps.traded) {
-        await tx`
+        const qualified = await tx`
           UPDATE campaigns.referral_invitees SET qualified_at = now(), updated_at = now()
           WHERE invitee_id = ${invitee.invitee_id} AND qualified_at IS NULL`;
+        if (qualified.count === 0) return { recorded: true, rewards: [] };
         await tx`
           INSERT INTO campaigns.audit_log (actor, action, target, detail)
           VALUES (${invitee.invitee_id}, ${'campaign.referral.qualify'}, ${invitee.campaign_id!},
             ${tx.json({ referrer: invitee.referrer_id, revision: invitee.revision })})`;
+        const rewards = await writeReferralRewards(tx, {
+          invitee_id: invitee.invitee_id,
+          referrer_id: invitee.referrer_id,
+          campaign_id: invitee.campaign_id!,
+          revision: invitee.revision,
+          terms,
+        });
+        return { recorded: true, rewards };
       }
-      return true;
+      return { recorded: true, rewards: [] };
     });
+    if (outcome.rewards.length > 0 && this.release) {
+      await this.release().catch((err: unknown) =>
+        this.log('campaigns.referral.release_failed', {
+          rewards: outcome.rewards,
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
+    return outcome.recorded;
+  }
+
+  earnings(input: { accountId: string }): Promise<ReferralEarnings> {
+    return referralEarnings(this.sql, { accountId: input.accountId, now: this.now() });
   }
 
   private async inviteeOf(sql: Sql, userId: string): Promise<InviteeRow | null> {
