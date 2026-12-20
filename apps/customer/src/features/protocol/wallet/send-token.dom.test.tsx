@@ -23,7 +23,11 @@ import { TestWalletProvider } from './WalletProvider';
 let root: Root | undefined;
 let chainId = 421614;
 let usdc = 0n;
+let eth = 5n * 10n ** 17n;
+let pooled = 7n * 10n ** 18n;
 beforeEach(() => {
+  eth = 5n * 10n ** 17n;
+  pooled = 7n * 10n ** 18n;
   chainId = 421614;
   usdc = 0n;
 });
@@ -35,17 +39,17 @@ afterEach(() => {
 const word = (value: bigint) => `0x${value.toString(16).padStart(64, '0')}`;
 const readOnTheWalletsOwnNetwork = async (method: string, params: unknown[]) => {
   if (method === 'eth_getBlockByNumber') return { number: '0x10', timestamp: '0x6930f000' };
-  if (method === 'eth_getBalance') return word(5n * 10n ** 17n);
+  if (method === 'eth_getBalance') return word(eth);
   const to = (params[0] as { to?: string }).to?.toLowerCase();
   if (method !== 'eth_call') return null;
   if (chainId === DEPOSIT.chainId) return to === DEPOSIT.token ? word(usdc) : null;
-  return to === POOL.address ? word(7n * 10n ** 18n) : null;
+  return to === POOL.address ? word(pooled) : null;
 };
 const unanswered = () => new Promise(() => undefined);
 const VENUE = { enabled: true, available: true, test: true, chainId: DEPOSIT.chainId, deposit: DEPOSIT };
 const rest = (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: VENUE }) : unanswered());
 
-async function open(search: string) {
+async function open(search: string, listed = 4) {
   window.history.replaceState(null, '', `/wallet/send${search}`);
   const ready = (data: unknown) => ({ resource: { status: 'ready' as const, data }, reload: () => undefined });
   const resources = (_load: unknown, key: string) =>
@@ -68,7 +72,7 @@ async function open(search: string) {
       </TestSessionProvider>,
     ),
   );
-  await act(() => vi.waitFor(() => expect(options().filter((option) => option?.includes('·'))).toHaveLength(4)));
+  await act(() => vi.waitFor(() => expect(options().filter((option) => option?.includes('·'))).toHaveLength(listed)));
 }
 
 const form = () => document.querySelector('form')!;
@@ -119,4 +123,23 @@ it('asked to pay in a token it cannot send, it says so without an address and le
   expect(review().disabled).toBe(true);
   expect(form().textContent).toContain('You were asked to pay in a token that can’t be sent from here.');
   expect(form().textContent).not.toContain('00ee');
+});
+
+// Catches: a send the network is sure to refuse offered as if it could go, ending in "the wallet could not complete the request"; only a live balance tells.
+it('a wallet with no coin for the network fee is told so before Review, and shown the way that needs none', async () => {
+  usdc = 250_000_000n;
+  eth = 0n;
+  await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
+  await type(0, '100');
+  expect(review().disabled).toBe(true);
+  expect(form().textContent).toContain('This wallet holds no ETH on Arbitrum Sepolia test network.');
+  expect(form().querySelector('a')?.getAttribute('href')).toBe('/wallet/venue');
+});
+
+// Catches: every token the app's pools trade listed for a person who holds none of them, so the one they hold is hard to find.
+it('a pool token the wallet holds none of is not offered', async () => {
+  chainId = 84532;
+  pooled = 0n;
+  await open('', 3);
+  expect(options()).toEqual(['Choose a token', 'ETH · 0.5', 'ETH · balance not known', 'USDC · balance not known']);
 });

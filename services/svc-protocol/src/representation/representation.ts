@@ -31,9 +31,9 @@ export function representationFromSetting(
   const v = version?.trim() ?? '';
   const t = text?.trim() ?? '';
   if (!v || !t) return null;
-  if (/^test/i.test(v) && !isExplicitDevOrTest(rawAppEnv))
+  if (/^(?:test|draft)/i.test(v) && !isExplicitDevOrTest(rawAppEnv))
     throw new Error(
-      `PROTOCOL_REPRESENTATION_VERSION is a TEST version but APP_ENV=${rawAppEnv ?? '(unset)'} is not the local test stack (APP_ENV must be exactly "dev" or "test"). Refusing to boot.`,
+      `PROTOCOL_REPRESENTATION_VERSION is a TEST or draft version but APP_ENV=${rawAppEnv ?? '(unset)'} is not the local test stack (APP_ENV must be exactly "dev" or "test"). Refusing to boot.`,
     );
   return { version: v, text: t };
 }

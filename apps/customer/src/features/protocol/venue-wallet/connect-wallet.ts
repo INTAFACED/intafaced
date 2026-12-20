@@ -13,6 +13,8 @@ export function codeOf(failure: Failed): string | undefined {
   return failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message ?? '')?.[1];
 }
 
+export const OWN_WALLET_ONLY = 'trade.venue.withdraw_own_wallet_only';
+
 export function venueRefusal(failure: Failed, t: T): Refusal {
   const code = codeOf(failure);
   const reference = code ?? failure.reason;
@@ -48,6 +50,8 @@ export function venueRefusal(failure: Failed, t: T): Refusal {
       return said('venueDownTitle', 'venueDownBody');
     case 'trade.venue.signature_mismatch':
       return said('signatureTitle', 'signatureBody');
+    case OWN_WALLET_ONLY:
+      return { ...said('ownWalletTitle', 'ownWalletBody'), action: { label: t('ownWalletVerify'), href: '/verification' } };
     case 'trade.venue.insufficient_balance':
       return said('insufficientTitle', 'insufficientBody');
     case 'identity.step_up_required':

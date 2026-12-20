@@ -672,6 +672,15 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
       [],
     );
     const protocol = localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'protocol').env;
+    const customerReads =
+      /^(?:WEBAUTHN_RP_NAME|IDENTITY_KYC_\w*(?:REASONS|TYPES_BY_COUNTRY)|IDENTITY_\w+_REASONS|PROTOCOL_REPRESENTATION_\w+)$/;
+    const read = Object.entries({ ...identity, ...protocol }).filter(([name]) => customerReads.test(name));
+    assert.equal(read.length, 9);
+    assert.deepEqual(
+      read.filter(([, words]) => /\bTEST\b/.test(words)),
+      [],
+      'no beta screen shows the word TEST',
+    );
     assert.ok(protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').includes('https://beta.intafaced.com'));
     assert.ok(
       protocol.PROTOCOL_WALLET_SESSION_ORIGINS.split(',').some((o) => /^http:\/\/localhost:\d+$/.test(o)),
