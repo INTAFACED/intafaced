@@ -4,6 +4,7 @@ export { readKeyUsage } from './KeyUsage';
 export { makeRecoveryKey, readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from './recovery-keys';
 export { IdentitySessions } from './IdentitySessions';
 export { useAddPasskey } from './use-add-passkey';
+export { AddAuthenticator, useAddAuthenticator } from './AddAuthenticator';
 export { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
 export { selfFreezeCopy } from './self-freeze-copy';
 export { OwnFreezeNotice } from './OwnFreezeNotice';

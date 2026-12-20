@@ -59,6 +59,30 @@
   box-shadow: var(--app-e-sunk);
 }
 
+/* What waits for the person stays in sight above the portfolio, which gives up that height so the order stays on screen. */
+.portfolio-next {
+  --app-t-body: var(--app-portfolio-caption);
+  --app-t-label: var(--app-portfolio-caption);
+  --app-key-h: var(--app-sp-6);
+  padding-inline: var(--app-portfolio-pad);
+  border-block-end: var(--app-hairline) solid var(--app-line);
+  background: var(--app-portfolio-mark);
+}
+.portfolio-next .app-row {
+  min-block-size: var(--app-row-head);
+  padding-inline: 0;
+}
+[data-portfolio] .app-room .hm-app > .app-scope:has(> .portfolio-next) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-block-size: calc(100dvh - var(--app-portfolio-top));
+}
+.portfolio-next ~ .portfolio-workspace {
+  flex: 1 0 0;
+  block-size: auto;
+}
+
 .portfolio-overview,
 .portfolio-tools,
 .portfolio-footer,
@@ -771,6 +795,9 @@
   }
 }
 @media (min-width: 4000px) {
+  .portfolio-watch {
+    grid-column: 2;
+  }
   .portfolio-workspace > .portfolio-optional {
     display: contents;
   }

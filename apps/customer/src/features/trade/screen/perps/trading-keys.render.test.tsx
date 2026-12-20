@@ -221,7 +221,7 @@ const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
-const flatten = () => host.querySelector<HTMLElement>('[data-testid="venue-flatten"] button')!;
+const flatten = () => button(host, 'Flatten everything')!;
 
 async function type(value: string) {
   const input = size();

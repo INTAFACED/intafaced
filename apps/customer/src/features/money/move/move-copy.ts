@@ -110,9 +110,9 @@ export const moveCopy = defineCopy('money.move', {
   'Step up code': 'Code from your authenticator app',
   'Step up code hint': 'Six digits',
   'Step up code short': 'Enter the six digits from your authenticator app.',
-  'Step up no factor': 'Add a passkey to confirm it’s you',
+  'Step up no factor': 'Add a way to confirm it’s you',
   'Step up no factor body':
-    'Withdrawing needs a second factor and you have none yet. A passkey is your fingerprint, face, screen lock or security key. Your withdrawal of {amount} {asset} to {address} is kept and goes on from here.',
+    'Withdrawing needs a second factor and you have none yet. A passkey is your fingerprint, face, screen lock or security key. You can use an authenticator app instead. Your withdrawal of {amount} {asset} to {address} is kept and goes on from here.',
   'Step up adding': 'Waiting for your device…',
   'Step up with passkey': 'Use your passkey to confirm the withdrawal of {amount} {asset} to {address}.',
   'Step up passkey': 'Use my passkey',

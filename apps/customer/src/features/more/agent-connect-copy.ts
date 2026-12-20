@@ -56,7 +56,7 @@ const en = {
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter all 6 digits.',
   stepUpNoFactor:
-    'This needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+    'This needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.',
   cancel: 'Cancel',
   signing: 'Waiting for your wallet to sign: {step}…',
   step_open_sub_account: 'opening the agent account',

@@ -83,7 +83,7 @@ function useWorkCard({ work, retry, hidden, onAll }: NextReads): ReactNode {
   ) : null;
 }
 
-export function NextStep(reads: NextReads) {
+export function NextStep({ part = 'all', ...reads }: NextReads & { part?: 'all' | 'waiting' | 'start' }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { work, backup, notice, steps, connect } = reads;
@@ -92,12 +92,10 @@ export function NextStep(reads: NextReads) {
   const step = next?.status === 'todo' ? next : undefined;
   const reading =
     work?.state === 'loading' || backup.state === 'reading' || notice.reading || steps.some((entry) => entry.status === 'checking');
-  const card =
-    needs ??
-    (reading ? (
+  const waiting = needs ?? (!reading && backup.state === 'due' ? <BackupCard backup={backup} /> : null);
+  const start =
+    waiting !== null ? null : reading ? (
       <Skel rows={1} label={command.t('Your next step')} />
-    ) : backup.state === 'due' ? (
-      <BackupCard backup={backup} />
     ) : notice.latest ? (
       <HomeInbox notice={notice} />
     ) : step ? (
@@ -112,16 +110,21 @@ export function NextStep(reads: NextReads) {
           </Key>
         }
       />
-    ) : null);
+    ) : null;
+  const card = part === 'waiting' ? waiting : part === 'start' ? start : (waiting ?? start);
   return (
     <>
-      {connect ? (
+      {connect && part !== 'waiting' ? (
         <section className="app-panel" data-testid="home-connect" aria-label={command.t('Connect your wallet')}>
           {connect}
         </section>
       ) : null}
       {card ? (
-        <section className="app-panel" data-testid="home-next" aria-label={command.t('Your next step')}>
+        <section
+          className={part === 'waiting' ? 'portfolio-next' : 'app-panel'}
+          data-testid="home-next"
+          aria-label={command.t('Your next step')}
+        >
           {card}
         </section>
       ) : null}
