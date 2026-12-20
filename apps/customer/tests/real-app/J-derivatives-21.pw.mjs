@@ -242,6 +242,8 @@ test(`${J} #3 tries an open above the venue's leverage cap: refused with the cap
     orders: (await venueRecord(owner, '/open-orders')).value,
   };
   const submits = submitsOf(page);
+  // The existing position has leverage in force, so open the setting from its summary.
+  await page.getByTestId('venue-ticket-leverage-change').click();
   const margin = page.getByTestId('venue-margin');
   await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(String(cap * 2));
   await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();

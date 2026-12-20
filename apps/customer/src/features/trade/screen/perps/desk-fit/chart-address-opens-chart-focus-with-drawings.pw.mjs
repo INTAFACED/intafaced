@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
-import { connectDeskWallet, openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openTradeDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
@@ -60,7 +60,7 @@ for (const [width, height] of [
   const phone = width < 600;
   test(`desk at ${width}x${height}: ?open=chart opens Chart focus on the market with the drawings kept for it`, async ({ page }) => {
     test.setTimeout(120_000);
-    await openDesk(page, width, height, () => routeDeskRecord(page));
+    await openTradeDesk(page, width, height, () => routeDeskRecord(page));
     const tabs = page.getByTestId('perps-layouts');
     const focusTab = tabs.locator('.tab-main', { hasText: 'Chart focus' });
     await expect(tabs.locator('.tab-main', { hasText: 'Trade' }).first()).toHaveAttribute('aria-current', 'true');
