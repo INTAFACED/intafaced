@@ -14,7 +14,7 @@ const adminUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!adminUrl && (process.env.REQUIRE_POSTGRES === '1' || process.env.CI === 'true' || process.env.CI === '1')) {
   throw new Error('TEST_DATABASE_URL is required');
 }
-const available = adminUrl ? await postgresAvailable(adminUrl) : false;
+const available = await postgresAvailable(adminUrl);
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -101,7 +101,7 @@ async function intentsOf(campaignId: string) {
     WHERE campaign_id = ${campaignId} ORDER BY reward_key`;
 }
 
-describe.skipIf(!db)('referral rewards (Postgres)', () => {
+describe.skipIf(!available)('referral rewards (Postgres)', () => {
   beforeEach(() => {
     released = 0;
     releaseFails = false;
