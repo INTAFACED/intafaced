@@ -1,3 +1,5 @@
+import { PERPS_LIST } from './markets-logic';
+import { withTableView } from './table-views';
 import { SummitMode } from '../summit/summit-context';
 import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
 import { DeskSurface } from '../summit/DeskSurface';
@@ -97,6 +99,12 @@ export function PerpsFrame(parts: DeskParts) {
     const symbols = parts.perps.filter((a) => a.symbol !== deskMarket.symbol).map((a) => a.symbol);
     const next = summitDesk({ market: deskMarket, others: symbols, width: window.innerWidth, plan });
     for (const panel of next.panels) {
+      if (panel.type === 'watchlist') {
+        panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
+          order: ['market', 'price', 'dayChangePct', 'dayChange'],
+          hide: ['rank'],
+        });
+      }
       if (panel.type === 'scanner') {
         const sort = panel.settings.summitView === 'losers' ? SCREEN_STARTS.losers : SCREEN_STARTS.gainers;
         panel.settings.scan = { filters: { ...BLANK_FILTERS, kind: 'perpetual' }, sort, screen: null };

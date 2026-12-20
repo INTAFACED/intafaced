@@ -221,7 +221,8 @@
     color: var(--market-down-text);
   }
   & .sm-cell .pd-panel-head {
-    border-block-end: 1px solid var(--sm-line);
+    border-block-end: 0;
+    box-shadow: inset 0 -1px var(--sm-line);
   }
   & .sm-cell h2.sm-heading {
     font-size: 0.8125rem;
@@ -295,7 +296,43 @@
   & [data-kind='order-entry'] .pd-panel-body {
     padding-block: 0 0.5rem;
   }
+  & .sm-cell .lt-market-name > :not(.lt-market-text) {
+    display: none;
+  }
+  & .sm-cell .pdm-head,
+  & .sm-cell .pdm .watchlist-title > span {
+    font-size: 0.8125rem;
+    font-weight: 535;
+  }
+  & .sm-cell .pdm-head {
+    min-block-size: 1.875rem;
+  }
+  & .sm-cell .pdm .watchlist-title {
+    padding: 0;
+    margin: 0;
+    font-size: 0.8125rem;
+  }
+  & .sm-cell .pdm-table .lt-table[data-view] > thead > tr > th:first-child {
+    font-size: 0.6875rem;
+  }
+  & .sm-cell :is(.pdm-table, .pd-blotter) .lt-table thead th {
+    font-weight: 500;
+    font-size: 0.6875rem;
+    block-size: 1.875rem;
+    padding-block: 0;
+  }
+  & .sm-cell .pdm-table .lt-table :is(th, td):first-child {
+    padding-inline-start: 0.625rem;
+  }
+  & .sm-cell .pdm-table .lt-market-full {
+    font-weight: 500;
+  }
+  & .sm-cell .scan-title span {
+    font-size: 0.875rem;
+    font-weight: 540;
+  }
   & .sm-cell [data-testid='venue-ticket'] {
+    min-block-size: min(100cqb, 43rem);
     padding-block: 0.25rem 0.5rem;
     background: transparent;
     gap: 0.375rem;
@@ -607,5 +644,15 @@
   }
   & [data-order-first] > .lt-row > button:first-child {
     flex: 1;
+  }
+}
+
+/* In a mid-sized positions panel both groups of actions fit in the second row. */
+@container blotter (50rem <= width < 81.375rem) {
+  .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
+    grid-column: 1 / 6;
+  }
+  .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
+    grid-column: 6 / -1;
   }
 }
