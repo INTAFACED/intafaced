@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { passkeyRegisteredSchema } from '@intafaced/contracts/identity-account-room';
 import { IDENTITY_WEBAUTHN_REGISTER_OPTIONS, IDENTITY_WEBAUTHN_REGISTER_VERIFY } from '@intafaced/contracts/identity-webauthn-procedures';
 import { callAs, type ApiClient, type ApiResult } from '../../shared/api';
+import { useFailureWords } from '../../shared/failure-words';
 import { useRoomAbort } from '../../shared/room-abort';
 import { useSession } from '../session';
 import { securityCopy } from './security-copy';
@@ -60,6 +61,7 @@ async function register(api: ApiClient, owner: string, signal: AbortSignal): Pro
 export function useAddPasskey(onSettled: () => void) {
   const { api, userId } = useSession();
   const { t } = securityCopy.useCopy();
+  const failureWords = useFailureWords();
   const alive = useRoomAbort();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export function useAddPasskey(onSettled: () => void) {
     if (signal.aborted) return;
     setBusy(false);
     if (result.kind === 'problem') setProblem(t(result.problem));
-    if (result.kind === 'refused') setProblem(result.answer.message);
+    if (result.kind === 'refused') setProblem(failureWords(result.answer).body);
     const heldAlready = result.kind === 'refused' && result.answer.code === 'identity.step_up_required';
     if (result.kind === 'added' || heldAlready || (result.kind === 'problem' && result.problem === 'unknownBody')) onSettled();
   }

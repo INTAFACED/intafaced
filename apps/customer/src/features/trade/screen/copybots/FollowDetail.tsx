@@ -175,7 +175,7 @@ function FollowActions({
               codeHint: t('The 6-digit code from your authenticator app'),
               codeShort: t('Enter all 6 digits'),
               noFactor: t(
-                'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+                'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.',
               ),
             }}
             disabled={guard.busy}

@@ -21,7 +21,7 @@ const en = {
   stepUpCodeHint: 'The 6 digits your authenticator app shows now.',
   stepUpCodeShort: 'Enter the 6 digits from your authenticator app.',
   stepUpNoFactor:
-    'Releasing needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this release goes on.',
+    'Releasing needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this release goes on.',
   stepUpDone: 'You confirmed it’s you for this release.',
   stepUpCovered: 'You confirmed it’s you here, so this release needs no new check until {time}.',
   stepUpRequired: 'This release needs a fresh check that it’s you. Confirm it again; nothing was released.',
@@ -52,7 +52,7 @@ const es = {
   stepUpCodeHint: 'Los 6 dígitos que muestra ahora tu app de autenticación.',
   stepUpCodeShort: 'Introduce los 6 dígitos de tu app de autenticación.',
   stepUpNoFactor:
-    'Liberar necesita un segundo factor y no tienes ninguno. Una clave de acceso es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí y esta liberación continúa.',
+    'Liberar necesita un segundo factor y no tienes ninguno. Una clave de acceso es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí, o usa una app de autenticación, y esta liberación continúa.',
   stepUpDone: 'Confirmaste que eres tú para esta liberación.',
   stepUpCovered: 'Ya confirmaste que eres tú aquí, así que esta liberación no necesita otra comprobación hasta {time}.',
   stepUpRequired: 'Esta liberación necesita una comprobación nueva de que eres tú. Confírmalo otra vez; no se liberó nada.',
@@ -84,7 +84,7 @@ const fr = {
   stepUpCodeHint: 'Les 6 chiffres affichés maintenant par votre application d’authentification.',
   stepUpCodeShort: 'Saisissez les 6 chiffres de votre application d’authentification.',
   stepUpNoFactor:
-    'Libérer demande un second facteur et vous n’en avez aucun. Une clé d’accès est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici et cette libération continue.',
+    'Libérer demande un second facteur et vous n’en avez aucun. Une clé d’accès est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici, ou utilisez une application d’authentification, et cette libération continue.',
   stepUpDone: 'Vous avez confirmé que c’est vous pour cette libération.',
   stepUpCovered: 'Vous avez déjà confirmé que c’est vous ici : cette libération ne demande pas de nouvelle vérification avant {time}.',
   stepUpRequired: 'Cette libération demande une nouvelle vérification que c’est vous. Confirmez à nouveau ; rien n’a été libéré.',

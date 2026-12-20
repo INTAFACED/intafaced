@@ -66,7 +66,7 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
   stepUpNoFactor:
-    'Paying yourself needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this payment goes on.',
+    'Paying yourself needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this payment goes on.',
   signRejected: 'You cancelled the signature. Nothing was sent.',
   signFailed: 'The wallet couldn’t sign. Nothing was sent.',
   refusedTitle: 'That did not go through',
