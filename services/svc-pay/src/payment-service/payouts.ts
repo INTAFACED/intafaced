@@ -20,6 +20,7 @@ import { readPricingSnapshots } from '../control/snapshots.js';
 import {
   finalizePayoutIdentity,
   PayoutAdmissionError,
+  type PayoutAdmission,
   insertPayoutAdmission,
   loadPayoutAdmission,
   payoutTransaction,
@@ -47,6 +48,32 @@ import {
   refuseUnusableRail,
   toSettlement,
 } from './internal.js';
+
+const PAST_THE_FINAL_CHECKPOINT = ['dispatched', 'rail_accepted', 'rail_refused', 'settled', 'reversed'];
+
+/**
+ * The final checkpoint cancelled this attempt (its identity intent is 'identity_cancelled', as a
+ * suspension's drain or identity's own refusal leaves it), and nothing was held or sent for it.
+ * The attempt closes so the settlement stays payable: once the merchant may be paid again, the next
+ * call admits attempt + 1 and asks identity afresh. Without this the cancelled admission answered
+ * every later call with pay.identity_admission_denied and the merchant's proceeds could never leave.
+ * Runs under the payout lock; the update is a compare-and-set on the attempt, so a replay is a no-op.
+ */
+async function closeCancelledPayoutAttempt(svc: PayServiceInternal, connection: Sql, admission: PayoutAdmission): Promise<boolean> {
+  const rows = await connection<Array<{ kind: string }>>`SELECT kind FROM pay.payout_outcomes WHERE admission_id=${admission.id}`;
+  const kinds = new Set(rows.map((row) => row.kind));
+  if (!kinds.has('identity_cancelled')) return false;
+  if (PAST_THE_FINAL_CHECKPOINT.some((kind) => kinds.has(kind))) return false;
+  const held = payoutHoldKeys(admission.settlement_id, admission.attempt);
+  if ((await svc.ledger.getTxByKey(held.legacy)) || (await svc.ledger.getTxByKey(held.proceeds))) return false;
+  const moved = await connection`
+    UPDATE pay.settlements
+       SET payout_attempts = payout_attempts + 1, updated_at = now()
+     WHERE id = ${admission.settlement_id} AND status IN ('posted', 'failed') AND payout_attempts = ${admission.attempt}
+    RETURNING id
+  `;
+  return moved.length > 0;
+}
 
 /** The rail did not answer within the owner's wait. Not a rail answer: the outcome is unknown. */
 export class RailWaitElapsed extends Error {
@@ -249,7 +276,14 @@ export async function payoutSettlement(
           svc.identityAuthorityGuard,
         );
       } catch (error) {
-        if (error instanceof PayoutAdmissionError) throw new PayError(error.message, error.code);
+        if (error instanceof PayoutAdmissionError) {
+          const closed = error.code === 'pay.identity_admission_denied' && (await closeCancelledPayoutAttempt(svc, connection, admission));
+          throw new PayError(
+            error.message,
+            error.code,
+            closed ? { settlementId: admission.settlement_id, attemptClosed: admission.attempt } : undefined,
+          );
+        }
         throw error;
       }
       const proceedsPlan = settlementLedgerPlan({
