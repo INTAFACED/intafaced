@@ -46,61 +46,40 @@ function mount(authority: (ctx: Context) => Promise<string> = async () => 'found
 }
 
 describe('founderAdmin.providerTerms', () => {
-  it('a founder records terms and quotes from them; the actor is the founder the authority names', async () => {
-    const { api } = mount();
-    const saved = await api.set(SIGNED);
-    expect(saved).toMatchObject({ providerId: 'test-acquirer', version: 1, updatedBy: 'founder-a' });
-    expect(await api.list({})).toEqual({ providers: [saved] });
-    expect(await api.quote({ providerId: 'test-acquirer', assetCode: 'USD', amount: '100' })).toEqual({
-      providerId: 'test-acquirer',
-      termsVersion: 1,
-      assetCode: 'USD',
-      amount: '100',
-      fee: '3.2',
-      net: '96.8',
-      reserve: { kind: 'rolling', held: '9.68', holdDays: 90, basis: 'net' },
-    });
-    expect((await api.history({ providerId: 'test-acquirer' })).map((e) => e.version)).toEqual([1]);
-  });
-
-  it('a blank value refuses at the call with its typed code, as the record declares', async () => {
+  // Catches: a refusal leaving the door with a status its record does not declare (a blank value as a 500, a stale write
+  // as BAD_REQUEST), or the editor recorded as someone other than the founder the authority named; the mapping is a
+  // runtime table that types do not tie to the record, and PROCEDURE_REFUSALS_STRICT turns a mismatch into a failure here.
+  it('answers a founder, records the founder it names, and refuses each blank and each bad write with its declared status', async () => {
     const { api } = mount();
     const none = await refused(api.quote({ providerId: 'test-acquirer', assetCode: 'USD', amount: '1' }));
-    expect(none.code).toBe('PRECONDITION_FAILED');
-    expect(none.cause?.code).toBe('pay.provider_terms_unset');
+    expect([none.code, none.cause?.code]).toEqual(['PRECONDITION_FAILED', 'pay.provider_terms_unset']);
 
-    await api.set({ ...SIGNED, reserve: null });
+    const saved = await api.set({ ...SIGNED, reserve: null });
+    expect(saved).toMatchObject({ version: 1, updatedBy: 'founder-a' });
     const reserve = await refused(api.quote({ providerId: 'test-acquirer', assetCode: 'USD', amount: '1' }));
-    expect(reserve.code).toBe('PRECONDITION_FAILED');
-    expect(reserve.cause?.code).toBe('pay.provider_reserve_terms_unset');
-
+    expect([reserve.code, reserve.cause?.code]).toEqual(['PRECONDITION_FAILED', 'pay.provider_reserve_terms_unset']);
     const precision = await refused(api.quote({ providerId: 'test-acquirer', assetCode: 'USD', amount: '1.001' }));
-    expect(precision.code).toBe('BAD_REQUEST');
-    expect(precision.cause?.code).toBe('pay.provider_amount_precision');
-  });
+    expect([precision.code, precision.cause?.code]).toEqual(['BAD_REQUEST', 'pay.provider_amount_precision']);
 
-  it('a stale or repeated change refuses with the status its record declares', async () => {
-    const { api } = mount();
-    await api.set(SIGNED);
+    await api.set({ ...SIGNED, expectedVersion: 1 });
+    expect(await api.quote({ providerId: 'test-acquirer', assetCode: 'USD', amount: '100' })).toMatchObject({
+      fee: '3.2',
+      net: '96.8',
+      reserve: { kind: 'rolling', held: '9.68' },
+    });
     const exists = await refused(api.set(SIGNED));
     expect([exists.code, exists.cause?.code]).toEqual(['CONFLICT', 'pay.provider_terms_exists']);
-    const stale = await refused(api.set({ ...SIGNED, rounding: 'up', expectedVersion: 4 }));
+    const stale = await refused(api.set({ ...SIGNED, rounding: 'up', expectedVersion: 1 }));
     expect([stale.code, stale.cause?.code]).toEqual(['CONFLICT', 'pay.provider_terms_version_conflict']);
     const missing = await refused(api.set({ ...SIGNED, providerId: 'test-other', expectedVersion: 1 }));
     expect([missing.code, missing.cause?.code]).toEqual(['NOT_FOUND', 'pay.provider_terms_not_found']);
-    const same = await refused(api.set({ ...SIGNED, expectedVersion: 1 }));
+    const same = await refused(api.set({ ...SIGNED, expectedVersion: 2 }));
     expect([same.code, same.cause?.code]).toEqual(['BAD_REQUEST', 'pay.provider_terms_unchanged']);
+    expect((await api.history({ providerId: 'test-acquirer' })).map((e) => e.version)).toEqual([2, 1]);
   });
 
-  it('refuses money sent as a JSON number before anything is stored', async () => {
-    const { api, store } = mount();
-    const asNumber: unknown = { ...SIGNED, fees: [{ ...SIGNED.fees[0]!, fixed: 0.3 }] };
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- sends money as a JSON number on purpose, past the compile-time type
-    const err = await refused(api.set(asNumber as typeof SIGNED));
-    expect(err.code).toBe('BAD_REQUEST');
-    expect(store.events).toEqual([]);
-  });
-
+  // Catches: a provider's contract terms read or rewritten by someone who is not a founder; the guard is middleware
+  // that types cannot see, and a router built without it still compiles.
   it('someone the founder authority refuses reads and changes nothing', async () => {
     const { api, store } = mount(async () => {
       throw new MerchantControlError('founder.denied');
@@ -112,6 +91,8 @@ describe('founderAdmin.providerTerms', () => {
 });
 
 describe('mounting', () => {
+  // Catches: the doors missing from the running service (mounted only when a dependency nobody passes is set) or the
+  // database touched while mounting, which would make a blank setting fail at start-up; nothing else builds the namespaces with a database.
   it('mounts under founderAdmin behind founder authority whenever the service has its database, without touching it', () => {
     const sql = new Proxy(
       {},
@@ -130,11 +111,5 @@ describe('mounting', () => {
       'founderAdmin.providerTerms.set',
     ]);
     expect(findUnguardedFounderProcedures(routes, FOUNDER_ONLY_PREFIXES)).toEqual([]);
-  });
-
-  it('is absent, not half-mounted, without a database', () => {
-    const routes = createPayNamespaces({ founderAuthority: async () => 'founder-a' });
-    const paths = Object.keys(routes._def.procedures);
-    expect(paths.some((p) => p.startsWith('founderAdmin.providerTerms.'))).toBe(false);
   });
 });

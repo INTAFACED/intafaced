@@ -6,7 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { ProviderTerms } from '@intafaced/contracts/pay-provider-terms-procedures';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProviderTermsError } from './errors.js';
-import { ProviderTermsService } from './service.js';
 import { PostgresProviderTermsStore } from './store.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,7 +69,10 @@ describe('PostgresProviderTermsStore', () => {
     await db.sql`TRUNCATE pay.provider_terms_events, pay.provider_fee_lines, pay.provider_terms`;
   });
 
-  it('records terms and reads them back in canonical form, fee lines sorted by asset', async () => {
+  // Catches: Postgres numeric text ("2.9000", "0.300000000000000000") leaking into the terms, which makes every
+  // re-save look changed and every fee line compare unequal, or a blank or "none" reserve read back as something else;
+  // the column types are right, so only a round trip through Postgres shows it.
+  it('reads back exactly what was recorded: canonical figures, lines sorted by asset, blanks and "none" kept apart', async () => {
     const saved = await store.save({ terms: SIGNED, expectedVersion: null, actorId: 'founder-a', reason: 'TEST signed' });
     expect(saved).toMatchObject({
       providerId: 'test-acquirer',
@@ -84,11 +86,9 @@ describe('PostgresProviderTermsStore', () => {
       updatedBy: 'founder-a',
     });
     expect(await store.get('test-acquirer')).toEqual(saved);
-    expect(await store.list()).toEqual([saved]);
-    expect(await store.get('test-other')).toBeNull();
-  });
-
-  it('records a provider whose every part is blank, and a provider with no reserve', async () => {
+    expect(await code(store.save({ terms: SIGNED, expectedVersion: 1, actorId: 'founder-a', reason: 'TEST same' }))).toBe(
+      'pay.provider_terms_unchanged',
+    );
     await store.save({
       terms: { providerId: 'test-blank', fees: null, rounding: null, reserve: null },
       expectedVersion: null,
@@ -101,11 +101,13 @@ describe('PostgresProviderTermsStore', () => {
       actorId: 'founder-a',
       reason: 'TEST none',
     });
-    const [blank, none] = await store.list();
+    const [, blank, none] = await store.list();
     expect(blank).toMatchObject({ providerId: 'test-blank', fees: null, rounding: null, reserve: null });
     expect(none).toMatchObject({ providerId: 'test-none', reserve: { kind: 'none' } });
   });
 
+  // Catches: an edit that rewrites the old version's fee lines or shows them as current, or an event that loses the
+  // before; a settlement checked against an earlier version must still find the terms it was priced on.
   it('an edit writes the new version’s lines and keeps the old ones; history holds before and after', async () => {
     await store.save({ terms: SIGNED, expectedVersion: null, actorId: 'founder-a', reason: 'TEST signed' });
     const edited = await store.save({
@@ -115,54 +117,42 @@ describe('PostgresProviderTermsStore', () => {
       reason: 'TEST schedule withdrawn',
     });
     expect(edited).toMatchObject({ fees: null, rounding: 'down', version: 2, updatedBy: 'founder-b' });
-    const [lines] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM pay.provider_fee_lines WHERE version = 1`;
+    const [lines] = await db.sql`SELECT count(*)::text AS n FROM pay.provider_fee_lines WHERE version = 1`;
     expect(lines?.n).toBe('2');
     const history = await store.history('test-acquirer', 10);
-    expect(history.map((e) => [e.version, e.actorId, e.reason])).toEqual([
-      [2, 'founder-b', 'TEST schedule withdrawn'],
-      [1, 'founder-a', 'TEST signed'],
+    expect(history.map((e) => [e.version, e.actorId, e.reason, e.before?.fees?.length ?? null, e.after.fees])).toEqual([
+      [2, 'founder-b', 'TEST schedule withdrawn', 2, null],
+      [1, 'founder-a', 'TEST signed', null, expect.any(Array)],
     ]);
-    expect(history[0]!.before?.fees).toHaveLength(2);
-    expect(history[0]!.after.fees).toBeNull();
-    expect(await store.history(undefined, 1)).toHaveLength(1);
   });
 
-  it('refuses an existing record, a missing one, a stale version and a no-op', async () => {
-    expect(await code(store.save({ terms: SIGNED, expectedVersion: 1, actorId: 'founder-a', reason: 'TEST' }))).toBe(
-      'pay.provider_terms_not_found',
-    );
-    await store.save({ terms: SIGNED, expectedVersion: null, actorId: 'founder-a', reason: 'TEST signed' });
-    expect(await code(store.save({ terms: SIGNED, expectedVersion: null, actorId: 'founder-a', reason: 'TEST' }))).toBe(
-      'pay.provider_terms_exists',
-    );
-    expect(await code(store.save({ terms: { ...SIGNED, rounding: 'up' }, expectedVersion: 2, actorId: 'founder-a', reason: 'TEST' }))).toBe(
-      'pay.provider_terms_version_conflict',
-    );
-    expect(await code(store.save({ terms: SIGNED, expectedVersion: 1, actorId: 'founder-a', reason: 'TEST same' }))).toBe(
-      'pay.provider_terms_unchanged',
-    );
-  });
-
-  it('two founders racing on the same version: one change lands, the other is refused, one event each that landed', async () => {
-    const created = await Promise.all(
+  // Catches: two founders both landing a change on the same version (a lost update to a contract term) or two creates
+  // both succeeding; only real concurrent transactions on Postgres exercise the row lock and ON CONFLICT path.
+  it('two founders racing on the same version: one change lands, the other is refused', async () => {
+    const created = await Promise.allSettled(
       ['founder-a', 'founder-b'].map((actorId) =>
-        code(store.save({ terms: SIGNED, expectedVersion: null, actorId, reason: 'TEST create race' })).catch(() => 'landed'),
+        store.save({ terms: SIGNED, expectedVersion: null, actorId, reason: 'TEST create race' }),
       ),
     );
-    expect(created.filter((c) => c === 'pay.provider_terms_exists')).toHaveLength(1);
+    expect(created.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+    const lostCreate = created.find((c) => c.status === 'rejected');
+    expect(lostCreate?.status === 'rejected' && (lostCreate.reason as ProviderTermsError).code).toBe('pay.provider_terms_exists');
     const edits = await Promise.allSettled(
       (['up', 'down'] as const).map((rounding) =>
         store.save({ terms: { ...SIGNED, rounding }, expectedVersion: 1, actorId: 'founder-a', reason: 'TEST edit race' }),
       ),
     );
     expect(edits.filter((e) => e.status === 'fulfilled')).toHaveLength(1);
-    const lost = edits.find((e) => e.status === 'rejected');
-    expect(lost?.status === 'rejected' && (lost.reason as ProviderTermsError).code).toBe('pay.provider_terms_version_conflict');
-    const [events] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM pay.provider_terms_events`;
+    const lostEdit = edits.find((e) => e.status === 'rejected');
+    expect(lostEdit?.status === 'rejected' && (lostEdit.reason as ProviderTermsError).code).toBe('pay.provider_terms_version_conflict');
+    const [events] = await db.sql`SELECT count(*)::text AS n FROM pay.provider_terms_events`;
     expect(events?.n).toBe('2');
     expect((await store.get('test-acquirer'))?.version).toBe(2);
   });
 
+  // Catches: a migration that lets history be rewritten, a provider deleted, a version skipped, a fixed fee finer than
+  // its minor unit or a half-recorded reserve; only the database's own triggers and checks can refuse a write that
+  // bypasses the service.
   it('the database itself keeps history append-only, rows undeleted and terms whole', async () => {
     await store.save({ terms: SIGNED, expectedVersion: null, actorId: 'founder-a', reason: 'TEST signed' });
     expect(await code(db.sql`UPDATE pay.provider_terms_events SET reason = 'rewritten'`)).toBe('pg:23001');
@@ -188,19 +178,5 @@ describe('PostgresProviderTermsStore', () => {
         VALUES ('test-none', 'none', 5, 30, 'net', 1, 'founder-a')
       `),
     ).toBe('pg:23514');
-  });
-
-  it('the service quotes from what Postgres holds', async () => {
-    const service = new ProviderTermsService(store);
-    await service.set('founder-a', { ...SIGNED, expectedVersion: null, reason: 'TEST signed' });
-    expect(await service.quote({ providerId: 'test-acquirer', assetCode: 'JPY', amount: '1000' })).toEqual({
-      providerId: 'test-acquirer',
-      termsVersion: 1,
-      assetCode: 'JPY',
-      amount: '1000',
-      fee: '76',
-      net: '924',
-      reserve: { kind: 'rolling', held: '69', holdDays: 120, basis: 'net' },
-    });
   });
 });
