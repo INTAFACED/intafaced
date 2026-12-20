@@ -653,36 +653,6 @@
   }
 }
 
-:root:where([data-product='desk']) {
-  --ds-summit-ground: #090c0d; /*  */
-  --ds-summit-zenith: #213937; /*  */
-  --ds-summit-aura: #182a2a; /*  */
-  --ds-summit-horizon: #101b1c; /*  */
-  --ds-summit-panel: rgba(238, 249, 245, 0.022); /*  */
-  --ds-summit-raised: #152021; /*  */
-  --ds-summit-chart: #101718; /*  */
-  --ds-summit-grid: #ecfffe0b; /*  */
-  --ds-summit-line: #dcf4f111; /*  */
-  --ds-summit-edge: #ffffff06; /*  */
-  --ds-summit-wash: #d4faf508; /*  */
-  --ds-summit-handle: #aedfce66; /*  */
-  --ds-summit-scroll: #b0c9c132; /*  */
-  --ds-summit-secondary: #aac2bf; /*  */
-  --ds-summit-bid: #7aff90; /*  */
-  --ds-summit-ask: #f38877; /*  */
-  --ds-summit-candle-up: #28ed39; /*  */
-  --ds-summit-candle-down: #e7491a; /*  */
-  --ds-summit-link-green: #72e5a5; /*  */
-  --ds-summit-link-amber: #e9bd73; /*  */
-  --ds-summit-link-blue: #86baff; /*  */
-  --ds-summit-link-red: #ee9288; /*  */
-  --ds-summit-glass: rgba(16, 25, 25, 0.89); /*  */
-  --ds-summit-rim: #d9fdf826; /*  */
-  --ds-summit-highlight: #ffffff0d; /*  */
-  --ds-summit-shade: #0008; /*  */
-  --ds-summit-scrim: #04080a38; /*  */
-}
-
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app']:not(.app-workspace) {
   --lit-page: #07080a;
   --lit-page-2: #0a0b0d;

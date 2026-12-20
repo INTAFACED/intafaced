@@ -1,4 +1,4 @@
-import { boxOf, cutIn, openTradeDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, cutIn, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -10,7 +10,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: the gallery, the layouts, the alerts and the chart's menus are the redesign's (S09-S12, C18, C21), nothing cut`, async ({
     page,
   }) => {
-    await openTradeDesk(page, width, height);
+    await openDesk(page, width, height);
     const add = page.getByTestId('perps-panel-add');
     await add.click();
     const gallery = page.getByTestId('perps-gallery');

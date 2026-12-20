@@ -20,7 +20,7 @@ for (const size of WINDOWS) {
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    await page.goto('/trade/perps?layout=trade');
+    await page.goto('/trade/perps');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const layouts = page.getByRole('navigation', { name: 'Layouts' });

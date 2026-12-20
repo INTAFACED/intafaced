@@ -27,7 +27,7 @@ for (const [width, height] of [
         json: { ...answer.json, value: answer.json.value.filter((p) => p.symbol === 'BTC-PERP') },
       });
     });
-    await page.goto('/trade/perps?layout=trade');
+    await page.goto('/trade/perps');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

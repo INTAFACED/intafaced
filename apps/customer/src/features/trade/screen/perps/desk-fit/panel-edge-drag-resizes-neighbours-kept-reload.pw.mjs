@@ -1,4 +1,4 @@
-import { connectDeskWallet, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -44,13 +44,12 @@ function tiled(panels, windowHeight) {
 test('desk at 1440x900: dragging the order column’s edge resizes the panels either side with no gap or overlap, and a reload keeps the sizes', async ({
   page,
 }) => {
-  await openTradeDesk(page, 1440, 900);
+  await openDesk(page, 1440, 900);
   const frame = page.getByTestId('perps-frame');
   const panels = () => panelsOf(frame);
   const shot = (name) =>
     process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-1440.png` }) : undefined;
   await expect.poll(async () => Object.keys(await panels()).length).toBeGreaterThan(1);
-  await expect(page.getByTestId('perps-layout-lost')).toHaveCount(0);
   const before = await panels();
   expect(tiled(before, 900)).toEqual({ overlaps: [], gaps: [] });
 

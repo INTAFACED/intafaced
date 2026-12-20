@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openTradeDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -10,7 +10,7 @@ for (const { width, height } of [
   test(`desk at ${width}x${height}: the watchlist's head and list are S01's: no magnifier, no tabs, nothing before Market`, async ({
     page,
   }) => {
-    await openTradeDesk(page, width, height, () => publishLiveFigures(page));
+    await openDesk(page, width, height, () => publishLiveFigures(page));
     const panel = page.locator('section.pd-panel[data-type="watchlist"]').first();
     const list = panel.getByTestId('perps-watchlist');
     await expect(list.locator('tbody tr').first()).toBeVisible();

@@ -114,7 +114,6 @@ test(`${J} #5 chooses the margin mode: the modes the venue offers for the contra
   const notOffered = MODES.filter((m) => !market.marginModes.includes(m));
   expect(offered.length, `${SYMBOL} offers at least one margin mode`).toBeGreaterThan(0);
 
-  await page.getByTestId('venue-ticket-leverage-change').click();
   const margin = page.getByTestId('venue-margin');
   // Each mode the venue offers is a choice; each it does not is listed, disabled, as not offered by this venue.
   for (const m of offered) {

@@ -304,8 +304,6 @@ test(`${J} #3 tries an open above the venue's leverage cap: refused with the cap
   // On this venue an open's leverage is the account's signed setting for the market. Asking for twice the cap is
   // refused by the venue, naming its cap, before the wallet is asked.
   const cap = CAP_BPS / 10_000;
-  // The existing position has leverage in force, so open the setting from its summary.
-  await page.getByTestId('venue-ticket-leverage-change').click();
   const margin = page.getByTestId('venue-margin');
   await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(String(cap * 2));
   await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();

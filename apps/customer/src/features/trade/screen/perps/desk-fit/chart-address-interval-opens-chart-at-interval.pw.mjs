@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
-import { connectDeskWallet, openTradeDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 test.use({ actionTimeout: 15_000 });
@@ -14,7 +14,7 @@ for (const [width, height] of [
   const phone = width < 600;
   test(`desk at ${width}x${height}: ?open=chart&interval=1h opens Chart focus on the market at 1 hour candles`, async ({ page }) => {
     test.setTimeout(120_000);
-    await openTradeDesk(page, width, height);
+    await openDesk(page, width, height);
     const tabs = page.getByTestId('perps-layouts');
     const focusTab = tabs.locator('.tab-main', { hasText: 'Chart focus' });
     const chart = page.getByTestId('perps-chart');

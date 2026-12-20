@@ -1,4 +1,4 @@
-import { connectDeskWallet, openDesk, openTradeDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
@@ -63,30 +63,26 @@ async function deskOn(page, symbol, { bare = false } = {}) {
   else await expect.poll(() => address(page)).toBe(symbol);
 }
 
-for (const [name, visit] of [
-  ['Trade', openTradeDesk],
-  ['Summit', openDesk],
-])
-  test(`desk at 1440x900 on ${name}: ETH-PERP picked in the linked chart’s search moves the chart, the ticket and the address, and the review names ETH-PERP`, async ({
-    page,
-  }) => {
-    await visit(page, 1440, 900, () => reviewable(page));
-    await showLayout(page, name);
-    await expect(chartOn(page, 'perps-chart')).toHaveValue('BTC-PERP');
-    await expect(marketIn(page, 'perps-ticket')).toHaveValue('BTC-PERP');
+test('desk at 1440x900: ETH-PERP picked in the linked chart’s search moves the chart, the ticket and the address, and the review names ETH-PERP', async ({
+  page,
+}) => {
+  await openDesk(page, 1440, 900, () => reviewable(page));
+  await showLayout(page, 'Trade');
+  await expect(chartOn(page, 'perps-chart')).toHaveValue('BTC-PERP');
+  await expect(marketIn(page, 'perps-ticket')).toHaveValue('BTC-PERP');
 
-    await pickInChart(page, 'perps-chart', 'ETH-PERP');
-    await deskOn(page, 'ETH-PERP');
+  await pickInChart(page, 'perps-chart', 'ETH-PERP');
+  await deskOn(page, 'ETH-PERP');
 
-    const ticket = page.getByTestId('perps-ticket');
-    await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.1');
-    await ticket.getByRole('button', { name: 'Review long' }).click({ timeout: 5_000 });
-    const review = page.locator('dialog:modal');
-    await expect(review).toHaveCount(1);
-    await expect(review.locator('[data-line="market"]')).toHaveText('ETH-PERP');
-    await expect(review.locator('[data-line="order-size"]')).toHaveText('0.1 ETH');
-    await expect(review.getByRole('button', { name: 'Open long' })).toBeVisible();
-  });
+  const ticket = page.getByTestId('perps-ticket');
+  await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.1');
+  await ticket.getByRole('button', { name: 'Review long' }).click({ timeout: 5_000 });
+  const review = page.locator('dialog:modal');
+  await expect(review).toHaveCount(1);
+  await expect(review.locator('[data-line="market"]')).toHaveText('ETH-PERP');
+  await expect(review.locator('[data-line="order-size"]')).toHaveText('0.1 ETH');
+  await expect(review.getByRole('button', { name: 'Open long' })).toBeVisible();
+});
 
 test('desk at 1440x900: in Two charts, a market picked in the second chart’s group leaves the ticket and the first chart where they were', async ({
   page,
@@ -116,7 +112,7 @@ test('desk at 1440x900: in Two charts, a market picked in the second chart’s g
 });
 
 test('desk at 1440x900: each layout comes back on the market it was left on, after a switch and after a reload', async ({ page }) => {
-  await openTradeDesk(page, 1440, 900, () => reviewable(page));
+  await openDesk(page, 1440, 900, () => reviewable(page));
   await showLayout(page, 'Trade');
   await pickInChart(page, 'perps-chart', 'ETH-PERP');
   await deskOn(page, 'ETH-PERP');

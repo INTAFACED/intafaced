@@ -419,10 +419,6 @@ test(`${J} #1 opens the futures desk: the chart first with the long's entry, sto
   // The venue's book and tape beside the chart, in one column that collapses and reopens.
   const column = page.getByTestId('venue-book-tape');
   const toggle = page.getByTestId('venue-book-tape-toggle');
-  // Summit starts with a separate ladder. Open the chart's combined book and tape.
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(column).toBeVisible();
   await expect(column.getByRole('tab', { name: 'Order book', exact: true })).toBeVisible();
   await expect(column.getByRole('tab', { name: 'Last trades', exact: true })).toBeVisible();

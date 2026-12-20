@@ -1,4 +1,3 @@
-import { AccountViews } from '../../summit/AccountViews';
 import { Suspense, useId, useRef, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import {
@@ -53,7 +52,6 @@ import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
 
 export type PanelProps = {
-  template?: DeskWorkspaceV2 | undefined;
   parts: DeskParts;
   options: DeskOptions;
   desk: DeskWorkspaceV2;
@@ -95,7 +93,6 @@ export function LayoutPanel({
   liveCharts,
   onChartHost,
   unsavedChart,
-  template,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -137,9 +134,7 @@ export function LayoutPanel({
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
   const ordersHere = panel.type === 'orders' && ordersAt !== null;
-  const view = panel.type === 'asset' ? panel.settings.summitView : null;
-  const figures = view === 'exposure' || view === 'protection';
-  const name = figures ? t(view === 'exposure' ? 'Portfolio exposure' : 'Waiting exits') : ordersHere ? t('Orders panel') : placeName;
+  const name = ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const colour = desk.links?.members[panel.id];
@@ -148,7 +143,7 @@ export function LayoutPanel({
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const visitor = usePublicStep() === 'sign-in' && wide;
   const same = desk.panels.filter((one) => one.type === panel.type);
-  const testId = same.length && same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
+  const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
   const linkItems = DESK_LINK_COLOURS.map((each) => ({
     key: `link-${each}`,
@@ -215,8 +210,8 @@ export function LayoutPanel({
     perps: parts.perps,
     listing: parts.listing,
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
-    restore: () => setDesk(resetLayout(desk, deskMarket, template)),
-    reset: resetStateOf(desk, template),
+    restore: () => setDesk(resetLayout(desk, deskMarket)),
+    reset: resetStateOf(desk),
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
@@ -299,7 +294,7 @@ export function LayoutPanel({
       type={panel.type}
       views={views}
       account={onAccount(panel)}
-      title={figures || TITLED.includes(panel.type) ? name : undefined}
+      title={TITLED.includes(panel.type) ? name : undefined}
       mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
@@ -312,27 +307,23 @@ export function LayoutPanel({
       strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
-        {figures ? (
-          <AccountViews owner={parts.owner} stops={view === 'protection'} />
-        ) : (
-          <PanelBody
-            parts={parts}
-            options={options}
-            desk={desk}
-            panel={panel}
-            shown={shown}
-            layer={layer}
-            setDesk={setDesk}
-            keys={keys}
-            bar={bar}
-            choose={head.choose}
-            bookId={bookId}
-            totals={totals}
-            totalsHere={totalsHere}
-            ordersAt={ordersHere ? ordersAt : null}
-            orderShown={orderShown}
-          />
-        )}
+        <PanelBody
+          parts={parts}
+          options={options}
+          desk={desk}
+          panel={panel}
+          shown={shown}
+          layer={layer}
+          setDesk={setDesk}
+          keys={keys}
+          bar={bar}
+          choose={head.choose}
+          bookId={bookId}
+          totals={totals}
+          totalsHere={totalsHere}
+          ordersAt={ordersHere ? ordersAt : null}
+          orderShown={orderShown}
+        />
       </WhenNear>
     </Panel>
   );
