@@ -80,7 +80,6 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
       finish - start,
       count <= 2 ? bottom : 9,
       {
-        // The primary trading chart inherits the device view until the trader saves a panel setting.
         ...(plan === 'trade' && !chart.interval ? {} : { interval }),
         ma20: !!chart.ma20,
         ema9: !!chart.ema9,
