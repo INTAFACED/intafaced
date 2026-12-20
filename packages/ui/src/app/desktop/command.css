@@ -76,6 +76,16 @@
     margin: auto;
     padding: 0;
   }
+  /* The ticket is mounted outside the app shell and its sizing reset. */
+  & dialog.app-sheet * {
+    box-sizing: border-box;
+  }
+  & dialog.app-sheet[data-step='review'] {
+    --app-row-receipt: 28px;
+  }
+  & dialog.app-sheet[data-step='review'] .app-tradenote[role='alert'] {
+    order: -1;
+  }
   & dialog.app-sheet[data-step='form'] .app-sheet__body {
     display: flex;
     flex-direction: column;
@@ -182,7 +192,7 @@
     min-block-size: 38px;
     padding: 5px 12px;
   }
-  & .app-row__main {
+  & .finder-dialog .app-row__main {
     display: flex;
     align-items: baseline;
     gap: 10px;
