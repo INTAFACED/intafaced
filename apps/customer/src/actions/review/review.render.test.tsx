@@ -82,6 +82,7 @@ function Room() {
   );
 }
 
+const realScroll = Element.prototype.scrollIntoView;
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -107,7 +108,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.restoreAllMocks();
+  Element.prototype.scrollIntoView = realScroll;
   vi.useRealTimers();
 });
 
@@ -127,9 +128,9 @@ async function confirmReview() {
 }
 function broughtIntoView() {
   const brought: Element[] = [];
-  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+  Element.prototype.scrollIntoView = function (this: Element) {
     brought.push(this);
-  });
+  };
   return brought;
 }
 
