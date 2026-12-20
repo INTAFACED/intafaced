@@ -1536,9 +1536,11 @@ export function Ticket({
                 note:
                   summary.liquidationMarginAlone !== null
                     ? t(summary.liquidationOnAccount === null ? 'Liquidation margin alone' : 'Liquidation on account')
-                    : chosenLeverage && summary.leverage && summary.liquidationGap === null
-                      ? t('Liquidation at unsigned', { times: summary.leverage })
-                      : undefined,
+                    : summary.liquidation !== null && heldPosition?.side === (side === 'buy' ? 'long' : 'short')
+                      ? t('Liquidation after adding')
+                      : chosenLeverage && summary.leverage && summary.liquidationGap === null
+                        ? t('Liquidation at unsigned', { times: summary.leverage })
+                        : undefined,
               },
             ]}
           />
