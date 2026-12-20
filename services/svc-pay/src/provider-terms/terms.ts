@@ -69,7 +69,7 @@ export function assertTermsValid(terms: ProviderTerms): void {
   }
 }
 
-export function canonicalTerms(terms: ProviderTerms): string {
+function canonicalTerms(terms: ProviderTerms): string {
   const t = normalizeTerms(terms);
   return JSON.stringify([
     t.providerId,

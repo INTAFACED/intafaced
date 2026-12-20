@@ -21,7 +21,7 @@ export function percentUnits(percent: string): bigint {
   return units;
 }
 
-export function divideRounded(numerator: bigint, denominator: bigint, rounding: ProviderRounding): bigint {
+function divideRounded(numerator: bigint, denominator: bigint, rounding: ProviderRounding): bigint {
   if (numerator < 0n || denominator <= 0n) throw new RangeError('divideRounded takes a non-negative numerator and a positive denominator');
   const q = numerator / denominator;
   const r = numerator % denominator;
@@ -50,13 +50,13 @@ export function fitsDecimals(amount: Amount, decimals: number): boolean {
   return amount % minorUnit(decimals) === 0n;
 }
 
-export interface ShareRule {
+interface ShareRule {
   readonly percent: string;
   readonly decimals: number;
   readonly rounding: ProviderRounding;
 }
 
-export function shareOf(basis: Amount, rule: ShareRule): Amount {
+function shareOf(basis: Amount, rule: ShareRule): Amount {
   const unit = minorUnit(rule.decimals);
   return divideRounded(basis * percentUnits(rule.percent), WHOLE * unit, rule.rounding) * unit;
 }
@@ -77,7 +77,7 @@ export interface ReserveCase {
   readonly rounding: ProviderRounding;
 }
 
-export function reserveBasis(amount: Amount, fee: Amount, reserve: RollingReserve): Amount {
+function reserveBasis(amount: Amount, fee: Amount, reserve: RollingReserve): Amount {
   if (reserve.basis === 'gross') return amount;
   return amount > fee ? amount - fee : 0n;
 }

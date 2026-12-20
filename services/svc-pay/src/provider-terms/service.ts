@@ -14,7 +14,7 @@ import { contractedFee, fitsDecimals, reserveHeld, type RollingReserve } from '.
 import type { ProviderTermsStore } from './store.js';
 import { assertTermsValid } from './terms.js';
 
-export const PROVIDER_TERMS_HISTORY_LIMIT = 50;
+const PROVIDER_TERMS_HISTORY_LIMIT = 50;
 
 export interface ProviderFeeAnswer {
   readonly providerId: string;

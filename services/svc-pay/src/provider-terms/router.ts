@@ -22,11 +22,11 @@ const KIND: Readonly<Record<ProviderTermsRefusalCode, TRPCError['code']>> = {
   ...PROVIDER_TERMS_USE_REFUSALS,
 };
 
-export const providerTermsToTrpcError = mapPayDomainError(ProviderTermsError, KIND);
+const providerTermsToTrpcError = mapPayDomainError(ProviderTermsError, KIND);
 
 const wrap = makeTrpcWrap(providerTermsToTrpcError);
 
-export const providerTermsRefusal: RefusalOf = (err) =>
+const providerTermsRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.cause instanceof ProviderTermsError ? { code: err.cause.code, error: err } : undefined;
 
 export interface ProviderTermsMountDeps {
