@@ -136,6 +136,8 @@ mod partner_db;
 mod partner_probe;
 #[path = "partner_public_stack.rs"]
 mod partner_public_stack;
+#[path = "pay_links_db.rs"]
+mod pay_links_db;
 #[path = "pay_withdrawal_addresses_keys.rs"]
 mod pay_withdrawal_addresses_keys;
 #[path = "ramps_book_db.rs"]
