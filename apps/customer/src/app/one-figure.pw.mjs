@@ -12,7 +12,12 @@ const venueRow = (cells, column) => ({
 });
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
-const homePosition = (market, column) => ({ within: '[data-testid="home-open"]', row: [market], column });
+const homePosition = (market, column) => ({
+  press: '[data-testid="portfolio-positions"]',
+  within: '[data-testid="home-open"]',
+  row: [market],
+  column,
+});
 
 const FIGURES = [
   {
@@ -160,3 +165,144 @@ for (const figure of FIGURES) {
     expect(disagree(read) ? said : 'one value', `${figure.name} as each room shows it`).toBe('one value');
   });
 }
+
+async function demoBuy(page) {
+  const now = await page.evaluate(() => Date.now());
+  const calls = [];
+  await page.route('**/venue/convert/quote*', async (route) => {
+    const { owner, from, to, amount, quoteKey } = route.request().postDataJSON();
+    calls.push({ from, to, amount });
+    expect({ from, to, amount }).toEqual({ from: 'USDC', to: 'PURR', amount: '100' });
+    const stamp = new Date(now).toISOString();
+    await route.fulfill({
+      json: {
+        quoteId: quoteKey,
+        venueId: 'hyperliquid-testnet',
+        test: true,
+        owner,
+        market: 'PURR/USDC',
+        side: 'buy',
+        from,
+        to,
+        spend: amount,
+        size: '21',
+        maxCost: '96.6483',
+        bestPrice: { price: '4.58', asOf: stamp },
+        limitPrice: '4.6023',
+        slippageBps: 50,
+        builderFee: { kind: 'none', reason: 'buy' },
+        venueFee: { known: true, asset: 'PURR', amount: '0.02' },
+        fill: { known: true, amount: '21', averagePrice: '4.58' },
+        held: false,
+        freshUntil: new Date(now + 15000).toISOString(),
+        createdAt: stamp,
+        cashLeg: null,
+      },
+    });
+  });
+  return calls;
+}
+
+// Catches: a desktop layout that keeps the totals but loses the holdings or the selected asset's order.
+test('portfolio, contributors and ticket stay linked at desktop sizes', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Connect Demo Wallet' }).first().waitFor({ timeout: 30000 });
+  await connectDemoWallet(page, { signedIn: true });
+  const ticket = page.getByTestId('portfolio-order');
+  const order = ticket.locator('input').first();
+  const holding = page.locator('.portfolio-table tbody tr');
+  const chart = page.getByTestId('home-value-chart').locator('.app-foil');
+  await expect(holding.first()).toBeVisible();
+  await expect(page.locator('button[data-contributor]').first()).toBeVisible();
+  await expect(order).toBeVisible();
+  await expect(page.locator('.portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
+  for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
+    [1440, 900, 0, 1054, 363, 433, 604, 869],
+    [2560, 1440, 589, 2128, 519, 589, 1091, 1129],
+    [5120, 1440, 1976, 3625, 519, 589, 1091, 1129],
+    [1024, 768, 0, 678, 317, 387, 500, 737],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(
+        async () => {
+          const overview = await page.locator('.portfolio-scene').boundingBox();
+          const companion = await page.locator('.portfolio-companion').boundingBox();
+          const selected = await page.locator('.portfolio-selected').boundingBox();
+          const row = await holding.first().boundingBox();
+          const orderBox = await page.locator('.portfolio-ticket').boundingBox();
+          const table = await page.locator('.portfolio-table').boundingBox();
+          if (!orderBox || !table) return Infinity;
+          if (!overview || !companion || !selected || !row) return Infinity;
+          return Math.max(
+            Math.abs(overview.x - top),
+            Math.abs(overview.y - 47),
+            Math.abs(companion.x - rail),
+            Math.abs(selected.y - split),
+            Math.abs(row.y - firstRow),
+            Math.abs(orderBox.y - ticketTop),
+            Math.abs(table.y + table.height - tableEnd),
+            Math.abs(overview.y + overview.height - split),
+            Math.abs(overview.x + overview.width - companion.x),
+          );
+        },
+        { message: 'portfolio landmarks at ' + width },
+      )
+      .toBeLessThanOrEqual(2);
+    if (width === 5120) {
+      const activity = page.locator('[data-portfolio-panel=activity]');
+      const markets = page.locator('[data-portfolio-panel=markets]');
+      for (const wing of [markets, activity]) {
+        await expect(wing).toBeInViewport();
+        await expect(wing).not.toBeEmpty();
+      }
+      expect((await markets.boundingBox()).x).toBeGreaterThan(rail);
+    }
+    await expect(chart).toBeInViewport({ ratio: 0.99 });
+    await expect(order).toBeInViewport({ ratio: 1 });
+    await expect(holding.first()).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect((await chart.boundingBox()).height).toBeGreaterThan(75);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const purr = holding.filter({ hasText: 'PURR' }).getByRole('button');
+  await purr.click();
+  await expect(ticket).toContainText('Buy PURR');
+  const accepts = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/venue/convert/accept')) accepts.push(request.method());
+  });
+  const quotes = await demoBuy(page);
+  await order.fill('100');
+  await expect(order).toHaveValue('100');
+  await expect(ticket).toContainText('0.02 PURR');
+  const review = ticket.getByRole('button', { name: 'Review buy', exact: true });
+  await expect(review).toBeInViewport({ ratio: 0.99 });
+  await review.click();
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog).toContainText('Review your buy');
+  await expect(dialog).toContainText('20.98 PURR after the fee');
+  await expect(dialog).toContainText('4.6023');
+  expect(quotes.length).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(accepts).toEqual([]);
+  await page.locator('button[data-contributor]').filter({ hasText: 'ETH' }).click();
+  await expect(page.locator('.portfolio-snapshot h2')).toContainText('ETH');
+  await expect(page.getByRole('button', { name: 'Buy PURR' })).toHaveCount(0);
+  await purr.click();
+  await expect(order).toHaveValue('');
+  await purr.press('ArrowDown');
+  await expect(holding.locator('button[aria-pressed=true]')).toBeFocused();
+  await page.getByTestId('portfolio-positions').click();
+  await expect(page.getByTestId('home-open')).toBeVisible();
+  await page.getByRole('button', { name: 'Hide balances' }).click();
+  await expect(holding).toHaveCount(0);
+  await expect(ticket).toHaveCount(0);
+  await expect(page.locator('[data-contributor] button,button[data-contributor]')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.portfolio-workspace')).toHaveCount(0);
+});
