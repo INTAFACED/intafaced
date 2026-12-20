@@ -296,6 +296,11 @@
   & [data-kind='order-entry'] .pd-panel-body {
     padding-block: 0 0.5rem;
   }
+  & .sm-cell .off-range-line {
+    margin-inline-end: clamp(0.25rem, calc(100% - 18rem), 11rem);
+    font-weight: 550;
+    background: var(--ds-summit-raised);
+  }
   & .sm-cell .lt-market-name > :not(.lt-market-text) {
     display: none;
   }

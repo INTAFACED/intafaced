@@ -1545,7 +1545,7 @@ export function Ticket({
           {reviewKey}
         </div>
       </div>
-      {summary ? (
+      {summary && (!summit || !review || asking) ? (
         <div data-testid="venue-ticket-summary">
           <KeyValue
             rows={[

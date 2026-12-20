@@ -102,6 +102,15 @@ export function PerpsFrame(parts: DeskParts) {
       if (panel.type === 'watchlist') {
         panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
           order: ['price', 'dayChangePct', 'dayChange', 'dayVolume'],
+          hide:
+            window.innerWidth < 3000
+              ? ['dayChange', 'dayVolume', 'averageVolume', 'bid', 'ask', 'range', 'funding', 'openInterest']
+              : undefined,
+        });
+      }
+      if (panel.type === 'positions' && window.innerWidth < 1240) {
+        panel.settings.tables = withTableView(panel.settings, 'positions', {
+          hide: ['value', 'last', 'margin', 'leverage', 'unrealised-pct'],
         });
       }
       if (panel.type === 'scanner') {
