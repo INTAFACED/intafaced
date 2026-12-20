@@ -3986,6 +3986,12 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   margin-block-start: var(--lit-pad-panel);
 }
 
+/* What the buttons do, said beside them: it takes the room they leave. */
+.lt-sheet-foot > .lt-hint {
+  flex: 1 1 0;
+  align-self: center;
+}
+
 .lt-menu-layer {
   z-index: 50;
   outline: none;

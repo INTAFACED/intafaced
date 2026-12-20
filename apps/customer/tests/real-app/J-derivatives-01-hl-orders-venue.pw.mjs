@@ -425,6 +425,9 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   const terms = await openTerms(owner, market);
   if (sessionVenue) await startVenueSession(page);
   const sheet = await reviewLong(page, market, terms);
+  // Every figure the person decides on stands in the open window, without scrolling.
+  for (const name of ['market', 'order-size', 'position', 'highest-fee', 'price-now', 'liquidation', 'total', 'venue-fee', 'builder-fee'])
+    await expect(line(sheet, name)).toBeInViewport({ ratio: 1 });
   await expect(line(sheet, 'builder-approval')).toHaveText('Signed, up to 0.5 bps');
   const prepares = [];
   const submits = [];

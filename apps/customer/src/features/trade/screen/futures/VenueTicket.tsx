@@ -2,6 +2,7 @@ import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
 import { MarginStep, NO_LEVERAGE_DRAFT, leverageDraftOf, type LeverageDraft } from './MarginStep';
 import { stopPastLiquidation } from './stop-past-liquidation';
+import { useCrossAvailable } from './use-cross-available';
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
@@ -345,9 +346,15 @@ export function Ticket({
   const [leverageDraft, setLeverageDraft] = useState<LeverageDraft>(NO_LEVERAGE_DRAFT);
   const chosenLeverage = leverageDraftOf(market, leverageSet.data?.value ?? null, leverageSet.data !== null, leverageDraft).unsignedSetting;
   const ticketBook = best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null;
+  const { free: crossAvailable } = useCrossAvailable(market, {
+    owner,
+    venueId: status.venue.id,
+    wanted: stopLoss.trim() !== '' && (chosenLeverage ?? inForce)?.marginMode === 'cross',
+  });
   const summary = ladder
     ? null
     : ticketSummary({
+        crossAvailable,
         market,
         side,
         type,
@@ -372,7 +379,7 @@ export function Ticket({
       })
     : null;
   const fundingRow = useTicketFundingRow(market, side);
-  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationMarginAlone) : null;
+  const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
   const stopPast = stopPastLiquidation({ side, stop: stopLoss, liquidation: liquidationEstimate, reduceOnly });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
   const priced = (value: string | null) => (value === null ? t('At review') : fmtPrice(value, market.tickSize));
@@ -784,8 +791,8 @@ export function Ticket({
       let asked = false;
       reviewing.open({
         id: 'order.place',
-        quote: async () => {
-          const heard = await venue.review({ owner, target, order });
+        quote: async (closed) => {
+          const heard = await venue.review({ owner, target, order }, { signal: closed });
           if (!asked && ticketChangedSincePress()) reviewing.close();
           asked = true;
           return heard;
@@ -1168,89 +1175,105 @@ export function Ticket({
       </>
     );
   };
+  const tierLine = reviewTier ? (
+    <div>
+      <dt>{r('Margin tier')}</dt>
+      <dd data-line="margin-tier">
+        {r('Margin tier value', {
+          tier: String(reviewTier.projected),
+          rate: percentOf(reviewTier.maintenanceRate),
+          maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
+        })}
+      </dd>
+    </div>
+  ) : null;
+  const bandLine = band ? (
+    <div>
+      <dt>{r('Price band')}</dt>
+      <dd className="lt-num" data-line="price-band">
+        {r('Price band range', {
+          low: displayAmount(band.bandLow),
+          high: displayAmount(band.bandHigh),
+          quote: market.quoteAsset,
+          width: bpsToPercent(band.widthBps),
+        })}
+        {band.widened
+          ? ` · ${r('Price band widened', {
+              width: bpsToPercent(band.widthBps),
+              usual: bpsToPercent(band.usualWidthBps),
+              reason: band.reason ?? '',
+            })}`
+          : ''}
+      </dd>
+    </div>
+  ) : null;
+  const pricesOf = (of: ReviewedOrderFacts) => (
+    <>
+      {of.plan ? (
+        <div>
+          <dt>{t('Loss at stop')}</dt>
+          <dd className="lt-num" data-line="risk-loss" data-loss={of.plan.loss}>
+            {t('Loss at stop value', {
+              loss: displayAmount(lossInCents(of.plan.loss, of.plan.risk)),
+              risk: displayAmount(of.plan.risk),
+              stop: displayAmount(of.plan.stop),
+              asset: market.quoteAsset,
+            })}
+          </dd>
+        </div>
+      ) : null}
+      {of.priceCorrected ? (
+        <div>
+          <dt>{r('Price moved')}</dt>
+          <dd className="lt-num" data-line="price-moved">
+            {r('Price moved value', {
+              asked: of.priceCorrected.asked,
+              applied: of.priceCorrected.applied,
+              quote: market.quoteAsset,
+            })}
+          </dd>
+        </div>
+      ) : null}
+      {of.intent.type === 'market' ? (
+        <div>
+          <dt>{t('Worst price')}</dt>
+          <dd className="lt-num" data-line="worst-price">
+            {t('Worst price value', { price: displayAmount(of.intent.price), quote: market.quoteAsset })}
+          </dd>
+        </div>
+      ) : null}
+    </>
+  );
+  const slippageLine = (of: ReviewedOrderFacts) =>
+    of.intent.type === 'market' && !of.intent.reduceOnly && orderSlippage !== null ? (
+      <div>
+        <dt>{r('Slippage cap')}</dt>
+        <dd className="lt-num" data-line="slippage-cap" data-bps={orderSlippage}>
+          {slippageCap?.known && widerThanCap(orderSlippage, slippageCap.value)
+            ? r('Slippage cap wider', { bps: orderSlippage, cap: slippageCap.value })
+            : r('Slippage cap bps', { bps: orderSlippage })}
+        </dd>
+      </div>
+    ) : null;
   const linesOf = (of: ReviewedOrderFacts, detailed: boolean) => (
     <>
       <OrderRows intent={of.intent} exits={of.exits} market={market} />
       {detailed ? (
         <>
           <SizeRows size={of.intent.amount} worth={of.worth} market={market} />
-          {reviewTier ? (
-            <div>
-              <dt>{r('Margin tier')}</dt>
-              <dd data-line="margin-tier">
-                {r('Margin tier value', {
-                  tier: String(reviewTier.projected),
-                  rate: percentOf(reviewTier.maintenanceRate),
-                  maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
-                })}
-              </dd>
-            </div>
-          ) : null}
-          {band ? (
-            <div>
-              <dt>{r('Price band')}</dt>
-              <dd className="lt-num" data-line="price-band">
-                {r('Price band range', {
-                  low: displayAmount(band.bandLow),
-                  high: displayAmount(band.bandHigh),
-                  quote: market.quoteAsset,
-                  width: bpsToPercent(band.widthBps),
-                })}
-                {band.widened
-                  ? ` · ${r('Price band widened', {
-                      width: bpsToPercent(band.widthBps),
-                      usual: bpsToPercent(band.usualWidthBps),
-                      reason: band.reason ?? '',
-                    })}`
-                  : ''}
-              </dd>
-            </div>
-          ) : null}
-          {of.plan ? (
-            <div>
-              <dt>{t('Loss at stop')}</dt>
-              <dd className="lt-num" data-line="risk-loss" data-loss={of.plan.loss}>
-                {t('Loss at stop value', {
-                  loss: displayAmount(lossInCents(of.plan.loss, of.plan.risk)),
-                  risk: displayAmount(of.plan.risk),
-                  stop: displayAmount(of.plan.stop),
-                  asset: market.quoteAsset,
-                })}
-              </dd>
-            </div>
-          ) : null}
-          {of.priceCorrected ? (
-            <div>
-              <dt>{r('Price moved')}</dt>
-              <dd className="lt-num" data-line="price-moved">
-                {r('Price moved value', {
-                  asked: of.priceCorrected.asked,
-                  applied: of.priceCorrected.applied,
-                  quote: market.quoteAsset,
-                })}
-              </dd>
-            </div>
-          ) : null}
-          {of.intent.type === 'market' ? (
-            <div>
-              <dt>{t('Worst price')}</dt>
-              <dd className="lt-num" data-line="worst-price">
-                {t('Worst price value', { price: displayAmount(of.intent.price), quote: market.quoteAsset })}
-              </dd>
-            </div>
-          ) : null}
-          {of.intent.type === 'market' && !of.intent.reduceOnly && orderSlippage !== null ? (
-            <div>
-              <dt>{r('Slippage cap')}</dt>
-              <dd className="lt-num" data-line="slippage-cap" data-bps={orderSlippage}>
-                {slippageCap?.known && widerThanCap(orderSlippage, slippageCap.value)
-                  ? r('Slippage cap wider', { bps: orderSlippage, cap: slippageCap.value })
-                  : r('Slippage cap bps', { bps: orderSlippage })}
-              </dd>
-            </div>
-          ) : null}
+          {tierLine}
+          {bandLine}
+          {pricesOf(of)}
+          {slippageLine(of)}
         </>
       ) : null}
+    </>
+  );
+  const reviewLines = (of: ReviewedOrderFacts) => (
+    <>
+      <OrderRows intent={of.intent} exits={of.exits} market={market} />
+      <SizeRows size={of.intent.amount} worth={of.worth} market={market} />
+      {pricesOf(of)}
     </>
   );
   const riskFields = (
@@ -1897,27 +1920,32 @@ export function Ticket({
               return waits !== null;
             },
           }}
-          lines={(ready) =>
-            ready ? (
+          lines={(ready) => reviewLines(ready ? { ...reviewed, intent: ready.order } : reviewed)}
+          details={(ready) => (
+            <>
+              {perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} /> : null}
               <ReviewRows
                 preview={ready.preview.value}
                 intent={ready.order}
                 status={status}
                 approved
-                figures={perp && reviewOpens ? <PerpCommitRows preview={ready.preview.value} opens={reviewOpens} /> : null}
-                extra={linesOf(reviewed, true)}
+                extra={
+                  <>
+                    {tierLine}
+                    {bandLine}
+                    {slippageLine(reviewed)}
+                  </>
+                }
               />
-            ) : (
-              linesOf(reviewed, true)
-            )
-          }
-          after={
+            </>
+          )}
+          answer={
             <>
-              <AsOfLine asOf={reviewing.shown.ready?.preview.asOf} />
               <ReviewAnswer answer={reviewing.shown.answer} owner={owner} />
               {refusedSteps(reviewing.shown.answer)}
             </>
           }
+          after={<AsOfLine asOf={reviewing.shown.ready?.preview.asOf} />}
         />
       ) : null}
     </section>

@@ -1,4 +1,3 @@
-import { createServer } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { ProtocolChain } from './client.js';
@@ -8,24 +7,10 @@ import { SessionRelay } from '../session/relay.js';
 import { createEdgeContext } from '@intafaced/contracts';
 import { devChainReachable, devRpcUrl, DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 
-async function closedPort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (typeof address === 'string' || address === null) {
-        server.close();
-        reject(new Error('no port'));
-        return;
-      }
-      const { port } = address;
-      server.close(() => resolve(port));
-    });
-  });
-}
+/** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+const CLOSED_PORT = 4;
 
-const DEAD_RPC = `http://127.0.0.1:${await closedPort()}`;
+const DEAD_RPC = `http://127.0.0.1:${CLOSED_PORT}`;
 
 const FACTORY: Address = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
 const IMPLEMENTATION: Address = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
@@ -146,7 +131,7 @@ describe('the token factory, with no chain behind it', () => {
 describe('a chain id the service does not derive addresses for', () => {
   it('names both ids on the refusal and on status(), and leaves the endpoint out', async () => {
     const SECRET = 'fk_test_secret_key';
-    const rpcUrl = `http://user:${SECRET}@127.0.0.1:${await closedPort()}/v1/${SECRET}?apikey=fk_test_query_key`;
+    const rpcUrl = `http://user:${SECRET}@127.0.0.1:${CLOSED_PORT}/v1/${SECRET}?apikey=fk_test_query_key`;
     const chain = new ProtocolChain({
       chainId: 1,
       rpcUrl,

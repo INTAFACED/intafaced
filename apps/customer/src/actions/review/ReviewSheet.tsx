@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { VenueReviewReady } from '@intafaced/contracts/trade-venue-review-procedures';
 import { Button, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -6,8 +6,9 @@ import { displayAmount } from '../../shared/money';
 import { useEventListener } from '../../shared/outside';
 import { isMac } from '../../shared/platform';
 import { usePreferences } from '../../shared/preferences';
+import { useReveal } from '../../shared/reveal';
 import { stamp } from '../../shared/time';
-import type { Review, Steps } from './host';
+import { leavesTheDraft, type Review, type Steps } from './host';
 import { reviewCopy } from './review-copy';
 
 type Held = VenueReviewReady['position']['before'];
@@ -98,6 +99,8 @@ export interface ReviewParts {
   readonly assets: Assets;
   readonly steps?: Steps & { readonly parts: ReactNode; readonly held: () => boolean };
   readonly lines: (ready: VenueReviewReady | null) => ReactNode;
+  readonly details?: (ready: VenueReviewReady) => ReactNode;
+  readonly answer?: ReactNode;
   readonly after?: ReactNode;
 }
 
@@ -111,13 +114,22 @@ export function ReviewSheet({
   assets,
   steps = NO_STEPS,
   lines,
+  details,
+  answer: answerLine,
   after,
 }: ReviewParts & { review: Review }) {
   const { t } = reviewCopy.useCopy();
   const { shown, armed, outdated, confirm, close, again } = review;
   const [ringEnded, setRingEnded] = useState(false);
+  const [heldPresses, setHeldPresses] = useState(0);
+  const keys = useId();
+  const news = useReveal<HTMLDivElement>([shown?.changed?.nth, shown?.refusal?.code, shown?.answer?.kind, outdated, heldPresses].join(), {
+    block: 'start',
+  });
   const press = (e: Event) => {
-    if (!steps.held()) void confirm(e, steps);
+    if (!armed) return;
+    if (steps.held()) setHeldPresses((n) => n + 1);
+    else void confirm(e, steps);
   };
   useEventListener<KeyboardEvent>(document, 'keydown', (e) => {
     if (!shown || !withCommand(e)) return;
@@ -127,6 +139,7 @@ export function ReviewSheet({
   if (!shown) return null;
   const { ready, refusal, changed, sending, answer } = shown;
   const unknown = answer?.kind === 'unknown';
+  const asks = ready !== null && !outdated && leavesTheDraft(answer);
   return (
     <Sheet
       open
@@ -136,6 +149,11 @@ export function ReviewSheet({
       testId={testId}
       footer={
         <>
+          {asks ? (
+            <p id={keys} className="lt-hint" data-testid="review-keys">
+              {t(isMac ? 'Keys mac' : 'Keys other')}
+            </p>
+          ) : null}
           <Button tone="secondary" data-autofocus="" onClick={close}>
             {t('Back')}
           </Button>
@@ -144,6 +162,7 @@ export function ReviewSheet({
             busy={sending}
             disabled={!armed || steps.waits}
             aria-keyshortcuts="Meta+Enter Control+Enter"
+            aria-describedby={asks ? keys : undefined}
             onKeyDown={bareEnterSendsNothing}
             onClick={(e) => press(e.nativeEvent)}
             data-lit-ring={ready && !ringEnded && (sending || answer) ? ready.order.side : undefined}
@@ -154,7 +173,7 @@ export function ReviewSheet({
         </>
       }
     >
-      <div className="lt-stack" data-sent={answer?.kind}>
+      <div ref={news} className="lt-stack" data-sent={answer?.kind}>
         {changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="review-changed">
             {changed.why === null ? t('Changed') : t('Changed why', { detail: changed.why })}
@@ -174,12 +193,13 @@ export function ReviewSheet({
           </p>
         ) : null}
         {unknown ? <Unknown review={review} assets={assets} /> : ready ? <Pending ready={ready} assets={assets} /> : null}
+        {answerLine}
         {steps.parts}
         <dl className="lt-kv">
           {lines(ready)}
           {ready ? <Plan ready={ready} assets={assets} /> : null}
+          {ready ? details?.(ready) : null}
         </dl>
-        <p className="lt-hint">{t(isMac ? 'Keys mac' : 'Keys other')}</p>
         {after}
       </div>
     </Sheet>

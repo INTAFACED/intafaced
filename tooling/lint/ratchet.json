@@ -22,6 +22,7 @@
     "garden/no-own-market-read",
     "garden/no-read-only-use-owner",
     "garden/no-duplicate-wallet-bar",
+    "garden/no-own-search-key",
     "garden/no-hand-venue-answer",
     "garden/no-mock-soup-in-tests",
     "garden/no-wall-clock-in-tests",

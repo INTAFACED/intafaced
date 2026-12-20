@@ -46,6 +46,7 @@ import { rawStreamRules } from './raw-stream-rule.js';
 import { oldKitRules } from './old-kit-rule.js';
 import { ownMarketReadRules } from './own-market-read-rule.js';
 import { tradingWalletRules } from './trading-wallet-rule.js';
+import { ownSearchKeyRules } from './own-search-key-rule.js';
 import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { venueNumberRules } from './venue-number-rule.js';
@@ -277,6 +278,7 @@ export default {
     ...oldKitRules,
     ...ownMarketReadRules,
     ...tradingWalletRules,
+    ...ownSearchKeyRules,
     ...handVenueAnswerRules,
     ...unreadReadRules,
     ...venueNumberRules,

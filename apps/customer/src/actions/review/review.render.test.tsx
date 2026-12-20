@@ -51,7 +51,7 @@ const inFlight = (blocks: boolean) => ({
   blocks,
 });
 
-const quote = vi.fn<() => Promise<ApiResult<VenueReviewReady>>>();
+const quote = vi.fn<(closed: AbortSignal) => Promise<ApiResult<VenueReviewReady>>>();
 const send = vi.fn<(confirmed: Confirmed) => Promise<ActionResult>>();
 const refused = vi.fn();
 const answered = vi.fn();
@@ -75,7 +75,9 @@ function Room() {
       confirmLabel="Sell now"
       assets={{ base: 'ETH', quote: 'USDC' }}
       steps={steps}
-      lines={() => null}
+      lines={() => <dd data-line="side" />}
+      details={() => <dd data-line="lock" />}
+      answer={review.shown?.answer ? <p data-testid="answer" /> : null}
     />
   );
 }
@@ -105,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -121,6 +124,13 @@ const painted = () => later(2 * FRAME);
 async function confirmReview() {
   await painted();
   await press(confirm());
+}
+function broughtIntoView() {
+  const brought: Element[] = [];
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+    brought.push(this);
+  });
+  return brought;
 }
 
 describe('only a fresh press by a person, on figures they have seen, sends money', () => {
@@ -191,9 +201,48 @@ describe('a step the person still owes holds the money', () => {
     await confirmReview();
     expect(send.mock.calls[0]![0].acceptedRiskTier).toBe(3);
   });
+
+  // Catches: a step still owed at the top of a window the person has scrolled down, so that Confirm seems to do nothing.
+  it('brings the step that holds the press into view', async () => {
+    const brought = broughtIntoView();
+    steps = { waits: false, acceptedRiskTier: null, parts: <p data-testid="step" />, held: () => true };
+    await open();
+    await confirmReview();
+    expect(send).not.toHaveBeenCalled();
+    expect(brought.map((el) => el.contains(part('step')))).toEqual([true]);
+  });
 });
 
 describe('the review always shows what would be sent now', () => {
+  // Catches: what the order does to the position, the highest fee or the price now under the details, out of sight, so a person confirms without them.
+  it('starts with the order and what it does to the position, its highest fee and the price now', async () => {
+    await open();
+    const shown = [...part('review')!.querySelectorAll<HTMLElement>('[data-line]')].map((line) => line.dataset.line);
+    expect(shown).toEqual(['side', 'position', 'highest-fee', 'price-now', 'lock']);
+  });
+
+  // Catches: figures that changed, said at the top of a window the person has scrolled down.
+  it('brings the notice into view when the figures change', async () => {
+    const brought = broughtIntoView();
+    await open();
+    await painted();
+    expect(brought).toEqual([]);
+    quote.mockResolvedValue(ok(ready('0.2')));
+    await later(30_000);
+    expect(brought.map((el) => el.contains(part('review-changed')))).toEqual([true]);
+  });
+
+  // Catches: the answer to the order out of sight, or "Nothing is sent until you confirm" still standing beside it.
+  it('brings the answer to the order into view', async () => {
+    const brought = broughtIntoView();
+    await open();
+    expect(confirm().getAttribute('aria-describedby')).toBe(part('review-keys')?.id);
+    await confirmReview();
+    expect(brought.map((el) => el.contains(part('answer')))).toEqual([true]);
+    expect(part('review')?.querySelector('[data-line], [data-testid="answer"]')).toBe(part('answer'));
+    expect(part('review-keys')).toBeNull();
+  });
+
   // Catches: figures that moved under the finger: the person confirms long 1 and it sends against long 0.2.
   it('says that the position changed, and waits for a new look before it can be confirmed', async () => {
     await open();
@@ -257,6 +306,15 @@ describe('the review always shows what would be sent now', () => {
     expect(part('review-pending')).toBeNull();
     await confirmReview();
     expect(send.mock.calls[0]![0].guard.target.version).toBe('long:0.5');
+  });
+
+  // Catches: a closed window whose read is still waiting for the venue, and asks it again for minutes.
+  it('stops its reads when it closes', async () => {
+    await open();
+    const [closed] = quote.mock.calls[0]!;
+    expect(closed.aborted).toBe(false);
+    act(() => review.close());
+    expect(closed.aborted).toBe(true);
   });
 
   // Catches: a first refusal left in an empty window instead of going back to the ticket with its reason.

@@ -782,8 +782,9 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
 };
 
 export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
+  const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
   return o.trigger
-    ? t(`trigger_${o.trigger.state}`, {
+    ? t(`trigger_${o.trigger.state === 'waiting' && ended ? 'ended' : o.trigger.state}`, {
         kind: word(t, 'type', o.trigger.role),
         price: hidden ? HIDDEN_MASK : displayAmount(o.trigger.price),
         source: word(t, 'source', o.trigger.source),

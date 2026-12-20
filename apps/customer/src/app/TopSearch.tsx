@@ -6,18 +6,11 @@ import { useLocation } from './location';
 import { shellCopy } from './shell-copy';
 import { useEventListener, useWhenSet } from '../shared/outside';
 import { isMac } from '../shared/platform';
+import { openSearch, useSearchBox } from '../shared/search-entry';
 
 const Finder = lazy(() => import('./Finder'));
 
 export type Kind = 'all' | 'markets' | 'screens' | 'help' | 'activity';
-
-const typingTarget = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-
-const OPEN_SEARCH = 'intafaced:open-search';
-export function openTopSearch() {
-  window.dispatchEvent(new Event(OPEN_SEARCH));
-}
 
 export function useHeldSearch() {
   const [values, setValues] = useState<CommandValues>({});
@@ -55,21 +48,24 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
   const boxRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const { open, setOpen, used, setUsed, query, setKind } = held;
+  const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind } = held;
   useWhenSet(open || null, () => {
     inputRef.current?.focus();
   });
   const passingThrough = useLocation().split('?')[0] === '/';
 
-  function show() {
+  function show(startText?: string) {
     if (!open) {
-      if (document.querySelector('dialog[open], [aria-modal="true"]')) return false;
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
     }
     setUsed(true);
     setOpen(true);
-    return true;
+    inputRef.current?.focus();
+    if (startText === undefined) return inputRef.current?.select();
+    setQuery(startText);
+    setActive(0);
+    setKind('all');
   }
   function close(restoreFocus = false) {
     if (!restoreFocus) setOpen(false);
@@ -80,20 +76,11 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
     }
   }
 
-  useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
-    const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
-    const chord = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k';
-    if ((slash || chord) && !event.defaultPrevented) {
-      if (!open && !show()) return;
-      event.preventDefault();
-      if (open && chord) return close(true);
-      inputRef.current?.focus();
-      if (slash && !location.pathname.startsWith('/trade')) {
-        held.setQuery('/');
-        held.setActive(0);
-        held.setKind('all');
-      } else inputRef.current?.select();
-    }
+  useSearchBox({
+    shown: open,
+    open: show,
+    close: () => close(true),
+    slashText: () => (location.pathname.startsWith('/trade') ? undefined : '/'),
   });
   useEventListener<globalThis.KeyboardEvent>(
     open ? document : null,
@@ -105,10 +92,6 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
     },
     true,
   );
-  useEventListener<Event>(window, OPEN_SEARCH, () => {
-    inputRef.current?.focus();
-    show();
-  });
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) close();
   });
@@ -123,7 +106,7 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
         words={query || (words ?? t('Search markets'))}
         kbd={isMac ? '⌘K' : 'Ctrl K'}
         expanded={open}
-        onPress={() => (open ? inputRef.current?.focus() : show())}
+        onPress={() => openSearch()}
       />
       {used && open && (
         <Suspense fallback={null}>

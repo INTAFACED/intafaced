@@ -58,6 +58,7 @@
     "garden/no-own-market-read": "error",
     "garden/no-read-only-use-owner": "error",
     "garden/no-duplicate-wallet-bar": "error",
+    "garden/no-own-search-key": "error",
     "garden/no-hand-venue-answer": "error",
     "garden/unread-is-not-empty": "error",
     "garden/no-own-venue-number": "error",

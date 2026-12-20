@@ -2,7 +2,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
 import type { Ref } from '@intafaced/contracts/actions/ref';
 import type { ReviewedOrder } from '@intafaced/contracts/trade-venue-review-procedures';
-import { useReview } from '../../../../actions/review/host';
+import { useReview, type Review } from '../../../../actions/review/host';
 import { ReviewSheet } from '../../../../actions/review/ReviewSheet';
 import { useSend } from '../../../../actions/send';
 import { createPortal } from 'react-dom';
@@ -68,6 +68,7 @@ import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
 import { lostStop } from './lost-stop';
 import { venueProtectCopy } from './venue-protect-copy';
 import { VenueCalculator } from './VenueCalculator';
+import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { exitLinesCopy } from './exit-lines-copy';
@@ -96,14 +97,7 @@ function VenueCalculatorWithFees({
   test: boolean;
 }) {
   const venue = useVenueApi();
-  const drawsOnDeployersAccount = market.listedBy?.known === true && market.listedBy.value.kind === 'hip3';
-  const account = market.marginModes.includes('cross') && !drawsOnDeployersAccount ? owner : null;
-  const summary = useVenueRead(
-    (signal) => (account ? venue.accountSummary(account, signal, venueId) : Promise.resolve(null)),
-    `calc-account-summary:${venueId}:${account ?? ''}`,
-    60_000,
-  );
-  const cross = summary.data?.value.crossAvailable;
+  const cross = useCrossAvailable(market, { owner, venueId });
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -121,11 +115,8 @@ function VenueCalculatorWithFees({
       market={resolved}
       venueName={venueName}
       builderFeeBps={builderFeeBps}
-      crossAvailable={cross?.known ? cross.value : null}
-      reading={
-        (needRates && published.data === null && published.failure === null) ||
-        (account !== null && summary.data === null && summary.failure === null)
-      }
+      crossAvailable={cross.free}
+      reading={(needRates && published.data === null && published.failure === null) || cross.reading}
       test={test}
     />
   );
@@ -378,6 +369,8 @@ function PositionsTable({
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
   const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
+  const closeReview = useReview();
+  const [closing, setClosing] = useState<Closing | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
@@ -391,6 +384,8 @@ function PositionsTable({
       run={run}
       closeSlippageBps={closeSlippageBps}
       onDone={onDone}
+      review={closeReview}
+      onReview={setClosing}
     />
   );
   const keysOf = (row: VenuePosition) => (
@@ -419,7 +414,7 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
-      <BreakevenAnswer note={breakevenNote(row.symbol)} />
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} />
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
@@ -540,6 +535,7 @@ function PositionsTable({
         />
       )}
       <AsOfLine of={positions} />
+      {closeReview.shown && closing ? <CloseReview review={closeReview} {...closing} /> : null}
       {open && dialogMarket && open.kind === 'protect' ? (
         <ProtectDialog
           market={dialogMarket}
@@ -606,6 +602,31 @@ interface CloseDraft {
   readonly order: ReviewedOrder;
 }
 
+interface Closing {
+  readonly order: ReviewedOrder;
+  readonly market: VenueMarket;
+}
+
+function CloseReview({ review, order, market }: Closing & { review: Review }) {
+  const { t } = futuresVenueCopy.useCopy();
+  return (
+    <ReviewSheet
+      review={review}
+      title={t('Close review title', { symbol: order.symbol })}
+      testId="venue-close-review"
+      confirmLabel={t('Close confirm')}
+      assets={{ base: market.baseAsset, quote: market.quoteAsset }}
+      lines={(ready) => <CloseLines order={ready?.order ?? order} preview={ready?.preview.value} market={market} />}
+      after={
+        <>
+          <AsOfLine asOf={review.shown?.ready?.preview.asOf} />
+          <p className="lt-quiet">{t('Close review note')}</p>
+        </>
+      }
+    />
+  );
+}
+
 function CloseLines({ order, preview, market }: { order: ReviewedOrder; preview: VenuePreview | undefined; market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -656,6 +677,8 @@ function CloseControl({
   run,
   closeSlippageBps,
   onDone,
+  review,
+  onReview,
 }: {
   position: VenuePosition;
   figuresAsOf: string | null;
@@ -664,12 +687,13 @@ function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
+  review: Review;
+  onReview: (closing: Closing) => void;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const review = useReview();
   const send = useSend(owner);
   const [percent, setPercent] = useState('40');
   const part = closePart(percent);
@@ -677,6 +701,7 @@ function CloseControl({
   const [draft, setDraft] = useState<CloseDraft | null>(null);
   const [fromLast, setFromLast] = useState(false);
   const sendingLast = useRef(false);
+  const [busyLast, setBusyLast] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const [reading, setReading] = useState(false);
@@ -703,7 +728,7 @@ function CloseControl({
       const next = await draftOf(market, part, now);
       if (stop.signal.aborted) return;
       setDraft(next);
-      if (now) openReview(next.order, now.ref, stop.signal);
+      if (now) openReview({ order: next.order, market }, now.ref);
       else setFromLast(true);
     } catch (e) {
       refuse(e instanceof Error ? e.message : String(e));
@@ -748,12 +773,13 @@ function CloseControl({
     onDone();
   };
 
-  function openReview(order: ReviewedOrder, target: Ref, signal: AbortSignal) {
+  function openReview({ order, market }: Closing, target: Ref) {
+    onReview({ order, market });
     let maxMs: number | undefined = CLOSE_HOLD_WAIT_MAX_MS;
     review.open({
       id: 'position.close',
-      quote: () => {
-        const heard = venue.review({ owner, target, order }, { signal, maxMs });
+      quote: (closed) => {
+        const heard = venue.review({ owner, target, order }, { signal: closed, maxMs });
         maxMs = undefined;
         return heard;
       },
@@ -773,8 +799,10 @@ function CloseControl({
   async function confirmLast({ order }: CloseDraft) {
     if (sendingLast.current) return;
     sendingLast.current = true;
+    setBusyLast(true);
     const answer = await run(order);
     sendingLast.current = false;
+    setBusyLast(false);
     setFromLast(false);
     answered(answer, order);
   }
@@ -812,22 +840,6 @@ function CloseControl({
           {problem}
         </p>
       ) : null}
-      {review.shown && draft && market ? (
-        <ReviewSheet
-          review={review}
-          title={t('Close review title', { symbol: position.symbol })}
-          testId="venue-close-review"
-          confirmLabel={t('Close confirm')}
-          assets={{ base: market.baseAsset, quote: market.quoteAsset }}
-          lines={(ready) => <CloseLines order={ready?.order ?? draft.order} preview={ready?.preview.value} market={market} />}
-          after={
-            <>
-              <AsOfLine asOf={review.shown.ready?.preview.asOf} />
-              <p className="lt-quiet">{t('Close review note')}</p>
-            </>
-          }
-        />
-      ) : null}
       {fromLast && draft && market ? (
         <Sheet
           open
@@ -840,7 +852,7 @@ function CloseControl({
               <Button tone="secondary" data-autofocus="" onClick={() => setFromLast(false)}>
                 {v('Close review')}
               </Button>
-              <Button tone="primary" onClick={() => void confirmLast(draft)}>
+              <Button tone="primary" busy={busyLast} onClick={() => void confirmLast(draft)}>
                 {t('Close confirm')}
               </Button>
             </>
