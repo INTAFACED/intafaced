@@ -51,6 +51,16 @@ it('opens Summit on a fresh desktop and keeps a saved Trade workspace on return'
   expect(panel('depth')).not.toBeNull();
 });
 
+// Catches: the Summit starting layout displacing an explicit Trade link before any layouts have been saved.
+it('opens a fresh desktop Trade link on Trade without marking the layout lost', () => {
+  viewport(1440);
+  open('?layout=trade');
+  expect(active()).toBe('Trade');
+  expect(panel('orders')).not.toBeNull();
+  expect(panel('layout-lost')).toBeNull();
+  expect(new URLSearchParams(location.search).get('layout')).toBe('trade');
+});
+
 // Catches: losing the Summit grid when the ticket is removed or moving a divider with a layout shortcut. Generic grid tests cannot see portal or key events.
 it('keeps Summit and the ticket draft through removal and restore, and accepts only unmodified arrows for resizing', () => {
   viewport(1440);

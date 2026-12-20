@@ -130,9 +130,11 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     },
     [deskMarket, listed, width, publicDesk],
   );
+  const path = useLocation();
+  const asked = layoutOf(path);
   const [first] = useState(() => {
     const initial = firstLayouts(names, markets, presets);
-    if (!wide || parts.kind !== 'perpetual' || parts.starter !== 'summit') return book.firstOf(initial);
+    if (!wide || parts.kind !== 'perpetual' || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
     const starter = { id: 'summit', name: t('Summit'), desk: buildPlan('trade') };
     return book.firstOf({ active: starter.id, layouts: [starter, ...initial.layouts.filter((one) => one.id !== 'trade')] });
   });
@@ -150,11 +152,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     ),
   );
   const layout = activeLayout(state);
-  const address = useLocation();
-  const accountAsked = accountSheetAsked(address);
+  const accountAsked = accountSheetAsked(path);
   const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
-  const path = useLocation();
   const ordersPlace = ordersPlaceOf(path);
   const ordersTitle = useVenueOrdersTitle(path);
   const beforeOrders = useRef<string | null>(null);
@@ -246,7 +246,6 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     navigate(layoutHref(here(), shownId), how === 'replace' || chosen);
   };
   const [lost, setLost] = useState(false);
-  const asked = layoutOf(address);
   useWhenSet(asked !== null && asked !== state.active ? asked : null, () => {
     const here = location.pathname + location.search + location.hash;
     const id = layoutOf(here);

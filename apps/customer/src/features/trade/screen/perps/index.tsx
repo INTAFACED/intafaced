@@ -10,12 +10,15 @@ import type { DeskFrame } from '../futures/desk-parts';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
 
+const summitFrame: DeskFrame = (parts) => <PerpsFrame {...parts} starter="summit" />;
+
 export default function PerpsScreen({
   search,
   venue: readByOpener,
-  frame = PerpsFrame,
+  starter = 'trade',
   signedOut,
-}: ScreenProps & { frame?: DeskFrame; venue?: VenueMode; signedOut?: VenueMarketStates }) {
+}: ScreenProps & { starter?: 'summit' | 'trade'; venue?: VenueMode; signedOut?: VenueMarketStates }) {
+  const frame = starter === 'summit' ? summitFrame : PerpsFrame;
   const ownRead = useVenueMode(readByOpener !== undefined || signedOut !== undefined);
   const symbol = new URLSearchParams(search).get('symbol');
   if (signedOut)
