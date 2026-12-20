@@ -7998,7 +7998,179 @@
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [1898, 1555] }
+    { "t": "union", "options": [1898, 1555] },
+    {
+      "t": "object",
+      "shape": [
+        ["idempotencyKey", 1901],
+        ["assetId", 1902],
+        ["total", 1903],
+        ["mode", 1904],
+        ["parts", 1905],
+        ["note", 1909],
+        ["expiresAt", 1911],
+        ["source", 1912]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
+    { "t": "enum", "values": ["even", "exact"] },
+    {
+      "t": "array",
+      "el": 1906,
+      "checks": [
+        { "k": "min_length", "n": 2 },
+        { "k": "max_length", "n": 50 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["userId", 1907],
+        ["amount", 1908]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "optional", "in": 1903 },
+    { "t": "optional", "in": 1910 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "format",
+          "format": "datetime",
+          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/"
+        }
+      ]
+    },
+    { "t": "optional", "in": 1913 },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 1914],
+        ["id", 1915]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["card", "transfer"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "object", "shape": [["splitId", 1917]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["limit", 1919]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    {
+      "t": "object",
+      "shape": [
+        ["groupId", 1921],
+        ["userIds", 1922]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "array",
+      "el": 1907,
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 50 }
+      ]
+    },
+    { "t": "object", "shape": [["groupId", 1924]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["idempotencyKey", 1901],
+        ["name", 1926],
+        ["assetId", 1902],
+        ["memberUserIds", 1927]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 60 }
+      ]
+    },
+    { "t": "array", "el": 1907, "checks": [{ "k": "max_length", "n": 50 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["groupId", 1929],
+        ["idempotencyKey", 1901],
+        ["paidByUserId", 1907],
+        ["amount", 1903],
+        ["mode", 1904],
+        ["parts", 1905],
+        ["note", 1909]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["groupId", 1931],
+        ["limit", 1919]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["limit", 1919]], "catchall": "strict" }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8063,6 +8235,9 @@
     "bills.recurring.list": 219,
     "bills.recurring.pause": 220,
     "bills.runDue": 222,
+    "billSplit.create": 1900,
+    "billSplit.get": 1916,
+    "billSplit.list": 1918,
     "business.addMember": 224,
     "business.approvals": 230,
     "business.approve": 238,
@@ -8368,6 +8543,14 @@
     "ownMoves.message": 1384,
     "ownMoves.recordDeposit": 1387,
     "ownMoves.toWallet": 1389,
+    "paymentGroup.addMembers": 1920,
+    "paymentGroup.balances": 1923,
+    "paymentGroup.create": 1925,
+    "paymentGroup.expense.add": 1928,
+    "paymentGroup.expense.list": 1930,
+    "paymentGroup.get": 1923,
+    "paymentGroup.leave": 1923,
+    "paymentGroup.list": 1932,
     "payYourself.record": 1391,
     "payYourself.setRule": 1395,
     "personalRequest.cancel": 1397,

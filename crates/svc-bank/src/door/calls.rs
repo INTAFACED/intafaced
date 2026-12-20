@@ -61,7 +61,7 @@ impl Slice {
 }
 
 /// The 536 calls.
-pub static CALLS: [Call; 537] = [
+pub static CALLS: [Call; 548] = [
     Call {
         path: "accountDetails.get",
         kind: Kind::Query,
@@ -1208,6 +1208,60 @@ pub static CALLS: [Call; 537] = [
         kind: Kind::Mutation,
         access: Access::Job,
         slice: Slice::Bills,
+        has_input: true,
+    },
+    Call {
+        path: "billSplit.create",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "billSplit.get",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "billSplit.list",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
         has_input: true,
     },
     Call {
@@ -6844,6 +6898,150 @@ pub static CALLS: [Call; 537] = [
         }),
         slice: Slice::Spaces,
         has_input: false,
+    },
+    Call {
+        path: "paymentGroup.addMembers",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.balances",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.create",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.expense.add",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.expense.list",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.get",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.leave",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
+    },
+    Call {
+        path: "paymentGroup.list",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Transfers,
+        has_input: true,
     },
     Call {
         path: "payYourself.record",

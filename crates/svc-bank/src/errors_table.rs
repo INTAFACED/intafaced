@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 622] = [
+pub static CODES: [Row; 643] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -3744,6 +3744,132 @@ pub static CODES: [Row; 622] = [
     Row {
         code: "bank.limit_grant_unset",
         trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_terms_unset",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_too_many_people",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_over_limit",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_parts_invalid",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_parts_mismatch",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_part_zero",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_person_repeated",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_person_unknown",
+        trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_conflict",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_not_found",
+        trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_source_not_found",
+        trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_source_unsettled",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_source_mismatch",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.split_source_used",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_not_found",
+        trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_name_invalid",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_conflict",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_not_member",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_full",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_balance_open",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.pay_group_expense_conflict",
+        trpc: "CONFLICT",
         copy: None,
         suffix: false,
     },

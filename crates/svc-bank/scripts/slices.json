@@ -26,7 +26,17 @@
     "bankAccount.*",
     "recovery.*"
   ],
-  "transfers": ["transfers.*", "limits.*", "fees.schedule.*", "personalRequest.*", "safety.*", "holds.*", "ops.runDueTransfers"],
+  "transfers": [
+    "transfers.*",
+    "limits.*",
+    "fees.schedule.*",
+    "personalRequest.*",
+    "billSplit.*",
+    "paymentGroup.*",
+    "safety.*",
+    "holds.*",
+    "ops.runDueTransfers"
+  ],
   "ops-desk": [
     "ops.heldSends",
     "ops.releaseHeldSend",
