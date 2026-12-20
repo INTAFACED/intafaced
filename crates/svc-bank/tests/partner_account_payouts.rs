@@ -15,7 +15,7 @@ use std::sync::{Mutex, mpsc};
 use support::TestDb;
 use svc_bank::door::BankDoor;
 use svc_bank::errors::Refusal;
-use svc_bank::partner::{AccountRef, Funding, LABEL, MoveRequest, payouts_account};
+use svc_bank::partner::{AccountRef, Funding, MoveRequest, TEST_LABEL as LABEL, payouts_account};
 use svc_bank::partner_account::cash_out::ledger::{Recipe, Withdrawal};
 use svc_bank::partner_account::cash_out::payout_sim::{Partner, RAIL};
 use svc_bank::partner_account::cash_out::receipt::{hkdf_sha256_32, hmac_sha256};

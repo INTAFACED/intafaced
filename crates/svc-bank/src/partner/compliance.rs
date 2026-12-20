@@ -4,7 +4,7 @@ use service_kit::money::Amount;
 use service_kit::time::Instant;
 use sha2::{Digest, Sha256};
 
-use super::{AccountRef, CLOSURE_PAYOUT_KEY, LABEL, MoveRequest, State, payouts_account, refuse};
+use super::{AccountRef, CLOSURE_PAYOUT_KEY, MoveRequest, State, label, payouts_account, refuse};
 use crate::errors::Refusal;
 
 pub const REQUIREMENTS: [&str; 2] = [
@@ -184,7 +184,7 @@ impl Compliance {
             status: "open",
             answered_at: None,
             file: None,
-            label: LABEL,
+            label: label(),
         };
         list.push(row.clone());
         Ok(row)
@@ -209,7 +209,7 @@ impl Compliance {
             missed_effect: REVIEW_MISSED,
             status: "open",
             answered_at: None,
-            label: LABEL,
+            label: label(),
         };
         list.push(row.clone());
         Ok(row)
@@ -343,7 +343,7 @@ impl Compliance {
             kind: kind.to_owned(),
             requested_at: now,
             partner_ref: format!("test-partner-data-{:08}", self.seq),
-            label: LABEL,
+            label: label(),
         };
         list.push(row.clone());
         Ok(row)
@@ -487,7 +487,7 @@ impl State {
             paid_out_at: None,
             closed_at: (!pending).then_some(now),
             reopened_at: None,
-            label: LABEL,
+            label: label(),
         };
         self.compliance
             .closures
