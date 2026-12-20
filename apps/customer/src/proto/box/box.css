@@ -5,10 +5,20 @@
   --bx-edge: color-mix(in srgb, var(--bx-text) var(--bx-share-edge), transparent);
   --bx-edge-on: color-mix(in srgb, var(--bx-text) var(--bx-share-edge-on), transparent);
   --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet), transparent);
-  --bx-hint: color-mix(in srgb, var(--bx-text) 40%, transparent);
+  --bx-hint: color-mix(in srgb, var(--bx-text) var(--bx-share-hint), transparent);
   --bx-wrong: color-mix(in srgb, var(--bx-red) 60%, transparent);
-  --bx-lift:
-    inset 0 0 0 var(--app-hairline) var(--bx-hair), 0 var(--app-sp-5) var(--app-sp-7) color-mix(in srgb, var(--bx-shade) 30%, transparent);
+  --bx-line-out: color-mix(in srgb, var(--bx-shade) 95%, transparent);
+  --bx-cast: var(--bx-drop-near) color-mix(in srgb, var(--bx-shade) var(--bx-share-drop-near), transparent);
+  --bx-lift: inset 0 0 0 var(--app-hairline) var(--bx-hair), var(--bx-cast);
+  /* Light falls on the glass from above and below, so the rim is bright there and dark at the sides. */
+  --bx-rim:
+    inset 0 var(--bx-edge-line) 0 color-mix(in srgb, var(--bx-shine) 12%, transparent),
+    inset 0 var(--app-hairline) 0 color-mix(in srgb, var(--bx-shine) 14%, transparent),
+    inset 0 calc(var(--app-hairline) * 2) var(--bx-rim-soft) color-mix(in srgb, var(--bx-shine) 5%, transparent),
+    inset 0 calc(var(--bx-edge-line) * -1) 0 color-mix(in srgb, var(--bx-shine) 12%, transparent),
+    inset 0 calc(var(--app-hairline) * -1) 0 color-mix(in srgb, var(--bx-shine) 10%, transparent),
+    inset 0 calc(var(--app-hairline) * -2) var(--bx-rim-soft) color-mix(in srgb, var(--bx-shine) 4%, transparent),
+    var(--bx-edge-line) 0 0 var(--bx-line-out), calc(var(--bx-edge-line) * -1) 0 0 var(--bx-line-out);
   color-scheme: var(--bx-scheme);
   --bx-pointed: var(--bx-hover);
   font-family: var(--app-font-ui);
@@ -119,8 +129,8 @@
   contain: layout style paint;
   border-radius: var(--bx-window-r);
   box-shadow:
-    0 0 0 var(--app-hairline) color-mix(in srgb, var(--bx-shade) 30%, transparent),
-    var(--bx-lift);
+    0 0 0 var(--bx-edge-line) var(--bx-line-out),
+    var(--bx-drop) color-mix(in srgb, var(--bx-shade) var(--bx-share-drop), transparent);
 }
 .bx-own::before,
 .bx-box::before,
@@ -133,7 +143,46 @@
   border-radius: inherit;
   background: var(--bx-glass);
   backdrop-filter: var(--bx-frost);
+  box-shadow: inset 0 0 0 var(--app-hairline) var(--bx-hair);
   pointer-events: none;
+}
+.bx-own::before,
+.bx-act::before,
+.bx-foot::before {
+  backdrop-filter: var(--bx-frost-near);
+  box-shadow: var(--bx-rim);
+}
+/* The greys a surface needs to stay readable: each takes its own strength from the theme. */
+.bx .bx-row[aria-selected='true'],
+.bx .bx-row[data-on],
+.bx .bx-answer[aria-selected='true'],
+.bx .bx-w[aria-selected='true'] {
+  --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet-on), transparent);
+  --app-text-2: var(--bx-quiet);
+  --app-text-3: var(--bx-quiet);
+}
+.bx .bx-act {
+  --bx-hint: color-mix(in srgb, var(--bx-text) var(--bx-share-hint-menu), transparent);
+  --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet-menu), transparent);
+  --app-text-2: var(--bx-quiet);
+  --app-text-3: var(--bx-quiet);
+}
+.bx .bx-act .bx-row[aria-selected='true'] {
+  --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet-menu-on), transparent);
+}
+.bx .bx-foot,
+.bx .bxt-bar {
+  --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet-bar), transparent);
+  --app-text-2: var(--bx-quiet);
+  --app-text-3: var(--bx-quiet);
+}
+.bx .bx-foot button:hover {
+  --bx-quiet: color-mix(in srgb, var(--bx-text) var(--bx-share-quiet-bar-on), transparent);
+  --app-text-2: var(--bx-quiet);
+  --app-text-3: var(--bx-quiet);
+}
+.bx .bx-form {
+  --bx-hint: color-mix(in srgb, var(--bx-text) var(--bx-share-hint-field), transparent);
 }
 .bx-box .bx-body {
   scrollbar-width: none;
@@ -681,7 +730,7 @@
   white-space: nowrap;
 }
 .bx-answer > svg {
-  color: var(--bx-hint);
+  color: color-mix(in srgb, var(--bx-text) 40%, transparent);
 }
 .bx-answer :is(.bx-q, p:not(.bx-warn)) {
   color: var(--app-text-1);
@@ -714,7 +763,7 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--bx-menu-r);
-  box-shadow: var(--bx-lift);
+  box-shadow: var(--bx-cast);
   isolation: isolate;
   overflow: hidden;
 }
@@ -1317,6 +1366,7 @@
   .bx {
     --bx-glass: var(--bx-plate) !important;
     --bx-frost: none;
+    --bx-frost-near: none;
   }
 }
 

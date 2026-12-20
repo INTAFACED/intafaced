@@ -83,6 +83,11 @@
   --bx-themes-w: 230px; /* look-drift-allow: ours, nothing measured */
   --bx-glow-step: 2px; /* look-drift-allow: measured, 19 Dec */
   --bx-shake: 1px;
+  --bx-frost-near: blur(10px); /* look-drift-allow: measured, 20 Dec */
+  --bx-rim-soft: 5px; /* look-drift-allow: measured, 20 Dec */
+  --bx-edge-line: 0.5px; /* look-drift-allow: measured, 20 Dec */
+  --bx-drop: 0 18px 39px; /* look-drift-allow: measured, 20 Dec */
+  --bx-drop-near: 0 7px 23px; /* look-drift-allow: measured, 20 Dec */
   --bx-frost: blur(30px); /* look-drift-allow: the window's own blur, from the shared theme draft */
   --bx-m-ask: 120ms;
   --bx-m-loading: 750ms;

@@ -124,6 +124,8 @@ export function readableOnTag(hex: string, { color: { background, backgroundSeco
   return lifted(rgbOf(hex), grounds, least);
 }
 
+const HINT = 0.4;
+const DROP = { dark: [0.7, 0.38], light: [0.3, 0.3] } as const;
 const GLASS_LEAST = 4.5;
 const WARN_LEAST = 3.1;
 const GREY: Rgb = [128, 128, 128];
@@ -145,6 +147,34 @@ export function glassOver(t: Theme, behind: string) {
     selected: hexOf(mix(plain, rgbOf(t.color.selection), 0.1)),
     menu: hexOf(mix(plain, menu.color, menu.strength)),
     bar: hexOf(mix(plain, bar.color, bar.strength)),
+  };
+}
+
+const READS_LEAST = 4.5;
+// The dark greys keep their measured strength unless they read too faintly on the glass over a middle grey page.
+function greysOf(t: Theme) {
+  const { window, windowEnd, menu, bar } = layersOf(t);
+  const plates = [window, windowEnd].map((l) => mix(GREY, l.color, l.strength));
+  const over = (l: { color: Rgb; strength: number }) => plates.map((p) => mix(p, l.color, l.strength));
+  const lit = (grounds: readonly Rgb[], share: number, by = rgbOf(t.color.selection)) => grounds.map((g) => mix(g, by, share));
+  const text = rgbOf(lifted(rgbOf(t.color.text), plates, GLASS_LEAST));
+  const reads = (from: number, grounds: readonly Rgb[]) => {
+    if (t.appearance === 'light') return from;
+    let percent = Math.round(from * 100);
+    while (percent < 100 && grounds.some((g) => contrastOf(mix(g, text, percent / 100), g) < READS_LEAST)) percent += 1;
+    return percent / 100;
+  };
+  const { textSecondary: quiet, rowSelected, rowHover } = t.derived;
+  return {
+    hint: reads(HINT, plates),
+    'hint-menu': reads(HINT, over(menu)),
+    'hint-field': reads(HINT, lit(plates, rowHover, rgbOf(source.fill))),
+    quiet: reads(quiet, plates),
+    'quiet-on': reads(quiet, lit(plates, rowSelected)),
+    'quiet-menu': reads(quiet, over(menu)),
+    'quiet-menu-on': reads(quiet, lit(over(menu), rowSelected)),
+    'quiet-bar': reads(quiet, over(bar)),
+    'quiet-bar-on': reads(quiet, lit(over(bar), rowHover)),
   };
 }
 
@@ -178,10 +208,13 @@ export function styleOf(t: Theme, scheme: Scheme): Record<`--${string}`, string>
     '--bx-down': onGlass(down),
     '--bx-warn': lifted(rgbOf(readableOnTag(t.color.yellow, t)), plates, WARN_LEAST),
     '--bx-shade': source.shade,
+    '--bx-shine': source.fill,
     '--bx-fill': `color-mix(in srgb, ${source.fill} ${share(t.derived.rowHover)}, transparent)`,
     '--bx-plate': hexOf(mix(plates[0]!, plates[1]!, 0.5)),
     '--bx-glass': top === foot ? top : `linear-gradient(${top}, ${foot})`,
-    '--bx-share-quiet': share(t.derived.textSecondary),
+    ...Object.fromEntries(Object.entries(greysOf(t)).map(([name, n]) => [`--bx-share-${name}`, share(n)])),
+    '--bx-share-drop': share(DROP[t.appearance][0]),
+    '--bx-share-drop-near': share(DROP[t.appearance][1]),
     '--bx-share-wash': share(t.derived.rowSelected),
     '--bx-share-hover': share(t.derived.rowHover),
     '--bx-share-hair': share(t.derived.separator),

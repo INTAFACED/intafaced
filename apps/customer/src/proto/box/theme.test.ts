@@ -154,3 +154,25 @@ describe('the theme', () => {
     expect(readLook('not json')).toEqual(readLook(null));
   });
 });
+
+// Catches: a grey on the dark glass fading under 4.5:1, or one lifted that was already readable
+it.each([
+  ['hint', 'plain', 0.4],
+  ['hint-menu', 'menu', 0.4],
+  ['quiet', 'plain', 0.6],
+  ['quiet-on', 'selected', 0.6],
+  ['quiet-menu', 'menu', 0.6],
+  ['quiet-bar', 'bar', 0.6],
+] as const)('the dark %s grey reads at 4.5:1 on the %s glass and is lifted no further than that', (name, where, measured) => {
+  const ground = glassOver(dark, '#808080')[where];
+  const share = parseFloat(styleOf(dark, 'green-up')[`--bx-share-${name}`]!) / 100;
+  const reads = (n: number) => {
+    const grey = [1, 3, 5].map((i) => {
+      const under = parseInt(ground.slice(i, i + 2), 16);
+      return Math.round(under + (255 - under) * n);
+    });
+    return contrast(`#${grey.map((v) => v.toString(16).padStart(2, '0')).join('')}`, ground);
+  };
+  expect(reads(share)).toBeGreaterThanOrEqual(4.45);
+  if (share !== measured) expect(reads(share - 0.02)).toBeLessThan(4.5);
+});
