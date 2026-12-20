@@ -26,6 +26,8 @@ import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-key
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { requestLane } from './venue-lane.js';
+import { watchedVenue } from './watched-venue.test-harness.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 let testNowMs = TEST_NOW_MS;
@@ -1209,8 +1211,9 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   });
 
   describe('#12956: a fired stop whose first send got no answer', () => {
-    let plan: ('lose' | 'land_then_lose')[] = [];
+    let plan: ('lose' | 'land_then_lose' | 'down')[] = [];
     let sent: PreparedVenueAction[] = [];
+    let lanes: (string | null)[] = [];
     const isClose = (prepared: PreparedVenueAction) =>
       prepared.intent.kind === 'place_order' && prepared.intent.clientOrderKey.startsWith('protection:fire:');
 
@@ -1223,8 +1226,11 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
           return async (prepared: PreparedVenueAction, signature: Parameters<HttpUserVenue['submit']>[1]) => {
             if (!isClose(prepared) || prepared.intent.kind !== 'place_order') return target.submit(prepared, signature);
             sent.push(prepared);
+            lanes.push(requestLane());
             const step = plan.shift();
             if (step === 'lose') return { definite: false as const, reason: 'timeout' as const };
+            if (step === 'down')
+              throw new VenueRefusalError({ venueId: target.venue.id, code: 'venue_down', detail: 'TEST: the venue could not be asked' });
             if (step === 'land_then_lose') {
               await target.submit(prepared, signature);
               return { definite: false as const, reason: 'connection_lost' as const };
@@ -1250,6 +1256,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     beforeEach(() => {
       plan = [];
       sent = [];
+      lanes = [];
       door = doorOn(lossy);
       build('intafaced unit TEST protection seed #12956');
     });
@@ -1295,6 +1302,27 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect(sent).toHaveLength(2);
       expect(await ourFills()).toHaveLength(1);
       expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({ status: 'filled', failure: null });
+    });
+
+    // Catches: a triggered stop written off as failed because the venue could not be asked for a moment, so the position stays open with no stop; "venue_down" and a real refusal are one error class, so types pass.
+    it('a closing order that could not be sent, because the venue could not be asked, leaves the stop firing, and the next pass closes the position once', async () => {
+      plan = ['down'];
+      const stop = await crossedStop();
+      expect(sent).toHaveLength(1);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'firing' });
+      expect((await p.list(person, owner)).find((v) => v.id === stop.id)).toMatchObject({
+        status: 'triggered',
+        failure: expect.stringMatching(/could not send the closing order .* it tries again on every pass$/),
+      });
+      expect(await position()).toMatchObject({ size: a('1') });
+      await p.tick();
+      await p.tick();
+      expect(sent).toHaveLength(2);
+      expect(lanes).toEqual(['order', 'order']);
+      expect(sent[1]!.digest).toBe(sent[0]!.digest);
+      expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired', failure: null });
+      expect(await position()).toBeUndefined();
+      expect(await ourFills()).toHaveLength(1);
     });
 
     it('a mark past the stored worst price: the stored order is refused, then one fresh order from the new mark closes the position', async () => {
@@ -1378,8 +1406,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
   }
 
+  let watched: ReturnType<typeof watchedVenue>;
   function onVenueLikeHyperliquid(keySeed?: string) {
-    door = doorOn(likeHyperliquid);
+    watched = watchedVenue(likeHyperliquid);
+    door = doorOn(watched.connect);
     build(keySeed);
   }
 
@@ -1507,8 +1537,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       await pass();
       expect(await armed()).toEqual([]);
 
+      watched.asked.length = 0;
       await fill('0.5');
       await pass();
+      expect(watched.asked.map((a) => `${a.step}: ${a.lane}`)).toEqual([
+        'prepare: order',
+        'submit: order',
+        'prepare: order',
+        'submit: order',
+      ]);
       const first = [
         ['stop_loss', '2850', '0.5'],
         ['take_profit', '3200', '0.5'],

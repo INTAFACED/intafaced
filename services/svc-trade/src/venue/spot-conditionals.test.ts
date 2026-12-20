@@ -15,6 +15,7 @@ import { SPOT_ENGINE_LABEL, SpotConditionalError, VenueSpotConditionals, spotKey
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { watchedVenue } from './watched-venue.test-harness.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
@@ -73,6 +74,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   );
 
   let door: UserVenueDoor;
+  let watched: ReturnType<typeof watchedVenue>;
   let actions: InMemoryPreparedActionStore;
   let listings: MemoryVenueListingStore;
   let store: InMemorySpotConditionalStore;
@@ -152,7 +154,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       recordedAt: new Date('2026-01-01T00:00:00.000Z'),
     });
     door = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }),
+      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }))).connect,
       appEnv: 'test',
       store: (actions = new InMemoryPreparedActionStore()),
       stepUp: { check: async () => ({ ok: true }) } as never,
@@ -271,6 +273,29 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     expect(await order(spotKeys.fire(row))).toMatchObject({ status: 'canceled' });
     expect((await balance(BASE)).locked).toBe(a('0'));
   });
+
+  // Catches: a triggered stop written off as failed because the venue could not be asked for a moment, so nothing is sold and nothing protects the holding any more; "venue_down" and a real refusal are one error class, so types pass.
+  it.each(['prepare', 'submit'] as const)(
+    'a crossed stop that finds the venue out of reach at its %s stays firing and sells once on the next pass',
+    async (step) => {
+      await approveAgent();
+      await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('1.1'), price: a('94'), timeInForce: 'GTC' });
+      const made = await s.create(person, req({ kind: 'stop_market', triggerPrice: '95' }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      const row = () => store.rows.get(made.conditional.id)!;
+      await printAt('94');
+      watched.downOnceAt(step);
+      await s.tick();
+      expect(watched.asked.at(-1)).toEqual({ step, lane: 'order' });
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      expect((await balance(BASE)).free).toBe(a('10'));
+      await s.tick();
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect(await order(spotKeys.fire(row()))).toMatchObject({ side: 'sell', type: 'market', status: 'filled' });
+      expect((await balance(BASE)).free).toBe(a('9'));
+    },
+  );
 
   it('a stop-market fires as one IOC sell at the owner’s protection; a frozen account gets no order and the stop fails in words', async () => {
     await approveAgent();
