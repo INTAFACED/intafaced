@@ -294,7 +294,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             let reviews = state.compliance.reviews(user);
             drop(state);
             Ok(Json::obj([
-                ("label", Json::str(crate::partner::LABEL)),
+                ("label", Json::str(crate::partner::label())),
                 (
                     "steps",
                     Json::Array(
