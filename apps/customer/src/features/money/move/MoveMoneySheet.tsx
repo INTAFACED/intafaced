@@ -928,7 +928,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         <p className="app-label app-t2">{t('Send note')}</p>
       </>,
       valid && !own ? (
-        <Key variant="lime" href={`/wallet/send?to=${address}${token ? `&token=${token}` : ''}`}>
+        <Key variant="lime" href={`/wallet/send?to=${address}${token ? `&pick=${token}` : ''}`}>
           {t('Go send')}
         </Key>
       ) : undefined,

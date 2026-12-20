@@ -86,15 +86,16 @@
 </header>
 <div class="lt-body">
 <p class="lt-muted">Sent on Base Sepolia test network. Irreversible.</p>
-<p class="lt-muted">Connect a wallet to continue.</p>
 <form aria-label="Send" class="lt-stack">
 <label class="lt-field">
 <span id="wallet-send-token-label">Token</span>
 <select aria-labelledby="wallet-send-token-label" aria-describedby="wallet-send-token-note">
 <option value="">Choose a token</option>
-<option value="native">ETH (the network’s own currency)</option>
+<optgroup label="Base Sepolia test network">
+<option value="native">ETH</option>
+</optgroup>
 </select>
-<small id="wallet-send-token-note">Native currency only.</small>
+<small id="wallet-send-token-note">Some tokens could not be read just now.</small>
 </label>
 <div class="lit-field-control">
 <label for="_r_2_">Amount</label>
@@ -106,7 +107,8 @@
 <input autocomplete="off" spellcheck="false" id="_r_3_" aria-describedby="_r_3_-hint" data-slot="input" value="">
 <span id="_r_3_-hint" data-part="hint">0x… address</span>
 </div>
-<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review</button>
+<button disabled="" aria-describedby="wallet-send-why" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review</button>
+<p id="wallet-send-why" class="lt-muted" role="status" data-testid="send-why-off" data-why="wallet">Connect a wallet to continue.</p>
 </form>
 </div>
 </section>
@@ -165,7 +167,7 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 90 -->
+<!-- as on the desktop: 92 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

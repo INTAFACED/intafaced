@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
@@ -7,7 +7,10 @@ import { protocolCopy } from '../copy';
 import { isRegionBlocked, RegionContext } from '../region';
 import { WALLET_SECTIONS } from '../routes';
 import { ConnectPanel } from './ConnectPanel';
+import { APP_CHAIN_ID } from './eip1193';
 import { SendPanel } from './SendPanel';
+import { useSendTokens } from './send-tokens';
+import { sameAddress } from './transfer';
 import { WalletProvider } from './WalletProvider';
 import { useWalletFrame } from './wallet-frame';
 
@@ -32,9 +35,20 @@ function SendRegionNotice({ children }: { children: ReactNode }) {
 export function SendRoom() {
   const frame = useWalletFrame('send');
   const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  const list = useSendTokens();
+  const [picked, setPicked] = useState<string | null>(null);
+  const asked = query.get('token');
+  const suggested = query.get('pick');
+  const byAddress = (address: string | null) => list.tokens.find((token) => sameAddress(token.address, address)) ?? null;
+  const chosen = asked
+    ? byAddress(asked)
+    : picked === null
+      ? byAddress(suggested)
+      : (list.tokens.find((token) => token.id === picked) ?? null);
+  const chainId = chosen?.chainId ?? APP_CHAIN_ID;
   return (
     <SendRegionNotice>
-      <WalletProvider scope={WALLET_SECTIONS.send}>
+      <WalletProvider scope={WALLET_SECTIONS.send} chainId={chainId}>
         <div className="desk-room" lang={frame.lang} data-route="wallet">
           <FlowTemplate
             title={frame.title}
@@ -42,10 +56,10 @@ export function SendRoom() {
             section={frame.sections}
             step={
               <div className="lt-stack">
-                <SendPanel to={query.get('to') ?? ''} token={query.get('token') ?? ''} />
+                <SendPanel to={query.get('to') ?? ''} asked={asked !== null} list={list} chosen={chosen} onPick={setPicked} />
               </div>
             }
-            summary={<ConnectPanel />}
+            summary={<ConnectPanel chainId={chainId} />}
           />
         </div>
       </WalletProvider>

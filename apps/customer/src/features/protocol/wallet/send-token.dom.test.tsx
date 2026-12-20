@@ -1,0 +1,122 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const OWNER = '0x00000000000000000000000000000000000000aa';
+const FRIEND = '0x52908400098527886E0F7030069857D2E4169EE7';
+const POOL = { address: '0x00000000000000000000000000000000000000b1', name: 'TEST Token A', symbol: 'TESTA', decimals: 18 };
+const DEPOSIT = {
+  chainId: 421614,
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  tokenDecimals: 6,
+  address: '0x00000000000000000000000000000000000000d1',
+  asset: 'USDC',
+};
+
+import { TestResourceProvider } from '../../../shared/resource';
+import { TestSessionProvider } from '../../session';
+import { SendRoom } from './SendRoom';
+import { TestWalletProvider } from './WalletProvider';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let root: Root | undefined;
+let chainId = 421614;
+let usdc = 0n;
+beforeEach(() => {
+  chainId = 421614;
+  usdc = 0n;
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  document.body.replaceChildren();
+});
+
+const word = (value: bigint) => `0x${value.toString(16).padStart(64, '0')}`;
+const readOnTheWalletsOwnNetwork = async (method: string, params: unknown[]) => {
+  if (method === 'eth_getBlockByNumber') return { number: '0x10', timestamp: '0x6930f000' };
+  if (method === 'eth_getBalance') return word(5n * 10n ** 17n);
+  const to = (params[0] as { to?: string }).to?.toLowerCase();
+  if (method !== 'eth_call') return null;
+  if (chainId === DEPOSIT.chainId) return to === DEPOSIT.token ? word(usdc) : null;
+  return to === POOL.address ? word(7n * 10n ** 18n) : null;
+};
+const unanswered = () => new Promise(() => undefined);
+const VENUE = { enabled: true, available: true, test: true, chainId: DEPOSIT.chainId, deposit: DEPOSIT };
+const rest = (path: string) => (path === '/venue/status' ? Promise.resolve({ ok: true, data: VENUE }) : unanswered());
+
+async function open(search: string) {
+  window.history.replaceState(null, '', `/wallet/send${search}`);
+  const ready = (data: unknown) => ({ resource: { status: 'ready' as const, data }, reload: () => undefined });
+  const resources = (_load: unknown, key: string) =>
+    key === 'send:pairs'
+      ? ready({ tokens: [POOL] })
+      : key.startsWith('embedded-wallet-address:')
+        ? ready({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } })
+        : { resource: { status: 'loading' as const }, reload: () => undefined };
+  const wallet = { status: 'connected', address: OWNER, chainId, guard: { ok: true }, wallets: [], read: readOnTheWalletsOwnNetwork };
+  const api = { query: unanswered, mutate: unanswered, call: unanswered, rest, canWrite: () => false };
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () =>
+    root!.render(
+      <TestSessionProvider value={{ session: null, userId: 'u-1', api }}>
+        <TestResourceProvider value={resources as never}>
+          <TestWalletProvider value={wallet}>
+            <SendRoom />
+          </TestWalletProvider>
+        </TestResourceProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  await act(() => vi.waitFor(() => expect(options().filter((option) => option?.includes('·'))).toHaveLength(4)));
+}
+
+const form = () => document.querySelector('form')!;
+const review = () => form().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const options = () => [...form().querySelectorAll('option')].map((option) => option.textContent);
+async function type(field: 0 | 1, value: string) {
+  const input = form().querySelectorAll('input')[field]!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+// Catches: Send refusing the very coin deposits arrive as, by its contract address, with Review off and no reason beside it; every type and schema allows that screen.
+it('from Home, the coin the venue takes is chosen on its own network, each token shows its balance, and Review says what keeps it off', async () => {
+  await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
+  expect(form().querySelector('select')!.selectedOptions[0]!.textContent).toBe('USDC · 0');
+  expect(form().textContent).not.toMatch(/The code asked|0x1baabb/i);
+  await type(0, '100');
+  expect(review().disabled).toBe(true);
+  expect(form().textContent).toContain('USDC: you hold 0.');
+
+  act(() => root!.unmount());
+  usdc = 250_000_000n;
+  await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
+  expect(document.body.textContent).toContain('Sent on Arbitrum Sepolia test network.');
+  expect(review().disabled).toBe(true);
+  expect(form().textContent).toContain('Enter the amount to send.');
+  await type(0, '250.000001');
+  expect(review().disabled).toBe(true);
+  expect(form().textContent).toContain('USDC: you hold 250, less than the amount you typed.');
+  await type(0, '100');
+  expect(review().disabled).toBe(false);
+});
+
+// Catches: a balance read from the network the wallet is on shown as what it holds on another one, where that money is not.
+it('a token on a network the wallet is not on reads as not known, never as the balance of the network it is on', async () => {
+  chainId = 84532;
+  await open('');
+  expect(options()).toEqual(['Choose a token', 'ETH · 0.5', 'TEST Token A · 7', 'ETH · balance not known', 'USDC · balance not known']);
+});
+
+// Catches: a payment asked for in one token paid in another because the page could not send the one asked for.
+it('asked to pay in a token it cannot send, it says so without an address and lets nothing else be sent in its place', async () => {
+  await open(`?to=${FRIEND}&token=0x00000000000000000000000000000000000000ee`);
+  await type(0, '1');
+  expect(form().querySelector('select')!.disabled).toBe(true);
+  expect(review().disabled).toBe(true);
+  expect(form().textContent).toContain('You were asked to pay in a token that can’t be sent from here.');
+  expect(form().textContent).not.toContain('00ee');
+});

@@ -21,6 +21,12 @@ export async function openWalletCard(page) {
   await expect(roomsNav(page)).toBeVisible();
 }
 
+/** Chooses a token by its name in the Send form, whose list shows how much of each the wallet holds beside the name. */
+export async function chooseSendToken(form, name) {
+  const option = form.locator('option').filter({ hasText: new RegExp(`^${name}(?: · .+)?$`) });
+  await form.getByRole('combobox', { name: 'Token', exact: true }).selectOption(await option.getAttribute('value'));
+}
+
 /** Connects the TEST wallet in this page on /wallet, until the page shows that wallet's own address. */
 export async function connectBrowserWallet(page) {
   await page.goto('/wallet');
