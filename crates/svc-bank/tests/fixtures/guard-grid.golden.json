@@ -3961,6 +3961,42 @@
       ],
       "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222"
     },
+    "ops.paymentDisputeAsk": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"support:ops\" is required",
+        null,
+        "FORBIDDEN Scope \"support:ops\" requires an interactive session and cannot be used from an API key"
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222"
+    },
+    "ops.paymentDisputeCase": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"admin:read\" is required",
+        null,
+        "FORBIDDEN Scope \"admin:read\" requires an interactive session and cannot be used from an API key"
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222"
+    },
+    "ops.paymentDisputeDecide": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"support:ops\" is required",
+        null,
+        "FORBIDDEN Scope \"support:ops\" requires an interactive session and cannot be used from an API key"
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222"
+    },
+    "ops.paymentDisputeDesk": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"admin:read\" is required",
+        null,
+        "FORBIDDEN Scope \"admin:read\" requires an interactive session and cannot be used from an API key"
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222"
+    },
     "ops.poolTotals": {
       "answers": ["UNAUTHORIZED Authentication required", "FORBIDDEN One of admin:read, admin:treasury is required", null],
       "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222211112222222211112222222211112222222211112222222211112222222211112222222211112222222211112222"
@@ -4393,6 +4429,16 @@
       "answers": [
         "UNAUTHORIZED Authentication required",
         "FORBIDDEN Scope \"bank:write\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "paymentDisputes.questions": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:read\" is required",
         "FORBIDDEN Verification tier \"full\" required for bank in DE",
         "FORBIDDEN The United States is not served at launch.",
         null
