@@ -419,6 +419,7 @@ function HomeFace({
       ? start.state === 'new'
       : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0));
   const refused = launch === null && portfolio.status === 'refused';
+  const portfolioRoom = desktop && !fresh && !refused;
   const actionMode: ActionMode = refused ? (verifyFirst(portfolio.code) ? 'verify' : 'refused') : fresh ? 'new' : 'normal';
   const arriving = useArriving(fresh);
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
@@ -430,7 +431,7 @@ function HomeFace({
     notice,
     steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
-    connect: start.connect && (!desktop || fresh || refused) ? <ConnectCard /> : null,
+    connect: start.connect && !portfolioRoom ? <ConnectCard /> : null,
   };
 
   const drawn: DrawnFace = {
@@ -478,7 +479,11 @@ function HomeFace({
   };
 
   const panels: Record<HomePanelId, ReactNode> = {
-    work: fresh ? <NextSteps {...next} busiest={busiest} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} /> : <NextStep {...next} />,
+    work: fresh ? (
+      <NextSteps {...next} busiest={busiest} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} />
+    ) : (
+      <NextStep {...next} part={portfolioRoom ? 'start' : 'all'} />
+    ),
     markets:
       showMarkets && shows('markets') ? (
         <HomeMarkets
@@ -535,9 +540,10 @@ function HomeFace({
     >
       <AppScope>
         <h1 data-sr-only="">{t('Home')}</h1>
-        {desktop && !fresh && !refused ? (
+        {portfolioRoom ? (
           <>
             <HomeNotices />
+            <NextStep {...next} part="waiting" />
             <PortfolioWorkspace
               figure={figure}
               hidden={hideBalances}

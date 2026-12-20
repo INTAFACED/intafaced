@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, prepareDemoPage, startDemoNode } from '../../tests/demo-world/page.mjs';
+import { walletAnswer } from '../../tests/demo-world/wallet.mjs';
 
 const REFUSAL = { code: 'one_figure.unanswered', message: 'The demo world has no answer for this call.' };
 const NUMBER = /[-+−]?\$?\d[\d,]*(?:\.\d+)?/;
@@ -262,6 +263,8 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
         await expect(wing).not.toBeEmpty();
       }
       expect((await markets.boundingBox()).x).toBeGreaterThan(rail);
+      const recent = await activity.boundingBox();
+      expect((await page.locator('#root .portfolio-watch').boundingBox()).x).toBeGreaterThanOrEqual(recent.x + recent.width);
     }
     await expect(chart).toBeInViewport({ ratio: 0.99 });
     await expect(order).toBeInViewport({ ratio: 1 });
@@ -308,4 +311,38 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
   await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);
+});
+
+// Catches: a portfolio that tucks what waits for the person (here the backup after a first trade) behind More.
+test('the wallet backup stays in sight above the portfolio, and the order stays on screen', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
+  await page.route('**/api/protocol/trpc/embeddedWallet.status*', async (route) => {
+    const now = await page.evaluate(() => Date.now());
+    const { status, json } = walletAnswer(route.request().url(), 'GET', { now });
+    await route.fulfill({ status, json });
+  });
+  await page.goto('/home');
+  await connectDemoWallet(page, { signedIn: true });
+  const reminder = page.getByTestId('home-backup');
+  const order = page.getByTestId('portfolio-order').locator('input').first();
+  await expect(order).toBeVisible({ timeout: 30000 });
+  await demoBuy(page);
+  await order.fill('100');
+  const review = page.getByTestId('portfolio-order').getByRole('button', { name: 'Review buy', exact: true });
+  await expect(review).toBeEnabled();
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [2560, 1440],
+    [5120, 1440],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(reminder, 'the reminder at ' + width).toBeInViewport({ ratio: 1 });
+    await expect(reminder.getByRole('link', { name: 'Back up', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(order, 'the order at ' + width).toBeInViewport({ ratio: 1 });
+    await expect(review, 'the review at ' + width).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });
