@@ -72,7 +72,7 @@ afterEach(() => {
   host.remove();
 });
 
-function render() {
+function render(approvedBps: string) {
   root = createRoot(host);
   const mounted = root;
   act(() =>
@@ -93,7 +93,7 @@ function render() {
           positions: EMPTY_LIST,
           openOrders: EMPTY_LIST,
           fills: EMPTY_LIST,
-          approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
+          approval: { data: { asOf: ASOF, value: approvedBps }, failure: null, reload: vi.fn() },
         }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
@@ -136,9 +136,9 @@ function render() {
   );
 }
 
-async function openLimitReview(value: VenuePreview) {
+async function openLimitReview(value: VenuePreview, approvedBps = '0.5') {
   preview.mockResolvedValue({ ok: true, data: { asOf: ASOF, value } });
-  render();
+  render(approvedBps);
   await act(async () => {
     parts!.toTicketOn(parts!.market)('buy', { size: '0.2', price: '95' });
   });
@@ -188,6 +188,32 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'lock')).toBe('1.9 USDC');
     expect(lineText(sheet, 'total')).toBe('1.9038 USDC');
     expect(lineText(sheet, 'total-note')).toBeNull();
+  });
+
+  // Catches: "Total to commit" cut off at the bottom of the window that still opens while our fee isn't approved yet (#14164).
+  it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
+    const sheet = await openLimitReview(
+      {
+        symbol: 'XEXB-PERP',
+        kind: 'perpetual',
+        lock: { asset: 'USDC', amount: '1.9' },
+        role: 'maker',
+        venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
+        builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
+        perpetual: {
+          leverageBps: 100_000,
+          marginMode: 'isolated',
+          initialMargin: { known: true, value: '1.9' },
+          liquidationPrice: { known: true, value: '87.4' },
+        },
+      },
+      '0',
+    );
+    const order = [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map(
+      (e) => e.dataset.line,
+    );
+    expect(order.slice(0, 7)).toEqual(['lock', 'venue-fee', 'builder-fee', 'initial-margin', 'liquidation', 'leverage', 'total']);
+    expect(order.indexOf('total')).toBeLessThan(order.indexOf('market'));
   });
 
   // Catches: a figure the person decides on (their position, the total, a fee) pushed below the window's fold.
