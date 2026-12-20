@@ -19,6 +19,7 @@ import { engineActor } from './protections.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime } from './venue-bot-runtime.js';
+import { inOrderLane } from './venue-lane.js';
 import type { SpotConditional, SpotConditionalKind, SpotConditionalStatus, SpotConditionalStore } from './spot-conditional-store.js';
 import {
   assertTradingLevel,
@@ -28,7 +29,13 @@ import {
   type VenueOrderByKey,
 } from './user-venue-door.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
-import { finalOrderRefusal } from './door-refusal.js';
+import { finalOrderRefusal, venueNotAsked } from './door-refusal.js';
+
+type AgentSend =
+  | { readonly kind: 'done'; readonly order: UserVenueOrder | null }
+  | { readonly kind: 'refused'; readonly detail: string }
+  | { readonly kind: 'not_sent'; readonly detail: string }
+  | { readonly kind: 'pending' };
 
 export type SpotConditionalErrorCode =
   | 'trade.spot_conditional_invalid'
@@ -816,7 +823,7 @@ export class VenueSpotConditionals {
     const prices = new Map<string, Amount | null>();
     for (const row of await this.deps.store.live()) {
       try {
-        if (row.status === 'firing') await this.fire(row);
+        if (row.status === 'firing') await inOrderLane(() => this.fire(row));
         else if (row.status === 'cancelling') await this.finishCancel(row);
         else if (row.status === 'placing') {
           if (row.kind === 'oco' && this.deps.now().getTime() - row.createdAt.getTime() < PLACING_OWNED_BY_REQUEST_MS) continue;
@@ -833,7 +840,7 @@ export class VenueSpotConditionals {
           const claim = { whilePriced: { trigger: row.triggerPrice, limit: row.limitPrice } };
           if (!(await this.deps.store.move(row.id, row.status, 'firing', this.deps.now(), claim))) continue;
           fired += 1;
-          await this.fire({ ...row, status: 'firing' });
+          await inOrderLane(() => this.fire({ ...row, status: 'firing' }));
         }
       } catch (err) {
         process.stderr.write(
@@ -955,7 +962,7 @@ export class VenueSpotConditionals {
       },
     );
     const at = this.deps.now();
-    if (result.kind === 'pending') return;
+    if (result.kind === 'pending' || result.kind === 'not_sent') return;
     if (result.kind === 'refused') {
       const failure = `the venue refused the ${row.kind === 'oto' ? 'close' : 'take profit'}: ${result.detail}`;
       if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true })) return;
@@ -996,7 +1003,7 @@ export class VenueSpotConditionals {
         continue;
       }
       const sent = await this.sendAsAgent(row, { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: key });
-      if (sent.kind === 'pending') return;
+      if (sent.kind === 'pending' || sent.kind === 'not_sent') return;
       if (sent.kind === 'refused') {
         const again = await this.orderOf(row, key);
         if (!again || again.state !== 'accepted' || !again.order || !VENUE_ORDER_FINAL[again.order.status]) return;
@@ -1007,7 +1014,7 @@ export class VenueSpotConditionals {
 
   private async cancelOnVenue(row: SpotConditional, key: string): Promise<boolean> {
     const result = await this.sendAsAgent(row, { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: key });
-    return result.kind !== 'pending';
+    return result.kind !== 'pending' && result.kind !== 'not_sent';
   }
 
   private async fire(row: SpotConditional): Promise<void> {
@@ -1048,7 +1055,7 @@ export class VenueSpotConditionals {
       builderFee: null,
     };
     const result = await this.sendAsAgent(row, intent);
-    if (result.kind === 'pending') return;
+    if (result.kind === 'pending' || result.kind === 'not_sent') return;
     if (result.kind === 'refused') return this.settle(row, null, result.detail);
     return this.settle(row, result.order, null);
   }
@@ -1092,7 +1099,7 @@ export class VenueSpotConditionals {
     opts: {
       readonly beforeSign?: () => Promise<boolean>;
     } = {},
-  ): Promise<{ kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' }> {
+  ): Promise<AgentSend> {
     let tier: Principal['tier'] = 'none';
     if (intent.kind === 'place_order') {
       if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
@@ -1147,7 +1154,7 @@ export class VenueSpotConditionals {
     } catch (err) {
       if (err instanceof AuthError)
         return { kind: 'refused', detail: `your verification level no longer allows an order (${err.message})` };
-      if (err instanceof VenueRefusalError) return { kind: 'refused', detail: err.refusal.detail };
+      if (err instanceof VenueRefusalError) return { kind: venueNotAsked(err) ? 'not_sent' : 'refused', detail: err.refusal.detail };
       const final = finalOrderRefusal(err);
       if (final !== null) return { kind: 'refused', detail: final };
       throw err;
@@ -1166,7 +1173,7 @@ export class VenueSpotConditionals {
         })
       ).outcome;
     } catch (err) {
-      if (err instanceof VenueRefusalError) return { kind: 'refused', detail: err.refusal.detail };
+      if (err instanceof VenueRefusalError) return { kind: venueNotAsked(err) ? 'not_sent' : 'refused', detail: err.refusal.detail };
       const final = finalOrderRefusal(err);
       if (final !== null) return { kind: 'refused', detail: final };
       throw err;

@@ -1632,9 +1632,8 @@ test('an identity call the app drops while a hold is declared is not a tester fa
   const { frontApp, FRONT_EVENT } = await import('./beta-front.mjs');
   const { readFrontEvents } = await import('./beta-testers.mjs');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
-  const gone = http.createServer();
-  const deadPort = await listen(gone);
-  await new Promise((resolve) => gone.close(resolve));
+  /** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+  const deadPort = 4;
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const refreshOn = async (state) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-hold-'));

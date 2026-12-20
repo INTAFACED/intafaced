@@ -139,6 +139,7 @@ export class VenueGrid {
       investment,
       market: {
         tickSize: market.tickSize,
+        priceSignificantFigures: market.priceSignificantFigures ?? null,
         lotSize: market.lotSize,
         minQty: market.lotSize,
         minNotional: market.minOrderNotional ?? ZERO,

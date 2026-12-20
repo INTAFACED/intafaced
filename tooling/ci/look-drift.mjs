@@ -60,6 +60,9 @@ function deskFindings(code, kind, asksWidth) {
     }
   return found;
 }
+const APP_LINE = /\(\s*(?:min|max)-width\s*:\s*102[34](?:\.\d+)?px\s*\)|\bwidth\s*[<>]=?\s*102[34](?:\.\d+)?px/;
+const FIRST_PAINT = /^apps\/customer\/src\/app\/boot\.ts$/;
+const APP_BY_WIDTH = /\binner(?:Width|\.width)\b[^;]*\b102[34]\b/;
 
 const NAMED =
   'white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|silver|gold|navy|teal|cyan|magenta|lime|maroon|olive|aqua|fuchsia|brown|indigo|violet';
@@ -265,7 +268,7 @@ export function oldTokens(code) {
   return out;
 }
 
-export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, room = false, product = null } = {}) {
+export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, room = false, product = null, firstPaint = false } = {}) {
   if (ALLOW.test(line)) return [];
   const code =
     kind === 'css'
@@ -281,6 +284,12 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, r
   if (product && OTHER_LOOK[product].test(code)) found.add("another product's look");
   const asksWidth = /@(?:media|container)\b/.test(code);
   if (product === 'desk') for (const rule of deskFindings(code, kind, asksWidth)) found.add(rule);
+  if (
+    product === 'app' &&
+    !firstPaint &&
+    (kind === 'css' ? state.appLine && /(?:^|[\s;{])display\s*:\s*none\b/.test(code) : APP_LINE.test(line) || APP_BY_WIDTH.test(line))
+  )
+    found.add('an app chosen by width');
   if (kind === 'css') {
     const query = asksWidth || state.query > 0;
     const decl = cssDeclarations(code);
@@ -365,20 +374,29 @@ export function judgeFile(path, text, only = null, rooms = new Set()) {
   if (!SCOPE.test(path) || NOT_JUDGED.test(path)) return { findings: [], allowed: [] };
   const kind = path.endsWith('.css') ? 'css' : 'ts';
   const room = path.startsWith('apps/customer/');
-  const look = { newLook: blockSides(path, rooms), room, product: room ? (DESK_HOME.test(path) ? 'desk' : 'app') : null };
+  const look = {
+    newLook: blockSides(path, rooms),
+    room,
+    product: room ? (DESK_HOME.test(path) ? 'desk' : 'app') : null,
+    firstPaint: FIRST_PAINT.test(path),
+  };
   const findings = [];
   const allowed = [];
   const state = { query: 0 };
   const comments = { comment: false };
   let depth = 0;
   let pendingQuery = false;
+  let pendingApp = false;
   let inComment = false;
   const queryDepths = [];
+  const appDepths = [];
   text.split('\n').forEach((line, i) => {
     const n = i + 1;
     if (kind === 'css') {
       if (/@(?:media|container)\b/.test(line)) pendingQuery = true;
+      if (/@media\b/.test(line) && APP_LINE.test(line)) pendingApp = true;
       state.query = queryDepths.length + (pendingQuery ? 1 : 0);
+      state.appLine = appDepths.length > 0 || pendingApp;
       let quote = null;
       for (let k = 0; k < line.length; k++) {
         const c = line[k];
@@ -395,14 +413,15 @@ export function judgeFile(path, text, only = null, rooms = new Set()) {
           k++;
         } else if (c === '"' || c === "'") quote = c;
         else if (c === '{') {
-          if (pendingQuery) {
-            queryDepths.push(depth);
-            pendingQuery = false;
-          }
+          if (pendingApp) appDepths.push(depth);
+          if (pendingQuery) queryDepths.push(depth);
+          pendingApp = false;
+          pendingQuery = false;
           depth++;
         } else if (c === '}') {
           depth--;
-          if (queryDepths.length && queryDepths[queryDepths.length - 1] === depth) queryDepths.pop();
+          if (queryDepths.at(-1) === depth) queryDepths.pop();
+          if (appDepths.at(-1) === depth) appDepths.pop();
         }
       }
     }
@@ -568,6 +587,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       "\n  size outside the desk's values, or a name the desk doesn't have: everything the desk is drawn with is in" +
         ' packages/ui/src/tokens/products/desk-values.ts, and packages/ui/src/tokens/products/desk.md lists every name. Read one with' +
         ' var(--lit-*) or var(--ds-*). To add a value, add it there first, then run pnpm --filter @intafaced/ui exec tsx src/tokens/generate.ts.',
+    );
+  if (findings.some((x) => x.rule === 'an app chosen by width'))
+    console.error(
+      '\n  an app chosen by width: the desktop app and the phone app are separate products (project-state decision PR #5070), and only' +
+        ' packages/ui/src/product.ts says which one is on screen. Draw what belongs to one app inside <OnlyOn on="desktop"> or' +
+        ' <OnlyOn on="phone">, or ask useAppProduct(); never draw both and hide one with a style.',
     );
   if (findings.some((x) => x.rule === 'unimported stylesheet'))
     console.error(

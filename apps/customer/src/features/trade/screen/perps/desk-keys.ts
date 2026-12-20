@@ -11,6 +11,7 @@ import {
 } from '@intafaced/contracts/desk-settings-preferences';
 import { useContext } from 'react';
 import { currentPreferences } from '../../../../shared/preferences';
+import { typing } from '../../../../shared/typing';
 import { DeskSettingsContext, keptSettings, type DeskSettingsValue } from './desk-settings';
 
 export { boundKey, type DeskKey, type DeskKeyAction, type DeskKeys };
@@ -19,11 +20,6 @@ export type KeyEvent = Pick<
   KeyboardEvent,
   'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'repeat' | 'defaultPrevented' | 'target'
 >;
-
-export const typing = (target: EventTarget | null) =>
-  typeof HTMLElement !== 'undefined' &&
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 const DIALOG = 'dialog[open], [role="dialog"]:not([data-trading-keys]), [role="alertdialog"]';
 

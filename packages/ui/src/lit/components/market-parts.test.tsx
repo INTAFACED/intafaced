@@ -62,7 +62,7 @@ describe('MarketTable as a desk watchlist', () => {
 describe('a phone-width table keeps its header for screen readers (#14561)', () => {
   const css = [
     readFileSync(new URL('./components.css', import.meta.url), 'utf8'),
-    readFileSync(new URL('../../app/components/collection.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../app/phone/collection.css', import.meta.url), 'utf8'),
   ]
     .join('\n')
     .replace(/\/\*[\s\S]*?\*\//g, '');

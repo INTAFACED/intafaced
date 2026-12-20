@@ -144,7 +144,7 @@ import { ServerAgentKeys, SqlServerAgentKeyStore } from './venue/server-agent-ke
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
-import { installPersonLane } from './venue/venue-lane.js';
+import { installRequestLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
 import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
@@ -411,7 +411,7 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
-installPersonLane(app);
+installRequestLane(app);
 installTradeErrorHandler(app);
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 const agentConnectionStore = new SqlAgentConnectionStore(sql);

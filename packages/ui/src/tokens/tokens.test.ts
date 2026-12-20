@@ -11,13 +11,8 @@ import * as canonical from './index.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const appCss = readFileSync(join(here, '../app/app.css'), 'utf8');
-const partsCss = readFileSync(join(here, '../app/components/parts.css'), 'utf8');
-const partsSharedCss = readFileSync(join(here, '../app/components/parts-shared.css'), 'utf8');
-const partsMoneyCss = readFileSync(join(here, '../app/components/parts-money.css'), 'utf8');
-const partsHomeCss = readFileSync(join(here, '../app/components/parts-home.css'), 'utf8');
-const partsWayinCss = readFileSync(join(here, '../app/components/parts-wayin.css'), 'utf8');
-const partsAccountCss = readFileSync(join(here, '../app/components/parts-account.css'), 'utf8');
-const partsToolsCss = readFileSync(join(here, '../app/components/parts-tools.css'), 'utf8');
+const apps = ['desktop', 'phone'] as const;
+const sheetOf = (app: (typeof apps)[number], name: string) => readFileSync(join(here, `../app/${app}/${name}.css`), 'utf8');
 
 const parseHex = (h: string): readonly [number, number, number] => {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(h.trim());
@@ -119,37 +114,38 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
   });
 
   // Catches: real coin SVGs sitting on a grey plate behind them, or fallback circle missing on .app-coin--none.
-  it('scopes the .app-coin fallback circle plate and text-2 letter tone onto .app-coin--none only (project-state decision PR #4936)', () => {
-    const baseStart = partsSharedCss.indexOf('\n.app-coin {');
-    expect(baseStart).toBeGreaterThan(-1);
-    const baseBody = partsSharedCss.slice(baseStart, partsSharedCss.indexOf('}', baseStart));
-    expect(baseBody).not.toContain('background: var(--app-e2)');
-    expect(partsSharedCss).toMatch(/\.app-coin--none[\s\S]*?background:\s*var\(--app-e2\)/);
-    expect(partsSharedCss).toMatch(/\.app-coin--none[\s\S]*?color:\s*var\(--app-text-2\)/);
-  });
+  it.each(apps)(
+    '%s: scopes the .app-coin fallback circle plate and text-2 letter tone onto .app-coin--none only (project-state decision PR #4936)',
+    (app) => {
+      const partsSharedCss = sheetOf(app, 'parts-shared');
+      const baseStart = partsSharedCss.indexOf('\n.app-coin {');
+      expect(baseStart).toBeGreaterThan(-1);
+      const baseBody = partsSharedCss.slice(baseStart, partsSharedCss.indexOf('}', baseStart));
+      expect(baseBody).not.toContain('background: var(--app-e2)');
+      expect(partsSharedCss).toMatch(/\.app-coin--none[\s\S]*?background:\s*var\(--app-e2\)/);
+      expect(partsSharedCss).toMatch(/\.app-coin--none[\s\S]*?color:\s*var\(--app-text-2\)/);
+    },
+  );
 
   // Catches: duplicate laptop emerald-key grey-out rules across parts.css and parts-shared.css.
   it('enforces the laptop emerald-key grey-out rule in one global place in parts.css (project-state decision PR #4936)', () => {
-    expect(partsCss).toContain(':is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime)');
-    expect(partsSharedCss).not.toContain('.app-scope .app-key--lime:not(.app-sheet .app-key--lime)');
+    expect(sheetOf('desktop', 'parts')).toContain(':is(.app-main, .app-scope) .app-key--lime:not(.app-sheet .app-key--lime)');
+    for (const app of apps)
+      expect(sheetOf(app, 'parts-shared'), app).not.toContain('.app-scope .app-key--lime:not(.app-sheet .app-key--lime)');
   });
 
   // Catches: cross-file duplicate bare selectors (.app-keys, .app-inline, .app-subhead) colliding across parts-*.css.
-  it('declares each of .app-keys, .app-inline, and .app-subhead as a bare selector in at most one parts stylesheet (project-state decision PR #4936)', () => {
-    const sheets: readonly [string, string][] = [
-      ['parts.css', partsCss],
-      ['parts-shared.css', partsSharedCss],
-      ['parts-money.css', partsMoneyCss],
-      ['parts-home.css', partsHomeCss],
-      ['parts-wayin.css', partsWayinCss],
-      ['parts-account.css', partsAccountCss],
-      ['parts-tools.css', partsToolsCss],
-    ];
-    for (const sel of ['.app-keys', '.app-inline', '.app-subhead']) {
-      const owners = sheets
-        .filter(([, css]) => new RegExp(`(?:^|\\n)\\s*${sel.replace('.', '\\.')}\\s*\\{`).test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
-        .map(([name]) => name);
-      expect(owners.length, `${sel} bare owners: ${owners.join(', ')}`).toBeLessThanOrEqual(1);
-    }
-  });
+  it.each(apps)(
+    '%s: declares each of .app-keys, .app-inline, and .app-subhead as a bare selector in at most one parts stylesheet (project-state decision PR #4936)',
+    (app) => {
+      const names = ['parts', 'parts-shared', 'parts-money', 'parts-home', 'parts-wayin', 'parts-account', 'parts-tools'];
+      const sheets = names.map((name) => [`${name}.css`, sheetOf(app, name)] as const);
+      for (const sel of ['.app-keys', '.app-inline', '.app-subhead']) {
+        const owners = sheets
+          .filter(([, css]) => new RegExp(`(?:^|\\n)\\s*${sel.replace('.', '\\.')}\\s*\\{`).test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
+          .map(([name]) => name);
+        expect(owners.length, `${sel} bare owners: ${owners.join(', ')}`).toBeLessThanOrEqual(1);
+      }
+    },
+  );
 });

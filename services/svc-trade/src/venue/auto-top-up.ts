@@ -15,11 +15,13 @@ import {
 } from '@intafaced/venue-contracts';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import type { AutoTopUpAdd, AutoTopUpPermission, AutoTopUpSetting, AutoTopUpStore } from './auto-top-up-store.js';
+import { venueNotAsked } from './door-refusal.js';
 import { engineActor } from './protections.js';
 import { freezePrincipal } from './self-freeze.js';
 import { serverAgentApprovalKey, type NextMode, type ServerAgentKeyStore, type ServerAgentVenueStatus } from './server-agent-keys.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 import { isTypedData, sameOwner, sumOf, VenueBotRuntime } from './venue-bot-runtime.js';
+import { inOrderLane } from './venue-lane.js';
 
 const AUTO_TOP_UP_AGENT_NAME = 'auto-top-up';
 const autoTopUpAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('auto-top-up', owner, agentAddress);
@@ -297,7 +299,7 @@ export class VenueAutoTopUp {
 
   private async pass(s: AutoTopUpSetting): Promise<number> {
     const pending = (await this.deps.store.adds(s.id)).filter((a) => a.state === 'sending');
-    for (const a of pending) await this.send(a);
+    for (const a of pending) await inOrderLane(() => this.send(a));
     if (pending.length > 0) return 0;
     const permission = await this.deps.store.permission(s.userId, s.venueId, s.owner);
     if (!permission) return 0;
@@ -331,7 +333,7 @@ export class VenueAutoTopUp {
       at,
     });
     if (claimed.kind !== 'claimed') return 0;
-    await this.send(claimed.add);
+    await inOrderLane(() => this.send(claimed.add));
     return 1;
   }
 
@@ -349,7 +351,7 @@ export class VenueAutoTopUp {
     try {
       outcome = (await this.deps.door.submit(spec.actor, spec.actionKey, spec.signature)).outcome;
     } catch (err) {
-      if (err instanceof VenueRefusalError) return settle('refused', err.refusal.detail);
+      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return settle('refused', err.refusal.detail);
       throw err;
     }
     if (!outcome.definite) {
@@ -399,7 +401,7 @@ export class VenueAutoTopUp {
         intent: { kind: 'update_isolated_margin', symbol: row.symbol, direction: 'add', amount: row.amount, changeKey: row.changeKey },
       });
     } catch (err) {
-      if (err instanceof VenueRefusalError) return settle('refused', err.refusal.detail);
+      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return settle('refused', err.refusal.detail);
       throw err;
     }
     const p = answer.prepared;

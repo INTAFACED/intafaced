@@ -16,6 +16,7 @@ import type { AlgoQuotedMark } from '../algo/types.js';
 import type { AgentAccountRecord, AgentAccountStore } from '../venue/agent-account-store.js';
 import { AgentVenueRefusal, type AgentOrders } from '../venue/agent-orders.js';
 import type { PreparedActionStore, StoredVenueAction } from '../venue/prepared-action-store.js';
+import { marketProtectionBound } from '../venue/user-venue-door.js';
 import type { PlaceFollowerOrderInput } from './auto-mirror-place.js';
 import { CopyCloseError } from './copy-close-errors.js';
 import type { CopyClosePlaceInput, CopyClosePort, CopyCloseRecord } from './copy-close.js';
@@ -636,10 +637,9 @@ export class VenueCopy {
         'trade.copy_close_unavailable',
       );
     }
-    const slipped = bid - (bid * BigInt(cap)) / 10_000n;
-    const remainder = slipped % market.tickSize;
-    const price = remainder === 0n ? slipped : slipped + (market.tickSize - remainder);
-    if (price <= 0n) throw new CopyCloseError(`${symbol} close floor is not above zero; nothing is sent`, 'trade.copy_close_unavailable');
+    const price = marketProtectionBound('sell', { bid, ask: null }, cap, market.tickSize);
+    if (price === null)
+      throw new CopyCloseError(`${symbol} close floor is not above zero; nothing is sent`, 'trade.copy_close_unavailable');
     return price;
   }
 

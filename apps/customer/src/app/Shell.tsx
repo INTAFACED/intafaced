@@ -11,7 +11,7 @@ import type { Door } from './navigation';
 import { findRoom, roomTitle, safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
 import { AccountButton, MerchantBar } from './TopBar';
-import { TopSearch, useHeldSearch, openTopSearch } from './TopSearch';
+import { TopSearch, useHeldSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { currentReturnLocation, navigate } from './location';
@@ -20,6 +20,7 @@ import { APP_LINKS, appTab } from './app-links';
 import { LazyBell } from './LazyBell';
 import { ProductFrame } from './products/ProductFrame';
 import { useProduct } from '../shared/product';
+import { openSearch } from '../shared/search-entry';
 import { deskFrame } from './products/desk/desk-frame';
 import { desktopFrame } from './products/desktop/desktop-frame';
 import { phoneFrame } from './products/phone/phone-frame';
@@ -112,11 +113,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
       <BrandBar />
     </a>
   );
-  const openWidgets = () => {
-    held.setQuery('');
-    held.setActive(0);
-    openTopSearch();
-  };
   const app = {
     brand,
     bell: session ? <LazyBell path={path} /> : null,
@@ -133,7 +129,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
         ...app,
         tab,
         links: APP_LINKS,
-        widgets: guest ? undefined : openWidgets,
+        widgets: guest ? undefined : () => openSearch(''),
         search: <TopSearch held={held} words={t('Search markets and screens')} />,
       }),
     phone: () =>

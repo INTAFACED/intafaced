@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { encodeVenueWire } from '@intafaced/venue-contracts';
-import { privateRead, privateWrite } from '../route-inventory.js';
+import { orderWrite, privateRead, privateWrite } from '../route-inventory.js';
 import { SpotConditionalError, type VenueSpotConditionals } from './spot-conditionals.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
@@ -59,7 +59,7 @@ export function attachSpotConditionalRoutes(
     return answer(reply, async (s) => ({ orders: await s.list(principal, req.query.owner ?? '') }));
   });
 
-  app.post(SPOT_ORDERS_PATH, privateWrite, async (req, reply) => {
+  app.post(SPOT_ORDERS_PATH, orderWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(
@@ -75,13 +75,13 @@ export function attachSpotConditionalRoutes(
     return answer(reply, (s) => s.review(principal, raw(req)));
   });
 
-  app.patch<{ Params: { id: string } }>(`${SPOT_ORDERS_PATH}/:id`, privateWrite, async (req, reply) => {
+  app.patch<{ Params: { id: string } }>(`${SPOT_ORDERS_PATH}/:id`, orderWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (s) => s.modify(principal, req.params.id, raw(req)));
   });
 
-  app.delete<{ Params: { id: string } }>(`${SPOT_ORDERS_PATH}/:id`, privateWrite, async (req, reply) => {
+  app.delete<{ Params: { id: string } }>(`${SPOT_ORDERS_PATH}/:id`, orderWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (s) => s.cancel(principal, req.params.id));
