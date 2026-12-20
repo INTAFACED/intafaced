@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reviewReady, TEST_ACCOUNT, testPositionRef } from '../../../../actions/review/review.testkit';
+import { press, reviewReady, TEST_ACCOUNT, testPositionRef } from '../../../../actions/review/review.testkit';
 import type { ApiClient } from '../../../../shared/api';
 import type { ReviewedOrder } from '@intafaced/contracts/trade-venue-review-procedures';
 import type { Ref } from '@intafaced/contracts/actions/ref';
@@ -139,11 +139,9 @@ const partial = <T,>(x: Partial<T>): T => x as T;
 const call = vi.fn();
 const reviewOpen = () => document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
 
-function render() {
-  root = createRoot(host);
-  const mounted = root;
+function draw(shown = held.positions) {
   act(() =>
-    mounted.render(
+    root?.render(
       <TestVenueProvider
         owner="0x1111111111111111111111111111111111111111"
         wallet={{}}
@@ -153,7 +151,7 @@ function render() {
         api={{ ...venueApi(partial<ApiClient>({ call })), bestPrices }}
         account={{
           balances: EMPTY_LIST,
-          positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
+          positions: { data: { asOf: ASOF, value: shown }, failure: null, reload: vi.fn() },
           openOrders: EMPTY_LIST,
           fills: EMPTY_LIST,
         }}
@@ -168,6 +166,11 @@ function render() {
       </TestVenueProvider>,
     ),
   );
+}
+
+function render() {
+  root = createRoot(host);
+  draw();
   const row = host.querySelector<HTMLElement>('[data-testid="venue-positions"] tr[data-symbol="ETH-PERP"]')!;
   expect(row).not.toBeNull();
   const close = [...row.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find(
@@ -190,6 +193,31 @@ const pressClose = (close: HTMLButtonElement) =>
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const line = (name: string) => reviewOpen()?.querySelector<HTMLElement>(`[data-line="${name}"]`);
 const confirmClose = () => [...reviewOpen()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close')!;
+
+describe('a close whose answer was lost', () => {
+  // Catches: the window vanishing with the position's row, before the person has read that the position is closed.
+  it('keeps its window when the row is gone, and says that the position is closed', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'],
+    });
+    run.mockResolvedValue({ kind: 'unknown', clientOrderId: null, nonce: null });
+    const { close } = render();
+    await pressClose(close);
+    const { target, order } = quote.mock.calls[0]![0];
+    const pending = { side: order.side, size: order.amount, startedAt: ASOF, resolvesBy: ASOF, blocks: true };
+    quote.mockResolvedValue(said(reviewReady({ target, order, preview: PREVIEW, pending })));
+    await later(50);
+    await press(confirmClose());
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(reviewOpen()?.querySelector('[data-testid="review-unknown"]')?.textContent).toMatch(/^Result unknown/);
+
+    quote.mockResolvedValue(said({ state: 'refused', code: 'trade.venue_target_gone', message: 'TEST', retryAfterSeconds: null }));
+    draw([]);
+    expect(host.querySelector('tr[data-symbol="ETH-PERP"]')).toBeNull();
+    await later(5_000);
+    expect(reviewOpen()?.querySelector('[data-testid="review-unknown"]')?.textContent).toBe('Your position is closed.');
+  });
+});
 
 describe('a close that meets a held account read waits for it and goes on by itself', () => {
   // Catches: a close refused because the venue holds its reads for a moment, so the trader has to notice and press again.

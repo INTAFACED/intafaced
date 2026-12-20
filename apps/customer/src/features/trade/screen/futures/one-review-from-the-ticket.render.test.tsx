@@ -188,6 +188,14 @@ describe('a single order goes from the ticket through the one review', () => {
     expect(run.mock.calls).toEqual([[order, { guard: quoted(target, order).data.guard, acceptedRiskTier: 2 }]]);
   });
 
+  // Catches: the window showing the ticket's own copy of an order, while the server's copy is the one that is sent.
+  it('shows the order as the server will send it', async () => {
+    review.mockImplementation(async ({ target, order }) => quoted(target, { ...order, amount: '0.1' }));
+    render();
+    await fill('0.2');
+    expect(sheet()!.querySelector<HTMLElement>('[data-line="order-size"]')?.dataset.size).toBe('0.1');
+  });
+
   // Catches: a window for the order the person has just changed, opened by an answer that came back late.
   it('opens no window for a ticket that changed before the first answer', async () => {
     let answer: (value: unknown) => void = () => undefined;

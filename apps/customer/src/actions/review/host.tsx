@@ -23,7 +23,7 @@ export type Refusal = Extract<ApiResult<never>, { ok: false }>;
 
 export interface ReviewAsk {
   readonly id: MoneyActionId;
-  readonly quote: () => Promise<ApiResult<VenueReviewReady>>;
+  readonly quote: (closed: AbortSignal) => Promise<ApiResult<VenueReviewReady>>;
   readonly send: Send;
   readonly refused: (refusal: Refusal) => void;
   readonly answered: (answer: ActionResult, order: ReviewedOrder) => void;
@@ -31,9 +31,10 @@ export interface ReviewAsk {
 
 interface Shown {
   readonly ask: ReviewAsk;
+  readonly closed: AbortController;
   readonly ready: VenueReviewReady | null;
   readonly refusal: Refusal | null;
-  readonly changed: { readonly why: string | null } | null;
+  readonly changed: { readonly why: string | null; readonly nth: number } | null;
   readonly sending: boolean;
   readonly answer: ActionResult | null;
 }
@@ -54,7 +55,8 @@ const REVIEW_AGAIN: ReadonlySet<string> = new Set([
 
 const asksForAnotherReview = (answer: ActionResult): string | null =>
   answer.kind === 'refused' && REVIEW_AGAIN.has(answer.code ?? '') ? answer.message : null;
-const leavesTheDraft = (answer: ActionResult | null) => answer === null || answer.kind === 'rejected' || answer.kind === 'wallet_failed';
+export const leavesTheDraft = (answer: ActionResult | null) =>
+  answer === null || answer.kind === 'rejected' || answer.kind === 'wallet_failed';
 const factsOf = ({ guard, order, pending }: VenueReviewReady) => JSON.stringify([guard.target, order.amount, pending]);
 
 function nextRead({ ready, refusal, sending, answer }: Shown): number | null {
@@ -96,13 +98,15 @@ function useOneReview() {
 
   const read = useCallback(
     async (ask: ReviewAsk, why: string | null = null) => {
+      const asked = now.current;
+      if (asked?.ask !== ask) return;
       const mine = ++turn.current;
-      const heard = await ask.quote();
+      const heard = await ask.quote(asked.closed.signal);
       const at = now.current;
       if (turn.current !== mine || at?.ask !== ask || at.sending) return;
       if (heard.ok) {
         const moved = at.ready !== null && factsOf(at.ready) !== factsOf(heard.data);
-        const changed = why !== null || (moved && at.answer === null) ? { why } : at.changed;
+        const changed = why !== null || (moved && at.answer === null) ? { why, nth: mine } : at.changed;
         return put({ ...at, ready: heard.data, refusal: null, changed });
       }
       if (at.ready !== null || at.refusal !== null || at.answer !== null || why !== null)
@@ -116,14 +120,17 @@ function useOneReview() {
   const open = useCallback(
     (ask: ReviewAsk) => {
       enter.opens();
-      put({ ask, ready: null, refusal: null, changed: null, sending: false, answer: null });
+      now.current?.closed.abort();
+      put({ ask, closed: new AbortController(), ready: null, refusal: null, changed: null, sending: false, answer: null });
       void read(ask);
     },
     [enter, put, read],
   );
   const close = useCallback(
     (ask: ReviewAsk) => {
-      if (now.current?.ask === ask) put(null);
+      if (now.current?.ask !== ask) return;
+      now.current.closed.abort();
+      put(null);
     },
     [put],
   );

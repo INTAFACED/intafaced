@@ -190,7 +190,8 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'total-note')).toBeNull();
   });
 
-  it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
+  // Catches: a figure the person decides on (their position, the total, a fee) pushed below the window's fold.
+  it('shows the order, the position and every cost in its first fifteen lines', async () => {
     const sheet = await openLimitReview({
       symbol: 'XEXB-PERP',
       kind: 'perpetual',
@@ -208,7 +209,11 @@ describe('limit review total to commit', () => {
     const order = [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map(
       (e) => e.dataset.line,
     );
-    expect(order.slice(0, 7)).toEqual(['lock', 'venue-fee', 'builder-fee', 'initial-margin', 'liquidation', 'leverage', 'total']);
-    expect(order.indexOf('total')).toBeLessThan(order.indexOf('market'));
+    expect(order.slice(0, 15)).toEqual([
+      ...['market', 'side', 'limit-price', 'order-size', 'order-value'],
+      ...['position', 'highest-fee', 'price-now'],
+      ...['initial-margin', 'liquidation', 'leverage', 'total'],
+      ...['lock', 'venue-fee', 'builder-fee'],
+    ]);
   });
 });
