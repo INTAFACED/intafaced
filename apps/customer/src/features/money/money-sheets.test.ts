@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
-const here = new URL('.', import.meta.url).pathname;
+const here = fileURLToPath(new URL('.', import.meta.url));
 const SHEETS = ['money.css', 'bank-depth.css', 'deposit-methods.css'];
 const OLD =
   /var\(--(?:color-[\w-]+|font-sans|font-weight-[\w-]+|text-[\w-]+|leading-[\w-]+|spacing-[\w-]+|if-(?!space-|t-|dur-|ease|container-max)[\w-]+)\)/g;

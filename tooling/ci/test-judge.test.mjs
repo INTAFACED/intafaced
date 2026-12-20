@@ -41,6 +41,7 @@ import {
   TEST_VERDICT_STEP,
   REVIEW_WORKFLOW,
 } from './review-marker.mjs';
+import { fileURLToPath } from 'node:url';
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -1083,7 +1084,7 @@ test('U4 review fix (planted): a review finding that quotes the step words is wi
   let log = '';
   let status = 0;
   try {
-    execFileSync(process.execPath, [new URL('./ci-review.mjs', import.meta.url).pathname, 'judge', dir], {
+    execFileSync(process.execPath, [fileURLToPath(new URL('./ci-review.mjs', import.meta.url)), 'judge', dir], {
       encoding: 'utf8',
       env: { ...process.env, GITHUB_STEP_SUMMARY: '' },
       stdio: ['ignore', 'pipe', 'pipe'],

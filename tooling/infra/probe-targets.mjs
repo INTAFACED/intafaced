@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const INFRA = import.meta.dirname;
 const ROOT = join(INFRA, '..', '..');
@@ -76,7 +77,7 @@ export const render = (config) =>
     )
     .join(',\n')}\n]\n`;
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const text = render(composeConfig());
   if (process.argv.includes('--check')) {
     if (readFileSync(OUT, 'utf8') !== text) {

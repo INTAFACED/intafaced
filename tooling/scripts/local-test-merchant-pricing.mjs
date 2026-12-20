@@ -28,6 +28,7 @@
  */
 import { assertActiveLocalStack } from './local-test-state.mjs';
 import { MERCHANT_TIER_PRICING_RULE, describeMoneyRefusal, founderChange, populateUuid, trpcData } from './local-test-world.mjs';
+import { isEntry } from './is-entry.mjs';
 
 const PRICING_USAGE = 'usage: local-test-merchant-pricing.mjs <merchantId> --tier open|priced|blank|capped [--payout-not-charged]';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -262,4 +263,4 @@ async function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) await main();
+if (isEntry(import.meta.url)) await main();

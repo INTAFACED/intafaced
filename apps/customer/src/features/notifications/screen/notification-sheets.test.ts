@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
-const src = new URL('../../..', import.meta.url).pathname;
+const src = fileURLToPath(new URL('../../..', import.meta.url));
 const SHEETS = [
   'features/notifications/screen/notifications.css',
   'features/account/notifications.css',

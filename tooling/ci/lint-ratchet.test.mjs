@@ -63,6 +63,7 @@ function repo(starts, config = CONFIG, onMain = {}) {
       const run = spawnSync(process.execPath, [SCRIPT], { cwd: dir, env: ENV, encoding: 'utf8' });
       return { code: run.status, out: `${run.stdout}${run.stderr}` };
     },
+    dir,
     git,
     write,
     done: () => rmSync(dir, { recursive: true, force: true }),
@@ -78,6 +79,25 @@ test('a pull request adding one `as unknown as` fails and names the rule', skip,
     assert.match(out, /garden\/no-double-cast rose from 0 to 1/u);
     assert.match(out, /src\/b\.ts:1 {2}`as unknown as` turns type checking off here: narrow with a type guard/u);
   } finally {
+    r.done();
+  }
+});
+
+test('started through a path that is not its file URL (a symlink here, C:\\… on Windows), the ratchet still judges', skip, () => {
+  const r = repo(ENFORCING);
+  const links = mkdtempSync(join(tmpdir(), 'lint-ratchet-link-'));
+  try {
+    r.write({ 'src/b.ts': CAST });
+    r.git('add', '-A');
+    r.git('commit', '-q', '--no-verify', '-m', 'pr');
+    const link = join(links, 'lint-ratchet.mjs');
+    symlinkSync(SCRIPT, link);
+    const run = spawnSync(process.execPath, [link], { cwd: r.dir, env: ENV, encoding: 'utf8' });
+    const out = `${run.stdout}${run.stderr}`;
+    assert.equal(run.status, 1, out);
+    assert.match(out, /garden\/no-double-cast rose from 0 to 1/u);
+  } finally {
+    rmSync(links, { recursive: true, force: true });
     r.done();
   }
 });

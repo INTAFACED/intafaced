@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
 const exec = promisify(execFile);
 
@@ -17,7 +18,7 @@ function tsxCli(): string {
 }
 
 const tsx = tsxCli();
-const cli = new URL('./cli.ts', import.meta.url).pathname;
+const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
 
 function childEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
   return { PATH: process.env.PATH, ...overrides };

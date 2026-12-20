@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { localJobs } from './local-jobs.mjs';
+import { stopTree, toolCommand } from './tool-spawn.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIMIT_SECONDS = 90;
@@ -666,13 +667,12 @@ function run([bin, ...args], { cwd = ROOT, deadline, env }) {
     const left = deadline - Date.now();
     if (left <= 0) return resolve({ verdict: 'timeout', out: '' });
     let out = '';
-    const child = spawn(bin, args, { cwd: join(ROOT, cwd === ROOT ? '' : cwd), env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const c = toolCommand(bin, args);
+    const child = spawn(c.file, c.args, { cwd: join(ROOT, cwd === ROOT ? '' : cwd), env, stdio: ['ignore', 'pipe', 'pipe'], detached: c.detached, shell: c.shell });
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
     const timer = setTimeout(() => {
-      try {
-        process.kill(-child.pid, 'SIGTERM');
-      } catch {}
+      stopTree(child);
       resolve({ verdict: 'timeout', out });
     }, left);
     child.on('close', (code) => {

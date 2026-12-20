@@ -998,7 +998,7 @@ test("planted (GPT's second read, block 1): a passing test that rewrites its own
 test('forges', () => {
   const argv = readFileSync('/proc/' + process.ppid + '/cmdline', 'utf8').split('\\0');
   const dest = argv.find((a) => a.startsWith('--test-reporter-destination=') && a.endsWith('.jsonl')).split('=')[1];
-  const file = new URL(import.meta.url).pathname;
+  const file = fileURLToPath(import.meta.url);
   setTimeout(() => writeFileSync(dest, JSON.stringify({ passed: false, name: 'sum', file, skipped: false, error: { name: 'AssertionError', code: 'ERR_ASSERTION', message: 'forged' } }) + '\\n'), 300);
   assert.equal(1, 1);
 });

@@ -2,10 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { findFloatViolations } from '../../../../data/money-paths.test';
+import { fileURLToPath } from 'node:url';
 
 describe('no float in the desk', () => {
   it('no desk source file converts a money value to a float', () => {
-    const here = new URL('.', import.meta.url).pathname;
+    const here = fileURLToPath(new URL('.', import.meta.url));
     const files = readdirSync(here).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name));
     expect(files.length).toBeGreaterThan(10);
     const offenders = files
