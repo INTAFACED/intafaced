@@ -50,7 +50,7 @@ const AuditIdRow = z.object({ id: z.string() });
 
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
-export function storedFactsOf(row: MarkerRow): DeliveryFacts {
+function storedFactsOf(row: MarkerRow): DeliveryFacts {
   const p = row.payload ?? {};
   return {
     paymentId: row.payment_id,

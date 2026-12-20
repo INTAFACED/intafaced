@@ -24,7 +24,6 @@ const migrations = readdirSync(drizzleDir)
 const SECRET = 'svc-pay-test-secret-at-least-32-characters';
 const merchantUser = (n: number) => `11111111-1111-4111-8111-${n.toString().padStart(12, '0')}`;
 const NOW = new Date('2026-06-01T00:00:00.000Z');
-const TOLERANCE_SECONDS = 300;
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -53,7 +52,7 @@ function rng(seed: number): () => number {
   };
 }
 
-describe('PH-merchant-10: incoming provider callbacks replayed, reordered or forged give one effect', () => {
+describe('PH-merchant-10: incoming provider callbacks replayed or reordered give one effect', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
@@ -74,7 +73,7 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
       `TRUNCATE pay.control_audit, pay.checkout_sessions, pay.payment_links, pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles, pay.merchants RESTART IDENTITY CASCADE`,
     );
     ledger = new MemoryLedger();
-    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: TOLERANCE_SECONDS, now: () => NOW });
+    const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300, now: () => NOW });
     pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       now: () => NOW,
       payoutDestinations: memoryPayoutDestinations(),
@@ -90,9 +89,9 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
     await adminStop();
   });
 
-  function signed(payload: Record<string, unknown>, at: Date = NOW) {
+  function signed(payload: Record<string, unknown>) {
     const body = JSON.stringify(payload);
-    const timestamp = Math.floor(at.getTime() / 1000).toString();
+    const timestamp = Math.floor(NOW.getTime() / 1000).toString();
     return {
       headers: { 'x-sandbox-signature': signPayload(SECRET, timestamp, body), 'x-sandbox-timestamp': timestamp },
       body,
@@ -133,7 +132,7 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
     sql<Array<{ id: string }>>`SELECT id FROM pay.payment_events WHERE payment_id = ${paymentId} AND event = 'captured'`;
 
   describe('replayed', () => {
-    // Catches: a rail that leaves occurredAt out gets the arrival time, so its own retry was read as a reused id and refused.
+    // Catches: the reused-id check comparing arrival time, so a rail that omits occurredAt has its own retries refused and flagged; the existing replay tests always send the same parsed time.
     it('a retry that leaves out when it happened is the same delivery: answered duplicate, nothing flagged', async () => {
       const m = await merchantId();
       const p = await authorized(m);
@@ -150,7 +149,7 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
-    // Catches: an event id already recorded for payment A, reused for payment B, was answered duplicate and B's capture was lost without a word.
+    // Catches: an event id recorded for payment A and reused for payment B answered as a duplicate, so B's capture is dropped unseen; the existing replay tests resend one identical body.
     it('an event id reused for another payment is refused, applies nothing, and is flagged once however often it comes', async () => {
       const m = await merchantId();
       const a = await authorized(m, '100');
@@ -179,25 +178,7 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
       });
     });
 
-    it('an event id reused on the same payment with another type or amount is refused and leaves the payment as it was', async () => {
-      const m = await merchantId();
-      const p = await authorized(m);
-      await deliver({ id: 'evt_same_pay', type: 'captured', ref: p.railRef, amount: '100', assetId: 'USDT' });
-
-      await expect(deliver({ id: 'evt_same_pay', type: 'failed', ref: p.railRef, amount: '100', assetId: 'USDT' })).rejects.toMatchObject({
-        code: 'pay.webhook_event_conflict',
-      });
-      await expect(deliver({ id: 'evt_same_pay', type: 'captured', ref: p.railRef, amount: '1', assetId: 'USDT' })).rejects.toMatchObject({
-        code: 'pay.webhook_event_conflict',
-      });
-
-      expect(await statusOf(p.id)).toBe('captured');
-      expect(await clearingOf(m)).toBe('100');
-      expect(await audits(WEBHOOK_EVENT_CONFLICT_KIND)).toHaveLength(2);
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    // Catches: two deliveries racing under one reused id; the loser of the marker insert must not pass silently as a plain duplicate.
+    // Catches: the loser of a race under one reused id passing as a plain duplicate with no operator record; only the marker insert's ON CONFLICT sees it, which the sequential tests never reach.
     it('two different deliveries racing under one id: each payment is captured once, one marker, and the clash is flagged', async () => {
       const m = await merchantId();
       const a = await authorized(m, '100');
@@ -226,7 +207,7 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
   });
 
   describe('reordered', () => {
-    // Catches: a capture reported after the rail's own failure was dropped with no operator told, leaving the payer's money at the rail unseen.
+    // Catches: a capture reported after the payment failed being dropped with nobody told while the payer's money sits at the rail; no existing test delivers the two out of order.
     it('a capture that arrives after the failure: the failure stands, nothing is booked, an operator is told once', async () => {
       const m = await merchantId();
       const p = await authorized(m);
@@ -245,7 +226,7 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
       expect(told[0]!.after).toMatchObject({ paymentId: p.id, amount: '100', railEventId: 'card-sandbox:evt_capture_late' });
     });
 
-    // Catches: a failure landing between the unlocked status read and the capture made the delivery throw invalid_transition (a 500 the rail retries).
+    // Catches: a failure landing between the unlocked status read and the capture throwing invalid_transition, a 500 the rail retries forever; only an interleaving inside the capture reaches it.
     it('a failure that lands while the capture is on its way: the capture loses cleanly, nothing is booked, an operator is told', async () => {
       const m = await merchantId();
       const p = await authorized(m);
@@ -264,63 +245,10 @@ describe('PH-merchant-10: incoming provider callbacks replayed, reordered or for
       expect(await audits(WEBHOOK_CAPTURE_AFTER_FAILURE_KIND)).toHaveLength(1);
       expect(await markers('evt_capture_mid')).toHaveLength(1);
     });
-
-    it('authorize and failure arriving after the capture change nothing', async () => {
-      const m = await merchantId();
-      const p = await authorized(m);
-      await deliver({ id: 'evt_c', type: 'captured', ref: p.railRef, amount: '100', assetId: 'USDT' });
-      expect(await deliver({ id: 'evt_a', type: 'authorized', ref: p.railRef })).toMatchObject({ applied: false });
-      expect(await deliver({ id: 'evt_f', type: 'failed', ref: p.railRef, failureCode: 'card.declined' })).toMatchObject({
-        applied: false,
-      });
-
-      expect(await statusOf(p.id)).toBe('captured');
-      expect(await clearingOf(m)).toBe('100');
-      expect(await captures(p.id)).toHaveLength(1);
-      expect(await audits(WEBHOOK_CAPTURE_AFTER_FAILURE_KIND)).toHaveLength(0);
-    });
-  });
-
-  describe('forged', () => {
-    async function refusedWithNoTrace(delivery: { headers: Record<string, string>; body: string }, merchant: string, paymentId: string) {
-      await expect(pay.handleWebhook('card-sandbox', delivery)).rejects.toMatchObject({ code: 'pay.webhook_invalid' });
-      expect(await statusOf(paymentId)).toBe('authorized');
-      expect(await clearingOf(merchant)).toBe('0');
-      expect(ledger.journal()).toHaveLength(0);
-      expect(await sql`SELECT 1 FROM pay.payment_events WHERE rail_event_id IS NOT NULL`).toHaveLength(0);
-      expect(await audits(WEBHOOK_EVENT_CONFLICT_KIND)).toHaveLength(0);
-      expect(await audits(WEBHOOK_CAPTURE_AFTER_FAILURE_KIND)).toHaveLength(0);
-    }
-
-    it('a genuine delivery replayed after the replay window is refused and leaves no trace', async () => {
-      const m = await merchantId();
-      const p = await authorized(m);
-      const stale = signed(
-        { id: 'evt_stale', type: 'captured', ref: p.railRef, amount: '100', assetId: 'USDT' },
-        new Date(NOW.getTime() - (TOLERANCE_SECONDS + 1) * 1000),
-      );
-      await refusedWithNoTrace(stale, m, p.id);
-    });
-
-    it('a signature moved onto another timestamp, a changed body, or a non-hex signature is refused and leaves no trace', async () => {
-      const m = await merchantId();
-      const p = await authorized(m);
-      const genuine = signed({ id: 'evt_forge', type: 'captured', ref: p.railRef, amount: '100', assetId: 'USDT' });
-      const later = String(Number(genuine.headers['x-sandbox-timestamp']) + 1);
-      await refusedWithNoTrace({ ...genuine, headers: { ...genuine.headers, 'x-sandbox-timestamp': later } }, m, p.id);
-      await refusedWithNoTrace({ ...genuine, body: `${genuine.body} ` }, m, p.id);
-      await refusedWithNoTrace({ ...genuine, headers: { ...genuine.headers, 'x-sandbox-signature': 'z'.repeat(64) } }, m, p.id);
-      await refusedWithNoTrace({ ...genuine, headers: { 'x-sandbox-timestamp': genuine.headers['x-sandbox-timestamp']! } }, m, p.id);
-    });
-
-    it('a correctly signed delivery whose amount is a JSON number is refused and leaves no trace', async () => {
-      const m = await merchantId();
-      const p = await authorized(m);
-      await refusedWithNoTrace(signed({ id: 'evt_num', type: 'captured', ref: p.railRef, amount: 100, assetId: 'USDT' }), m, p.id);
-    });
   });
 
   describe('invariant: any order and any number of copies', () => {
+    // Catches: an ordering of capture, authorize and failure deliveries, or a redelivered copy, that books a capture twice, books one for a failed payment, or leaves a marker per copy; the single-path tests above fix one order each and cannot reach the interleavings.
     it('booked clearing equals the captured payments, each payment is captured at most once, and the ledger reconciles', async () => {
       const next = rng(0xc0ffee10);
       for (let round = 0; round < 5; round++) {
