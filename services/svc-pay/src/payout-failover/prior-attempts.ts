@@ -1,12 +1,11 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import type { PayoutRailStatus, RailAdapter } from '../rails/rail-adapter.js';
 import { PayGuardRefusal, type PartialPayGuards, type PayoutAdmitContext } from '../seams/guards.js';
 import { readDispatchedKey } from '../payout-dispatch.js';
 
-// The failure code the payout reconciler writes when it reverses a dispatched payout because the rail's status query
-// said the original key was not sent. Every other reversal follows a refusal the rail gave to the send itself.
-const STATUS_QUERY_NOT_SENT = 'rail.not_sent';
+const RECONCILER_REVERSAL_ON_STATUS_QUERY_NOT_SENT = 'rail.not_sent';
 
 export type PayoutFailoverRefusalCode = 'pay.guard_payout_prior_attempt_sent' | 'pay.guard_payout_prior_attempt_unconfirmed';
 
@@ -38,8 +37,6 @@ export interface PriorNotSentAttempt {
   readonly lateSendRecorded: boolean;
 }
 
-// What the rail's answer now means for an attempt that was reversed on an earlier "not sent". Only a fresh "not sent"
-// or a final chain revert clears it; anything the rail cannot say keeps the next attempt out.
 export function judgePriorAttempt(status: PayoutRailStatus): PriorAttemptVerdict {
   switch (status.status) {
     case 'not_sent':
@@ -70,8 +67,17 @@ export async function askRailAgain(rails: PayoutStatusRails | undefined, prior: 
   return judgePriorAttempt(status);
 }
 
+const PriorNotSentAttemptRow = z.object({
+  admission_id: z.string(),
+  attempt: z.number().int(),
+  rail_id: z.string(),
+  dispatched: z.unknown(),
+  late_send: z.boolean(),
+});
+
 async function readPriorNotSentAttempts(tx: Sql, settlementId: string, attempt: number): Promise<PriorNotSentAttempt[]> {
-  const rows = await tx<Array<{ admission_id: string; attempt: number; rail_id: string; dispatched: unknown; late_send: boolean }>>`
+  const rows = PriorNotSentAttemptRow.array().parse(
+    await tx`
     SELECT a.id::text AS admission_id, a.attempt, a.rail_id, d.payload AS dispatched,
            EXISTS (SELECT 1 FROM pay.payout_late_sends l WHERE l.admission_id = a.id) AS late_send
       FROM pay.payout_admissions a
@@ -79,9 +85,10 @@ async function readPriorNotSentAttempts(tx: Sql, settlementId: string, attempt: 
       LEFT JOIN pay.payout_outcomes d ON d.admission_id = a.id AND d.kind = 'dispatched'
      WHERE a.settlement_id = ${settlementId}::uuid
        AND a.attempt < ${attempt}
-       AND r.payload->>'failureCode' = ${STATUS_QUERY_NOT_SENT}
+       AND r.payload->>'failureCode' = ${RECONCILER_REVERSAL_ON_STATUS_QUERY_NOT_SENT}
      ORDER BY a.attempt
-  `;
+  `,
+  );
   return rows.map((row) => ({
     admissionId: row.admission_id,
     attempt: Number(row.attempt),
@@ -107,7 +114,17 @@ async function recordLateSend(
   `;
 }
 
-function refusal(code: PayoutFailoverRefusalCode, ctx: PayoutAdmitContext, prior: PriorNotSentAttempt, blocker: string): PayGuardRefusal {
+function refusal({
+  code,
+  ctx,
+  prior,
+  blocker,
+}: {
+  code: PayoutFailoverRefusalCode;
+  ctx: PayoutAdmitContext;
+  prior: PriorNotSentAttempt;
+  blocker: string;
+}): PayGuardRefusal {
   return new PayGuardRefusal(code, code === 'pay.guard_payout_prior_attempt_sent' ? 'refused' : 'unavailable', {
     settlementId: ctx.settlementId,
     priorAttempt: String(prior.attempt),
@@ -116,21 +133,19 @@ function refusal(code: PayoutFailoverRefusalCode, ctx: PayoutAdmitContext, prior
   });
 }
 
-// A later payout attempt carries a new rail key, so the rail's own idempotency cannot stop the earlier key being sent
-// as well. Before a later attempt is admitted (on the same rail or a failover rail), every earlier attempt that was
-// reversed only because a status query said "not sent" is asked about again. Sent: refuse for good and keep the
-// evidence. Unanswered: refuse until the earlier rail answers. The merchant's money stays in their proceeds meanwhile.
 export function createPayoutFailoverGuards(deps: { sql: Sql; rails?: PayoutStatusRails }): PartialPayGuards {
   return {
     async beforePayoutAdmit(ctx) {
       if (ctx.attempt < 1) return;
       const prior = await readPriorNotSentAttempts(ctx.tx, ctx.settlementId, ctx.attempt);
       for (const attempt of prior) {
-        if (attempt.lateSendRecorded) throw refusal('pay.guard_payout_prior_attempt_sent', ctx, attempt, 'late_send_recorded');
+        if (attempt.lateSendRecorded)
+          throw refusal({ code: 'pay.guard_payout_prior_attempt_sent', ctx, prior: attempt, blocker: 'late_send_recorded' });
         const verdict = await askRailAgain(deps.rails, attempt);
         if (verdict.kind === 'cleared') continue;
-        if (verdict.kind === 'unconfirmed') throw refusal('pay.guard_payout_prior_attempt_unconfirmed', ctx, attempt, verdict.blocker);
-        const sent = refusal('pay.guard_payout_prior_attempt_sent', ctx, attempt, 'sent_after_reversal');
+        if (verdict.kind === 'unconfirmed')
+          throw refusal({ code: 'pay.guard_payout_prior_attempt_unconfirmed', ctx, prior: attempt, blocker: verdict.blocker });
+        const sent = refusal({ code: 'pay.guard_payout_prior_attempt_sent', ctx, prior: attempt, blocker: 'sent_after_reversal' });
         sent.afterRollback = () =>
           recordLateSend(deps.sql, {
             settlementId: ctx.settlementId,

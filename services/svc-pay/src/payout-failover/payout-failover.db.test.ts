@@ -48,10 +48,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   };
 }
 
-// Stuck money under provider failover, outage and replay (PH-pay-01). A payout attempt reversed because the rail's
-// status query said "not sent" must never be followed by a second attempt while the first key could still be (or has
-// been) sent: the next attempt carries a new rail key, so the provider's own idempotency cannot stop a double payment.
-describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () => {
+describe('payout failover after a "not sent" reversal', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
@@ -67,7 +64,7 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-  }, 120_000);
+  });
 
   let restorePayoutShim: (() => void) | undefined;
   afterEach(() => {
@@ -117,12 +114,12 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
       checkoutSessionTtlSeconds: 900,
       maxOpenSessionsPerLink: 25,
     });
-  }, 30_000);
+  });
 
   afterAll(async () => {
     await db?.drop();
     await adminStop();
-  }, 30_000);
+  });
 
   async function readySettlement(window: string) {
     const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
@@ -162,9 +159,7 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
 
   const journalled = (reason: string) => ledger.journal().filter((tx) => tx.reason === reason).length;
 
-  // The money invariant for one settlement: its net is in exactly one place on the ledger (still the merchant's,
-  // held for a payout, or settled out) and the rail was asked to move it at most once.
-  async function expectOnePlace(merchantId: string, net: bigint) {
+  async function expectNetInOnePlaceAndAtMostOneSend(merchantId: string, net: bigint) {
     const settledOut = BigInt(journalled('pay.proceeds.payout.settled')) * net;
     expect((await proceeds(merchantId)) + (await proceedsHeld(merchantId)) + settledOut).toBe(net);
     expect(chain.outboundTransfers().length).toBeLessThanOrEqual(1);
@@ -222,7 +217,7 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     expect(await admittedAttempts(settlement.id)).toEqual([0, 1]);
     expect(journalled('pay.proceeds.payout.settled')).toBe(1);
     expect(await sql`SELECT 1 FROM pay.payout_late_sends`).toHaveLength(0);
-    await expectOnePlace(merchant.id, settlement.net);
+    await expectNetInOnePlaceAndAtMostOneSend(merchant.id, settlement.net);
   });
 
   // Catches: a provider that sends the first key after saying it had not (a replayed request, a queue drained after an
@@ -277,7 +272,7 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     expect(sendsAsked).toEqual([settlement.id]);
     expect(await sql`SELECT 1 FROM pay.payout_late_sends`).toHaveLength(1);
     expect((await pay.getSettlement(settlement.id)).status).toBe('failed');
-    await expectOnePlace(merchant.id, settlement.net);
+    await expectNetInOnePlaceAndAtMostOneSend(merchant.id, settlement.net);
   });
 
   // Catches: a retry admitted while the first provider is down, removed by a failover, or unsure (unknown, revert not
@@ -310,7 +305,7 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
       expect(await admittedAttempts(settlement.id)).toEqual([0]);
       expect(sendsAsked).toEqual([settlement.id]);
       expect(await proceeds(merchant.id)).toBe(settlement.net);
-      await expectOnePlace(merchant.id, settlement.net);
+      await expectNetInOnePlaceAndAtMostOneSend(merchant.id, settlement.net);
     }
 
     gone.delete('crypto-native');
@@ -319,7 +314,7 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     expect(paid.status).toBe('paid_out');
     expect(chain.outboundTransfers()).toHaveLength(1);
     expect(sendsAsked).toEqual([settlement.id, `${settlement.id}:1`]);
-    await expectOnePlace(merchant.id, settlement.net);
+    await expectNetInOnePlaceAndAtMostOneSend(merchant.id, settlement.net);
   });
 
   // Catches: the guard over-reaching to a refusal the rail gave to the send itself and blocking the ordinary retry after
@@ -348,6 +343,6 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     expect(seen).toEqual([]);
     expect(sendsAsked).toEqual([settlement.id, `${settlement.id}:1`]);
     expect(formatAmount(await proceeds(merchant.id))).toBe('0');
-    await expectOnePlace(merchant.id, settlement.net);
+    await expectNetInOnePlaceAndAtMostOneSend(merchant.id, settlement.net);
   });
 });
