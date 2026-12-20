@@ -15908,7 +15908,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:read",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.cool_down_unavailable": "SERVICE_UNAVAILABLE",
@@ -16060,7 +16060,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.cool_down_unavailable": "SERVICE_UNAVAILABLE",
@@ -16212,7 +16212,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.cool_down_unavailable": "SERVICE_UNAVAILABLE",
@@ -20689,7 +20689,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:read",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.daily_loss_unavailable": "SERVICE_UNAVAILABLE",
@@ -20872,7 +20872,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.daily_loss_unavailable": "SERVICE_UNAVAILABLE",
@@ -21039,7 +21039,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.daily_loss_unavailable": "SERVICE_UNAVAILABLE",
@@ -25606,7 +25606,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.profit_lock_unavailable": "SERVICE_UNAVAILABLE",
@@ -25917,7 +25917,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:read",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.profit_lock_unavailable": "SERVICE_UNAVAILABLE",
@@ -26214,7 +26214,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.profit_lock_unavailable": "SERVICE_UNAVAILABLE",
@@ -29084,7 +29084,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:read",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.trade_limit_unavailable": "SERVICE_UNAVAILABLE",
@@ -29318,7 +29318,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.trade_limit_unavailable": "SERVICE_UNAVAILABLE",
@@ -29552,7 +29552,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:write",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.trade_limit_unavailable": "SERVICE_UNAVAILABLE",
