@@ -190,7 +190,7 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'total-note')).toBeNull();
   });
 
-  // Catches: "Total to commit" cut off at the bottom of the window that still opens while our fee isn't approved yet (#14164).
+  // Catches: "Total to commit" cut off at the bottom of the window that opens while our fee isn't approved.
   it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
     const sheet = await openLimitReview(
       {
