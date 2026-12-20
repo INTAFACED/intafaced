@@ -5,9 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
-import { MerchantWebhookService, PostgresMerchantWebhookStore, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
+import {
+  MerchantWebhookService,
+  PostgresMerchantWebhookStore,
+  WEBHOOK_ATTEMPT_LOST,
+  WEBHOOK_CLAIM_LEASE_MS,
+  type ClaimedWebhookDelivery,
+  type WebhookAttemptResult,
+} from './merchant-webhooks.js';
+import { MerchantOpsError } from './merchant-ops/errors.js';
+import type { MerchantCaller } from './merchant-ops/roles.js';
+import { WebhookOps } from './merchant-ops/webhooks.js';
 import type { PaymentView } from './payment-service.js';
 import { signPayload } from './rails/webhook-signature.js';
 import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.js';
@@ -413,5 +423,160 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
       SELECT status, attempts FROM pay.merchant_webhook_deliveries WHERE id = ${before!.id}`;
     expect(after).toEqual({ status: 'delivered', attempts: 1 });
     expect(goneId).not.toBe(activeId);
+  });
+
+  describe('PH-merchant-11: redelivered, crashed, or replayed from quarantine', () => {
+    // A resend queues at the database's now(), so here the sender's clock starts at real time.
+    let saved = at;
+    beforeEach(() => {
+      saved = at;
+      at = Date.now();
+    });
+    afterEach(() => {
+      at = saved;
+    });
+
+    const store = () => new PostgresMerchantWebhookStore(sql, KEY);
+    // Schedule [5] allows two tries, so the third lost claim in a row sets a delivery aside.
+    const sender = (script: number[], posts: PinnedPostRequest[]) =>
+      new MerchantWebhookService(store(), {
+        now,
+        transport: async (req) => {
+          posts.push(req);
+          return { status: script.shift() ?? 200 };
+        },
+        resolver,
+        retryScheduleSeconds: [5],
+      });
+    const ops = () =>
+      new WebhookOps(sql, { retry: { maxPerWindow: 50, windowMs: 60_000 }, settings: { resendWindowSeconds: 86_400 }, secretKey: KEY });
+    const caller = (): MerchantCaller => ({ merchantId, userId: 'developer-1', role: 'owner', viaApiKey: false, interactive: true });
+    const sinceAnHour = () => new Date(Date.now() - 3_600_000).toISOString();
+
+    const deliveriesOn = async (endpointId: string) =>
+      (
+        await sql<Array<{ id: string }>>`
+          SELECT id FROM pay.merchant_webhook_deliveries WHERE endpoint_id = ${endpointId} ORDER BY created_at, id`
+      ).map((r) => r.id);
+    const row = async (id: string) =>
+      (
+        await sql<
+          Array<{ status: string; attempts: number; claimed_at: Date | null; lost_claims: number; resend_request_id: string | null }>
+        >`
+          SELECT status, attempts, claimed_at, lost_claims, resend_request_id FROM pay.merchant_webhook_deliveries WHERE id = ${id}`
+      )[0]!;
+    const journal = async (id: string) =>
+      (
+        await sql<Array<{ attempt_no: number; outcome: string; error: string | null; resend_request_id: string | null }>>`
+          SELECT attempt_no, outcome, error, resend_request_id FROM pay.merchant_webhook_attempts WHERE delivery_id = ${id} ORDER BY attempt_no`
+      ).map((r) => [r.attempt_no, r.outcome, r.error, r.resend_request_id]);
+    const claim = async (id: string): Promise<ClaimedWebhookDelivery> => {
+      const claimed = (await store().claimDue(25, now())).find((c) => c.id === id);
+      expect(claimed, 'claimed').toBeDefined();
+      return claimed!;
+    };
+    const failedOutcome = (id: string, held: ClaimedWebhookDelivery, attemptNo: number): WebhookAttemptResult => ({
+      status: 'failed',
+      attempts: attemptNo,
+      nextAttemptAt: new Date(at + 3_600_000),
+      statusCode: 500,
+      error: 'HTTP 500',
+      deliveredAt: null,
+      attempt: {
+        deliveryId: id,
+        merchantId,
+        attemptNo,
+        startedAt: held.claimedAt,
+        finishedAt: now(),
+        outcome: 'failed',
+        statusCode: 500,
+        error: 'HTTP 500',
+        resendRequestId: null,
+      },
+      claimedAt: held.claimedAt,
+      lostClaims: 0,
+    });
+
+    // Catches: the claim SQL not counting a lost claim, or not fencing the outcome, so a delivery whose sender dies on
+    // every claim is claimed for ever and a stale sender overwrites the next one (PH-merchant-11); only Postgres runs it.
+    it('the claim fences its outcome, lost claims set a delivery aside unsent, and a recovery replays it once', async () => {
+      const endpointId = await endpoint(['payment.captured']);
+      const posts: PinnedPostRequest[] = [];
+      const svc = sender([], posts);
+      await svc.enqueue({ type: 'payment.captured', payment: payment() });
+      const [id] = await deliveriesOn(endpointId);
+
+      const first = await claim(id!);
+      expect([first.lostClaim, first.lostClaims]).toEqual([false, 0]);
+      at += WEBHOOK_CLAIM_LEASE_MS;
+      const second = await claim(id!);
+      expect([second.lostClaim, second.lostClaims]).toEqual([true, 1]);
+      expect(await store().finishAttempt(id!, failedOutcome(id!, first, 1))).toBe(false);
+      expect(await row(id!)).toMatchObject({ status: 'pending', attempts: 0, lost_claims: 1 });
+      expect(await journal(id!)).toEqual([]);
+      await store().releaseClaim(id!, first.claimedAt);
+      expect((await row(id!)).claimed_at).not.toBeNull();
+
+      at += WEBHOOK_CLAIM_LEASE_MS;
+      await claim(id!);
+      at += WEBHOOK_CLAIM_LEASE_MS;
+      expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
+      expect(posts).toHaveLength(0);
+      expect(await row(id!)).toMatchObject({ status: 'dead', attempts: 1, claimed_at: null, lost_claims: 3 });
+      expect(await journal(id!)).toEqual([[1, 'unknown', WEBHOOK_ATTEMPT_LOST, null]]);
+      const [ep] = await sql<Array<{ status: string; consecutive_failures: number }>>`
+        SELECT status, consecutive_failures FROM pay.merchant_webhook_endpoints WHERE id = ${endpointId}`;
+      expect(ep).toEqual({ status: 'active', consecutive_failures: 0 });
+
+      const requestId = randomUUID();
+      expect(await ops().recover(caller(), { requestId, endpointId, since: sinceAnHour() })).toEqual({ recovered: true, queued: 1 });
+      at = Date.now() + 1_000;
+      expect(await svc.processDue(25)).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });
+      const [stored] = await sql<Array<{ event_id: string }>>`SELECT event_id FROM pay.merchant_webhook_deliveries WHERE id = ${id!}`;
+      expect(posts.map((p) => p.headers['x-intafaced-event-id'])).toEqual([stored!.event_id]);
+      expect(await row(id!)).toMatchObject({ status: 'delivered', attempts: 2, lost_claims: 0, claimed_at: null });
+      expect((await journal(id!)).at(-1)).toEqual([2, 'delivered', null, requestId]);
+    });
+
+    // Catches: a resend or a recovery re-queueing a delivery while a sender holds it, so a second sender posts it beside
+    // the first and the first's outcome swallows the resend (PH-merchant-11); the J-developer-10 resends run on idle rows.
+    it('a resend refuses, and a recovery skips, a delivery whose attempt is under way; once it ends the resend gets its one attempt', async () => {
+      const endpointId = await endpoint(['payment.captured']);
+      const posts: PinnedPostRequest[] = [];
+      const svc = sender([500, 500], posts);
+      for (let n = 0; n < 2; n++) await svc.enqueue({ type: 'payment.captured', payment: payment() });
+      expect((await svc.processDue(25)).failed).toBe(2);
+      const [busy, idle] = await deliveriesOn(endpointId);
+
+      at += 5_000;
+      const held = (await store().claimDue(25, now())).filter((c) => c.endpointId === endpointId);
+      expect(held.map((c) => c.id).sort()).toEqual([busy, idle].sort());
+      await store().releaseClaim(idle!, held.find((c) => c.id === idle)!.claimedAt);
+      const busyClaim = held.find((c) => c.id === busy)!;
+
+      const refused = await ops()
+        .retry(caller(), { requestId: randomUUID(), deliveryId: busy! })
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect(refused).toBeInstanceOf(MerchantOpsError);
+      expect((refused as MerchantOpsError).code).toBe('pay.webhook_resend_already_queued');
+      expect(await ops().recover(caller(), { requestId: randomUUID(), endpointId, since: sinceAnHour() })).toEqual({
+        recovered: true,
+        queued: 1,
+      });
+      expect(await row(busy!)).toMatchObject({ status: 'failed', resend_request_id: null });
+      expect((await row(idle!)).status).toBe('pending');
+
+      expect(await store().finishAttempt(busy!, failedOutcome(busy!, busyClaim, 2))).toBe(true);
+      const requestId = randomUUID();
+      expect((await ops().retry(caller(), { requestId, deliveryId: busy! })).retried).toBe(true);
+      at = Date.now() + 1_000;
+      expect(await sender([200, 200], posts).processDue(25)).toEqual({ delivered: 2, failed: 0, unknown: 0, disabled: 0 });
+      expect(posts).toHaveLength(4);
+      expect(await row(busy!)).toMatchObject({ status: 'delivered', claimed_at: null, resend_request_id: null });
+      expect((await journal(busy!)).at(-1)).toEqual([3, 'delivered', null, requestId]);
+    });
   });
 });

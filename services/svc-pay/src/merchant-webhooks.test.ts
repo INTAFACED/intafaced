@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { parseAmount } from '@intafaced/ledger-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signPayload, verifySignature } from './rails/webhook-signature.js';
-import { MemoryMerchantWebhookStore, MerchantWebhookService, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
+import { MemoryMerchantWebhookStore, MerchantWebhookService, WEBHOOK_ATTEMPT_LOST, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
 import { PayError, type PaymentView } from './payment-service.js';
 import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.js';
 import type { WebhookResolver } from './webhook-url-guard.js';
@@ -695,6 +695,8 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
     expect(posts).toHaveLength(1);
     expect([...store.deliveries.values()].map((d) => d.attempts)).toEqual([1, 0, 0]);
+    // The events it skipped are let go, so their next claim does not count a crashed sender (PH-merchant-11).
+    expect([...store.deliveries.values()].map((d) => d.claimedAt)).toEqual([null, null, null]);
   });
 
   it('#5 while a rolled secret overlaps, the header carries two signatures and either secret verifies; after, only the new one', async () => {
@@ -836,5 +838,122 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     await expect(svc.processDue(25)).rejects.toThrow('reset failed');
     expect(delivery!.status).toBe('delivered');
     expect(delivery!.lastStatusCode).toBe(200);
+  });
+
+  // PH-merchant-11: a sender that dies holding a claim leaves exactly what claimDue left, so these claim and walk away.
+  async function abandonClaims(store: MemoryMerchantWebhookStore, now: () => Date, advance: (ms: number) => void, times: number) {
+    for (let i = 0; i < times; i++) {
+      await store.claimDue(25, now());
+      advance(WEBHOOK_CLAIM_LEASE_MS);
+    }
+  }
+
+  // Catches: a delivery whose sender dies on every claim (a payload that kills it, a database that drops mid-attempt)
+  // claimed, and perhaps sent, every lease for ever (PH-merchant-11); a dead sender writes nothing, so no outcome test saw it.
+  it('PH-merchant-11 a delivery whose sender dies on every claim is set aside as dead, unsent, and its endpoint is not blamed', async () => {
+    // Schedule [5] allows two tries, so the third lost claim in a row sets it aside.
+    const { store, svc, posts, now, advance } = harness([], { schedule: [5] });
+    const id = await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const row = [...store.deliveries.values()][0]!;
+    await abandonClaims(store, now, advance, 3);
+
+    expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
+    expect(posts).toHaveLength(0);
+    expect([row.status, row.attempts, row.lastError, row.claimedAt]).toEqual(['dead', 1, WEBHOOK_ATTEMPT_LOST, null]);
+    const attempts = await store.listAttempts(MERCHANT, row.id);
+    expect(attempts.map((a) => [a.attemptNo, a.outcome, a.error])).toEqual([[1, 'unknown', WEBHOOK_ATTEMPT_LOST]]);
+    expect(store.endpoints.get(id)).toMatchObject({ status: 'active', consecutiveFailures: 0 });
+    advance(3_600_000);
+    expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 0, disabled: 0 });
+  });
+
+  // Catches: a sender whose answer came after its lease ended overwriting the delivered row, and its journal, of the
+  // sender that took the delivery over (PH-merchant-11); every existing test has one sender, so none can see it.
+  it('PH-merchant-11 a sender that outlived its lease records nothing over the attempt that came after it', async () => {
+    const { store, now, advance } = harness([]);
+    const id = await endpointFor(store);
+    let answerLate!: (status: number) => void;
+    const answers: Array<Promise<number>> = [new Promise<number>((resolve) => (answerLate = resolve)), Promise.resolve(200)];
+    const posts: PinnedPostRequest[] = [];
+    const transport: WebhookTransport = async (req) => {
+      posts.push(req);
+      return { status: await answers.shift()! };
+    };
+    const sender = () => new MerchantWebhookService(store, { now, transport, resolver, retryScheduleSeconds: [5, 10, 20] });
+    const slow = sender();
+    await slow.enqueue({ type: 'payment.captured', payment: payment() });
+    const row = [...store.deliveries.values()][0]!;
+
+    const slowPass = slow.processDue(25);
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    advance(WEBHOOK_CLAIM_LEASE_MS);
+    expect(await sender().processDue(25)).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });
+    answerLate(500);
+    expect(await slowPass).toEqual({ delivered: 0, failed: 0, unknown: 0, disabled: 0 });
+    expect([row.status, row.lastStatusCode]).toEqual(['delivered', 200]);
+    expect((await store.listAttempts(MERCHANT, row.id)).map((a) => a.outcome)).toEqual(['delivered']);
+    expect(store.endpoints.get(id)?.consecutiveFailures).toBe(0);
+  });
+
+  // Catches: a pass that throws part-way keeping the claims it never reached, so they count as crashed senders and
+  // healthy deliveries are set aside after a few bad passes (PH-merchant-11); the existing lost-ack test has one delivery.
+  it('PH-merchant-11 a pass that stops part-way lets go of the claims it never reached; only the one it stopped on is counted lost', async () => {
+    const { store, svc, now, advance } = harness([]);
+    await endpointFor(store);
+    for (const n of [0, 1]) await svc.enqueue({ type: 'payment.captured', payment: paymentNo(n) });
+    const [first, second] = [...store.deliveries.values()];
+    const finish = store.finishAttempt.bind(store);
+    let dropOnce = true;
+    store.finishAttempt = async (deliveryId, result) => {
+      if (dropOnce) {
+        dropOnce = false;
+        throw new Error('database gone');
+      }
+      return finish(deliveryId, result);
+    };
+
+    await expect(svc.processDue(25)).rejects.toThrow('database gone');
+    advance(WEBHOOK_CLAIM_LEASE_MS);
+    const claims = await store.claimDue(25, now());
+    expect(claims.map((c) => [c.id, c.lostClaim])).toEqual([
+      [first!.id, true],
+      [second!.id, false],
+    ]);
+  });
+
+  // Catches: a resend of a delivery set aside for lost claims never sending (set aside again on sight), or, when its
+  // sender dies again, being claimed for ever instead of going back to dead after its one try (PH-merchant-11).
+  it('PH-merchant-11 replayed from quarantine: each resend of a delivery set aside for lost claims is one try, tagged with the resend', async () => {
+    const { store, svc, posts, now, advance } = harness([], { schedule: [5] });
+    await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const row = [...store.deliveries.values()][0]!;
+    await abandonClaims(store, now, advance, 3);
+    await svc.processDue(25);
+    expect(row.status).toBe('dead');
+
+    // Its sender dies again: back to dead at the next claim, with no second send.
+    const lostAgain = '66666666-6666-4666-8666-000000000001';
+    store.requestResend(row.id, lostAgain, now());
+    await abandonClaims(store, now, advance, 1);
+    expect(await svc.processDue(25)).toEqual({ delivered: 0, failed: 0, unknown: 1, disabled: 0 });
+    expect(posts).toHaveLength(0);
+    expect(row.status).toBe('dead');
+
+    // The next resend gets through: its own event id and stored body, and the count of lost claims starts again.
+    const delivered = '66666666-6666-4666-8666-000000000002';
+    store.requestResend(row.id, delivered, now());
+    expect(await svc.processDue(25)).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.headers['x-intafaced-event-id']).toBe(row.eventId);
+    expect(JSON.parse(posts[0]!.body)).toEqual(row.payload);
+    expect([row.status, row.lostClaims]).toEqual(['delivered', 0]);
+    const attempts = await store.listAttempts(MERCHANT, row.id);
+    expect(attempts.map((a) => [a.attemptNo, a.outcome, a.error, a.resendRequestId])).toEqual([
+      [1, 'unknown', WEBHOOK_ATTEMPT_LOST, null],
+      [2, 'unknown', WEBHOOK_ATTEMPT_LOST, lostAgain],
+      [3, 'delivered', null, delivered],
+    ]);
   });
 });
