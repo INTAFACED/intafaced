@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { useEventListener } from '../../../../shared/outside';
+import { useSearchBox } from '../../../../shared/search-entry';
 import { ArrowLeft, Bell, Building2, ChevronsUpDown, CircleHelp, Menu, Search } from 'lucide-react';
 import {
   BrandBar,
@@ -136,12 +136,14 @@ function PortalSearch() {
   const [query, setQuery] = useState('');
   const returnTo = useRef<HTMLElement | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  useEventListener<KeyboardEvent>(typeof document === 'undefined' ? null : document, 'keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setOpen((value) => !value);
-    }
+  useSearchBox({
+    shown: open,
+    open: (startText) => {
+      if (!open) returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (startText !== undefined) setQuery(startText);
+      setOpen(true);
+    },
+    close: () => change(false),
   });
   const pages = useMemo(
     () => groups.flatMap((group) => group.items.map(([href, label]) => ({ href, label: tl(label), group: tl(group.label) }))),

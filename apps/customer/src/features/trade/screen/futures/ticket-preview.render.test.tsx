@@ -29,6 +29,7 @@ const world = {
   run: vi.fn(),
   leverageChange: null as unknown,
   leverageSet: null as unknown,
+  crossAvailable: null as string | null,
   builder: null as VenueUp['builder'],
 };
 const EMPTY_READ = { data: null, failure: null, reload: vi.fn() };
@@ -85,6 +86,7 @@ beforeEach(() => {
   world.run.mockReset();
   world.leverageChange = null;
   world.leverageSet = null;
+  world.crossAvailable = null;
   world.builder = null;
 });
 
@@ -140,6 +142,12 @@ function render() {
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
           if (key.startsWith('levchg:') && world.leverageChange)
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
+          if (key.startsWith('calc-account-summary:') && world.crossAvailable)
+            return {
+              data: { asOf: '2026-11-27T00:00:00Z', value: { crossAvailable: { known: true, value: world.crossAvailable } } },
+              failure: null,
+              reload: vi.fn(),
+            };
           return { data: null, failure: null, reload: vi.fn() };
         }}
       >
@@ -554,6 +562,30 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     typeIn(stop, '62000');
     expect(ticket().querySelector('[data-testid="venue-stop-past-liquidation"]')).toBeNull();
     expect(world.run).not.toHaveBeenCalled();
+  });
+
+  // Catches: a cross long told its stop comes after a liquidation that its account's free money keeps away, as if only the order's own margin backed it; only the account's own figure tells the two apart.
+  it('a cross long’s stop is checked against what the whole account backs, and never against the order’s margin alone', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    const marginTiers = {
+      known: true as const,
+      value: [{ fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' }],
+    };
+    world.markets = [{ ...BTC, marginTiers }];
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    const flagWith = (crossAvailable: string | null) => {
+      world.crossAvailable = crossAvailable;
+      render();
+      order();
+      typeIn(field('input[aria-label="Stop loss (optional)"]'), '58000');
+      const flag = ticket().querySelector('[data-testid="venue-stop-past-liquidation"]')?.textContent ?? null;
+      act(() => root!.unmount());
+      root = null;
+      return flag;
+    };
+    expect(flagWith('5000')).toBeNull();
+    expect(flagWith(null)).toBeNull();
+    expect(flagWith('32')).toContain('the venue would liquidate this long before the stop triggers');
   });
 });
 

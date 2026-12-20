@@ -380,6 +380,7 @@ describe('the chart’s order lines', () => {
       host={null}
       market={market}
       venueName="TEST venue"
+      movesPostOnly
       owner={OWNER}
       openOrders={[order]}
       run={vi.fn()}

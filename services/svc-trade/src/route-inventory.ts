@@ -3,6 +3,7 @@ import { hasScope, type Scope } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { EdgeTrust } from './edge-trust.js';
+import type { RequestLane } from './venue/venue-lane.js';
 
 export type RouteDeclaration =
   { readonly access: 'public' | 'private'; readonly scopes: readonly Scope[] } | { readonly access: 'internal' };
@@ -12,6 +13,7 @@ export type InventoryRoute = { method: string; path: string } & RouteDeclaration
 declare module 'fastify' {
   interface FastifyContextConfig {
     inventory?: RouteDeclaration;
+    venueLane?: RequestLane;
   }
 }
 
@@ -19,6 +21,9 @@ export const publicRead = { config: { inventory: { access: 'public', scopes: ['t
 export const publicWrite = { config: { inventory: { access: 'public', scopes: ['trade:write'] } } } as const;
 export const privateRead = { config: { inventory: { access: 'private', scopes: ['trade:read'] } } } as const;
 export const privateWrite = { config: { inventory: { access: 'private', scopes: ['trade:write'] } } } as const;
+export const orderWrite = {
+  config: { inventory: { access: 'private', scopes: ['trade:write'] }, venueLane: 'order' },
+} as const;
 export const internalRoute = { config: { inventory: { access: 'internal' } } } as const;
 export const privateWith = (...scopes: Scope[]) => ({ config: { inventory: { access: 'private' as const, scopes } } });
 

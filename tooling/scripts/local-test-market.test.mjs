@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -512,13 +511,6 @@ assert.ok(STACK_INACTIVE_LIMIT_MS >= 60_000 && STACK_INACTIVE_LIMIT_MS <= 10 * 6
 
 console.log('local-test-market: guard and price-walk checks passed');
 
-const freePort = () =>
-  new Promise((ok) => {
-    const srv = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = srv.address();
-      srv.close(() => ok(port));
-    });
-  });
 const waitFor = async (check, what, ms = 15000) => {
   for (let t = 0; t < ms; t += 100) {
     if (check()) return;
@@ -547,7 +539,8 @@ const supRun = join(supState, 'run');
 const recordsFile = join(supRun, 'processes.json');
 const makerRecord = () => (existsSync(recordsFile) ? JSON.parse(readFileSync(recordsFile, 'utf8'))['market-maker'] : undefined);
 const logFile = join(supState, 'logs', 'market.log');
-const deadEdge = await freePort();
+/** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+const deadEdge = 4;
 const fakes = [];
 try {
   mkdirSync(supRun, { recursive: true });

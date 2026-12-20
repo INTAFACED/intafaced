@@ -432,8 +432,10 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
       const rule = css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
       expect(rule, sel).toContain('font-weight: var(--lit-type-figure-weight);');
     }
-    const app = readFileSync(join(here, '../app/components/parts.css'), 'utf8');
-    expect(app).toMatch(/\.app-num \{[^}]*font-weight: var\(--app-w-figure\);/);
+    for (const app of ['desktop', 'phone'])
+      expect(readFileSync(join(here, `../app/${app}/parts.css`), 'utf8'), app).toMatch(
+        /\.app-num \{[^}]*font-weight: var\(--app-w-figure\);/,
+      );
   });
   it('draws flat tiles in Pro and on a board that asks for them', () => {
     const css = readFileSync(join(here, 'lit.css'), 'utf8');

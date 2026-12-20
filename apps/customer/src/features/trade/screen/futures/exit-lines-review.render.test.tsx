@@ -51,6 +51,8 @@ let turn = 0;
 let owner = '';
 let held: { orders: VenueOrder[]; positions: VenuePosition[] };
 const moves: TriggerMoveRequest[] = [];
+let moveAnswers: ('place' | 'cancel' | { message: string; code: string })[] = [];
+const spent = { message: 'TEST the venue takes no reads for 10 s more', code: 'venue_down' };
 const stops: ProtectionRequest[] = [];
 const api = {
   positions: () => Promise.resolve({ ok: true, data: { asOf, value: held.positions } }),
@@ -58,8 +60,14 @@ const api = {
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf, value: null } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
-    const actionKey = `move:${input.venueClientOrderId}:${input.triggerPrice}`;
-    return Promise.resolve({ ok: true, data: { actionKey, next: 'done', prepared: preparedFor(input.venueClientOrderId) } });
+    const step = moveAnswers.shift();
+    if (typeof step === 'object') return Promise.resolve({ ok: false, reason: 'refused', ...step });
+    const actionKey = `${step ?? 'move'}:${input.venueClientOrderId}:${input.triggerPrice}`;
+    const next = step === 'place' ? 'call_again' : 'done';
+    return Promise.resolve({
+      ok: true,
+      data: { actionKey, does: step ?? 'move', next, prepared: preparedFor(input.venueClientOrderId) },
+    });
   },
   createProtection: (input: ProtectionRequest) => {
     stops.push(input);
@@ -89,6 +97,7 @@ beforeEach(async () => {
   moves.length = 0;
   stops.length = 0;
   answers = [];
+  moveAnswers = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -276,6 +285,56 @@ describe('one review before a dragged exit line sends (project-state decision PR
     render([exit('stop_loss', '2950')]);
     await pass(10);
     expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
+  });
+
+  // Catches: a move that placed the new stop and then gave up on the old one; only the order of the two sends and a refusal between them shows it.
+  it('when the old stop cannot be cancelled at once, the same move is asked again until it is, and the new stop is placed once', async () => {
+    moveAnswers = ['place', spent, 'cancel'];
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    expect(note()).toBeNull();
+    await pass(3_000);
+    expect(signed).toEqual([`place:0xstop_loss:2950`, `cancel:0xstop_loss:2950`]);
+    expect(new Set(moves.map((m) => m.triggerPrice))).toEqual(new Set(['2950']));
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
+  });
+
+  // Catches: two stops left resting after a half-finished move while the desk says the order stays where it was.
+  it('when the old stop still cannot be cancelled, the note says both rest, and the next move goes out', async () => {
+    moveAnswers = ['place', spent, spent, spent];
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    await pass(15_000);
+    expect(signed).toEqual([`place:0xstop_loss:2950`]);
+    expect(note()?.dataset.tone).toBe('bad');
+    expect(note()?.textContent).toContain('Both rest now');
+    expect(note()?.textContent).toContain('2,950');
+    expect(note()?.textContent).toContain('2,900');
+    expect(note()?.textContent).toContain(spent.message);
+    moveAnswers = ['cancel'];
+    await drag('stop', 2900, 2990);
+    await confirm('Confirm move');
+    expect(moves.at(-1)?.triggerPrice).toBe('2990');
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,990.');
+  });
+
+  // Catches: "the venue holds your stop at 2,950" staying on the chart after that stop was cancelled or had closed the position.
+  it('the note that a stop is held goes away once the venue no longer holds it', async () => {
+    render([exit('stop_loss', '2900')]);
+    await drag('stop', 2900, 2950);
+    await confirm('Confirm move');
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
+    render([exit('stop_loss', '2900')]);
+    await pass(10);
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
+    render([exit('stop_loss', '2950')]);
+    await pass(10);
+    expect(note()?.textContent).toBe('The venue holds your stop at 2,950.');
+    render([]);
+    await pass(10);
+    expect(note()).toBeNull();
   });
 
   // Catches: a review of one market's stop staying open, and confirmable, over the next market the desk shows.

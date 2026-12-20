@@ -69,6 +69,7 @@ export const venueStatusSchema = z.union([
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
+    replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
