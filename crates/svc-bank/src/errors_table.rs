@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 622] = [
+pub static CODES: [Row; 632] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -3743,6 +3743,66 @@ pub static CODES: [Row; 622] = [
     },
     Row {
         code: "bank.limit_grant_unset",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_not_found",
+        trpc: "NOT_FOUND",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_exceeds_received",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_nothing_left",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_sequence",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_conflict",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_ask_open",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_ask_closed",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_on_hold",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_unconfirmed",
+        trpc: "SERVICE_UNAVAILABLE",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.personal_refund_list_limit_unset",
         trpc: "BAD_REQUEST",
         copy: None,
         suffix: false,
