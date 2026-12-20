@@ -1199,7 +1199,8 @@ export function Ticket({
         >
           {summit ? (
             offered.map((kind) => (
-              <button
+              <Button
+                tone="bare"
                 key={kind}
                 type="button"
                 className="sm-switch"
@@ -1210,7 +1211,7 @@ export function Ticket({
                 }}
               >
                 {word(v, 'type', kind)}
-              </button>
+              </Button>
             ))
           ) : (
             <span className="pdt-types-words" aria-hidden="true">

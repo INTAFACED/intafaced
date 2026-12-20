@@ -1,4 +1,5 @@
-import { useState, useLayoutEffect, type RefObject, type ReactNode, type CSSProperties, type KeyboardEventHandler } from 'react';
+import { useResizeObserver } from '../../../../shared/outside';
+import { useState, type RefObject, type ReactNode, type CSSProperties, type KeyboardEventHandler } from 'react';
 import type { DeskPanel, DeskWorkspaceV2 as Desk } from '@intafaced/contracts/desk-layouts-preferences';
 import { treeOf, moveBorder, type Tree } from '../perps/layouts';
 import { whole } from './desk-plan';
@@ -22,21 +23,15 @@ interface SurfaceProps {
 export function DeskSurface({ desk, commit, focus = '', dismiss, onKeyDown, stage, labels, children, className = '' }: SurfaceProps) {
   const [ghost, preview] = useState<Desk | null>(null);
   const [{ w, h }, measure] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
+  useResizeObserver(stage, () => {
     const el = stage.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) measure({ w: entry.contentRect.width, h: entry.contentRect.height });
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [stage]);
+    if (el) measure({ w: el.clientWidth, h: el.clientHeight });
+  });
   const full = whole(desk);
   const current = ghost || desk;
 
   const panels = current.panels.filter((p) => full || p.type !== 'order-entry');
   const splits = splitList(treeOf(desk));
-  // On small windows reflow locally without replacing the saved desktop geometry.
   function minimum(p: DeskPanel, cols: boolean) {
     if (p.type === 'order-entry') return cols ? 255 : 330;
     if (cols) return p.type === 'chart' ? 228 : p.type === 'depth' || p.type === 'tape' ? 172 : 182;

@@ -101,15 +101,13 @@ export function PerpsFrame(parts: DeskParts) {
     for (const panel of next.panels) {
       if (panel.type === 'watchlist') {
         panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
-          order: ['market', 'price', 'dayChangePct', 'dayChange'],
-          hide: ['rank'],
+          order: ['price', 'dayChangePct', 'dayChange', 'dayVolume'],
         });
       }
       if (panel.type === 'scanner') {
         const sort = panel.settings.summitView === 'losers' ? SCREEN_STARTS.losers : SCREEN_STARTS.gainers;
         panel.settings.scan = { filters: { ...BLANK_FILTERS, kind: 'perpetual' }, sort, screen: null };
       }
-      // Keep account analysis separate from the interactive positions and balances panels.
       if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
     }
     return next;
@@ -117,8 +115,6 @@ export function PerpsFrame(parts: DeskParts) {
   const [first] = useState(() => {
     const initial = firstLayouts(names, markets, presets);
     if (!wide || parts.kind !== 'perpetual') return book.firstOf(initial);
-    // Use only for a first visit. The saved layouts book, including its active tab,
-    // always wins over the starting workspace.
     const layouts = initial.layouts.map((one) =>
       one.id === 'trade'
         ? { ...one, name: t('Summit'), desk: buildPlan('trade') }

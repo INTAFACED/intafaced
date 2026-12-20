@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from 'react';
-import type { BookLadderProps } from '@intafaced/ui/lit';
+import { useResizeObserver, useWhenSet } from '../../../../shared/outside';
+import { UNKNOWN } from '../../../../data';
+import { useRef } from 'react';
+import { Button, type BookLadderProps } from '@intafaced/ui/lit';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { perpsChartCopy } from '../perps/chart-copy';
 
-// Sum best price first on both sides. Only the display order of the asks reverses.
 export function depthTotals(levels: BookLadderProps['asks']) {
   let total = 0n;
   return levels.map((level) => {
@@ -16,20 +17,17 @@ export function Depth(props: BookLadderProps) {
   const { t } = perpsChartCopy.useCopy();
   const scroll = useRef<HTMLDivElement>(null);
   const mid = useRef<HTMLTableSectionElement>(null);
-  useLayoutEffect(() => {
+  function centre() {
     const viewport = scroll.current,
       mark = mid.current;
     if (!viewport || !mark) return;
-    const centre = () => {
-      const visible = viewport.clientHeight;
-      const head = viewport.querySelector('thead')?.offsetHeight ?? 0;
-      viewport.scrollTop = mark.offsetTop - (visible + head - mark.offsetHeight) / 2;
-    };
-    centre();
-    const observer = new ResizeObserver(centre);
-    observer.observe(viewport);
-    return () => observer.disconnect();
-  }, [asks.length, bids.length]);
+
+    const visible = viewport.clientHeight;
+    const head = viewport.querySelector('thead')?.offsetHeight ?? 0;
+    viewport.scrollTop = mark.offsetTop - (visible + head - mark.offsetHeight) / 2;
+  }
+  useResizeObserver(scroll, centre);
+  useWhenSet(asks.length + '/' + bids.length, centre);
   function rows(levels: typeof asks, side: 'ask' | 'bid') {
     const list = depthTotals(levels);
     if (side === 'ask') list.reverse();
@@ -39,9 +37,14 @@ export function Depth(props: BookLadderProps) {
       return (
         <tr key={side + level.price} data-book-side={side} style={style} {...props.rowMarks?.(level, side)}>
           <td {...props.priceMarks}>
-            <button type="button" aria-label={labels.pick?.(price, side, level)} onClick={() => props.onPick?.(level.price, side)}>
+            <Button
+              tone="bare"
+              type="button"
+              aria-label={labels.pick?.(price, side, level)}
+              onClick={() => props.onPick?.(level.price, side)}
+            >
               {price}
-            </button>
+            </Button>
           </td>
           <td {...props.amountMarks}>{quantity(level.amount)}</td>
           <td>{quantity(total)}</td>
@@ -64,21 +67,22 @@ export function Depth(props: BookLadderProps) {
           {last !== undefined && (
             <tr>
               <td>
-                <button
+                <Button
+                  tone="bare"
                   type="button"
                   {...props.lastMarks}
                   aria-label={labels.pickLast?.(formatPrice(last))}
                   onClick={() => props.onPickLast?.(last)}
                 >
                   {formatPrice(last)}
-                </button>
+                </Button>
               </td>
               <td colSpan={2}>{labels.last}</td>
             </tr>
           )}
           <tr>
             <th scope="row">{labels.spread}</th>
-            <td colSpan={2}>{spread ?? '—'}</td>
+            <td colSpan={2}>{spread ?? UNKNOWN}</td>
           </tr>
         </tbody>
         <tbody>{rows(bids, 'bid')}</tbody>

@@ -4,8 +4,6 @@ import { useVenueAccount } from '../../venue/VenueKit';
 import { useUnverified } from '../../venue/public-reads';
 import { perpsCopy } from '../perps/copy';
 
-// Display only the venue's actual figures and open triggers. A listed exit
-// order is not a guarantee of coverage, execution or fill price.
 export function AccountViews({ owner, stops }: { owner: string | null; stops: boolean }) {
   const { t } = perpsCopy.useCopy();
   const { hideBalances } = usePreferences();

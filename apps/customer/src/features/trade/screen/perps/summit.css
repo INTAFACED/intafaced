@@ -332,7 +332,7 @@
     font-weight: 540;
   }
   & .sm-cell [data-testid='venue-ticket'] {
-    min-block-size: min(100cqb, 43rem);
+    min-block-size: min(100cqb, 52rem);
     padding-block: 0.25rem 0.5rem;
     background: transparent;
     gap: 0.375rem;
@@ -564,6 +564,10 @@
     background-color: var(--sm-wash);
   }
   & .sm-depth button {
+    display: block;
+    min-block-size: 0;
+    block-size: auto;
+    min-inline-size: 0;
     color: var(--ink, var(--lit-text-1));
     font: inherit;
     border: 0;

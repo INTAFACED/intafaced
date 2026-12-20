@@ -1,8 +1,6 @@
 import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 as Desk } from '@intafaced/contracts/desk-layouts-preferences';
 import { drawable, withSettings, addPanel, unlink, marketOf, type PerpPanelType } from '../perps/layouts';
 
-// Each saved panel uses the existing 24 by 24 layout contract. Geometry changes only
-// when the trader creates or edits a layout. Window size never rewrites a saved desk.
 export type Plan = 'trade' | 'focus' | 'timeframes' | number;
 type Options = {
   market: DeskLinkContext;
@@ -41,7 +39,6 @@ export function summitDesk({ market, others, width, plan, chart = {}, watch = tr
     add('watchlist', 'markets', left, 6, rail, 12);
   }
   const orders = width >= 1900 ? Math.min(7, Math.floor((right - left) / 3)) : 0;
-  // On a compact desktop keep equity and its privacy control below the chart.
   const dock = watch && !rail ? 5 : 0;
   if (dock) add('account', 'equity', left, bottom, dock, 6);
   add('positions', 'positions', left + dock, bottom, right - left - orders - dock, 6);
@@ -99,7 +96,6 @@ export function whole(desk: Desk) {
   return desk.panels.some((p) => p.type === 'order-entry' && p.settings.summitGrid === true);
 }
 
-// Keep old personal arrangements intact. Expand a copy only on explicit request.
 export function includeDocks(previous: Desk, market: DeskLinkContext, width: number): Desk | null {
   if (whole(previous)) return previous;
   const old = previous.panels.find((p) => p.type === 'order-entry');
@@ -143,7 +139,6 @@ export function addIndependent(desk: Desk, type: PerpPanelType, market: DeskLink
       ? (symbols.find((s) => !used.has(s)) ?? market.symbol)
       : market.symbol;
   const id = next.panels.at(-1)!.id;
-  // Make room beside the requested chart before shrinking a full-width records table.
   let placed = next;
   if (type === 'chart') {
     const host = copy ?? desk.panels.filter((p) => p.type === 'chart').sort((a, b) => b.grid.w * b.grid.h - a.grid.w * a.grid.h)[0];
