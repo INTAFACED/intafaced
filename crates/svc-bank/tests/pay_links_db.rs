@@ -609,6 +609,7 @@ fn listed(b: &Bank, owner: &str, link: &str) -> Json {
         .unwrap()
 }
 
+// Catches: a retried create making a second link, a reused key changing a link's terms, or two live personal links for one member; the unique keys hold only what the code asks them, and no other test makes a link.
 #[test]
 fn a_member_makes_one_personal_link_and_a_retried_create_returns_it() {
     let Some(b) = bank() else { return };
@@ -678,6 +679,7 @@ fn a_member_makes_one_personal_link_and_a_retried_create_returns_it() {
     assert!(list(&b, BOB).is_empty(), "a list is the owner's own");
 }
 
+// Catches: a link made with an amount but no asset, an expiry in the past, a control character in its note, or for someone who cannot receive (or while identity cannot say); each is a handler check the input schema cannot express.
 #[test]
 fn a_create_refuses_what_it_cannot_honour() {
     let Some(b) = bank() else { return };
@@ -746,6 +748,7 @@ fn a_create_refuses_what_it_cannot_honour() {
     );
 }
 
+// Catches: a payer shown the wrong payee or amount, or a payee named while identity is unwired or has no handle for them, before money moves; only the handler joins the link to identity.
 #[test]
 fn anyone_signed_in_resolves_a_link_to_its_payee_and_amount() {
     let Some(b) = bank() else { return };
@@ -773,6 +776,7 @@ fn anyone_signed_in_resolves_a_link_to_its_payee_and_amount() {
     resolve(&b, BOB, &link).refused("bank.recipient_cannot_receive");
 }
 
+// Catches: a one-time link paid twice (a retry or a second payer making a second send), or the money going anywhere but the owner; the money path is shared, and only this flow ties it to the link.
 #[test]
 fn paying_a_fixed_one_time_link_sends_to_its_owner_once() {
     let Some(b) = bank() else { return };
@@ -809,6 +813,7 @@ fn paying_a_fixed_one_time_link_sends_to_its_owner_once() {
     assert_eq!(s(&mine, "paidCount"), "1");
 }
 
+// Catches: a retried personal-link payment sending twice, two payments merging into one, or a revoked link still taking new money while an earlier payment can no longer be read back.
 #[test]
 fn a_personal_link_is_paid_once_per_pay_id_and_a_revoke_stops_new_payments() {
     let Some(b) = bank() else { return };
@@ -892,6 +897,7 @@ fn a_personal_link_is_paid_once_per_pay_id_and_a_revoke_stops_new_payments() {
     assert_eq!(b.ledger.available(ADA), "7");
 }
 
+// Catches: paying one's own link, overriding a fixed amount, a missing amount or pay id, another asset, a bad note, an expired, revoked or unknown link, or someone revoking another's link, each moving money or leaving a claim behind; these are handler checks no schema holds.
 #[test]
 fn a_pay_refuses_each_way_it_cannot_send() {
     let Some(b) = bank() else { return };
@@ -1012,6 +1018,7 @@ fn a_pay_refuses_each_way_it_cannot_send() {
     );
 }
 
+// Catches: a payer with too little money holding a one-time link's claim forever, so its owner is never paid; the release depends on the send path's own outcome, which no other test reads.
 #[test]
 fn a_payer_who_cannot_pay_does_not_burn_a_one_time_link() {
     let Some(b) = bank() else { return };
@@ -1036,6 +1043,7 @@ fn a_payer_who_cannot_pay_does_not_burn_a_one_time_link() {
     assert_eq!(b.sends_for(&link), 1);
 }
 
+// Catches: a claim released, or taken over, while its send may still post, which would let a second payer send too; or a claim never freed once the send path itself abandons the reservation.
 #[test]
 fn a_send_the_ledger_left_unsure_holds_the_link_until_the_send_path_would_abandon_it() {
     let Some(b) = bank() else { return };
@@ -1071,6 +1079,7 @@ fn a_send_the_ledger_left_unsure_holds_the_link_until_the_send_path_would_abando
     assert_eq!(b.ledger.keys_with(&link).len(), 1);
 }
 
+// Catches: a second payer taking a one-time link while the first payer's send is within its in-flight bound, while the ledger cannot be read, or after the ledger already holds the send; floor 3: whose money is stranded if this crashes here.
 #[test]
 fn a_claim_whose_send_may_still_land_holds_the_link() {
     let Some(b) = bank() else { return };
@@ -1113,6 +1122,7 @@ fn a_claim_whose_send_may_still_land_holds_the_link() {
     );
 }
 
+// Catches: concurrent payers each claiming a one-time link and each sending; a lost lock or a per-payer key would let that through, and only concurrent pays on a real database show it.
 #[test]
 fn a_one_time_link_produces_at_most_one_send_when_payers_race() {
     let Some(b) = bank() else { return };
@@ -1166,6 +1176,7 @@ impl Rng {
     }
 }
 
+// Catches: an interleaving of pays, retries, revokes, refusals and failed sends that sends a one-time link twice or creates or loses money; written cases cover the orders someone thought of, this walk covers the rest.
 #[test]
 fn random_pays_retries_revokes_and_failures_never_send_a_one_time_link_twice() {
     let Some(b) = bank() else { return };

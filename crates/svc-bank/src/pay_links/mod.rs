@@ -615,6 +615,7 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 
+    // Catches: a link id drawn short, from a fixed seed or outside its alphabet, so a stranger could guess a link and read its payee, or the table refuses it; the schema checks only the shape of an id it is given, never how one is drawn.
     #[test]
     fn a_link_id_is_twenty_base32_characters_and_two_are_never_alike() {
         let a = new_link_id().unwrap();
@@ -627,6 +628,7 @@ mod tests {
         assert!(!is_link_id("abcdefghijklmnopqrs"));
     }
 
+    // Catches: a payment key that drifts (a one-time link keyed by payer, a pay id whose case or dashes make a second key, or one past 64 characters that the send refuses), letting a link be paid twice or never; types see only strings.
     #[test]
     fn a_one_time_link_has_one_transfer_id_and_a_personal_payment_one_per_pay_id() {
         let link = "abcdefghijklmnopqrst";
