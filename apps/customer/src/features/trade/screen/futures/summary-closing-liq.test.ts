@@ -20,7 +20,7 @@ describe('ticketSummary liquidation for an order that opens nothing', () => {
       size: '5',
       entry: '100',
       position: { leverageBps: 50_000, marginMode: 'isolated' },
-      held: { side: 'long', size: '10' },
+      held: { side: 'long', size: '10', markPrice: '100', unrealisedPnl: '0', margin: '200', leverageBps: 50_000, marginMode: 'isolated' },
       reduceOnly: false,
       builderFeeBps: '0.5',
     });
