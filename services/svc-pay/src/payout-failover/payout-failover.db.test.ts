@@ -205,6 +205,8 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     return rows.map((r) => Number(r.attempt));
   }
 
+  // Catches: the guard's query losing the reconciler's "not sent" reversal (a renamed failure code, a join that misses
+  // the dispatched key) so the retry is admitted unchecked; only a run through reconcile then retry shows the link.
   it('outage, then a retry: the earlier key is asked about again, still not sent, and the payout goes out once', async () => {
     const { merchant, settlement } = await readySettlement('failover-outage-clean');
     firstAttemptDiesBeforeBroadcast(settlement.id);
@@ -223,6 +225,8 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     await expectOnePlace(merchant.id, settlement.net);
   });
 
+  // Catches: a provider that sends the first key after saying it had not (a replayed request, a queue drained after an
+  // outage) paid a second time by the retry's new key, or the evidence lost with the rolled-back admission (#PH-pay-01).
   it('replay: the provider sends the earlier key after saying it had not; the retry is refused, the evidence kept, nothing sent again', async () => {
     const { merchant, settlement } = await readySettlement('failover-late-send');
     firstAttemptDiesBeforeBroadcast(settlement.id);
@@ -276,28 +280,41 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     await expectOnePlace(merchant.id, settlement.net);
   });
 
-  it('the earlier provider is down when the retry comes: refused as unavailable, no new attempt, then paid once it answers', async () => {
+  // Catches: a retry admitted while the first provider is down, removed by a failover, or unsure (unknown, revert not
+  // final), so a key it later sends doubles the payout; the reconciler tests stop at the reversal and never retry.
+  it('the earlier provider cannot answer (down, removed, unsure): refused as unavailable, no new attempt, then paid once it answers', async () => {
     const { merchant, settlement } = await readySettlement('failover-provider-down');
     firstAttemptDiesBeforeBroadcast(settlement.id);
-    let down = false;
+    let answer: PayoutRailStatus | 'down' = { status: 'not_sent' };
     answerStatus(async () => {
-      if (down) throw new Error('503 from provider');
-      return { status: 'not_sent' };
+      if (answer === 'down') throw new Error('503 from provider');
+      return answer;
     });
     await reverseOnNotSent(settlement.id);
-    down = true;
 
-    await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
-      code: 'pay.guard_payout_prior_attempt_unconfirmed',
-      kind: 'unavailable',
-      remaining: { blocker: 'status_query_failed', priorAttempt: '0' },
-    });
-    expect(await admittedAttempts(settlement.id)).toEqual([0]);
-    expect(sendsAsked).toEqual([settlement.id]);
-    expect(await proceeds(merchant.id)).toBe(settlement.net);
-    await expectOnePlace(merchant.id, settlement.net);
+    const cases: Array<[PayoutRailStatus | 'down', boolean, string]> = [
+      ['down', false, 'status_query_failed'],
+      [{ status: 'not_sent' }, true, 'rail_unregistered'],
+      [{ status: 'unknown' }, false, 'status_unknown'],
+      [{ status: 'reverted', railRef: '0xr', depth: 1, final: false }, false, 'reverted_not_final'],
+    ];
+    for (const [status, removed, blocker] of cases) {
+      answer = status;
+      if (removed) gone.add('crypto-native');
+      else gone.delete('crypto-native');
+      await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
+        code: 'pay.guard_payout_prior_attempt_unconfirmed',
+        kind: 'unavailable',
+        remaining: { settlementId: settlement.id, priorAttempt: '0', priorRailId: 'crypto-native', blocker },
+      });
+      expect(await admittedAttempts(settlement.id)).toEqual([0]);
+      expect(sendsAsked).toEqual([settlement.id]);
+      expect(await proceeds(merchant.id)).toBe(settlement.net);
+      await expectOnePlace(merchant.id, settlement.net);
+    }
 
-    down = false;
+    gone.delete('crypto-native');
+    answer = { status: 'not_sent' };
     const paid = await pay.payoutSettlement(request(settlement.id));
     expect(paid.status).toBe('paid_out');
     expect(chain.outboundTransfers()).toHaveLength(1);
@@ -305,45 +322,8 @@ describe('payout failover after a "not sent" reversal', { timeout: 30_000 }, () 
     await expectOnePlace(merchant.id, settlement.net);
   });
 
-  it('the earlier provider was failed over and removed: the retry is refused until it can be asked', async () => {
-    const { merchant, settlement } = await readySettlement('failover-provider-removed');
-    firstAttemptDiesBeforeBroadcast(settlement.id);
-    answerStatus(async () => ({ status: 'not_sent' }));
-    await reverseOnNotSent(settlement.id);
-    gone.add('crypto-native');
-
-    await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
-      code: 'pay.guard_payout_prior_attempt_unconfirmed',
-      kind: 'unavailable',
-      remaining: { blocker: 'rail_unregistered', priorRailId: 'crypto-native' },
-    });
-    expect(await admittedAttempts(settlement.id)).toEqual([0]);
-    expect(sendsAsked).toEqual([settlement.id]);
-    await expectOnePlace(merchant.id, settlement.net);
-  });
-
-  it('the earlier provider cannot say (unknown, or a revert not yet final): refused, no new attempt', async () => {
-    const { merchant, settlement } = await readySettlement('failover-provider-unsure');
-    firstAttemptDiesBeforeBroadcast(settlement.id);
-    let answer: PayoutRailStatus = { status: 'not_sent' };
-    answerStatus(async () => answer);
-    await reverseOnNotSent(settlement.id);
-
-    answer = { status: 'unknown' };
-    await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
-      code: 'pay.guard_payout_prior_attempt_unconfirmed',
-      remaining: { blocker: 'status_unknown' },
-    });
-    answer = { status: 'reverted', railRef: '0xr', depth: 1, final: false };
-    await expect(pay.payoutSettlement(request(settlement.id))).rejects.toMatchObject({
-      code: 'pay.guard_payout_prior_attempt_unconfirmed',
-      remaining: { blocker: 'reverted_not_final' },
-    });
-    expect(await admittedAttempts(settlement.id)).toEqual([0]);
-    expect(sendsAsked).toEqual([settlement.id]);
-    await expectOnePlace(merchant.id, settlement.net);
-  });
-
+  // Catches: the guard over-reaching to a refusal the rail gave to the send itself and blocking the ordinary retry after
+  // a failed payout (J-merchant-07, J-merchant-08 recovery); no other test retries a payout with this guard wired.
   it('a refusal the rail gave to the send itself is trusted: the retry asks no status and pays once', async () => {
     const { merchant, settlement } = await readySettlement('failover-sync-refusal');
     const original = crypto.payout.bind(crypto);
