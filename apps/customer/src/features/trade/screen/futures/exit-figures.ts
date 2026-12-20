@@ -41,10 +41,6 @@ export function feeBasis(
   return { ok: true, openingFees: paid, closeFeeBps };
 }
 
-/**
- * The net result of closing the position at a price, or only the slice of it given. A slice carries its share of the opening fees,
- * counted from what closed before it, so the slices of one position always add up to the whole of them.
- */
 export function netAt(position: VenuePosition, price: string, basis: FeeBasis, slice?: { size: string; before: string }): string | null {
   if (!basis.ok) return null;
   const whole = dec(position.size);

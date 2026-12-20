@@ -38,17 +38,14 @@ function resultAt(p: VenuePosition, price: Scaled): Scaled {
   return p.side === 'long' ? made : -made;
 }
 
-/** The slice of a position one exit closes: its size, and how much of the position closed before it. */
 export interface Slice {
   readonly size: string;
   readonly before: string;
 }
 
-/** The net result of closing the position, or the slice of it given, at a price. */
 export type NetAt = (position: VenuePosition, price: string, slice?: Slice) => string | null;
 
 export type FeeUnknown = 'fees' | 'history';
-/** Why a figure is not known: a fee, the opening fills, an exit with no size, exits that overlap with no fixed order, or open orders not read. */
 export type Unknown = FeeUnknown | 'size' | 'overlap' | 'orders';
 export type WhyUnknown = (position: VenuePosition) => FeeUnknown | null;
 
@@ -61,11 +58,6 @@ interface Leg {
 }
 type Walk = { readonly legs: readonly Leg[]; readonly part: Uncovered | null } | { readonly unknown: 'size' | 'overlap' };
 
-/**
- * The exits of one kind as the price would reach them: a falling price meets the highest trigger first, a rising one the lowest.
- * Each closes what it rests for, up to what is still open, so the same exits give the same answer in any order.
- * Exits that together rest for more than the position, on different trigger sources, have no fixed order: no figure is made up for them.
- */
 function walk(p: VenuePosition, exits: readonly VenueOrder[], kind: 'stop' | 'target'): Walk {
   const size = dec(p.size);
   if (size === null || size <= ZERO) return { unknown: 'size' };

@@ -82,7 +82,6 @@ describe('riskOf (J-derivatives-32 #1)', () => {
 });
 
 describe('riskOf: each exit closes what it rests for, in the order the price meets it (J-derivatives-32 #1)', () => {
-  // 0.5 ETH long from 2000, mark 2010, opened for 0.1 in fees; the close pays 5 bps.
   const eth = position({ symbol: 'ETH-PERP', size: '0.5', entryPrice: '2000', markPrice: '2010', unrealisedPnl: '5' });
   const opened = [
     { symbol: 'ETH-PERP', side: 'buy', amount: '0.5', venueFee: '0.1', builderFee: '0', filledAt: '2026-12-20T03:00:00Z' },

@@ -129,8 +129,8 @@ describe('RiskStrip', () => {
 
   it('open orders not read yet, or not read again, say so; only a read that answered empty says none set (J-derivatives-32 #1)', () => {
     act(() => root.render(<RiskStrip positions={[position]} orders={null} quote="USDC" netAt={net} />));
-    expect(text('venue-risk-stops')).toBe('Not known yet: your open orders are loading');
-    expect(text('venue-risk-targets')).toBe('Not known yet: your open orders are loading');
+    expect(text('venue-risk-stops')).toBe('Not known: your open orders are loading');
+    expect(text('venue-risk-targets')).toBe('Not known: your open orders are loading');
     expect(text('venue-risk-open')).toBe('+500.00 USDC');
     expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
     act(() => root.render(<RiskStrip positions={[position]} orders={null} ordersFailed quote="USDC" netAt={net} />));

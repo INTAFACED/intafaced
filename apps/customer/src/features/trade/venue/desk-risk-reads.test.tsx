@@ -12,8 +12,6 @@ import { venueApi, type VenueMarket, type VenueUp } from '../venue-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// A signed-in TEST session reading an outside wallet's 0.5 ETH long from 2000 (mark 2010, opened for 0.1 in fees),
-// through the app's own venue reads. Nothing is ever sent: only /info reads answer.
 const owner = '0x' + '1'.repeat(40);
 const status = {
   enabled: true,
@@ -24,7 +22,7 @@ const status = {
   chainId: 421614,
   builder: null,
   walletReads: { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: [] },
-} as unknown as VenueUp;
+} as VenueUp;
 const position = {
   coin: 'ETH',
   szi: '0.5',
@@ -66,9 +64,8 @@ const fill = {
   feeToken: 'USDC',
   hash: '0x' + '0'.repeat(64),
 };
-// The desk reads the builder fee from its own settings; this TEST session's is zero.
 const deskStatus = { ...status, builder: { feeBps: '0' } } as VenueUp;
-const perp = { symbol: 'ETH-PERP', quoteAsset: 'USDC', takerFeeBps: { known: true, value: '5' } } as unknown as VenueMarket;
+const perp = { symbol: 'ETH-PERP', quoteAsset: 'USDC', takerFeeBps: { known: true, value: '5' } } as VenueMarket;
 
 type Orders = 'pending' | 'fail' | unknown[];
 let host: HTMLDivElement;
@@ -143,7 +140,6 @@ async function desk(orders: { now: Orders }) {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  // The venue's status loads before the wallet connects, as on the desk, so the wallet reads go to the venue itself.
   const page = (wallet: unknown) => (
     <TestResourceProvider value={() => ({ resource: { status: 'loading' }, reload: () => {} }) as never}>
       <TestSessionProvider value={{ userId: 'u-1', api } as never}>
@@ -154,63 +150,53 @@ async function desk(orders: { now: Orders }) {
     </TestResourceProvider>
   );
   await act(async () => root.render(page({ status: 'disconnected', address: null, wallets: [], guard: null })));
-  await act(async () => void (await new Promise((r) => setTimeout(r, 75))));
+  expect(sent).toEqual([]);
   await act(async () =>
     root.render(page({ status: 'connected', address: owner, wallets: [], guard: { ok: true, observed: 421614, configured: 421614 } })),
   );
-  const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 75))));
-  await settle();
+  const stops = () => host.querySelector('[data-testid="venue-risk-stops"]')?.textContent;
   return {
     sent,
-    stops: () => host.querySelector('[data-testid="venue-risk-stops"]')?.textContent,
-    answerHeld: async (value: unknown[]) => {
-      for (const answer of held.splice(0)) answer(Response.json(value));
-      await settle();
-    },
-    reload: async () => {
-      await act(async () => account!.reload());
-      await settle();
-    },
+    shows: (text: string) => vi.waitFor(() => expect(stops()).toBe(text)),
+    answerHeld: (value: unknown[]) => act(async () => held.splice(0).forEach((answer) => answer(Response.json(value)))),
+    reload: () => act(async () => account!.reload()),
   };
 }
 
 describe('the desk risk row from the venue reads (J-derivatives-32 #1)', () => {
   it('a stop for 0.1 of a 0.5 long is not shown as stopping the whole position', async () => {
     const whole = await desk({ now: [stop(1, '0.5', '1900')] });
-    expect(whole.stops()).toBe('-50.58 USDC');
+    await whole.shows('-50.58 USDC');
     act(() => root.unmount());
     host.remove();
     const part = await desk({ now: [stop(1, '0.1', '1900')] });
-    expect(part.stops()).toBe('-10.12 USDC · closes 0.1 of 0.5 ETH-PERP; 0.4 stays open');
+    await part.shows('-10.12 USDC · closes 0.1 of 0.5 ETH-PERP; 0.4 stays open');
     expect(part.sent).toEqual([]);
   });
 
   it('two stops give the same answer in either order', async () => {
     const one = await desk({ now: [stop(1, '0.1', '1900'), stop(2, '0.4', '1800')] });
-    const first = one.stops();
+    await one.shows('-90.56 USDC');
     act(() => root.unmount());
     host.remove();
     const two = await desk({ now: [stop(2, '0.4', '1800'), stop(1, '0.1', '1900')] });
-    expect(two.stops()).toBe(first);
-    expect(first).toBe('-90.56 USDC');
+    await two.shows('-90.56 USDC');
   });
 
   it('open orders not answered yet read apart from an answer that is empty', async () => {
-    const orders: { now: Orders } = { now: 'pending' };
-    const d = await desk(orders);
-    expect(d.stops()).toBe('Not known yet: your open orders are loading');
-    orders.now = [];
+    const d = await desk({ now: 'pending' });
+    await d.shows('Not known: your open orders are loading');
     await d.answerHeld([]);
-    expect(d.stops()).toBe('None set');
+    await d.shows('None set');
     expect(d.sent).toEqual([]);
   });
 
   it('a failed orders read never says none set, and the figure comes back when the read does', async () => {
     const orders: { now: Orders } = { now: 'fail' };
     const d = await desk(orders);
-    expect(d.stops()).toBe('Not known: your open orders couldn’t be read just now');
+    await d.shows('Not known: your open orders couldn’t be read just now');
     orders.now = [stop(1, '0.1', '1900')];
     await d.reload();
-    expect(d.stops()).toBe('-10.12 USDC · closes 0.1 of 0.5 ETH-PERP; 0.4 stays open');
+    await d.shows('-10.12 USDC · closes 0.1 of 0.5 ETH-PERP; 0.4 stays open');
   });
 });

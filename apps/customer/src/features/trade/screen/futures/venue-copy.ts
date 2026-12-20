@@ -223,7 +223,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Exits cover part': 'closes {covers} of {of} {symbol}; {rest} stays open',
   'Exit size unknown': 'Not known: an exit has no size on the venue',
   'Exits overlap': 'Not known: exits overlap on different trigger prices, so which fills first isn’t fixed',
-  'Exits unread waiting': 'Not known yet: your open orders are loading',
+  'Exits unread waiting': 'Not known: your open orders are loading',
   'Exits unread failed': 'Not known: your open orders couldn’t be read just now',
   'No stop named': 'No stop on {symbols}',
   'Positions open': '{count} open',

@@ -13,7 +13,6 @@ export interface VenueRiskRowProps {
   owner: string | null;
   positions: VenuePosition[] | null;
   orders: VenueOrder[];
-  /** Whether `orders` is a read of the venue now; when it isn't, the stop and target totals say so instead of none set. */
   ordersRead?: 'answered' | 'waiting' | 'failed';
   netAt: NetAt;
   whyUnknown: WhyUnknown;

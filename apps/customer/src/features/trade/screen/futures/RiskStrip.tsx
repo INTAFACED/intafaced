@@ -20,7 +20,6 @@ export function RiskStrip({
   whyUnknown,
 }: {
   positions: readonly VenuePosition[];
-  /** The open orders read now, or null while they are not: then no stop or target total is shown, and never "none set". */
   orders: readonly VenueOrder[] | null;
   ordersFailed?: boolean;
   quote: string;
