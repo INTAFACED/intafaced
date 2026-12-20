@@ -9,6 +9,7 @@ import { useSession } from '../../session';
 import { useVenueMode, VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
 import { AppFrame } from './activity-app';
 import { ActivityBoard, type BoardRead } from './ActivityBoard';
+import { useActivityScope } from './ActivityNoteField';
 import { ActivityView } from './ActivityViews';
 import { activityCsv, sourceCsv, sourceCsvCount } from './activity-csv';
 import { ledgerEntries, sourceEntries, type Entry } from './activity-entries';
@@ -26,6 +27,7 @@ function useSavedNotes() {
 }
 
 export default function Activity({ search }: { search: string }) {
+  const scope = useActivityScope();
   const venue = useVenueMode();
   const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
   const status = venue.mode === 'on' && venue.status.available ? venue.status : null;
@@ -43,7 +45,7 @@ export default function Activity({ search }: { search: string }) {
   return (
     <AppFrame>
       <div data-testid="if-money">
-        <Grid>
+        <Grid key={scope}>
           {inWallet(
             view ? (
               <ActivityView view={view} search={search} status={status} />

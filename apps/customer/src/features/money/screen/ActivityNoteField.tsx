@@ -8,29 +8,35 @@ import { moneyCopy } from './copy';
 import { refusalCopy } from './deps';
 import { NOTE_MAX, noteProblem } from './note-model';
 
-type Attempt = { text: string; commandId: string };
+type Attempt = { text: string; commandId: string; sending: boolean };
 type Draft = { original: string | null; text: string; attempt: Attempt | null };
 const drafts = new WeakMap<object, Map<string, Draft>>();
 
-export function ActivityNoteField({
-  id,
-  note,
-  onSaved,
-  keepDraft = false,
-}: {
+type Props = {
   id: string;
   note: string | null;
   onSaved: (id: string, text: string) => void;
   keepDraft?: boolean;
-}) {
+};
+
+export function useActivityScope(entry?: string) {
+  const { userId, session, profiles } = useSession();
+  return JSON.stringify([userId, session?.subAccountId, profiles.active, entry]);
+}
+
+export function ActivityNoteField(props: Props) {
+  const record = useActivityScope(props.id);
+  return <NoteEditor key={record} record={record} {...props} />;
+}
+
+function NoteEditor({ id, note, onSaved, keepDraft = false, record }: Props & { record: string }) {
   const { t } = activityPageCopy.useCopy();
   const words = moneyCopy.useCopy();
   const { api } = useSession();
-  const [draft] = useState(() => {
-    const prior = keepDraft ? drafts.get(api)?.get(id) : undefined;
-    return prior?.original === note ? prior : null;
-  });
-  const [text, setText] = useState(draft?.text ?? note ?? '');
+  const [prior] = useState(() => (keepDraft ? drafts.get(api)?.get(record) : undefined));
+  const draft = prior?.original === note ? prior : null;
+  const [edit, setEdit] = useState<string | null>(null);
+  const text = edit ?? draft?.text ?? note ?? '';
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState('');
   const attempt = useRef<Attempt | null>(draft?.attempt ?? null);
@@ -41,35 +47,44 @@ export function ActivityNoteField({
   function remember(value: string) {
     if (!keepDraft) return;
     const notes = drafts.get(api) ?? new Map<string, Draft>();
-    if (value === (note ?? '')) notes.delete(id);
-    else notes.set(id, { original: note, text: value, attempt: attempt.current });
+    if (value === (note ?? '') && !attempt.current) notes.delete(record);
+    else notes.set(record, { original: note, text: value, attempt: attempt.current });
     drafts.set(api, notes);
   }
 
   async function save() {
     const next = text.trim();
-    if (busy || problem !== null || !api.canWrite()) return;
-    if (attempt.current?.text !== next) attempt.current = { text: next, commandId: `note-${crypto.randomUUID()}` };
+    if (busy || attempt.current?.sending || problem !== null || !api.canWrite()) return;
+    if (attempt.current?.text !== next) attempt.current = { text: next, commandId: `note-${crypto.randomUUID()}`, sending: false };
+    attempt.current.sending = true;
     remember(text);
     setBusy(true);
     setSaid('');
     const result = await api.call(BANK_ACTIVITY_NOTE_SET, { id, text: next, commandId: attempt.current.commandId });
-    const pending = keepDraft ? drafts.get(api)?.get(id) : undefined;
-    if (result.ok && pending?.attempt === attempt.current) {
-      if (pending.text === text) drafts.get(api)?.delete(id);
-      else pending.original = result.data.text ?? next;
+    attempt.current.sending = false;
+    if (mounted.current) setBusy(false);
+    if (!result.ok) {
+      if (mounted.current)
+        setSaid(
+          result.reason === 'uncertain' ? t('Note unconfirmed', { save: t('Save') }) : refusalCopy(result.code ?? result.reason).title,
+        );
+      return;
     }
-    if (!mounted.current) return;
-    setBusy(false);
-    if (!result.ok)
-      return setSaid(result.reason === 'uncertain' ? words.t('Note unsure') : refusalCopy(result.code ?? result.reason).title);
-    attempt.current = null;
     const kept = result.data.text ?? next;
-    if (!pending || pending.text === text) {
-      setText(kept);
+    const pending = keepDraft ? drafts.get(api)?.get(record) : undefined;
+    if (pending?.attempt === attempt.current) {
+      if (pending.text === text) drafts.get(api)?.delete(record);
+      else {
+        pending.original = kept;
+        pending.attempt = null;
+      }
+    }
+    attempt.current = null;
+    onSaved(id, kept);
+    if (mounted.current && (!pending || pending.text === text)) {
+      setEdit(kept);
       setSaid(t('Note saved'));
     }
-    onSaved(id, kept);
   }
 
   return (
@@ -89,7 +104,7 @@ export function ActivityNoteField({
         said={wrong ?? said}
         onChange={(next) => {
           remember(next);
-          setText(next);
+          setEdit(next);
           setSaid('');
         }}
         action={

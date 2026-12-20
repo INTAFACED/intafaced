@@ -121,6 +121,7 @@ export const activityPageCopy = defineCopy('money.activity-page', {
   Save: 'Save',
   Saved: 'Saved',
   'Note saved': 'Note saved.',
+  'Note unconfirmed': 'We couldn’t confirm the save. Press {save} to try again.',
   'Has a note': 'Has a note',
   '{coin}, its page': '{coin}, its page',
   'Full record': 'Full record',
