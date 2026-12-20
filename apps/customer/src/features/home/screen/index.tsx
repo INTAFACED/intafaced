@@ -74,7 +74,7 @@ import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
-import { PortfolioWorkspace, type PortfolioView } from './PortfolioWorkspace';
+import { PortfolioWorkspace } from './PortfolioWorkspace';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -372,8 +372,7 @@ function useOpened() {
   const [spending, setSpending] = useState(false);
   const [spent, setSpent] = useState(false);
   const [range, setRange] = useValueRange();
-  const [view, setView] = useState<PortfolioView>('holdings');
-  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView };
+  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange };
 }
 
 export default function Home() {
@@ -411,7 +410,7 @@ function HomeFace({
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView } = opened;
+  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
   const desktop = useAppProduct() === 'desktop';
   const start = useHomeStart();
   const fresh =
@@ -546,8 +545,6 @@ function HomeFace({
             <HomeNotices />
             <NextStep {...next} part="waiting" />
             <PortfolioWorkspace
-              view={view}
-              setView={setView}
               figure={figure}
               hidden={hideBalances}
               portfolio={portfolio}
@@ -567,7 +564,6 @@ function HomeFace({
                   }}
                 />
               }
-              positions={<OpenPositions hidden={hideBalances} />}
               connect={start.connect ? <ConnectCard /> : null}
               panels={order.map((id) => (
                 <div key={id} data-portfolio-panel={id}>

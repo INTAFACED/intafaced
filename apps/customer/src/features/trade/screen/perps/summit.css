@@ -65,6 +65,12 @@
     transform: translateY(-0.25rem) rotate(90deg);
   }
 
+  & .sm-canvas.sm-overflow {
+    grid-template-rows: repeat(24, calc((100% - 23 * var(--gap)) / 24));
+    grid-auto-rows: 20rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
   & .sm-canvas.reflow {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.375rem), 1fr));
     grid-template-rows: none;

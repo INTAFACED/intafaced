@@ -332,6 +332,24 @@ describe('/trade/buy on the venue (the beta)', () => {
     expect(accepts).toEqual([]);
   });
 
+  it('refuses a reply for another market or amount, and lets the trader review the original amount again', async () => {
+    const answers = [{ market: 'PURR/USDC' }, { spend: '200' }, {}];
+    rest.fn = async (path: unknown, _schema: unknown, options: unknown) => {
+      if (path !== '/venue/convert/quote') return new Promise(() => undefined);
+      const { quoteKey } = (options as { body: { quoteKey: string } }).body;
+      return { ok: true, data: { ...quote(quoteKey), ...answers.shift() } };
+    };
+    await render();
+    await act(async () => type('20'));
+    for (const _fault of ['market', 'amount']) {
+      await act(async () => button('Review buy')!.click());
+      expect(button('Confirm buy')).toBeNull();
+      expect(sheet().textContent).toContain('different request');
+    }
+    await act(async () => button('Review buy')!.click());
+    expect(sheet().textContent).toContain('Review your buy');
+  });
+
   // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
   it('prices a buy from USDC, shows its price protection at review, and says so when the venue refuses the accept', async () => {
     const asked: Array<{ path: string; body: Record<string, string> }> = [];

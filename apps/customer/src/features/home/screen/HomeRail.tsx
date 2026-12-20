@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { DESK_PATH } from '../../../app/way-in';
 import { useCommandValue } from '../../../shared/command-values';
 import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
@@ -47,7 +48,21 @@ const tone = (value: Decimal | null, hidden: boolean) => {
 
 type Column = 'market' | 'side' | 'size' | 'entry' | 'mark' | 'pnl' | 'go';
 
-export function OpenPositions({ hidden }: { hidden: boolean }) {
+export function OpenPositions({
+  hidden,
+  restore,
+  onVisit,
+}: {
+  hidden: boolean;
+  restore?: string | undefined;
+  onVisit?: (position: string) => void;
+}) {
+  const returning = useRef(restore);
+  const focusPosition = (link: HTMLAnchorElement | null) => {
+    if (!link || link.closest('[data-inactive], [hidden], [inert]')) return;
+    returning.current = undefined;
+    if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
+  };
   const { t } = commandCopy.useCopy();
   const open = useOpenPositionsRead();
   const positions = open.status === 'ready' ? open.data.positions : [];
@@ -156,19 +171,37 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
                 label={t('Positions')}
                 rows={drawn.map((row) => ({
                   id: row.id,
-                  onPress: () => navigate(deskOf(row.symbol)),
+                  onPress: () => {
+                    onVisit?.(row.symbol);
+                    navigate(deskOf(row.symbol));
+                  },
                   cells: {
                     market: (
                       <TableMark mark={<Coin asset={marketCoin(row.symbol)} />}>
-                        <a href={deskOf(row.symbol)} onClick={(event) => event.stopPropagation()}>
+                        <a
+                          href={deskOf(row.symbol)}
+                          ref={returning.current === row.symbol ? focusPosition : undefined}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onVisit?.(row.symbol);
+                          }}
+                        >
                           {row.name}
                         </a>
                         {row.note ? <span className="app-t3"> {row.note.replace(' · ', '')}</span> : null}
                       </TableMark>
                     ),
-                    side: <b className="hm-side">{row.side}</b>,
+                    side: (
+                      <b className="hm-side">
+                        <Shown value={row.side} hidden={hidden} slot="amount" />
+                      </b>
+                    ),
                     size: <span className="app-num">{row.size}</span>,
-                    entry: <span className="app-num">{row.entry}</span>,
+                    entry: (
+                      <span className="app-num">
+                        <Shown value={row.entry} hidden={hidden} slot="amount" />
+                      </span>
+                    ),
                     mark: <span className="app-num">{row.mark}</span>,
                     pnl: (
                       <span className={`app-num${row.tone}`}>

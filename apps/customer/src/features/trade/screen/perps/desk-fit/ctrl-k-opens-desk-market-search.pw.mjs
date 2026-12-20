@@ -20,11 +20,21 @@ for (const keys of ['Control+k', 'Meta+k']) {
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await expect(field).not.toBeFocused();
     await page.keyboard.press(keys);
-    await expect(field).toBeFocused();
-    await expect(page.getByTestId('perps-chart-search')).toBeVisible();
-    await page.keyboard.type('eth');
-    await page.keyboard.press('Enter');
+    const search = page.locator('.finder-dialog input[name="global-search"]');
+    await expect(search).toBeFocused();
+    await expect(page.getByTestId('perps-chart-search')).toBeHidden();
+    await search.fill('eth');
+    await expect(page.locator('.finder-dialog [role="option"][aria-selected="true"]')).toHaveAttribute('data-market', 'ETH-PERP');
+    await search.press('Enter');
+    await expect(search).toHaveCount(0);
     await expect(field).toHaveValue('ETH-PERP');
     await expect.poll(() => new URL(page.url()).searchParams.get('symbol')).toBe('ETH-PERP');
+    await page.keyboard.press('/');
+    await expect(field).toBeFocused();
+    await expect(page.getByTestId('perps-chart-search')).toBeVisible();
+    await page.keyboard.type('btc');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveValue('BTC-PERP');
+    await expect.poll(() => new URL(page.url()).searchParams.get('symbol')).toBe('BTC-PERP');
   });
 }

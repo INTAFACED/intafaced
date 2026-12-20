@@ -99,10 +99,10 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const wide = useAppProduct() === 'desktop';
   const publicDesk = useUnverified();
-  const width = window.innerWidth;
+  const windowWidth = window.innerWidth;
   const listed = parts.perps;
   const buildPlan = useCallback(
-    (plan: Plan) => {
+    (plan: Plan, width = windowWidth) => {
       const symbols = listed
         .slice(0, 8)
         .filter((a) => a.symbol !== deskMarket.symbol)
@@ -128,7 +128,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
       }
       return next;
     },
-    [deskMarket, listed, width, publicDesk],
+    [deskMarket, listed, windowWidth, publicDesk],
   );
   const path = useLocation();
   const asked = layoutOf(path);
@@ -540,6 +540,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
           ) : tree && summit ? (
             <DeskSurface
               template={template}
+              fitTrade={plan === 'trade' ? (width) => buildPlan('trade', width) : undefined}
               stage={stage}
               key={layout.id}
               desk={desk}

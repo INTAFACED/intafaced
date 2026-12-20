@@ -646,7 +646,8 @@ dialog.app-plane--glass,
 
 /* The table and its companion share the chart's lower edge across desktop sizes. */
 .portfolio-workspace,
-.portfolio-footer {
+.portfolio-footer,
+.app-marketpage {
   --app-t-body: var(--app-portfolio-caption);
   --app-t-label: var(--app-portfolio-caption);
   --app-t-head: var(--app-portfolio-caption);
@@ -790,4 +791,144 @@ dialog.app-plane--glass,
   padding: 0;
   background: var(--app-portfolio-page);
   box-sizing: border-box;
+}
+
+.app-marketpage {
+  --app-page: var(--app-portfolio-page);
+  --app-hit: calc(var(--app-portfolio-row) + var(--app-sp-1));
+  --app-key-h: var(--app-hit);
+  --app-row-1: var(--app-hit);
+  --app-row-receipt: var(--app-hit);
+  --app-mark: var(--app-sp-4);
+  --app-row-2: var(--app-portfolio-tabs);
+  --app-chart-h-l: max(5 * var(--app-portfolio-row), calc(var(--app-portfolio-head) - 8 * var(--app-portfolio-row)));
+  gap: var(--app-sp-2);
+  padding-block: var(--app-sp-2);
+}
+.app-marketpage > :is(.app-pagehead, .app-gridlines, [data-testid='trade-access'], .app-gridmore) {
+  margin-inline: var(--app-portfolio-pad);
+}
+.app-marketpage .app-pagehead {
+  align-items: center;
+}
+.app-marketpage .app-pagehead .app-title {
+  font-size: var(--app-sp-4);
+}
+.app-marketpage .app-gridlink > .app-gridlines:has(> .app-gridpair) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--app-sp-2);
+}
+.app-marketpage .app-marketlead .app-gridasset .app-coin {
+  inline-size: var(--app-portfolio-row);
+  block-size: var(--app-portfolio-row);
+}
+.app-marketpage .app-marketlead .app-gridlink .app-gridlines > .app-label:empty {
+  display: none;
+}
+.app-marketpage .app-key {
+  min-block-size: var(--app-hit);
+  padding: 0 var(--app-sp-3);
+  font-size: var(--app-portfolio-caption);
+}
+.app-marketpage [data-testid='mkt-board'] {
+  background: var(--app-portfolio-chart);
+  border-block: var(--app-hairline) solid var(--app-line);
+}
+.app-marketpage .app-columns {
+  grid-template-columns: var(--app-portfolio-split);
+  align-items: stretch;
+  gap: 0;
+}
+.app-marketpage [data-testid='mkt-moving'] {
+  padding-inline: var(--app-portfolio-pad);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+  background: var(--app-portfolio-panel);
+}
+.app-marketpage .app-ledger-list {
+  border: 0;
+}
+.app-marketpage .app-row {
+  padding-block: var(--app-sp-1);
+}
+.app-marketpage .app-marketlead {
+  padding: var(--app-sp-2) var(--app-portfolio-pad);
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: var(--app-sp-1) var(--app-sp-3);
+}
+.app-marketlead > :is(.app-history, p, .app-figs) {
+  grid-column: 1 / -1;
+}
+.app-marketlead > .app-gridmore {
+  grid-column: 1;
+  grid-row: 1;
+  padding-block: 0;
+}
+.app-marketlead > .app-chips {
+  grid-column: 2;
+  grid-row: 1;
+}
+.app-marketlead > .app-title + div {
+  align-self: center;
+  justify-self: end;
+}
+.app-marketlead .app-figs > div {
+  padding-block: var(--app-sp-1);
+}
+.app-marketlead .app-figs > div:first-child {
+  padding-inline-start: 0;
+}
+.app-marketpage .app-marketfilters .app-actsearch {
+  max-inline-size: var(--app-portfolio-rail);
+  margin-inline-start: auto;
+  border-radius: var(--app-r-action);
+}
+.app-marketpage .app-gridtable :is(td, th) {
+  padding-block: var(--app-hairline);
+}
+.app-marketpage .app-gridtable tr[data-current] td {
+  background: var(--app-portfolio-mark);
+}
+.app-marketpage .app-gridtable tr[data-current] td:first-child {
+  box-shadow: inset var(--app-hairline) 0 var(--app-portfolio-trace);
+}
+
+@media (min-width: 2200px) {
+  .app-marketpage:has(> .portfolio-watch) {
+    grid-template-columns: 21% minmax(0, 1fr) 29%;
+    grid-template-rows: repeat(6, auto) 1fr;
+    min-block-size: calc(100dvh - var(--app-portfolio-top));
+    align-content: start;
+  }
+  .app-marketpage:has(> .portfolio-watch) > * {
+    grid-column: 2;
+    min-inline-size: 0;
+  }
+  .app-marketpage > :is(.portfolio-watch, .app-marketpositions) {
+    grid-row: 1 / -1;
+    max-block-size: calc(100dvh - var(--app-portfolio-top) - var(--app-sp-4));
+    overflow: auto;
+    background: var(--app-portfolio-panel);
+  }
+  .app-marketpage:has(> .portfolio-watch) > .portfolio-watch {
+    grid-column: 1;
+  }
+  .app-marketpage .portfolio-watch th button {
+    font: inherit;
+    padding-inline: var(--app-sp-1);
+  }
+  .app-marketpage .portfolio-watch tr:has(button:last-child[aria-pressed='true']) {
+    background: var(--app-portfolio-mark);
+  }
+  .app-marketpage:has(> .portfolio-watch) > .app-marketpositions {
+    grid-column: 3;
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+    padding: var(--app-sp-4);
+  }
+  .app-marketpositions .app-panel {
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
 }

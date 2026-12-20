@@ -278,3 +278,28 @@ it('draws a row chart as one whole line across gaps, and none from a single poin
   show({ opensAt: [hr(0), hr(5)], closes: [null, '3'] });
   expect(host.querySelector('[data-testid="mkt-mover"] .app-spark, [data-testid="mkt-mover"] [role="img"]')).toBeNull();
 });
+
+// Catches: offering the volume leader's trade when the requested holding loses its quote. Both are valid catalogue entries.
+it('keeps a holding separate from the volume leader, including while its price is unavailable', () => {
+  const render = (...entries: Entry[]) =>
+    act(() =>
+      root.render(
+        <TestSessionProvider value={{ session: null }}>
+          <Board entries={entries} mode="simple" selected="PURR-USDC" />
+        </TestSessionProvider>,
+      ),
+    );
+  const eth = spot('ETH', '900');
+  const purr = spot('PURR', '1');
+  const hero = () => host.querySelector('[data-testid="mkt-hero"]');
+  render(eth, purr);
+  expect(hero()?.getAttribute('aria-label')).toBe('PURR/USDC today');
+  for (const entries of [[eth], [eth, { market: purr.market }], [eth, { ...purr, market: { ...purr.market, orderable: false } }]]) {
+    render(...entries);
+    expect(hero()).toBeNull();
+    expect(host.querySelector('[data-testid="mkt-unavailable"]')?.textContent).toContain('PURR-USDC');
+    expect(host.querySelector('a')).toBeNull();
+  }
+  render(eth, purr);
+  expect(hero()?.getAttribute('aria-label')).toBe('PURR/USDC today');
+});

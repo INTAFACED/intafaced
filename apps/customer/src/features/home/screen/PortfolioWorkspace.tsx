@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, Suspense, type ReactNode } from 'react';
 import { Coin, Key, Skel } from '@intafaced/ui/app';
+import { usePreferences } from '../../../shared/preferences';
 import { useMediaQuery } from '../../../shared/outside';
 import { useFavorites } from '../../../data';
 import { useSession } from '../../session';
@@ -25,11 +26,10 @@ import {
   type TickerRow,
 } from './deps';
 import { listings } from './select';
+import { OpenPositions } from './HomeRail';
 
-export type PortfolioView = 'holdings' | 'positions' | 'activity';
+type PortfolioView = 'holdings' | 'positions' | 'activity';
 type Props = {
-  view: PortfolioView;
-  setView: (view: PortfolioView) => void;
   figure: ReactNode;
   hidden: boolean;
   portfolio: Loadable<HomePortfolio>;
@@ -41,7 +41,6 @@ type Props = {
   chart: ReactNode;
   actions: ReactNode;
   balances: ReactNode;
-  positions: ReactNode;
   panels: ReactNode;
   connect: ReactNode;
 };
@@ -54,7 +53,21 @@ type Holding = {
   priceUsd?: Decimal | null;
   changeRatio?: Decimal | null;
 };
-function Watchlist({ markets, tickers }: { markets: Props['markets']; tickers: Props['tickers'] }) {
+type WatchProps = Pick<Props, 'markets' | 'tickers'> & { selected?: string | null; onSelect?: (market: string) => void };
+
+export function MarketContext({ restore, onVisit, ...watch }: WatchProps & { restore: string | null; onVisit: (id: string) => void }) {
+  const { hideBalances } = usePreferences();
+  return (
+    <>
+      <Watchlist {...watch} />
+      <aside className="app-marketpositions">
+        <OpenPositions hidden={hideBalances} restore={restore ?? undefined} onVisit={onVisit} />
+      </aside>
+    </>
+  );
+}
+
+function Watchlist({ markets, tickers, selected, onSelect }: WatchProps) {
   const { userId } = useSession();
   const { isFavorite, toggle } = useFavorites(userId);
   const { t } = commandCopy.useCopy();
@@ -91,7 +104,13 @@ function Watchlist({ markets, tickers }: { markets: Props['markets']; tickers: P
                     >
                       {pinned ? '★' : '☆'}
                     </Key>
-                    <a href={coinHref(m.base)}>{marketName(m.symbol.replace('-', '/'))}</a>
+                    {onSelect ? (
+                      <Key variant="quiet" aria-pressed={selected === m.symbol} onPress={() => onSelect(m.symbol)}>
+                        {marketName(m.symbol.replace('-', '/'))}
+                      </Key>
+                    ) : (
+                      <a href={coinHref(m.base)}>{marketName(m.symbol.replace('-', '/'))}</a>
+                    )}
                   </th>
                   <td>{num.price(price?.last)}</td>
                   <td data-trend={trendOf(price?.changePct24h)}>{moveText(price?.changePct24h) ?? UNKNOWN}</td>
@@ -191,6 +210,8 @@ function markPortfolioWhileMounted(node: HTMLDivElement | null) {
 }
 
 type HoldingView = {
+  view: PortfolioView;
+  position?: string;
   scope: string;
   choice: string | null;
   sort: 'usdValue' | 'usdChange24h' | 'share';
@@ -201,13 +222,21 @@ function holdingFromHistory(scope: string): HoldingView {
   const saved: Partial<HoldingView> | undefined = typeof history === 'undefined' ? undefined : history.state?.portfolioView;
   if (
     saved?.scope === scope &&
-    typeof saved.choice === 'string' &&
+    (saved.choice === null || typeof saved.choice === 'string') &&
     (saved.sort === 'usdValue' || saved.sort === 'usdChange24h' || saved.sort === 'share') &&
     typeof saved.ascending === 'boolean'
   ) {
-    return { scope, choice: saved.choice, sort: saved.sort, ascending: saved.ascending };
+    const view = saved.view === 'positions' || saved.view === 'activity' ? saved.view : 'holdings';
+    return {
+      scope,
+      view,
+      choice: saved.choice,
+      sort: saved.sort,
+      ascending: saved.ascending,
+      ...(view === 'positions' && typeof saved.position === 'string' ? { position: saved.position } : {}),
+    };
   }
-  return { scope, choice: null, sort: 'usdValue', ascending: false };
+  return { scope, view: 'holdings', choice: null, sort: 'usdValue', ascending: false };
 }
 
 export function PortfolioWorkspace(props: Props) {
@@ -219,8 +248,6 @@ export function PortfolioWorkspace(props: Props) {
 
 function PortfolioContents({
   scope,
-  view,
-  setView,
   figure,
   hidden,
   portfolio,
@@ -232,7 +259,6 @@ function PortfolioContents({
   chart,
   actions,
   balances,
-  positions,
   panels,
   connect,
 }: Props & { scope: string }) {
@@ -244,11 +270,10 @@ function PortfolioContents({
   const valuation = standing?.valuation;
   const bank = !launch && portfolio.status === 'ready' ? portfolio.data : null;
   const [selection, setSelection] = useState(() => holdingFromHistory(scope));
-  const { choice, sort, ascending } = selection;
-  const returning = useRef(choice);
-  const choose = (asset: string, field = sort, up = ascending) => {
+  const { choice, sort, ascending, view } = selection;
+  const returning = useRef(view === 'holdings' ? choice : null);
+  const save = (next: HoldingView) => {
     returning.current = null;
-    const next = { scope, choice: asset, sort: field, ascending: up };
     setSelection(next);
     try {
       history.replaceState({ ...history.state, portfolioView: next }, '');
@@ -256,6 +281,9 @@ function PortfolioContents({
       return;
     }
   };
+  const setView = (view: PortfolioView) => save({ scope, view, choice, sort, ascending });
+  const choose = (asset: string, field = sort, up = ascending) =>
+    save({ scope, view: 'holdings', choice: asset, sort: field, ascending: up });
   const restoreFocus = (row: HTMLTableRowElement | null) => {
     if (!row || !returning.current || returning.current !== choice || row.closest('[hidden], [inert]')) return;
     returning.current = null;
@@ -274,7 +302,7 @@ function PortfolioContents({
   }, [launch, valuation, bank, sort, ascending]);
   const spot = useMemo(() => listings(markets.status === 'ready' ? markets.data : []), [markets]);
   const byAsset = new Map(spot.map((item) => [item.base, item]));
-  const selected = rows.find((r) => r.asset === choice) ?? rows.find((r) => byAsset.has(r.asset)) ?? rows[0];
+  const selected = choice ? rows.find((r) => r.asset === choice) : (rows.find((r) => byAsset.has(r.asset)) ?? rows[0]);
   const names = [...new Set([...(selected ? [selected] : []), ...rows].flatMap((r) => byAsset.get(r.asset)?.symbol ?? []))].slice(0, 12);
   const own = useSparklines(source === 'own' ? names : none);
   const venue = useVenueSparklines(source === 'venue' ? names : none);
@@ -291,10 +319,6 @@ function PortfolioContents({
   };
   const exclusions = standing?.unpriced ?? bank?.unpriced ?? [];
   const partial = standing && (standing.unread.length > 0 || standing.parts.some((x) => x.missing.length > 0));
-  const select = (asset: string) => {
-    choose(asset);
-    setView('holdings');
-  };
   const sortColumn = (field: typeof sort, title: string) => (
     <th scope="col" aria-sort={sort === field ? (ascending ? 'ascending' : 'descending') : undefined}>
       <Key
@@ -310,6 +334,7 @@ function PortfolioContents({
     </th>
   );
   const chosen = selected?.asset;
+  const market = view === 'holdings' && chosen ? byAsset.get(chosen)?.symbol : undefined;
   const fallback =
     chosen && !isHiddenPath('/trade/buy') && byAsset.has(chosen) ? (
       <div className="portfolio-actions">
@@ -418,7 +443,11 @@ function PortfolioContents({
             )}
           </section>
           <div className="portfolio-panels" data-inactive={view !== 'positions' || undefined}>
-            {positions}
+            <OpenPositions
+              hidden={hidden}
+              restore={selection.position}
+              onVisit={(position) => save({ ...selection, view: 'positions', position })}
+            />
           </div>
         </div>
         <aside className="portfolio-companion">
@@ -426,7 +455,7 @@ function PortfolioContents({
             rows={rows}
             hidden={hidden}
             total={launch ? (valuation?.change24hUsd ?? null) : (bank?.change24hUsd ?? null)}
-            onSelect={select}
+            onSelect={choose}
           />
           <section className="portfolio-selected" aria-label={t('Selected asset')}>
             <div className="portfolio-snapshot">
@@ -472,7 +501,7 @@ function PortfolioContents({
             <div
               className="portfolio-ticket"
               onFocusCapture={() => {
-                if (chosen && chosen !== choice) choose(chosen);
+                if (view === 'holdings' && chosen && chosen !== choice) choose(chosen);
               }}
             >
               {connect}
@@ -492,7 +521,20 @@ function PortfolioContents({
       </div>
       <div className="portfolio-footer">
         {actions}
-        <a href="/trade">{t('Markets')}</a>
+        <a
+          href={market ? '/trade?market=' + encodeURIComponent(market) : '/trade'}
+          onClick={() => {
+            if (view === 'holdings' && chosen && chosen !== choice) choose(chosen);
+          }}
+        >
+          {market ? (
+            <>
+              {t('Markets')} · {chosen}
+            </>
+          ) : (
+            t('All markets')
+          )}
+        </a>
       </div>
     </>
   );

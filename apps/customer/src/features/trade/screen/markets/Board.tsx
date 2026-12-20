@@ -27,7 +27,17 @@ import {
 
 const priced = (entries: readonly Entry[]) => entries.filter((entry) => entry.ticker?.last != null && entry.market.orderable);
 
-export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode }) {
+export function Board({
+  entries,
+  mode,
+  selected,
+  onSelect,
+}: {
+  entries: readonly Entry[];
+  mode: Mode;
+  selected?: string | null;
+  onSelect?: (symbol: string | null) => void;
+}) {
   const { t } = marketsCopy.useCopy();
   const signedIn = Boolean(useSession().session);
   const open = useMemo(() => priced(entries), [entries]);
@@ -37,7 +47,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   }, [open, mode]);
   const movers = useMemo(() => topMovers(open, 6), [open]);
   const [shown, setShown] = useState<string | null>(null);
-  const kept = open.find((entry) => entry.market.symbol === shown);
+  const kept = open.find((entry) => entry.market.symbol === (selected ?? shown));
   const drawn = useMemo(() => {
     const bySymbol = new Map([...(kept ? [kept] : []), ...top.slice(0, 4), ...movers].map((entry) => [entry.market.symbol, entry]));
     return [...bySymbol.values()];
@@ -46,7 +56,17 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   const hasDay = (entry: Entry) => readsVenueDay(entry) || (lines[entry.market.symbol]?.length ?? 0) > 1;
   const waitsForSpotDay = spotLoading && top[0] !== undefined && !readsVenueDay(top[0]);
   const picked = kept ?? (waitsForSpotDay ? undefined : (top.find(hasDay) ?? top[0]));
-  if (picked && picked.market.symbol !== shown) setShown(picked.market.symbol);
+  if (selected && !kept) {
+    return (
+      <section className="app-gridmore" role="status" data-testid="mkt-unavailable">
+        <span>{t('Market unavailable', { pair: selected })}</span>
+        <Key variant="grey" onPress={() => onSelect?.(null)}>
+          {t('Browse markets')}
+        </Key>
+      </section>
+    );
+  }
+  if (!selected && picked && picked.market.symbol !== shown) setShown(picked.market.symbol);
   if (top.length === 0) return null;
 
   return (
@@ -59,7 +79,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
           day={days[picked.market.symbol]}
           mode={mode}
           signedIn={signedIn}
-          onPick={setShown}
+          onPick={onSelect ?? setShown}
         />
       ) : (
         <Skel rows={5} label={t('Markets')} />
@@ -205,7 +225,7 @@ function FeaturedMarket({
         <Pct value={ticker?.changePct24h} /> <span className="app-label app-t2">{t('in 24h')}</span>
       </div>
       {points.length > 0 ? (
-        <div className="app-history">
+        <div className="app-history" data-direction={direction(ticker?.changePct24h)}>
           <HistoryChart
             key={market.symbol}
             points={points}

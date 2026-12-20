@@ -11,6 +11,7 @@ function splitList(t: Tree | null): Extract<Tree, { kind: 'split' }>[] {
 interface SurfaceProps {
   desk: Desk;
   template?: Desk;
+  fitTrade?: ((width: number) => Desk) | undefined;
   commit: (d: Desk) => void;
   focus?: string;
   dismiss?: () => void;
@@ -23,6 +24,7 @@ interface SurfaceProps {
 export function DeskSurface({
   desk,
   template,
+  fitTrade,
   commit,
   focus = '',
   dismiss,
@@ -50,9 +52,22 @@ export function DeskSurface({
     if (cols) return p.type === 'chart' ? 228 : p.type === 'depth' || p.type === 'tape' ? 172 : 182;
     return 146;
   }
-  const compact =
-    w > 0 && h > 0 && !focus && panels.some((p) => (p.grid.w * w) / 24 < minimum(p, true) || (p.grid.h * h) / 24 < minimum(p, false));
-  const sequence = compact ? [...panels].sort((a, b) => a.grid.y - b.grid.y || a.grid.x - b.grid.x) : panels;
+  const tooSmall = (p: DeskPanel) => (p.grid.w * w) / 24 < minimum(p, true) || (p.grid.h * h) / 24 < minimum(p, false);
+  const compact = w > 0 && h > 0 && !focus && panels.some(tooSmall);
+  // Borrow only the narrower preset's geometry. Keep every saved panel mounted, including the unsent order.
+  const fit = compact && fitTrade?.(w).panels;
+  const primary =
+    fit && !fit.some(tooSmall) && fit.every((slot) => panels.some((p) => p.id === slot.id && p.type === slot.type))
+      ? new Map(fit.map((p) => [p.id, p.grid]))
+      : null;
+  const sequence = compact
+    ? [...panels].sort((a, b) => {
+        const left = primary?.get(a.id),
+          right = primary?.get(b.id);
+        if (left && right) return left.y - right.y || left.x - right.x;
+        return Number(!!right) - Number(!!left) || a.grid.y - b.grid.y || a.grid.x - b.grid.x;
+      })
+    : panels;
   const least = (cols: boolean, p: DeskPanel) =>
     Math.ceil(
       (24 * (cols && single && p.type === 'chart' ? 448 : minimum(p, cols))) /
@@ -61,16 +76,18 @@ export function DeskSurface({
 
   return (
     <div
-      className={'sm-canvas ' + className + (compact ? ' reflow' : '')}
+      className={'sm-canvas ' + className + (primary ? ' sm-overflow' : compact ? ' reflow' : '')}
       ref={stage}
       onKeyDown={onKeyDown}
       data-testid={className ? 'perps-frame' : undefined}
     >
       {sequence.map((p) => {
-        const g = p.grid,
+        const g = compact ? primary?.get(p.id) : p.grid,
           id = p.id;
-        const box = compact
-          ? {}
+        const box = !g
+          ? primary
+            ? { gridColumn: 'span ' + (w >= 1700 ? 6 : w >= 1200 ? 8 : 12) }
+            : {}
           : focus
             ? { gridArea: '1 / 1 / -1 / -1', display: focus === id ? 'flex' : 'none' }
             : { gridArea: [g.y + 1, g.x + 1, g.y + g.h + 1, g.x + g.w + 1].join(' / ') };

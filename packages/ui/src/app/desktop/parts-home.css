@@ -95,7 +95,7 @@
   align-items: center;
   gap: var(--app-sp-2);
 }
-.app-shell.app-canvas[data-portfolio] {
+.app-shell.app-canvas:is([data-portfolio], :has(.app-marketpage)) {
   --app-page: var(--app-portfolio-page);
   --app-canvas-header: transparent;
   --app-text-1: var(--app-portfolio-text);
@@ -103,25 +103,25 @@
   --app-line: var(--app-portfolio-line);
   background: var(--app-portfolio-light), var(--app-page);
 }
-.app-canvas[data-portfolio] > .app-topbar-l {
+.app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-topbar-l {
   block-size: var(--app-portfolio-top);
   padding-inline: var(--app-portfolio-pad);
   box-shadow: inset 0 calc(-1 * var(--app-hairline)) var(--app-line);
 }
-.app-canvas[data-portfolio] > .app-topbar-l nav {
+.app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-topbar-l nav {
   border-radius: 0;
   box-shadow: none;
   background: none;
 }
-.app-canvas[data-portfolio] > .app-topbar-l nav :is(a, button),
-.app-canvas[data-portfolio] .app-search {
+.app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-topbar-l nav :is(a, button),
+.app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-topbar-l .app-search {
   border-radius: var(--app-r-action);
   padding-inline: var(--app-sp-2);
   min-block-size: 0;
   block-size: calc(var(--app-portfolio-row) + var(--app-sp-1));
   font-size: var(--app-portfolio-caption);
 }
-.app-canvas[data-portfolio] .app-search {
+.app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-topbar-l .app-search {
   position: absolute;
   inset-inline-start: 50%;
   transform: translateX(-50%);
@@ -129,12 +129,13 @@
   box-shadow: var(--app-hair-inset-edge);
   background: var(--app-portfolio-line);
 }
-.app-shell.app-canvas[data-portfolio] > .app-main {
+.app-shell.app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-main {
   max-inline-size: none;
   padding: 0;
   display: block;
 }
-[data-portfolio] .app-room .hm-app > .app-scope {
+[data-portfolio] .app-room .hm-app > .app-scope,
+.app-room .app-scope:has(> .app-marketpage) {
   display: block;
   max-inline-size: none;
   padding: 0;
@@ -454,7 +455,7 @@
   .portfolio-table [data-portfolio-symbol] > span:last-child {
     display: none;
   }
-  .app-canvas[data-portfolio] .app-search {
+  .app-canvas:is([data-portfolio], :has(.app-marketpage)) > .app-topbar-l .app-search {
     position: static;
     transform: none;
     inline-size: auto;
@@ -630,23 +631,26 @@
   display: grid;
   gap: var(--app-sp-1);
 }
-.portfolio-plot .app-foil::after,
-.portfolio-plot .app-scale__times::before {
+:is(.portfolio-plot, .app-marketlead) .app-foil::after,
+:is(.portfolio-plot, .app-marketlead) .app-scale__times::before {
   content: none;
 }
-.portfolio-plot .app-foil > svg > use[fill*='metal'] {
+:is(.portfolio-plot, .app-marketlead) .app-foil > svg > use[fill*='metal'] {
   opacity: 0;
 }
-.portfolio-plot .app-foil > svg > use[fill*='wash'] {
+:is(.portfolio-plot, .app-marketlead) .app-foil > svg > use[fill*='wash'] {
   opacity: 0.45;
 }
-.portfolio-plot .app-foil > svg > use[fill*='ribs'] {
+:is(.portfolio-plot, .app-marketlead) .app-foil > svg > use[fill*='ribs'] {
   opacity: 0.12;
 }
-.portfolio-plot .app-foil > svg > g[stroke] {
+.app-marketlead .app-history[data-direction='down'] .app-foil > svg > g[stroke] {
+  stroke: var(--app-down);
+}
+:is(.portfolio-plot, .app-marketlead .app-history[data-direction='up']) .app-foil > svg > g[stroke] {
   stroke: var(--app-portfolio-trace);
 }
-.portfolio-plot .app-scale__tools {
+:is(.portfolio-plot, .app-marketlead) .app-scale__tools {
   color: var(--app-text-2);
   font-size: var(--app-portfolio-caption);
 }

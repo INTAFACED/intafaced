@@ -220,6 +220,53 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     expect(shown('Open short')).toBe(false);
   });
 
+  it('a second activation shares the pending review and a reply for another market leaves the ticket editable', async () => {
+    render();
+    await limitLong();
+    const held = heldBack();
+    preview.mockReturnValueOnce(held.promise);
+    await press(button(ticket(), 'Review long'));
+    await press(button(ticket(), 'Review long'));
+    expect(preview).toHaveBeenCalledTimes(1);
+    await answer(held, { ok: true, data: { ...PREVIEW, value: { ...PREVIEW.value, symbol: 'ETH-PERP' } } });
+    expect(review()).toBeNull();
+    expect(ticket().textContent).toContain('different market');
+    expect(ticketField('Size (BTC)').value).toBe('0.01');
+    preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review long'));
+    expect(review()).not.toBeNull();
+  });
+
+  it('a market order refuses an old quote, recovers with a fresh one and loses confirmation when that quote expires', async () => {
+    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      render();
+      await chooseType('Market');
+      type(ticketField('Size (BTC)'), '0.01');
+      bestPrices.mockResolvedValueOnce({
+        ok: true,
+        data: {
+          asOf: '2026-11-24T23:59:00Z',
+          value: { symbol: 'BTC-PERP', ...mockState.best },
+          slippageCapBps: { known: true, value: '50' },
+        },
+      });
+      await press(button(ticket(), 'Review long'));
+      expect(preview).not.toHaveBeenCalled();
+      expect(ticket().textContent).toContain('out of date');
+      preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
+      await press(button(ticket(), 'Review long'));
+      expect(button(review()!, 'Open long').disabled).toBe(false);
+      await act(async () => {
+        vi.advanceTimersByTime(15001);
+      });
+      expect(button(review()!, 'Open long').disabled).toBe(true);
+      expect(review()!.textContent).toContain('out of date');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   for (const [what, change] of changes) {
     it(`drops a late answer when the ${what} changed after the press: no review opens, nothing can be sent`, async () => {
       render();

@@ -1,6 +1,7 @@
-import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChipGroup,
+  useAppProduct,
   Icon,
   SearchInput,
   OnlyOn,
@@ -15,6 +16,9 @@ import {
   asOfIso,
   formatAsOf,
 } from '@intafaced/ui/app';
+import { lazyRoom } from '../../../../shared/lazy-room';
+import { useMediaQuery } from '../../../../shared/outside';
+import { loadMarketContext } from '../../../home';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
 import { DESK_PATH, isHiddenPath } from './deps';
@@ -48,10 +52,10 @@ import {
   type Tab,
 } from './select';
 import {
-  applyAddress,
+  marketVisit,
+  type MarketVisit,
   browserStorage,
   isSortColumn,
-  queryFromAddress,
   readView,
   viewKey,
   writeView,
@@ -65,10 +69,18 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useSearchField } from '../../../../shared/search-entry';
 import type { ScreenProps } from '../../../../app/screen-types';
 
+const MarketContext = lazyRoom(loadMarketContext);
+
 type TabValue = Tab | 'gainers' | 'losers';
 const STALE_AFTER_MS = 30_000;
 
-export default function TradeMarketsScreen({ path, search }: ScreenProps) {
+export default function TradeMarketsScreen(props: ScreenProps) {
+  const { userId, session } = useSession();
+  const scope = useAppProduct() === 'desktop' ? JSON.stringify([userId, session?.subAccountId, props.path, props.search]) : '';
+  return <MarketPage key={scope} scope={scope} {...props} />;
+}
+
+function MarketPage({ path, search, scope }: ScreenProps & { scope: string }) {
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const { userId } = useSession();
@@ -81,15 +93,34 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     [venueStates, ownStatuses],
   );
 
+  const wide = useMediaQuery('(min-width: 2200px)');
   const storageKey = viewKey(userId);
-  const [view, setView] = useState<ViewState>(() => applyAddress(readView(browserStorage(), storageKey), search));
-  const [query, setQuery] = useState(() => queryFromAddress(search));
+  const [visit, setVisit] = useState(() =>
+    marketVisit(
+      scope,
+      search,
+      readView(browserStorage(), storageKey),
+      !scope || typeof history === 'undefined' ? undefined : history.state?.marketVisit,
+    ),
+  );
+  const { view, query, selected } = visit;
+  const remember = (patch: Partial<MarketVisit>) => {
+    const next = { ...visit, focus: null, position: null, ...patch };
+    setVisit(next);
+    if (!scope) return;
+    try {
+      history.replaceState({ ...history.state, marketVisit: next }, '');
+    } catch {
+      return;
+    }
+  };
+  const setQuery = (query: string) => remember({ query });
   const tableTop = useRef<HTMLDivElement>(null);
   const searchId = useId();
 
   const change = (patch: Partial<ViewState>) => {
     const next = { ...view, ...patch };
-    setView(next);
+    remember({ view: next });
     writeView(browserStorage(), storageKey, next);
   };
 
@@ -232,7 +263,15 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     );
   })();
 
-  const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode="simple" />;
+  const featured = marketsLoading ? (
+    <BoardSkeleton />
+  ) : (
+    <Board
+      entries={boardEntries}
+      mode="simple"
+      {...(scope ? { selected, onSelect: (symbol: string | null) => remember({ selected: symbol }) } : {})}
+    />
+  );
   const tickersRefused = tickers.status === 'refused' ? refusalCopy(tickers.code) : null;
 
   return (
@@ -330,6 +369,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         <MarketsList
           label={t('Markets')}
           entries={rows}
+          {...(scope ? { selected, restore: visit.focus, onVisit: (symbol: string) => remember({ selected: symbol, focus: symbol }) } : {})}
           mode="simple"
           density={density}
           sort={sort}
@@ -342,6 +382,18 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         />
       </div>
       <NotOffered />
+      {scope && wide && signedIn ? (
+        <Suspense fallback={null}>
+          <MarketContext
+            markets={markets}
+            tickers={tickers}
+            selected={selected}
+            onSelect={(symbol) => remember({ selected: symbol })}
+            restore={visit.position}
+            onVisit={(position) => remember({ position })}
+          />
+        </Suspense>
+      ) : null}
     </Frame>
   );
 }
