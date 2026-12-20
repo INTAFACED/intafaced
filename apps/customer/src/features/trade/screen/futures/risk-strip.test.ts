@@ -94,7 +94,7 @@ describe('riskOf: each exit closes what it rests for, in the order the price mee
       trigger: { price: at, source, role, state: 'waiting', triggeredAt: null, failure: null },
     }) as VenueOrder;
 
-  // Catches: a stop or target resting for part of the position valued as closing all of it, so 0.1 of 0.5 reads as the whole loss (#16279); the old figure passed every type and test because each fixture rested for the whole size.
+  // Catches: a stop or target resting for part of the position valued as closing all of it, so 0.1 of 0.5 reads as the whole loss; types allow it and the other fixtures all rest for the whole size.
   it('a stop or target for part of the position counts only what it closes, and names what stays open', () => {
     const stop = riskOf([eth], [exit('stop_loss', '0.1', '1900')], afterFees);
     expect(stop.ifStops).toBe('-10.115');
@@ -105,7 +105,7 @@ describe('riskOf: each exit closes what it rests for, in the order the price mee
     expect(target.targetsPart).toEqual([{ symbol: 'ETH-PERP', covers: '0.1', of: '0.5', rest: '0.4' }]);
   });
 
-  // Catches: the total depending on the order the venue lists the exits in, or sorting the wrong way for a short, or counting stops that rest for more than the position twice (#16279); no type or existing test held two exits for one position.
+  // Catches: the total depending on the order the venue lists the exits in, sorting the wrong way for a short, or counting stops that rest for more than the position twice; no other test holds two exits for one position.
   it('the same exits give the same total in any order, met in the order the price reaches them, for a long and a short', () => {
     const both = (orders: VenueOrder[], p = eth, net = afterFees) => [riskOf([p], orders, net), riskOf([p], [...orders].reverse(), net)];
     for (const r of both([exit('stop_loss', '0.1', '1900'), exit('stop_loss', '0.4', '1800')]))
@@ -122,7 +122,7 @@ describe('riskOf: each exit closes what it rests for, in the order the price mee
       expect(r.ifStops).toBe('-50.625');
   });
 
-  // Catches: a figure made up where the exits leave it open, an exit with no size taken as the whole position, or overlapping exits on different trigger sources given a fixed order (#16279); both read as a plain number otherwise.
+  // Catches: a figure made up where the exits leave it open: an exit with no size taken as the whole position, or overlapping exits on different trigger sources given a fixed order; each would read as a plain number.
   it('no total is made up for an exit with no size, or for overlapping exits on different trigger sources', () => {
     expect(riskOf([eth], [exit('stop_loss', '0', '1900')], afterFees)).toMatchObject({
       ifStops: null,
@@ -135,7 +135,7 @@ describe('riskOf: each exit closes what it rests for, in the order the price mee
     );
   });
 
-  // Catches: the opening fees counted in full on every slice, or lost to rounding, so partial exits add up to more or less than closing the whole (#16279); netAt had no slice before.
+  // Catches: the opening fees counted in full on every slice, or lost to rounding, so partial exits add up to more or less than closing the whole; no other test closes a slice.
   it('the slices of one position share its opening fees exactly', () => {
     const a = netAt(eth, '1900', basis, { size: '0.1', before: '0' });
     const b = netAt(eth, '1900', basis, { size: '0.4', before: '0.1' });

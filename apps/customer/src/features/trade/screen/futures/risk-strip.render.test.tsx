@@ -113,7 +113,7 @@ describe('RiskStrip', () => {
       expect(text(id)).toBe('Not known: a fee isn’t published');
   });
 
-  // Catches: the strip printing a partial stop's figure as if it closed the whole position, or naming the sizes while balances are hidden (#16279); riskOf alone does not show what the customer reads.
+  // Catches: the strip printing a partial stop's figure as if it closed the whole position, or naming the sizes while balances are hidden ; riskOf alone does not show what the customer reads.
   it('a stop for part of the position shows what it closes and what stays open, and hides the sizes in privacy mode', () => {
     const part = { ...stop, remaining: '0.1' } as VenueOrder;
     act(() => root.render(<RiskStrip positions={[position]} orders={[part]} quote="USDC" netAt={net} />));
@@ -129,7 +129,7 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-stops')).toContain('BTC-PERP');
   });
 
-  // Catches: open orders still loading, failed or gone stale shown as "None set", a false all-clear on an unprotected position (#16279); nowOf turned every unread list into an empty one and no test held an unread read.
+  // Catches: open orders still loading, failed or gone stale shown as "None set", a false all-clear on an unprotected position; types allow an empty list in place of an unread one, and no other test holds an unread read.
   it('open orders not read yet, or not read again, say so; only a read that answered empty says none set', () => {
     const read = (data: unknown, failure: unknown = null) => ({ data, failure, reload: () => undefined, live: false }) as never;
     const answered = read({ value: [], asOf: '2026-12-20T13:40:00Z' });
