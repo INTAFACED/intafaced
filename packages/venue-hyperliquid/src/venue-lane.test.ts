@@ -6,7 +6,7 @@ import { HL_TESTNET_WALLET_CHAIN_ID, requestLane, userVenueHandler } from './htt
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 describe('the lane a venue request reads in', () => {
-  it('is person only when the request names it; none, or anything else, is background', async () => {
+  it('is order or person only when the request names it; none, or anything else, is background', async () => {
     const lanes: string[] = [];
     const listings: Record<string, unknown> = { meta: { universe: [] }, spotMeta: { universe: [], tokens: [] } };
     const fetch: FetchLike = async (_url, init) => {
@@ -30,6 +30,7 @@ describe('the lane a venue request reads in', () => {
     };
     try {
       expect(await ask({ [VENUE_LANE_HEADER]: 'person' })).toEqual(['person']);
+      expect(await ask({ [VENUE_LANE_HEADER]: 'order' })).toEqual(['order']);
       expect(await ask({})).toEqual(['background']);
       expect(await ask({ [VENUE_LANE_HEADER]: 'urgent' })).toEqual(['background']);
     } finally {
