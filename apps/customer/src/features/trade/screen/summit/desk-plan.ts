@@ -36,8 +36,9 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
   const bottom = 18;
   add('order-entry', 'order', right, 0, ticket, 24, { summitCustom: true, summitGrid: true, summitPlan: plan });
   if (rail) {
-    add('account', 'equity', left, 0, rail, 6);
-    add('watchlist', 'markets', left, 6, rail, 12);
+    const account = width >= 3000 ? 8 : width >= 1900 ? 10 : 12;
+    add('account', 'equity', left, 0, rail, account);
+    add('watchlist', 'markets', left, account, rail, bottom - account);
   }
   const orders = width >= 1900 ? Math.min(7, Math.floor((right - left) / 3)) : 0;
   const dock = watch && !rail ? 5 : 0;
@@ -78,7 +79,13 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
       row * 9,
       finish - start,
       count <= 2 ? bottom : 9,
-      { interval, ma20: !!chart.ma20, ema9: !!chart.ema9, summitZoom: Number(chart.summitZoom || 5.6) },
+      {
+        // The primary trading chart inherits the device view until the trader saves a panel setting.
+        ...(plan === 'trade' && !chart.interval ? {} : { interval }),
+        ma20: !!chart.ma20,
+        ema9: !!chart.ema9,
+        summitZoom: Number(chart.summitZoom || 5.6),
+      },
       linked ? undefined : other(i - 1),
     );
   }

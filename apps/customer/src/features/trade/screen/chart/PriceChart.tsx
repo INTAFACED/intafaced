@@ -262,6 +262,7 @@ export function PriceChart({
         borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
+        ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,
         tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
       },
@@ -331,8 +332,8 @@ export function PriceChart({
       const clearance = tickClearance(
         () => (own && main.current === own ? own : null),
         PRICE_AXIS_TYPE,
-        format.formatter,
-        (tickmarksFormatter) => own?.applyOptions({ priceFormat: { ...format, tickmarksFormatter } }),
+        (price) => own?.priceFormatter().format(price) ?? format.formatter(price),
+        (tickmarksFormatter) => own?.applyOptions({ priceFormat: { tickmarksFormatter } }),
       );
       const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {

@@ -254,7 +254,9 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     setLost(false);
     if (now.layouts.some((one) => one.id === id))
       return setState((held) => showing(moveTo(held, switchTo(held, id), deskMarket).state, deskMarket));
-    setLost(!Object.values(drawnAs).includes(id));
+    // A fresh signed-in desk gives the requested Trade starter its own layout ID.
+    const openedTrade = id === 'trade' && now.active === first.active && activeLayout(now).desk.preset === 'trade';
+    setLost(!openedTrade && !Object.values(drawnAs).includes(id));
     navigate(layoutHref(here, now.active), true);
   });
   const [adding, setAdding] = useState(false);

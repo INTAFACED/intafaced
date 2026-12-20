@@ -24,7 +24,7 @@ import {
   venuePace,
   venueRecord,
 } from './venue.mjs';
-import { moreOrderOptions } from './ticket-more.mjs';
+import { moreOrderOptions, openMarginSettings } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
 import { grouped } from './home-steps.mjs';
 
@@ -304,7 +304,7 @@ async function closedRow(page, closing) {
 
 /** Isolated margin at LEVERAGE times, signed by what signs the venue's actions, and accepted by the venue. */
 async function setLeverage(page) {
-  const margin = page.getByTestId('venue-margin');
+  const margin = await openMarginSettings(page);
   await margin.locator('[data-mode="isolated"] input').check();
   await margin.getByRole('textbox', { name: 'Leverage (times)', exact: true }).fill(LEVERAGE);
   await margin.getByRole('button', { name: 'Sign this leverage setting', exact: true }).click();

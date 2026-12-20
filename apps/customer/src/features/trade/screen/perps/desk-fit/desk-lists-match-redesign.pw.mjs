@@ -10,10 +10,10 @@ const COMPUTERS = [
 
 useDemoNode();
 
-async function openDesk(page, width, height, { wallet = true } = {}) {
+async function openDesk(page, width, height, { wallet = true, path = '/trade/futures' } = {}) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, { signedIn: true, ...(wallet ? { node: node.url } : {}), refusal: REFUSAL });
-  await page.goto('/trade/futures');
+  await page.goto(path);
   if (wallet) await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
@@ -59,7 +59,7 @@ for (const [width, height] of COMPUTERS) {
   test(`desk at ${width}x${height}: the watchlist starts 16px in, the chosen market tinted 13% in its panel's link colour, its rank 13px and quiet`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openDesk(page, width, height, { path: '/trade/futures?layout=trade' });
     const list = page.getByTestId('venue-contract-list');
     const chosen = list.locator('tbody tr[data-selected]');
     await expect(chosen).toHaveCount(1);

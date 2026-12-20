@@ -215,12 +215,31 @@
     flex-basis: 2rem;
     height: 2rem;
   }
+  & .chart-header :is(.pd-panel-search, .chart-search, .chart-symbol) {
+    block-size: 2rem;
+  }
+  & .order-bar > .ohlc {
+    margin-inline-start: 0.25rem;
+    font-size: var(--lit-type-label-size);
+  }
+  & .ohlc [data-testid='pc-legend'] {
+    column-gap: 0.375rem;
+  }
+  & .sm-cell .pd-blotter:has([data-testid='venue-open-orders']) {
+    gap: 0.125rem;
+  }
+  & .pd-blotter :is([data-testid='venue-open-orders'], [data-testid='venue-history']) .lt-table-scroll .lt-table tbody tr {
+    block-size: 2.125rem;
+  }
+  & .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll {
+    max-block-size: max(4rem, 100cqb - 7rem);
+  }
   & .sm-cell .pdc-book-foot {
     background: var(--ds-summit-chart);
     flex-wrap: wrap;
     border-radius: var(--lit-radius-chip);
   }
-  & .sm-cell .pd-panel-body:has(.pdc-book) {
+  & .sm-cell[data-kind='depth'] .pd-panel-body:has(.pdc-book) {
     padding-inline: 0.625rem;
   }
   & .sm-cell .pdc-book {
@@ -331,9 +350,23 @@
     & .account-risk {
       padding: 0 0.75rem;
     }
+    & .xd-risk > dl > div {
+      min-height: 1.1875rem;
+    }
   }
   & [data-kind='watchlist'] .pd-panel-body {
     padding-block: 0.25rem;
+    & .pdm {
+      min-block-size: min(100%, 9.875rem);
+    }
+    & .pdm-head {
+      margin-block-start: 0;
+    }
+    & .pdm-table {
+      margin-block-start: 0;
+      /* Fit whole rows between the two headings and the Add action. */
+      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.25rem, 1.75rem));
+    }
   }
   & [data-kind='watchlist'] .pd-panel-body .pdm .watchlist-title {
     font-size: var(--lit-type-menu-size);
@@ -556,7 +589,7 @@
       font-size: var(--lit-type-caption-size);
       white-space: normal;
       flex: 1;
-      min-width: 4.0625rem;
+      min-width: 3rem;
     }
     & .sm-depth {
       scroll-padding-block-start: 1.5rem;
@@ -569,7 +602,7 @@
     }
   }
   & [data-kind='watchlist'] .pdm-table .lt-table tbody tr {
-    block-size: 1.9375rem;
+    block-size: 1.75rem;
   }
   & [data-kind='watchlist'] .pdm-table .lt-table tbody td {
     padding-block: 0.125rem;
