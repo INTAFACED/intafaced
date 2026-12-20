@@ -258,7 +258,7 @@ describe('limit review total to commit', () => {
     });
     expect(lineText(sheet, 'order-type')).toBe('Limit · Good till cancelled');
     expect(lineText(sheet, 'liquidation')).toBe('2,182.9 USDC');
-    expect(sheet.querySelector('[data-line="liquidation"] [title="2182.913381502890173411"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-line="liquidation"] [data-price="2182.913381502890173411"]')).not.toBeNull();
     expect(['initial-margin', 'total', 'venue-fee', 'builder-fee', 'lock'].map((name) => lineText(sheet, name))).toEqual([
       '1.9 USDC',
       '1.9038 USDC',

@@ -1947,7 +1947,7 @@ export function Ticket({
           answer={
             <>
               <ReviewAnswer answer={reviewing.shown.answer} owner={owner} />
-              <FillLine answer={reviewing.shown.answer} fills={account.fills.data?.value ?? []} market={market} />
+              <FillLine answer={reviewing.shown.answer} fills={account.fills.data?.value ?? null} market={market} />
               {refusedSteps(reviewing.shown.answer)}
             </>
           }
@@ -2243,12 +2243,18 @@ function inCoin(p: VenuePreview, quote: string): VenuePreview {
   return { ...p, lock: { ...p.lock, asset: coin(p.lock.asset) }, venueFee: fee(p.venueFee), builderFee: fee(p.builderFee) };
 }
 
-function FillLine({ answer, fills, market }: { answer: ActionResult | null; fills: readonly VenueFill[]; market: VenueMarket }) {
+function FillLine({ answer, fills, market }: { answer: ActionResult | null; fills: readonly VenueFill[] | null; market: VenueMarket }) {
   const { t } = futuresVenueCopy.useCopy();
   if (answer?.kind !== 'outcome' || !answer.outcome.accepted) return null;
-  const id = (answer.outcome.order?.venueClientOrderId ?? answer.clientOrderId)?.toLowerCase();
-  const filled = id ? groupVenueFillsByOrder(fills).find((group) => group.order?.toLowerCase() === id) : undefined;
-  if (!filled || filled.average === null) return null;
+  const { order } = answer.outcome;
+  const id = (order?.venueClientOrderId ?? answer.clientOrderId)?.toLowerCase();
+  const filled = fills && id ? groupVenueFillsByOrder(fills).find((group) => group.order?.toLowerCase() === id) : undefined;
+  if (!filled || filled.average === null)
+    return order && parseAmount(order.filled) > 0n ? (
+      <p className="lt-quiet" data-testid="venue-fill-unread">
+        {t('Fill unread')}
+      </p>
+    ) : null;
   const { amount, average, venueFee, builderFee, feeAsset } = filled;
   const facts = {
     size: displayAmount(amount),
@@ -2289,7 +2295,7 @@ function PerpCommitRows({ preview, opens, market }: { preview: VenuePreview; ope
             value={perp.liquidationPrice}
             {...(market && {
               render: (price) => (
-                <span title={price}>
+                <span data-price={price}>
                   {fmtPrice(price, market.tickSize)} {market.quoteAsset}
                 </span>
               ),

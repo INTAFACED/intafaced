@@ -57,7 +57,7 @@ const XEXB: VenueMarket = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 let parts: DeskParts | null = null;
-let fills: VenueFill[] = [];
+let fills: VenueFill[] | null = [];
 
 beforeEach(() => {
   fills = [];
@@ -100,7 +100,7 @@ function render() {
           balances: EMPTY_LIST,
           positions: EMPTY_LIST,
           openOrders: EMPTY_LIST,
-          fills: { ...EMPTY_LIST, data: { asOf: ASOF, value: fills } },
+          fills: { ...EMPTY_LIST, data: fills && { asOf: ASOF, value: fills } },
           approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
         }}
         read={(_fn: unknown, key: string) => {
@@ -178,6 +178,19 @@ const filled = (fillId: string, venueClientOrderId: string, price: string): Venu
   realisedPnl: null,
   filledAt: ASOF,
 });
+const fillsAtOnce = async (order: ReviewedOrder) => ({
+  kind: 'outcome',
+  outcome: {
+    definite: true,
+    accepted: true,
+    venueRef: 'TEST-1',
+    order: { ...order, filled: '0.2', remaining: '0', averagePrice: null, status: 'filled', venueClientOrderId: null },
+    asOf: ASOF,
+  },
+  reused: false,
+  clientOrderId: '0xTEST1',
+  nonce: '1',
+});
 const sheet = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const box = (testId: string, at = 0) =>
   sheet()!.querySelectorAll<HTMLInputElement>(`[data-testid="${testId}"] input[type="checkbox"]`)[at]!;
@@ -214,19 +227,7 @@ describe('a single order goes from the ticket through the one review', () => {
 
   // Catches: a filled order that still reads as a plan, with its estimates and no word of what it really paid.
   it('says what filled and at what price, apart from the figures it was confirmed on', async () => {
-    run.mockImplementation(async (order) => ({
-      kind: 'outcome',
-      outcome: {
-        definite: true,
-        accepted: true,
-        venueRef: 'TEST-1',
-        order: { ...order, filled: '0.2', remaining: '0', averagePrice: null, status: 'filled', venueClientOrderId: null },
-        asOf: ASOF,
-      },
-      reused: false,
-      clientOrderId: '0xTEST1',
-      nonce: '1',
-    }));
+    run.mockImplementation(fillsAtOnce);
     fills = [filled('1', '0xtest1', '94.9'), filled('2', '0xtest1', '95'), filled('3', '0xother', '40')];
     render();
     await fill('0.2');
@@ -237,6 +238,18 @@ describe('a single order goes from the ticket through the one review', () => {
       '0.2 XEXB at an average price of 95.0 USDC. Fees paid: 0.0095 USDC.',
     );
     expect(sheet()!.querySelector('[data-testid="review-as-confirmed"]')).not.toBeNull();
+  });
+
+  // Catches: fills that haven't come yet passed over in silence, as if the order had paid nothing.
+  it('says that the price and fees of a filled order are still to be read', async () => {
+    run.mockImplementation(fillsAtOnce);
+    fills = null;
+    render();
+    await fill('0.2');
+    act(() => box('venue-tier-confirm').click());
+    await confirmReview(confirm());
+    expect(sheet()!.querySelector('[data-testid="venue-fill"]')).toBeNull();
+    expect(sheet()!.querySelector('[data-testid="venue-fill-unread"]')).not.toBeNull();
   });
 
   // Catches: a window for the order the person has just changed, opened by an answer that came back late.
