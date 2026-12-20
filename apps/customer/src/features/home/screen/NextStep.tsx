@@ -92,12 +92,12 @@ export function NextStep({ part = 'all', ...reads }: NextReads & { part?: 'all' 
   const step = next?.status === 'todo' ? next : undefined;
   const reading =
     work?.state === 'loading' || backup.state === 'reading' || notice.reading || steps.some((entry) => entry.status === 'checking');
-  const waiting =
-    needs ??
-    (reading ? null : backup.state === 'due' ? <BackupCard backup={backup} /> : notice.latest ? <HomeInbox notice={notice} /> : null);
+  const waiting = needs ?? (!reading && backup.state === 'due' ? <BackupCard backup={backup} /> : null);
   const start =
     waiting !== null ? null : reading ? (
       <Skel rows={1} label={command.t('Your next step')} />
+    ) : notice.latest ? (
+      <HomeInbox notice={notice} />
     ) : step ? (
       <StepCard
         testId="home-step"
