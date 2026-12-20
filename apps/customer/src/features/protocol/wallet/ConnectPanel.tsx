@@ -8,11 +8,11 @@ import { useWallet } from './WalletProvider';
 
 const relayProjectId: string = ((import.meta.env.VITE_WALLET_RELAY_PROJECT_ID as string | undefined) ?? '').trim();
 
-export function ConnectPanel() {
+export function ConnectPanel({ chainId = APP_CHAIN_ID }: { chainId?: number }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   const wallet = useWallet();
-  const label = networkLabel(APP_CHAIN_ID);
+  const label = networkLabel(chainId);
   return wallet.status === 'connected' && wallet.address && wallet.connected ? (
     <Panel title={t('walletName')}>
       <dl className="lt-kv">

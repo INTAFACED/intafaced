@@ -12,6 +12,7 @@ import { answerAfterNavigation } from './navigation.mjs';
 import { bankOn, nextRunCode, numberShown, personApi, walletPerson } from './own-wallet-person.mjs';
 import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { chooseSendToken } from './wallet-page.mjs';
 import {
   chainBalance,
   continueInWallet,
@@ -406,7 +407,7 @@ async function sendFromWallet(page, wallet, to, amount, { prefilled = false } = 
   const form = page.getByRole('form', { name: 'Send', exact: true });
   await expect(form).toBeVisible({ timeout: 30_000 });
   if (!prefilled) {
-    await form.getByRole('combobox', { name: 'Token', exact: true }).selectOption({ label: TOKEN_USD.name });
+    await chooseSendToken(form, TOKEN_USD.name);
     await form.getByRole('textbox', { name: /^To/ }).fill(to);
   } else {
     await expect(form.getByRole('combobox', { name: 'Token', exact: true })).toHaveValue(new RegExp(`^${TOKEN_USD.address}$`, 'i'));

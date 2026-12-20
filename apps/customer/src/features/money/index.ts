@@ -6,7 +6,7 @@ export { PartnerHolds, usePartnerWithdrawable, type PartnerWithdrawable } from '
 export { PartnerSend } from './partner-send/PartnerSend';
 export { useSupportedAssets, type SupportedAssets, supportedAssetsSchema } from './supported-assets-reads';
 export { loadOrdersPanel } from './loaders';
-export type { VenueRow, WalletRead } from './screen/where-it-sits';
+export { readWallet, type VenueRow, type WalletRead } from './screen/where-it-sits';
 export { AccountDetailsByCurrency } from './AccountDetails';
 export { DerivedTotalTag } from './screen/total-note';
 export { RecentSourceActivity } from './screen/SourceActivity';

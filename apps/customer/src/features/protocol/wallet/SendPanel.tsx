@@ -1,27 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
+import { num } from '../../../data';
 import { usePreferences } from '../../../shared/preferences';
 import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
 import { networkLabel } from '../blockers';
+import { estimateCallFee, gasToken, type Read } from '../embedded-wallet/venue-deposit';
 import { useRegionBlocked } from '../region';
 import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
-import { useResource } from '../../../shared/resource';
-import {
-  exactUnits,
-  isContractCode,
-  lastFour,
-  nativeCurrency,
-  readDestination,
-  sameAddress,
-  toBaseUnits,
-  toHexValue,
-  tokenLabel,
-  transferCalldata,
-} from './transfer';
+import { sendStop, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
+import { exactUnits, isContractCode, lastFour, readDestination, sameAddress, toBaseUnits, toHexValue, transferCalldata } from './transfer';
 import { useWallet, waitMined } from './WalletProvider';
 import { recordSent } from './sent-store';
 import { signingGate } from './signing-gate';
@@ -34,29 +25,37 @@ type Outcome =
   | { kind: 'sent'; hash: string; fee: SentFee }
   | { kind: 'refused'; message: string };
 
-const NATIVE = 'native';
 const FEE_WAIT_MS = 120_000;
+
+const WAYS_OFF = { wallet: 'needsWallet', token: 'sendChooseToken' } as const;
 
 type SentFee = { kind: 'waiting' } | { kind: 'known'; units: bigint } | { kind: 'unknown' };
 
-export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to?: string; token?: string }) {
-  const { language } = usePreferences();
+export function SendPanel({
+  to: prefilledTo = '',
+  asked: askedFor,
+  list,
+  chosen,
+  onPick,
+}: {
+  to?: string;
+  asked: boolean;
+  list: SendTokenList;
+  chosen: SendToken | null;
+  onPick: (id: string) => void;
+}) {
+  const { language, hideBalances } = usePreferences();
   const { t } = walletCopy.forLocale(language);
   const wallet = useWallet();
   const regionBlocked = useRegionBlocked();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
-  const network = networkLabel(APP_CHAIN_ID).name;
-  const native = nativeCurrency(APP_CHAIN_ID);
-  const pairs = useResource((signal) => api.ammPairs(signal), 'send:pairs');
-  const listed = pairs.resource.status === 'ready' ? pairs.resource.data.tokens : [];
-  const askedListed = askedToken ? listed.find((entry) => entry.address.toLowerCase() === askedToken.toLowerCase()) : undefined;
-  const [token, setToken] = useState('');
-  const [askedSeen, setAskedSeen] = useState<typeof askedListed>(undefined);
-  if (askedListed !== askedSeen) {
-    setAskedSeen(askedListed);
-    if (askedListed) setToken(askedListed.address);
-  }
+  const chainId = chosen?.chainId ?? APP_CHAIN_ID;
+  const network = networkLabel(chainId).name;
+  const gas = gasToken(chainId);
+  const connected = wallet.status === 'connected' && wallet.address !== null;
+  const holdings = useHoldings(connected ? wallet.address! : '', list.tokens);
+  const networks = [...new Set(list.tokens.map((token) => token.chainId))];
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState(prefilledTo);
   const [problem, setProblem] = useState<string | null>(null);
@@ -70,6 +69,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
   const [typed, setTyped] = useState('');
   const [contract, setContract] = useState<Contract>('checking');
   const [ticked, setTicked] = useState(false);
+  const [fee, setFee] = useState<Read | 'reading'>('reading');
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const asked = useRef(0);
   const feeFor = useRef<string | null>(null);
@@ -80,19 +80,34 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
     let fee: SentFee = { kind: 'unknown' };
     if (mined.status !== 'timeout' && mined.fee !== null) fee = { kind: 'known', units: mined.fee };
     setOutcome((now) => (now.kind === 'sent' && now.hash === hash ? { ...now, fee } : now));
+    holdings.reload();
   };
 
   const destination = readDestination(to);
-  const chosen =
-    token === NATIVE && native
-      ? { address: null, label: native.symbol, decimals: native.decimals }
-      : (() => {
-          const found = listed.find((entry) => entry.address === token);
-          return found ? { address: found.address, label: found.name, decimals: found.decimals } : null;
-        })();
   const units = chosen ? toBaseUnits(amount, chosen.decimals) : null;
-  const ready = wallet.status === 'connected' && wallet.address !== null && wallet.guard?.ok === true;
-  const canReview = ready && destination.kind === 'address' && (!askedToken || askedListed !== undefined);
+  const stop = sendStop({
+    connected,
+    onNetwork: wallet.guard?.ok === true,
+    asked: askedFor,
+    list: list.state,
+    token: chosen,
+    held: chosen ? holdings.held(chosen) : undefined,
+    amount,
+    destination: destination.kind,
+  });
+  const canReview = stop === null && destination.kind === 'address';
+  const whyOff = (why: SendStop): string => {
+    if (why.why === 'decimals') return t('sendAmountInvalid', { decimals: String(why.decimals) });
+    if (why.why === 'wallet' || why.why === 'token') return t(WAYS_OFF[why.why]);
+    if (why.why !== 'short') return t(`sendWhy_${why.why}`, { network });
+    const token = chosen?.name ?? '';
+    if (hideBalances) return t('sendWhy_shortHidden', { token });
+    return /[1-9]/.test(why.held) ? t('sendWhy_short', { token, held: num.exact(why.held) }) : t('sendWhy_none', { token });
+  };
+  const optionText = (token: SendToken, held: Holding): string => {
+    if (!connected || hideBalances || held === undefined) return token.label;
+    return held === null ? t('sendTokenUnread', { token: token.label }) : t('sendTokenHeld', { token: token.label, held: num.coin(held) });
+  };
   const edit = (set: (value: string) => void) => (event: { target: { value: string } }) => {
     set(event.target.value);
     setReviewing(false);
@@ -101,24 +116,34 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
     setOutcome({ kind: 'idle' });
   };
 
+  const callOf = (recipient: string, sent: bigint) =>
+    chosen?.address ? { to: chosen.address, data: transferCalldata(recipient, sent) } : { to: recipient, value: toHexValue(sent) };
+
   const review = async () => {
-    if (destination.kind !== 'address' || !wallet.address) return;
+    if (!canReview || destination.kind !== 'address' || !wallet.address || units === null) return;
     if (sameAddress(destination.address, wallet.address)) return setProblem(t('sendSelf'));
-    if (!chosen) return setProblem(t('sendChooseToken'));
-    if (units === null) return setProblem(t('sendAmountInvalid', { decimals: String(chosen.decimals) }));
     setProblem(null);
     setTyped('');
     setTicked(false);
     setContract('checking');
+    setFee('reading');
     setReviewing(true);
     const turn = ++asked.current;
+    const call = callOf(destination.address, units);
+    void estimateCallFee((method, params) => wallet.read(method, params), chainId, {
+      from: wallet.address,
+      value: '0x0',
+      ...call,
+    }).then((read) => {
+      if (turn === asked.current) setFee(read);
+    });
     const code = await wallet.code(destination.address);
     if (turn !== asked.current) return;
     setContract(code === null ? 'unknown' : isContractCode(code) ? 'contract' : 'wallet');
   };
 
   const send = async () => {
-    if (destination.kind !== 'address' || !wallet.address || units === null) return;
+    if (destination.kind !== 'address' || !wallet.address || !chosen || units === null) return;
     setOutcome({ kind: 'busy' });
     const gate = await signingGate(api, wallet.address);
     if (gate.kind === 'refused') {
@@ -130,17 +155,13 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
       return setOutcome({ kind: 'representation', address: gate.address, status: gate.status });
     }
     setReviewing(false);
-    const result = await wallet.sign(
-      chosen?.address
-        ? { kind: 'transaction', to: chosen.address, data: transferCalldata(destination.address, units) }
-        : { kind: 'transaction', to: destination.address, value: toHexValue(units) },
-    );
+    const result = await wallet.sign({ kind: 'transaction', ...callOf(destination.address, units) });
     if (result.status === 'sent') {
-      recordSent(APP_CHAIN_ID, wallet.address, {
+      recordSent(chosen.chainId, wallet.address, {
         hash: result.hash,
         sentAt: Date.now(),
         kind: 'send',
-        label: `${amount.trim()} ${chosen?.label ?? ''} → ${destination.address}`,
+        label: `${amount.trim()} ${chosen.name} → ${destination.address}`,
       });
       setOutcome({ kind: 'sent', hash: result.hash, fee: { kind: 'waiting' } });
       feeFor.current = result.hash;
@@ -164,6 +185,13 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
     typed.trim().toLowerCase() === lastFour(destination.address) &&
     contract !== 'checking' &&
     (contract !== 'contract' || ticked);
+  const nativeHeld = list.tokens.find((token) => token.chainId === chainId && token.address === null);
+  const gasHeld = nativeHeld ? holdings.held(nativeHeld) : undefined;
+  const gasShort =
+    fee !== 'reading' &&
+    fee.known &&
+    typeof gasHeld === 'string' &&
+    fee.units + (chosen?.address === null ? (units ?? 0n) : 0n) > (toBaseUnits(gasHeld, gas.decimals) ?? 0n);
 
   return (
     <>
@@ -181,8 +209,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
         />
       )}
       <Panel title={t('sendTitle')}>
-        <p className="lt-muted">{t('sendNote', { network })}</p>
-        {!ready && <p className="lt-muted">{t('needsWallet')}</p>}
+        <p className="lt-muted">{chosen || networks.length < 2 ? t('sendNote', { network }) : t('sendNoteAny')}</p>
         <form
           aria-label={t('sendTitle')}
           className="lt-stack"
@@ -194,26 +221,31 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           <label className="lt-field">
             <span id="wallet-send-token-label">{t('sendToken')}</span>
             <select
-              value={token}
-              onChange={edit(setToken)}
-              disabled={askedListed !== undefined}
+              value={chosen?.id ?? ''}
+              onChange={edit(onPick)}
+              disabled={askedFor}
               aria-labelledby="wallet-send-token-label"
               aria-describedby="wallet-send-token-note"
             >
               <option value="">{t('sendTokenChoose')}</option>
-              {native && <option value={NATIVE}>{t('sendNative', { symbol: native.symbol })}</option>}
-              {listed.map((entry) => (
-                <option key={entry.address} value={entry.address}>
-                  {tokenLabel(entry, listed)}
-                </option>
+              {networks.map((id) => (
+                <optgroup key={id} label={networkLabel(id).name}>
+                  {list.tokens
+                    .filter((token) => token.chainId === id)
+                    .map((token) => (
+                      <option key={token.id} value={token.id}>
+                        {optionText(token, holdings.held(token))}
+                      </option>
+                    ))}
+                </optgroup>
               ))}
             </select>
             <small id="wallet-send-token-note">
-              {askedToken && !askedListed
-                ? t('sendTokenAsked', { token: askedToken })
-                : pairs.resource.status === 'ready'
-                  ? t('sendTokenListPools')
-                  : t('sendTokenListNote')}
+              {list.state === 'reading'
+                ? t('sendTokenListReading')
+                : list.state === 'partly'
+                  ? t('sendTokenListPartly')
+                  : connected && (hideBalances ? t('sendTokenListHidden') : t('sendTokenListRead'))}
             </small>
           </label>
           <Field label={t('sendAmount')} hint={t('sendAmountHint')} inputMode="decimal" value={amount} onChange={edit(setAmount)} />
@@ -226,9 +258,12 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           )}
           {destination.kind === 'invalid' && <p role="alert">{t('sendInvalidTo')}</p>}
           {problem && <p role="alert">{problem}</p>}
-          <Button tone="primary" type="submit" disabled={!canReview || outcome.kind === 'busy'}>
+          <Button tone="primary" type="submit" disabled={!canReview || outcome.kind === 'busy'} aria-describedby="wallet-send-why">
             {t('sendReview')}
           </Button>
+          <p id="wallet-send-why" className="lt-muted" role="status" data-testid="send-why-off" data-why={stop?.why}>
+            {stop && whyOff(stop)}
+          </p>
         </form>
         {outcome.kind === 'sent' && (
           <>
@@ -240,8 +275,8 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
             >
               {outcome.fee.kind === 'waiting'
                 ? t('sendFeeWaiting')
-                : outcome.fee.kind === 'known' && native
-                  ? t('sendFeeKnown', { fee: exactUnits(outcome.fee.units, native.decimals), symbol: native.symbol })
+                : outcome.fee.kind === 'known'
+                  ? t('sendFeeKnown', { fee: exactUnits(outcome.fee.units, gas.decimals), symbol: gas.symbol })
                   : t('sendFeeUnknown')}
             </p>
           </>
@@ -262,7 +297,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
             <div>
               <dt>{t('reviewAmount')}</dt>
               <dd className="lt-num">
-                {amount.trim()} {chosen.label}
+                {amount.trim()} {chosen.name}
               </dd>
             </div>
             {chosen.address && (
@@ -275,7 +310,16 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
               <dt>{t('reviewNetwork')}</dt>
               <dd>{network}</dd>
             </div>
+            <div data-testid="send-fee-estimate" data-fee={fee === 'reading' ? 'reading' : fee.known ? 'known' : 'unknown'}>
+              <dt>{t('reviewFee')}</dt>
+              <dd className="lt-num">
+                {fee === 'reading' ? t('reviewFeeReading') : fee.known ? `${num.exact(fee.amount)} ${gas.symbol}` : t('reviewFeeUnknown')}
+              </dd>
+            </div>
           </dl>
+          {gasShort && !hideBalances && (
+            <p className="lt-muted">{t('reviewFeeShort', { held: num.exact(gasHeld), symbol: gas.symbol, network })}</p>
+          )}
           {contract === 'checking' && <p role="status">{t('reviewChecking')}</p>}
           {contract === 'contract' && (
             <>
