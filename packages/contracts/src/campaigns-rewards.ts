@@ -214,9 +214,6 @@ export const potFundingSchema = z.object({
   updatedAt: iso,
 });
 export type PotFunding = z.infer<typeof potFundingSchema>;
-// The amount is any JSON value on the wire so svc-campaigns answers a number or a blank with its own typed refusal
-// (`campaigns.number_on_wire`, `campaigns.budget_unset`) rather than a schema error; money is never kept in a number.
-// A missing amount stays the schema's "expected nonoptional" refusal, as it was before the call had a record.
 export const potFundingRequestInputSchema = z
   .object({
     reference,

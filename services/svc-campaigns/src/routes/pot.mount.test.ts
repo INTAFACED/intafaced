@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TRPCError } from '@trpc/server';
+import { partial } from '@intafaced/service-kit/testing';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { CAMPAIGNS_OPS_POT_APPROVE, CAMPAIGNS_OPS_POT_REQUEST } from '@intafaced/contracts/campaigns-pot-procedures';
 import { CampaignsError } from '../codes.js';
 import { createCampaignsRouter, type CampaignServices } from '../router.js';
 import { TaskService } from '../tasks.js';
-
-// The reward pot an operator funds and the reward records they read (J-campaigns-02, CM-payouts-ledger-02), mounted from
-// their records. The service logic behind them is proven against Postgres in tasks.pg.test.ts; the wire replay holds
-// their answers to anonymous, unscoped and out-of-region callers.
 
 const SECRET = 'a-campaigns-pot-mount-test-edge-secret-long';
 const FOUNDER_A = '11111111-1111-4111-8111-111111111111';
@@ -23,7 +20,7 @@ function caller(over: Partial<Principal> = {}) {
     scopes: ['campaigns:ops'],
     tier: 'full',
     mfa: true,
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: new Date('2099-01-01T00:00:00Z'),
     ...over,
   } as Principal;
   const raw = encodePrincipal(principal);
@@ -53,7 +50,7 @@ const FUNDING = {
 const VALID_REQUEST = { reference: 'TEST-pot-1', sourceModule: 'builder' as const, asset: 'USDC', amount: '25.5' };
 
 function routerWith(tasks: Partial<Record<keyof TaskService, unknown>>) {
-  return createCampaignsRouter({ tasks: tasks as unknown as TaskService } as unknown as CampaignServices);
+  return createCampaignsRouter(partial<CampaignServices>({ tasks: partial<TaskService>(tasks as Partial<TaskService>) }));
 }
 
 async function refusalOf(call: Promise<unknown>): Promise<TRPCError> {
@@ -149,7 +146,7 @@ describe('ops.pot.request through the real TaskService', () => {
       timeZone: () => null,
       rollbackWindowSeconds: null,
     });
-    const api = createCampaignsRouter({ tasks } as unknown as CampaignServices).createCaller(caller());
+    const api = createCampaignsRouter(partial<CampaignServices>({ tasks })).createCaller(caller());
     for (const amount of [25.5, 0, 1e21]) {
       const err = await refusalOf(api.ops.pot.request({ ...VALID_REQUEST, amount }));
       expect(err.code).toBe('BAD_REQUEST');

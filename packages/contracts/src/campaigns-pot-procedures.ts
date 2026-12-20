@@ -8,10 +8,6 @@ import {
 } from './campaigns-rewards.js';
 import { z } from 'zod';
 
-// The reward pot and the reward records an operator reads (CM-payouts-ledger-02): a founder asks to move INTAFACED's own
-// fees into the campaigns reward pot, a second founder approves it, and svc-campaigns posts `sweepFeesToRewards` once by
-// the funding's reference. Each refusal below is one the service throws for that call.
-
 const refuse = (...codes: readonly CampaignsCode[]): Refusals =>
   Object.freeze(Object.fromEntries(codes.map((code) => [code, CAMPAIGNS_REFUSAL_STATUS[code]])));
 
