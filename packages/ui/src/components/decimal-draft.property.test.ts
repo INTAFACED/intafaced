@@ -10,14 +10,18 @@ import { AmountField } from '../lit/components/amount-field.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Kind = 'Input' | 'DecimalInput' | 'labelled DecimalInput' | 'AmountField';
+type Kind = 'Input' | 'DecimalInput' | 'labelled DecimalInput' | 'AmountField' | 'hero AmountField';
 type Mark = '.' | ',';
 interface Box {
   kind: Kind;
   precision: number;
   mark: Mark;
 }
-type Entry = { typed: string; amount: boolean } | { pasted: string; cells: string[] } | { given: string };
+type Entry =
+  | { typed: string; amount: boolean }
+  | { pasted: string; cells: string[] }
+  | { given: string }
+  | { before: string; pasted: string; amount: string | null };
 
 function amountOf(text: string): string | null {
   const m = /^([0-9]*)[.,]?([0-9]*)$/.exec(text);
@@ -57,6 +61,15 @@ function draw(box: Box, given = ''): { host: HTMLElement; held: () => string; un
         return React.createElement(DecimalInput, { label: 'Size', value, onValueChange: set, precision });
       case 'AmountField':
         return React.createElement(AmountField, { label: 'Size', value, onChange: set, precision, decimalSeparator: mark });
+      case 'hero AmountField':
+        return React.createElement(AmountField, {
+          label: 'Size',
+          size: 'hero',
+          value,
+          onChange: set,
+          precision,
+          decimalSeparator: mark,
+        });
     }
   }
   const host = document.createElement('div');
@@ -98,11 +111,11 @@ async function paste(input: HTMLInputElement, text: string) {
 
 const boxes: fc.Arbitrary<Box> = fc
   .record({
-    kind: fc.constantFrom<Kind>('Input', 'DecimalInput', 'labelled DecimalInput', 'AmountField'),
+    kind: fc.constantFrom<Kind>('Input', 'DecimalInput', 'labelled DecimalInput', 'AmountField', 'hero AmountField'),
     precision: fc.integer({ min: 0, max: 18 }),
     mark: fc.constantFrom<Mark>('.', ','),
   })
-  .map((b) => (b.kind === 'Input' || b.kind === 'AmountField' ? b : { ...b, mark: '.' }));
+  .map((b) => (b.kind === 'Input' || b.kind.endsWith('AmountField') ? b : { ...b, mark: '.' }));
 
 const digits = fc.constantFrom('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
 
@@ -151,18 +164,52 @@ const givenAmount = (box: Box): fc.Arbitrary<Entry> =>
     .tuple(fc.array(digits, { minLength: 1, maxLength: 30 }), fc.array(digits, { minLength: 1, maxLength: Math.max(1, box.precision) }))
     .map(([int, frac]) => ({ given: int.join('') + (box.precision === 0 ? '' : '.' + frac.join('')) }));
 
+const groupMark = fc.constantFrom(' ', '\u00a0', '\u202f', "'", '’');
+const digitRun = (minLength: number, maxLength: number) => fc.array(digits, { minLength, maxLength }).map((ds) => ds.join(''));
+
+const pastedOverAmount = (box: Box): fc.Arbitrary<Entry> =>
+  fc.oneof(
+    fc
+      .record({
+        before: givenAmount(box),
+        head: fc.tuple(fc.constantFrom('1', '2', '3', '4', '5', '6', '7', '8', '9'), digitRun(0, 2)).map(([d, ds]) => d + ds),
+        groups: fc.array(digitRun(3, 3), { minLength: 1, maxLength: 3 }),
+        mark: groupMark,
+        frac: fc.option(digitRun(1, 6)),
+        label: fc.option(fc.constantFrom('EUR ', '$', 'USDC ')),
+        unit: fc.option(fc.constantFrom(' €', ' USDC', '\n', '\r\n', ' USDC\n')),
+      })
+      .map(({ before, head, groups, mark, frac, label, unit }) => ({
+        before: (before as { given: string }).given,
+        pasted: (label ?? '') + [head, ...groups].join(mark) + (frac === null ? '' : box.mark + frac) + (unit ?? ''),
+        amount: cutDown(head + groups.join('') + (frac === null ? '' : '.' + frac), box.precision),
+      })),
+    fc
+      .record({ before: givenAmount(box), a: digitRun(1, 5), frac: fc.option(digitRun(1, 4)), mark: groupMark, b: digitRun(1, 5) })
+      .filter(({ a, frac, b }) => frac !== null || a.length > 3 || b.length !== 3)
+      .map(({ before, a, frac, mark, b }) => ({
+        before: (before as { given: string }).given,
+        pasted: a + (frac === null ? '' : box.mark + frac) + mark + b,
+        amount: null,
+      })),
+  );
+
 const cases = boxes.chain((box) =>
-  fc.record({ box: fc.constant(box), entry: fc.oneof(takenAmount(box), anyKeys, pastedCells(box), givenAmount(box)) }),
+  fc.record({
+    box: fc.constant(box),
+    entry: fc.oneof(takenAmount(box), anyKeys, pastedCells(box), givenAmount(box), pastedOverAmount(box)),
+  }),
 );
 
 describe('a decimal box holds only an amount the person entered, never a different number', () => {
   // Catches: a decimal box holding a different number than the person entered: a refused mark letting later digits
-  // join on (0,02 held as 2), or two pasted cells read as one amount (12\t34 held as 1234). Types see
+  // join on (0,02 held as 2), or two pasted cells read as one amount (12\t34 held as 1234), or two numbers a space or
+  // apostrophe joins read as one larger amount over the person's own (12 34 held as 1234). Types see
   // only a string, and example cases pin a few keys in one box at one precision.
   it('typed key by key or pasted, or set from outside, in Input, DecimalInput and AmountField (#13397, #9955)', async () => {
     await fc.assert(
       fc.asyncProperty(cases, async ({ box, entry }) => {
-        const page = draw(box, 'given' in entry ? entry.given : '');
+        const page = draw(box, 'given' in entry ? entry.given : 'before' in entry ? entry.before : '');
         try {
           const input = page.host.querySelector('input')!;
           if ('typed' in entry) for (const key of entry.typed) await typeKey(input, key);
@@ -177,6 +224,11 @@ describe('a decimal box holds only an amount the person entered, never a differe
           if ('given' in entry) {
             expect(held).toBe(entry.given);
             expect(shown).toBe(entry.given.replace('.', box.mark));
+          } else if ('before' in entry) {
+            if (entry.amount === null) {
+              expect(held).toBe(entry.before);
+              expect(shown).toBe(entry.before.replace('.', box.mark));
+            } else expect(amountOf(held)).toBe(entry.amount);
           } else if ('pasted' in entry) {
             const expected = entry.cells.length === 1 ? cutDown(entry.cells[0]!, box.precision) : null;
             expect(amountOf(held)).toBe(expected);
