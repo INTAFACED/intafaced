@@ -55,6 +55,54 @@ const opens = (startText: string) => {
 const says = (name: string) => document.getElementById(name)?.textContent;
 
 describe('the one way to open search', () => {
+  // Catches: the desk's capture listener stealing the command shortcut before the window sees it. A test with only a chart or only a window cannot see the conflict.
+  it.each([{ metaKey: true }, { ctrlKey: true }])('shares K with the command button and keeps / local for %o', (modifier) => {
+    const local = <Page field={['slash', 'chord']} />;
+    draw(
+      <>
+        {local}
+        <Box name="commands" />
+      </>,
+    );
+    const chord = { key: 'k', ...modifier };
+    expect(press(chord)).toBe(true);
+    expect(says('commands')).toBe('as it was left');
+    expect(document.activeElement?.id).not.toBe('filter');
+    expect(press({ ...chord, repeat: true })).toBe(true);
+    expect(says('commands')).toBe('as it was left');
+    expect(press(chord)).toBe(true);
+    expect(says('commands')).toBe('');
+    expect(press({ key: '/' })).toBe(true);
+    expect(document.activeElement?.id).toBe('filter');
+    expect(says('commands')).toBe('');
+    expect(boundKey).not.toHaveBeenCalled();
+
+    const dialog = document.createElement('dialog');
+    host.append(dialog);
+    dialog.showModal();
+    document.getElementById('filter')!.blur();
+    expect(press(chord)).toBe(false);
+    expect(document.activeElement?.id).not.toBe('filter');
+    expect(says('commands')).toBe('');
+    dialog.close();
+
+    draw(local);
+    document.getElementById('filter')!.blur();
+    expect(press(chord)).toBe(true);
+    expect(document.activeElement?.id).toBe('filter');
+  });
+
+  // Catches: OS key repeat closing and reopening the command window while K is still down. A single keydown always opens correctly.
+  it('keeps a held shortcut from dismissing the window it just opened', () => {
+    draw(<Box name="commands" />);
+    const chord = { key: 'k', metaKey: true };
+    expect(press(chord)).toBe(true);
+    expect(press({ ...chord, repeat: true })).toBe(true);
+    expect(says('commands')).toBe('as it was left');
+    expect(press(chord)).toBe(true);
+    expect(says('commands')).toBe('');
+  });
+
   // Catches: "/" reaching a trading key before the page's search. On a German keyboard "/" is Shift+7, which a trader can bind to a market order, so a search would send one.
   it("a page's own field takes the key before any other key on the page sees it, and the box takes only what the page leaves", () => {
     draw(
