@@ -20,6 +20,7 @@ export interface SendToken {
   label: string;
   name: string;
   decimals: number;
+  onlyIfHeld?: boolean;
 }
 
 type PoolToken = { address: string; name: string; symbol: string; decimals: number };
@@ -49,7 +50,13 @@ function sendTokens(pools: readonly PoolToken[], deposit: VenueDepositRoute | nu
       : [];
   return [
     ...nativeToken(APP_CHAIN_ID),
-    ...pools.map((pool) => ({ ...pool, id: pool.address, chainId: APP_CHAIN_ID, label: tokenLabel(pool, pools) })),
+    ...pools.map((pool) => ({
+      ...pool,
+      id: pool.address,
+      chainId: APP_CHAIN_ID,
+      label: tokenLabel(pool, pools),
+      onlyIfHeld: !(listed && sameAddress(pool.address, deposit?.token ?? null)),
+    })),
     ...(deposit && deposit.chainId !== APP_CHAIN_ID ? nativeToken(deposit.chainId) : []),
     ...coin,
   ];
@@ -109,8 +116,13 @@ export function useHoldings(owner: string, tokens: SendToken[]) {
   };
 }
 
+const isZero = (held: Holding) => typeof held === 'string' && !/[1-9]/.test(held);
+
+export const isOffered = (token: SendToken, held: Holding, chosen: SendToken | null): boolean =>
+  !token.onlyIfHeld || token.id === chosen?.id || (held !== undefined && !isZero(held));
+
 export type SendStop =
-  | { why: 'wallet' | 'network' | 'askedReading' | 'askedUnread' | 'askedUnknown' | 'token' | 'amount' | 'to' }
+  | { why: 'wallet' | 'network' | 'gas' | 'askedReading' | 'askedUnread' | 'askedUnknown' | 'token' | 'amount' | 'to' }
   | { why: 'decimals'; decimals: number }
   | { why: 'short'; held: string };
 
@@ -121,6 +133,7 @@ export function sendStop(input: {
   list: SendTokenList['state'];
   token: SendToken | null;
   held: Holding;
+  gas: Holding;
   amount: string;
   destination: Destination['kind'];
 }): SendStop | null {
@@ -129,8 +142,9 @@ export function sendStop(input: {
   if (!token && input.asked)
     return { why: input.list === 'reading' ? 'askedReading' : input.list === 'partly' ? 'askedUnread' : 'askedUnknown' };
   if (!token) return { why: 'token' };
-  if (typeof held === 'string' && !/[1-9]/.test(held)) return { why: 'short', held };
+  if (typeof held === 'string' && isZero(held)) return { why: 'short', held };
   if (!input.onNetwork) return { why: 'network' };
+  if (isZero(input.gas)) return { why: 'gas' };
   if (amount.trim() === '') return { why: 'amount' };
   const units = toBaseUnits(amount, token.decimals);
   if (units === null) return { why: 'decimals', decimals: token.decimals };

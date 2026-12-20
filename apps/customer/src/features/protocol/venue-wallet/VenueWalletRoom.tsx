@@ -14,7 +14,7 @@ import { WalletProvider, useWallet } from '../wallet/WalletProvider';
 import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
 import { transferCalldata } from '../wallet/transfer';
 import { WALLET_SECTIONS } from '../routes';
-import { codeOf, connectWallet, venueRefusal, type Failed } from './connect-wallet';
+import { codeOf, connectWallet, OWN_WALLET_ONLY, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
   canonicalAmount,
@@ -764,6 +764,7 @@ export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number }
                 >
                   {t('withdraw')}
                 </Button>
+                {refusal?.reference === OWN_WALLET_ONLY ? <p data-testid="venue-withdraw-refused">{refusal.body}</p> : null}
                 {depositNote ? (
                   <p role="status" data-testid="venue-deposit">
                     {depositNote.credited === true

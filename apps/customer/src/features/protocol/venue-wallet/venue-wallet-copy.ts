@@ -97,6 +97,10 @@ const en = {
   stepUpRefusedBody: 'A withdrawal needs a fresh confirmation for exactly this amount and address. Nothing was sent.',
   insufficientTitle: 'Not enough on the venue',
   insufficientBody: 'The venue’s free balance does not cover this withdrawal and its fee. Nothing was sent.',
+  ownWalletTitle: 'Verify your identity to send to someone else',
+  ownWalletBody:
+    'Until your identity is verified, a withdrawal goes only to your own wallet, the one this venue account belongs to. Nothing was sent.',
+  ownWalletVerify: 'Verify your identity',
   withdrawRefusedTitle: 'The venue refused this',
   withdrawRefusedBody: 'Nothing was sent. The reference below says why.',
   signRejectedTitle: 'You cancelled in the wallet',

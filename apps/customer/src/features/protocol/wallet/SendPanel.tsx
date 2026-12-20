@@ -11,7 +11,7 @@ import { Dialog, Panel } from '../volt/parts';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
-import { sendStop, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
+import { isOffered, sendStop, useHoldings, type Holding, type SendStop, type SendToken, type SendTokenList } from './send-tokens';
 import { exactUnits, isContractCode, lastFour, readDestination, sameAddress, toBaseUnits, toHexValue, transferCalldata } from './transfer';
 import { useWallet, waitMined } from './WalletProvider';
 import { recordSent } from './sent-store';
@@ -55,7 +55,8 @@ export function SendPanel({
   const gas = gasToken(chainId);
   const connected = wallet.status === 'connected' && wallet.address !== null;
   const holdings = useHoldings(connected ? wallet.address! : '', list.tokens);
-  const networks = [...new Set(list.tokens.map((token) => token.chainId))];
+  const offered = list.tokens.filter((token) => isOffered(token, holdings.held(token), chosen));
+  const networks = [...new Set(offered.map((token) => token.chainId))];
   const [amount, setAmount] = useState('');
   const [to, setTo] = useState(prefilledTo);
   const [problem, setProblem] = useState<string | null>(null);
@@ -85,6 +86,8 @@ export function SendPanel({
 
   const destination = readDestination(to);
   const units = chosen ? toBaseUnits(amount, chosen.decimals) : null;
+  const nativeHeld = list.tokens.find((token) => token.chainId === chainId && token.address === null);
+  const gasHeld = nativeHeld ? holdings.held(nativeHeld) : undefined;
   const stop = sendStop({
     connected,
     onNetwork: wallet.guard?.ok === true,
@@ -92,6 +95,7 @@ export function SendPanel({
     list: list.state,
     token: chosen,
     held: chosen ? holdings.held(chosen) : undefined,
+    gas: gasHeld,
     amount,
     destination: destination.kind,
   });
@@ -99,7 +103,7 @@ export function SendPanel({
   const whyOff = (why: SendStop): string => {
     if (why.why === 'decimals') return t('sendAmountInvalid', { decimals: String(why.decimals) });
     if (why.why === 'wallet' || why.why === 'token') return t(WAYS_OFF[why.why]);
-    if (why.why !== 'short') return t(`sendWhy_${why.why}`, { network });
+    if (why.why !== 'short') return t(`sendWhy_${why.why}`, { network, gas: gas.symbol });
     const token = chosen?.name ?? '';
     if (hideBalances) return t('sendWhy_shortHidden', { token });
     return /[1-9]/.test(why.held) ? t('sendWhy_short', { token, held: num.exact(why.held) }) : t('sendWhy_none', { token });
@@ -185,8 +189,6 @@ export function SendPanel({
     typed.trim().toLowerCase() === lastFour(destination.address) &&
     contract !== 'checking' &&
     (contract !== 'contract' || ticked);
-  const nativeHeld = list.tokens.find((token) => token.chainId === chainId && token.address === null);
-  const gasHeld = nativeHeld ? holdings.held(nativeHeld) : undefined;
   const gasShort =
     fee !== 'reading' &&
     fee.known &&
@@ -230,7 +232,7 @@ export function SendPanel({
               <option value="">{t('sendTokenChoose')}</option>
               {networks.map((id) => (
                 <optgroup key={id} label={networkLabel(id).name}>
-                  {list.tokens
+                  {offered
                     .filter((token) => token.chainId === id)
                     .map((token) => (
                       <option key={token.id} value={token.id}>
@@ -264,6 +266,11 @@ export function SendPanel({
           <p id="wallet-send-why" className="lt-muted" role="status" data-testid="send-why-off" data-why={stop?.why}>
             {stop && whyOff(stop)}
           </p>
+          {stop?.why === 'gas' && (
+            <a className="lt-link" href="/wallet/venue">
+              {t('sendFromTrading')}
+            </a>
+          )}
         </form>
         {outcome.kind === 'sent' && (
           <>

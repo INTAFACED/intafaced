@@ -919,7 +919,6 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
           label={t('Send address')}
           hint={own ? t('Send own address') : address !== '' && !valid ? t('Send address bad') : t('Send address hint')}
           bad={own || (address !== '' && !valid)}
-          name="move-send-to"
           autoComplete="off"
           spellCheck={false}
           value={sendTo}

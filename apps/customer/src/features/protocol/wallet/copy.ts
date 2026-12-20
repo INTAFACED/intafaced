@@ -278,6 +278,8 @@ const en = {
   sendTokenListReading: 'Reading the tokens you can send…',
   sendTokenListPartly: 'Some tokens could not be read just now.',
   sendWhy_network: 'Your wallet is on another network. Switch it to {network}.',
+  sendWhy_gas: 'This wallet holds no {gas} on {network}. The network fee is paid in {gas}, so nothing can be sent yet.',
+  sendFromTrading: 'Send from your trading account instead',
   sendWhy_askedReading: 'Reading the token you were asked to pay in…',
   sendWhy_askedUnread: 'The token you were asked to pay in could not be read just now. Try again in a moment.',
   sendWhy_askedUnknown:
