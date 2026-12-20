@@ -346,6 +346,11 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
   await openHow(page);
   await expect(standing.getByTestId('standing-part-value').first()).toBeVisible();
   await closeHow(page);
+  // What they hold, each at its price: the coin, then price, 24 h move, history, amount, worth, share and price moves.
+  const holdings = page.getByRole('region', { name: 'Holdings by value', exact: true }).locator('tbody tr');
+  await expect(holdings.filter({ hasText: 'USDC' }).locator('td:nth-of-type(1)')).toHaveText('1.00');
+  // The TEST chain's own coins have no published price and say so (—): the column must read the same once hidden.
+  const pricesShown = await holdings.locator('td:nth-of-type(1)').allTextContents();
   await savedToAccount(page, () => page.getByRole('button', { name: 'Hide balances' }).first().click());
   try {
     // Every amount on Home is bullets: the total, each part's value, and Recent activity's amounts.
@@ -358,6 +363,9 @@ test(`${J} #2 the eye turns every amount on Home to bullets and keeps prices, an
     await expect(page.getByTestId('home-step')).toHaveCount(0);
     // Prices are not amounts: the price source line and Home's market prices still show, none of them masked.
     await expect(standing.getByTestId('standing-prices')).toContainText('Price source · Simulation prices.');
+    // Each holding keeps its row and its price; its amount, worth, share and gain are bullets.
+    await expect(holdings.locator('td:nth-of-type(1)')).toHaveText(pricesShown);
+    for (const cell of await holdings.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);
     await openMore(page);
     const markets = page.locator('section[aria-labelledby="home-markets-title"], [data-testid="hp-markets"]').first();
     // The busiest markets, unmasked: BTC's own row, at exactly the price it last traded at on the venue.

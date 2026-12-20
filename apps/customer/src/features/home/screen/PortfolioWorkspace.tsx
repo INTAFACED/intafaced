@@ -113,6 +113,7 @@ const absolute = (x: string | null) => {
   const v = dec(x) ?? 0n;
   return v < 0n ? -v : v;
 };
+const masked = (hidden: boolean, text: ReactNode, slot?: 'amount') => (hidden ? <Shown value={null} hidden slot={slot} /> : text);
 function Impact({ value, maximum }: { value: Decimal | null; maximum: bigint }) {
   if (value === null || maximum === 0n) return null;
   const scaled = ((dec(value) ?? 0n) * 5000n) / maximum;
@@ -144,16 +145,14 @@ function Contributors({
   onSelect: (asset: string) => void;
 }) {
   const { t } = commandCopy.useCopy();
-  const ranked = hidden
-    ? []
-    : rows
-        .filter((r) => r.usdChange24h !== null)
-        .sort((a, b) => {
-          const x = absolute(a.usdChange24h),
-            y = absolute(b.usdChange24h);
-          return x === y ? a.asset.localeCompare(b.asset) : x > y ? -1 : 1;
-        })
-        .slice(0, 6);
+  const ranked = rows
+    .filter((r) => r.usdChange24h !== null)
+    .sort((a, b) => {
+      const x = absolute(a.usdChange24h),
+        y = absolute(b.usdChange24h);
+      return x === y ? a.asset.localeCompare(b.asset) : x > y ? -1 : 1;
+    })
+    .slice(0, 6);
   const max = absolute(ranked[0]?.usdChange24h ?? null);
   return (
     <section className="portfolio-impact" aria-label={t('Top contributors')}>
@@ -174,14 +173,12 @@ function Contributors({
             <Coin asset={r.asset} />
             {r.asset}
           </span>
-          <span data-trend={trendOf(r.usdChange24h)}>
-            <Impact value={r.usdChange24h} maximum={max} />
-          </span>
+          <span data-trend={trendOf(r.usdChange24h)}>{hidden ? null : <Impact value={r.usdChange24h} maximum={max} />}</span>
           <span>{moveText(r.changeRatio) ?? UNKNOWN}</span>
-          <span data-trend={trendOf(r.usdChange24h)}>{num.moneyChange(r.usdChange24h)}</span>
+          <span data-trend={hidden ? undefined : trendOf(r.usdChange24h)}>{masked(hidden, num.moneyChange(r.usdChange24h))}</span>
         </Key>
       ))}
-      {!ranked.length && <p>{hidden ? <Shown value={null} hidden /> : t('No price changes available')}</p>}
+      {!ranked.length && <p>{t('No price changes available')}</p>}
     </section>
   );
 }
@@ -222,7 +219,6 @@ export function PortfolioWorkspace({
   const [sort, setSort] = useState<'usdValue' | 'usdChange24h' | 'share'>('usdValue');
   const [ascending, reverse] = useState(false);
   const rows = useMemo(() => {
-    if (hidden) return [];
     const data: Holding[] = launch ? [...(valuation?.rows ?? [])] : (bank?.holdings.map((h) => ({ ...h, amount: h.total })) ?? []);
     return data.sort((a, b) => {
       const x = a[sort],
@@ -230,7 +226,7 @@ export function PortfolioWorkspace({
       if (x === null || y === null) return x === y ? a.asset.localeCompare(b.asset) : x === null ? 1 : -1;
       return (compareDecimal(x, y) ?? 0) * (ascending ? 1 : -1) || a.asset.localeCompare(b.asset);
     });
-  }, [hidden, launch, valuation, bank, sort, ascending]);
+  }, [launch, valuation, bank, sort, ascending]);
   const spot = useMemo(() => listings(markets.status === 'ready' ? markets.data : []), [markets]);
   const byAsset = new Map(spot.map((item) => [item.base, item]));
   const selected = rows.find((r) => r.asset === choice) ?? rows.find((r) => byAsset.has(r.asset)) ?? rows[0];
@@ -299,7 +295,7 @@ export function PortfolioWorkspace({
           </section>
           <nav className="portfolio-tabs" aria-label={t('Portfolio')}>
             <Key variant="quiet" type="button" aria-pressed={view === 'holdings'} onClick={() => setView('holdings')}>
-              {t('Holdings')} {!hidden && rows.length > 0 ? rows.length : null}
+              {t('Holdings')} {rows.length > 0 ? rows.length : null}
             </Key>
             <Key
               variant="quiet"
@@ -316,9 +312,7 @@ export function PortfolioWorkspace({
             </Key>
           </nav>
           <section className="portfolio-table" aria-label={t('Holdings by value')} hidden={view !== 'holdings'}>
-            {hidden ? (
-              <Shown hidden value={null} />
-            ) : standing?.reading || (!launch && portfolio.status === 'loading') ? (
+            {standing?.reading || (!launch && portfolio.status === 'loading') ? (
               <Skel label={t('Holdings')} rows={4} />
             ) : !rows.length ? (
               <p>{t('No priced holdings')}</p>
@@ -365,10 +359,10 @@ export function PortfolioWorkspace({
                       <td>
                         <div className="portfolio-spark">{spark(r.asset) ?? UNKNOWN}</div>
                       </td>
-                      <td>{num.coin(r.amount)}</td>
-                      <td>{num.money(r.usdValue)}</td>
-                      <td>{r.share === null ? UNKNOWN : num.share(r.share)}</td>
-                      <td data-trend={trendOf(r.usdChange24h)}>{num.moneyChange(r.usdChange24h)}</td>
+                      <td>{masked(hidden, num.coin(r.amount), 'amount')}</td>
+                      <td>{masked(hidden, num.money(r.usdValue))}</td>
+                      <td>{masked(hidden, r.share === null ? UNKNOWN : num.share(r.share))}</td>
+                      <td data-trend={hidden ? undefined : trendOf(r.usdChange24h)}>{masked(hidden, num.moneyChange(r.usdChange24h))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -408,21 +402,21 @@ export function PortfolioWorkspace({
                     <span>
                       {t('Amount')}
                       <bdi>
-                        {num.coin(selected.amount)} {selected.asset}
+                        {masked(hidden, num.coin(selected.amount), 'amount')} {selected.asset}
                       </bdi>
                     </span>
                     <span>
                       {t('Worth')}
-                      <bdi>{num.money(selected.usdValue)}</bdi>
+                      <bdi>{masked(hidden, num.money(selected.usdValue))}</bdi>
                     </span>
                     <span>
                       {t('Price moves')}
-                      <bdi data-trend={trendOf(selected.usdChange24h)}>{num.moneyChange(selected.usdChange24h)}</bdi>
+                      <bdi data-trend={hidden ? undefined : trendOf(selected.usdChange24h)}>
+                        {masked(hidden, num.moneyChange(selected.usdChange24h))}
+                      </bdi>
                     </span>
                   </div>
                 </>
-              ) : hidden ? (
-                <Shown value={null} hidden />
               ) : (
                 <p>{t('Choose a market')}</p>
               )}
@@ -434,7 +428,7 @@ export function PortfolioWorkspace({
               }}
             >
               {connect}
-              {launch && owner && chosen && !isHiddenPath('/trade/buy') ? (
+              {launch && owner && chosen && !hidden && !isHiddenPath('/trade/buy') ? (
                 <Suspense fallback={<Skel rows={3} label={t('Trade')} />}>
                   <PortfolioTicket key={owner + ':' + chosen} asset={chosen} owner={owner} status={launch} fallback={fallback} />
                 </Suspense>
