@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { addIndependent, summitDesk, type Plan } from './desk-plan';
+import { chooseIn, drawable, marketOf, readLayouts, withChartView } from '../perps/layouts';
+
+const market = { symbol: 'A-PERP', kind: 'perpetual', venue: 'test' } as const;
+const others = ['B', 'C', 'D', 'E', 'F', 'G', 'H'].map((symbol) => symbol + '-PERP');
+const planAt = (width: number, plan: Plan) => summitDesk({ market, others, width, plan });
+describe('Summit workspaces', () => {
+  it.each([1024, 1239, 1240, 1440, 1649, 1650, 1700, 1900, 2350, 2560, 2999, 3000, 5120])(
+    'keeps every cell covered once and the saved layout intact at %i',
+    (width) => {
+      for (const plan of ['trade', 'focus', 'timeframes', 1, 2, 3, 4, 5, 6, 7, 8] as const) {
+        const desk = planAt(width, plan);
+        expect(drawable(desk)).toBe(true);
+        const charts = desk.panels.filter((p) => p.type === 'chart');
+        const main = plan === 'trade' ? 1 : plan === 'focus' ? 2 : plan === 'timeframes' ? 4 : plan;
+        const side = width >= 3000 && (plan === 'trade' || plan === 'focus') ? 6 : 0;
+        expect(charts).toHaveLength(main + side);
+        expect(desk.panels.filter((p) => p.type === 'order-entry')).toHaveLength(1);
+        const cells = new Uint8Array(24 * 24);
+        for (const {
+          grid: { x, y, w, h },
+        } of desk.panels) {
+          for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) cells[24 * j + i]!++;
+        }
+        expect(cells.every((count) => count === 1)).toBe(true);
+        const saved = { active: 'summit', layouts: [{ name: 'Summit', id: 'summit', desk }] };
+        expect(readLayouts(JSON.stringify(saved), () => null)).toEqual(saved);
+      }
+    },
+  );
+  it('keeps the four timeframes independently adjustable', () => {
+    const desk = planAt(1440, 'timeframes');
+    const changed = withChartView(desk, 'chart-2', { interval: '1d' });
+    expect(changed.panels.filter((p) => p.type === 'chart').map((p) => p.settings.interval)).toEqual(['5m', '1d', '1h', '4h']);
+  });
+  it('keeps the ticket on its market while a comparison is being changed', () => {
+    const desk = planAt(2560, 4);
+    const selected = chooseIn(desk, 'chart-2', { ...market, symbol: others[4]! }, market);
+    expect(selected.order).toBeNull();
+    const shown = (id: string) =>
+      marketOf(
+        selected.desk,
+        selected.desk.panels.find((p) => p.id === id)!,
+        market,
+      ).symbol;
+    expect(shown('chart-2')).toBe(others[4]);
+    expect(shown('order')).toBe(market.symbol);
+    expect(shown('chart')).toBe(market.symbol);
+  });
+  it('opens an independent chart beside the first and leaves the records area alone', () => {
+    const desk = planAt(1440, 'trade');
+    const added = addIndependent(desk, 'chart', market, others);
+    expect(drawable(added)).toBe(true);
+    expect(added.panels.find((p) => p.id === 'positions')?.grid).toEqual(desk.panels.find((p) => p.id === 'positions')?.grid);
+    const chart = added.panels.at(-1)!;
+    expect(marketOf(added, chart, market).symbol).toBe(others[0]);
+    expect(added.links?.members[chart.id]).toBeUndefined();
+  });
+});

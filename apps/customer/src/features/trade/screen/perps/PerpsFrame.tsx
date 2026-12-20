@@ -1,3 +1,7 @@
+import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
+import { DeskSurface } from '../summit/DeskSurface';
+import { addIndependent, summitDesk, whole, type Plan } from '../summit/desk-plan';
+import '../summit/surface.css';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -87,7 +91,34 @@ export function PerpsFrame(parts: DeskParts) {
   const presets = presetIdsOf(parts.kind);
   const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
-  const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
+  const wide = useAppProduct() === 'desktop';
+  function buildPlan(plan: Plan) {
+    const symbols = parts.perps.filter((a) => a.symbol !== deskMarket.symbol).map((a) => a.symbol);
+    const next = summitDesk({ market: deskMarket, others: symbols, width: window.innerWidth, plan });
+    for (const panel of next.panels) {
+      if (panel.type === 'scanner') {
+        const sort = panel.settings.summitView === 'losers' ? SCREEN_STARTS.losers : SCREEN_STARTS.gainers;
+        panel.settings.scan = { filters: { ...BLANK_FILTERS, kind: 'perpetual' }, sort, screen: null };
+      }
+      // Keep account analysis separate from the interactive positions and balances panels.
+      if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
+    }
+    return next;
+  }
+  const [first] = useState(() => {
+    const initial = firstLayouts(names, markets, presets);
+    if (!wide || parts.kind !== 'perpetual') return book.firstOf(initial);
+    // Use only for a first visit. The saved layouts book, including its active tab,
+    // always wins over the starting workspace.
+    const layouts = initial.layouts.map((one) =>
+      one.id === 'trade'
+        ? { ...one, name: t('Summit'), desk: buildPlan('trade') }
+        : one.id === 'chart-focus'
+          ? { ...one, desk: buildPlan('focus') }
+          : one,
+    );
+    return book.firstOf({ ...initial, layouts });
+  });
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
@@ -123,7 +154,6 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const withPositions =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  const wide = useAppProduct() === 'desktop';
   const phoneChart = !wide && parts.kind === 'perpetual' && place === null && !ordersPlace ? phoneChartOf(withPositions, deskMarket) : null;
   const desk = phoneChart?.desk ?? withPositions;
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
@@ -152,6 +182,25 @@ export function PerpsFrame(parts: DeskParts) {
       return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
+  const summit = wide && parts.kind === 'perpetual' && whole(desk);
+  const stage = useRef<HTMLDivElement>(null);
+  function createSummit(plan: Plan) {
+    keyed.current.back = null;
+    setAdding(false);
+    const name =
+      plan === 'trade'
+        ? t('Summit')
+        : plan === 'focus'
+          ? names['chart-focus']
+          : plan === 'timeframes'
+            ? t('Summit timeframes')
+            : t('Summit charts', { count: plan });
+    const next = buildPlan(plan);
+    move((held) => {
+      const made = createLayout(held, 'scratch', name, markets);
+      return typeof made === 'string' ? held : withDesk(made, next);
+    });
+  }
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, unshownChart(next, phoneChart, deskMarket)));
   const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
   const onChartHost = useCallback(
@@ -325,7 +374,7 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
-        <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
+        <div className={summit ? 'pd-room rd summit-room' : 'pd-room rd'} data-desk={parts.kind} ref={fit}>
           <div className="pd-aura" aria-hidden="true">
             <div className="pd-aura-in">
               <div className="pd-aura-glow" />
@@ -347,6 +396,7 @@ export function PerpsFrame(parts: DeskParts) {
                   setAdding={setAdding}
                   keyed={keyed}
                   create={create}
+                  summit={wide && parts.kind === 'perpetual' ? createSummit : undefined}
                   presets={presets}
                   names={names}
                   markets={markets}
@@ -361,7 +411,14 @@ export function PerpsFrame(parts: DeskParts) {
                   types={panelTypesOf(parts.kind)}
                   oneChart={oneChart}
                   add={(type: PerpPanelType) => {
-                    const next = addPanel(desk, type, deskMarket, oneChart);
+                    const next = summit
+                      ? addIndependent(
+                          desk,
+                          type,
+                          deskMarket,
+                          parts.perps.map((m) => m.symbol),
+                        )
+                      : addPanel(desk, type, deskMarket, oneChart);
                     setDesk(next);
                     if (!wide) setPicked(phoneTabOf(next, type, stepFirst));
                   }}
@@ -435,6 +492,11 @@ export function PerpsFrame(parts: DeskParts) {
               </Button>
             </p>
           ) : null}
+          {summit && (
+            <div className="sm-market">
+              <PerpStrip market={parts.market} perps={parts.perps} choose={parts.choose} layer={layer} />
+            </div>
+          )}
           {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
           {tree && !wide ? (
             <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
@@ -454,6 +516,21 @@ export function PerpsFrame(parts: DeskParts) {
                 </div>
               ))}
             </div>
+          ) : tree && summit ? (
+            <DeskSurface
+              stage={stage}
+              key={layout.id}
+              desk={desk}
+              commit={setDesk}
+              className="pd-frame"
+              labels={[t('Columns divider'), t('Rows divider')]}
+            >
+              {(panel, style) => (
+                <div key={panel.id} className="sm-cell" data-kind={panel.type} style={style}>
+                  <Node tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+                </div>
+              )}
+            </DeskSurface>
           ) : tree ? (
             <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
           ) : (
@@ -512,7 +589,9 @@ function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
   return withDesk(held, withSettings(desk, chart.id, { interval, range: null }));
 }
 
-const isChartFocus = (desk: DeskWorkspaceV2) => desk.preset === 'chart-focus' && desk.panels.some((panel) => panel.type === 'chart');
+const isChartFocus = (desk: DeskWorkspaceV2) =>
+  (desk.preset === 'chart-focus' || desk.panels.some((p) => p.type === 'order-entry' && p.settings.summitPlan === 'focus')) &&
+  desk.panels.some((panel) => panel.type === 'chart');
 
 const TAB_WORDS = {
   chart: 'Part chart',

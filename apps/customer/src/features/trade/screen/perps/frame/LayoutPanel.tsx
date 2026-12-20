@@ -1,3 +1,4 @@
+import { AccountViews } from '../../summit/AccountViews';
 import { Suspense, useId, useRef, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import {
@@ -134,7 +135,9 @@ export function LayoutPanel({
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
   const ordersHere = panel.type === 'orders' && ordersAt !== null;
-  const name = ordersHere ? t('Orders panel') : placeName;
+  const view = panel.type === 'asset' ? panel.settings.summitView : null;
+  const figures = view === 'exposure' || view === 'protection';
+  const name = figures ? t(view === 'exposure' ? 'Portfolio exposure' : 'Waiting exits') : ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const colour = desk.links?.members[panel.id];
@@ -294,7 +297,7 @@ export function LayoutPanel({
       type={panel.type}
       views={views}
       account={onAccount(panel)}
-      title={TITLED.includes(panel.type) ? name : undefined}
+      title={figures || TITLED.includes(panel.type) ? name : undefined}
       mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
@@ -307,23 +310,27 @@ export function LayoutPanel({
       strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
-        <PanelBody
-          parts={parts}
-          options={options}
-          desk={desk}
-          panel={panel}
-          shown={shown}
-          layer={layer}
-          setDesk={setDesk}
-          keys={keys}
-          bar={bar}
-          choose={head.choose}
-          bookId={bookId}
-          totals={totals}
-          totalsHere={totalsHere}
-          ordersAt={ordersHere ? ordersAt : null}
-          orderShown={orderShown}
-        />
+        {figures ? (
+          <AccountViews owner={parts.owner} stops={view === 'protection'} />
+        ) : (
+          <PanelBody
+            parts={parts}
+            options={options}
+            desk={desk}
+            panel={panel}
+            shown={shown}
+            layer={layer}
+            setDesk={setDesk}
+            keys={keys}
+            bar={bar}
+            choose={head.choose}
+            bookId={bookId}
+            totals={totals}
+            totalsHere={totalsHere}
+            ordersAt={ordersHere ? ordersAt : null}
+            orderShown={orderShown}
+          />
+        )}
       </WhenNear>
     </Panel>
   );

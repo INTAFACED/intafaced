@@ -1,3 +1,4 @@
+import type { Plan } from '../../summit/desk-plan';
 import { useState } from 'react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -95,6 +96,7 @@ export function LayoutTabs({
   setAdding,
   keyed,
   create,
+  summit,
   presets,
   names,
   markets,
@@ -106,6 +108,7 @@ export function LayoutTabs({
   adding: boolean;
   setAdding: (open: boolean) => void;
   keyed: React.RefObject<Keyed>;
+  summit?: (plan: Plan) => void;
   create: (from: DeskPerpPresetId | 'scratch') => void;
   presets: readonly DeskPerpPresetId[];
   names: Record<DeskPerpPresetId, string>;
@@ -211,6 +214,32 @@ export function LayoutTabs({
                 <ScratchArt />
               </span>
             </Button>
+            {summit && (
+              <div className="sm-plan-choices">
+                <Button tone="bare" onClick={() => summit('trade')} data-testid="perps-preset-summit">
+                  {t('Summit')}
+                </Button>
+                <Button tone="bare" onClick={() => summit('focus')} data-testid="perps-preset-focus">
+                  {names['chart-focus']}
+                </Button>
+                <Button tone="bare" onClick={() => summit('timeframes')} data-testid="perps-preset-timeframes">
+                  {t('Summit timeframes')}
+                </Button>
+                <div>
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <Button
+                      key={i}
+                      tone="bare"
+                      aria-label={t('Summit charts', { count: i + 1 })}
+                      data-testid={'perps-preset-charts-' + (i + 1)}
+                      onClick={() => summit(i + 1)}
+                    >
+                      {i + 1}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
             {presets.map((preset) => (
               <Button
                 key={preset}
