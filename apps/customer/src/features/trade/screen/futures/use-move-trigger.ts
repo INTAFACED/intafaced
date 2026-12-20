@@ -3,20 +3,22 @@ import type { TriggerMoveRequest, VenueApi } from '../../venue-api';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { samePrice } from './exit-figures';
-import { refusalOf, useSignPrepared } from './VenueProtect';
+import { runExitMove } from './exit-move-steps';
+import { mayPass, refusalOf, useSignPrepared } from './VenueProtect';
 
-const MOST_CALLS = 2;
+const MOST_CALLS = 3;
+const GONE = 'trade.trigger_not_resting';
 
-export type ExitSendResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly by: 'door' | 'venue'; readonly message: string; readonly code: string | null }
-  | { readonly ok: false; readonly by: 'unfinished' }
-  | { readonly ok: false; readonly by: 'unknown'; readonly at: string };
+type NotSent = { readonly ok: false; readonly by: 'door' | 'venue'; readonly message: string; readonly code: string | null };
+type Unknown = { readonly ok: false; readonly by: 'unknown'; readonly at: string };
+export type ExitSendResult = { readonly ok: true } | NotSent | { readonly ok: false; readonly by: 'unfinished' } | Unknown;
+export type ExitMoveResult =
+  ExitSendResult | { readonly ok: false; readonly by: 'both'; readonly message: string; readonly code: string | null };
 
 const unanswered = new Map<string, string>();
 const orderOf = (input: TriggerMoveRequest) => `${input.owner}:${input.venueClientOrderId}`.toLowerCase();
-const isAnswered = (result: ExitSendResult) =>
-  result.ok || result.by === 'venue' || (result.by === 'door' && result.code === 'trade.trigger_not_resting');
+const isAnswered = (result: ExitMoveResult) =>
+  result.ok || result.by === 'venue' || result.by === 'both' || (result.by === 'door' && result.code === GONE);
 
 async function restsAt(venue: VenueApi, input: TriggerMoveRequest): Promise<boolean> {
   const read = await venue.openOrders(input.owner).catch(() => null);
@@ -33,22 +35,33 @@ export function useMoveTrigger(owner: string) {
   const sign = useSignPrepared(owner);
   const connected = useWhenConnected(owner);
   const deliver = useCallback(
-    async (input: TriggerMoveRequest): Promise<ExitSendResult> => {
-      for (let call = 0; call < MOST_CALLS; call += 1) {
+    async (input: TriggerMoveRequest): Promise<ExitMoveResult> => {
+      const end = await runExitMove<NotSent | Unknown>(MOST_CALLS, async (placed) => {
         const asked = await connected(() => venue.moveTrigger(input));
-        if (!asked.ok) return { ok: false, by: 'door', message: asked.message, code: asked.code ?? null };
+        if (!asked.ok) {
+          if (placed && asked.code === GONE) return { kind: 'done' };
+          const refusal = { ok: false, by: 'door', message: asked.message, code: asked.code ?? null } as const;
+          return { kind: 'refused', refusal, again: true };
+        }
         const answer = await sign(asked.data).catch(() => null);
-        if (answer === null || answer.kind === 'unknown') return { ok: false, by: 'unknown', at: input.triggerPrice };
+        if (answer === null || answer.kind === 'unknown')
+          return { kind: 'refused', refusal: { ok: false, by: 'unknown', at: input.triggerPrice }, again: false };
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
-        if (refused) return { ok: false, by: answer.kind === 'outcome' ? 'venue' : 'door', message: refused.message, code: refused.code };
-        if (asked.data.next === 'done') return { ok: true };
-      }
-      return { ok: false, by: 'unfinished' };
+        if (refused) {
+          const by = answer.kind === 'outcome' ? 'venue' : 'door';
+          return { kind: 'refused', refusal: { ok: false, by, ...refused }, again: mayPass(answer) };
+        }
+        return asked.data.next === 'done' ? { kind: 'done' } : { kind: 'more', placed: asked.data.does === 'place' };
+      });
+      if (end.kind === 'done') return { ok: true };
+      if (end.kind === 'unfinished') return { ok: false, by: 'unfinished' };
+      if (!end.placed || end.refusal.by === 'unknown') return end.refusal;
+      return { ...end.refusal, by: 'both' };
     },
     [connected, venue, sign, v],
   );
   return useCallback(
-    async (input: TriggerMoveRequest): Promise<ExitSendResult> => {
+    async (input: TriggerMoveRequest): Promise<ExitMoveResult> => {
       const order = orderOf(input);
       const earlier = unanswered.get(order);
       if (earlier !== undefined && !samePrice(earlier, input.triggerPrice)) {

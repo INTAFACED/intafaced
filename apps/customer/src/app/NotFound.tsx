@@ -4,7 +4,7 @@ import { AppScope } from '../shared/app-system';
 import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
 import { DESK_PATH } from './way-in';
-import { openTopSearch } from './TopSearch';
+import { openSearch } from '../shared/search-entry';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
@@ -35,7 +35,7 @@ export default function NotFound({ path }: { path: string }) {
                   size="one"
                   lead={<Icon name="search" small />}
                   name={t('Search for it')}
-                  onPress={openTopSearch}
+                  onPress={() => openSearch()}
                   trailing={
                     <OnlyOn on="desktop">
                       <span className="app-label app-t3">{isMac ? '⌘K' : 'Ctrl K'}</span>

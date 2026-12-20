@@ -79,6 +79,7 @@ export interface VenueChartOrdersProps {
   host: ChartOrderHost | null;
   market: VenueMarket;
   venueName: string;
+  movesPostOnly: boolean;
   owner: string | null;
   openOrders: readonly VenueOrder[] | null;
   run: RunAction;
@@ -87,7 +88,18 @@ export interface VenueChartOrdersProps {
   onChanged: () => void;
 }
 
-export function VenueChartOrders({ host, market, venueName, owner, openOrders, run, resend, onPlaced, onChanged }: VenueChartOrdersProps) {
+export function VenueChartOrders({
+  host,
+  market,
+  venueName,
+  movesPostOnly,
+  owner,
+  openOrders,
+  run,
+  resend,
+  onPlaced,
+  onChanged,
+}: VenueChartOrdersProps) {
   const { t } = chartOrdersCopy.useCopy();
   const venue = useVenueApi();
   const counts = useChartOwnerCounts();
@@ -544,6 +556,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
             })}
           </p>
           <p>{t('Move note')}</p>
+          {movesPostOnly && move.intent.timeInForce === 'GTC' ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
           <p data-testid="chart-move-lock" data-lock={move.preview.lock.amount}>
             {t('Move lock', { lock: `${displayAmount(move.preview.lock.amount)} ${move.preview.lock.asset}` })}
           </p>

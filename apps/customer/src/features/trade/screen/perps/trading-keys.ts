@@ -1,7 +1,9 @@
 import { useRef, type RefObject } from 'react';
 import type { DeskKeys as DeskKeyHandles } from '../futures/VenueFuturesDesk';
 import { useEventListener } from '../../../../shared/outside';
-import { dialogOpen, keyActionOf, keysBlocked, typing, useBoundKeys, type DeskKeyAction, type DeskKeys } from './desk-keys';
+import { useSearchField } from '../../../../shared/search-entry';
+import { typing } from '../../../../shared/typing';
+import { dialogOpen, keyActionOf, keysBlocked, useBoundKeys, type DeskKeyAction, type DeskKeys } from './desk-keys';
 
 type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' } | { kind: 'size' } | { kind: 'flatten' };
 
@@ -26,28 +28,19 @@ export function useSettingsKey(open: () => void, keys: DeskKeys | undefined = un
 
 const deskKeysOnNow = (e: KeyEvent) => !keysBlocked({ ...e, ctrlKey: false, metaKey: false, target: null }, document);
 
-const isSearchChord = (e: KeyEvent & Pick<KeyboardEvent, 'key'>) =>
-  (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
-
-export function focusSearch(room: HTMLElement | null): boolean {
+const searchFieldOf = (room: HTMLElement | null): HTMLInputElement | undefined => {
   const shown = (selector: string) =>
     [...(room?.querySelectorAll<HTMLInputElement>(selector) ?? [])].find((el) => el.getClientRects().length > 0);
-  const field = shown('input.chart-symbol') ?? shown('.pd-panel-search input');
-  field?.focus();
-  return field !== undefined;
-}
+  return shown('input.chart-symbol') ?? shown('.pd-panel-search input');
+};
+
+export const focusSearch = (room: HTMLElement | null): void => searchFieldOf(room)?.focus();
 
 export function useSearchKey(room: RefObject<HTMLElement | null>): void {
-  useEventListener<KeyboardEvent>(
-    typeof window === 'undefined' ? null : window,
-    'keydown',
-    (e) => {
-      const chord = isSearchChord(e);
-      if (chord ? e.repeat || !deskKeysOnNow(e) : e.key !== '/' || e.repeat || e.altKey || keysBlocked(e, document)) return;
-      if (focusSearch(room.current)) e.preventDefault();
-    },
-    true,
-  );
+  useSearchField((by, e) => {
+    if (e.repeat || (by === 'chord' ? e.shiftKey || !deskKeysOnNow(e) : keysBlocked(e, document))) return null;
+    return searchFieldOf(room.current);
+  });
 }
 
 export function useShortcutsKey(shown: boolean, show: (open: boolean) => void): void {

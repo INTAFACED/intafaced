@@ -118,12 +118,13 @@ const MAIN = {
   'apps/customer/index.html': '<html><head><style>\nbody { margin: 0; }\n</style></head></html>\n',
 };
 const PLANTS = {
-  'spacing, weight and a Tailwind size in an APP part': [
-    {
-      [PARTS]: '.app-num {\n  padding: 12px;\n  font-weight: 600;\n}\n',
-      'packages/ui/src/app/components/num.tsx': 'export const Num = () => <span className="w-[400px]" />;\n',
-    },
-    /raw value in the APP system: 0 on main, 3 here/,
+  "spacing and weight in one app's sheet": [
+    { 'packages/ui/src/app/phone/parts.css': '.app-num {\n  padding: 12px;\n  font-weight: 600;\n}\n' },
+    /the phone app: raw value in the APP system: 0 on main, 2 here: packages\/ui\/src\/app\/phone\/parts\.css/,
+  ],
+  'a Tailwind size in a part both apps draw': [
+    { 'packages/ui/src/app/components/num.tsx': 'export const Num = () => <span className="w-[400px]" />;\n' },
+    /falls: raw value in the APP system: 0 on main, 1 here: packages\/ui\/src\/app\/components\/num\.tsx/,
   ],
   'a raw colour in a file an APP screen imports': [
     { 'apps/customer/src/features/home/screen/Tile.tsx': "export const Tile = () => <div style={{ color: '#A6D94E' }} />;\n" },
@@ -198,6 +199,25 @@ test("the desk's backlog is counted apart from the app's", () => {
   const { status, out } = check(dir);
   assert.equal(status, 1, out);
   assert.match(out, /falls: old token read \(--if-\*, --color-\*\): 0 on main, 1 here: apps\/customer\/src\/app\/products\/core\.css/);
+});
+
+// Catches: the desktop app's cleaned sheet paying for new raw values in the phone's (both counted as one), or the split of one
+// shared sheet into two copies read as a rise: a sheet both apps draw counts for each, so each copy starts where it was.
+test("each app's sheets are counted apart, and a shared sheet counts for both", () => {
+  const shared = '.app-num { padding: 12px; }\n.app-row { margin: 4px; }\n';
+  const dir = tree({ ...MAIN, [PARTS]: shared });
+  const own = (app) => `packages/ui/src/app/${app}/parts.css`;
+  const entry = "@import '../desktop/parts.css' (width >= 1024px);\n@import '../phone/parts.css' (width < 1024px);\n";
+  put(dir, { [PARTS]: entry, [own('desktop')]: shared, [own('phone')]: shared });
+  const split = check(dir);
+  assert.equal(split.status, 0, split.out);
+  for (const app of ['desktop', 'phone'])
+    assert.match(split.out, new RegExp(`the ${app} app: raw value in the APP system: 2 on main, 2 here`));
+  put(dir, { [own('desktop')]: '.app-num { padding: 0; }\n', [own('phone')]: `${shared}.app-key { gap: 6px; }\n` });
+  const { status, out } = check(dir);
+  assert.equal(status, 1, out);
+  assert.match(out, /falls: the phone app: raw value in the APP system: 2 on main, 3 here: packages\/ui\/src\/app\/phone\/parts\.css/);
+  assert.match(out, /backlog: the desktop app: raw value in the APP system: 2 on main, 0 here/);
 });
 
 // Catches: --app-e3-depth (which carries the V2 Bioluminescent emerald specular top hairline) either being rejected on

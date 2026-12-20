@@ -525,6 +525,27 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
     expect(lines()).toHaveLength(0);
   });
 
+  // Catches: two cancels that read the same, so the person can't tell which takes their stop away; a missing word fails no type.
+  it('says which cancel is the stop loss and which the take profit', async () => {
+    const exit = (id: string, role: 'stop_loss' | 'take_profit', price: string) =>
+      ({
+        ...order('BTC-PERP', id),
+        side: 'sell',
+        reduceOnly: true,
+        trigger: { role, price, source: 'mark', state: 'waiting' },
+      }) as VenueOrder;
+    render(
+      vi.fn<RunAction>(),
+      [position('BTC-PERP', 'long', '0.5')],
+      [exit('0xs1', 'stop_loss', '50000'), exit('0xt1', 'take_profit', '70000'), order('BTC-PERP', '0xa1')],
+    );
+    await hold();
+    const cancel = (id: string) => review()?.querySelector(`[data-review-cancel="${id}"]`)?.textContent;
+    expect(cancel('0xs1')).toMatch(/^Cancel BTC-PERP stop loss · Sell .* at 50,000 /);
+    expect(cancel('0xt1')).toMatch(/^Cancel BTC-PERP take profit · Sell .* at 70,000 /);
+    expect(cancel('0xa1')).toMatch(/^Cancel BTC-PERP · Buy /);
+  });
+
   // Catches: a confirm that closes a size the person never saw, because the position changed while the review was open.
   it('a position or order that changed since the review refuses: nothing is sent until the new figures are confirmed', async () => {
     const run = vi.fn<RunAction>(async () => ((venueReads.positions = []), (venueReads.orders = []), filled));

@@ -4,9 +4,11 @@ import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
+import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {
+  VENUE_ORDER_FINAL,
   VenueRefusalError,
   type PreparedVenueAction,
   type PlaceUserOrderIntent,
@@ -23,12 +25,14 @@ import {
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { closeTolerancePrice, requireCloseSlippageBps } from './close-slippage.js';
+import { venueNotAsked } from './door-refusal.js';
 import type { VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { venueBoundPrice } from './venue-price.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime } from './venue-bot-runtime.js';
+import { inOrderLane } from './venue-lane.js';
 import {
   assertTradingLevel,
   type PreparedAnswer,
@@ -792,9 +796,8 @@ export class VenueProtections {
     const venue = await this.deps.door.venue();
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
-    const order = (await venue.openOrders(account)).value.find(
-      (o) => o.symbol === symbol && o.venueClientOrderId?.toLowerCase() === cloid && o.trigger?.state === 'waiting',
-    );
+    const resting = (await venue.openOrders(account)).value.filter((o) => o.symbol === symbol && o.trigger?.state === 'waiting');
+    const order = resting.find((o) => o.venueClientOrderId?.toLowerCase() === cloid);
     const orderId = order?.venueClientOrderId;
     if (!order?.trigger || !order.reduceOnly || !orderId) {
       throw new ProtectionError(
@@ -819,7 +822,14 @@ export class VenueProtections {
     }
     const price =
       order.type === 'limit'
-        ? add(order.price, sub(triggerPrice, order.trigger.price))
+        ? parseAmount(
+            movedLimitPrice(order.side, {
+              limit: formatAmount(order.price),
+              from: formatAmount(order.trigger.price),
+              to: formatAmount(triggerPrice),
+              tick: formatAmount(market.tickSize),
+            }),
+          )
         : this.worstPrice(order.side, triggerPrice, market.tickSize);
     if (compare(price, ZERO) <= 0) bad('the stop limit would move its limit price to zero or below');
     const moved = {
@@ -831,7 +841,8 @@ export class VenueProtections {
       price: formatAmount(price),
     };
     if (venue.venue.movesTriggersInPlace !== true) {
-      const oldKey = (await this.orderKeys(principal, account)).get(cloid) ?? null;
+      const keys = await this.orderKeys(principal, account);
+      const oldKey = keys.get(cloid) ?? null;
       if (oldKey === null) {
         throw new ProtectionError(
           'trade.trigger_move_not_offered',
@@ -840,6 +851,32 @@ export class VenueProtections {
         );
       }
       const at = formatAmount(triggerPrice);
+      const movesOf = (id: string) => `trigger-move:${account.owner}:${id}:`;
+      const newKey = await this.unendedKey(venue, account, { base: `${movesOf(cloid)}${at}`, keys, resting });
+      const halves = resting.flatMap((o) => {
+        const placedId = o.venueClientOrderId ?? '';
+        const id = placedId.toLowerCase();
+        const key = keys.get(id);
+        if (!key || id === cloid || key === newKey || !o.reduceOnly || o.side !== order.side || o.trigger?.role !== role) return [];
+        return key.startsWith(movesOf(cloid)) || oldKey.startsWith(movesOf(id)) ? [{ id, key, placedId }] : [];
+      });
+      for (const half of halves) {
+        const cleared = await this.deps.door.prepare(principal, {
+          owner: account.owner,
+          signer: orderSigner(signer, account.owner),
+          intent: { kind: 'cancel_order', symbol, clientOrderKey: half.key },
+          actionKey: `trigger-move:cancel:${account.owner}:${half.id}:${moved.from}`,
+        });
+        if (cleared.lastOutcome?.definite === true && cleared.lastOutcome.accepted) continue;
+        return {
+          ...moved,
+          actionKey: cleared.actionKey,
+          prepared: cleared.prepared,
+          reused: cleared.reused,
+          does: 'cancel',
+          next: 'call_again',
+        };
+      }
       const placed = await this.deps.door.prepare(
         principal,
         {
@@ -856,12 +893,12 @@ export class VenueProtections {
             reduceOnly: true,
             trigger: { price: triggerPrice, source: order.trigger.source, role },
             parentClientOrderKey: null,
-            clientOrderKey: `trigger-move:${account.owner}:${cloid}:${at}`,
+            clientOrderKey: newKey,
             builderFee: null,
           },
           retryRefused: true,
         },
-        { replacesClose: orderId },
+        { replacesClose: [orderId, ...halves.map((half) => half.placedId)] },
       );
       if (placed.lastOutcome?.definite !== true || !placed.lastOutcome.accepted) {
         return {
@@ -890,17 +927,25 @@ export class VenueProtections {
     return { ...moved, actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused, does: 'move', next: 'done' };
   }
 
-  private async orderKeys(principal: Principal, account: { owner: string; venueId: string }): Promise<Map<string, string>> {
+  private async unendedKey(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { base, keys, resting }: { base: string; keys: ReadonlyMap<string, string>; resting: readonly UserVenueOrder[] },
+  ): Promise<string> {
+    for (let n = 1; ; n += 1) {
+      const key = n === 1 ? base : `${base}:again:${n}`;
+      const cloid = clientIdOf(account.venueId, key);
+      if (cloid === null || !keys.has(cloid) || resting.some((o) => o.venueClientOrderId?.toLowerCase() === cloid)) return key;
+      const status = (await venue.orderByClientId(account, cloid)).value?.status;
+      if (status === undefined || status === 'rejected' || !VENUE_ORDER_FINAL[status]) return key;
+    }
+  }
+
+  private async orderKeys(principal: Principal, account: UserVenueAccount): Promise<ReadonlyMap<string, string>> {
     const keys = new Map<string, string>();
-    let cursor: string | undefined;
-    for (let page = 0; page < 20; page += 1) {
-      const read = await this.deps.door.orders(principal, account.owner, cursor, undefined);
-      for (const o of read.orders) {
-        const cloid = o.venueClientOrderId?.toLowerCase();
-        if (cloid && clientIdOf(account.venueId, o.clientOrderKey) === cloid) keys.set(cloid, o.clientOrderKey);
-      }
-      if (!read.nextCursor) break;
-      cursor = read.nextCursor;
+    for (const { venueClientOrderId: id, clientOrderKey } of await this.deps.door.placedOrderKeys(principal, account)) {
+      const cloid = id.toLowerCase();
+      if (clientIdOf(account.venueId, clientOrderKey) === cloid) keys.set(cloid, clientOrderKey);
     }
     return keys;
   }
@@ -955,7 +1000,7 @@ export class VenueProtections {
     for (const row of live) {
       try {
         if (row.status === 'firing') {
-          await this.send(row);
+          await inOrderLane(() => this.send(row));
           continue;
         }
         const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
@@ -991,7 +1036,7 @@ export class VenueProtections {
         if (!crossed) continue;
         if (!(await this.deps.store.move(row.id, 'armed', 'firing', this.deps.now()))) continue;
         fired += 1;
-        await this.send({ ...row, status: 'firing' }, market);
+        await inOrderLane(() => this.send({ ...row, status: 'firing' }, market));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         process.stderr.write(
@@ -1107,7 +1152,7 @@ export class VenueProtections {
       if (!outcome.definite) return { pending: true as const };
       return outcome.accepted ? { order: outcome.order } : { refusal: outcome.refusal.detail };
     } catch (err) {
-      if (err instanceof VenueRefusalError) return { refusal: err.refusal.detail };
+      if (err instanceof VenueRefusalError && !venueNotAsked(err)) return { refusal: err.refusal.detail };
       throw err;
     }
   }

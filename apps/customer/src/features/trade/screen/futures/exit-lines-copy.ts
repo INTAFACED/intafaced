@@ -23,6 +23,8 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Stop not on venue': 'The venue does not hold that stop, so nothing was sent.',
   'Not moved': '{detail}',
   'Venue refused move': 'The venue refused the move: {detail} Your order stays where the venue holds it.',
+  'Both rest':
+    'Both rest now: the new {kind} at {price} and the old one at {from}, which could not be cancelled. Move either one to clear the other, or cancel one under Exit orders. The reason: {detail}',
   'Move unknown':
     'The venue has not said whether your {kind} moved to {price}. It is shown where the venue last held it until the move is read there. No other move of it is sent until this one is answered.',
   'Stop unknown':
@@ -37,6 +39,7 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Exit review entry': 'Review a new stop on {symbol}',
   'Exit review from': 'Trigger price now',
   'Exit review to': 'New trigger price',
+  'Exit review limit': 'New limit price',
   'Exit review size': 'Size',
   'Exit review side': 'Order',
   'Exit review side market': '{side} at the market, reduce-only',
@@ -49,6 +52,8 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Breakeven done':
     'Your stop rests at breakeven, {price}: the entry {entry} with the venue’s fee and ours, in and out ({bps} bps on the way out).',
   'Breakeven refused': '{detail}',
+  'Breakeven both rest':
+    'Both rest now: the new stop at breakeven and the old one, which could not be cancelled. Press Breakeven again to clear it, or cancel it under Exit orders. The reason: {detail}',
   'No answer': 'No answer came back, so this may not have happened. Read your open orders: what the venue holds is what counts.',
   'Edit trigger title': 'Move your {kind} on {symbol}',
   'Edit trigger intro':

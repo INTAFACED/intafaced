@@ -9,6 +9,7 @@ import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import { ExitLineReview, type ExitReview, type LineKind } from './ExitLineReview';
+import { useHeldExit, type HeldExit } from './use-held-exit';
 import { useMoveTrigger } from './use-move-trigger';
 import { useNewStop } from './use-new-stop';
 import type { ChartOrderHost } from '../../../charts';
@@ -28,7 +29,7 @@ import { closingSide, protectionClientId } from './venue-protect-logic';
 type Draft = { symbol: string; kind: LineKind; to: string; venueClientOrderId: string | null };
 type Waiting = { symbol: string; kind: LineKind; to: string };
 type Drag = { kind: LineKind; y: number; from: number };
-type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
+type Note = { symbol: string; tone: 'good' | 'bad'; text: string; code?: string | null; held?: HeldExit };
 
 type Measured = 'stop' | 'target' | 'entry' | 'actions';
 
@@ -39,6 +40,7 @@ const ENTRY_LEAVES_CANDLES = 0.5;
 const EXIT_LEAVES_CANDLES = 0.6;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
 const SENT_WORDS = { stop: 'Stop moved', target: 'Target moved', entry: 'Stop placed' } as const;
+const ROLE = { stop: 'stop_loss', entry: 'stop_loss', target: 'take_profit' } as const;
 const KIND_WORDS = { stop: 'kind_stop_loss', target: 'kind_take_profit' } as const;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
 
@@ -144,12 +146,22 @@ export function ExitLines({
       was.side === is.side &&
       samePrice(was.size, is.size) &&
       samePrice(was.entryPrice, is.entryPrice) &&
-      (wasOrder === null || (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) && wasOrder.remaining === isOrder?.remaining));
+      (wasOrder === null ||
+        (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&
+          samePrice(wasOrder.price, isOrder?.price) &&
+          wasOrder.remaining === isOrder?.remaining));
     return same ? 'same' : 'changed';
   }
 
+  const heldNote = (symbol: string, kind: LineKind, to: string): Note => ({
+    symbol,
+    tone: 'good',
+    text: t(SENT_WORDS[kind], { price: displayAmount(to) }),
+    held: { symbol, role: ROLE[kind], price: to },
+  });
+
   async function sendReviewed({ kind, to, order, position: held, clientOrderId }: ExitReview): Promise<void> {
-    const bad = (text: string, code: string | null = null) => setNote({ tone: 'bad', text, code });
+    const bad = (text: string, code: string | null = null) => setNote({ symbol: held.symbol, tone: 'bad', text, code });
     setWaiting(null);
     try {
       const chosen = exitSigner();
@@ -165,8 +177,12 @@ export function ExitLines({
             triggerSource: 'mark',
             clientOrderId: clientOrderId!,
           });
-      if (answer.ok) return setNote({ tone: 'good', text: t(SENT_WORDS[kind], { price: displayAmount(to) }) });
+      if (answer.ok) return setNote(heldNote(held.symbol, kind, to));
       if (answer.by === 'unfinished') return bad(t('No answer'));
+      if (answer.by === 'both') {
+        const at = { kind: t(`kind_${ROLE[kind]}`), price: displayAmount(to), from: displayAmount(order?.trigger?.price ?? '') };
+        return bad(t('Both rest', { ...at, detail: answer.message }), answer.code);
+      }
       if (answer.by === 'earlier') return bad(t('Stop earlier', { price: displayAmount(answer.at) }));
       if (answer.by === 'unknown') {
         setWaiting({ symbol: held.symbol, kind, to: answer.at });
@@ -192,10 +208,11 @@ export function ExitLines({
   const kept = (busy || review.shown) && draft?.symbol === market.symbol ? draft : null;
   const asked = waiting?.symbol === market.symbol ? waiting : null;
   const heldNow = asked && (asked.kind === 'target' ? target : stop)?.trigger?.price;
-  useWhenSet(asked && heldNow && samePrice(heldNow, asked.to) ? asked : null, ({ kind, to }) => {
+  useWhenSet(asked && heldNow && samePrice(heldNow, asked.to) ? asked : null, ({ symbol, kind, to }) => {
     setWaiting(null);
-    setNote({ tone: 'good', text: t(SENT_WORDS[kind], { price: displayAmount(to) }) });
+    setNote(heldNote(symbol, kind, to));
   });
+  useHeldExit(note?.held ?? null, openOrders, () => setNote(null));
 
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
   const inView = [
@@ -410,8 +427,8 @@ export function ExitLines({
           {review.problem}
         </p>
       ) : null}
-      <BreakevenAnswer note={breakevenNote} />
-      {note && (
+      <BreakevenAnswer note={breakevenNote} openOrders={openOrders} />
+      {note?.symbol === market.symbol && (
         <p
           className={NOTE_CLASS[note.tone]}
           role="status"

@@ -99,14 +99,8 @@ async function silentListener() {
   return { port, close };
 }
 
-/** A local port nothing listens on: bound by the system, then released, so a connect to it is refused. */
-async function closedPort() {
-  const server = net.createServer();
-  await new Promise((resolve) => server.listen({ host: '127.0.0.1', port: 0 }, resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
+/** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+const CLOSED_PORT = 4;
 
 test.describe.configure({ mode: 'default' });
 
@@ -228,7 +222,7 @@ test(`${J} #3 presses the reachability test on an unreachable host: "Timed out" 
   // A port nothing listens on: "Not reached", a different label from a time-out, and never a success; then one press
   // past the owner limit is the typed limit refusal and the last result stays as it was.
   try {
-    restartPool({ LOCAL_STACK_MINING_POOL_PROBE_TARGET: `127.0.0.1:${await closedPort()}` });
+    restartPool({ LOCAL_STACK_MINING_POOL_PROBE_TARGET: `127.0.0.1:${CLOSED_PORT}` });
     await page.reload();
     await expect(result).toHaveAttribute('data-result', 'none');
     for (let press = 1; press <= limit; press += 1) {

@@ -65,6 +65,7 @@ import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
 import { lostStop } from './lost-stop';
 import { venueProtectCopy } from './venue-protect-copy';
 import { VenueCalculator } from './VenueCalculator';
+import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { exitLinesCopy } from './exit-lines-copy';
@@ -92,14 +93,7 @@ function VenueCalculatorWithFees({
   test: boolean;
 }) {
   const venue = useVenueApi();
-  const drawsOnDeployersAccount = market.listedBy?.known === true && market.listedBy.value.kind === 'hip3';
-  const account = market.marginModes.includes('cross') && !drawsOnDeployersAccount ? owner : null;
-  const summary = useVenueRead(
-    (signal) => (account ? venue.accountSummary(account, signal, venueId) : Promise.resolve(null)),
-    `calc-account-summary:${venueId}:${account ?? ''}`,
-    60_000,
-  );
-  const cross = summary.data?.value.crossAvailable;
+  const cross = useCrossAvailable(market, { owner, venueId });
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -117,11 +111,8 @@ function VenueCalculatorWithFees({
       market={resolved}
       venueName={venueName}
       builderFeeBps={builderFeeBps}
-      crossAvailable={cross?.known ? cross.value : null}
-      reading={
-        (needRates && published.data === null && published.failure === null) ||
-        (account !== null && summary.data === null && summary.failure === null)
-      }
+      crossAvailable={cross.free}
+      reading={(needRates && published.data === null && published.failure === null) || cross.reading}
       test={test}
     />
   );
@@ -436,7 +427,7 @@ function PositionsTable({
       >
         {p('Reverse key')}
       </Button>
-      <BreakevenAnswer note={breakevenNote(row.symbol)} />
+      <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} />
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;

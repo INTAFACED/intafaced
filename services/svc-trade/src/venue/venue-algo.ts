@@ -435,7 +435,7 @@ export class VenueAlgoOrders {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
     }
-    if (result.kind === 'refused') {
+    if (result.kind === 'refused' || result.kind === 'not_sent') {
       const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
       if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
       return true;

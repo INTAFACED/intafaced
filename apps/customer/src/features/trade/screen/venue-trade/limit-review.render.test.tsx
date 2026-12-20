@@ -262,7 +262,9 @@ describe('A limit convert on the venue opens a review before anything is sent (p
     await openReview();
     sentNothing();
     expect(review()).not.toBeNull();
+    expect(review()?.textContent).not.toContain('You pay');
     expect(line('spend')).toContain('20.00 USDC');
+    expect(line('max-cost')).toContain('20.00 USDC');
     expect(line('target')).toContain('1 PURR = 0.8 USDC');
     expect(line('price-now')).toContain('1 PURR = 1 USDC');
     expect(line('get-about')).toContain('24.99 PURR');
