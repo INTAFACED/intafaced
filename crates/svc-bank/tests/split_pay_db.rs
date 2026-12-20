@@ -731,23 +731,39 @@ fn j_pay_07_3_splits_a_past_purchase_once_and_only_one_of_your_own_that_settled(
             obj(&[("kind", Json::str(kind)), ("id", Json::str(id))]),
         )
     };
-    split(&b, ADA, &of("past-1", "transfer", "bought-dinner-1", "25"))
-        .refused("bank.split_source_mismatch");
-    split(&b, BOB, &of("past-1", "transfer", "bought-dinner-1", "24"))
-        .refused("bank.split_source_not_found");
-    split(&b, ADA, &of("past-1", "transfer", "bought-dinner-2", "24"))
-        .refused("bank.split_source_unsettled");
-    split(&b, ADA, &of("past-1", "transfer", "no-such-send", "24"))
-        .refused("bank.split_source_not_found");
-    split(&b, ADA, &of("past-1", "card", CY, "24")).refused("bank.split_source_not_found");
-    split(&b, ADA, &of("past-1", "card", "not-a-guid", "24"))
+    split(
+        &b,
+        ADA,
+        &of("past-split-1", "transfer", "bought-dinner-1", "25"),
+    )
+    .refused("bank.split_source_mismatch");
+    split(
+        &b,
+        BOB,
+        &of("past-split-1", "transfer", "bought-dinner-1", "24"),
+    )
+    .refused("bank.split_source_not_found");
+    split(
+        &b,
+        ADA,
+        &of("past-split-1", "transfer", "bought-dinner-2", "24"),
+    )
+    .refused("bank.split_source_unsettled");
+    split(
+        &b,
+        ADA,
+        &of("past-split-1", "transfer", "no-such-send", "24"),
+    )
+    .refused("bank.split_source_not_found");
+    split(&b, ADA, &of("past-split-1", "card", CY, "24")).refused("bank.split_source_not_found");
+    split(&b, ADA, &of("past-split-1", "card", "not-a-guid", "24"))
         .refused("bank.split_source_not_found");
     assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 0);
 
     let made = split(
         &b,
         ADA,
-        &of("past-1", "transfer", "bought-dinner-1", "24.00"),
+        &of("past-split-1", "transfer", "bought-dinner-1", "24.00"),
     )
     .ok();
     assert_eq!(amounts(&made), ["8", "8", "8"]);
@@ -758,7 +774,7 @@ fn j_pay_07_3_splits_a_past_purchase_once_and_only_one_of_your_own_that_settled(
     split(
         &b,
         ADA,
-        &of("past-2", "transfer", "bought-dinner-1", "24.00"),
+        &of("past-split-2", "transfer", "bought-dinner-1", "24.00"),
     )
     .refused("bank.split_source_used");
     assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 1);
@@ -1023,13 +1039,22 @@ fn j_pay_07_6_settling_up_is_a_members_own_send_counted_once_and_the_balances_al
         &b,
         ADA,
         &gid,
-        "hotel-1",
+        "hotel-bill-1",
         ADA,
         "30.00",
         people(&[ADA, BOB, CY]),
     )
     .ok();
-    expense(&b, CY, &gid, "taxi-1", CY, "0.10", people(&[ADA, BOB, CY])).ok();
+    expense(
+        &b,
+        CY,
+        &gid,
+        "taxi-ride-1",
+        CY,
+        "0.10",
+        people(&[ADA, BOB, CY]),
+    )
+    .ok();
 
     let before = balances(&b, BOB, &gid);
     assert_eq!(balance_of(&before, ADA), "19.96");
