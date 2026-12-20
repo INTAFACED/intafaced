@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { dec } from '../../../../data/decimal';
 import { formatAmount } from '../../../../shared/money';
 import { useNow } from '../../../../shared/use-now';
 import { useDeviceStored } from '../../../../shared/device-stored';
@@ -106,7 +107,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
   }
 
   async function getPrice(
-    ask: { from: string; to: string; amount: bigint },
+    ask: { from: string; to: string; amount: bigint; market: string; side: 'buy' | 'sell' },
     { quiet = false }: { quiet?: boolean } = {},
   ): Promise<ConvertQuote | null> {
     const turn = ++priceTurn.current;
@@ -118,6 +119,21 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     if (!answer.ok) {
       setReviewing(false);
       setQuote(quiet && isUnconnected(answer.code) ? { state: 'unconnected' } : { state: 'refused', detail: answer.message });
+      return null;
+    }
+    const q = answer.data;
+    if (
+      q.quoteId !== body.quoteKey ||
+      q.owner.toLowerCase() !== owner.toLowerCase() ||
+      q.market !== ask.market ||
+      q.side !== ask.side ||
+      q.from !== ask.from ||
+      q.to !== ask.to ||
+      dec(q.spend) !== ask.amount
+    ) {
+      setReviewing(false);
+      setPriced(null);
+      setQuote({ state: 'refused', detail: t('Price mismatch') });
       return null;
     }
     setQuote({ state: 'ready', quote: answer.data });

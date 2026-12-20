@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useVenueTickers } from '../../../../data';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
@@ -124,11 +124,13 @@ export function useTrade({
   const empty = free !== null && freeUnits === 0n;
   const ready = spend !== null && freeUnits !== null && !short && !tooLarge && !tooSmall && !paused && pair !== null;
 
+  const order = ready && pair && spend !== null ? { from, to, amount: spend, market: pair.symbol, side } : null;
+  const reviewing = useRef<typeof order>(null);
   const ask = ready ? `${from}>${to}:${formatAmount(spend)}` : null;
   const settled = useDebouncedValue(ask, PRICE_PAUSE_MS);
   const wanted = !resting && !conversion.reviewing && ask !== null && ask === settled && conversion.quote.state === 'idle' ? ask : null;
   useWhenSet(wanted, () => {
-    if (spend !== null) void conversion.getPrice({ from, to, amount: spend }, { quiet: true });
+    if (order && !reviewing.current) void conversion.getPrice(order, { quiet: true });
   });
 
   const quote = conversion.shown;
@@ -141,6 +143,7 @@ export function useTrade({
   const getAbout = net ?? (guess === null ? null : cutTo(formatAmount(guess), getPlaces));
 
   const reset = () => {
+    reviewing.current = null;
     limitReview.close();
     conversion.reset();
   };
@@ -239,13 +242,19 @@ export function useTrade({
       restart();
     },
     review: async () => {
-      if (!ready || spend === null) return;
-      await connectMade();
-      const fresh = quote && !conversion.stale ? quote : await conversion.getPrice({ from, to, amount: spend });
-      if (fresh) conversion.setReviewing(true);
+      if (!order || reviewing.current) return;
+      reviewing.current = order;
+      try {
+        await connectMade();
+        if (reviewing.current !== order) return;
+        const fresh = quote && !conversion.stale ? quote : await conversion.getPrice(order);
+        if (fresh) conversion.setReviewing(true);
+      } finally {
+        if (reviewing.current === order) reviewing.current = null;
+      }
     },
     reprice: async () => {
-      if (spend !== null) await conversion.getPrice({ from, to, amount: spend });
+      if (order) await conversion.getPrice(order);
     },
     reviewLimit: async () => {
       if (!canRest || spend === null || targetUnits === null || pair === null) return;
