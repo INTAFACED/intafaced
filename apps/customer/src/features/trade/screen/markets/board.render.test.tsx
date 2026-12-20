@@ -294,7 +294,11 @@ it('keeps a holding separate from the volume leader, including while its price i
   const hero = () => host.querySelector('[data-testid="mkt-hero"]');
   render(eth, purr);
   expect(hero()?.getAttribute('aria-label')).toBe('PURR/USDC today');
-  for (const entries of [[eth], [eth, { market: purr.market }], [eth, { ...purr, market: { ...purr.market, orderable: false } }]]) {
+  for (const entries of [
+    [eth],
+    [eth, { market: purr.market, ticker: undefined }],
+    [eth, { ...purr, market: { ...purr.market, orderable: false } }],
+  ]) {
     render(...entries);
     expect(hero()).toBeNull();
     expect(host.querySelector('[data-testid="mkt-unavailable"]')?.textContent).toContain('PURR-USDC');
