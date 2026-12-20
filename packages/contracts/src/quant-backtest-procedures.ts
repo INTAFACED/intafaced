@@ -283,10 +283,6 @@ export const QUANT_BACKTEST_RENAME = defineProcedure({
   ],
 });
 
-/**
- * One stored run of any kind, read back by its owner: what ran, when, how it ended, its equity curve, trades and the
- * evidence for each cost it was charged with. A run that is not the caller's reads as not found, the same as no run.
- */
 export const QUANT_BACKTEST_GET = defineProcedure({
   ...base,
   name: 'quant.backtest.get',

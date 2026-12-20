@@ -178,7 +178,6 @@ export const quantWalkForwardRunOutputSchema = z
   })
   .merge(quantSimulatedStampSchema);
 
-/** One stored run as its owner reads it back: what ran, when, how it ended, and the costs it was charged with. */
 export const quantRunDetailSchema = z.object({
   runId: z.string(),
   kind: z.enum(['backtest', 'sandbox', 'paper']),

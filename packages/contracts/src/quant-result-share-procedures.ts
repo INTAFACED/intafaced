@@ -122,10 +122,6 @@ export const QUANT_RESULT_SHARE_PUBLIC = defineProcedure({
   ],
 });
 
-/**
- * The frame snippet for a run's active share link, and the origins allowed to frame it. Only the run's owner, holding the
- * active link's token, gets it. A blank list of embed origins refuses the snippet by name and leaves the link as it is.
- */
 export const QUANT_RESULT_SHARE_EMBED = defineProcedure({
   ...base,
   name: 'quant.result.share.embed',
@@ -138,7 +134,6 @@ export const QUANT_RESULT_SHARE_EMBED = defineProcedure({
     'quant.run_not_found',
     'quant.share_not_found',
   ),
-  // Any sent value is let through, as it always was: one that is not text reads as no token and is refused by name.
   input: z.object({ runId, token: sentSeq.optional(), ...accountField }),
   output: quantShareEmbedSchema,
   samples: [

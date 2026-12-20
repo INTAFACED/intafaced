@@ -19,9 +19,6 @@ import type { ShareLink, ShareRepository } from '../share/repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { tradeFeePort, tradeHistoryPort } from '../engine/ports.js';
 
-// J-algo-dev-02 (AL-backtest-04, AL-report-03): the stored-run read and the share embed are answered through their
-// records, and every refusal either one sends is one its record declares.
-
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -90,7 +87,6 @@ function tradeFetch() {
   };
 }
 
-/** One active link per run: a token matches only the run it was made for, and only while it is not revoked. */
 function shareBook(links: Map<string, { link: ShareLink; token: string }>): ShareRepository {
   const refuse = async (): Promise<never> => {
     throw new Error('not used by the embed');
@@ -167,7 +163,6 @@ function linkFor(runId: string, accountId = ACCOUNT_A, revokedAt: string | null 
   };
 }
 
-/** The refusal's code and status as the caller receives them. */
 async function refusalOf(call: Promise<unknown>): Promise<{ code: string; status: string }> {
   const err = (await call.then(
     () => null,
