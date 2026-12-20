@@ -995,6 +995,7 @@ test("planted (GPT's second read, block 1): a passing test that rewrites its own
   const r = repo();
   try {
     const forge = `${header}import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 test('forges', () => {
   const argv = readFileSync('/proc/' + process.ppid + '/cmdline', 'utf8').split('\\0');
   const dest = argv.find((a) => a.startsWith('--test-reporter-destination=') && a.endsWith('.jsonl')).split('=')[1];
