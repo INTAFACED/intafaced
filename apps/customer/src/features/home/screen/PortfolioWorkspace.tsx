@@ -26,7 +26,10 @@ import {
 } from './deps';
 import { listings } from './select';
 
+export type PortfolioView = 'holdings' | 'positions' | 'activity';
 type Props = {
+  view: PortfolioView;
+  setView: (view: PortfolioView) => void;
   figure: ReactNode;
   hidden: boolean;
   portfolio: Loadable<HomePortfolio>;
@@ -191,6 +194,8 @@ function markPortfolioWhileMounted(node: HTMLDivElement | null) {
 }
 
 export function PortfolioWorkspace({
+  view,
+  setView,
   figure,
   hidden,
   portfolio,
@@ -216,7 +221,6 @@ export function PortfolioWorkspace({
   const [choice, choose] = useState<string | null>(null);
   const [sort, setSort] = useState<'usdValue' | 'usdChange24h' | 'share'>('usdValue');
   const [ascending, reverse] = useState(false);
-  const [view, setView] = useState<'holdings' | 'positions' | 'activity'>('holdings');
   const rows = useMemo(() => {
     if (hidden) return [];
     const data: Holding[] = launch ? [...(valuation?.rows ?? [])] : (bank?.holdings.map((h) => ({ ...h, amount: h.total })) ?? []);

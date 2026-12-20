@@ -670,6 +670,9 @@
 .portfolio-optional:not([data-open]) {
   display: none;
 }
+.portfolio-optional > :is([data-portfolio-panel='markets'], [data-portfolio-panel='activity']) {
+  padding-inline: var(--app-portfolio-pad);
+}
 .portfolio-watch {
   display: none;
   overflow: auto;
@@ -779,12 +782,10 @@
   }
   .portfolio-optional > [data-portfolio-panel='activity'] {
     grid-column: 1;
-    padding-inline: var(--app-portfolio-pad);
     border-inline-end: var(--app-hairline) solid var(--app-line);
   }
   .portfolio-optional > [data-portfolio-panel='markets'] {
     grid-column: 5;
-    padding-inline: var(--app-portfolio-pad);
     border-inline-start: var(--app-hairline) solid var(--app-line);
   }
   .portfolio-optional > [data-portfolio-panel='work'] {
@@ -811,7 +812,6 @@
     align-self: end;
     block-size: var(--app-portfolio-history);
     overflow: auto;
-    padding-inline: var(--app-portfolio-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
 }

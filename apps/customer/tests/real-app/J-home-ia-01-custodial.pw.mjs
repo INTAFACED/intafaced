@@ -7,7 +7,17 @@ import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-fac
 import { CHAIN_ID } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, testDeposit, venueBalance, venueRecord } from './venue.mjs';
-import { grouped, businessUuid, savedToAccount, needsYou, startedSteps, statuses, connectsWallet, homeDrawn } from './home-steps.mjs';
+import {
+  grouped,
+  businessUuid,
+  savedToAccount,
+  needsYou,
+  startedSteps,
+  statuses,
+  connectsWallet,
+  homeDrawn,
+  openMore,
+} from './home-steps.mjs';
 
 // J-home-ia-01's custodial part (CUSTODIAL_PART in tooling/scripts/launch-custody.mjs): Home where our own ledger holds
 // the person's money, which launch does not run (it runs custody off). It keeps today's switch, custody on. Two steps
@@ -142,6 +152,7 @@ test(`${J}, with the user-venue door off: the eye hides amounts and keeps prices
   await expect(totalOn(page, HOME_TOTAL)).toHaveAttribute('data-hidden', 'true');
   await expect(totalOn(page, HOME_TOTAL).getByLabel(/Hidden/)).toBeVisible();
   // Prices are not balances: the markets on Home still show theirs.
+  await openMore(page);
   await expect(page.getByTestId('hp-markets').getByRole('listitem').first().getByTestId('home-market-price')).toContainText(/\d/);
   await expect(page.getByRole('button', { name: /Show balances/ }).first()).toBeVisible();
 
@@ -190,6 +201,7 @@ test(`${J}, part of #5, checked on our own ledger: Recent activity lists the thr
   test.setTimeout(120_000);
   await signIn(page, who);
   await page.goto('/');
+  await openMore(page);
   const list = page.locator('section[aria-labelledby="home-activity-title"]');
   await expect(list.getByRole('heading', { name: /Recent activity/ })).toBeVisible();
   const rows = list.getByTestId('home-activity__row');
@@ -211,6 +223,7 @@ test(`${J}, part of #5, checked on our own ledger: Recent activity lists the thr
   for (let i = 0; i < 3; i++) {
     if (i > 0) {
       await page.goto('/');
+      await openMore(page);
       await expect(rows).toHaveCount(3);
     }
     await expect(rows.nth(i)).toHaveAttribute('href', hrefs[i]);
@@ -260,6 +273,7 @@ test(`${J}, part of #5, checked on our own ledger: with the owner's number of mo
   try {
     await signIn(page, who);
     await page.goto('/');
+    await openMore(page);
     const list = page.locator('section[aria-labelledby="home-activity-title"]');
     const unset = list.locator('[data-slot="state-block"]');
     await expect(unset).toContainText('Number of movements not set', { timeout: 30_000 });
@@ -283,6 +297,7 @@ test(`${J}, part of #5, checked on our own ledger: a failed activity read says s
   try {
     await signIn(page, who);
     await page.goto('/');
+    await openMore(page);
     const list = page.locator('section[aria-labelledby="home-activity-title"]');
     const failed = list.locator('[data-slot="state-block"]');
     await expect(failed).toContainText('Couldn’t load your activity.', { timeout: 30_000 });
@@ -568,10 +583,12 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     // while its steps are read (none before this one found it complete), so it leaves only once all five are done.
     const tile = page.locator('section[aria-labelledby="home-started-title"]');
     await page.goto('/');
+    await openMore(page);
     await homeDrawn(page);
     await expect(tile).toHaveCount(0, { timeout: 20_000 });
     // And it stays gone with the browser cleared: a new visit draws it while it reads, then every step answers done.
     await cleared(page);
+    await openMore(page);
     await homeDrawn(page);
     await expect(tile).toHaveCount(0, { timeout: 20_000 });
   } finally {
