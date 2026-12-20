@@ -151,6 +151,8 @@ function restsAsSent(p: ProtectionView, venueClientOrderId: string): boolean {
 
 export type Refusal = { message: string; code: string | null };
 
+export const mayPass = (result: ActionResult): boolean => result.kind === 'outcome' || (result.kind === 'refused' && !result.beforeWallet);
+
 export function refusalOf(result: ActionResult, words: (r: ActionResult) => string): Refusal | null {
   if (result.kind === 'outcome')
     return result.outcome.accepted ? null : { message: result.outcome.refusal.detail, code: result.outcome.refusal.code };

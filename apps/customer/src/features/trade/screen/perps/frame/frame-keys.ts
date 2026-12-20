@@ -1,4 +1,5 @@
-import { deskKeysOn, keyActionOf, keysBlocked, typing, type DeskKeys } from '../desk-keys';
+import { typing } from '../../../../../shared/typing';
+import { deskKeysOn, keyActionOf, keysBlocked, type DeskKeys } from '../desk-keys';
 import { cycle, jump, type PerpLayouts } from '../layouts';
 
 export function layoutKey(

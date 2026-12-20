@@ -9,8 +9,10 @@ describe('Home keeps its panels to their content, its columns balanced and Spend
     const css = read('./command.css');
     expect(css).not.toMatch(/align-items:\s*stretch/);
     expect(css).not.toMatch(/flex:\s*1\b/);
-    const kit = read('../../../../../../packages/ui/src/app/components/parts.css');
-    expect(kit).toMatch(/\n\.app-chart\s*\{[^}]*block-size:\s*var\(--app-chart-h\)/);
+    for (const app of ['desktop', 'phone'])
+      expect(read(`../../../../../../packages/ui/src/app/${app}/parts.css`), app).toMatch(
+        /\n\.app-chart\s*\{[^}]*block-size:\s*var\(--app-chart-h\)/,
+      );
     const tokens = read('../../../../../../packages/ui/src/app/app.css');
     const onePerProduct = ['desk', 'desktop', 'phone'].map(() => expect.stringMatching(/^\d+px$/));
     expect([...tokens.matchAll(/--app-chart-h:\s*([^;]+);/g)].map((m) => m[1])).toEqual(onePerProduct);

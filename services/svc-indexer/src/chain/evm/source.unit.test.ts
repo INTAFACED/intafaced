@@ -1,5 +1,4 @@
 import { createServer as createHttpServer } from 'node:http';
-import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import type { Address, Hex } from 'viem';
@@ -10,22 +9,8 @@ const ZERO: Address = '0x0000000000000000000000000000000000000000';
 const HASH: Hex = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const OTHER: Hex = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
-async function closedPort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (typeof address === 'string' || address === null) {
-        server.close();
-        reject(new Error('no port'));
-        return;
-      }
-      const { port } = address;
-      server.close(() => resolve(port));
-    });
-  });
-}
+/** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+const CLOSED_PORT = 4;
 
 function missingVenueBlock() {
   return {
@@ -145,8 +130,7 @@ describe('EvmChainSource · the probe answer never carries the RPC key (#7469)',
   }, 30_000);
 
   it('a dead node: the refusal reason does not repeat the key from the transport error', async () => {
-    const port = await closedPort();
-    const origin = `http://127.0.0.1:${port}`;
+    const origin = `http://127.0.0.1:${CLOSED_PORT}`;
     const source = new EvmChainSource({ chainId: 31337, rpcUrl: keyed(origin), venue: VENUE, requestTimeoutMs: 2_000 });
     const probe = await source.probe();
     expect(probe).toMatchObject({ reachable: false, refusalCode: 'indexer.chain_unreachable', rpcUrl: origin });

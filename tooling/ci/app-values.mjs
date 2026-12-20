@@ -290,11 +290,22 @@ export function appGraph(texts) {
   return [...seen].sort();
 }
 
+const KIT_SHEET = /^packages\/ui\/src\/app\/(?:(desktop|phone)\/|components\/[^/]+\.css$)/;
+const OWNERS = { desktop: 'the desktop app', phone: 'the phone app' };
+const ownersOf = (file) => {
+  if (DESK_HOME.test(file)) return ['the desk'];
+  const sheet = KIT_SHEET.exec(file);
+  return !sheet ? [null] : sheet[1] ? [OWNERS[sheet[1]]] : Object.values(OWNERS);
+};
+
 export function backlog(texts, lime = new Set()) {
   const out = {};
   const add = (kind, file, n = 1) => {
-    const held = DESK_HOME.test(file) ? `the desk: ${kind}` : kind;
-    if (n) (out[held] ??= {})[file] = ((out[held] ??= {})[file] ?? 0) + n;
+    if (n)
+      for (const owner of ownersOf(file)) {
+        const held = owner ? `${owner}: ${kind}` : kind;
+        (out[held] ??= {})[file] = (out[held][file] ?? 0) + n;
+      }
   };
   const files = Object.keys(texts).filter((f) => !NOT_COUNTED.test(f));
   const nonComment = (f) =>

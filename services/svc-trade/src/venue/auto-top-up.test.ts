@@ -16,6 +16,7 @@ import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
+import { watchedVenue } from './watched-venue.test-harness.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -47,6 +48,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   );
 
   let door: UserVenueDoor;
+  let watched: ReturnType<typeof watchedVenue>;
   let actions: InMemoryPreparedActionStore;
   let store: InMemoryAutoTopUpStore;
   let keys: InMemoryServerAgentKeyStore;
@@ -67,7 +69,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     sim.setIndex(ETH, a('3000'));
     await seedTestVenue(sim);
     door = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }),
+      connect: (watched = watchedVenue(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }))).connect,
       appEnv: 'test',
       store: (actions = new InMemoryPreparedActionStore()),
       stepUp: { check: async () => ({ ok: true }) } as never,
@@ -306,6 +308,26 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect((await position()).margin).toBe(add(start.margin, a('10')));
     expect(store.rows).toHaveLength(1);
   });
+
+  // Catches: a top-up written off as refused because the venue could not be asked for a moment; the level stays crossed, so no other is sent and the position runs on towards its liquidation. "venue_down" and a real refusal are one error class, so types pass.
+  it.each(['prepare', 'submit'] as const)(
+    'a top-up that finds the venue out of reach at its %s is added once on the next pass',
+    async (step) => {
+      await isolatedLong();
+      const start = await position();
+      const level = sub(start.withResult, a('20'));
+      await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+      await marginTo(sub(level, a('1')));
+      watched.downOnceAt(step);
+      await engine.tick();
+      expect(watched.asked.at(-1)).toEqual({ step, lane: 'order' });
+      expect(store.rows.map((r) => [r.sequence, r.state, r.refusal])).toEqual([[1, 'sending', null]]);
+      expect((await position()).margin).toBe(start.margin);
+      for (let i = 0; i < 3; i += 1) await engine.tick();
+      expect(store.rows.map((r) => [r.sequence, r.state])).toEqual([[1, 'added']]);
+      expect((await position()).margin).toBe(add(start.margin, a('10')));
+    },
+  );
 
   it('replays a top-up after a crash once the venue applied it, with no second send', async () => {
     await isolatedLong();
