@@ -42,6 +42,17 @@ export function testChain() {
   return JSON.parse(tool('local-test-chain.mjs', 'status'));
 }
 
+/** The TEST chain's own figure: `token`'s balance of `address`, in its smallest unit. */
+export async function chainBalance(token, address) {
+  const data = `0x70a08231${address.replace(/^0x/, '').toLowerCase().padStart(64, '0')}`;
+  const res = await fetch(testChain().gateUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: token, data }, 'latest'] }),
+  });
+  return BigInt((await res.json()).result);
+}
+
 /**
  * Funds `address` on the TEST chain (TEST ETH for gas, 10,000 TEST Token A and B); refuses by name with no chain.
  * `stable` funds 100 TEST USD only and sets its TEST ETH to zero (J-dex-protocol-02 #11); `plain` adds 10,000 TEST Token C,
