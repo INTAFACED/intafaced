@@ -100,7 +100,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const button = () => host.querySelector<HTMLButtonElement>('[data-testid="venue-flatten"] button')!;
+const keyNamed = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
+const button = () => (keyNamed('Flatten everything') ?? keyNamed('Flattening…'))!;
 const press = (type: string) => act(() => void button().dispatchEvent(new PointerEvent(type, { bubbles: true })));
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const hold = async () => {
@@ -110,7 +111,6 @@ const hold = async () => {
   await pass(10);
 };
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-flatten-review"]');
-const keyNamed = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === name);
 const confirm = async () => {
   await pass(700);
   await act(async () => {
