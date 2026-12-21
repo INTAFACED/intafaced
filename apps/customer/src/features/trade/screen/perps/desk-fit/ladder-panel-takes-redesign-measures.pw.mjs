@@ -75,8 +75,10 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
         height: box(el).height,
       })),
       sideKeys: [long, short].map((el) => ({ weight: css(el).fontWeight, bg: css(el).backgroundColor, colour: css(el).color })),
-      upText: probe('var(--lit-up-text)'),
-      downText: probe('var(--lit-down-text)'),
+      upText: probe('var(--ds-summit-bid)'),
+      downText: probe('var(--ds-summit-ask)'),
+      tints: ['bid', 'ask'].map((side) => probe(`color-mix(in srgb, var(--ds-summit-${side}) 9%, transparent)`)),
+      trackBg: probe('var(--lit-solid-bg-raised)'),
       track: { bg: css(size).backgroundColor, height: box(size).height },
       steppers: [less, more].map((el) => [box(el).width, box(el).height]),
       input: { size: parseFloat(css(input).fontSize), align: css(input).textAlign },
@@ -114,9 +116,10 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
   }
   expect(size.left - long.right, at).toBeCloseTo(8, 0);
   expect(short.left - size.right, at).toBeCloseTo(8, 0);
-  for (const key of m.sideKeys) {
+  expect(m.track.bg, at).toBe(m.trackBg);
+  for (const [i, key] of m.sideKeys.entries()) {
     expect(key.weight, at).toBe('700');
-    expect(key.bg, at).toBe(m.track.bg);
+    expect(key.bg, at).toBe(m.tints[i]);
   }
   expect(m.sideKeys[0].colour, at).toBe(m.upText);
   expect(m.sideKeys[1].colour, at).toBe(m.downText);
