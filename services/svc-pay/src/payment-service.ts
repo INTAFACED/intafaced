@@ -74,6 +74,7 @@ import * as merchants from './payment-service/merchants.js';
 import * as paymentReads from './payment-service/payment-reads.js';
 import * as lifecycle from './payment-service/lifecycle.js';
 import * as refunds from './payment-service/refunds.js';
+import * as voids from './payment-service/void.js';
 import * as webhooks from './payment-service/webhooks.js';
 import * as settlement from './payment-service/settlement.js';
 import * as payouts from './payment-service/payouts.js';
@@ -179,6 +180,9 @@ export type PayErrorCode =
   | 'pay.refund_id_conflict'
   | 'pay.refund_id_required'
   | 'pay.invalid_refund_id'
+  | 'pay.void_unsupported'
+  | 'pay.void_id_conflict'
+  | 'pay.invalid_void_id'
   | 'pay.chargeback_plan_conflict'
   | 'pay.chargeback_shortfall_unfunded'
   | 'pay.chargeback_ledger_failed'
@@ -2086,6 +2090,10 @@ export class PayService {
     } = {},
   ): Promise<PaymentView> {
     return refunds.refund(this.internal, paymentId, amount, options);
+  }
+
+  async voidAuthorization(paymentId: string, options: { voidId: string; reason?: string }): Promise<PaymentView> {
+    return voids.voidAuthorization(this.internal, paymentId, options);
   }
 
   private async refundInner(

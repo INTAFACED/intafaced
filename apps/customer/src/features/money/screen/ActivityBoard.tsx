@@ -202,11 +202,7 @@ export function ActivityBoard({
   const zone = zoneWord(timeZone, now);
   const monthTitle = t('so far', { month: monthName(month) });
   const kept = useRef<ReturnType<typeof monthFigures> | null>(null);
-  if (whole && read.state === 'ready')
-    kept.current = monthFigures(
-      entries.filter((one) => monthOf(one.at, timeZone) === month),
-      unit,
-    );
+  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, (at) => monthOf(at, timeZone) === month);
   const figures = kept.current;
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
