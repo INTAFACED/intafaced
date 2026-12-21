@@ -62,7 +62,7 @@ export type PanelProps = {
   setDesk: (next: DeskWorkspaceV2) => void;
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
-  applyLink: (change: LinkChange) => void;
+  applyLink: (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
   openAlert: (symbol: string, price?: string) => void;
@@ -216,7 +216,7 @@ export function LayoutPanel({
     market: shown,
     perps: parts.perps,
     listing: parts.listing,
-    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
+    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
     layer,
