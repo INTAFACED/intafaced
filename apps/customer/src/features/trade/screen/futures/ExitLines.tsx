@@ -1,3 +1,5 @@
+import { useSummit } from '../summit/summit-context';
+import type { ChartOrderLine } from '../chart/PriceChart';
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
@@ -49,6 +51,7 @@ const deviceStore = (): Storage | null => {
 };
 
 export interface ExitLinesProps {
+  entry?: ChartOrderLine['entry'];
   host: ChartOrderHost | null;
   market: VenueMarket;
   owner: string;
@@ -62,6 +65,7 @@ export interface ExitLinesProps {
 }
 
 export function ExitLines({
+  entry,
   host,
   market,
   owner,
@@ -75,6 +79,7 @@ export function ExitLines({
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
   const { hideBalances } = useDeskView();
+  const tag = useSummit() ? entry : undefined;
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const venue = useVenueApi();
@@ -374,6 +379,7 @@ export function ExitLines({
                 x={entryX}
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
+                data-entry-side={tag && !entryPull ? position.side : undefined}
                 data-price={entryPull?.price ?? position.entryPrice}
                 data-net={entryFigures?.net ?? ''}
                 data-dragging={drag?.kind === 'entry' ? 'true' : 'false'}
@@ -385,9 +391,18 @@ export function ExitLines({
                 })}
                 {...(stop ? {} : handlers('entry'))}
               >
-                {entryPull?.price
-                  ? `${t('New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
-                  : t('Entry line', { price: displayAmount(position.entryPrice) })}
+                {entryPull?.price ? (
+                  `${t('New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
+                ) : tag ? (
+                  <span className="sm-position-tag">
+                    <span>
+                      {tag.side} {tag.size}
+                    </span>
+                    {tag.result && <span data-sign={tag.result.startsWith('-') ? 'down' : 'up'}>{tag.result}</span>}
+                  </span>
+                ) : (
+                  t('Entry line', { price: displayAmount(position.entryPrice) })
+                )}
               </ChartMark>
             )}
             {entryY !== null && look.openPositions && drag === null && kept === null && (

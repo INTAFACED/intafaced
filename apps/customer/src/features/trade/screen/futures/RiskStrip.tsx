@@ -1,3 +1,4 @@
+import { useSummit } from '../summit/summit-context';
 import { displayCents } from '../../../../shared/money';
 import { useBalance, useDeskView } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
@@ -28,6 +29,7 @@ export function RiskStrip({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
+  const summit = useSummit();
   const { hideBalances } = useDeskView();
   if (positions.length === 0) return null;
   const r = riskOf(positions, orders, netAt, whyUnknown);
@@ -55,15 +57,32 @@ export function RiskStrip({
       {why === 'orders' ? t(ordersFailed ? 'Exits unread failed' : 'Exits unread waiting') : t(UNKNOWN_WORDS[why ?? 'fees'])}
     </dd>
   );
+  const note = (
+    <p className="xd-risk-note">
+      {t('After fees')} · {t('Positions open', { count: String(r.count) })}
+      {r.noStop.length > 0 ? (
+        <>
+          {' '}
+          · <span data-testid="venue-risk-no-stop">{t('No stop on', { symbols: r.noStop.join(', ') })}</span>
+        </>
+      ) : null}
+      {r.noTarget.length > 0 && r.noTarget.length < r.count ? (
+        <>
+          {' '}
+          · <span data-testid="venue-risk-no-target">{t('No target on', { symbols: r.noTarget.join(', ') })}</span>
+        </>
+      ) : null}
+    </p>
+  );
   return (
     <section className="xd-risk" aria-label={t('Risk now')} data-testid="venue-risk-strip">
       <dl>
         <div>
-          <dt>{t('Open result')}</dt>
+          <dt aria-label={summit ? t('Open result') : undefined}>{t(summit ? 'Net compact' : 'Open result')}</dt>
           {r.open === null ? unknown('venue-risk-open', r.unknownBecause.open) : figure(r.open, 'venue-risk-open')}
         </div>
         <div>
-          <dt>{t('If every stop hits')}</dt>
+          <dt aria-label={summit ? t('If every stop hits') : undefined}>{t(summit ? 'Stops compact' : 'If every stop hits')}</dt>
           {r.noStop.length > 0 ? (
             <dd data-testid="venue-risk-stops" data-value="">
               {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.join(', ') })}
@@ -75,7 +94,7 @@ export function RiskStrip({
           )}
         </div>
         <div>
-          <dt>{t('If every target hits')}</dt>
+          <dt aria-label={summit ? t('If every target hits') : undefined}>{t(summit ? 'Targets compact' : 'If every target hits')}</dt>
           {orders !== null && r.noTarget.length === r.count ? (
             <dd data-testid="venue-risk-targets" data-value="">
               {t('None set')}
@@ -87,21 +106,16 @@ export function RiskStrip({
           )}
         </div>
       </dl>
-      <p className="xd-risk-note">
-        {t('After fees')} · {t('Positions open', { count: String(r.count) })}
-        {r.noStop.length > 0 ? (
-          <>
-            {' '}
-            · <span data-testid="venue-risk-no-stop">{t('No stop on', { symbols: r.noStop.join(', ') })}</span>
-          </>
-        ) : null}
-        {r.noTarget.length > 0 && r.noTarget.length < r.count ? (
-          <>
-            {' '}
-            · <span data-testid="venue-risk-no-target">{t('No target on', { symbols: r.noTarget.join(', ') })}</span>
-          </>
-        ) : null}
-      </p>
+      {summit ? (
+        <details className="sm-risk-info">
+          <summary data-unprotected={r.noStop.length > 0 || undefined}>
+            {r.noStop.length > 0 ? t('Missing stops', { count: r.noStop.length }) : t('Positions open', { count: String(r.count) })}
+          </summary>
+          {note}
+        </details>
+      ) : (
+        note
+      )}
     </section>
   );
 }

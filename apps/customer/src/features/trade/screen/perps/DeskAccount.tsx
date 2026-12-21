@@ -144,7 +144,17 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
     : [];
   const summit = useSummit();
-  const unread = summit ? 'Today unread short' : 'Today unread';
+  const unavailable = (message: string, retry: () => void) =>
+    summit ? (
+      <span className="sm-account-unavailable" role="status">
+        {message}
+        <Button tone="bare" size="sm" onClick={retry}>
+          {t('Try again')}
+        </Button>
+      </span>
+    ) : undefined;
+  const dayFailed = summit && day.failure && day.failure.code !== NOT_OFFERED;
+  const rangeFailed = summit && ranged.failure && ranged.failure.code !== NOT_OFFERED;
   const risk = <div className="account-risk">{figures}</div>;
   const overview = (
     <div className="account-overview">
@@ -168,10 +178,24 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         </span>
       </p>
       {summit && overview}
-      {today === null ? (
+      {dayFailed ? (
+        <div className="account-change" data-testid="perps-account-today">
+          <ReadProblem
+            failure={day.failure}
+            venueName={status.venue.displayName}
+            fallback={unavailable(t('Today unread short'), day.reload)}
+          />
+        </div>
+      ) : today === null ? (
         <p className="account-change" data-testid="perps-account-today">
           <span className="muted">
-            {t(day.failure && day.failure.code !== NOT_OFFERED ? unread : !day.data && !day.failure ? 'Today reading' : 'Today unknown')}
+            {t(
+              day.failure && day.failure.code !== NOT_OFFERED
+                ? 'Today unread'
+                : !day.data && !day.failure
+                  ? 'Today reading'
+                  : 'Today unknown',
+            )}
           </span>
         </p>
       ) : (
@@ -192,21 +216,33 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
         </p>
       )}
       {!summit && risk}
-      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
-      <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
-      {summit && risk}
-      <div className="account-line">
-        <TimeLine
-          label={t('Value chart', { range: t(`Range ${range} name`) })}
-          points={points}
-          keys={t('Value keys')}
-          empty={t('Value empty')}
-          readout={(p) =>
-            t('Value point', { value: p.value === null ? '—' : shown(displayAmount(p.value, 2)), asset, time: timeText(p.at) })
-          }
-          marks={{ 'data-testid': 'perps-account-chart' }}
+      <ReadProblem
+        failure={summary.failure}
+        venueName={status.venue.displayName}
+        fallback={unavailable(t('Summary unavailable'), summary.reload)}
+      />
+      {!(dayFailed && READ_OF[range] === 'day') && (
+        <ReadProblem
+          failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure}
+          venueName={status.venue.displayName}
+          fallback={unavailable(t('History unavailable'), ranged.reload)}
         />
-      </div>
+      )}
+      {summit && risk}
+      {!rangeFailed && (
+        <div className="account-line">
+          <TimeLine
+            label={t('Value chart', { range: t(`Range ${range} name`) })}
+            points={points}
+            keys={t('Value keys')}
+            empty={t('Value empty')}
+            readout={(p) =>
+              t('Value point', { value: p.value === null ? '—' : shown(displayAmount(p.value, 2)), asset, time: timeText(p.at) })
+            }
+            marks={{ 'data-testid': 'perps-account-chart' }}
+          />
+        </div>
+      )}
       <div className="account-timeframes" data-lit-segmented="ranges">
         <Segmented<AccountRange>
           label={t('Ranges')}
