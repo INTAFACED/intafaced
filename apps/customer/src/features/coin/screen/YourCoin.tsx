@@ -28,16 +28,14 @@ export function YourPosition({ asset, account, holding }: { asset: string; accou
         <Amount value="" hidden />
       ) : account.status === 'loading' ? (
         <Skel rows={3} label={t('Your position')} />
-      ) : position ? (
-        account.status === 'ready' ? (
-          <PerpPosition asset={asset} positions={account.data.positions} />
-        ) : null
-      ) : holding ? (
-        <SpotPosition asset={asset} holding={holding} />
       ) : account.status === 'failed' ? (
         <div data-state="failed">
           <Fail name={t('Your position could not be read')} />
         </div>
+      ) : position ? (
+        <PerpPosition asset={asset} positions={account.data.positions} />
+      ) : holding ? (
+        <SpotPosition asset={asset} holding={holding} />
       ) : (
         <div data-state="none">
           <Note name={t('No {asset} position', { asset })} sub={t('No position body', { asset })} />
