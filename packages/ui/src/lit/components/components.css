@@ -3226,6 +3226,14 @@ button.lt-book-last-price {
   padding-inline: 0.65625rem;
   white-space: nowrap;
 }
+/* The watchlist overlays four actions on hover. Share the width after the rank and symbol and leave touch targets alone. */
+@media (hover: hover) and (pointer: fine) {
+  [data-lit-keys='watchlist'] .lit-button[data-size='sm'] {
+    min-block-size: 1.5rem;
+    min-inline-size: clamp(1.5rem, 25cqi - 1.75rem, 2rem);
+    padding-inline: 0;
+  }
+}
 /* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
    body size, bold; the chips 4px apart. */
 [data-lit-keys='small'] .lit-button[data-size='sm'] {

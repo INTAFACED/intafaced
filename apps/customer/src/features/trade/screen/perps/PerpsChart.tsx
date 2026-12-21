@@ -1,3 +1,5 @@
+import { Depth } from '../summit/Depth';
+import { useSummit } from '../summit/summit-context';
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
@@ -920,7 +922,10 @@ export function BookColumn({
   const { t } = perpsChartCopy.useCopy();
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
-  const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
+  const inSummit = useSummit();
+  const summit = inSummit && only === 'book' && !spot;
+  const Ladder = summit ? Depth : BookLadder;
+  const [zoom, setZoom] = useState<number>(spot || summit ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
   const symbol = market.symbol;
   const [ownSize, setSize] = useState<string | null>(null);
   const [sizeFor, setSizeFor] = useState(symbol);
@@ -964,7 +969,7 @@ export function BookColumn({
   const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
   const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   const ladder = book.data ? (
-    <BookLadder
+    <Ladder
       {...withDepth(asks, bids)}
       formatPrice={onTick}
       formatAmount={onLot}

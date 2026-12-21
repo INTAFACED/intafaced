@@ -8,6 +8,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
@@ -1254,4 +1255,4 @@ function main() {
   process.exit(verdict.red.length ? 1 : 0);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isEntry(import.meta.url)) main();

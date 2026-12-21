@@ -93,6 +93,7 @@ import { TEST_AGREEMENTS, TEST_ELIGIBILITY_RULES } from './local-test-futures-te
 import { LOCAL_TEST_DEVICE_KEY } from './local-test-device.mjs';
 import { leakedFreezePlan } from './journey-freeze-guard.mjs';
 import { STACK_PORTS } from './local-test-facts.mjs';
+import { publicCopy, stackPublicOrigin } from './public-words.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const SANDBOX_FUNDS_FILE = 'sandbox-funds.json';
@@ -1377,7 +1378,7 @@ export async function publishAssetRegistry(ctx) {
   if (listed.status !== 200 || !Array.isArray(listed.json?.assets))
     throw new Error(`ledger GET /operator/assets refused (${listed.status}): ${listed.text.slice(0, 300)}`);
   const out = [];
-  for (const want of PUBLISHED_TEST_ASSET_ROWS) {
+  for (const want of publicCopy(stackPublicOrigin(), PUBLISHED_TEST_ASSET_ROWS)) {
     const row = listed.json.assets.find((a) => a.id === want.id) ?? null;
     if (assetRowMatches(row, want)) {
       out.push({ assetId: want.id, status: 'already published', revision: row.revision });
@@ -1489,7 +1490,7 @@ export async function publishDepositTerms(ctx) {
   const out = [];
   const networks = await ctx.edge.query('pay', 'founderAdmin.registries.networks.list', {}, token);
   if (!Array.isArray(data(networks))) throw new Error(`pay networks.list refused (${networks.status}): ${refusalText(networks)}`);
-  for (const want of TEST_DEPOSIT_NETWORKS) {
+  for (const want of publicCopy(stackPublicOrigin(), TEST_DEPOSIT_NETWORKS)) {
     const what = `network ${want.networkId}`;
     let row = data(networks).find((n) => n.networkId === want.networkId) ?? null;
     if (networkRowMatches(row, want)) {
@@ -1513,7 +1514,7 @@ export async function publishDepositTerms(ctx) {
   }
   const listed = await ctx.edge.query('pay', 'founderAdmin.depositSettings.list', {}, token);
   if (!Array.isArray(data(listed))) throw new Error(`pay depositSettings.list refused (${listed.status}): ${refusalText(listed)}`);
-  for (const want of TEST_DEPOSIT_TERMS) {
+  for (const want of publicCopy(stackPublicOrigin(), TEST_DEPOSIT_TERMS)) {
     const what = `deposit ${want.assetId} on ${want.networkId}`;
     let row = data(listed).find((r) => r.assetId === want.assetId && r.networkId === want.networkId) ?? null;
     const same = (r) =>

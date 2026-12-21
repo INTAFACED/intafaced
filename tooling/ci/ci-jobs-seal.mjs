@@ -21,6 +21,7 @@ export { MODEL_PATHS, MODEL_WORKFLOW_PATH, MONEY_PATHS, MONEY_WORKFLOW_PATH, tou
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 
@@ -529,7 +530,7 @@ async function verdicts({ get, REPO, sha, PR_NUMBER }) {
   return { ci, money, model, rules, merged };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   main().catch((e) => {
     console.error(`::error title=${titleFor(e.message, 'CI merge seal')}::${e.message}`);
     process.exit(1);

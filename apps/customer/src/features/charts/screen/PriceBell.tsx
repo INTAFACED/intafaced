@@ -6,6 +6,7 @@ import type { Candle } from '../../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import type { ChartSeries } from './chart-host';
 import { chartsCopy } from './copy';
+import { PRICE_AXIS_TYPE, stackedPriceRows } from './tick-clearance';
 import { LABEL_PX, latestPlace } from './latest-label';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './price-bell.css';
@@ -13,7 +14,7 @@ import './price-bell.css';
 export interface PriceBellHost {
   element: HTMLElement;
   chart: PricePaneHost['chart'];
-  main: PricePaneHost['main'] & AttachableSeries & Pick<ChartSeries, 'priceToCoordinate' | 'priceScale'>;
+  main: PricePaneHost['main'] & AttachableSeries & Pick<ChartSeries, 'priceToCoordinate' | 'priceScale' | 'priceLines'>;
 }
 
 export function PriceBell({
@@ -40,7 +41,8 @@ function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Ca
     const at = newest ? latestPlace(host, newest.c) : null;
     el.hidden = width === 0 || at === null;
     if (el.hidden || at === null) return;
-    el.style.insetBlockStart = `${pane.top + at.y - LABEL_PX / 2}px`;
+    const [row = at.y] = stackedPriceRows(host.main, at.y, pane.height, PRICE_AXIS_TYPE);
+    el.style.insetBlockStart = `${pane.top + row - LABEL_PX / 2}px`;
     el.style.insetInlineEnd = `${width}px`;
     el.style.blockSize = `${LABEL_PX}px`;
   };

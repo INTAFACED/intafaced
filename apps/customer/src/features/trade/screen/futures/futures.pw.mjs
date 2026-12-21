@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { FuturesExchange } from './futures.fixtures.mjs';
 import { findChromiumExecutable } from '../../../../../../../tooling/uiproof/playwright-browsers.mjs';
+import { fileURLToPath } from 'node:url';
 
-const root = process.env.PW_ROOT || new URL('../../../../../package.json', import.meta.url).pathname;
+const root = process.env.PW_ROOT || fileURLToPath(new URL('../../../../../package.json', import.meta.url));
 const { chromium } = createRequire(root)('@playwright/test');
 const login = fs.readFileSync(process.env.HOME + '/.codex/context/work/TEST-LOGIN.md', 'utf8');
 const creds = { email: login.match(/^Email: (.*)$/m)[1], password: login.match(/^Password: (.*)$/m)[1] };
