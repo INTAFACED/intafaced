@@ -232,6 +232,7 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
     'pay.invalid_refund_id': 'BAD_REQUEST',
     'pay.invalid_transition': 'CONFLICT',
     'pay.nothing_captured': 'CONFLICT',
+    'pay.refund_disputed': 'CONFLICT',
     'pay.refund_exceeds_captured': 'CONFLICT',
     'pay.refund_id_conflict': 'CONFLICT',
     'pay.refund_id_required': 'BAD_REQUEST',
