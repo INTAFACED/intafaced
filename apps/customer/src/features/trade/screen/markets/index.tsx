@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import { useAppProduct } from '@intafaced/ui/app';
 import { TraceDirectory } from '../../../home';
 import { MarketMoves } from './MarketMoves';
@@ -468,24 +467,22 @@ function Frame({
     return (
       <AppScope>
         <div data-testid="if-markets" className="trace-markets">
-          <Suspense fallback={<BoardSkeleton />}>
-            <TraceDirectory
-              heading={<MarketMoves entries={entries} />}
-              tools={
-                <div className="app-marketkeys">
-                  {meta}
-                  {doors}
-                </div>
-              }
-            >
-              <TradeAccess />
-              {children}
-              <details>
-                <summary>{t('Measure market')}</summary>
-                {featured}
-              </details>
-            </TraceDirectory>
-          </Suspense>
+          <TraceDirectory
+            heading={<MarketMoves entries={entries} />}
+            tools={
+              <div className="app-marketkeys">
+                {meta}
+                {doors}
+              </div>
+            }
+          >
+            <TradeAccess />
+            {children}
+            <details>
+              <summary>{t('Measure market')}</summary>
+              {featured}
+            </details>
+          </TraceDirectory>
         </div>
       </AppScope>
     );
