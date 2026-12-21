@@ -70,5 +70,5 @@ test('a read with no answer names its path and the network reason fetch hides, n
   );
   assert.doesNotMatch(fetchFailure('/p?branch=secret-name', refused), /secret-name/);
   const timeout = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
-  assert.equal(fetchFailure('/p', timeout), 'The operation was aborted due to timeout on GET /p: no answer in 60 s');
+  assert.equal(fetchFailure('/p', timeout), 'The operation was aborted due to timeout on GET /p: no answer within the time limit');
 });

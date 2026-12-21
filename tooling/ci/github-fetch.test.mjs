@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { WAIT_ENV } from './api-budget.mjs';
-import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
+import { SERVER_ERROR_WAITS_MS, TIME_LIMIT_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
 
 async function withFakeGh(reply, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));
@@ -183,6 +185,57 @@ test('a read that waited for the reset asks again with a fresh time limit, and a
   } finally {
     globalThis.fetch = real;
     process.env = env;
+  }
+});
+
+// Catches: a CI script waiting for ever on a GitHub answer that never comes, as main's shard watcher did until its job's
+// 110-minute limit (#16387, run 50789538947). The other tests give a limit or an
+// answer, so none sees a caller that names no limit. The clock is shortened, the server is real.
+test('#16387: a read GitHub never answers ends at the default limit and is asked again, and a write is not', async () => {
+  let stall = 'headers';
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push(req.method);
+    if (stall === 'headers' || (stall === 'first' && seen.length === 1)) return;
+    res.writeHead(200);
+    if (stall === 'body') res.write('{"ok":');
+    else res.end('{"ok":true}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/jobs`;
+  const env = { ...process.env };
+  const realLimit = AbortSignal.timeout;
+  const limits = [];
+  AbortSignal.timeout = (ms) => (limits.push(ms), realLimit.call(AbortSignal, 200));
+  process.env.GH_TOKEN = 'test-token-not-real';
+  const slept = [];
+  const ask = (init) => githubFetch(url, init, { sleep: async (ms) => void slept.push(ms) });
+  try {
+    stall = 'first';
+    const first = ask();
+    first.catch(() => {});
+    await once(server, 'request');
+    assert.deepEqual(limits, [TIME_LIMIT_MS], 'the call has a limit though its caller named none');
+    assert.deepEqual(await (await first).json(), { ok: true });
+    assert.deepEqual(slept.splice(0), [SERVER_ERROR_WAITS_MS[0]]);
+    assert.deepEqual(limits, [TIME_LIMIT_MS, TIME_LIMIT_MS]);
+
+    stall = 'headers';
+    seen.length = 0;
+    await assert.rejects(ask(), /on GET .*\/jobs: no answer within the time limit$/);
+    assert.equal(seen.length, 1 + SERVER_ERROR_WAITS_MS.length);
+    seen.length = 0;
+    await assert.rejects(ask({ method: 'POST', body: '{}' }), { name: 'TimeoutError' });
+    assert.deepEqual(seen, ['POST']);
+
+    stall = 'body';
+    const half = await ask();
+    await assert.rejects(half.text(), { name: 'TimeoutError' }, 'an answer that stops halfway ends too');
+  } finally {
+    AbortSignal.timeout = realLimit;
+    process.env = env;
+    server.closeAllConnections();
+    server.close();
   }
 });
 
