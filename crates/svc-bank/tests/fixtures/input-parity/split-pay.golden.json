@@ -1,0 +1,375 @@
+{
+  "verdicts": [
+    "issues [{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}]",
+    "issues [{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received null\"}]",
+    "issues [{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received number\"}]",
+    "issues [{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received string\"}]",
+    "issues [{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received array\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"idempotencyKey\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"assetId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"total\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"code\":\"invalid_value\",\"values\":[\"even\",\"exact\"],\"path\":[\"mode\"],\"message\":\"Invalid option: expected one of \\\"even\\\"|\\\"exact\\\"\"},{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"parts\"],\"message\":\"Invalid input: expected array, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"expiresAt\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "ok =",
+    "ok {\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"note\":\"Dinner\",\"expiresAt\":\"2099-01-01T00:00:00Z\",\"source\":{\"kind\":\"card\",\"id\":\"11111111-1111-4111-8111-111111111111\"}}",
+    "issues [{\"code\":\"unrecognized_keys\",\"keys\":[\"extra\"],\"path\":[],\"message\":\"Unrecognized key: \\\"extra\\\"\"}]",
+    "issues [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"parts\"],\"message\":\"Invalid input: expected array, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\",\"path\":[\"total\"],\"message\":\"Invalid string: must match pattern /^\\\\d+(\\\\.\\\\d{1,18})?$/\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"total\"],\"message\":\"Invalid input: expected string, received number\"}]",
+    "issues [{\"code\":\"invalid_value\",\"values\":[\"even\",\"exact\"],\"path\":[\"mode\"],\"message\":\"Invalid option: expected one of \\\"even\\\"|\\\"exact\\\"\"}]",
+    "issues [{\"origin\":\"array\",\"code\":\"too_small\",\"minimum\":2,\"inclusive\":true,\"path\":[\"parts\"],\"message\":\"Too small: expected array to have >=2 items\"}]",
+    "issues [{\"origin\":\"array\",\"code\":\"too_big\",\"maximum\":50,\"inclusive\":true,\"path\":[\"parts\"],\"message\":\"Too big: expected array to have <=50 items\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"guid\",\"pattern\":\"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/\",\"path\":[\"parts\",0,\"userId\"],\"message\":\"Invalid GUID\"}]",
+    "issues [{\"code\":\"unrecognized_keys\",\"keys\":[\"extra\"],\"path\":[\"parts\",0],\"message\":\"Unrecognized key: \\\"extra\\\"\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\",\"path\":[\"parts\",0,\"amount\"],\"message\":\"Invalid string: must match pattern /^\\\\d+(\\\\.\\\\d{1,18})?$/\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":8,\"inclusive\":true,\"path\":[\"idempotencyKey\"],\"message\":\"Too small: expected string to have >=8 characters\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":64,\"inclusive\":true,\"path\":[\"idempotencyKey\"],\"message\":\"Too big: expected string to have <=64 characters\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"assetId\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"datetime\",\"pattern\":\"/^(?:(?:\\\\d\\\\d[2468][048]|\\\\d\\\\d[13579][26]|\\\\d\\\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\\\d|30)|(?:02)-(?:0[1-9]|1\\\\d|2[0-8])))T(?:(?:[01]\\\\d|2[0-3]):[0-5]\\\\d:[0-5]\\\\d(?:\\\\.\\\\d+)?(?:Z|([+-](?:[01]\\\\d|2[0-3]):[0-5]\\\\d)))$/\",\"path\":[\"expiresAt\"],\"message\":\"Invalid ISO datetime\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":140,\"inclusive\":true,\"path\":[\"note\"],\"message\":\"Too big: expected string to have <=140 characters\"}]",
+    "issues [{\"code\":\"invalid_value\",\"values\":[\"card\",\"transfer\"],\"path\":[\"source\",\"kind\"],\"message\":\"Invalid option: expected one of \\\"card\\\"|\\\"transfer\\\"\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"source\",\"id\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
+    "issues [{\"code\":\"unrecognized_keys\",\"keys\":[\"extra\"],\"path\":[\"source\"],\"message\":\"Unrecognized key: \\\"extra\\\"\"}]",
+    "issues [{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[\"source\"],\"message\":\"Invalid input: expected object, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"splitId\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"guid\",\"pattern\":\"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/\",\"path\":[\"splitId\"],\"message\":\"Invalid GUID\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"splitId\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "issues [{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"limit\"],\"message\":\"Invalid input: expected number, received undefined\"}]",
+    "issues [{\"origin\":\"number\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"limit\"],\"message\":\"Too small: expected number to be >=1\"}]",
+    "issues [{\"origin\":\"number\",\"code\":\"too_big\",\"maximum\":100,\"inclusive\":true,\"path\":[\"limit\"],\"message\":\"Too big: expected number to be <=100\"}]",
+    "issues [{\"expected\":\"int\",\"format\":\"safeint\",\"code\":\"invalid_type\",\"path\":[\"limit\"],\"message\":\"Invalid input: expected int, received number\"}]",
+    "issues [{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"limit\"],\"message\":\"Invalid input: expected number, received string\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"idempotencyKey\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"name\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"assetId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"memberUserIds\"],\"message\":\"Invalid input: expected array, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"name\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":60,\"inclusive\":true,\"path\":[\"name\"],\"message\":\"Too big: expected string to have <=60 characters\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"guid\",\"pattern\":\"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/\",\"path\":[\"memberUserIds\",0],\"message\":\"Invalid GUID\"}]",
+    "issues [{\"origin\":\"array\",\"code\":\"too_big\",\"maximum\":50,\"inclusive\":true,\"path\":[\"memberUserIds\"],\"message\":\"Too big: expected array to have <=50 items\"}]",
+    "issues [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"memberUserIds\"],\"message\":\"Invalid input: expected array, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"groupId\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"guid\",\"pattern\":\"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/\",\"path\":[\"groupId\"],\"message\":\"Invalid GUID\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"groupId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"userIds\"],\"message\":\"Invalid input: expected array, received undefined\"}]",
+    "issues [{\"origin\":\"array\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"userIds\"],\"message\":\"Too small: expected array to have >=1 items\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"guid\",\"pattern\":\"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/\",\"path\":[\"userIds\",0],\"message\":\"Invalid GUID\"}]",
+    "issues [{\"origin\":\"array\",\"code\":\"too_big\",\"maximum\":50,\"inclusive\":true,\"path\":[\"userIds\"],\"message\":\"Too big: expected array to have <=50 items\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"groupId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"idempotencyKey\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"paidByUserId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"amount\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"code\":\"invalid_value\",\"values\":[\"even\",\"exact\"],\"path\":[\"mode\"],\"message\":\"Invalid option: expected one of \\\"even\\\"|\\\"exact\\\"\"},{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"parts\"],\"message\":\"Invalid input: expected array, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\",\"path\":[\"amount\"],\"message\":\"Invalid string: must match pattern /^\\\\d+(\\\\.\\\\d{1,18})?$/\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"guid\",\"pattern\":\"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/\",\"path\":[\"paidByUserId\"],\"message\":\"Invalid GUID\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"idempotencyKey\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"groupId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"limit\"],\"message\":\"Invalid input: expected number, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"groupId\"],\"message\":\"Invalid input: expected string, received number\"}]"
+  ],
+  "bases": [],
+  "cases": [
+    ["billSplit.create", null, 0],
+    ["billSplit.create", "null", 1],
+    ["billSplit.create", "7", 2],
+    ["billSplit.create", "\"x\"", 3],
+    ["billSplit.create", "[]", 4],
+    ["billSplit.create", "{}", 5],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      6
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"note\":\"Dinner\",\"source\":{\"kind\":\"card\",\"id\":\"11111111-1111-4111-8111-111111111111\"}}",
+      7
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"exact\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"10\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"amount\":\"20.00\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      6
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"extra\":1}",
+      8
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      9
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"-1\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      10
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"1.0000000000000000001\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      10
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":30,\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      11
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"halves\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      12
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      13
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"11111111-1111-4111-8111-111111111111\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      14
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"ada\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      15
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\",\"extra\":1},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      16
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"1e3\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      17
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"short\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      18
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      19
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\"}",
+      20
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01\"}",
+      21
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00+02:00\"}",
+      6
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"note\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+      22
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"source\":{\"kind\":\"cash\",\"id\":\"11111111-1111-4111-8111-111111111111\"}}",
+      23
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"source\":{\"kind\":\"card\",\"id\":\"\"}}",
+      24
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"source\":{\"kind\":\"card\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"extra\":1}}",
+      25
+    ],
+    [
+      "billSplit.create",
+      "{\"idempotencyKey\":\"dinner-key-1\",\"assetId\":\"USDT\",\"total\":\"30.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"expiresAt\":\"2099-01-01T00:00:00Z\",\"source\":null}",
+      26
+    ],
+    ["billSplit.get", null, 0],
+    ["billSplit.get", "null", 1],
+    ["billSplit.get", "7", 2],
+    ["billSplit.get", "\"x\"", 3],
+    ["billSplit.get", "[]", 4],
+    ["billSplit.get", "{}", 27],
+    ["billSplit.get", "{\"splitId\":\"11111111-1111-4111-8111-111111111111\"}", 6],
+    ["billSplit.get", "{\"splitId\":\"not-a-split\"}", 28],
+    ["billSplit.get", "{\"splitId\":\"11111111-1111-4111-8111-111111111111\",\"extra\":1}", 8],
+    ["billSplit.get", "{\"splitId\":null}", 29],
+    ["billSplit.list", null, 0],
+    ["billSplit.list", "null", 1],
+    ["billSplit.list", "7", 2],
+    ["billSplit.list", "\"x\"", 3],
+    ["billSplit.list", "[]", 4],
+    ["billSplit.list", "{}", 30],
+    ["billSplit.list", "{\"limit\":20}", 6],
+    ["billSplit.list", "{\"limit\":0}", 31],
+    ["billSplit.list", "{\"limit\":101}", 32],
+    ["billSplit.list", "{\"limit\":1.5}", 33],
+    ["billSplit.list", "{\"limit\":\"20\"}", 34],
+    ["billSplit.list", "{\"limit\":20,\"extra\":1}", 8],
+    ["paymentGroup.create", null, 0],
+    ["paymentGroup.create", "null", 1],
+    ["paymentGroup.create", "7", 2],
+    ["paymentGroup.create", "\"x\"", 3],
+    ["paymentGroup.create", "[]", 4],
+    ["paymentGroup.create", "{}", 35],
+    [
+      "paymentGroup.create",
+      "{\"idempotencyKey\":\"group-key-1\",\"name\":\"Flat\",\"assetId\":\"USDT\",\"memberUserIds\":[\"22222222-2222-4222-8222-222222222222\"]}",
+      6
+    ],
+    ["paymentGroup.create", "{\"idempotencyKey\":\"group-key-1\",\"name\":\"Flat\",\"assetId\":\"USDT\",\"memberUserIds\":[]}", 6],
+    [
+      "paymentGroup.create",
+      "{\"idempotencyKey\":\"group-key-1\",\"name\":\"\",\"assetId\":\"USDT\",\"memberUserIds\":[\"22222222-2222-4222-8222-222222222222\"]}",
+      36
+    ],
+    [
+      "paymentGroup.create",
+      "{\"idempotencyKey\":\"group-key-1\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"assetId\":\"USDT\",\"memberUserIds\":[\"22222222-2222-4222-8222-222222222222\"]}",
+      37
+    ],
+    ["paymentGroup.create", "{\"idempotencyKey\":\"group-key-1\",\"name\":\"Flat\",\"assetId\":\"USDT\",\"memberUserIds\":[\"bob\"]}", 38],
+    [
+      "paymentGroup.create",
+      "{\"idempotencyKey\":\"group-key-1\",\"name\":\"Flat\",\"assetId\":\"USDT\",\"memberUserIds\":[\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\"]}",
+      39
+    ],
+    ["paymentGroup.create", "{\"idempotencyKey\":\"group-key-1\",\"name\":\"Flat\",\"assetId\":\"USDT\"}", 40],
+    [
+      "paymentGroup.create",
+      "{\"idempotencyKey\":\"group-key-1\",\"name\":\"Flat\",\"assetId\":\"USDT\",\"memberUserIds\":[\"22222222-2222-4222-8222-222222222222\"],\"extra\":1}",
+      8
+    ],
+    [
+      "paymentGroup.create",
+      "{\"idempotencyKey\":\"short\",\"name\":\"Flat\",\"assetId\":\"USDT\",\"memberUserIds\":[\"22222222-2222-4222-8222-222222222222\"]}",
+      18
+    ],
+    ["paymentGroup.get", null, 0],
+    ["paymentGroup.get", "null", 1],
+    ["paymentGroup.get", "7", 2],
+    ["paymentGroup.get", "\"x\"", 3],
+    ["paymentGroup.get", "[]", 4],
+    ["paymentGroup.get", "{}", 41],
+    ["paymentGroup.get", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\"}", 6],
+    ["paymentGroup.get", "{\"groupId\":\"flat\"}", 42],
+    ["paymentGroup.get", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"extra\":1}", 8],
+    ["paymentGroup.list", null, 0],
+    ["paymentGroup.list", "null", 1],
+    ["paymentGroup.list", "7", 2],
+    ["paymentGroup.list", "\"x\"", 3],
+    ["paymentGroup.list", "[]", 4],
+    ["paymentGroup.list", "{}", 30],
+    ["paymentGroup.list", "{\"limit\":1}", 6],
+    ["paymentGroup.list", "{\"limit\":100}", 6],
+    ["paymentGroup.list", "{\"limit\":101}", 32],
+    ["paymentGroup.list", "{\"limit\":-1}", 31],
+    ["paymentGroup.addMembers", null, 0],
+    ["paymentGroup.addMembers", "null", 1],
+    ["paymentGroup.addMembers", "7", 2],
+    ["paymentGroup.addMembers", "\"x\"", 3],
+    ["paymentGroup.addMembers", "[]", 4],
+    ["paymentGroup.addMembers", "{}", 43],
+    [
+      "paymentGroup.addMembers",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"userIds\":[\"22222222-2222-4222-8222-222222222222\"]}",
+      6
+    ],
+    ["paymentGroup.addMembers", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"userIds\":[]}", 44],
+    ["paymentGroup.addMembers", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"userIds\":[\"bob\"]}", 45],
+    ["paymentGroup.addMembers", "{\"groupId\":\"flat\",\"userIds\":[\"22222222-2222-4222-8222-222222222222\"]}", 42],
+    [
+      "paymentGroup.addMembers",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"userIds\":[\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\",\"22222222-2222-4222-8222-222222222222\"]}",
+      46
+    ],
+    [
+      "paymentGroup.addMembers",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"userIds\":[\"22222222-2222-4222-8222-222222222222\"],\"extra\":1}",
+      8
+    ],
+    ["paymentGroup.leave", null, 0],
+    ["paymentGroup.leave", "null", 1],
+    ["paymentGroup.leave", "7", 2],
+    ["paymentGroup.leave", "\"x\"", 3],
+    ["paymentGroup.leave", "[]", 4],
+    ["paymentGroup.leave", "{}", 41],
+    ["paymentGroup.leave", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\"}", 6],
+    ["paymentGroup.leave", "{\"groupId\":\"flat\"}", 42],
+    ["paymentGroup.leave", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"extra\":1}", 8],
+    ["paymentGroup.expense.add", null, 0],
+    ["paymentGroup.expense.add", "null", 1],
+    ["paymentGroup.expense.add", "7", 2],
+    ["paymentGroup.expense.add", "\"x\"", 3],
+    ["paymentGroup.expense.add", "[]", 4],
+    ["paymentGroup.expense.add", "{}", 47],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}]}",
+      6
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"exact\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\",\"amount\":\"0\"}],\"note\":\"Groceries\"}",
+      6
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"halves\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}]}",
+      12
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"abc\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}]}",
+      48
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"ada\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}]}",
+      49
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"}]}",
+      13
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"flat\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}]}",
+      42
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}]}",
+      50
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"extra\":1}",
+      8
+    ],
+    [
+      "paymentGroup.expense.add",
+      "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"idempotencyKey\":\"groceries-1\",\"paidByUserId\":\"11111111-1111-4111-8111-111111111111\",\"amount\":\"45.00\",\"mode\":\"even\",\"parts\":[{\"userId\":\"11111111-1111-4111-8111-111111111111\"},{\"userId\":\"22222222-2222-4222-8222-222222222222\"}],\"note\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+      22
+    ],
+    ["paymentGroup.expense.list", null, 0],
+    ["paymentGroup.expense.list", "null", 1],
+    ["paymentGroup.expense.list", "7", 2],
+    ["paymentGroup.expense.list", "\"x\"", 3],
+    ["paymentGroup.expense.list", "[]", 4],
+    ["paymentGroup.expense.list", "{}", 51],
+    ["paymentGroup.expense.list", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"limit\":50}", 6],
+    ["paymentGroup.expense.list", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\"}", 30],
+    ["paymentGroup.expense.list", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"limit\":0}", 31],
+    ["paymentGroup.expense.list", "{\"groupId\":\"flat\",\"limit\":5}", 42],
+    ["paymentGroup.balances", null, 0],
+    ["paymentGroup.balances", "null", 1],
+    ["paymentGroup.balances", "7", 2],
+    ["paymentGroup.balances", "\"x\"", 3],
+    ["paymentGroup.balances", "[]", 4],
+    ["paymentGroup.balances", "{}", 41],
+    ["paymentGroup.balances", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\"}", 6],
+    ["paymentGroup.balances", "{\"groupId\":7}", 52],
+    ["paymentGroup.balances", "{\"groupId\":\"flat\"}", 42],
+    ["paymentGroup.balances", "{\"groupId\":\"33333333-3333-4333-8333-333333333333\",\"extra\":1}", 8]
+  ]
+}
