@@ -9,6 +9,7 @@ No balances (the ledger holds them), no choosing between rails, no processor nam
 - Order: inbound rail first, ledger second; outbound ledger first, rail second, and a rail refusal reverses the posting in the same call. A refund id already in flight is refused, not re-sent.
 - Stranded funds: a deposit claimed but not booked is the user's at the rail (re-run the same `(rail, railRef)`); a withdrawal held but rail never asked is immobilised (re-run on the same `clientRef`); rail sent but settle not posted leaves the platform short, and re-run posts the settle once without re-asking the rail.
 - Webhook verification is constant-time over raw body plus timestamp: check length before `timingSafeEqual`, reject non-hex, stale timestamps are replays, never throw.
+- Outgoing merchant webhooks: a claim (`claimed_at`) fences each attempt's outcome. A claim that ends with no outcome is counted by the next (`lost_claims`); it costs no try, but more lost in a row than the tries allowed sets the delivery dead with `webhook_attempt_lost`. A resend refuses and a recovery skips a delivery while it is claimed.
 - `module.pay` in the admin console beats every other flag. Halt auto-trip stays off until `PAY_HALT_AUTOTRIP_FAILURES` or `PAY_HALT_AUTOTRIP_RAIL_FAILURES` is a positive integer; adapter throws count per occurrence, fail-closed and intended.
 
 ## API
