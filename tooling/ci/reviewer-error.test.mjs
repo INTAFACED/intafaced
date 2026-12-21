@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import { join } from 'node:path';
 import { explain, answerOf, classify, otherKey, resetOf, RETRY_ACTION, SIGN_IN_ACTION } from './reviewer-error.mjs';
+import { fileURLToPath } from 'node:url';
 
 test("a stream's last result line is the one read", () => {
   const s = [
@@ -27,7 +28,7 @@ test('the command prints one ::error:: line from the file, and a missing file is
   const d = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-err-')));
   const f = join(d, 'answer.json');
   writeFileSync(f, JSON.stringify({ is_error: true, result: 'overloaded' }));
-  const script = new URL('./reviewer-error.mjs', import.meta.url).pathname;
+  const script = fileURLToPath(new URL('./reviewer-error.mjs', import.meta.url));
   assert.equal(
     execFileSync('node', [script, f, '1'], { encoding: 'utf8' }),
     `::warning::judge down (a limit or an overload): the reviewer CLI exited 1; is_error=true; result: overloaded. One action: ${RETRY_ACTION}\n`,
@@ -179,7 +180,7 @@ test('--kind prints the kind alone, and --outputs writes kind, action, line and 
   const d = removedAtExit(mkdtempSync(join(tmpdir(), 'rev-kind-')));
   const f = join(d, 'answer.json');
   const out = join(d, 'out');
-  const script = new URL('./reviewer-error.mjs', import.meta.url).pathname;
+  const script = fileURLToPath(new URL('./reviewer-error.mjs', import.meta.url));
   writeFileSync(f, JSON.stringify(EXPIRED));
   assert.equal(execFileSync('node', [script, f, '1', '--kind'], { encoding: 'utf8' }), 'down\n');
   writeFileSync(out, '');
@@ -257,7 +258,7 @@ function runStep(name, { keys, plan, edit = (s) => s, setup = () => {} }) {
       env: {
         PATH: process.env.PATH,
         RUNNER_TEMP: temp,
-        GITHUB_WORKSPACE: new URL('../..', import.meta.url).pathname.replace(/\/$/, ''),
+        GITHUB_WORKSPACE: fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, ''),
         GITHUB_OUTPUT: out,
         GH_TOKEN: 'x',
         HEAD_SHA: 'abc',

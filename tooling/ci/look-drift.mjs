@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { autoRevertOf } from './exact-revert.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const SCOPE = /^(?:apps\/customer\/|packages\/ui\/src\/lit\/).+\.(?:css|tsx?|mjs)$/;
 const PX_ALLOWED = /^packages\/ui\/src\/lit\/(?!templates\/)/;
@@ -470,7 +471,7 @@ function addedLines(diff) {
   return out.filter((f) => f.path && SCOPE.test(f.path) && !NOT_JUDGED.test(f.path));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   if (process.argv.includes('--all')) {
     const files = git(['ls-files', 'apps/customer', 'packages/ui/src/lit']).split('\n').filter(Boolean);
     const byRule = new Map();

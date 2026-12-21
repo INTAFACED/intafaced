@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { executableInGit } from '../scripts/git-mode.mjs';
 
 export const SELF = ['.github/workflows/model-check.yml', 'tooling/ci/model-check.mjs'];
 const MODEL_FILE = /^((?:services|crates)\/[^/]+)\/model\/([^/]+)\.tla$/;
@@ -30,7 +31,7 @@ export function findModels(root, files = trackedFiles(root)) {
       errors.push(`${f} has no ${check} to run it`);
       continue;
     }
-    if (!(statSync(join(root, check)).mode & 0o111)) {
+    if (!executableInGit(root, check)) {
       errors.push(`${check} is not executable`);
       continue;
     }

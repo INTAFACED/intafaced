@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
 function stripNoise(source: string): string {
   let out = '';
@@ -63,7 +64,7 @@ function sourceFiles(dir: string): string[] {
 
 describe('no float in money paths', () => {
   it('no data/ source file converts a money value to a float', () => {
-    const files = sourceFiles(new URL('.', import.meta.url).pathname);
+    const files = sourceFiles(fileURLToPath(new URL('.', import.meta.url)));
     expect(files.length).toBeGreaterThan(8);
     const offenders = files
       .map((file) => [file, findFloatViolations(readFileSync(file, 'utf8'))] as const)

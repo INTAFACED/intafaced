@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
   testDir: '.',
@@ -11,7 +12,7 @@ export default defineConfig({
   webServer: {
     command: 'pnpm --filter @intafaced/customer exec vite --host 127.0.0.1 --port 3214',
     url: 'http://127.0.0.1:3214',
-    cwd: new URL('../../../../..', import.meta.url).pathname,
+    cwd: fileURLToPath(new URL('../../../../..', import.meta.url)),
     reuseExistingServer: true,
     timeout: 30_000,
   },
