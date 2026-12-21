@@ -88,6 +88,8 @@ mod cards_secrets_db;
 mod closure_body;
 #[path = "credit_previews.rs"]
 mod credit_previews;
+#[path = "dispute_desk_db.rs"]
+mod dispute_desk_db;
 #[path = "earn_db.rs"]
 mod earn_db;
 #[path = "env_parity.rs"]
@@ -138,6 +140,8 @@ mod partner_probe;
 mod partner_public_stack;
 #[path = "pay_withdrawal_addresses_keys.rs"]
 mod pay_withdrawal_addresses_keys;
+#[path = "payment_disputes_db.rs"]
+mod payment_disputes_db;
 #[path = "ramps_book_db.rs"]
 mod ramps_book_db;
 #[path = "ramps_offramp_db.rs"]
@@ -154,6 +158,8 @@ mod store_pg;
 mod test_seed_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
+#[path = "transfers_refunds_db.rs"]
+mod transfers_refunds_db;
 #[path = "transfers_schedules_db.rs"]
 mod transfers_schedules_db;
 #[path = "transfers_send_db.rs"]

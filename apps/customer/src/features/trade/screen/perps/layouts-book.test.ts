@@ -16,6 +16,7 @@ import { presetLayout } from '../desk/workspace';
 import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, SPOT_LAYOUTS_KEY, type LayoutsBook, type LayoutsList } from './layouts-book';
 import {
   activeLayout,
+  chooseIn,
   createLayout,
   deleteLayout,
   firstLayouts,
@@ -126,6 +127,21 @@ beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-03T04:00:00Z') }
 afterEach(() => void vi.useRealTimers());
 
 describe("the perp desk's layouts, kept with the account", () => {
+  // Catches: picking the displayed market queues a first save during order review. The layout contents alone do not show a write.
+  it('only a changed market saves a fresh desk', async () => {
+    const a = account();
+    const book = await device().open('a', a.io);
+    const pick = (next: DeskLinkContext, current: DeskLinkContext) =>
+      change(book, (held) => withDesk(held, chooseIn(activeLayout(held).desk, 'markets', next, current).desk));
+    await pick(MARKETS.desk, MARKETS.desk);
+    expect(a.held.writes).toBe(0);
+    await pick(MARKETS.other, MARKETS.desk);
+    expect(a.held.writes).toBe(1);
+    expect(leftOn(shown(book)!)).toBe('ETH-PERP');
+    await pick(MARKETS.other, MARKETS.other);
+    expect(a.held.writes).toBe(1);
+  });
+
   it('a layout made on one device opens on another, on the market, interval and range it was left on; the other account sees none of it', async () => {
     const [a, b] = [account(), account()];
     const [laptop, desktop] = [device(), device()];
@@ -313,6 +329,24 @@ describe("the perp desk's layouts, kept with the account", () => {
     await change(b, moveIn('Monitor', 15));
     expect(b.view().unkept).toBe(true);
     expect(names(await laptop.open(null, null))).toEqual(PRESETS);
+  });
+
+  // Catches: opening a second saved layout in another tab silently overwrote its market with the first tab's selection.
+  it('opens a signed-in tab on the requested layout and its market even on a fresh device', async () => {
+    const a = account();
+    const source = await device().open('a', a.io);
+    await change(source, (held) => showing(make('Scalp')(held), on('SOL-PERP')));
+    const target = named(source, 'Scalp').id;
+    await change(source, (held) => showing(make('Slow')(held), on('ETH-PERP')));
+    const laptop = device();
+    const second = await laptop.open('a', a.io, 'perps', target);
+    expect(second.view()).toMatchObject({ layouts: { active: target }, opening: 'SOL-PERP' });
+    second.stop();
+    const fallback = await laptop.open('a', a.io, 'perps', 'missing');
+    expect(fallback.view()).toMatchObject({ layouts: { active: target }, opening: 'SOL-PERP' });
+    expect((await device().open('a', a.io)).view().opening).toBe('SOL-PERP');
+    expect(source.view().opening).toBeNull();
+    expect(leftOn(shown(source)!)).toBe('ETH-PERP');
   });
 
   it('signed out, layouts stay on this device, on the market they were left on', async () => {

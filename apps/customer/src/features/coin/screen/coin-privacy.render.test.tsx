@@ -81,3 +81,16 @@ it('keeps masked Coin panels identical for perp, spot and no position and restor
   expect(panels([position], [fill], null)).toBe(visible);
   expect(panels([], [], spot)).toBe(held);
 });
+
+// Catches: zero and missing results on Coin being replaced by the fee before opening the same close in Activity.
+it('distinguishes a missing result, a flat close and a small loss from an opening fee', () => {
+  savePreferences({ hideBalances: false });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-01T01:00:00Z'));
+  const recent = (realisedPnl: string | null, positionBefore = '-0.15') => panels([], [{ ...fill, realisedPnl, positionBefore }], null);
+  expect(recent(null)).toContain('Not reported');
+  expect(recent('0')).toContain('0.00 USDC');
+  expect(recent('0')).not.toContain('Fee paid');
+  expect(recent('-0.001')).toContain('−0.001 USDC');
+  expect(recent('0', '0')).toContain('Fee paid');
+});
