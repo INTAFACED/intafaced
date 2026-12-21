@@ -69,6 +69,7 @@ import { Node, usePanelBoxes } from './frame/DeskGrid';
 import { fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
+import { useDeskCopies } from './frame/desk-copies';
 import { LayoutTabs } from './frame/LayoutTabs';
 import { PerpStrip } from './PerpStrip';
 import type { Drag } from './frame/panel-drag';
@@ -355,7 +356,14 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     flushSync(() => setDesk(next));
     settlePanels(layer.current, before);
   };
+  const copies = useDeskCopies(state, path, layer);
+  const duplicateChart = (panel: DeskPanel) => {
+    const next = addIndependent(desk, 'chart', deskMarket, [], panel);
+    if (next === desk) return copies.setProblem('Panel limit');
+    void copies.copy(next, settle, next.panels.at(-1)!.id);
+  };
   const panelProps = {
+    duplicateChart: summit && wide && !oneChart ? duplicateChart : undefined,
     template,
     parts,
     options,
@@ -417,6 +425,15 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
                   setAdding={setAdding}
                   keyed={keyed}
                   create={create}
+                  duplicate={
+                    wide && !oneChart
+                      ? (source) => {
+                          const next = createLayout(state, 'scratch', source.name, markets);
+                          if (typeof next === 'string') return copies.setProblem('Layout limit');
+                          void copies.copy(source.desk, (desk) => move(() => withDesk(next, desk)));
+                        }
+                      : undefined
+                  }
                   summit={wide && parts.kind === 'perpetual' ? createSummit : undefined}
                   presets={presets}
                   names={names}
@@ -490,6 +507,14 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
             : null}
           {parts.alerts}
           {parts.question}
+          {copies.problem ? (
+            <p className="pd-unkept" role="alert">
+              {t(copies.problem)}{' '}
+              <Button tone="bare" onClick={() => copies.setProblem(null)}>
+                {t('Close')}
+              </Button>
+            </p>
+          ) : null}
           {lost ? (
             <p className="pd-unkept" role="status" data-testid="perps-layout-lost">
               {t('Layout not found')}
