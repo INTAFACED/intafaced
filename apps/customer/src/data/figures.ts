@@ -76,10 +76,6 @@ function volume(value: Scaled): string {
 
 const SIGNS = /^[+−-]|(?<=\()[+−-]/gu;
 
-export const pricePlaces = (value: Maybe): number => {
-  const parsed = dec(value);
-  return parsed === null ? PRICE_PLACES : placesOfPrice(parsed);
-};
 function displayTick(tickSize: Maybe, value: Maybe): Maybe {
   const tickPlaces = tickSize?.split('.')[1]?.replace(/0+$/, '').length ?? 0;
   const text = value?.replace(/^-/, '') ?? '';

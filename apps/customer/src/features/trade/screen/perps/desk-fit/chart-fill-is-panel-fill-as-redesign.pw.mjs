@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -13,7 +13,8 @@ const fillsOf = (page) =>
       copy.width = copy.height = 1;
       const pen = copy.getContext('2d');
       pen.drawImage(canvas, 2, 2, 1, 1, 0, 0, 1, 1);
-      const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
+      const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+      if (a === 0) return 'transparent';
       return `rgb(${r}, ${g}, ${b})`;
     };
     const panels = [...document.querySelectorAll('.pd-panel')].filter((el) => el.getClientRects().length);
@@ -38,7 +39,7 @@ for (const { width, height } of [
     test(`desk at ${width}x${height}: the ${preset} layout's chart is filled as its other panels are, as S01, S02 and S03 fill it (#12921)`, async ({
       page,
     }) => {
-      await openDesk(page, width, height);
+      await openTradeDesk(page, width, height);
       if (preset !== 'trade') {
         await page.getByTestId('perps-layout-add').first().click();
         await page.getByTestId(`perps-preset-${preset}`).first().click();
@@ -55,3 +56,50 @@ for (const { width, height } of [
         expect(chart.plot, at).toBe(fills.panel);
       }
     });
+
+// Catches: the canvas or its wrapper painting a second, opaque surface over Summit. Panel styles alone miss the chart engine.
+test('a fresh desktop opens Summit with its panel visible behind the candles and scales', async ({ page }) => {
+  await openDesk(page, 1440, 900);
+  await expect(page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'Summit', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const chart = page.getByTestId('perps-chart');
+  await expect(chart.locator('.tv-lightweight-charts canvas').first()).toBeVisible();
+  const fills = await fillsOf(page);
+  expect(fills.panel).not.toBe('rgba(0, 0, 0, 0)');
+  expect(fills.charts).toHaveLength(1);
+  expect(fills.charts[0]).toMatchObject({ panel: fills.panel, body: 'rgba(0, 0, 0, 0)', plot: 'transparent' });
+  const axes = await chart
+    .locator('.tv-lightweight-charts canvas')
+    .evaluateAll((layers) =>
+      layers
+        .filter((el) => el.width > 10 && el.height > 10 && (el.width < 100 || el.height < 100))
+        .map((el) => el.getContext('2d').getImageData(2, 2, 1, 1).data[3]),
+    );
+  expect(axes.length).toBeGreaterThanOrEqual(2);
+  expect(axes.every((alpha) => alpha === 0)).toBe(true);
+});
+
+// Catches: a time such as 12:00 painted as :00 on the edge of a narrow pane.
+test('four charts keep the first and last time labels inside each scale', async ({ page }) => {
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    const scales = new Map();
+    window.timeEdges = () => [...scales].filter(([canvas]) => canvas.isConnected).map(([, space]) => space);
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...rest) {
+      if (this.textAlign === 'center' && /^\d{1,2}:\d{2}$/.test(text) && this.canvas.closest('.tv-lightweight-charts')) {
+        const half = this.measureText(text).width / 2;
+        const width = this.canvas.width / this.getTransform().a;
+        scales.set(this.canvas, Math.min(scales.get(this.canvas) ?? Infinity, x - half, width - x - half));
+      }
+      return draw.call(this, text, x, ...rest);
+    };
+  });
+  await openDesk(page, 1440, 900);
+  await page.getByTestId('perps-layout-add').first().click();
+  await page.getByTestId('perps-preset-charts-4').click();
+  await expect.poll(() => page.evaluate(() => window.timeEdges().length)).toBe(4);
+  const edges = await page.evaluate(() => window.timeEdges());
+  expect(Math.min(...edges), JSON.stringify(edges)).toBeGreaterThanOrEqual(-1);
+});

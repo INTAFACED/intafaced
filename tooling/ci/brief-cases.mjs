@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
   buildPrompt,
@@ -20,7 +20,7 @@ import { buildReads, readAnswer as readReadAnswer, READ_SCHEMA } from './step-re
 import { gitSource, parseStepWords } from './test-judge.mjs';
 
 const HERE = new URL('.', import.meta.url);
-const ROOT = new URL('../../', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const WORKFLOW = new URL('../../.github/workflows/ci-review.yml', import.meta.url);
 export const JUDGES = {
   review: { brief: new URL('ci-review/REVIEW.md', HERE), cases: new URL('ci-review/cases.json', HERE) },

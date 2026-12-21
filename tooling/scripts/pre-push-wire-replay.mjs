@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stopTree, toolCommand } from './tool-spawn.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIMIT_SECONDS = 60;
@@ -19,11 +20,10 @@ function run(args, { deadline, cwd = ROOT, env }) {
   return new Promise((resolve) => {
     const left = deadline - Date.now();
     if (left <= 0) return resolve('timeout');
-    const child = spawn('pnpm', args, { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], detached: true });
+    const c = toolCommand('pnpm', args);
+    const child = spawn(c.file, c.args, { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], detached: c.detached, shell: c.shell });
     const timer = setTimeout(() => {
-      try {
-        process.kill(-child.pid, 'SIGTERM');
-      } catch {}
+      stopTree(child);
       resolve('timeout');
     }, left);
     child.on('exit', (code) => {
