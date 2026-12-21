@@ -328,9 +328,9 @@ function moveBetween(before: bigint, after: bigint): PerpMove | null {
 
 const closesPosition = (move: PerpMove | null) => move !== null && move.turn !== 'opened' && move.turn !== 'added';
 
-export function isClosingPerpFill(fill: VenueFillRead): boolean {
-  return isPerp(fill.symbol) && closesPosition(perpTurn([fillRecord(fill)]).move);
-}
+export const recordCloses = (record: VenueFillRecord): boolean => isPerp(record.market) && closesPosition(perpTurn([record]).move);
+
+export const isClosingPerpFill = (fill: VenueFillRead): boolean => recordCloses(fillRecord(fill));
 
 export interface PerpFill {
   market: string;
@@ -345,9 +345,10 @@ export function perpFillOf(line: SourceLine): PerpFill | null {
   if (detail?.kind !== 'trade' || detail.convert || detail.records.length === 0) return null;
   if (!detail.records.every((r) => isPerp(r.market))) return null;
   const { move, unbroken } = perpTurn(detail.records);
-  const closing = closesPosition(move);
-  const known = detail.records.every((r) => r.realisedPnl !== null);
-  const result = detail.records.reduce((sum, r) => sum + signedUnits(r.realisedPnl ?? '0'), 0n);
+  const results = detail.records.filter(recordCloses).map((r) => r.realisedPnl);
+  const closing = results.length > 0;
+  const known = results.every((value) => value !== null);
+  const result = results.reduce((sum, value) => sum + signedUnits(value ?? '0'), 0n);
   const feeAsset = detail.records[0]!.feeAsset;
   const oneFeeAsset = detail.records.every((r) => r.feeAsset === feeAsset);
   const fee = detail.records.reduce((sum, r) => sum + signedUnits(r.venueFee) + signedUnits(r.builderFee), 0n);
