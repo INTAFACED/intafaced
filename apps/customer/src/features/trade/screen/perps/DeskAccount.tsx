@@ -144,6 +144,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
     : [];
   const summit = useSummit();
+  const risk = <div className="account-risk">{figures}</div>;
   const overview = (
     <div className="account-overview">
       {!summit && <h3 className="overview-title">{t('Overview')}</h3>}
@@ -195,9 +196,10 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           <span className="muted">{t('Today')}</span>
         </p>
       )}
-      <div className="account-risk">{figures}</div>
+      {!summit && risk}
       <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
       <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
+      {summit && risk}
       <div className="account-line">
         <TimeLine
           label={t('Value chart', { range: t(`Range ${range} name`) })}
