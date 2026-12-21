@@ -62,6 +62,7 @@ export function DeskSurface({
   return (
     <div
       className={'sm-canvas ' + className + (compact ? ' reflow' : '')}
+      data-chart-ticket={(compact && single && panels.some((p) => p.type === 'order-entry')) || undefined}
       ref={stage}
       onKeyDown={onKeyDown}
       data-testid={className ? 'perps-frame' : undefined}
