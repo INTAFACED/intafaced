@@ -161,9 +161,11 @@ if (!available) {
       const bDemotesC = grantOrgRole(db.sql, b.userId, org.id, c.userId, 'trader');
       await untilQueuedBehind(holderPid, 2);
       release();
-      await holder;
-      await expect(aDemotesB).resolves.toEqual({ orgId: org.id, userId: b.userId, role: 'trader' });
-      await expect(bDemotesC).rejects.toMatchObject({ code: 'org.not_admin' });
+      await Promise.all([
+        holder,
+        expect(aDemotesB).resolves.toEqual({ orgId: org.id, userId: b.userId, role: 'trader' }),
+        expect(bDemotesC).rejects.toMatchObject({ code: 'org.not_admin' }),
+      ]);
       const admins = await db.sql<Array<{ user_id: string }>>`
         SELECT user_id FROM organization_members WHERE org_id = ${org.id} AND role = 'admin' ORDER BY user_id`;
       expect(admins.map((x) => x.user_id)).toEqual([a.userId, c.userId].sort());
@@ -219,8 +221,7 @@ if (!available) {
       const stale = grantOrgRole(db.sql, b.userId, org.id, c.userId, 'trader');
       await untilQueuedBehind(holderPid, 1);
       release();
-      await other;
-      await expect(stale).rejects.toMatchObject({ code: 'org.not_admin' });
+      await Promise.all([other, expect(stale).rejects.toMatchObject({ code: 'org.not_admin' })]);
       const [seat] = await db.sql<Array<{ role: string }>>`
         SELECT role FROM organization_members WHERE org_id = ${org.id} AND user_id = ${c.userId}`;
       expect(seat?.role).toBe('admin');
@@ -246,8 +247,7 @@ if (!available) {
       const late = grantOrgRole(db.sql, a.userId, org.id, b.userId, 'trader');
       await untilQueuedBehind(holderPid, 1);
       release();
-      await other;
-      await expect(late).rejects.toMatchObject({ code: 'org.member_not_found' });
+      await Promise.all([other, expect(late).rejects.toMatchObject({ code: 'org.member_not_found' })]);
     });
   });
 }
