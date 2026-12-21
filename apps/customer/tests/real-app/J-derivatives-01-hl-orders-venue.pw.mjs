@@ -24,6 +24,7 @@ import {
   venuePace,
   venueRecord,
 } from './venue.mjs';
+import { closedWholeInPanel } from './closed-in-view.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
 import { grouped } from './home-steps.mjs';
@@ -625,23 +626,12 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   }
   expect(await person.balances()).toEqual(ledgerBefore);
   // The picture is of the full close's result and the two closes' own results that sum to it: the closed position's row at
-  // the top of the panel (under its headings where the panel is tall enough for them too), its closing fills under it,
-  // each whole inside the panel.
-  const whole = async (line) =>
-    line.evaluate((el) => {
-      let box = el.parentElement;
-      while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-      const r = el.getBoundingClientRect();
-      const edge = box ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-      return r.top >= edge.top - 0.5 && r.bottom <= edge.bottom + 0.5 && r.bottom <= innerHeight + 0.5;
-    });
-  const closingRows = closing.map((f) => page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`));
-  await page.getByTestId('venue-history').evaluate((history) => history.scrollIntoView({ block: 'start' }));
-  const all = async () => (await Promise.all([closed, ...closingRows].map(whole))).every(Boolean);
-  if (!(await all())) await closed.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect.poll(() => whole(closed), { message: 'the closed position whole in the panel' }).toBe(true);
-  for (const [i, line] of closingRows.entries())
-    await expect.poll(() => whole(line), { message: `closing fill ${closing[i].fillId} whole in the panel` }).toBe(true);
+  // the top of the panel, its closing fills under it, however many parts the venue filled each close in, all whole.
+  await closedWholeInPanel(
+    page,
+    closed,
+    closing.map((f) => ({ fillId: f.fillId, line: page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`) })),
+  );
   await stepPicture();
 });
 

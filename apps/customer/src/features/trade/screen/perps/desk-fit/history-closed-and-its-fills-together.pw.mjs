@@ -1,5 +1,6 @@
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
+import { closedWholeInPanel } from '../../../../../../tests/real-app/closed-in-view.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -70,4 +71,53 @@ for (const [width, height] of [
     expect(await wholeInEveryClippingBoxAndTheWindow(closed), 'the newest closed position whole in the panel').toBe(true);
     for (const [i, line] of closing.entries())
       expect(await wholeInEveryClippingBoxAndTheWindow(line), `closing fill ${history.closing[i]} whole in the panel`).toBe(true);
+  });
+
+for (const parts of [3, 4, 8])
+  test(`P&L layout at 1440x900: a position closed in ${parts} parts shows whole with every closing fill, the panel made taller when they need it`, async ({
+    page,
+  }) => {
+    const at = (seconds) => new Date(DEMO_NOW - seconds * 1000).toISOString();
+    const fill = (fillId, side, amount, seconds, realisedPnl, symbol = 'BTC-PERP') => ({
+      fillId,
+      venueClientOrderId: `0x${symbol}${side}`,
+      symbol,
+      side,
+      price: '60000',
+      amount,
+      role: 'taker',
+      venueFee: '0.0216',
+      builderFee: '0.0036',
+      feeAsset: 'USDC',
+      realisedPnl,
+      filledAt: at(seconds),
+    });
+    const closes = Array.from({ length: parts }, (_, i) => fill(`test-close-${i}`, 'sell', '0.001', 60 - i, '-0.01'));
+    const olderClosedBetweenTheNewestAndItsFills = [
+      fill('test-eth-open', 'buy', '0.01', 7300, null, 'ETH-PERP'),
+      fill('test-eth-close', 'sell', '0.01', 7200, '-0.01', 'ETH-PERP'),
+    ];
+    const value = [...olderClosedBetweenTheNewestAndItsFills, fill('test-open', 'buy', `0.00${parts}`, 120, null), ...closes];
+    await openDesk(page, 1440, 900, () =>
+      page.route(/\/api\/v1\/venue\/fills(\?|$)/, (route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), test: true, value }),
+        }),
+      ),
+    );
+    await page.getByTestId('perps-layout-add').click();
+    await page.getByTestId('perps-preset-pnl').click();
+    const blotter = page.getByTestId('venue-blotter');
+    await blotter.getByRole('button', { name: 'History', exact: true }).click();
+    const closed = blotter.locator(`tr[data-closed="BTC-PERP"][data-closed-at="${closes.at(-1).filledAt}"]`);
+    const closing = closes.map(({ fillId }) => ({ fillId, line: blotter.locator(`tr[data-fill="${fillId}"]`) }));
+    for (const { line } of closing) await expect(line).toHaveCount(1);
+    const border = page.getByRole('separator', { name: 'Resize Closed trades and Positions and orders', exact: true });
+    const preset = Number(await border.getAttribute('aria-valuenow'));
+    await closedWholeInPanel(page, closed, closing);
+    const now = Number(await border.getAttribute('aria-valuenow'));
+    if (parts === 3) expect(now, 'the preset height already shows them all').toBe(preset);
+    else expect(now, 'the panel made taller').toBeLessThan(preset);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/history-${parts}-parts.png` });
   });
