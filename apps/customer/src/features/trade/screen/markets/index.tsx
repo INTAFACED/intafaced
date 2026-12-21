@@ -1,3 +1,7 @@
+import { Suspense } from 'react';
+import { useAppProduct } from '@intafaced/ui/app';
+import { TraceDirectory } from '../../../home';
+import { MarketMoves } from './MarketMoves';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChipGroup,
@@ -81,8 +85,18 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     [venueStates, ownStatuses],
   );
 
+  const desktop = useAppProduct() === 'desktop';
   const storageKey = viewKey(userId);
-  const [view, setView] = useState<ViewState>(() => applyAddress(readView(browserStorage(), storageKey), search));
+  const [view, setView] = useState<ViewState>(() => {
+    const storage = browserStorage();
+    const initial = readView(storage, storageKey);
+    try {
+      if (desktop && !storage?.getItem(storageKey)) initial.tab = 'all';
+    } catch {
+      /* Keep the readable default when storage is unavailable. */
+    }
+    return applyAddress(initial, search);
+  });
   const [query, setQuery] = useState(() => queryFromAddress(search));
   const tableTop = useRef<HTMLDivElement>(null);
   const searchId = useId();
@@ -239,6 +253,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     <Frame
       meta={meta}
       featured={featured}
+      entries={boardEntries}
       description={
         perpEntries.length > 0 ? t('Markets intro both', { count: allPool.length }) : t('Markets intro', { count: allPool.length })
       }
@@ -422,7 +437,9 @@ function Frame({
   meta,
   featured,
   description,
+  entries,
 }: {
+  entries?: readonly Entry[];
   children: ReactNode;
   meta: ReactNode;
   featured?: ReactNode;
@@ -446,6 +463,33 @@ function Frame({
       )}
     </>
   );
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop && entries) {
+    return (
+      <AppScope>
+        <div data-testid="if-markets" className="trace-markets">
+          <Suspense fallback={<BoardSkeleton />}>
+            <TraceDirectory
+              heading={<MarketMoves entries={entries} />}
+              tools={
+                <div className="app-marketkeys">
+                  {meta}
+                  {doors}
+                </div>
+              }
+            >
+              <TradeAccess />
+              {children}
+              <details>
+                <summary>{t('Measure market')}</summary>
+                {featured}
+              </details>
+            </TraceDirectory>
+          </Suspense>
+        </div>
+      </AppScope>
+    );
+  }
   return (
     <AppScope>
       <div data-testid="if-markets" className="app-marketpage">

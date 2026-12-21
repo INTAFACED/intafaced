@@ -1,6 +1,19 @@
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
+  After: 'After',
+  Before: 'Before',
+  'Spot trade': 'Spot trade',
+  'Trade simulation': 'Trade simulation',
+  'Cash floor': 'Min. USDC left',
+  'Cash estimate': 'Est. USDC left',
+  'Net exposure': 'Net exposure',
+  'If asset moves': 'If {asset} moves',
+  'Price impact': 'Price impact',
+  'Quote needed': 'After values require a priced order.',
+  'Exposure unavailable': 'Account exposure unavailable.',
+  'Linear change': '{difference} difference · before liquidation',
+
   Trade: 'Trade',
   'Page words': 'Buy, sell or convert in one sheet. More order types are on Pro Desk.',
   'Page words short': 'Buy, sell or convert in one sheet.',

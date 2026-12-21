@@ -1,3 +1,4 @@
+import { TraceMarket } from '../../../../shared/trace';
 import { drawsSpark, venueSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
@@ -170,6 +171,7 @@ export function MarketsList({
   const { t } = copy;
   const { timeZone } = usePreferences();
   const pausedNote = useId();
+  const current = useContext(TraceMarket);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const pro = mode === 'pro';
   const withPerps = useMemo(() => entries.some(isPerp), [entries]);
@@ -283,7 +285,18 @@ export function MarketsList({
         return (
           <span className="app-gridasset">
             <FavoriteStar asset={baseName(entry)} favorite={favorite(market)} />
-            <Coin asset={market.base} />
+            {current && !perp && market.orderable ? (
+              <Key
+                variant="quiet"
+                aria-pressed={current.asset === market.base}
+                aria-label={t('Inspect market', { asset: displayName(entry) })}
+                onPress={() => current.select(market.base)}
+              >
+                <Coin asset={market.base} />
+              </Key>
+            ) : (
+              <Coin asset={market.base} />
+            )}
             <span className="app-gridlines">
               {isAnnounced(market) || target === null ? (
                 <span className="app-gridlines">{pair}</span>
@@ -402,6 +415,20 @@ export function MarketsList({
         tag
       );
     });
+    const personal =
+      current && !current.hidden
+        ? [
+            unsortedColumn('net', t('Net exposure'), ({ market }) => num.money(current.metrics(market.base).net)),
+            unsortedColumn('impact', t('Spot impact'), ({ market }) => {
+              const impact = current.metrics(market.base).impact;
+              return (
+                <span data-trend={direction(impact) === 'up' ? 'gain' : direction(impact) === 'down' ? 'loss' : undefined}>
+                  {num.moneyChange(impact)}
+                </span>
+              );
+            }),
+          ]
+        : [];
     const action: GridColumn<Entry> = {
       key: 'action',
       label: t('Action'),
@@ -460,7 +487,7 @@ export function MarketsList({
           status,
           action,
         ]
-      : [name, last, change, chart, volume, ...perpColumns, action];
+      : [name, last, change, chart, volume, ...personal, ...perpColumns, action];
     const PHONE: Record<string, GridColumn<Entry>['phone']> = {
       name: 'name',
       last: 'top',
@@ -471,7 +498,7 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-  }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
+  }, [current, pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
@@ -497,7 +524,8 @@ export function MarketsList({
         }
         onRowActivate={(entry) => {
           const target = isAnnounced(entry.market) ? null : targetOf(entry);
-          if (target !== null) navigate(target);
+          if (current && !isPerp(entry) && entry.market.orderable) current.select(entry.market.base);
+          else if (target !== null) navigate(target);
         }}
         rowMarks={(entry) => ({ 'data-testid': 'mkt-row', 'data-symbol': entry.market.symbol })}
         headMarks={{ 'data-testid': 'mkt-header' }}

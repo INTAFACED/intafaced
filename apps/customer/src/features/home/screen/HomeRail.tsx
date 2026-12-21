@@ -14,11 +14,11 @@ import { dec, decOrNull, isHiddenPath, marketCoin, marketName, num, ratio, share
 import { useHomeOwner, useLaunchVenue } from './HomeStanding';
 import { HomePanel, Shown, moveText, sumOf, trendOf } from './app-parts';
 
-type Open = { positions: VenuePosition[]; wallets: number };
+type Open = { positions: VenuePosition[]; wallets: number; active: VenuePosition[] | null };
 
 const POSITION_REFRESH_MS = 5_000;
 
-function useOpenPositionsRead(): Resource<Open> {
+export function useOpenPositionsRead(): Resource<Open> {
   const { api, userId } = useSession();
   const owner = useHomeOwner();
   const { resource: accounts } = useResource(
@@ -26,23 +26,35 @@ function useOpenPositionsRead(): Resource<Open> {
     `home-open-accounts:${userId}:${owner}`,
   );
   const owners = accounts.status === 'ready' ? accounts.data.owners : [];
+  const active = owner?.toLowerCase();
+  const addresses = active && !owners.includes(active) ? [...owners, active] : owners;
   const { data, failure } = usePolled(
     async (signal): Promise<ApiResult<Open> | null> => {
-      if (!owners.length) return null;
+      if (accounts.status !== 'ready' || !addresses.length) return null;
       const venue = venueApi(api);
-      const reads = await Promise.all(owners.map((address) => venue.positions(address, signal))).catch(() => null);
-      if (!reads || reads.some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
-      return { ok: true, data: { positions: reads.flatMap((read) => (read.ok ? read.data.value : [])), wallets: owners.length } };
+      const reads = await Promise.all(addresses.map((address) => venue.positions(address, signal))).catch(() => null);
+      if (!reads || reads.slice(0, owners.length).some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
+      // The connected trading address may not be in the list of linked
+      // accounts. Its exposure must never borrow another wallet's positions.
+      const current = active ? reads[addresses.indexOf(active)] : null;
+      return {
+        ok: true,
+        data: {
+          positions: reads.slice(0, owners.length).flatMap((read) => (read.ok ? read.data.value : [])),
+          wallets: owners.length,
+          active: current?.ok ? current.data.value : null,
+        },
+      };
     },
-    `home-open:${userId}:${owners.join(',')}`,
+    `home-open:${userId}:${active}:${owners.join(',')}`,
     POSITION_REFRESH_MS,
     'foreground',
   );
   if (accounts.status !== 'ready') return accounts;
-  if (!owners.length)
+  if (!addresses.length)
     return accounts.data.ownUnread
       ? { status: 'failed', failure: authoredRefusal('error', { key: 'loadFailed' }) }
-      : { status: 'ready', data: { positions: [], wallets: 0 } };
+      : { status: 'ready', data: { positions: [], wallets: 0, active: null } };
   if (failure) return { status: 'failed', failure };
   return data ? { status: 'ready', data } : { status: 'loading' };
 }
@@ -65,8 +77,10 @@ const tone = (value: Decimal | null, hidden: boolean) => {
 type Column = 'market' | 'side' | 'size' | 'entry' | 'mark' | 'pnl' | 'go';
 
 export function OpenPositions({ hidden }: { hidden: boolean }) {
+  return <PositionsRead hidden={hidden} open={useOpenPositionsRead()} />;
+}
+export function PositionsRead({ hidden, open }: { hidden: boolean; open: Resource<Open> }) {
   const { t } = commandCopy.useCopy();
-  const open = useOpenPositionsRead();
   const positions = open.status === 'ready' ? open.data.positions : [];
   const total = positions.length > 0 ? sumOf(positions.map((position) => position.unrealisedPnl)) : null;
   useCommandValue('pnl', hidden ? null : total);

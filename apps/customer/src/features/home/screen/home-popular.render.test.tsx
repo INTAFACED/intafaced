@@ -212,7 +212,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
         [...html.matchAll(/class="portfolio-(main|scene|tabs|table|companion|impact|selected)"/g)].map((match) => match[1]);
       expect(home).toMatch(scope);
       expect(frame).toMatch(scope);
-      expect(panels(home)).toEqual(['main', 'scene', 'tabs', 'table', 'companion', 'impact', 'selected']);
+      expect(panels(home)).toEqual(['main', 'scene', 'impact', 'tabs', 'table', 'companion', 'selected']);
       expect(panels(frame)).toEqual(panels(home));
       const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
       expect(columns(frame)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);

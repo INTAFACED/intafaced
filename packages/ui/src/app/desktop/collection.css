@@ -644,9 +644,14 @@ dialog.app-plane--glass,
   overflow-wrap: anywhere;
 }
 
-/* The table and its companion share the chart's lower edge across desktop sizes. */
+/* Desktop exposure workspace. */
 .portfolio-workspace,
 .portfolio-footer {
+  --app-gain: var(--app-portfolio-up);
+  --app-down: var(--app-portfolio-down);
+  --app-line: var(--app-portfolio-line);
+  --app-text-1: var(--app-portfolio-text);
+  --app-text-3: var(--app-portfolio-mute);
   --app-t-body: var(--app-portfolio-caption);
   --app-t-label: var(--app-portfolio-caption);
   --app-t-head: var(--app-portfolio-caption);
@@ -663,7 +668,7 @@ dialog.app-plane--glass,
   display: grid;
   grid-template-columns: var(--app-portfolio-split);
   block-size: calc(100dvh - var(--app-portfolio-top) - var(--app-portfolio-foot));
-  min-block-size: calc(var(--overview) + var(--app-portfolio-ticket) + 5 * var(--app-portfolio-row));
+  min-block-size: calc(var(--app-portfolio-ticket) + var(--app-portfolio-short));
 }
 .portfolio-workspace :is(button, a) {
   font: inherit;
@@ -689,7 +694,7 @@ dialog.app-plane--glass,
   min-block-size: 0;
 }
 .portfolio-companion {
-  grid-template-rows: var(--overview) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   border-inline-start: var(--app-hairline) solid var(--app-line);
   background: var(--app-portfolio-panel);
 }
@@ -702,8 +707,8 @@ dialog.app-plane--glass,
 .portfolio-scene {
   background: var(--app-portfolio-chart);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  padding-inline: var(--app-portfolio-pad);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement);
   min-inline-size: 0;
 }
 .portfolio-workspace {
@@ -721,7 +726,6 @@ dialog.app-plane--glass,
 @media (min-width: 2200px) {
   .portfolio-workspace {
     grid-template-columns: 23% var(--app-portfolio-split);
-    --app-portfolio-row: calc(var(--app-sp-6) - 2 * var(--app-hairline));
   }
   .portfolio-main {
     grid-column: 2;
@@ -750,6 +754,22 @@ dialog.app-plane--glass,
   }
 }
 
+.portfolio-workspace[data-directory] {
+  grid-template-columns: var(--app-portfolio-split);
+}
+[data-directory] .portfolio-main {
+  grid-column: 1;
+  grid-template-rows: minmax(0, 29%) minmax(0, 1fr);
+}
+[data-directory] .portfolio-companion {
+  grid-column: 2;
+}
+.portfolio-workspace[data-closed] {
+  --app-portfolio-rail: 0%;
+}
+.portfolio-companion[hidden] {
+  display: none;
+}
 #boot-frame .app-scope > .app-grid {
   display: none;
 }

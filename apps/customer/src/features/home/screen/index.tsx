@@ -4,6 +4,7 @@ import { HOME_LINKS } from './links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
+  ChipGroup,
   useAppProduct,
   Col,
   Ledger,
@@ -22,7 +23,7 @@ import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
 import { commandCopy } from './command-copy';
 import { MoveMoneySheet, type DrawnFace, type MoveStart } from '../../money';
-import { ValueChart, ValueRanges, useValueRange } from './ValueChart';
+import { PeriodChange, TradingProfit, ValueChart, ValueRanges, useValueRange } from './ValueChart';
 import { OpenPositions, PositionsPreview } from './HomeRail';
 import { HomeMarkets } from './HomeMarkets';
 import { ActivityPanel } from './ActivityPanel';
@@ -374,7 +375,7 @@ function useOpened() {
   const [spending, setSpending] = useState(false);
   const [spent, setSpent] = useState(false);
   const [range, setRange] = useValueRange();
-  const [view, setView] = useState<PortfolioView>('holdings');
+  const [view, setView] = useState<PortfolioView>('exposure');
   return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView };
 }
 
@@ -416,6 +417,7 @@ function HomeFace({
   const { hideBalances } = usePreferences();
   const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView } = opened;
   const desktop = useAppProduct() === 'desktop';
+  const [profit, setProfit] = useState(false);
   const start = useHomeStart();
   const fresh =
     !hideBalances &&
@@ -559,7 +561,27 @@ function HomeFace({
               markets={markets}
               tickers={tickers}
               ranges={<ValueRanges range={range} onRange={setRange} />}
-              chart={<ValueChart range={range} hidden={hideBalances} />}
+              series={
+                launch && !hideBalances ? (
+                  <ChipGroup
+                    label={command.t('Chart series')}
+                    chosen={profit ? 'profit' : 'balance'}
+                    options={[
+                      { id: 'balance', label: command.t('Account value') },
+                      { id: 'profit', label: command.t('Profit tab') },
+                    ]}
+                    onChoose={(next) => setProfit(next === 'profit')}
+                  />
+                ) : null
+              }
+              chart={
+                launch && profit && !hideBalances ? (
+                  <TradingProfit range={range} hidden={false} />
+                ) : (
+                  <ValueChart range={range} hidden={hideBalances} />
+                )
+              }
+              period={<PeriodChange range={range} hidden={hideBalances} />}
               actions={<HomeActions mode={actionMode} onMove={setMove} />}
               balances={
                 <StandingStrip
@@ -570,7 +592,6 @@ function HomeFace({
                   }}
                 />
               }
-              positions={<OpenPositions hidden={hideBalances} />}
               connect={start.connect ? <ConnectCard /> : null}
               panels={order.map((id) => (
                 <div key={id} data-portfolio-panel={id}>

@@ -225,13 +225,14 @@ async function openPortfolio(page) {
 test('desktop portfolio matches the shipped layout and fits the viewport', async ({ page }) => {
   const { order, holding } = await openPortfolio(page);
   const chart = page.getByTestId('home-value-chart').locator('.app-foil');
-  await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
+  await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(77, 224, 172)');
   await expect(page.locator('#root .app-canvas[data-portfolio] .portfolio-workspace')).toBeVisible();
   for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
-    [1440, 900, 0, 1054, 363, 433, 604, 869],
-    [2560, 1440, 589, 2128, 519, 589, 1091, 1129],
-    [5120, 1440, 1976, 3625, 519, 589, 1091, 1129],
-    [1024, 768, 0, 678, 317, 387, 500, 737],
+    [1440, 900, 0, 1062, 385, 456, 456, 662],
+    [2560, 1440, 589, 2054, 512, 582, 989, 1129],
+    [5120, 1440, 1976, 3551, 512, 582, 989, 1129],
+    [1024, 768, 0, 678, 322, 393, 367, 568],
+    [1280, 720, 0, 934, 328, 399, 319, 689],
   ]) {
     await page.setViewportSize({ width, height });
     await expect
@@ -247,9 +248,10 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
           if (!overview || !companion || !selected || !row) return Infinity;
           return Math.max(
             Math.abs(overview.x - top),
-            Math.abs(overview.y - 47),
+            Math.abs(overview.y - 52),
             Math.abs(companion.x - rail),
-            Math.abs(selected.y - split),
+            Math.abs(selected.y - overview.y),
+            Math.abs(selected.y + selected.height - (companion.y + companion.height)),
             Math.abs(row.y - firstRow),
             Math.abs(orderBox.y - ticketTop),
             Math.abs(table.y + table.height - tableEnd),
@@ -291,6 +293,17 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   });
   const quotes = await demoBuy(page);
   await order.fill('100');
+  await expect(order).toHaveValue('100');
+  await expect(ticket).toContainText('0.02 PURR');
+  const stress = ticket.locator('.trace-stress');
+  await expect(stress).toContainText('4.76');
+  await stress.getByRole('button', { name: '+5%', exact: true }).click();
+  await expect(stress.locator('bdi').last()).toHaveAttribute('data-trend', 'gain');
+  await page.locator('.portfolio-snapshot a[href="/trade"]').click();
+  await expect(page.getByTestId('if-markets')).toBeVisible();
+  await expect(order).toHaveValue('100');
+  await expect(stress.getByRole('button', { name: '+5%', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.portfolio-snapshot a[href="/home"]').click();
   await expect(order).toHaveValue('100');
   await expect(ticket).toContainText('0.02 PURR');
   const review = ticket.getByRole('button', { name: 'Review buy', exact: true });

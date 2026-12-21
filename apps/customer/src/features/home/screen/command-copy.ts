@@ -1,6 +1,35 @@
 import { defineCopy } from '../../../shared/i18n';
 
 const messages = {
+  'Balance profit range': 'Balance profit and loss, {range}',
+  'Balance profit': 'Balance change after fees · no transfers',
+  'Market effect': 'Market movement',
+
+  'Trading profit range': 'Trading profit and loss, {range}',
+  'Trading profit': 'Trading profit and loss',
+  'Trading change': 'Trading account · {range}',
+  'Balance change': 'Balance change · {range}',
+  'Starting value': 'Starting value',
+  'Net deposits': 'Net deposits',
+  'Other flows': 'Other flows',
+  'Fees paid': 'Fees paid',
+  'Account value': 'Account value',
+  'Profit tab': 'Profit & loss',
+  'Chart series': 'Chart series',
+
+  Exposure: 'Exposure',
+  Leveraged: 'Leveraged',
+  Combined: 'Combined',
+  'Net exposure': 'Net exposure',
+  'Spot value': 'Spot value',
+  'Spot impact': 'Spot · 24h impact',
+  'Your asset': 'Your {asset}',
+  'Liq distance': 'Nearest liquidation',
+  'Hide panel': 'Hide details',
+  'Show panel': 'Show details',
+  'Markets home': 'Home',
+  'Day range': '24h range',
+
   'Value range': 'Range',
   '1D': '1D',
   '1W': '1W',
