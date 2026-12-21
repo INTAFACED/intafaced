@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { dec } from '../../../../data/decimal';
 import { formatAmount } from '../../../../shared/money';
 import { useNow } from '../../../../shared/use-now';
 import { useDeviceStored } from '../../../../shared/device-stored';
@@ -13,6 +14,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useExitSigner } from '../futures/VenueProtect';
 import { venueConvertCopy } from './venue-convert-copy';
 
+type PriceAsk = { from: string; to: string; amount: bigint; market: string; side: 'buy' | 'sell' };
 export type SentOrder = { at: string; side: 'buy' | 'sell'; from: string; to: string; amount: string };
 export type Unconfirmed = { actionKey: string; venueClientOrderId: string; sent?: SentOrder; limit?: true };
 export type NotFilled = { detail: string; at: string; quote: ConvertQuote | null; sent?: SentOrder; coinKept: string | null };
@@ -105,10 +107,20 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     limitKey.current = null;
   }
 
-  async function getPrice(
-    ask: { from: string; to: string; amount: bigint },
-    { quiet = false }: { quiet?: boolean } = {},
-  ): Promise<ConvertQuote | null> {
+  function matchesRequest(q: ConvertQuote, ask: PriceAsk) {
+    return (
+      q.venueId === status.venue.id &&
+      q.test === status.test &&
+      q.owner.toLowerCase() === owner.toLowerCase() &&
+      q.market === ask.market &&
+      q.side === ask.side &&
+      q.from === ask.from &&
+      q.to === ask.to &&
+      dec(q.spend) === ask.amount
+    );
+  }
+
+  async function getPrice(ask: PriceAsk, { quiet = false }: { quiet?: boolean } = {}): Promise<ConvertQuote | null> {
     const turn = ++priceTurn.current;
     setQuote({ state: 'asking' });
     setMessage(null);
@@ -118,6 +130,13 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     if (!answer.ok) {
       setReviewing(false);
       setQuote(quiet && isUnconnected(answer.code) ? { state: 'unconnected' } : { state: 'refused', detail: answer.message });
+      return null;
+    }
+    const q = answer.data;
+    if (q.quoteId !== body.quoteKey || !matchesRequest(q, ask)) {
+      setReviewing(false);
+      setPriced(null);
+      setQuote({ state: 'refused', detail: t('Price mismatch') });
       return null;
     }
     setQuote({ state: 'ready', quote: answer.data });
@@ -307,6 +326,7 @@ export function useVenueConversion(owner: string, status: VenueUp) {
     notFilled,
     reset,
     getPrice,
+    matchesRequest,
     convertNow,
     placeLimit,
     checkAgain,
