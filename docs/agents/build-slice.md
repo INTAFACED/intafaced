@@ -16,7 +16,7 @@ Be fast where a change is cheap later: wording, speed, tidiness inside one modul
 1. **The shape of the data:** stable ids that belong to one user or organisation, money as `numeric` with 18 decimal places, and created and updated times.
 2. **The interfaces:** write contracts and events first (`packages/contracts`, `packages/events`), with versions. Apps take their types from the contracts.
 3. **Who may do it:** every new endpoint checks that the caller owns what it reads or changes, and asks for a second confirmation of identity on a sensitive action. This has been the most common real bug.
-4. **The front end:** use the shell, the tokens, the shared components and the one catalogue of refusals. A new room's route goes in `apps/customer/src/app/rooms/<area>.ts`.
+4. **The front end:** use the product’s own shell, roles and components ([design](../../.claude/rules/design.md)). Keep the single catalogue of refusals. A new room's route goes in `apps/customer/src/app/rooms/<area>.ts`.
 5. **Honest states:** refuse with a typed error from the first commit. When an outside provider is missing, that part refuses and the rest is built in full. When an owner setting on the journey's path is blank, put a labelled TEST value in `tooling/profiles/test-owner-values/<service>.json`. A service's settings for the local stack are in `tooling/scripts/local-stack-services/<name>.mjs`.
 6. **Reuse:** search the shared packages before you write a helper. Build what the step asks and rewrite nothing on the side.
 
