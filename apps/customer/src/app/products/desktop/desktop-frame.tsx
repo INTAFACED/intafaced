@@ -19,22 +19,27 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account }: Bar
         </a>
         <a href={links.trade} aria-current={tab === 'trade' ? 'page' : undefined}>
           <Icon name="trade" small />
-          {t('Markets')}
+          {t('Trade')}
         </a>
         <a href={links.money}>{t('Money')}</a>
-        {!isHiddenPath(DESK_PATH) && <a href={DESK_PATH}>{t('Open the desk')} ↗</a>}
         <a href={links.account}>{t('Account')}</a>
+        {widgets && (
+          <Key variant="quiet" data-trace-widgets="" aria-haspopup="dialog" onClick={widgets}>
+            <Icon name="sliders" small />
+            {t('Widgets')}
+          </Key>
+        )}
       </nav>
       {search}
+      {!isHiddenPath(DESK_PATH) && (
+        <a className="trace-desk-link" href={DESK_PATH}>
+          {t('Open the desk')} <span aria-hidden="true">↗</span>
+        </a>
+      )}
       <a className="trace-watch-link" href={links.trade + '?tab=favorites'}>
         <Icon name="star" small />
         {t('Watchlist')}
       </a>
-      {widgets && (
-        <Key variant="quiet" data-trace-widgets="" aria-haspopup="dialog" onClick={widgets}>
-          {t('Widgets')}
-        </Key>
-      )}
       {bell}
       {account}
     </header>
