@@ -17,7 +17,7 @@ const ALERTS_POLL_MS = 30_000;
 export const useDeskAlerts = (api: ApiClient, userId: string) =>
   useVenueRead((signal) => listAlerts(api, signal), `desk-alerts:${userId}`, ALERTS_POLL_MS);
 
-const ACTIVITY_LIMIT = 50;
+const ACTIVITY_LIMIT = 200;
 
 export const useDeskTriggers = (api: ApiClient, userId: string) =>
   useVenueRead((signal) => listAlertTriggers(api, { limit: ACTIVITY_LIMIT }, signal), `desk-alert-triggers:${userId}`, ALERTS_POLL_MS);
@@ -59,11 +59,25 @@ export function ownMarkOf(read: Loadable<TickerRow>): OwnMark {
   return price ? { kind: 'known', price } : { kind: 'unpriced' };
 }
 
-export type Firing = { key: string; watched: Watched; condition: AlertCondition; targetPrice: string; firedAt: string };
+export type Firing = {
+  key: string;
+  watched: Watched;
+  condition: AlertCondition;
+  targetPrice: string;
+  markPrice: string | null;
+  firedAt: string;
+};
 
-export function firingsOf(alerts: readonly PriceAlert[], read: readonly AlertTrigger[] | null, own: OwnMarketsState): Firing[] {
-  const log = read ?? [];
+const DAY_MS = 86_400_000;
+
+export function firingsOf(
+  alerts: readonly PriceAlert[],
+  read: { readonly retentionDays: number; readonly items: readonly AlertTrigger[] } | null,
+  own: OwnMarketsState,
+): Firing[] {
+  const log = read?.items ?? [];
   const logged = new Set(log.map((one) => one.alertId));
+  const keptSince = read ? Date.now() - read.retentionDays * DAY_MS : -Infinity;
   return [
     ...log.map((one) => ({
       ...one,
@@ -71,8 +85,17 @@ export function firingsOf(alerts: readonly PriceAlert[], read: readonly AlertTri
       watched: isOwnMarketId(one.marketId) ? ownWatched(one.marketId, own) : ({ kind: 'venue', symbol: one.marketId } as const),
     })),
     ...alerts.flatMap((row) =>
-      row.kind === 'price' && row.status === 'fired' && row.firedAt && !logged.has(row.id)
-        ? [{ key: row.id, watched: watchedBy(row, own), condition: conditionOf(row), targetPrice: row.targetPrice, firedAt: row.firedAt }]
+      row.kind === 'price' && row.status === 'fired' && row.firedAt && !logged.has(row.id) && Date.parse(row.firedAt) >= keptSince
+        ? [
+            {
+              key: row.id,
+              watched: watchedBy(row, own),
+              condition: conditionOf(row),
+              targetPrice: row.targetPrice,
+              markPrice: null,
+              firedAt: row.firedAt,
+            },
+          ]
         : [],
     ),
   ].sort((a, b) => Date.parse(b.firedAt) - Date.parse(a.firedAt));
