@@ -370,6 +370,7 @@ export function jump(state: PerpLayouts, n: number): PerpLayouts {
 }
 
 export function withDesk(state: PerpLayouts, desk: DeskWorkspaceV2): PerpLayouts {
+  if (activeLayout(state).desk === desk) return state;
   return { ...state, layouts: state.layouts.map((one) => (one.id === state.active ? { ...one, desk } : one)) };
 }
 
@@ -653,6 +654,9 @@ export function chooseIn(
 } {
   const panel = desk.panels.find((one) => one.id === panelId);
   if (!panel) return { desk, order: null, reached: [] };
+  const shown = marketOf(desk, panel, deskMarket);
+  if (desk.links?.members[panelId] && shown.symbol === next.symbol && shown.venue === next.venue && shown.kind === next.kind)
+    return { desk, order: null, reached: [] };
   if (isOrderSet(panel) && desk.links?.members[panelId] === undefined) return { desk, order: next, reached: [panelId] };
   const groups = createLinkGroups(linksOn(desk, deskMarket));
   let order: DeskLinkContext | null = null;
