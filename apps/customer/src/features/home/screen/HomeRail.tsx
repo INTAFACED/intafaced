@@ -14,35 +14,46 @@ import { dec, decOrNull, isHiddenPath, marketCoin, marketName, num, ratio, share
 import { useHomeOwner, useLaunchVenue } from './HomeStanding';
 import { HomePanel, Shown, moveText, sumOf, trendOf } from './app-parts';
 
-type Open = { positions: VenuePosition[]; wallets: number };
+type Open = { positions: VenuePosition[]; wallets: number; active: VenuePosition[] | null };
 
 const POSITION_REFRESH_MS = 5_000;
 
-function useOpenPositionsRead(): Resource<Open> {
+export function useOpenPositionsRead(includeActive = false): Resource<Open> {
   const { api, userId } = useSession();
-  const owner = useHomeOwner();
+  const currentOwner = useHomeOwner();
+  const owner = includeActive ? currentOwner : null;
   const { resource: accounts } = useResource(
     (signal) => (userId ? tradingAccounts(api, signal) : Promise.resolve(authoredRefusal('aborted', { key: 'beforeDispatch' }))),
     `home-open-accounts:${userId}:${owner}`,
   );
   const owners = accounts.status === 'ready' ? accounts.data.owners : [];
+  const active = owner?.toLowerCase();
+  const addresses = active && !owners.includes(active) ? [...owners, active] : owners;
   const { data, failure } = usePolled(
     async (signal): Promise<ApiResult<Open> | null> => {
-      if (!owners.length) return null;
+      if (accounts.status !== 'ready' || !addresses.length) return null;
       const venue = venueApi(api);
-      const reads = await Promise.all(owners.map((address) => venue.positions(address, signal))).catch(() => null);
-      if (!reads || reads.some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
-      return { ok: true, data: { positions: reads.flatMap((read) => (read.ok ? read.data.value : [])), wallets: owners.length } };
+      const reads = await Promise.all(addresses.map((address) => venue.positions(address, signal))).catch(() => null);
+      if (!reads || reads.slice(0, owners.length).some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
+      const current = active ? reads[addresses.indexOf(active)] : null;
+      return {
+        ok: true,
+        data: {
+          positions: reads.slice(0, owners.length).flatMap((read) => (read.ok ? read.data.value : [])),
+          wallets: owners.length,
+          active: current?.ok ? current.data.value : null,
+        },
+      };
     },
-    `home-open:${userId}:${owners.join(',')}`,
+    `home-open:${userId}:${active}:${owners.join(',')}`,
     POSITION_REFRESH_MS,
     'foreground',
   );
   if (accounts.status !== 'ready') return accounts;
-  if (!owners.length)
+  if (!addresses.length)
     return accounts.data.ownUnread
       ? { status: 'failed', failure: authoredRefusal('error', { key: 'loadFailed' }) }
-      : { status: 'ready', data: { positions: [], wallets: 0 } };
+      : { status: 'ready', data: { positions: [], wallets: 0, active: null } };
   if (failure) return { status: 'failed', failure };
   return data ? { status: 'ready', data } : { status: 'loading' };
 }
@@ -62,11 +73,51 @@ const tone = (value: Decimal | null, hidden: boolean) => {
   return trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : '';
 };
 
-type Column = 'market' | 'side' | 'size' | 'entry' | 'mark' | 'pnl' | 'go';
+export function ActiveOrders({ owner }: { owner: string }) {
+  const { api, userId } = useSession();
+  const { t } = commandCopy.useCopy();
+  const { data, failure } = usePolled(
+    (signal) => venueApi(api).openOrders(owner, signal),
+    'home-orders:' + userId + ':' + owner,
+    POSITION_REFRESH_MS,
+    'foreground',
+  );
+  if (!data && !failure) return null;
+  const orders = failure ? null : data?.value;
+  return (
+    <section className="trace-orders" aria-label={t('Open orders')}>
+      <div>
+        <strong>{t('Open orders')}</strong>
+        <span>{orders?.length ?? t('Not read')}</span>
+        <span>{t('Active account')}</span>
+        {!isHiddenPath('/money/activity') && <a href="/money/activity?tab=orders">{t('Order history')} ›</a>}
+      </div>
+      {!!orders?.length && (
+        <ul>
+          {orders.map((order, i) => (
+            <li key={order.venueOrderId ?? order.venueClientOrderId ?? i}>
+              <Coin asset={marketCoin(order.symbol)} />
+              {marketName(order.symbol)}
+              <span data-trend={order.side === 'buy' ? 'gain' : 'loss'}>
+                {t(order.side === 'buy' ? 'Buy' : 'Sell order')} {num.coin(order.remaining)}
+              </span>
+              <span>{order.type}</span>
+              <bdi>{num.price(order.price)}</bdi>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type Column = 'market' | 'side' | 'size' | 'entry' | 'mark' | 'pnl' | 'liquidation' | 'margin' | 'go';
 
 export function OpenPositions({ hidden }: { hidden: boolean }) {
+  return <PositionsRead hidden={hidden} open={useOpenPositionsRead()} />;
+}
+export function PositionsRead({ hidden, open, trace }: { hidden: boolean; open: Resource<Open>; trace?: boolean }) {
   const { t } = commandCopy.useCopy();
-  const open = useOpenPositionsRead();
   const positions = open.status === 'ready' ? open.data.positions : [];
   const total = positions.length > 0 ? sumOf(positions.map((position) => position.unrealisedPnl)) : null;
   useCommandValue('pnl', hidden ? null : total);
@@ -76,6 +127,12 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
     { id: 'size', label: t('Size') },
     { id: 'entry', label: t('Entry') },
     { id: 'mark', label: t('Mark') },
+    ...(trace
+      ? [
+          { id: 'liquidation' as const, label: t('Est liquidation') },
+          { id: 'margin' as const, label: t('Margin used') },
+        ]
+      : []),
     { id: 'pnl', label: t('Unrealised P&L') },
     { id: 'go', label: <span data-sr-only="">{t('Open the desk')}</span> },
   ];
@@ -99,6 +156,8 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
       share: moveText(unrealisedShare(position)),
       trend: hidden ? ('flat' as const) : trendOf(unrealisedPnl),
       tone: tone(unrealisedPnl, hidden),
+      liquidation: position.liquidationPrice?.known ? num.price(position.liquidationPrice.value) : num.price(null),
+      margin: num.money(position.margin),
       entry: num.price(position.entryPrice),
       mark: num.price(position.markPrice),
     };
@@ -187,6 +246,8 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
                     size: <span className="app-num">{row.size}</span>,
                     entry: <span className="app-num">{row.entry}</span>,
                     mark: <span className="app-num">{row.mark}</span>,
+                    liquidation: <Shown value={row.liquidation} hidden={hidden} slot="amount" />,
+                    margin: <Shown value={row.margin} hidden={hidden} slot="amount" />,
                     pnl: (
                       <span className={`app-num${row.tone}`}>
                         {row.pnl} {hidden ? null : <span className="app-label">{row.share}</span>}

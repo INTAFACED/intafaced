@@ -1,3 +1,5 @@
+import type { TicketView } from '../../../../shared/trace';
+import { PriceMove } from './PriceMove';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Col, Grid, Key, Panel, Seg } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
@@ -175,28 +177,37 @@ export function PortfolioTicket({
   owner,
   status,
   fallback,
+  view,
 }: {
   asset: string;
   owner: string;
   status: VenueUp;
   fallback: ReactNode;
+  view: TicketView;
 }) {
   const session = useDeskSession(owner, status);
   const pairs = usePairs();
-  const [tab, setTab] = useState<TradeTab>('buy');
+  const [tab, setTab] = useState<TradeTab>(view.work.sides.get(asset) ?? 'buy');
   if (!pairs.data?.pairs.some((p) => p.base === asset && p.quote === PAY)) return <>{fallback}</>;
   return (
     <DeskSessionScope session={session} owner={owner} status={status}>
       <Trading
         inline
-        key={owner + ':' + asset}
+        view={view}
+        key={owner + ':' + asset + ':' + tab}
         status={status}
         owner={owner}
         session={session}
         pairs={pairs.data}
         asked={{ asset, from: null, to: null }}
         tab={tab}
-        onTab={setTab}
+        onTab={(next) => {
+          if (next !== 'convert') {
+            view.work.sides.set(asset, next);
+            view.remember();
+            setTab(next);
+          }
+        }}
         open
         onOpen={() => {}}
         onClose={() => {}}
@@ -207,6 +218,7 @@ export function PortfolioTicket({
 
 function Trading({
   inline = false,
+  view,
   status,
   tab,
   onTab,
@@ -217,11 +229,30 @@ function Trading({
   session,
   pairs,
   asked,
-}: Shared & { inline?: boolean; owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
+}: Shared & {
+  inline?: boolean;
+  view?: TicketView;
+  owner: string;
+  session: DeskSession;
+  pairs: NonNullable<PairsRead['data']>;
+  asked: Asked;
+}) {
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
   const vt = venueConvertCopy.useCopy().t;
+  const draftKey = JSON.stringify([asked.asset, tab]);
   const trade = useTrade({
+    ...(view
+      ? {
+          draft: {
+            saved: view.work.drafts.get(draftKey),
+            write: (value) => {
+              view.work.drafts.set(draftKey, value);
+              view.remember();
+            },
+          },
+        }
+      : {}),
     owner,
     status,
     pairs: pairs.pairs,
@@ -238,7 +269,7 @@ function Trading({
   const toForm = () => setAside({ at: 'form' });
   const close = () => {
     if (conversion.busy) return;
-    if (conversion.done || conversion.notFilled || conversion.limitDone) trade.restart();
+    if (conversion.done || conversion.notFilled || conversion.limitDone || (inline && conversion.reviewing)) trade.restart();
     conversion.setReviewing(false);
     trade.limitReview.close();
     toForm();
@@ -382,21 +413,24 @@ function Trading({
   if (inline && shown.step === 'form') {
     return (
       <div data-testid="portfolio-order">
-        <Seg
-          label={t('Buy, sell or convert')}
-          chosen={tab}
-          options={[
-            { id: 'buy', label: t('Buy') + ' ' + trade.base },
-            { id: 'sell', label: t('Sell') + ' ' + trade.base },
-          ]}
-          onChoose={(next) => {
-            if (next !== tab) {
-              trade.restart();
-              onTab(next);
-            }
-          }}
-        />
+        <div className="trace-direction" data-side={tab}>
+          <strong>{t('Preview trade')}</strong>
+          <Seg
+            label={t('Buy, sell or convert')}
+            chosen={tab}
+            options={[
+              { id: 'buy', label: t('Buy') + ' ' + trade.base },
+              { id: 'sell', label: t('Sell') + ' ' + trade.base },
+            ]}
+            onChoose={(next) => {
+              if (next !== tab) {
+                onTab(next);
+              }
+            }}
+          />
+        </div>
         {shown.body}
+        {view && <PriceMove view={view} trade={trade} />}
         {shown.foot}
       </div>
     );

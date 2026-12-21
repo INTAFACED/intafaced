@@ -1,3 +1,4 @@
+import type { Draft } from '../../../../shared/trace';
 import { useMemo, useRef, useState } from 'react';
 import { useVenueTickers } from '../../../../data';
 import { formatAmount, parseAmount } from '../../../../shared/money';
@@ -51,6 +52,7 @@ export function useTrade({
   paused,
   tab,
   asked,
+  draft,
   onAssetChange,
   t,
 }: {
@@ -61,6 +63,7 @@ export function useTrade({
   paused: boolean;
   tab: TradeTab;
   asked: Asked;
+  draft?: { saved: Draft | undefined; write: (value: Draft) => void };
   onAssetChange: (asset: string) => void;
   t: TradeCopy;
 }) {
@@ -79,8 +82,8 @@ export function useTrade({
         ? { from: PAY, to: asked.asset }
         : null,
   );
-  const [amount, setAmount] = useState('');
-  const [inCoin, setInCoin] = useState(false);
+  const [amount, setAmount] = useState(draft?.saved?.amount ?? '');
+  const [inCoin, setInCoin] = useState(draft?.saved?.inCoin ?? false);
   const [limit, setLimit] = useState(false);
   const [target, setTarget] = useState('');
   const balances = conversion.account.balances.data?.value ?? null;
@@ -150,12 +153,14 @@ export function useTrade({
   const canRest = resting && ready && targetUnits !== null && targetUnits > 0n && partner === null;
 
   const restart = () => {
+    draft?.write({ amount: '', inCoin: false });
     setAmount('');
     reset();
   };
   const type = (next: string) => {
     if (next === amount) return;
     reset();
+    draft?.write({ amount: next, inCoin });
     setAmount(next);
   };
   const shareOf = (parts: bigint) => {
@@ -213,6 +218,7 @@ export function useTrade({
     setInCoin: (next: boolean) => {
       setInCoin(next);
       restart();
+      draft?.write({ amount: '', inCoin: next });
     },
     setLimit: (next: boolean) => {
       setLimit(next);
@@ -249,7 +255,10 @@ export function useTrade({
         if (reviewing.current !== order) return;
         const current = quote && conversion.matchesRequest(quote, order) && Date.now() < Date.parse(quote.freshUntil);
         const fresh = current ? quote : await conversion.getPrice(order);
-        if (fresh) conversion.setReviewing(true);
+        if (fresh && reviewing.current === order) {
+          draft?.write({ amount: '', inCoin: false });
+          conversion.setReviewing(true);
+        }
       } finally {
         if (reviewing.current === order) reviewing.current = null;
       }

@@ -15,12 +15,12 @@
 
 /* SC 2.4.7 and 2.4.13: one ring for every focusable thing, with a page-coloured halo so it holds 3:1 on any
    glass or glow behind it. Components may draw their own on top; this is the floor. */
-:where([data-palette='titanium']) :where(:focus-visible) {
+:where([data-palette='titanium'], [data-palette='trace']) :where(:focus-visible) {
   outline: var(--app-focus-ring, 2px solid CanvasText);
   outline-offset: var(--app-focus-gap, 2px);
   box-shadow: 0 0 0 4px var(--app-page, Canvas);
 }
-:where(:root[data-look='lit']) :where(:focus-visible):not(:where([data-palette='titanium'] *)) {
+:where(:root[data-look='lit']) :where(:focus-visible):not(:where([data-palette='titanium'] *, [data-palette='trace'] *)) {
   outline: 2px solid var(--lit-focus, CanvasText);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--lit-page, Canvas);

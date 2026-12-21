@@ -1,6 +1,20 @@
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
+  'Your exposure': 'Your exposure',
+  'Market prices': 'Market prices',
+  'Market moves': 'Market moves',
+  Flat: '{count} flat',
+  Unavailable: '{count} unknown',
+  Rising: '{count} up',
+  Falling: '{count} down',
+  'No moves': 'No 24h price changes reported.',
+  'In market': 'In market',
+  'Asset net': 'Asset net',
+  'Spot impact': 'Spot · 24h impact',
+  'Inspect market': 'Inspect {asset}',
+  'Measure market': 'Measure price history',
+
   Markets: 'Markets',
   'Buy on desk': 'Buy {asset} on Pro Desk',
   'Pro Desk': 'Pro Desk',

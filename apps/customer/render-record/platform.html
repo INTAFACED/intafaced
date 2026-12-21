@@ -1,8 +1,8 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1" data-portfolio="">
-<header class="app-topbar-l" data-obscures="top">
+<div data-system="app" class="app-shell app-canvas" data-palette="trace" tabindex="-1" data-portfolio="">
+<header class="app-topbar-l" data-obscures="top" data-trace-bar="">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -14,14 +14,20 @@
 </span>
 </a>
 <nav aria-label="Main navigation">
-<a href="/home" aria-current="page">Home</a>
-<a href="/trade">Trade</a>
+<a href="/home" aria-current="page">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
+</path>
+</svg>Home</a>
+<a href="/trade">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Markets</a>
 <a href="/money">Money</a>
+<a href="/trade/futures">Pro Desk ↗</a>
 <a href="/uc/account">Account</a>
-<button type="button" class="app-widget-key" aria-haspopup="dialog">Widgets</button>
 </nav>
-<span class="app-topbar-l__space">
-</span>
 <div class="tb-search-host">
 <button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -32,6 +38,12 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </button>
 </div>
+<a class="trace-watch-link" href="/trade?tab=favorites">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>Watchlist</a>
+<button data-trace-widgets="" aria-haspopup="dialog" type="button" class="app-key app-key--quiet">Widgets</button>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
@@ -56,6 +68,16 @@
 <div class="portfolio-workspace">
 <div class="portfolio-main">
 <section class="portfolio-scene" data-testid="home-hero">
+<div class="trace-history">
+<div class="portfolio-tools">
+<div class="app-chips" role="group" aria-label="Range">
+<button type="button" class="app-chip" aria-pressed="false">1D</button>
+<button type="button" class="app-chip" aria-pressed="false">1W</button>
+<button type="button" class="app-chip" aria-pressed="true">1M</button>
+<button type="button" class="app-chip" aria-pressed="false">3M</button>
+<button type="button" class="app-chip" aria-pressed="false">All</button>
+</div>
+</div>
 <div class="portfolio-overview">
 <div>
 <div class="hm-where">
@@ -119,67 +141,32 @@
 </div>
 </div>
 </div>
+<span>Not counted • ZED</span>
 <div class="portfolio-plot">
 <p class="app-label app-t2">Recorded balances · USD</p>
 <div data-testid="home-value-chart" data-of="total">
 <div class="app-scale" data-kind="balance" style="--scale-rail: 11ch;">
-<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Your value over time, 1D" aria-describedby="_r_2_" aria-valuemin="0" aria-valuemax="288" aria-valuenow="288" aria-valuetext="$12,481.91 Today, 12:00 · Balance change +$199.00">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Your value over time, 1M" aria-describedby="_r_2_" aria-valuemin="0" aria-valuemax="720" aria-valuenow="720" aria-valuetext="$12,481.91 Today, 12:00 · Balance change +$199.00">
 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <defs>
-<path id="_r_3_face" d="M0 92L3.5 90.9l3.4 -1L10.4 89l3.5 -0.8l3.5 -0.6l3.4 -0.5l3.5 -0.4l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.1L45.1 87l3.5 0.2l3.5 0.1l3.5 0.1L59 87.3l3.5 -0.1L66 87l3.4 -0.2l3.5 -0.4l3.5 -0.3l3.5 -0.5l3.4 -0.4l3.5 -0.4l3.5 -0.4L93.8 84l3.4 -0.4l3.5 -0.3L104.2 83l3.4 -0.3l3.5 -0.2l3.5 -0.4l3.5 -0.3l3.4 -0.4L125 80.9l3.5 -0.6l3.4 -0.6l3.5 -0.8l3.5 -0.8l3.5 -0.8l3.4 -0.9l3.5 -0.9l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.5l3.5 -0.5l3.4 -0.3l3.5 -0.1l3.5 0l3.5 0.2l3.4 0.3l3.5 0.4l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.4l3.5 0.3l3.5 0.3l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.1l3.5 0.1l3.4 -0.1l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.5l3.5 -0.6l3.5 -0.8L295.1 75l3.5 -0.9l3.5 -0.9l3.5 -1L309 71.3l3.5 -0.8L316 69.7L319.4 69l3.5 -0.5l3.5 -0.4l3.5 -0.3l3.4 -0.2l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0l3.4 0.1l3.5 0l3.5 -0.1l3.5 -0.1l3.4 -0.2L375 67.4l3.5 -0.3l3.4 -0.2l3.5 -0.3l3.5 -0.2l3.5 -0.3l3.4 -0.2l3.5 -0.1l3.5 -0.2l3.5 -0.1l3.4 -0.1l3.5 -0.2L416.7 65l3.4 -0.3l3.5 -0.3l3.5 -0.5l3.5 -0.7L434 62.5l3.5 -0.9L441 60.5l3.4 -1.1l3.5 -1.3l3.5 -1.3l3.5 -1.3l3.4 -1.4l3.5 -1.3l3.5 -1.3l3.5 -1.2l3.4 -1l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.6l3.5 -0.4l3.5 -0.4l3.4 -0.3L500 45l3.5 -0.2l3.4 -0.3l3.5 -0.2l3.5 -0.2l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.3l3.5 -0.2l3.4 -0.2l3.5 -0.2l3.5 -0.1l3.4 0l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.2l3.5 0.3l3.5 0.2l3.4 0.3l3.5 0.1l3.5 0.1l3.5 0l3.4 -0.2l3.5 -0.3l3.5 -0.4l3.5 -0.6l3.4 -0.7l3.5 -0.7L604.2 40l3.4 -0.8l3.5 -0.9l3.5 -0.8l3.5 -0.8L621.5 36L625 35.4l3.5 -0.5l3.4 -0.4l3.5 -0.3l3.5 -0.1L642.4 34l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0l3.5 0l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0l3.5 0.1l3.5 0.2l3.4 0.3l3.5 0.3l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.6l3.5 0.6l3.4 0.6l3.5 0.4l3.5 0.4l3.4 0.2l3.5 0.1l3.5 -0.1l3.5 -0.3l3.4 -0.4L750 38.9l3.5 -0.7l3.4 -0.7l3.5 -0.9l3.5 -0.8l3.5 -0.9l3.4 -0.8l3.5 -0.8l3.5 -0.8l3.5 -0.7l3.4 -0.6l3.5 -0.5l3.5 -0.5l3.4 -0.5l3.5 -0.4l3.5 -0.5l3.5 -0.4L809 27.9l3.5 -0.5L816 26.9l3.4 -0.6l3.5 -0.6l3.5 -0.5l3.5 -0.6L833.3 24l3.5 -0.5l3.5 -0.4l3.5 -0.4l3.4 -0.2l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.2l3.5 0.2l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.6l3.5 -0.7l3.5 -0.8l3.5 -0.9l3.4 -1l3.5 -1.1l3.5 -1.1l3.4 -1l3.5 -1l3.5 -0.9l3.5 -0.8L934 11.9l3.5 -0.6L941 10.8l3.4 -0.4L947.9 10l3.5 -0.3l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.2l3.5 -0.2l3.4 -0.2l3.5 -0.1L979.2 8l3.4 0l3.5 0l3.5 0.1l3.5 0l3.4 0.1l3.5 0.1L1000 100L0 100Z">
-</path>
-<linearGradient id="_r_3_metal" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
-<stop stop-color="var(--app-text-1)" stop-opacity=".44">
+<linearGradient id="_r_3_area" x1="0" y1="0" x2="0" y2="1">
+<stop stop-color="currentColor" stop-opacity=".22">
 </stop>
-<stop offset=".24" stop-color="var(--app-text-2)" stop-opacity=".19">
-</stop>
-<stop offset="1" stop-color="var(--app-text-3)" stop-opacity=".015">
+<stop offset="1" stop-color="currentColor" stop-opacity=".015">
 </stop>
 </linearGradient>
-<linearGradient id="_r_3_fade" x1="0" y1="0" x2="0" y2="1">
-<stop stop-opacity=".66" stop-color="var(--app-foil)">
-</stop>
-<stop offset="1" stop-opacity=".05" stop-color="var(--app-foil)">
-</stop>
-</linearGradient>
-<pattern id="_r_3_ribs" width="12" height="100" patternUnits="userSpaceOnUse">
-<rect width="2.7" height="100" fill="url(#_r_3_fade)">
-</rect>
-</pattern>
-<path id="_r_3_line" data-line="" d="M0 92L3.5 90.9l3.4 -1L10.4 89l3.5 -0.8l3.5 -0.6l3.4 -0.5l3.5 -0.4l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.1L45.1 87l3.5 0.2l3.5 0.1l3.5 0.1L59 87.3l3.5 -0.1L66 87l3.4 -0.2l3.5 -0.4l3.5 -0.3l3.5 -0.5l3.4 -0.4l3.5 -0.4l3.5 -0.4L93.8 84l3.4 -0.4l3.5 -0.3L104.2 83l3.4 -0.3l3.5 -0.2l3.5 -0.4l3.5 -0.3l3.4 -0.4L125 80.9l3.5 -0.6l3.4 -0.6l3.5 -0.8l3.5 -0.8l3.5 -0.8l3.4 -0.9l3.5 -0.9l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.5l3.5 -0.5l3.4 -0.3l3.5 -0.1l3.5 0l3.5 0.2l3.4 0.3l3.5 0.4l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.4l3.5 0.3l3.5 0.3l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.1l3.5 0.1l3.4 -0.1l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.5l3.5 -0.6l3.5 -0.8L295.1 75l3.5 -0.9l3.5 -0.9l3.5 -1L309 71.3l3.5 -0.8L316 69.7L319.4 69l3.5 -0.5l3.5 -0.4l3.5 -0.3l3.4 -0.2l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0l3.4 0.1l3.5 0l3.5 -0.1l3.5 -0.1l3.4 -0.2L375 67.4l3.5 -0.3l3.4 -0.2l3.5 -0.3l3.5 -0.2l3.5 -0.3l3.4 -0.2l3.5 -0.1l3.5 -0.2l3.5 -0.1l3.4 -0.1l3.5 -0.2L416.7 65l3.4 -0.3l3.5 -0.3l3.5 -0.5l3.5 -0.7L434 62.5l3.5 -0.9L441 60.5l3.4 -1.1l3.5 -1.3l3.5 -1.3l3.5 -1.3l3.4 -1.4l3.5 -1.3l3.5 -1.3l3.5 -1.2l3.4 -1l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.6l3.5 -0.4l3.5 -0.4l3.4 -0.3L500 45l3.5 -0.2l3.4 -0.3l3.5 -0.2l3.5 -0.2l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.3l3.5 -0.2l3.4 -0.2l3.5 -0.2l3.5 -0.1l3.4 0l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.2l3.5 0.3l3.5 0.2l3.4 0.3l3.5 0.1l3.5 0.1l3.5 0l3.4 -0.2l3.5 -0.3l3.5 -0.4l3.5 -0.6l3.4 -0.7l3.5 -0.7L604.2 40l3.4 -0.8l3.5 -0.9l3.5 -0.8l3.5 -0.8L621.5 36L625 35.4l3.5 -0.5l3.4 -0.4l3.5 -0.3l3.5 -0.1L642.4 34l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0l3.5 0l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0l3.5 0.1l3.5 0.2l3.4 0.3l3.5 0.3l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.6l3.5 0.6l3.4 0.6l3.5 0.4l3.5 0.4l3.4 0.2l3.5 0.1l3.5 -0.1l3.5 -0.3l3.4 -0.4L750 38.9l3.5 -0.7l3.4 -0.7l3.5 -0.9l3.5 -0.8l3.5 -0.9l3.4 -0.8l3.5 -0.8l3.5 -0.8l3.5 -0.7l3.4 -0.6l3.5 -0.5l3.5 -0.5l3.4 -0.5l3.5 -0.4l3.5 -0.5l3.5 -0.4L809 27.9l3.5 -0.5L816 26.9l3.4 -0.6l3.5 -0.6l3.5 -0.5l3.5 -0.6L833.3 24l3.5 -0.5l3.5 -0.4l3.5 -0.4l3.4 -0.2l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.2l3.5 0.2l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.6l3.5 -0.7l3.5 -0.8l3.5 -0.9l3.4 -1l3.5 -1.1l3.5 -1.1l3.4 -1l3.5 -1l3.5 -0.9l3.5 -0.8L934 11.9l3.5 -0.6L941 10.8l3.4 -0.4L947.9 10l3.5 -0.3l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.2l3.5 -0.2l3.4 -0.2l3.5 -0.1L979.2 8l3.4 0l3.5 0l3.5 0.1l3.5 0l3.4 0.1l3.5 0.1" vector-effect="non-scaling-stroke">
+<path id="_r_3_line" data-line="" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0" vector-effect="non-scaling-stroke">
 </path>
-<path id="_r_3_gain" d="M0 92 L3.5 90.9 L6.9 89.9 L10.4 89 L13.9 88.2 L17.4 87.6 L20.8 87.1 L24.3 86.7 L27.8 86.6 L31.3 86.5 L34.7 86.6 L38.2 86.7 L41.7 86.8 L45.1 87 L48.6 87.2 L52.1 87.3 L55.6 87.4 L59 87.3 L62.5 87.2 L66 87 L69.4 86.8 L72.9 86.4 L76.4 86.1 L79.9 85.6 L83.3 85.2 L86.8 84.8 L90.3 84.4 L93.8 84 L97.2 83.6 L100.7 83.3 L104.2 83 L107.6 82.7 L111.1 82.5 L114.6 82.1 L118.1 81.8 L121.5 81.4 L125 80.9 L128.5 80.3 L131.9 79.7 L135.4 78.9 L138.9 78.1 L142.4 77.3 L145.8 76.4 L149.3 75.5 L152.8 74.6 L156.3 73.8 L159.7 73.1 L163.2 72.6 L166.7 72.1 L170.1 71.8 L173.6 71.7 L177.1 71.7 L180.6 71.9 L184 72.2 L187.5 72.6 L191 73.1 L194.4 73.6 L197.9 74.2 L201.4 74.7 L204.9 75.2 L208.3 75.7 L211.8 76.1 L215.3 76.4 L218.8 76.7 L222.2 76.9 L225.7 77 L229.2 77.1 L232.6 77.2 L236.1 77.3 L239.6 77.4 L243.1 77.6 L246.5 77.7 L250 77.9 L253.5 78.1 L256.9 78.2 L260.4 78.4 L263.9 78.5 L267.4 78.6 L270.8 78.5 L274.3 78.4 L277.8 78.1 L281.3 77.7 L284.7 77.2 L288.2 76.6 L291.7 75.8 L295.1 75 L298.6 74.1 L302.1 73.2 L305.6 72.2 L309 71.3 L312.5 70.5 L316 69.7 L319.4 69 L322.9 68.5 L326.4 68.1 L329.9 67.8 L333.3 67.6 L336.8 67.6 L340.3 67.6 L343.8 67.7 L347.2 67.8 L350.7 67.9 L354.2 67.9 L357.6 68 L361.1 68 L364.6 67.9 L368.1 67.8 L371.5 67.6 L375 67.4 L378.5 67.1 L381.9 66.9 L385.4 66.6 L388.9 66.4 L392.4 66.1 L395.8 65.9 L399.3 65.8 L402.8 65.6 L406.3 65.5 L409.7 65.4 L413.2 65.2 L416.7 65 L420.1 64.7 L423.6 64.4 L427.1 63.9 L430.6 63.2 L434 62.5 L437.5 61.6 L441 60.5 L444.4 59.4 L447.9 58.1 L451.4 56.8 L454.9 55.5 L458.3 54.1 L461.8 52.8 L465.3 51.5 L468.8 50.3 L472.2 49.3 L475.7 48.4 L479.2 47.6 L482.6 46.9 L486.1 46.3 L489.6 45.9 L493.1 45.5 L496.5 45.2 L500 45 L503.5 44.8 L506.9 44.5 L510.4 44.3 L513.9 44.1 L517.4 43.8 L520.8 43.5 L524.3 43.2 L527.8 42.9 L531.3 42.7 L534.7 42.5 L538.2 42.3 L541.7 42.2 L545.1 42.2 L548.6 42.3 L552.1 42.4 L555.6 42.6 L559 42.8 L562.5 43.1 L566 43.3 L569.4 43.6 L572.9 43.7 L576.4 43.8 L579.9 43.8 L583.3 43.6 L586.8 43.3 L590.3 42.9 L593.8 42.3 L597.2 41.6 L600.7 40.9 L604.2 40 L607.6 39.2 L611.1 38.3 L614.6 37.5 L618.1 36.7 L621.5 36 L625 35.4 L628.5 34.9 L631.9 34.5 L635.4 34.2 L638.9 34.1 L642.4 34 L645.8 34 L649.3 34 L652.8 34 L656.3 34.1 L659.7 34.2 L663.2 34.2 L666.7 34.2 L670.1 34.2 L673.6 34.2 L677.1 34.2 L680.6 34.3 L684 34.3 L687.5 34.4 L691 34.6 L694.4 34.9 L697.9 35.2 L701.4 35.7 L704.9 36.2 L708.3 36.7 L711.8 37.3 L715.3 37.9 L718.8 38.5 L722.2 39.1 L725.7 39.5 L729.2 39.9 L732.6 40.1 L736.1 40.2 L739.6 40.1 L743.1 39.8 L746.5 39.4 L750 38.9 L753.5 38.2 L756.9 37.5 L760.4 36.6 L763.9 35.8 L767.4 34.9 L770.8 34.1 L774.3 33.3 L777.8 32.5 L781.3 31.8 L784.7 31.2 L788.2 30.7 L791.7 30.2 L795.1 29.7 L798.6 29.3 L802.1 28.8 L805.6 28.4 L809 27.9 L812.5 27.4 L816 26.9 L819.4 26.3 L822.9 25.7 L826.4 25.2 L829.9 24.6 L833.3 24 L836.8 23.5 L840.3 23.1 L843.8 22.7 L847.2 22.5 L850.7 22.4 L854.2 22.3 L857.6 22.4 L861.1 22.5 L864.6 22.7 L868.1 22.9 L871.5 23.1 L875 23.2 L878.5 23.3 L881.9 23.3 L885.4 23.2 L888.9 22.9 L892.4 22.5 L895.8 21.9 L899.3 21.2 L902.8 20.4 L906.3 19.5 L909.7 18.5 L913.2 17.4 L916.7 16.3 L920.1 15.3 L923.6 14.3 L927.1 13.4 L930.6 12.6 L934 11.9 L937.5 11.3 L941 10.8 L944.4 10.4 L947.9 10 L951.4 9.7 L954.9 9.4 L958.3 9.1 L961.8 8.8 L965.3 8.6 L968.8 8.4 L972.2 8.2 L975.7 8.1 L979.2 8 L982.6 8 L986.1 8 L989.6 8.1 L993.1 8.1 L996.5 8.2 L1000 8.3" vector-effect="non-scaling-stroke">
-</path>
-<linearGradient class="app-gain" id="_r_3_wash" x1="0" y1="0" x2="0" y2="1">
-<stop stop-color="currentColor" stop-opacity=".38">
-</stop>
-<stop offset=".9" stop-color="currentColor" stop-opacity="0">
-</stop>
-</linearGradient>
-<clipPath id="_r_3_above">
-<rect width="1000" height="92">
-</rect>
-</clipPath>
 </defs>
-<path d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
+<path d="M0 8h1000M0 50h1000M0 92h1000" stroke="var(--app-line-2)" vector-effect="non-scaling-stroke">
 </path>
-<use href="#_r_3_face" fill="url(#_r_3_metal)">
-</use>
-<use href="#_r_3_face" fill="url(#_r_3_wash)" clip-path="url(#_r_3_above)">
-</use>
-<use href="#_r_3_face" fill="url(#_r_3_ribs)">
-</use>
+<path d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0L1000 100L0 100Z" fill="url(#_r_3_area)">
+</path>
 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-<path d="M8.7 87.6V92M29.5 86.5V87.6M50.3 86.7V87.4M71.2 85.6V87.3M92 83.3V85.6M112.8 81.4V83.3M133.7 77.3V81.4M154.5 72.6V77.3M175.3 71.7V72.6M196.2 72.2V75.2M217 75.2V77M237.8 77V77.7M258.7 77.7V78.6M279.5 76.6V78.6M300.3 71.3V76.6M321.2 67.8V71.3M342 67.6V67.9M362.8 67.6V68M383.7 66.1V67.6M404.5 65.2V66.1M425.3 62.5V65.2M446.2 55.5V62.5M467 48.4V55.5M487.8 45.2V48.4M508.7 43.8V45.2M529.5 42.3V43.8M550.3 42.2V42.8M571.2 42.8V43.8M592 40.9V43.8M612.8 36V40.9M633.7 34V36M654.5 34V34.2M675.3 34.2V34.3M696.2 34.3V36.2M717 36.2V39.5M737.8 39.4V40.2M758.7 34.9V39.4M779.5 30.7V34.9M800.3 27.9V30.7M821.2 24.6V27.9M842 22.4V24.6M862.8 22.3V23.1M883.7 22.5V23.3M904.5 17.4V22.5M925.3 11.9V17.4M946.2 9.4V11.9M967 8.1V9.4M987.8 8V8.2M1000 8.2V8.3" opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke">
+<path d="M9 87.4V92M28.5 86.5V87.4M47.9 86.6V87.4M67.4 86.1V87.4M86.8 83.8V86.1M106.3 82.1V83.8M125.7 79.1V82.1M145.1 74.3V79.1M164.6 71.7V74.3M184 71.7V73.4M203.5 73.4V76.1M222.9 76.1V77.2M242.4 77.2V78M261.8 78V78.6M281.3 76.2V78.5M300.7 71.1V76.2M320.1 67.9V71.1M339.6 67.6V67.9M359 67.8V68M378.5 66.5V67.8M397.9 65.5V66.5M417.4 64V65.5M436.8 58.9V64M456.3 51.5V58.9M475.7 46.5V51.5M495.1 44.7V46.5M514.6 43.3V44.7M534 42.2V43.3M553.5 42.2V43.1M572.9 43.1V43.8M592.4 40.7V43.7M611.8 36.1V40.7M631.3 34V36.1M650.7 34V34.2M689.6 34.2V35.3M709 35.3V38.4M728.5 38.4V40.2M747.9 37.5V40.2M767.4 32.8V37.5M786.8 29.6V32.8M806.3 27V29.6M825.7 23.8V27M845.1 22.3V23.8M864.6 22.3V23.2M884 22.4V23.3M903.5 17.6V22.4M922.9 12.3V17.6M942.4 9.7V12.3M961.8 8.3V9.7M981.3 8V8.3M995.8 8.1V8.3" opacity=".52" stroke-width="1" vector-effect="non-scaling-stroke">
 </path>
 <use href="#_r_3_line" stroke-width="1.65">
 </use>
-<g clip-path="url(#_r_3_above)" class="app-gain" stroke="currentColor">
-<use href="#_r_3_gain" stroke-width="4" opacity=".19">
-</use>
-<use href="#_r_3_gain" stroke-width="2.2">
-</use>
-</g>
 <use href="#_r_3_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
 </use>
 </g>
@@ -194,14 +181,14 @@
 <span style="top: 92%;">$12,282.91</span>
 </div>
 <svg class="app-scale__activity" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
-<path d="M8.7 22v-12.5M29.5 22v-2.5M50.3 22v-1.9M71.2 22v-4.8M92 22v-6.5M112.8 22v-5.5M133.7 22v-11.6M154.5 22v-13.3M175.3 22v-1M196.2 22v-8.5M217 22v-5.1M237.8 22v-2M258.7 22v-2.4M279.5 22v-5.5M300.3 22v-14.9M321.2 22v-9.9M342 22v-0.2M362.8 22v-0.7M383.7 22v-4.2M404.5 22v-2.6M425.3 22v-7.7M446.2 22v-19.8M467 22v-20M487.8 22v-8.8M508.7 22v-4.1M529.5 22v-4.1M550.3 22v-1.4M571.2 22v-2.6M592 22v-8.1M612.8 22v-13.7M633.7 22v-5.7M654.5 22v-0.6M675.3 22v-0.3M696.2 22v-5.2M717 22v-9.5M737.8 22v-0.3M758.7 22v-12.7M779.5 22v-11.9M800.3 22v-7.7M821.2 22v-9.5M842 22v-6.2M862.8 22v-2M883.7 22v-1.7M904.5 22v-14.3M925.3 22v-15.5M946.2 22v-7.1M967 22v-3.6M987.8 22v-0.3M1000 22v-0.3" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
+<path d="M9 22v-12.4M28.5 22v-2.2M47.9 22v-1.9M67.4 22v-3.5M86.8 22v-6.2M106.3 22v-4.6M125.7 22v-8.2M145.1 22v-13M164.6 22v-7.1M184 22v-4.6M203.5 22v-7.5M222.9 22v-2.9M242.4 22v-2M261.8 22v-1.6M281.3 22v-6.4M300.7 22v-13.7M320.1 22v-8.9M339.6 22v-0.1M359 22v-0M378.5 22v-3.6M397.9 22v-2.6M417.4 22v-4.1M436.8 22v-13.8M456.3 22v-20M475.7 22v-13.5M495.1 22v-5M514.6 22v-3.9M534 22v-2.9M553.5 22v-2.4M572.9 22v-1.6M592.4 22v-8M611.8 22v-12.4M631.3 22v-5.7M650.7 22v-0.3M670.1 22v-0.2M689.6 22v-2.9M709 22v-8.4M728.5 22v-4.7M747.9 22v-7.4M767.4 22v-12.6M786.8 22v-8.6M806.3 22v-7.1M825.7 22v-8.7M845.1 22v-4M864.6 22v-2.3M884 22v-2.1M903.5 22v-12.9M922.9 22v-14.4M942.4 22v-7.1M961.8 22v-3.7M981.3 22v-0.7M995.8 22v-0.7" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke">
 </path>
 </svg>
 <span class="app-scale__unit">USD</span>
 <div class="app-scale__times" aria-hidden="true">
-<span style="left: 0%; transform: translateX(-0%);">12:00</span>
-<span style="left: 50%; transform: translateX(-50%);">00:00</span>
-<span style="left: 100%; transform: translateX(-100%);">12:00</span>
+<span style="left: 0%; transform: translateX(-0%);">21 Sep</span>
+<span style="left: 50%; transform: translateX(-50%);">6 Oct</span>
+<span style="left: 100%; transform: translateX(-100%);">21 Oct</span>
 </div>
 <div class="app-scale__tools">
 <div id="_r_2_">Bars · absolute changes including transfers</div>
@@ -209,7 +196,7 @@
 </div>
 <div class="app-scale__tables">
 <table>
-<caption>Your value over time, 1D</caption>
+<caption>Your value over time, 1M</caption>
 <thead>
 <tr>
 <th>Start</th>
@@ -218,1156 +205,2884 @@
 </thead>
 <tbody class="app-num">
 <tr>
-<th scope="row">Yesterday, 12:00</th>
+<th scope="row">21 Sep, 12:00</th>
 <td>$12,282.91</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:05</th>
-<td>$12,285.54</td>
+<th scope="row">21 Sep, 13:00</th>
+<td>$12,283.98</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:10</th>
+<th scope="row">21 Sep, 14:00</th>
+<td>$12,285.03</td>
+</tr>
+<tr>
+<th scope="row">21 Sep, 15:00</th>
+<td>$12,286.04</td>
+</tr>
+<tr>
+<th scope="row">21 Sep, 16:00</th>
+<td>$12,287.03</td>
+</tr>
+<tr>
+<th scope="row">21 Sep, 17:00</th>
 <td>$12,287.97</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:15</th>
-<td>$12,290.13</td>
+<th scope="row">21 Sep, 18:00</th>
+<td>$12,288.87</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:20</th>
+<th scope="row">21 Sep, 19:00</th>
+<td>$12,289.72</td>
+</tr>
+<tr>
+<th scope="row">21 Sep, 20:00</th>
+<td>$12,290.53</td>
+</tr>
+<tr>
+<th scope="row">21 Sep, 21:00</th>
+<td>$12,291.28</td>
+</tr>
+<tr>
+<th scope="row">21 Sep, 22:00</th>
 <td>$12,291.99</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:25</th>
-<td>$12,293.49</td>
+<th scope="row">21 Sep, 23:00</th>
+<td>$12,292.63</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:30</th>
+<th scope="row">22 Sep, 00:00</th>
+<td>$12,293.22</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 01:00</th>
+<td>$12,293.74</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 02:00</th>
+<td>$12,294.21</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 03:00</th>
 <td>$12,294.63</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:35</th>
-<td>$12,295.40</td>
+<th scope="row">22 Sep, 04:00</th>
+<td>$12,294.98</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:40</th>
+<th scope="row">22 Sep, 05:00</th>
+<td>$12,295.27</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 06:00</th>
+<td>$12,295.51</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 07:00</th>
+<td>$12,295.70</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 08:00</th>
 <td>$12,295.84</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:45</th>
+<th scope="row">22 Sep, 09:00</th>
+<td>$12,295.93</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 10:00</th>
 <td>$12,295.97</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:50</th>
+<th scope="row">22 Sep, 11:00</th>
+<td>$12,295.97</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 12:00</th>
+<td>$12,295.94</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 13:00</th>
 <td>$12,295.87</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:55</th>
-<td>$12,295.58</td>
+<th scope="row">22 Sep, 14:00</th>
+<td>$12,295.77</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:00</th>
+<th scope="row">22 Sep, 15:00</th>
+<td>$12,295.65</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 16:00</th>
+<td>$12,295.51</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 17:00</th>
+<td>$12,295.35</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 18:00</th>
 <td>$12,295.19</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:05</th>
-<td>$12,294.76</td>
+<th scope="row">22 Sep, 19:00</th>
+<td>$12,295.02</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:10</th>
+<th scope="row">22 Sep, 20:00</th>
+<td>$12,294.85</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 21:00</th>
+<td>$12,294.68</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 22:00</th>
+<td>$12,294.52</td>
+</tr>
+<tr>
+<th scope="row">22 Sep, 23:00</th>
 <td>$12,294.38</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:15</th>
-<td>$12,294.09</td>
+<th scope="row">23 Sep, 00:00</th>
+<td>$12,294.25</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:20</th>
+<th scope="row">23 Sep, 01:00</th>
+<td>$12,294.14</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 02:00</th>
+<td>$12,294.05</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 03:00</th>
+<td>$12,293.99</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 04:00</th>
 <td>$12,293.95</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:25</th>
-<td>$12,294.00</td>
+<th scope="row">23 Sep, 05:00</th>
+<td>$12,293.95</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:30</th>
+<th scope="row">23 Sep, 06:00</th>
+<td>$12,293.97</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 07:00</th>
+<td>$12,294.03</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 08:00</th>
+<td>$12,294.12</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 09:00</th>
 <td>$12,294.24</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:35</th>
-<td>$12,294.69</td>
+<th scope="row">23 Sep, 10:00</th>
+<td>$12,294.40</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:40</th>
+<th scope="row">23 Sep, 11:00</th>
+<td>$12,294.59</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 12:00</th>
+<td>$12,294.80</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 13:00</th>
+<td>$12,295.05</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 14:00</th>
 <td>$12,295.32</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:45</th>
-<td>$12,296.12</td>
+<th scope="row">23 Sep, 15:00</th>
+<td>$12,295.62</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:50</th>
+<th scope="row">23 Sep, 16:00</th>
+<td>$12,295.95</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 17:00</th>
+<td>$12,296.29</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 18:00</th>
+<td>$12,296.65</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 19:00</th>
 <td>$12,297.03</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:55</th>
-<td>$12,298.02</td>
+<th scope="row">23 Sep, 20:00</th>
+<td>$12,297.42</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:00</th>
+<th scope="row">23 Sep, 21:00</th>
+<td>$12,297.82</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 22:00</th>
+<td>$12,298.22</td>
+</tr>
+<tr>
+<th scope="row">23 Sep, 23:00</th>
+<td>$12,298.63</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 00:00</th>
 <td>$12,299.04</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:05</th>
-<td>$12,300.06</td>
+<th scope="row">24 Sep, 01:00</th>
+<td>$12,299.45</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:10</th>
+<th scope="row">24 Sep, 02:00</th>
+<td>$12,299.86</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 03:00</th>
+<td>$12,300.26</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 04:00</th>
+<td>$12,300.65</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 05:00</th>
 <td>$12,301.03</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:15</th>
-<td>$12,301.94</td>
+<th scope="row">24 Sep, 06:00</th>
+<td>$12,301.40</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:20</th>
+<th scope="row">24 Sep, 07:00</th>
+<td>$12,301.76</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 08:00</th>
+<td>$12,302.11</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 09:00</th>
+<td>$12,302.45</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 10:00</th>
 <td>$12,302.77</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:25</th>
-<td>$12,303.53</td>
+<th scope="row">24 Sep, 11:00</th>
+<td>$12,303.08</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:30</th>
+<th scope="row">24 Sep, 12:00</th>
+<td>$12,303.38</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 13:00</th>
+<td>$12,303.67</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 14:00</th>
+<td>$12,303.96</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 15:00</th>
 <td>$12,304.23</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:35</th>
-<td>$12,304.91</td>
+<th scope="row">24 Sep, 16:00</th>
+<td>$12,304.50</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:40</th>
+<th scope="row">24 Sep, 17:00</th>
+<td>$12,304.77</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 18:00</th>
+<td>$12,305.05</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 19:00</th>
+<td>$12,305.32</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 20:00</th>
 <td>$12,305.60</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:45</th>
-<td>$12,306.35</td>
+<th scope="row">24 Sep, 21:00</th>
+<td>$12,305.89</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:50</th>
+<th scope="row">24 Sep, 22:00</th>
+<td>$12,306.19</td>
+</tr>
+<tr>
+<th scope="row">24 Sep, 23:00</th>
+<td>$12,306.50</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 00:00</th>
+<td>$12,306.84</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 01:00</th>
 <td>$12,307.19</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:55</th>
-<td>$12,308.18</td>
+<th scope="row">25 Sep, 02:00</th>
+<td>$12,307.57</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:00</th>
+<th scope="row">25 Sep, 03:00</th>
+<td>$12,307.97</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 04:00</th>
+<td>$12,308.39</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 05:00</th>
+<td>$12,308.85</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 06:00</th>
 <td>$12,309.34</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:05</th>
-<td>$12,310.69</td>
+<th scope="row">25 Sep, 07:00</th>
+<td>$12,309.85</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:10</th>
+<th scope="row">25 Sep, 08:00</th>
+<td>$12,310.40</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 09:00</th>
+<td>$12,310.99</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 10:00</th>
+<td>$12,311.60</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 11:00</th>
 <td>$12,312.25</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:15</th>
-<td>$12,314.00</td>
+<th scope="row">25 Sep, 12:00</th>
+<td>$12,312.93</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:20</th>
+<th scope="row">25 Sep, 13:00</th>
+<td>$12,313.64</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 14:00</th>
+<td>$12,314.37</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 15:00</th>
+<td>$12,315.14</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 16:00</th>
 <td>$12,315.92</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:25</th>
-<td>$12,317.96</td>
+<th scope="row">25 Sep, 17:00</th>
+<td>$12,316.73</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:30</th>
+<th scope="row">25 Sep, 18:00</th>
+<td>$12,317.55</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 19:00</th>
+<td>$12,318.38</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 20:00</th>
+<td>$12,319.23</td>
+</tr>
+<tr>
+<th scope="row">25 Sep, 21:00</th>
 <td>$12,320.07</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:35</th>
-<td>$12,322.18</td>
+<th scope="row">25 Sep, 22:00</th>
+<td>$12,320.92</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:40</th>
+<th scope="row">25 Sep, 23:00</th>
+<td>$12,321.76</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 00:00</th>
+<td>$12,322.60</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 01:00</th>
+<td>$12,323.42</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 02:00</th>
 <td>$12,324.22</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:45</th>
-<td>$12,326.11</td>
+<th scope="row">26 Sep, 03:00</th>
+<td>$12,325.00</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:50</th>
+<th scope="row">26 Sep, 04:00</th>
+<td>$12,325.74</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 05:00</th>
+<td>$12,326.46</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 06:00</th>
+<td>$12,327.14</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 07:00</th>
 <td>$12,327.78</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:55</th>
-<td>$12,329.16</td>
+<th scope="row">26 Sep, 08:00</th>
+<td>$12,328.37</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:00</th>
+<th scope="row">26 Sep, 09:00</th>
+<td>$12,328.91</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 10:00</th>
+<td>$12,329.40</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 11:00</th>
+<td>$12,329.84</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 12:00</th>
 <td>$12,330.22</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:05</th>
-<td>$12,330.91</td>
+<th scope="row">26 Sep, 13:00</th>
+<td>$12,330.54</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:10</th>
+<th scope="row">26 Sep, 14:00</th>
+<td>$12,330.80</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 15:00</th>
+<td>$12,331.00</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 16:00</th>
+<td>$12,331.14</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 17:00</th>
 <td>$12,331.22</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:15</th>
-<td>$12,331.16</td>
+<th scope="row">26 Sep, 18:00</th>
+<td>$12,331.24</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:20</th>
+<th scope="row">26 Sep, 19:00</th>
+<td>$12,331.20</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 20:00</th>
+<td>$12,331.11</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 21:00</th>
+<td>$12,330.96</td>
+</tr>
+<tr>
+<th scope="row">26 Sep, 22:00</th>
 <td>$12,330.76</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:25</th>
-<td>$12,330.04</td>
+<th scope="row">26 Sep, 23:00</th>
+<td>$12,330.51</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:30</th>
+<th scope="row">27 Sep, 00:00</th>
+<td>$12,330.21</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 01:00</th>
+<td>$12,329.87</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 02:00</th>
+<td>$12,329.49</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 03:00</th>
 <td>$12,329.08</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:35</th>
-<td>$12,327.93</td>
+<th scope="row">27 Sep, 04:00</th>
+<td>$12,328.64</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:40</th>
+<th scope="row">27 Sep, 05:00</th>
+<td>$12,328.17</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 06:00</th>
+<td>$12,327.68</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 07:00</th>
+<td>$12,327.18</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 08:00</th>
 <td>$12,326.66</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:45</th>
-<td>$12,325.35</td>
+<th scope="row">27 Sep, 09:00</th>
+<td>$12,326.14</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:50</th>
+<th scope="row">27 Sep, 10:00</th>
+<td>$12,325.61</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 11:00</th>
+<td>$12,325.08</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 12:00</th>
+<td>$12,324.56</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 13:00</th>
 <td>$12,324.05</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:55</th>
-<td>$12,322.84</td>
+<th scope="row">27 Sep, 14:00</th>
+<td>$12,323.55</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:00</th>
+<th scope="row">27 Sep, 15:00</th>
+<td>$12,323.07</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 16:00</th>
+<td>$12,322.60</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 17:00</th>
+<td>$12,322.16</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 18:00</th>
 <td>$12,321.74</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:05</th>
-<td>$12,320.79</td>
+<th scope="row">27 Sep, 19:00</th>
+<td>$12,321.34</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:10</th>
+<th scope="row">27 Sep, 20:00</th>
+<td>$12,320.97</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 21:00</th>
+<td>$12,320.62</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 22:00</th>
+<td>$12,320.30</td>
+</tr>
+<tr>
+<th scope="row">27 Sep, 23:00</th>
 <td>$12,320.00</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:15</th>
-<td>$12,319.38</td>
+<th scope="row">28 Sep, 00:00</th>
+<td>$12,319.73</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:20</th>
+<th scope="row">28 Sep, 01:00</th>
+<td>$12,319.49</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 02:00</th>
+<td>$12,319.27</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 03:00</th>
+<td>$12,319.07</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 04:00</th>
 <td>$12,318.89</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:25</th>
-<td>$12,318.53</td>
+<th scope="row">28 Sep, 05:00</th>
+<td>$12,318.73</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:30</th>
+<th scope="row">28 Sep, 06:00</th>
+<td>$12,318.59</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 07:00</th>
+<td>$12,318.46</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 08:00</th>
+<td>$12,318.35</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 09:00</th>
 <td>$12,318.24</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:35</th>
-<td>$12,318.00</td>
+<th scope="row">28 Sep, 10:00</th>
+<td>$12,318.14</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:40</th>
+<th scope="row">28 Sep, 11:00</th>
+<td>$12,318.05</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 12:00</th>
+<td>$12,317.96</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 13:00</th>
+<td>$12,317.87</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 14:00</th>
 <td>$12,317.77</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:45</th>
-<td>$12,317.52</td>
+<th scope="row">28 Sep, 15:00</th>
+<td>$12,317.68</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:50</th>
+<th scope="row">28 Sep, 16:00</th>
+<td>$12,317.57</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 17:00</th>
+<td>$12,317.47</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 18:00</th>
+<td>$12,317.35</td>
+</tr>
+<tr>
+<th scope="row">28 Sep, 19:00</th>
 <td>$12,317.23</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:55</th>
-<td>$12,316.88</td>
+<th scope="row">28 Sep, 20:00</th>
+<td>$12,317.09</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 18:00</th>
-<td>$12,316.49</td>
+<th scope="row">28 Sep, 21:00</th>
+<td>$12,316.95</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 18:05</th>
-<td>$12,316.07</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:10</th>
-<td>$12,315.65</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:15</th>
-<td>$12,315.28</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:20</th>
-<td>$12,315.01</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:25</th>
-<td>$12,314.88</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:30</th>
-<td>$12,314.96</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:35</th>
-<td>$12,315.28</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:40</th>
-<td>$12,315.89</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 18:45</th>
+<th scope="row">28 Sep, 22:00</th>
 <td>$12,316.80</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 18:50</th>
+<th scope="row">28 Sep, 23:00</th>
+<td>$12,316.65</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 00:00</th>
+<td>$12,316.49</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 01:00</th>
+<td>$12,316.32</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 02:00</th>
+<td>$12,316.15</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 03:00</th>
+<td>$12,315.98</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 04:00</th>
+<td>$12,315.81</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 05:00</th>
+<td>$12,315.65</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 06:00</th>
+<td>$12,315.49</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 07:00</th>
+<td>$12,315.35</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 08:00</th>
+<td>$12,315.22</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 09:00</th>
+<td>$12,315.10</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 10:00</th>
+<td>$12,315.01</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 11:00</th>
+<td>$12,314.94</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 12:00</th>
+<td>$12,314.89</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 13:00</th>
+<td>$12,314.88</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 14:00</th>
+<td>$12,314.90</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 15:00</th>
+<td>$12,314.96</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 16:00</th>
+<td>$12,315.06</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 17:00</th>
+<td>$12,315.20</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 18:00</th>
+<td>$12,315.38</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 19:00</th>
+<td>$12,315.61</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 20:00</th>
+<td>$12,315.89</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 21:00</th>
+<td>$12,316.22</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 22:00</th>
+<td>$12,316.59</td>
+</tr>
+<tr>
+<th scope="row">29 Sep, 23:00</th>
+<td>$12,317.02</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 00:00</th>
+<td>$12,317.50</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 01:00</th>
 <td>$12,318.02</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 18:55</th>
-<td>$12,319.54</td>
+<th scope="row">30 Sep, 02:00</th>
+<td>$12,318.59</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:00</th>
+<th scope="row">30 Sep, 03:00</th>
+<td>$12,319.21</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 04:00</th>
+<td>$12,319.87</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 05:00</th>
+<td>$12,320.58</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 06:00</th>
 <td>$12,321.32</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:05</th>
-<td>$12,323.31</td>
+<th scope="row">30 Sep, 07:00</th>
+<td>$12,322.09</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:10</th>
+<th scope="row">30 Sep, 08:00</th>
+<td>$12,322.90</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 09:00</th>
+<td>$12,323.73</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 10:00</th>
+<td>$12,324.59</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 11:00</th>
 <td>$12,325.47</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:15</th>
-<td>$12,327.71</td>
+<th scope="row">30 Sep, 12:00</th>
+<td>$12,326.36</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:20</th>
+<th scope="row">30 Sep, 13:00</th>
+<td>$12,327.26</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 14:00</th>
+<td>$12,328.16</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 15:00</th>
+<td>$12,329.06</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 16:00</th>
 <td>$12,329.95</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:25</th>
-<td>$12,332.12</td>
+<th scope="row">30 Sep, 17:00</th>
+<td>$12,330.83</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:30</th>
+<th scope="row">30 Sep, 18:00</th>
+<td>$12,331.70</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 19:00</th>
+<td>$12,332.54</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 20:00</th>
+<td>$12,333.36</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 21:00</th>
 <td>$12,334.15</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:35</th>
-<td>$12,335.98</td>
+<th scope="row">30 Sep, 22:00</th>
+<td>$12,334.91</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:40</th>
+<th scope="row">30 Sep, 23:00</th>
+<td>$12,335.63</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 00:00</th>
+<td>$12,336.31</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 01:00</th>
+<td>$12,336.95</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 02:00</th>
 <td>$12,337.54</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:45</th>
-<td>$12,338.82</td>
+<th scope="row">1 Oct, 03:00</th>
+<td>$12,338.09</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:50</th>
+<th scope="row">1 Oct, 04:00</th>
+<td>$12,338.59</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 05:00</th>
+<td>$12,339.03</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 06:00</th>
+<td>$12,339.43</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 07:00</th>
 <td>$12,339.79</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:55</th>
-<td>$12,340.46</td>
+<th scope="row">1 Oct, 08:00</th>
+<td>$12,340.09</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:00</th>
-<td>$12,340.85</td>
+<th scope="row">1 Oct, 09:00</th>
+<td>$12,340.34</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:05</th>
-<td>$12,341.00</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 20:10</th>
-<td>$12,340.96</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 20:15</th>
-<td>$12,340.79</td>
-</tr>
-<tr>
-<th scope="row">Yesterday, 20:20</th>
+<th scope="row">1 Oct, 10:00</th>
 <td>$12,340.56</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:25</th>
-<td>$12,340.32</td>
+<th scope="row">1 Oct, 11:00</th>
+<td>$12,340.72</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:30</th>
+<th scope="row">1 Oct, 12:00</th>
+<td>$12,340.85</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 13:00</th>
+<td>$12,340.93</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 14:00</th>
+<td>$12,340.99</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 15:00</th>
+<td>$12,341.01</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 16:00</th>
+<td>$12,341.00</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 17:00</th>
+<td>$12,340.96</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 18:00</th>
+<td>$12,340.91</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 19:00</th>
+<td>$12,340.84</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 20:00</th>
+<td>$12,340.75</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 21:00</th>
+<td>$12,340.66</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 22:00</th>
+<td>$12,340.56</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 23:00</th>
+<td>$12,340.46</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 00:00</th>
+<td>$12,340.36</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 01:00</th>
+<td>$12,340.27</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 02:00</th>
+<td>$12,340.19</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 03:00</th>
 <td>$12,340.12</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:35</th>
-<td>$12,340.01</td>
+<th scope="row">2 Oct, 04:00</th>
+<td>$12,340.06</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:40</th>
+<th scope="row">2 Oct, 05:00</th>
 <td>$12,340.02</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:45</th>
-<td>$12,340.18</td>
+<th scope="row">2 Oct, 06:00</th>
+<td>$12,340.00</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:50</th>
+<th scope="row">2 Oct, 07:00</th>
+<td>$12,340.00</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 08:00</th>
+<td>$12,340.02</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 09:00</th>
+<td>$12,340.07</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 10:00</th>
+<td>$12,340.14</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 11:00</th>
+<td>$12,340.23</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 12:00</th>
+<td>$12,340.34</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 13:00</th>
 <td>$12,340.47</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:55</th>
-<td>$12,340.90</td>
+<th scope="row">2 Oct, 14:00</th>
+<td>$12,340.63</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:00</th>
+<th scope="row">2 Oct, 15:00</th>
+<td>$12,340.80</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 16:00</th>
+<td>$12,340.99</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 17:00</th>
+<td>$12,341.20</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 18:00</th>
 <td>$12,341.42</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:05</th>
-<td>$12,342.03</td>
+<th scope="row">2 Oct, 19:00</th>
+<td>$12,341.66</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:10</th>
+<th scope="row">2 Oct, 20:00</th>
+<td>$12,341.90</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 21:00</th>
+<td>$12,342.15</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 22:00</th>
+<td>$12,342.41</td>
+</tr>
+<tr>
+<th scope="row">2 Oct, 23:00</th>
 <td>$12,342.66</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:15</th>
-<td>$12,343.30</td>
+<th scope="row">3 Oct, 00:00</th>
+<td>$12,342.92</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:20</th>
+<th scope="row">3 Oct, 01:00</th>
+<td>$12,343.17</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 02:00</th>
+<td>$12,343.42</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 03:00</th>
+<td>$12,343.66</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 04:00</th>
 <td>$12,343.89</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:25</th>
-<td>$12,344.43</td>
+<th scope="row">3 Oct, 05:00</th>
+<td>$12,344.12</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:30</th>
+<th scope="row">3 Oct, 06:00</th>
+<td>$12,344.33</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 07:00</th>
+<td>$12,344.53</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 08:00</th>
+<td>$12,344.72</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 09:00</th>
 <td>$12,344.90</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:35</th>
-<td>$12,345.29</td>
+<th scope="row">3 Oct, 10:00</th>
+<td>$12,345.06</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:40</th>
+<th scope="row">3 Oct, 11:00</th>
+<td>$12,345.22</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 12:00</th>
+<td>$12,345.36</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 13:00</th>
+<td>$12,345.49</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 14:00</th>
 <td>$12,345.62</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:45</th>
-<td>$12,345.92</td>
+<th scope="row">3 Oct, 15:00</th>
+<td>$12,345.74</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:50</th>
+<th scope="row">3 Oct, 16:00</th>
+<td>$12,345.86</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 17:00</th>
+<td>$12,345.98</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 18:00</th>
+<td>$12,346.10</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 19:00</th>
 <td>$12,346.23</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:55</th>
-<td>$12,346.60</td>
+<th scope="row">3 Oct, 20:00</th>
+<td>$12,346.36</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:00</th>
+<th scope="row">3 Oct, 21:00</th>
+<td>$12,346.51</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 22:00</th>
+<td>$12,346.68</td>
+</tr>
+<tr>
+<th scope="row">3 Oct, 23:00</th>
+<td>$12,346.87</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 00:00</th>
 <td>$12,347.08</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:05</th>
-<td>$12,347.75</td>
+<th scope="row">4 Oct, 01:00</th>
+<td>$12,347.33</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:10</th>
+<th scope="row">4 Oct, 02:00</th>
+<td>$12,347.60</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 03:00</th>
+<td>$12,347.91</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 04:00</th>
+<td>$12,348.25</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 05:00</th>
 <td>$12,348.64</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:15</th>
-<td>$12,349.82</td>
+<th scope="row">4 Oct, 06:00</th>
+<td>$12,349.08</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:20</th>
+<th scope="row">4 Oct, 07:00</th>
+<td>$12,349.56</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 08:00</th>
+<td>$12,350.09</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 09:00</th>
+<td>$12,350.67</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 10:00</th>
 <td>$12,351.31</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:25</th>
-<td>$12,353.12</td>
+<th scope="row">4 Oct, 11:00</th>
+<td>$12,351.99</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:30</th>
+<th scope="row">4 Oct, 12:00</th>
+<td>$12,352.73</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 13:00</th>
+<td>$12,353.53</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 14:00</th>
+<td>$12,354.38</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 15:00</th>
 <td>$12,355.28</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:35</th>
-<td>$12,357.75</td>
+<th scope="row">4 Oct, 16:00</th>
+<td>$12,356.23</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:40</th>
+<th scope="row">4 Oct, 17:00</th>
+<td>$12,357.23</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 18:00</th>
+<td>$12,358.28</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 19:00</th>
+<td>$12,359.36</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 20:00</th>
 <td>$12,360.49</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:45</th>
-<td>$12,363.47</td>
+<th scope="row">4 Oct, 21:00</th>
+<td>$12,361.66</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:50</th>
+<th scope="row">4 Oct, 22:00</th>
+<td>$12,362.86</td>
+</tr>
+<tr>
+<th scope="row">4 Oct, 23:00</th>
+<td>$12,364.08</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 00:00</th>
+<td>$12,365.33</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 01:00</th>
 <td>$12,366.60</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:55</th>
-<td>$12,369.82</td>
+<th scope="row">5 Oct, 02:00</th>
+<td>$12,367.88</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:00</th>
+<th scope="row">5 Oct, 03:00</th>
+<td>$12,369.17</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 04:00</th>
+<td>$12,370.47</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 05:00</th>
+<td>$12,371.76</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 06:00</th>
 <td>$12,373.04</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:05</th>
-<td>$12,376.19</td>
+<th scope="row">5 Oct, 07:00</th>
+<td>$12,374.31</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:10</th>
+<th scope="row">5 Oct, 08:00</th>
+<td>$12,375.57</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 09:00</th>
+<td>$12,376.80</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 10:00</th>
+<td>$12,378.01</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 11:00</th>
 <td>$12,379.18</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:15</th>
-<td>$12,381.96</td>
+<th scope="row">5 Oct, 12:00</th>
+<td>$12,380.32</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:20</th>
+<th scope="row">5 Oct, 13:00</th>
+<td>$12,381.43</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 14:00</th>
+<td>$12,382.49</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 15:00</th>
+<td>$12,383.51</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 16:00</th>
 <td>$12,384.48</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:25</th>
-<td>$12,386.70</td>
+<th scope="row">5 Oct, 17:00</th>
+<td>$12,385.40</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:30</th>
+<th scope="row">5 Oct, 18:00</th>
+<td>$12,386.28</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 19:00</th>
+<td>$12,387.11</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 20:00</th>
+<td>$12,387.88</td>
+</tr>
+<tr>
+<th scope="row">5 Oct, 21:00</th>
 <td>$12,388.61</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:35</th>
-<td>$12,390.21</td>
+<th scope="row">5 Oct, 22:00</th>
+<td>$12,389.28</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:40</th>
+<th scope="row">5 Oct, 23:00</th>
+<td>$12,389.91</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 00:00</th>
+<td>$12,390.49</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 01:00</th>
+<td>$12,391.03</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 02:00</th>
 <td>$12,391.52</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:45</th>
-<td>$12,392.58</td>
+<th scope="row">6 Oct, 03:00</th>
+<td>$12,391.97</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:50</th>
+<th scope="row">6 Oct, 04:00</th>
+<td>$12,392.39</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 05:00</th>
+<td>$12,392.77</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 06:00</th>
+<td>$12,393.12</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 07:00</th>
 <td>$12,393.44</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:55</th>
-<td>$12,394.13</td>
+<th scope="row">6 Oct, 08:00</th>
+<td>$12,393.73</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:00</th>
+<th scope="row">6 Oct, 09:00</th>
+<td>$12,394.00</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 10:00</th>
+<td>$12,394.26</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 11:00</th>
+<td>$12,394.50</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 12:00</th>
 <td>$12,394.73</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:05</th>
-<td>$12,395.27</td>
+<th scope="row">6 Oct, 13:00</th>
+<td>$12,394.95</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:10</th>
+<th scope="row">6 Oct, 14:00</th>
+<td>$12,395.16</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 15:00</th>
+<td>$12,395.37</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 16:00</th>
+<td>$12,395.58</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 17:00</th>
 <td>$12,395.80</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:15</th>
-<td>$12,396.35</td>
+<th scope="row">6 Oct, 18:00</th>
+<td>$12,396.01</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:20</th>
+<th scope="row">6 Oct, 19:00</th>
+<td>$12,396.23</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 20:00</th>
+<td>$12,396.46</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 21:00</th>
+<td>$12,396.69</td>
+</tr>
+<tr>
+<th scope="row">6 Oct, 22:00</th>
 <td>$12,396.93</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:25</th>
-<td>$12,397.56</td>
+<th scope="row">6 Oct, 23:00</th>
+<td>$12,397.18</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:30</th>
+<th scope="row">7 Oct, 00:00</th>
+<td>$12,397.43</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 01:00</th>
+<td>$12,397.70</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 02:00</th>
+<td>$12,397.96</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 03:00</th>
 <td>$12,398.23</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:35</th>
-<td>$12,398.91</td>
+<th scope="row">7 Oct, 04:00</th>
+<td>$12,398.50</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:40</th>
+<th scope="row">7 Oct, 05:00</th>
+<td>$12,398.77</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 06:00</th>
+<td>$12,399.04</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 07:00</th>
+<td>$12,399.31</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 08:00</th>
 <td>$12,399.57</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:45</th>
-<td>$12,400.17</td>
+<th scope="row">7 Oct, 09:00</th>
+<td>$12,399.82</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:50</th>
+<th scope="row">7 Oct, 10:00</th>
+<td>$12,400.06</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 11:00</th>
+<td>$12,400.28</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 12:00</th>
+<td>$12,400.49</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 13:00</th>
 <td>$12,400.68</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:55</th>
-<td>$12,401.06</td>
+<th scope="row">7 Oct, 14:00</th>
+<td>$12,400.85</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:00</th>
+<th scope="row">7 Oct, 15:00</th>
+<td>$12,401.00</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 16:00</th>
+<td>$12,401.12</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 17:00</th>
+<td>$12,401.22</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 18:00</th>
 <td>$12,401.29</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:05</th>
+<th scope="row">7 Oct, 19:00</th>
 <td>$12,401.33</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:10</th>
+<th scope="row">7 Oct, 20:00</th>
+<td>$12,401.34</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 21:00</th>
+<td>$12,401.32</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 22:00</th>
+<td>$12,401.27</td>
+</tr>
+<tr>
+<th scope="row">7 Oct, 23:00</th>
 <td>$12,401.19</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:15</th>
-<td>$12,400.88</td>
+<th scope="row">8 Oct, 00:00</th>
+<td>$12,401.09</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:20</th>
+<th scope="row">8 Oct, 01:00</th>
+<td>$12,400.96</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 02:00</th>
+<td>$12,400.80</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 03:00</th>
+<td>$12,400.62</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 04:00</th>
 <td>$12,400.43</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:25</th>
-<td>$12,399.86</td>
+<th scope="row">8 Oct, 05:00</th>
+<td>$12,400.21</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:30</th>
+<th scope="row">8 Oct, 06:00</th>
+<td>$12,399.98</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 07:00</th>
+<td>$12,399.74</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 08:00</th>
+<td>$12,399.50</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 09:00</th>
 <td>$12,399.25</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:35</th>
-<td>$12,398.65</td>
+<th scope="row">8 Oct, 10:00</th>
+<td>$12,399.00</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:40</th>
+<th scope="row">8 Oct, 11:00</th>
+<td>$12,398.76</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 12:00</th>
+<td>$12,398.53</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 13:00</th>
+<td>$12,398.32</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 14:00</th>
 <td>$12,398.12</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:45</th>
-<td>$12,397.74</td>
+<th scope="row">8 Oct, 15:00</th>
+<td>$12,397.95</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:50</th>
+<th scope="row">8 Oct, 16:00</th>
+<td>$12,397.80</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 17:00</th>
+<td>$12,397.69</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 18:00</th>
+<td>$12,397.61</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 19:00</th>
 <td>$12,397.56</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:55</th>
-<td>$12,397.65</td>
+<th scope="row">8 Oct, 20:00</th>
+<td>$12,397.56</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:00</th>
+<th scope="row">8 Oct, 21:00</th>
+<td>$12,397.61</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 22:00</th>
+<td>$12,397.70</td>
+</tr>
+<tr>
+<th scope="row">8 Oct, 23:00</th>
+<td>$12,397.84</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 00:00</th>
 <td>$12,398.03</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:05</th>
-<td>$12,398.73</td>
+<th scope="row">9 Oct, 01:00</th>
+<td>$12,398.27</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:10</th>
+<th scope="row">9 Oct, 02:00</th>
+<td>$12,398.56</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 03:00</th>
+<td>$12,398.90</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 04:00</th>
+<td>$12,399.30</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 05:00</th>
 <td>$12,399.75</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:15</th>
-<td>$12,401.07</td>
+<th scope="row">9 Oct, 06:00</th>
+<td>$12,400.24</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:20</th>
+<th scope="row">9 Oct, 07:00</th>
+<td>$12,400.78</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 08:00</th>
+<td>$12,401.37</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 09:00</th>
+<td>$12,402.00</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 10:00</th>
 <td>$12,402.67</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:25</th>
-<td>$12,404.49</td>
+<th scope="row">9 Oct, 11:00</th>
+<td>$12,403.37</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:30</th>
+<th scope="row">9 Oct, 12:00</th>
+<td>$12,404.11</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 13:00</th>
+<td>$12,404.87</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 14:00</th>
+<td>$12,405.65</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 15:00</th>
 <td>$12,406.46</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:35</th>
-<td>$12,408.51</td>
+<th scope="row">9 Oct, 16:00</th>
+<td>$12,407.27</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:40</th>
+<th scope="row">9 Oct, 17:00</th>
+<td>$12,408.10</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 18:00</th>
+<td>$12,408.92</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 19:00</th>
+<td>$12,409.75</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 20:00</th>
 <td>$12,410.57</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:45</th>
-<td>$12,412.56</td>
+<th scope="row">9 Oct, 21:00</th>
+<td>$12,411.38</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:50</th>
+<th scope="row">9 Oct, 22:00</th>
+<td>$12,412.18</td>
+</tr>
+<tr>
+<th scope="row">9 Oct, 23:00</th>
+<td>$12,412.95</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 00:00</th>
+<td>$12,413.70</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 01:00</th>
 <td>$12,414.42</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:55</th>
-<td>$12,416.09</td>
+<th scope="row">10 Oct, 02:00</th>
+<td>$12,415.12</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:00</th>
+<th scope="row">10 Oct, 03:00</th>
+<td>$12,415.77</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 04:00</th>
+<td>$12,416.40</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 05:00</th>
+<td>$12,416.98</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 06:00</th>
 <td>$12,417.52</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:05</th>
-<td>$12,418.70</td>
+<th scope="row">10 Oct, 07:00</th>
+<td>$12,418.02</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:10</th>
+<th scope="row">10 Oct, 08:00</th>
+<td>$12,418.48</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 09:00</th>
+<td>$12,418.90</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 10:00</th>
+<td>$12,419.27</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 11:00</th>
 <td>$12,419.60</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:15</th>
-<td>$12,420.25</td>
+<th scope="row">10 Oct, 12:00</th>
+<td>$12,419.89</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:20</th>
+<th scope="row">10 Oct, 13:00</th>
+<td>$12,420.14</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 14:00</th>
+<td>$12,420.34</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 15:00</th>
+<td>$12,420.52</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 16:00</th>
 <td>$12,420.65</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:25</th>
-<td>$12,420.86</td>
+<th scope="row">10 Oct, 17:00</th>
+<td>$12,420.76</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:30</th>
+<th scope="row">10 Oct, 18:00</th>
+<td>$12,420.83</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 19:00</th>
+<td>$12,420.88</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 20:00</th>
 <td>$12,420.91</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:35</th>
-<td>$12,420.85</td>
+<th scope="row">10 Oct, 21:00</th>
+<td>$12,420.91</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:40</th>
+<th scope="row">10 Oct, 22:00</th>
+<td>$12,420.90</td>
+</tr>
+<tr>
+<th scope="row">10 Oct, 23:00</th>
+<td>$12,420.87</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 00:00</th>
+<td>$12,420.83</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 01:00</th>
+<td>$12,420.78</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 02:00</th>
 <td>$12,420.73</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:45</th>
-<td>$12,420.59</td>
+<th scope="row">11 Oct, 03:00</th>
+<td>$12,420.67</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:50</th>
+<th scope="row">11 Oct, 04:00</th>
+<td>$12,420.62</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 05:00</th>
+<td>$12,420.56</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 06:00</th>
+<td>$12,420.51</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 07:00</th>
 <td>$12,420.46</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:55</th>
-<td>$12,420.37</td>
+<th scope="row">11 Oct, 08:00</th>
+<td>$12,420.42</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:00</th>
+<th scope="row">11 Oct, 09:00</th>
+<td>$12,420.38</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 10:00</th>
+<td>$12,420.35</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 11:00</th>
+<td>$12,420.33</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 12:00</th>
 <td>$12,420.32</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:05</th>
+<th scope="row">11 Oct, 13:00</th>
+<td>$12,420.31</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 14:00</th>
 <td>$12,420.30</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:10</th>
+<th scope="row">11 Oct, 15:00</th>
 <td>$12,420.30</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:15</th>
+<th scope="row">11 Oct, 16:00</th>
+<td>$12,420.30</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 17:00</th>
+<td>$12,420.30</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 18:00</th>
+<td>$12,420.30</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 19:00</th>
+<td>$12,420.30</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 20:00</th>
 <td>$12,420.29</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:20</th>
+<th scope="row">11 Oct, 21:00</th>
+<td>$12,420.27</td>
+</tr>
+<tr>
+<th scope="row">11 Oct, 22:00</th>
 <td>$12,420.24</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:25</th>
-<td>$12,420.09</td>
+<th scope="row">11 Oct, 23:00</th>
+<td>$12,420.19</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:30</th>
+<th scope="row">12 Oct, 00:00</th>
+<td>$12,420.13</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 01:00</th>
+<td>$12,420.05</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 02:00</th>
+<td>$12,419.94</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 03:00</th>
 <td>$12,419.81</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:35</th>
-<td>$12,419.37</td>
+<th scope="row">12 Oct, 04:00</th>
+<td>$12,419.66</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:40</th>
+<th scope="row">12 Oct, 05:00</th>
+<td>$12,419.48</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 06:00</th>
+<td>$12,419.26</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 07:00</th>
+<td>$12,419.02</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 08:00</th>
 <td>$12,418.75</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:45</th>
-<td>$12,417.92</td>
+<th scope="row">12 Oct, 09:00</th>
+<td>$12,418.44</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:50</th>
+<th scope="row">12 Oct, 10:00</th>
+<td>$12,418.10</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 11:00</th>
+<td>$12,417.73</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 12:00</th>
+<td>$12,417.33</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 13:00</th>
 <td>$12,416.89</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:55</th>
-<td>$12,415.69</td>
+<th scope="row">12 Oct, 14:00</th>
+<td>$12,416.43</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:00</th>
+<th scope="row">12 Oct, 15:00</th>
+<td>$12,415.95</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 16:00</th>
+<td>$12,415.43</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 17:00</th>
+<td>$12,414.90</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 18:00</th>
 <td>$12,414.35</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:05</th>
-<td>$12,412.92</td>
+<th scope="row">12 Oct, 19:00</th>
+<td>$12,413.79</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:10</th>
+<th scope="row">12 Oct, 20:00</th>
+<td>$12,413.21</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 21:00</th>
+<td>$12,412.63</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 22:00</th>
+<td>$12,412.04</td>
+</tr>
+<tr>
+<th scope="row">12 Oct, 23:00</th>
 <td>$12,411.46</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:15</th>
-<td>$12,410.05</td>
+<th scope="row">13 Oct, 00:00</th>
+<td>$12,410.89</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:20</th>
+<th scope="row">13 Oct, 01:00</th>
+<td>$12,410.33</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 02:00</th>
+<td>$12,409.78</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 03:00</th>
+<td>$12,409.26</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 04:00</th>
 <td>$12,408.76</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:25</th>
-<td>$12,407.66</td>
+<th scope="row">13 Oct, 05:00</th>
+<td>$12,408.29</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:30</th>
+<th scope="row">13 Oct, 06:00</th>
+<td>$12,407.86</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 07:00</th>
+<td>$12,407.47</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 08:00</th>
+<td>$12,407.12</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 09:00</th>
 <td>$12,406.82</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:35</th>
-<td>$12,406.30</td>
+<th scope="row">13 Oct, 10:00</th>
+<td>$12,406.57</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:40</th>
+<th scope="row">13 Oct, 11:00</th>
+<td>$12,406.38</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 12:00</th>
+<td>$12,406.24</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 13:00</th>
+<td>$12,406.16</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 14:00</th>
 <td>$12,406.14</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:45</th>
-<td>$12,406.36</td>
+<th scope="row">13 Oct, 15:00</th>
+<td>$12,406.18</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:50</th>
+<th scope="row">13 Oct, 16:00</th>
+<td>$12,406.28</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 17:00</th>
+<td>$12,406.44</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 18:00</th>
+<td>$12,406.67</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 19:00</th>
 <td>$12,406.96</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:55</th>
-<td>$12,407.92</td>
+<th scope="row">13 Oct, 20:00</th>
+<td>$12,407.30</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:00</th>
+<th scope="row">13 Oct, 21:00</th>
+<td>$12,407.70</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 22:00</th>
+<td>$12,408.16</td>
+</tr>
+<tr>
+<th scope="row">13 Oct, 23:00</th>
+<td>$12,408.67</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 00:00</th>
 <td>$12,409.23</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:05</th>
-<td>$12,410.81</td>
+<th scope="row">14 Oct, 01:00</th>
+<td>$12,409.83</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:10</th>
+<th scope="row">14 Oct, 02:00</th>
+<td>$12,410.47</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 03:00</th>
+<td>$12,411.16</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 04:00</th>
+<td>$12,411.87</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 05:00</th>
 <td>$12,412.62</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:15</th>
-<td>$12,414.58</td>
+<th scope="row">14 Oct, 06:00</th>
+<td>$12,413.39</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:20</th>
+<th scope="row">14 Oct, 07:00</th>
+<td>$12,414.18</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 08:00</th>
+<td>$12,414.99</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 09:00</th>
+<td>$12,415.80</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 10:00</th>
 <td>$12,416.63</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:25</th>
-<td>$12,418.68</td>
+<th scope="row">14 Oct, 11:00</th>
+<td>$12,417.45</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:30</th>
+<th scope="row">14 Oct, 12:00</th>
+<td>$12,418.27</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 13:00</th>
+<td>$12,419.09</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 14:00</th>
+<td>$12,419.90</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 15:00</th>
 <td>$12,420.69</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:35</th>
-<td>$12,422.60</td>
+<th scope="row">14 Oct, 16:00</th>
+<td>$12,421.47</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:40</th>
+<th scope="row">14 Oct, 17:00</th>
+<td>$12,422.23</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 18:00</th>
+<td>$12,422.96</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 19:00</th>
+<td>$12,423.68</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 20:00</th>
 <td>$12,424.37</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:45</th>
-<td>$12,425.99</td>
+<th scope="row">14 Oct, 21:00</th>
+<td>$12,425.04</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:50</th>
+<th scope="row">14 Oct, 22:00</th>
+<td>$12,425.68</td>
+</tr>
+<tr>
+<th scope="row">14 Oct, 23:00</th>
+<td>$12,426.29</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 00:00</th>
+<td>$12,426.88</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 01:00</th>
 <td>$12,427.45</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:55</th>
-<td>$12,428.76</td>
+<th scope="row">15 Oct, 02:00</th>
+<td>$12,427.99</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:00</th>
+<th scope="row">15 Oct, 03:00</th>
+<td>$12,428.51</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 04:00</th>
+<td>$12,429.01</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 05:00</th>
+<td>$12,429.48</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 06:00</th>
 <td>$12,429.94</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:05</th>
-<td>$12,431.04</td>
+<th scope="row">15 Oct, 07:00</th>
+<td>$12,430.39</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:10</th>
+<th scope="row">15 Oct, 08:00</th>
+<td>$12,430.83</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 09:00</th>
+<td>$12,431.25</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 10:00</th>
+<td>$12,431.67</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 11:00</th>
 <td>$12,432.08</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:15</th>
-<td>$12,433.11</td>
+<th scope="row">15 Oct, 12:00</th>
+<td>$12,432.49</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:20</th>
+<th scope="row">15 Oct, 13:00</th>
+<td>$12,432.91</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 14:00</th>
+<td>$12,433.32</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 15:00</th>
+<td>$12,433.74</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 16:00</th>
 <td>$12,434.17</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:25</th>
-<td>$12,435.28</td>
+<th scope="row">15 Oct, 17:00</th>
+<td>$12,434.61</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:30</th>
+<th scope="row">15 Oct, 18:00</th>
+<td>$12,435.05</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 19:00</th>
+<td>$12,435.51</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 20:00</th>
+<td>$12,435.98</td>
+</tr>
+<tr>
+<th scope="row">15 Oct, 21:00</th>
 <td>$12,436.47</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:35</th>
-<td>$12,437.74</td>
+<th scope="row">15 Oct, 22:00</th>
+<td>$12,436.97</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:40</th>
+<th scope="row">15 Oct, 23:00</th>
+<td>$12,437.48</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 00:00</th>
+<td>$12,438.00</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 01:00</th>
+<td>$12,438.53</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 02:00</th>
 <td>$12,439.08</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:45</th>
-<td>$12,440.47</td>
+<th scope="row">16 Oct, 03:00</th>
+<td>$12,439.63</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:50</th>
+<th scope="row">16 Oct, 04:00</th>
+<td>$12,440.19</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 05:00</th>
+<td>$12,440.75</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 06:00</th>
+<td>$12,441.31</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 07:00</th>
 <td>$12,441.88</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:55</th>
-<td>$12,443.26</td>
+<th scope="row">16 Oct, 08:00</th>
+<td>$12,442.44</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:00</th>
+<th scope="row">16 Oct, 09:00</th>
+<td>$12,442.99</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 10:00</th>
+<td>$12,443.53</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 11:00</th>
+<td>$12,444.06</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 12:00</th>
 <td>$12,444.58</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:05</th>
-<td>$12,445.77</td>
+<th scope="row">16 Oct, 13:00</th>
+<td>$12,445.07</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:10</th>
+<th scope="row">16 Oct, 14:00</th>
+<td>$12,445.54</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 15:00</th>
+<td>$12,445.98</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 16:00</th>
+<td>$12,446.40</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 17:00</th>
 <td>$12,446.79</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:15</th>
-<td>$12,447.60</td>
+<th scope="row">16 Oct, 18:00</th>
+<td>$12,447.14</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:20</th>
+<th scope="row">16 Oct, 19:00</th>
+<td>$12,447.46</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 20:00</th>
+<td>$12,447.74</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 21:00</th>
+<td>$12,447.98</td>
+</tr>
+<tr>
+<th scope="row">16 Oct, 22:00</th>
 <td>$12,448.18</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:25</th>
-<td>$12,448.51</td>
+<th scope="row">16 Oct, 23:00</th>
+<td>$12,448.34</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:30</th>
+<th scope="row">17 Oct, 00:00</th>
+<td>$12,448.47</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 01:00</th>
+<td>$12,448.55</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 02:00</th>
+<td>$12,448.60</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 03:00</th>
 <td>$12,448.61</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:35</th>
-<td>$12,448.48</td>
+<th scope="row">17 Oct, 04:00</th>
+<td>$12,448.58</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:40</th>
+<th scope="row">17 Oct, 05:00</th>
+<td>$12,448.52</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 06:00</th>
+<td>$12,448.43</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 07:00</th>
+<td>$12,448.32</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 08:00</th>
 <td>$12,448.18</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:45</th>
-<td>$12,447.75</td>
+<th scope="row">17 Oct, 09:00</th>
+<td>$12,448.02</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:50</th>
+<th scope="row">17 Oct, 10:00</th>
+<td>$12,447.84</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 11:00</th>
+<td>$12,447.66</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 12:00</th>
+<td>$12,447.46</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 13:00</th>
 <td>$12,447.27</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:55</th>
-<td>$12,446.80</td>
+<th scope="row">17 Oct, 14:00</th>
+<td>$12,447.07</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:00</th>
+<th scope="row">17 Oct, 15:00</th>
+<td>$12,446.89</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 16:00</th>
+<td>$12,446.72</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 17:00</th>
+<td>$12,446.56</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 18:00</th>
 <td>$12,446.43</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:05</th>
-<td>$12,446.22</td>
+<th scope="row">17 Oct, 19:00</th>
+<td>$12,446.32</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:10</th>
+<th scope="row">17 Oct, 20:00</th>
 <td>$12,446.25</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:15</th>
-<td>$12,446.57</td>
+<th scope="row">17 Oct, 21:00</th>
+<td>$12,446.21</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:20</th>
+<th scope="row">17 Oct, 22:00</th>
+<td>$12,446.21</td>
+</tr>
+<tr>
+<th scope="row">17 Oct, 23:00</th>
+<td>$12,446.25</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 00:00</th>
+<td>$12,446.34</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 01:00</th>
+<td>$12,446.48</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 02:00</th>
+<td>$12,446.67</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 03:00</th>
+<td>$12,446.91</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 04:00</th>
 <td>$12,447.21</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:25</th>
-<td>$12,448.20</td>
+<th scope="row">18 Oct, 05:00</th>
+<td>$12,447.56</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:30</th>
+<th scope="row">18 Oct, 06:00</th>
+<td>$12,447.97</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 07:00</th>
+<td>$12,448.44</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 08:00</th>
+<td>$12,448.96</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 09:00</th>
 <td>$12,449.53</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:35</th>
-<td>$12,451.20</td>
+<th scope="row">18 Oct, 10:00</th>
+<td>$12,450.16</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:40</th>
+<th scope="row">18 Oct, 11:00</th>
+<td>$12,450.84</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 12:00</th>
+<td>$12,451.57</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 13:00</th>
+<td>$12,452.35</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 14:00</th>
 <td>$12,453.17</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:45</th>
-<td>$12,455.37</td>
+<th scope="row">18 Oct, 15:00</th>
+<td>$12,454.02</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:50</th>
+<th scope="row">18 Oct, 16:00</th>
+<td>$12,454.92</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 17:00</th>
+<td>$12,455.84</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 18:00</th>
+<td>$12,456.79</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 19:00</th>
 <td>$12,457.77</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:55</th>
-<td>$12,460.29</td>
+<th scope="row">18 Oct, 20:00</th>
+<td>$12,458.77</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:00</th>
+<th scope="row">18 Oct, 21:00</th>
+<td>$12,459.78</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 22:00</th>
+<td>$12,460.80</td>
+</tr>
+<tr>
+<th scope="row">18 Oct, 23:00</th>
+<td>$12,461.82</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 00:00</th>
 <td>$12,462.85</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:05</th>
-<td>$12,465.42</td>
+<th scope="row">19 Oct, 01:00</th>
+<td>$12,463.90</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:10</th>
+<th scope="row">19 Oct, 02:00</th>
+<td>$12,464.92</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 03:00</th>
+<td>$12,465.90</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 04:00</th>
+<td>$12,466.85</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 05:00</th>
 <td>$12,467.77</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:15</th>
-<td>$12,469.88</td>
+<th scope="row">19 Oct, 06:00</th>
+<td>$12,468.64</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:20</th>
+<th scope="row">19 Oct, 07:00</th>
+<td>$12,469.47</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 08:00</th>
+<td>$12,470.27</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 09:00</th>
+<td>$12,471.02</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 10:00</th>
 <td>$12,471.73</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:25</th>
-<td>$12,473.35</td>
+<th scope="row">19 Oct, 11:00</th>
+<td>$12,472.41</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:30</th>
+<th scope="row">19 Oct, 12:00</th>
+<td>$12,473.04</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 13:00</th>
+<td>$12,473.64</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 14:00</th>
+<td>$12,474.21</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 15:00</th>
 <td>$12,474.73</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:35</th>
-<td>$12,475.93</td>
+<th scope="row">19 Oct, 16:00</th>
+<td>$12,475.23</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:40</th>
+<th scope="row">19 Oct, 17:00</th>
+<td>$12,475.70</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 18:00</th>
+<td>$12,476.14</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 19:00</th>
+<td>$12,476.56</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 20:00</th>
 <td>$12,476.96</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:45</th>
-<td>$12,477.86</td>
+<th scope="row">19 Oct, 21:00</th>
+<td>$12,477.33</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:50</th>
+<th scope="row">19 Oct, 22:00</th>
+<td>$12,477.68</td>
+</tr>
+<tr>
+<th scope="row">19 Oct, 23:00</th>
+<td>$12,478.02</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 00:00</th>
+<td>$12,478.35</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 01:00</th>
 <td>$12,478.66</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:55</th>
-<td>$12,479.38</td>
+<th scope="row">Yesterday, 02:00</th>
+<td>$12,478.95</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:00</th>
+<th scope="row">Yesterday, 03:00</th>
+<td>$12,479.24</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 04:00</th>
+<td>$12,479.52</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 05:00</th>
+<td>$12,479.79</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 06:00</th>
 <td>$12,480.04</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:05</th>
-<td>$12,480.65</td>
+<th scope="row">Yesterday, 07:00</th>
+<td>$12,480.29</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:10</th>
+<th scope="row">Yesterday, 08:00</th>
+<td>$12,480.53</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 09:00</th>
+<td>$12,480.77</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 10:00</th>
+<td>$12,480.99</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 11:00</th>
 <td>$12,481.20</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:15</th>
-<td>$12,481.68</td>
+<th scope="row">Yesterday, 12:00</th>
+<td>$12,481.40</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:20</th>
+<th scope="row">Yesterday, 13:00</th>
+<td>$12,481.59</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 14:00</th>
+<td>$12,481.77</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 15:00</th>
+<td>$12,481.93</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 16:00</th>
 <td>$12,482.08</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:25</th>
-<td>$12,482.38</td>
+<th scope="row">Yesterday, 17:00</th>
+<td>$12,482.21</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:30</th>
+<th scope="row">Yesterday, 18:00</th>
+<td>$12,482.33</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 19:00</th>
+<td>$12,482.43</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 20:00</th>
+<td>$12,482.51</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 21:00</th>
 <td>$12,482.58</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:35</th>
+<th scope="row">Yesterday, 22:00</th>
+<td>$12,482.63</td>
+</tr>
+<tr>
+<th scope="row">Yesterday, 23:00</th>
+<td>$12,482.66</td>
+</tr>
+<tr>
+<th scope="row">Today, 00:00</th>
 <td>$12,482.67</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:40</th>
+<th scope="row">Today, 01:00</th>
+<td>$12,482.67</td>
+</tr>
+<tr>
+<th scope="row">Today, 02:00</th>
 <td>$12,482.65</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:45</th>
-<td>$12,482.54</td>
+<th scope="row">Today, 03:00</th>
+<td>$12,482.61</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:50</th>
+<th scope="row">Today, 04:00</th>
+<td>$12,482.56</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:00</th>
+<td>$12,482.50</td>
+</tr>
+<tr>
+<th scope="row">Today, 06:00</th>
+<td>$12,482.43</td>
+</tr>
+<tr>
+<th scope="row">Today, 07:00</th>
 <td>$12,482.35</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:55</th>
-<td>$12,482.13</td>
+<th scope="row">Today, 08:00</th>
+<td>$12,482.27</td>
+</tr>
+<tr>
+<th scope="row">Today, 09:00</th>
+<td>$12,482.18</td>
+</tr>
+<tr>
+<th scope="row">Today, 10:00</th>
+<td>$12,482.09</td>
+</tr>
+<tr>
+<th scope="row">Today, 11:00</th>
+<td>$12,482.00</td>
 </tr>
 <tr>
 <th scope="row">Today, 12:00</th>
@@ -1379,298 +3094,316 @@
 <caption>Absolute balance movement between readings · USD</caption>
 <tbody class="app-num">
 <tr>
-<th scope="row">Yesterday, 12:00 – Yesterday, 12:25</th>
+<th scope="row">21 Sep, 12:00 – 22 Sep, 01:00</th>
 <td>$12,282.91</td>
-<td>$12,293.49</td>
-<td>$10.58</td>
+<td>$12,293.74</td>
+<td>$10.83</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:25 – Yesterday, 12:55</th>
-<td>$12,293.49</td>
-<td>$12,295.58</td>
-<td>$2.09</td>
+<th scope="row">22 Sep, 01:00 – 22 Sep, 15:00</th>
+<td>$12,293.74</td>
+<td>$12,295.65</td>
+<td>$1.91</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 12:55 – Yesterday, 13:25</th>
-<td>$12,295.58</td>
-<td>$12,294.00</td>
-<td>$1.58</td>
+<th scope="row">22 Sep, 15:00 – 23 Sep, 05:00</th>
+<td>$12,295.65</td>
+<td>$12,293.95</td>
+<td>$1.70</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:25 – Yesterday, 13:55</th>
-<td>$12,294.00</td>
-<td>$12,298.02</td>
-<td>$4.02</td>
+<th scope="row">23 Sep, 05:00 – 23 Sep, 19:00</th>
+<td>$12,293.95</td>
+<td>$12,297.03</td>
+<td>$3.08</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 13:55 – Yesterday, 14:25</th>
-<td>$12,298.02</td>
-<td>$12,303.53</td>
-<td>$5.51</td>
+<th scope="row">23 Sep, 19:00 – 24 Sep, 09:00</th>
+<td>$12,297.03</td>
+<td>$12,302.45</td>
+<td>$5.42</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:25 – Yesterday, 14:55</th>
-<td>$12,303.53</td>
-<td>$12,308.18</td>
-<td>$4.65</td>
+<th scope="row">24 Sep, 09:00 – 24 Sep, 23:00</th>
+<td>$12,302.45</td>
+<td>$12,306.50</td>
+<td>$4.05</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 14:55 – Yesterday, 15:25</th>
-<td>$12,308.18</td>
-<td>$12,317.96</td>
-<td>$9.78</td>
+<th scope="row">24 Sep, 23:00 – 25 Sep, 13:00</th>
+<td>$12,306.50</td>
+<td>$12,313.64</td>
+<td>$7.14</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:25 – Yesterday, 15:55</th>
-<td>$12,317.96</td>
-<td>$12,329.16</td>
-<td>$11.20</td>
+<th scope="row">25 Sep, 13:00 – 26 Sep, 03:00</th>
+<td>$12,313.64</td>
+<td>$12,325.00</td>
+<td>$11.36</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 15:55 – Yesterday, 16:25</th>
-<td>$12,329.16</td>
-<td>$12,330.04</td>
-<td>$0.88</td>
+<th scope="row">26 Sep, 03:00 – 26 Sep, 17:00</th>
+<td>$12,325.00</td>
+<td>$12,331.22</td>
+<td>$6.22</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:25 – Yesterday, 16:55</th>
-<td>$12,330.04</td>
-<td>$12,322.84</td>
-<td>$7.20</td>
+<th scope="row">26 Sep, 17:00 – 27 Sep, 07:00</th>
+<td>$12,331.22</td>
+<td>$12,327.18</td>
+<td>$4.04</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 16:55 – Yesterday, 17:25</th>
-<td>$12,322.84</td>
-<td>$12,318.53</td>
-<td>$4.31</td>
+<th scope="row">27 Sep, 07:00 – 27 Sep, 21:00</th>
+<td>$12,327.18</td>
+<td>$12,320.62</td>
+<td>$6.56</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:25 – Yesterday, 17:55</th>
-<td>$12,318.53</td>
-<td>$12,316.88</td>
-<td>$1.65</td>
+<th scope="row">27 Sep, 21:00 – 28 Sep, 11:00</th>
+<td>$12,320.62</td>
+<td>$12,318.05</td>
+<td>$2.57</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 17:55 – Yesterday, 18:25</th>
-<td>$12,316.88</td>
-<td>$12,314.88</td>
-<td>$2.00</td>
+<th scope="row">28 Sep, 11:00 – 29 Sep, 01:00</th>
+<td>$12,318.05</td>
+<td>$12,316.32</td>
+<td>$1.73</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 18:25 – Yesterday, 18:55</th>
-<td>$12,314.88</td>
-<td>$12,319.54</td>
-<td>$4.66</td>
+<th scope="row">29 Sep, 01:00 – 29 Sep, 15:00</th>
+<td>$12,316.32</td>
+<td>$12,314.96</td>
+<td>$1.36</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 18:55 – Yesterday, 19:25</th>
-<td>$12,319.54</td>
-<td>$12,332.12</td>
-<td>$12.58</td>
+<th scope="row">29 Sep, 15:00 – 30 Sep, 05:00</th>
+<td>$12,314.96</td>
+<td>$12,320.58</td>
+<td>$5.62</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:25 – Yesterday, 19:55</th>
-<td>$12,332.12</td>
+<th scope="row">30 Sep, 05:00 – 30 Sep, 19:00</th>
+<td>$12,320.58</td>
+<td>$12,332.54</td>
+<td>$11.96</td>
+</tr>
+<tr>
+<th scope="row">30 Sep, 19:00 – 1 Oct, 09:00</th>
+<td>$12,332.54</td>
+<td>$12,340.34</td>
+<td>$7.80</td>
+</tr>
+<tr>
+<th scope="row">1 Oct, 09:00 – 1 Oct, 23:00</th>
+<td>$12,340.34</td>
 <td>$12,340.46</td>
-<td>$8.34</td>
+<td>$0.12</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 19:55 – Yesterday, 20:25</th>
+<th scope="row">1 Oct, 23:00 – 2 Oct, 13:00</th>
 <td>$12,340.46</td>
-<td>$12,340.32</td>
-<td>$0.14</td>
+<td>$12,340.47</td>
+<td>$0.01</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:25 – Yesterday, 20:55</th>
-<td>$12,340.32</td>
-<td>$12,340.90</td>
-<td>$0.58</td>
+<th scope="row">2 Oct, 13:00 – 3 Oct, 03:00</th>
+<td>$12,340.47</td>
+<td>$12,343.66</td>
+<td>$3.19</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 20:55 – Yesterday, 21:25</th>
-<td>$12,340.90</td>
-<td>$12,344.43</td>
-<td>$3.53</td>
+<th scope="row">3 Oct, 03:00 – 3 Oct, 17:00</th>
+<td>$12,343.66</td>
+<td>$12,345.98</td>
+<td>$2.32</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:25 – Yesterday, 21:55</th>
-<td>$12,344.43</td>
-<td>$12,346.60</td>
-<td>$2.17</td>
+<th scope="row">3 Oct, 17:00 – 4 Oct, 07:00</th>
+<td>$12,345.98</td>
+<td>$12,349.56</td>
+<td>$3.58</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 21:55 – Yesterday, 22:25</th>
-<td>$12,346.60</td>
-<td>$12,353.12</td>
-<td>$6.52</td>
+<th scope="row">4 Oct, 07:00 – 4 Oct, 21:00</th>
+<td>$12,349.56</td>
+<td>$12,361.66</td>
+<td>$12.10</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:25 – Yesterday, 22:55</th>
-<td>$12,353.12</td>
-<td>$12,369.82</td>
-<td>$16.70</td>
+<th scope="row">4 Oct, 21:00 – 5 Oct, 11:00</th>
+<td>$12,361.66</td>
+<td>$12,379.18</td>
+<td>$17.52</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 22:55 – Yesterday, 23:25</th>
-<td>$12,369.82</td>
-<td>$12,386.70</td>
-<td>$16.88</td>
+<th scope="row">5 Oct, 11:00 – 6 Oct, 01:00</th>
+<td>$12,379.18</td>
+<td>$12,391.03</td>
+<td>$11.85</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:25 – Yesterday, 23:55</th>
-<td>$12,386.70</td>
-<td>$12,394.13</td>
-<td>$7.43</td>
+<th scope="row">6 Oct, 01:00 – 6 Oct, 15:00</th>
+<td>$12,391.03</td>
+<td>$12,395.37</td>
+<td>$4.34</td>
 </tr>
 <tr>
-<th scope="row">Yesterday, 23:55 – Today, 00:25</th>
-<td>$12,394.13</td>
-<td>$12,397.56</td>
-<td>$3.43</td>
+<th scope="row">6 Oct, 15:00 – 7 Oct, 05:00</th>
+<td>$12,395.37</td>
+<td>$12,398.77</td>
+<td>$3.40</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:25 – Today, 00:55</th>
-<td>$12,397.56</td>
-<td>$12,401.06</td>
-<td>$3.50</td>
+<th scope="row">7 Oct, 05:00 – 7 Oct, 19:00</th>
+<td>$12,398.77</td>
+<td>$12,401.33</td>
+<td>$2.56</td>
 </tr>
 <tr>
-<th scope="row">Today, 00:55 – Today, 01:25</th>
-<td>$12,401.06</td>
-<td>$12,399.86</td>
-<td>$1.20</td>
+<th scope="row">7 Oct, 19:00 – 8 Oct, 09:00</th>
+<td>$12,401.33</td>
+<td>$12,399.25</td>
+<td>$2.08</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:25 – Today, 01:55</th>
-<td>$12,399.86</td>
-<td>$12,397.65</td>
-<td>$2.21</td>
+<th scope="row">8 Oct, 09:00 – 8 Oct, 23:00</th>
+<td>$12,399.25</td>
+<td>$12,397.84</td>
+<td>$1.41</td>
 </tr>
 <tr>
-<th scope="row">Today, 01:55 – Today, 02:25</th>
-<td>$12,397.65</td>
-<td>$12,404.49</td>
-<td>$6.84</td>
+<th scope="row">8 Oct, 23:00 – 9 Oct, 13:00</th>
+<td>$12,397.84</td>
+<td>$12,404.87</td>
+<td>$7.03</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:25 – Today, 02:55</th>
-<td>$12,404.49</td>
-<td>$12,416.09</td>
-<td>$11.60</td>
+<th scope="row">9 Oct, 13:00 – 10 Oct, 03:00</th>
+<td>$12,404.87</td>
+<td>$12,415.77</td>
+<td>$10.90</td>
 </tr>
 <tr>
-<th scope="row">Today, 02:55 – Today, 03:25</th>
-<td>$12,416.09</td>
-<td>$12,420.86</td>
-<td>$4.77</td>
+<th scope="row">10 Oct, 03:00 – 10 Oct, 17:00</th>
+<td>$12,415.77</td>
+<td>$12,420.76</td>
+<td>$4.99</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:25 – Today, 03:55</th>
-<td>$12,420.86</td>
-<td>$12,420.37</td>
-<td>$0.49</td>
+<th scope="row">10 Oct, 17:00 – 11 Oct, 07:00</th>
+<td>$12,420.76</td>
+<td>$12,420.46</td>
+<td>$0.30</td>
 </tr>
 <tr>
-<th scope="row">Today, 03:55 – Today, 04:25</th>
-<td>$12,420.37</td>
-<td>$12,420.09</td>
-<td>$0.28</td>
+<th scope="row">11 Oct, 07:00 – 11 Oct, 21:00</th>
+<td>$12,420.46</td>
+<td>$12,420.27</td>
+<td>$0.19</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:25 – Today, 04:55</th>
-<td>$12,420.09</td>
-<td>$12,415.69</td>
-<td>$4.40</td>
+<th scope="row">11 Oct, 21:00 – 12 Oct, 11:00</th>
+<td>$12,420.27</td>
+<td>$12,417.73</td>
+<td>$2.54</td>
 </tr>
 <tr>
-<th scope="row">Today, 04:55 – Today, 05:25</th>
-<td>$12,415.69</td>
-<td>$12,407.66</td>
-<td>$8.03</td>
+<th scope="row">12 Oct, 11:00 – 13 Oct, 01:00</th>
+<td>$12,417.73</td>
+<td>$12,410.33</td>
+<td>$7.40</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:25 – Today, 05:55</th>
-<td>$12,407.66</td>
-<td>$12,407.92</td>
-<td>$0.26</td>
+<th scope="row">13 Oct, 01:00 – 13 Oct, 15:00</th>
+<td>$12,410.33</td>
+<td>$12,406.18</td>
+<td>$4.15</td>
 </tr>
 <tr>
-<th scope="row">Today, 05:55 – Today, 06:25</th>
-<td>$12,407.92</td>
-<td>$12,418.68</td>
-<td>$10.76</td>
+<th scope="row">13 Oct, 15:00 – 14 Oct, 05:00</th>
+<td>$12,406.18</td>
+<td>$12,412.62</td>
+<td>$6.44</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:25 – Today, 06:55</th>
-<td>$12,418.68</td>
-<td>$12,428.76</td>
-<td>$10.08</td>
+<th scope="row">14 Oct, 05:00 – 14 Oct, 19:00</th>
+<td>$12,412.62</td>
+<td>$12,423.68</td>
+<td>$11.06</td>
 </tr>
 <tr>
-<th scope="row">Today, 06:55 – Today, 07:25</th>
-<td>$12,428.76</td>
-<td>$12,435.28</td>
-<td>$6.52</td>
+<th scope="row">14 Oct, 19:00 – 15 Oct, 09:00</th>
+<td>$12,423.68</td>
+<td>$12,431.25</td>
+<td>$7.57</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:25 – Today, 07:55</th>
-<td>$12,435.28</td>
-<td>$12,443.26</td>
-<td>$7.98</td>
+<th scope="row">15 Oct, 09:00 – 15 Oct, 23:00</th>
+<td>$12,431.25</td>
+<td>$12,437.48</td>
+<td>$6.23</td>
 </tr>
 <tr>
-<th scope="row">Today, 07:55 – Today, 08:25</th>
-<td>$12,443.26</td>
-<td>$12,448.51</td>
-<td>$5.25</td>
+<th scope="row">15 Oct, 23:00 – 16 Oct, 13:00</th>
+<td>$12,437.48</td>
+<td>$12,445.07</td>
+<td>$7.59</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:25 – Today, 08:55</th>
-<td>$12,448.51</td>
-<td>$12,446.80</td>
-<td>$1.71</td>
+<th scope="row">16 Oct, 13:00 – 17 Oct, 03:00</th>
+<td>$12,445.07</td>
+<td>$12,448.61</td>
+<td>$3.54</td>
 </tr>
 <tr>
-<th scope="row">Today, 08:55 – Today, 09:25</th>
-<td>$12,446.80</td>
-<td>$12,448.20</td>
-<td>$1.40</td>
+<th scope="row">17 Oct, 03:00 – 17 Oct, 17:00</th>
+<td>$12,448.61</td>
+<td>$12,446.56</td>
+<td>$2.05</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:25 – Today, 09:55</th>
-<td>$12,448.20</td>
-<td>$12,460.29</td>
-<td>$12.09</td>
+<th scope="row">17 Oct, 17:00 – 18 Oct, 07:00</th>
+<td>$12,446.56</td>
+<td>$12,448.44</td>
+<td>$1.88</td>
 </tr>
 <tr>
-<th scope="row">Today, 09:55 – Today, 10:25</th>
-<td>$12,460.29</td>
-<td>$12,473.35</td>
-<td>$13.06</td>
+<th scope="row">18 Oct, 07:00 – 18 Oct, 21:00</th>
+<td>$12,448.44</td>
+<td>$12,459.78</td>
+<td>$11.34</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:25 – Today, 10:55</th>
-<td>$12,473.35</td>
-<td>$12,479.38</td>
-<td>$6.03</td>
+<th scope="row">18 Oct, 21:00 – 19 Oct, 11:00</th>
+<td>$12,459.78</td>
+<td>$12,472.41</td>
+<td>$12.63</td>
 </tr>
 <tr>
-<th scope="row">Today, 10:55 – Today, 11:25</th>
-<td>$12,479.38</td>
-<td>$12,482.38</td>
-<td>$3.00</td>
+<th scope="row">19 Oct, 11:00 – Yesterday, 01:00</th>
+<td>$12,472.41</td>
+<td>$12,478.66</td>
+<td>$6.25</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:25 – Today, 11:55</th>
-<td>$12,482.38</td>
-<td>$12,482.13</td>
-<td>$0.25</td>
+<th scope="row">Yesterday, 01:00 – Yesterday, 15:00</th>
+<td>$12,478.66</td>
+<td>$12,481.93</td>
+<td>$3.27</td>
 </tr>
 <tr>
-<th scope="row">Today, 11:55 – Today, 12:00</th>
-<td>$12,482.13</td>
+<th scope="row">Yesterday, 15:00 – Today, 05:00</th>
+<td>$12,481.93</td>
+<td>$12,482.50</td>
+<td>$0.57</td>
+</tr>
+<tr>
+<th scope="row">Today, 05:00 – Today, 12:00</th>
+<td>$12,482.50</td>
 <td>$12,481.91</td>
-<td>$0.22</td>
+<td>$0.59</td>
 </tr>
 </tbody>
 </table>
@@ -1678,302 +3411,32 @@
 </div>
 </div>
 </div>
-<div class="portfolio-tools">
-<div class="app-chips" role="group" aria-label="Range">
-<button type="button" class="app-chip" aria-pressed="true">1D</button>
-<button type="button" class="app-chip" aria-pressed="false">1W</button>
-<button type="button" class="app-chip" aria-pressed="false">1M</button>
-<button type="button" class="app-chip" aria-pressed="false">3M</button>
-<button type="button" class="app-chip" aria-pressed="false">All</button>
 </div>
-<span>Not counted • ZED</span>
-</div>
-</section>
-<nav class="portfolio-tabs" aria-label="Portfolio">
-<button aria-pressed="true" type="button" class="app-key app-key--quiet">Holdings 5</button>
-<button aria-pressed="false" type="button" class="app-key app-key--quiet" data-testid="portfolio-positions">Positions</button>
-<a href="/money/activity?tab=orders">Orders</a>
-<button aria-pressed="false" type="button" class="app-key app-key--quiet">More</button>
-</nav>
-<section class="portfolio-table" aria-label="Holdings by value">
-<table>
-<thead>
-<tr>
-<th scope="col">Coin</th>
-<th scope="col">Price USD</th>
-<th scope="col">USD 24 h</th>
-<th scope="col">Price history</th>
-<th scope="col">Amount</th>
-<th scope="col" aria-sort="descending">
-<button type="button" class="app-key app-key--quiet">Worth ↓</button>
-</th>
-<th scope="col">
-<button type="button" class="app-key app-key--quiet">Allocation</button>
-</th>
-<th scope="col">
-<button type="button" class="app-key app-key--quiet">Price moves</button>
-</th>
-</tr>
-</thead>
-<tbody>
-<tr data-current="true">
-<th scope="row">
-<button data-portfolio-symbol="" aria-pressed="true" type="button" class="app-key app-key--quiet">
-<span class="app-coin" data-asset="BTC" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>BTC<span>Bitcoin</span>
-</button>
-</th>
-<td>67,812.40</td>
-<td data-trend="gain">▲ 2.75%</td>
-<td>
-<div class="portfolio-spark">
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-<path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
-</path>
-</svg>
-</div>
-</td>
-<td>0.1</td>
-<td>$6,781.24</td>
-<td>54.33%</td>
-<td data-trend="gain">+$181.24</td>
-</tr>
-<tr>
-<th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
-<span class="app-coin" data-asset="USDT" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
-</span>USDT<span>Tether</span>
-</button>
-</th>
-<td>1.00</td>
-<td data-trend="flat">0.00%</td>
-<td>
-<div class="portfolio-spark">—</div>
-</td>
-<td>4,100</td>
-<td>$4,100.00</td>
-<td>32.85%</td>
-<td data-trend="flat">$0.00</td>
-</tr>
-<tr>
-<th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
-<span class="app-coin" data-asset="ETH" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>ETH<span>Ethereum</span>
-</button>
-</th>
-<td>3,200.10</td>
-<td data-trend="gain">▲ 1.59%</td>
-<td>
-<div class="portfolio-spark">
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-<path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
-</path>
-</svg>
-</div>
-</td>
-<td>0.5</td>
-<td>$1,600.05</td>
-<td>12.82%</td>
-<td data-trend="gain">+$25.05</td>
-</tr>
-<tr>
-<th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
-<span class="app-coin" data-asset="DOGE" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
-</span>DOGE<span>Dogecoin</span>
-</button>
-</th>
-<td>0.1235</td>
-<td data-trend="loss">▼ 4.94%</td>
-<td>
-<div class="portfolio-spark">
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-<path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
-</path>
-</svg>
-</div>
-</td>
-<td>5</td>
-<td>$0.62</td>
-<td>&lt;0.01%</td>
-<td data-trend="loss">−$0.03</td>
-</tr>
-<tr>
-<th scope="row">
-<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
-<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>ZED<span>
-</span>
-</button>
-</th>
-<td>—</td>
-<td data-trend="flat">—</td>
-<td>
-<div class="portfolio-spark">—</div>
-</td>
-<td>12</td>
-<td>—</td>
-<td>—</td>
-<td data-trend="flat">—</td>
-</tr>
-</tbody>
-</table>
-</section>
-<div class="portfolio-panels" data-inactive="true">
-<section class="app-ledger-list" data-testid="home-open" aria-labelledby="home-open-title">
-<div class="app-panel__head">
-<h2 class="app-head" id="home-open-title">Positions<span class="app-panel__count">3 open</span>
-</h2>
-<span class="app-label app-t2 hm-unrealised" data-testid="home-unrealised">Unrealised <span class="app-num app-gain">
-<span data-slot="amount" dir="ltr" data-ltr="">+$228.35</span>
-</span>
-</span>
-<a class="app-door" href="/trade/futures">Pro Desk<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<div class="trace-statement">
+<section class="trace-change">
+<div>
+<strong>Balance change · 1M</strong>
+<bdi>+$199.00</bdi>
 </div>
 <div>
-<table class="app-table" aria-label="Positions">
-<thead>
-<tr>
-<th scope="col" class="app-table__l">Market</th>
-<th scope="col">Side</th>
-<th scope="col">Size</th>
-<th scope="col">Entry</th>
-<th scope="col">Mark</th>
-<th scope="col">Unrealised P&amp;L</th>
-<th scope="col">
-<span data-sr-only="">Pro Desk</span>
-</th>
-</tr>
-</thead>
-<tbody>
-<tr tabindex="0">
-<td class="app-table__l">
-<span class="app-table__mk">
-<span class="app-coin" data-asset="BTC" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>
-<a href="/trade/futures/BTC-PERP">BTC-PERP</a>
-</span>
-</td>
-<td>
-<b class="hm-side">Long 5×</b>
-</td>
-<td>
-<span class="app-num">
-<span data-slot="amount" dir="ltr" data-ltr="">0.15</span> <span class="app-t3">BTC</span>
-</span>
-</td>
-<td>
-<span class="app-num">45,210.00</span>
-</td>
-<td>
-<span class="app-num">46,923.00</span>
-</td>
-<td>
-<span class="app-num app-gain">
-<span data-slot="amount" dir="ltr" data-ltr="">+$256.95</span> <span class="app-label">▲ 3.79%</span>
-</span>
-</td>
-<td>
-<span class="app-table__go">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</td>
-</tr>
-<tr tabindex="0">
-<td class="app-table__l">
-<span class="app-table__mk">
-<span class="app-coin" data-asset="ETH" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>
-<a href="/trade/futures/ETH-PERP">ETH-PERP</a>
-</span>
-</td>
-<td>
-<b class="hm-side">Short 3×</b>
-</td>
-<td>
-<span class="app-num">
-<span data-slot="amount" dir="ltr" data-ltr="">2</span> <span class="app-t3">ETH</span>
-</span>
-</td>
-<td>
-<span class="app-num">1,482.10</span>
-</td>
-<td>
-<span class="app-num">1,449.80</span>
-</td>
-<td>
-<span class="app-num app-gain">
-<span data-slot="amount" dir="ltr" data-ltr="">+$64.60</span> <span class="app-label">▲ 2.18%</span>
-</span>
-</td>
-<td>
-<span class="app-table__go">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</td>
-</tr>
-<tr tabindex="0">
-<td class="app-table__l">
-<span class="app-table__mk">
-<span class="app-coin" data-asset="SOL" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
-</span>
-<a href="/trade/futures/SOL-PERP">SOL-PERP</a>
-</span>
-</td>
-<td>
-<b class="hm-side">Long 10×</b>
-</td>
-<td>
-<span class="app-num">
-<span data-slot="amount" dir="ltr" data-ltr="">40</span> <span class="app-t3">SOL</span>
-</span>
-</td>
-<td>
-<span class="app-num">98.75</span>
-</td>
-<td>
-<span class="app-num">96.42</span>
-</td>
-<td>
-<span class="app-num app-down">
-<span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span> <span class="app-label">▼ 2.36%</span>
-</span>
-</td>
-<td>
-<span class="app-table__go">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</td>
-</tr>
-</tbody>
-</table>
+<span>Starting value</span>
+<bdi>$12,282.91</bdi>
+</div>
+<div>
+<span>Net deposits</span>
+<bdi>$0.00</bdi>
+</div>
+<div>
+<span>Market movement</span>
+<bdi>+$199.00</bdi>
+</div>
+<div>
+<span>Fees paid</span>
+<bdi>$0.00</bdi>
 </div>
 </section>
-</div>
-</div>
-<aside class="portfolio-companion">
 <section class="portfolio-impact" aria-label="Top contributors">
-<h2 class="app-head">Price moves <span data-trend="gain">
+<h2 class="app-head">Spot · 24h impact <span data-trend="gain">
 <span data-slot="money" dir="ltr" data-ltr="">+$206.26</span>
 </span>
 </h2>
@@ -2047,6 +3510,328 @@
 <span data-trend="flat">$0.00</span>
 </button>
 </section>
+</div>
+</section>
+<div class="trace-allocation">
+<div data-testid="home-actions" data-count="4">
+<button type="button" class="app-key app-key--quiet">Deposit</button>
+<button type="button" class="app-key app-key--quiet">Withdraw</button>
+<button type="button" class="app-key app-key--quiet">Pay yourself</button>
+<button type="button" class="app-key app-key--quiet">Trade</button>
+</div>
+</div>
+<nav class="portfolio-tabs" aria-label="Portfolio">
+<button aria-pressed="true" type="button" class="app-key app-key--quiet">Exposure 5</button>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">Holdings 5</button>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet" data-testid="portfolio-positions">Positions 3</button>
+<a href="/money/activity?tab=orders">Orders</a>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">More</button>
+</nav>
+<section class="portfolio-table" aria-label="Holdings by value">
+<table>
+<thead>
+<tr>
+<th scope="col">Coin</th>
+<th scope="col">Price USD</th>
+<th scope="col">USD 24 h</th>
+<th scope="col">Price history</th>
+<th scope="col" aria-sort="descending">
+<button type="button" class="app-key app-key--quiet">Spot value ↓</button>
+</th>
+<th scope="col">Leveraged</th>
+<th scope="col">Net exposure</th>
+<th scope="col">
+<button type="button" class="app-key app-key--quiet">Spot · 24h impact</button>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr data-current="true">
+<th scope="row">
+<button data-portfolio-symbol="" aria-pressed="true" type="button" class="app-key app-key--quiet">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>BTC<span>Bitcoin</span>
+</button>
+</th>
+<td>67,812.40</td>
+<td data-trend="gain">▲ 2.75%</td>
+<td>
+<div class="portfolio-spark">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
+</path>
+</svg>
+</div>
+</td>
+<td>$6,781.24</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
+<td data-trend="gain">+$181.24</td>
+</tr>
+<tr>
+<th scope="row">
+<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
+</span>USDT<span>Tether</span>
+</button>
+</th>
+<td>1.00</td>
+<td data-trend="flat">0.00%</td>
+<td>
+<div class="portfolio-spark">—</div>
+</td>
+<td>$4,100.00</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
+<td data-trend="flat">$0.00</td>
+</tr>
+<tr>
+<th scope="row">
+<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
+</span>ETH<span>Ethereum</span>
+</button>
+</th>
+<td>3,200.10</td>
+<td data-trend="gain">▲ 1.59%</td>
+<td>
+<div class="portfolio-spark">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
+</path>
+</svg>
+</div>
+</td>
+<td>$1,600.05</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
+<td data-trend="gain">+$25.05</td>
+</tr>
+<tr>
+<th scope="row">
+<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
+</span>DOGE<span>Dogecoin</span>
+</button>
+</th>
+<td>0.12345</td>
+<td data-trend="loss">▼ 4.94%</td>
+<td>
+<div class="portfolio-spark">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
+</path>
+</svg>
+</div>
+</td>
+<td>$0.62</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
+<td data-trend="loss">−$0.03</td>
+</tr>
+<tr>
+<th scope="row">
+<button data-portfolio-symbol="" aria-pressed="false" type="button" class="app-key app-key--quiet">
+<span class="app-coin app-coin--none" data-asset="ZED" data-fallback="lettered" aria-hidden="true">Z</span>ZED<span>
+</span>
+</button>
+</th>
+<td>No rate</td>
+<td data-trend="flat">—</td>
+<td>
+<div class="portfolio-spark">—</div>
+</td>
+<td>—</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
+<td data-trend="flat">—</td>
+</tr>
+</tbody>
+</table>
+</section>
+<div class="portfolio-panels" data-inactive="true">
+<section class="app-ledger-list" data-testid="home-open" aria-labelledby="home-open-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="home-open-title">Positions<span class="app-panel__count">3 open</span>
+</h2>
+<span class="app-label app-t2 hm-unrealised" data-testid="home-unrealised">Unrealised <span class="app-num app-gain">
+<span data-slot="amount" dir="ltr" data-ltr="">+$228.35</span>
+</span>
+</span>
+<a class="app-door" href="/trade/futures">Pro Desk<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+<div>
+<table class="app-table" aria-label="Positions">
+<thead>
+<tr>
+<th scope="col" class="app-table__l">Market</th>
+<th scope="col">Side</th>
+<th scope="col">Size</th>
+<th scope="col">Entry</th>
+<th scope="col">Mark</th>
+<th scope="col">Est. liquidation</th>
+<th scope="col">Margin used</th>
+<th scope="col">Unrealised P&amp;L</th>
+<th scope="col">
+<span data-sr-only="">Pro Desk</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr tabindex="0">
+<td class="app-table__l">
+<span class="app-table__mk">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>
+<a href="/trade/futures/BTC-PERP">BTC-PERP</a>
+</span>
+</td>
+<td>
+<b class="hm-side">Long 5×</b>
+</td>
+<td>
+<span class="app-num">
+<span data-slot="amount" dir="ltr" data-ltr="">0.15</span> <span class="app-t3">BTC</span>
+</span>
+</td>
+<td>
+<span class="app-num">45,210.00</span>
+</td>
+<td>
+<span class="app-num">46,923.00</span>
+</td>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">37,200.00</span>
+</td>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">$1,407.69</span>
+</td>
+<td>
+<span class="app-num app-gain">
+<span data-slot="amount" dir="ltr" data-ltr="">+$256.95</span> <span class="app-label">▲ 3.79%</span>
+</span>
+</td>
+<td>
+<span class="app-table__go">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</td>
+</tr>
+<tr tabindex="0">
+<td class="app-table__l">
+<span class="app-table__mk">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
+</span>
+<a href="/trade/futures/ETH-PERP">ETH-PERP</a>
+</span>
+</td>
+<td>
+<b class="hm-side">Short 3×</b>
+</td>
+<td>
+<span class="app-num">
+<span data-slot="amount" dir="ltr" data-ltr="">2</span> <span class="app-t3">ETH</span>
+</span>
+</td>
+<td>
+<span class="app-num">1,482.10</span>
+</td>
+<td>
+<span class="app-num">1,449.80</span>
+</td>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">—</span>
+</td>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">$988.07</span>
+</td>
+<td>
+<span class="app-num app-gain">
+<span data-slot="amount" dir="ltr" data-ltr="">+$64.60</span> <span class="app-label">▲ 2.18%</span>
+</span>
+</td>
+<td>
+<span class="app-table__go">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</td>
+</tr>
+<tr tabindex="0">
+<td class="app-table__l">
+<span class="app-table__mk">
+<span class="app-coin" data-asset="SOL" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
+</span>
+<a href="/trade/futures/SOL-PERP">SOL-PERP</a>
+</span>
+</td>
+<td>
+<b class="hm-side">Long 10×</b>
+</td>
+<td>
+<span class="app-num">
+<span data-slot="amount" dir="ltr" data-ltr="">40</span> <span class="app-t3">SOL</span>
+</span>
+</td>
+<td>
+<span class="app-num">98.75</span>
+</td>
+<td>
+<span class="app-num">96.42</span>
+</td>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">—</span>
+</td>
+<td>
+<span data-slot="amount" dir="ltr" data-ltr="">$395.00</span>
+</td>
+<td>
+<span class="app-num app-down">
+<span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span> <span class="app-label">▼ 2.36%</span>
+</span>
+</td>
+<td>
+<span class="app-table__go">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</div>
+<aside class="portfolio-companion">
 <section class="portfolio-selected" aria-label="Selected asset">
 <div class="portfolio-snapshot">
 <h2 class="app-head">
@@ -2054,24 +3839,65 @@
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>BTC<span>Bitcoin</span> ↗</a>
+<button aria-label="Add BTC to watchlist" aria-pressed="false" type="button" class="app-key app-key--quiet">☆</button>
+<a class="trace-link" href="/trade">Markets ↗</a>
+<button aria-label="Hide details" type="button" class="app-key app-key--quiet">×</button>
 </h2>
 <div class="portfolio-price">
 <div>
-<strong>67,812.40 USD</strong>
+<strong>$67,812.40</strong>
 <span data-trend="gain">▲ 2.75%</span>
+<span class="trace-link">Volume 24 h —</span>
 </div>
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
+<div class="trace-range">
+<span>—</span>
+<span>24h range</span>
+<span>—</span>
 </div>
+</div>
+<section class="trace-depth" aria-label="Market data">
+<div>
+<span>Pair</span>
+<bdi>BTC-USDT</bdi>
+</div>
+<div>
+<span>Pair price</span>
+<bdi>67,812.40 USDT</bdi>
+</div>
+<div>
+<span>Bid</span>
+<bdi>—</bdi>
+</div>
+<div>
+<span>Ask</span>
+<bdi>—</bdi>
+</div>
+<div>
+<span>24h high</span>
+<bdi>—</bdi>
+</div>
+<div>
+<span>24h low</span>
+<bdi>—</bdi>
+</div>
+</section>
 <div class="portfolio-owned">
-<span>Amount<bdi>0.1 BTC</bdi>
-</span>
-<span>Worth<bdi>$6,781.24</bdi>
-</span>
-<span>Price moves<bdi data-trend="gain">+$181.24</bdi>
-</span>
+<strong>Your BTC</strong>
+<span>Amount</span>
+<span>Exposure</span>
+<span>Spot value</span>
+<bdi>0.1</bdi>
+<bdi>$6,781.24</bdi>
+<span>Leveraged</span>
+<bdi>—</bdi>
+<bdi>—</bdi>
+<strong>Combined</strong>
+<bdi>—</bdi>
+<bdi>—</bdi>
 </div>
 </div>
 <div class="portfolio-ticket">
@@ -2294,41 +4120,6 @@
 </div>
 </div>
 </div>
-<div class="portfolio-footer">
-<div data-testid="home-actions" data-count="4">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
-<button class="app-act--lime" type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-</path>
-</svg>
-<span>Deposit</span>
-</button>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
-</path>
-</svg>
-<span>Withdraw</span>
-</button>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
-</path>
-</svg>
-<span>Pay yourself</span>
-</button>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-</path>
-</svg>
-<span>Trade</span>
-</button>
-</div>
-</div>
-<a href="/trade">Markets</a>
-</div>
 </div>
 </div>
 </div>
@@ -2340,7 +4131,7 @@
 </div>
 <!-- the phone app draws -->
 <!-- as on the desktop: 3 -->
-<!-- not on the phone: 21 -->
+<!-- not on the phone: 27 -->
 <div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
 <header class="app-topbar-p" data-obscures="top">
 <div class="tb-account">
@@ -2355,105 +4146,128 @@
 <!-- not on the phone: 1 -->
 <span class="app-search__words">Search</span>
 <!-- as on the desktop: 3 -->
-<!-- not on the phone: 1 -->
+<!-- not on the phone: 7 -->
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
 <!-- as on the desktop: 6 -->
-<!-- not on the phone: 4 -->
+<!-- not on the phone: 12 -->
 <div class="app-grid">
 <div class="app-c12 app-stack">
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <div class="app-c7 app-stack app-stack--col">
 <section aria-label="Your balance" data-testid="home-hero" class="app-amount app-wealth">
 <!-- as on the desktop: 61 -->
 <div class="app-chips" role="group" aria-label="Range">
-<button type="button" class="app-chip" aria-pressed="true">1D</button>
+<button type="button" class="app-chip" aria-pressed="false">1D</button>
 <button type="button" class="app-chip" aria-pressed="false">1W</button>
-<button type="button" class="app-chip" aria-pressed="false">1M</button>
+<button type="button" class="app-chip" aria-pressed="true">1M</button>
 <button type="button" class="app-chip" aria-pressed="false">3M</button>
 <button type="button" class="app-chip" aria-pressed="false">All</button>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+<!-- not on the phone: 2 -->
 <div class="app-history">
 <!-- as on the desktop: 3 -->
 <!-- not on the phone: 1 -->
-<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Your value over time, 1D" aria-describedby="_r_5_" aria-valuemin="0" aria-valuemax="288" aria-valuenow="288" aria-valuetext="$12,481.91 Today, 12:00 · Balance change +$199.00">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="Your value over time, 1M" aria-describedby="_r_5_" aria-valuemin="0" aria-valuemax="720" aria-valuenow="720" aria-valuetext="$12,481.91 Today, 12:00 · Balance change +$199.00">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path id="_r_6_face" d="M0 92L3.5 90.9l3.4 -1L10.4 89l3.5 -0.8l3.5 -0.6l3.4 -0.5l3.5 -0.4l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.1L45.1 87l3.5 0.2l3.5 0.1l3.5 0.1L59 87.3l3.5 -0.1L66 87l3.4 -0.2l3.5 -0.4l3.5 -0.3l3.5 -0.5l3.4 -0.4l3.5 -0.4l3.5 -0.4L93.8 84l3.4 -0.4l3.5 -0.3L104.2 83l3.4 -0.3l3.5 -0.2l3.5 -0.4l3.5 -0.3l3.4 -0.4L125 80.9l3.5 -0.6l3.4 -0.6l3.5 -0.8l3.5 -0.8l3.5 -0.8l3.4 -0.9l3.5 -0.9l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.5l3.5 -0.5l3.4 -0.3l3.5 -0.1l3.5 0l3.5 0.2l3.4 0.3l3.5 0.4l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.4l3.5 0.3l3.5 0.3l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.1l3.5 0.1l3.4 -0.1l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.5l3.5 -0.6l3.5 -0.8L295.1 75l3.5 -0.9l3.5 -0.9l3.5 -1L309 71.3l3.5 -0.8L316 69.7L319.4 69l3.5 -0.5l3.5 -0.4l3.5 -0.3l3.4 -0.2l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0l3.4 0.1l3.5 0l3.5 -0.1l3.5 -0.1l3.4 -0.2L375 67.4l3.5 -0.3l3.4 -0.2l3.5 -0.3l3.5 -0.2l3.5 -0.3l3.4 -0.2l3.5 -0.1l3.5 -0.2l3.5 -0.1l3.4 -0.1l3.5 -0.2L416.7 65l3.4 -0.3l3.5 -0.3l3.5 -0.5l3.5 -0.7L434 62.5l3.5 -0.9L441 60.5l3.4 -1.1l3.5 -1.3l3.5 -1.3l3.5 -1.3l3.4 -1.4l3.5 -1.3l3.5 -1.3l3.5 -1.2l3.4 -1l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.6l3.5 -0.4l3.5 -0.4l3.4 -0.3L500 45l3.5 -0.2l3.4 -0.3l3.5 -0.2l3.5 -0.2l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.3l3.5 -0.2l3.4 -0.2l3.5 -0.2l3.5 -0.1l3.4 0l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.2l3.5 0.3l3.5 0.2l3.4 0.3l3.5 0.1l3.5 0.1l3.5 0l3.4 -0.2l3.5 -0.3l3.5 -0.4l3.5 -0.6l3.4 -0.7l3.5 -0.7L604.2 40l3.4 -0.8l3.5 -0.9l3.5 -0.8l3.5 -0.8L621.5 36L625 35.4l3.5 -0.5l3.4 -0.4l3.5 -0.3l3.5 -0.1L642.4 34l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0l3.5 0l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0l3.5 0.1l3.5 0.2l3.4 0.3l3.5 0.3l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.6l3.5 0.6l3.4 0.6l3.5 0.4l3.5 0.4l3.4 0.2l3.5 0.1l3.5 -0.1l3.5 -0.3l3.4 -0.4L750 38.9l3.5 -0.7l3.4 -0.7l3.5 -0.9l3.5 -0.8l3.5 -0.9l3.4 -0.8l3.5 -0.8l3.5 -0.8l3.5 -0.7l3.4 -0.6l3.5 -0.5l3.5 -0.5l3.4 -0.5l3.5 -0.4l3.5 -0.5l3.5 -0.4L809 27.9l3.5 -0.5L816 26.9l3.4 -0.6l3.5 -0.6l3.5 -0.5l3.5 -0.6L833.3 24l3.5 -0.5l3.5 -0.4l3.5 -0.4l3.4 -0.2l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.2l3.5 0.2l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.6l3.5 -0.7l3.5 -0.8l3.5 -0.9l3.4 -1l3.5 -1.1l3.5 -1.1l3.4 -1l3.5 -1l3.5 -0.9l3.5 -0.8L934 11.9l3.5 -0.6L941 10.8l3.4 -0.4L947.9 10l3.5 -0.3l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.2l3.5 -0.2l3.4 -0.2l3.5 -0.1L979.2 8l3.4 0l3.5 0l3.5 0.1l3.5 0l3.4 0.1l3.5 0.1L1000 100L0 100Z">
+<!-- not on the phone: 2 -->
+<path id="_r_6_face" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0L1000 100L0 100Z">
+</path>
+<linearGradient id="_r_6_metal" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+<stop stop-color="var(--app-text-1)" stop-opacity=".44">
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
-<linearGradient id="_r_6_metal" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
-<!-- as on the desktop: 7 -->
+<stop offset=".24" stop-color="var(--app-text-2)" stop-opacity=".19">
+<!-- as on the desktop: 1 -->
+<stop offset="1" stop-color="var(--app-text-3)" stop-opacity=".015">
+</stop>
+<!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
 <linearGradient id="_r_6_fade" x1="0" y1="0" x2="0" y2="1">
-<!-- as on the desktop: 5 -->
-<!-- not on the phone: 2 -->
+<stop stop-opacity=".66" stop-color="var(--app-foil)">
+</stop>
+<stop offset="1" stop-opacity=".05" stop-color="var(--app-foil)">
+</stop>
+</linearGradient>
 <pattern id="_r_6_ribs" width="12" height="100" patternUnits="userSpaceOnUse">
 <rect width="2.7" height="100" fill="url(#_r_6_fade)">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path id="_r_6_line" data-line="" d="M0 92L3.5 90.9l3.4 -1L10.4 89l3.5 -0.8l3.5 -0.6l3.4 -0.5l3.5 -0.4l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.1L45.1 87l3.5 0.2l3.5 0.1l3.5 0.1L59 87.3l3.5 -0.1L66 87l3.4 -0.2l3.5 -0.4l3.5 -0.3l3.5 -0.5l3.4 -0.4l3.5 -0.4l3.5 -0.4L93.8 84l3.4 -0.4l3.5 -0.3L104.2 83l3.4 -0.3l3.5 -0.2l3.5 -0.4l3.5 -0.3l3.4 -0.4L125 80.9l3.5 -0.6l3.4 -0.6l3.5 -0.8l3.5 -0.8l3.5 -0.8l3.4 -0.9l3.5 -0.9l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.5l3.5 -0.5l3.4 -0.3l3.5 -0.1l3.5 0l3.5 0.2l3.4 0.3l3.5 0.4l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.4l3.5 0.3l3.5 0.3l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.2l3.4 0.1l3.5 0.2l3.5 0.1l3.5 0.1l3.4 -0.1l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.5l3.5 -0.6l3.5 -0.8L295.1 75l3.5 -0.9l3.5 -0.9l3.5 -1L309 71.3l3.5 -0.8L316 69.7L319.4 69l3.5 -0.5l3.5 -0.4l3.5 -0.3l3.4 -0.2l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0.1l3.5 0l3.4 0.1l3.5 0l3.5 -0.1l3.5 -0.1l3.4 -0.2L375 67.4l3.5 -0.3l3.4 -0.2l3.5 -0.3l3.5 -0.2l3.5 -0.3l3.4 -0.2l3.5 -0.1l3.5 -0.2l3.5 -0.1l3.4 -0.1l3.5 -0.2L416.7 65l3.4 -0.3l3.5 -0.3l3.5 -0.5l3.5 -0.7L434 62.5l3.5 -0.9L441 60.5l3.4 -1.1l3.5 -1.3l3.5 -1.3l3.5 -1.3l3.4 -1.4l3.5 -1.3l3.5 -1.3l3.5 -1.2l3.4 -1l3.5 -0.9l3.5 -0.8l3.4 -0.7l3.5 -0.6l3.5 -0.4l3.5 -0.4l3.4 -0.3L500 45l3.5 -0.2l3.4 -0.3l3.5 -0.2l3.5 -0.2l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.3l3.5 -0.2l3.4 -0.2l3.5 -0.2l3.5 -0.1l3.4 0l3.5 0.1l3.5 0.1l3.5 0.2l3.4 0.2l3.5 0.3l3.5 0.2l3.4 0.3l3.5 0.1l3.5 0.1l3.5 0l3.4 -0.2l3.5 -0.3l3.5 -0.4l3.5 -0.6l3.4 -0.7l3.5 -0.7L604.2 40l3.4 -0.8l3.5 -0.9l3.5 -0.8l3.5 -0.8L621.5 36L625 35.4l3.5 -0.5l3.4 -0.4l3.5 -0.3l3.5 -0.1L642.4 34l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0.1l3.5 0l3.5 0l3.4 0l3.5 0l3.5 0l3.5 0.1l3.4 0l3.5 0.1l3.5 0.2l3.4 0.3l3.5 0.3l3.5 0.5l3.5 0.5l3.4 0.5l3.5 0.6l3.5 0.6l3.5 0.6l3.4 0.6l3.5 0.4l3.5 0.4l3.4 0.2l3.5 0.1l3.5 -0.1l3.5 -0.3l3.4 -0.4L750 38.9l3.5 -0.7l3.4 -0.7l3.5 -0.9l3.5 -0.8l3.5 -0.9l3.4 -0.8l3.5 -0.8l3.5 -0.8l3.5 -0.7l3.4 -0.6l3.5 -0.5l3.5 -0.5l3.4 -0.5l3.5 -0.4l3.5 -0.5l3.5 -0.4L809 27.9l3.5 -0.5L816 26.9l3.4 -0.6l3.5 -0.6l3.5 -0.5l3.5 -0.6L833.3 24l3.5 -0.5l3.5 -0.4l3.5 -0.4l3.4 -0.2l3.5 -0.1l3.5 -0.1l3.4 0.1l3.5 0.1l3.5 0.2l3.5 0.2l3.4 0.2l3.5 0.1l3.5 0.1l3.4 0l3.5 -0.1l3.5 -0.3l3.5 -0.4l3.4 -0.6l3.5 -0.7l3.5 -0.8l3.5 -0.9l3.4 -1l3.5 -1.1l3.5 -1.1l3.4 -1l3.5 -1l3.5 -0.9l3.5 -0.8L934 11.9l3.5 -0.6L941 10.8l3.4 -0.4L947.9 10l3.5 -0.3l3.5 -0.3l3.4 -0.3l3.5 -0.3l3.5 -0.2l3.5 -0.2l3.4 -0.2l3.5 -0.1L979.2 8l3.4 0l3.5 0l3.5 0.1l3.5 0l3.4 0.1l3.5 0.1" vector-effect="non-scaling-stroke">
+</rect>
+</pattern>
+<path id="_r_6_line" data-line="" d="M0 92L1.4 91.6L2.8 91.1L4.2 90.7L5.6 90.3L6.9 89.9L8.3 89.5L9.7 89.1l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L25 86.7l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1L44.4 87l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1L66.7 87l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L75 86.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2L84.7 85l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.1L100 83.4l1.4 -0.1l1.4 -0.2L104.2 83l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2L125 80.9l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.4l1.4 -0.3L147.2 76l1.4 -0.3L150 75.3L151.4 75l1.4 -0.4l1.4 -0.3L155.6 74l1.3 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L168.1 72l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0L225 77l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.3 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 -0.1l1.4 0l1.4 0l1.4 -0.1L275 78.3l1.4 -0.1l1.4 -0.1L279.2 78l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.3L286.1 77l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4L300 73.7l1.4 -0.3L302.8 73l1.4 -0.4l1.4 -0.4l1.3 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.2L319.4 69l1.4 -0.2l1.4 -0.2l1.4 -0.2L325 68.2l1.4 -0.1L327.8 68l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L375 67.4l1.4 -0.1l1.4 -0.1l1.4 -0.1L380.6 67l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L394.4 66l1.4 -0.1l1.4 0l1.4 -0.1L400 65.7l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1L416.7 65l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1L425 64.2L426.4 64l1.4 -0.2l1.4 -0.3l1.4 -0.3L431.9 63l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.3 -0.5l1.4 -0.5l1.4 -0.5l1.4 -0.5L450 57.3l1.4 -0.5l1.4 -0.5l1.4 -0.6l1.4 -0.5l1.3 -0.6l1.4 -0.5l1.4 -0.5L461.1 53l1.4 -0.5L463.9 52l1.4 -0.5L466.7 51l1.4 -0.4l1.3 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.4L475 48.5l1.4 -0.3l1.4 -0.3l1.4 -0.3l1.4 -0.3L481.9 47l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2L488.9 46l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L500 45l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1L525 43.2l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.1l1.3 -0.1l1.4 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 -0.1l1.3 0l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.3 -0.2l1.4 -0.3l1.4 -0.3l1.4 -0.3L600 41l1.4 -0.3l1.4 -0.3L604.2 40l1.4 -0.3l1.3 -0.3L608.3 39l1.4 -0.3l1.4 -0.4L612.5 38l1.4 -0.4l1.4 -0.3L616.7 37l1.4 -0.3l1.3 -0.3l1.4 -0.3l1.4 -0.2l1.4 -0.3L625 35.4l1.4 -0.2L627.8 35l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L640.3 34l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.3 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.3 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.3 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.3l1.4 0.2l1.4 0.2l1.4 0.3l1.4 0.2l1.3 0.3l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.2l1.4 0.1l1.4 0.2l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 -0.1l1.4 0L741.7 40l1.4 -0.2l1.3 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.2L750 38.9l1.4 -0.3l1.4 -0.2l1.4 -0.3l1.4 -0.3l1.3 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.4l1.3 -0.3l1.4 -0.3l1.4 -0.4l1.4 -0.3L775 33.1l1.4 -0.3l1.4 -0.3l1.4 -0.3L780.6 32l1.3 -0.3l1.4 -0.2l1.4 -0.3L786.1 31l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L793.1 30l1.3 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1L800 29.1l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2L808.3 28l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.2L815.3 27l1.4 -0.2l1.4 -0.2l1.3 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.3L825 25.4l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.3 -0.3L833.3 24l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.4 -0.1l1.4 0l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0.1l1.3 0.1l1.4 0l1.4 0.1l1.4 0.1l1.4 0l1.4 0.1l1.4 0l1.4 0l1.4 0l1.3 0l1.4 0l1.4 -0.1l1.4 -0.1L887.5 23l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.2l1.3 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.3L900 21.1l1.4 -0.4l1.4 -0.3L904.2 20l1.4 -0.3l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.4 -0.4l1.4 -0.5l1.4 -0.4l1.3 -0.4l1.4 -0.4l1.4 -0.4l1.4 -0.4L925 13.9l1.4 -0.3l1.4 -0.4l1.4 -0.3l1.4 -0.3l1.3 -0.3L933.3 12l1.4 -0.2l1.4 -0.2l1.4 -0.3l1.4 -0.2l1.4 -0.2l1.4 -0.2l1.4 -0.1l1.3 -0.2l1.4 -0.2l1.4 -0.1L948.6 10L950 9.8l1.4 -0.1l1.4 -0.1l1.4 -0.2l1.4 -0.1l1.3 -0.1l1.4 -0.1L959.7 9l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 -0.1l1.4 0l1.3 -0.1l1.4 -0.1l1.4 -0.1l1.4 0L975 8.1l1.4 0l1.4 0L979.2 8l1.4 0l1.3 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0l1.4 0.1l1.4 0l1.4 0l1.3 0.1l1.4 0l1.4 0l1.4 0.1l1.4 0" vector-effect="non-scaling-stroke">
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<path id="_r_6_gain" d="M0 92 L3.5 90.9 L6.9 89.9 L10.4 89 L13.9 88.2 L17.4 87.6 L20.8 87.1 L24.3 86.7 L27.8 86.6 L31.3 86.5 L34.7 86.6 L38.2 86.7 L41.7 86.8 L45.1 87 L48.6 87.2 L52.1 87.3 L55.6 87.4 L59 87.3 L62.5 87.2 L66 87 L69.4 86.8 L72.9 86.4 L76.4 86.1 L79.9 85.6 L83.3 85.2 L86.8 84.8 L90.3 84.4 L93.8 84 L97.2 83.6 L100.7 83.3 L104.2 83 L107.6 82.7 L111.1 82.5 L114.6 82.1 L118.1 81.8 L121.5 81.4 L125 80.9 L128.5 80.3 L131.9 79.7 L135.4 78.9 L138.9 78.1 L142.4 77.3 L145.8 76.4 L149.3 75.5 L152.8 74.6 L156.3 73.8 L159.7 73.1 L163.2 72.6 L166.7 72.1 L170.1 71.8 L173.6 71.7 L177.1 71.7 L180.6 71.9 L184 72.2 L187.5 72.6 L191 73.1 L194.4 73.6 L197.9 74.2 L201.4 74.7 L204.9 75.2 L208.3 75.7 L211.8 76.1 L215.3 76.4 L218.8 76.7 L222.2 76.9 L225.7 77 L229.2 77.1 L232.6 77.2 L236.1 77.3 L239.6 77.4 L243.1 77.6 L246.5 77.7 L250 77.9 L253.5 78.1 L256.9 78.2 L260.4 78.4 L263.9 78.5 L267.4 78.6 L270.8 78.5 L274.3 78.4 L277.8 78.1 L281.3 77.7 L284.7 77.2 L288.2 76.6 L291.7 75.8 L295.1 75 L298.6 74.1 L302.1 73.2 L305.6 72.2 L309 71.3 L312.5 70.5 L316 69.7 L319.4 69 L322.9 68.5 L326.4 68.1 L329.9 67.8 L333.3 67.6 L336.8 67.6 L340.3 67.6 L343.8 67.7 L347.2 67.8 L350.7 67.9 L354.2 67.9 L357.6 68 L361.1 68 L364.6 67.9 L368.1 67.8 L371.5 67.6 L375 67.4 L378.5 67.1 L381.9 66.9 L385.4 66.6 L388.9 66.4 L392.4 66.1 L395.8 65.9 L399.3 65.8 L402.8 65.6 L406.3 65.5 L409.7 65.4 L413.2 65.2 L416.7 65 L420.1 64.7 L423.6 64.4 L427.1 63.9 L430.6 63.2 L434 62.5 L437.5 61.6 L441 60.5 L444.4 59.4 L447.9 58.1 L451.4 56.8 L454.9 55.5 L458.3 54.1 L461.8 52.8 L465.3 51.5 L468.8 50.3 L472.2 49.3 L475.7 48.4 L479.2 47.6 L482.6 46.9 L486.1 46.3 L489.6 45.9 L493.1 45.5 L496.5 45.2 L500 45 L503.5 44.8 L506.9 44.5 L510.4 44.3 L513.9 44.1 L517.4 43.8 L520.8 43.5 L524.3 43.2 L527.8 42.9 L531.3 42.7 L534.7 42.5 L538.2 42.3 L541.7 42.2 L545.1 42.2 L548.6 42.3 L552.1 42.4 L555.6 42.6 L559 42.8 L562.5 43.1 L566 43.3 L569.4 43.6 L572.9 43.7 L576.4 43.8 L579.9 43.8 L583.3 43.6 L586.8 43.3 L590.3 42.9 L593.8 42.3 L597.2 41.6 L600.7 40.9 L604.2 40 L607.6 39.2 L611.1 38.3 L614.6 37.5 L618.1 36.7 L621.5 36 L625 35.4 L628.5 34.9 L631.9 34.5 L635.4 34.2 L638.9 34.1 L642.4 34 L645.8 34 L649.3 34 L652.8 34 L656.3 34.1 L659.7 34.2 L663.2 34.2 L666.7 34.2 L670.1 34.2 L673.6 34.2 L677.1 34.2 L680.6 34.3 L684 34.3 L687.5 34.4 L691 34.6 L694.4 34.9 L697.9 35.2 L701.4 35.7 L704.9 36.2 L708.3 36.7 L711.8 37.3 L715.3 37.9 L718.8 38.5 L722.2 39.1 L725.7 39.5 L729.2 39.9 L732.6 40.1 L736.1 40.2 L739.6 40.1 L743.1 39.8 L746.5 39.4 L750 38.9 L753.5 38.2 L756.9 37.5 L760.4 36.6 L763.9 35.8 L767.4 34.9 L770.8 34.1 L774.3 33.3 L777.8 32.5 L781.3 31.8 L784.7 31.2 L788.2 30.7 L791.7 30.2 L795.1 29.7 L798.6 29.3 L802.1 28.8 L805.6 28.4 L809 27.9 L812.5 27.4 L816 26.9 L819.4 26.3 L822.9 25.7 L826.4 25.2 L829.9 24.6 L833.3 24 L836.8 23.5 L840.3 23.1 L843.8 22.7 L847.2 22.5 L850.7 22.4 L854.2 22.3 L857.6 22.4 L861.1 22.5 L864.6 22.7 L868.1 22.9 L871.5 23.1 L875 23.2 L878.5 23.3 L881.9 23.3 L885.4 23.2 L888.9 22.9 L892.4 22.5 L895.8 21.9 L899.3 21.2 L902.8 20.4 L906.3 19.5 L909.7 18.5 L913.2 17.4 L916.7 16.3 L920.1 15.3 L923.6 14.3 L927.1 13.4 L930.6 12.6 L934 11.9 L937.5 11.3 L941 10.8 L944.4 10.4 L947.9 10 L951.4 9.7 L954.9 9.4 L958.3 9.1 L961.8 8.8 L965.3 8.6 L968.8 8.4 L972.2 8.2 L975.7 8.1 L979.2 8 L982.6 8 L986.1 8 L989.6 8.1 L993.1 8.1 L996.5 8.2 L1000 8.3" vector-effect="non-scaling-stroke">
+<!-- not on the phone: 2 -->
+<path id="_r_6_gain" d="M0 92 L1.4 91.6 L2.8 91.1 L4.2 90.7 L5.6 90.3 L6.9 89.9 L8.3 89.5 L9.7 89.1 L11.1 88.8 L12.5 88.5 L13.9 88.2 L15.3 87.9 L16.7 87.7 L18.1 87.4 L19.4 87.2 L20.8 87.1 L22.2 86.9 L23.6 86.8 L25 86.7 L26.4 86.6 L27.8 86.6 L29.2 86.5 L30.6 86.5 L31.9 86.5 L33.3 86.5 L34.7 86.6 L36.1 86.6 L37.5 86.6 L38.9 86.7 L40.3 86.8 L41.7 86.8 L43.1 86.9 L44.4 87 L45.8 87.1 L47.2 87.1 L48.6 87.2 L50 87.2 L51.4 87.3 L52.8 87.3 L54.2 87.3 L55.6 87.4 L56.9 87.4 L58.3 87.3 L59.7 87.3 L61.1 87.3 L62.5 87.2 L63.9 87.2 L65.3 87.1 L66.7 87 L68.1 86.9 L69.4 86.8 L70.8 86.7 L72.2 86.5 L73.6 86.4 L75 86.2 L76.4 86.1 L77.8 85.9 L79.2 85.7 L80.6 85.6 L81.9 85.4 L83.3 85.2 L84.7 85 L86.1 84.9 L87.5 84.7 L88.9 84.5 L90.3 84.4 L91.7 84.2 L93.1 84.1 L94.4 83.9 L95.8 83.8 L97.2 83.6 L98.6 83.5 L100 83.4 L101.4 83.3 L102.8 83.1 L104.2 83 L105.6 82.9 L106.9 82.8 L108.3 82.7 L109.7 82.6 L111.1 82.5 L112.5 82.3 L113.9 82.2 L115.3 82.1 L116.7 81.9 L118.1 81.8 L119.4 81.6 L120.8 81.5 L122.2 81.3 L123.6 81.1 L125 80.9 L126.4 80.7 L127.8 80.4 L129.2 80.2 L130.6 79.9 L131.9 79.7 L133.3 79.4 L134.7 79.1 L136.1 78.8 L137.5 78.4 L138.9 78.1 L140.3 77.8 L141.7 77.4 L143.1 77.1 L144.4 76.7 L145.8 76.4 L147.2 76 L148.6 75.7 L150 75.3 L151.4 75 L152.8 74.6 L154.2 74.3 L155.6 74 L156.9 73.7 L158.3 73.4 L159.7 73.1 L161.1 72.9 L162.5 72.7 L163.9 72.5 L165.3 72.3 L166.7 72.1 L168.1 72 L169.4 71.9 L170.8 71.8 L172.2 71.7 L173.6 71.7 L175 71.7 L176.4 71.7 L177.8 71.7 L179.2 71.8 L180.6 71.9 L181.9 72 L183.3 72.1 L184.7 72.3 L186.1 72.4 L187.5 72.6 L188.9 72.8 L190.3 73 L191.7 73.2 L193.1 73.4 L194.4 73.6 L195.8 73.8 L197.2 74 L198.6 74.3 L200 74.5 L201.4 74.7 L202.8 74.9 L204.2 75.1 L205.6 75.3 L206.9 75.5 L208.3 75.7 L209.7 75.8 L211.1 76 L212.5 76.1 L213.9 76.3 L215.3 76.4 L216.7 76.5 L218.1 76.6 L219.4 76.7 L220.8 76.8 L222.2 76.9 L223.6 76.9 L225 77 L226.4 77.1 L227.8 77.1 L229.2 77.1 L230.6 77.2 L231.9 77.2 L233.3 77.3 L234.7 77.3 L236.1 77.3 L237.5 77.4 L238.9 77.4 L240.3 77.5 L241.7 77.5 L243.1 77.6 L244.4 77.6 L245.8 77.7 L247.2 77.7 L248.6 77.8 L250 77.9 L251.4 78 L252.8 78 L254.2 78.1 L255.6 78.2 L256.9 78.2 L258.3 78.3 L259.7 78.4 L261.1 78.4 L262.5 78.5 L263.9 78.5 L265.3 78.5 L266.7 78.6 L268.1 78.6 L269.4 78.5 L270.8 78.5 L272.2 78.5 L273.6 78.4 L275 78.3 L276.4 78.2 L277.8 78.1 L279.2 78 L280.6 77.8 L281.9 77.7 L283.3 77.5 L284.7 77.2 L286.1 77 L287.5 76.7 L288.9 76.5 L290.3 76.2 L291.7 75.8 L293.1 75.5 L294.4 75.2 L295.8 74.8 L297.2 74.5 L298.6 74.1 L300 73.7 L301.4 73.4 L302.8 73 L304.2 72.6 L305.6 72.2 L306.9 71.8 L308.3 71.5 L309.7 71.1 L311.1 70.8 L312.5 70.5 L313.9 70.1 L315.3 69.8 L316.7 69.5 L318.1 69.3 L319.4 69 L320.8 68.8 L322.2 68.6 L323.6 68.4 L325 68.2 L326.4 68.1 L327.8 68 L329.2 67.9 L330.6 67.8 L331.9 67.7 L333.3 67.6 L334.7 67.6 L336.1 67.6 L337.5 67.6 L338.9 67.6 L340.3 67.6 L341.7 67.6 L343.1 67.6 L344.4 67.7 L345.8 67.7 L347.2 67.8 L348.6 67.8 L350 67.8 L351.4 67.9 L352.8 67.9 L354.2 67.9 L355.6 68 L356.9 68 L358.3 68 L359.7 68 L361.1 68 L362.5 68 L363.9 67.9 L365.3 67.9 L366.7 67.9 L368.1 67.8 L369.4 67.7 L370.8 67.7 L372.2 67.6 L373.6 67.5 L375 67.4 L376.4 67.3 L377.8 67.2 L379.2 67.1 L380.6 67 L381.9 66.9 L383.3 66.8 L384.7 66.7 L386.1 66.6 L387.5 66.5 L388.9 66.4 L390.3 66.3 L391.7 66.2 L393.1 66.1 L394.4 66 L395.8 65.9 L397.2 65.9 L398.6 65.8 L400 65.7 L401.4 65.7 L402.8 65.6 L404.2 65.6 L405.6 65.5 L406.9 65.5 L408.3 65.4 L409.7 65.4 L411.1 65.3 L412.5 65.3 L413.9 65.2 L415.3 65.1 L416.7 65 L418.1 64.9 L419.4 64.8 L420.8 64.7 L422.2 64.5 L423.6 64.4 L425 64.2 L426.4 64 L427.8 63.8 L429.2 63.5 L430.6 63.2 L431.9 63 L433.3 62.6 L434.7 62.3 L436.1 61.9 L437.5 61.6 L438.9 61.2 L440.3 60.7 L441.7 60.3 L443.1 59.9 L444.4 59.4 L445.8 58.9 L447.2 58.4 L448.6 57.9 L450 57.3 L451.4 56.8 L452.8 56.3 L454.2 55.7 L455.6 55.2 L456.9 54.6 L458.3 54.1 L459.7 53.6 L461.1 53 L462.5 52.5 L463.9 52 L465.3 51.5 L466.7 51 L468.1 50.6 L469.4 50.1 L470.8 49.7 L472.2 49.3 L473.6 48.9 L475 48.5 L476.4 48.2 L477.8 47.9 L479.2 47.6 L480.6 47.3 L481.9 47 L483.3 46.8 L484.7 46.5 L486.1 46.3 L487.5 46.1 L488.9 46 L490.3 45.8 L491.7 45.7 L493.1 45.5 L494.4 45.4 L495.8 45.3 L497.2 45.2 L498.6 45.1 L500 45 L501.4 44.9 L502.8 44.8 L504.2 44.7 L505.6 44.6 L506.9 44.5 L508.3 44.4 L509.7 44.3 L511.1 44.3 L512.5 44.2 L513.9 44.1 L515.3 43.9 L516.7 43.8 L518.1 43.7 L519.4 43.6 L520.8 43.5 L522.2 43.4 L523.6 43.3 L525 43.2 L526.4 43.1 L527.8 42.9 L529.2 42.8 L530.6 42.7 L531.9 42.6 L533.3 42.6 L534.7 42.5 L536.1 42.4 L537.5 42.3 L538.9 42.3 L540.3 42.3 L541.7 42.2 L543.1 42.2 L544.4 42.2 L545.8 42.2 L547.2 42.2 L548.6 42.3 L550 42.3 L551.4 42.4 L552.8 42.4 L554.2 42.5 L555.6 42.6 L556.9 42.7 L558.3 42.8 L559.7 42.9 L561.1 43 L562.5 43.1 L563.9 43.2 L565.3 43.3 L566.7 43.4 L568.1 43.5 L569.4 43.6 L570.8 43.6 L572.2 43.7 L573.6 43.7 L575 43.8 L576.4 43.8 L577.8 43.8 L579.2 43.8 L580.6 43.7 L581.9 43.7 L583.3 43.6 L584.7 43.5 L586.1 43.4 L587.5 43.2 L588.9 43.1 L590.3 42.9 L591.7 42.7 L593.1 42.4 L594.4 42.2 L595.8 41.9 L597.2 41.6 L598.6 41.3 L600 41 L601.4 40.7 L602.8 40.4 L604.2 40 L605.6 39.7 L606.9 39.4 L608.3 39 L609.7 38.7 L611.1 38.3 L612.5 38 L613.9 37.6 L615.3 37.3 L616.7 37 L618.1 36.7 L619.4 36.4 L620.8 36.1 L622.2 35.9 L623.6 35.6 L625 35.4 L626.4 35.2 L627.8 35 L629.2 34.8 L630.6 34.7 L631.9 34.5 L633.3 34.4 L634.7 34.3 L636.1 34.2 L637.5 34.1 L638.9 34.1 L640.3 34 L641.7 34 L643.1 34 L644.4 34 L645.8 34 L647.2 34 L648.6 34 L650 34 L651.4 34 L652.8 34 L654.2 34.1 L655.6 34.1 L656.9 34.1 L658.3 34.1 L659.7 34.2 L661.1 34.2 L662.5 34.2 L663.9 34.2 L665.3 34.2 L666.7 34.2 L668.1 34.2 L669.4 34.2 L670.8 34.2 L672.2 34.2 L673.6 34.2 L675 34.2 L676.4 34.2 L677.8 34.2 L679.2 34.2 L680.6 34.3 L681.9 34.3 L683.3 34.3 L684.7 34.3 L686.1 34.4 L687.5 34.4 L688.9 34.5 L690.3 34.6 L691.7 34.7 L693.1 34.8 L694.4 34.9 L695.8 35 L697.2 35.2 L698.6 35.3 L700 35.5 L701.4 35.7 L702.8 35.9 L704.2 36.1 L705.6 36.3 L706.9 36.5 L708.3 36.7 L709.7 37 L711.1 37.2 L712.5 37.5 L713.9 37.7 L715.3 37.9 L716.7 38.2 L718.1 38.4 L719.4 38.7 L720.8 38.9 L722.2 39.1 L723.6 39.3 L725 39.5 L726.4 39.6 L727.8 39.8 L729.2 39.9 L730.6 40 L731.9 40.1 L733.3 40.1 L734.7 40.2 L736.1 40.2 L737.5 40.2 L738.9 40.1 L740.3 40.1 L741.7 40 L743.1 39.8 L744.4 39.7 L745.8 39.5 L747.2 39.3 L748.6 39.1 L750 38.9 L751.4 38.6 L752.8 38.4 L754.2 38.1 L755.6 37.8 L756.9 37.5 L758.3 37.1 L759.7 36.8 L761.1 36.5 L762.5 36.1 L763.9 35.8 L765.3 35.4 L766.7 35.1 L768.1 34.7 L769.4 34.4 L770.8 34.1 L772.2 33.7 L773.6 33.4 L775 33.1 L776.4 32.8 L777.8 32.5 L779.2 32.2 L780.6 32 L781.9 31.7 L783.3 31.5 L784.7 31.2 L786.1 31 L787.5 30.8 L788.9 30.6 L790.3 30.4 L791.7 30.2 L793.1 30 L794.4 29.8 L795.8 29.6 L797.2 29.4 L798.6 29.3 L800 29.1 L801.4 28.9 L802.8 28.8 L804.2 28.6 L805.6 28.4 L806.9 28.2 L808.3 28 L809.7 27.8 L811.1 27.6 L812.5 27.4 L813.9 27.2 L815.3 27 L816.7 26.8 L818.1 26.6 L819.4 26.3 L820.8 26.1 L822.2 25.9 L823.6 25.6 L825 25.4 L826.4 25.2 L827.8 24.9 L829.2 24.7 L830.6 24.5 L831.9 24.2 L833.3 24 L834.7 23.8 L836.1 23.6 L837.5 23.4 L838.9 23.3 L840.3 23.1 L841.7 22.9 L843.1 22.8 L844.4 22.7 L845.8 22.6 L847.2 22.5 L848.6 22.4 L850 22.4 L851.4 22.3 L852.8 22.3 L854.2 22.3 L855.6 22.3 L856.9 22.4 L858.3 22.4 L859.7 22.4 L861.1 22.5 L862.5 22.6 L863.9 22.6 L865.3 22.7 L866.7 22.8 L868.1 22.9 L869.4 23 L870.8 23 L872.2 23.1 L873.6 23.2 L875 23.2 L876.4 23.3 L877.8 23.3 L879.2 23.3 L880.6 23.3 L881.9 23.3 L883.3 23.3 L884.7 23.2 L886.1 23.1 L887.5 23 L888.9 22.9 L890.3 22.8 L891.7 22.6 L893.1 22.4 L894.4 22.2 L895.8 21.9 L897.2 21.7 L898.6 21.4 L900 21.1 L901.4 20.7 L902.8 20.4 L904.2 20 L905.6 19.7 L906.9 19.3 L908.3 18.9 L909.7 18.5 L911.1 18.1 L912.5 17.6 L913.9 17.2 L915.3 16.8 L916.7 16.3 L918.1 15.9 L919.4 15.5 L920.8 15.1 L922.2 14.7 L923.6 14.3 L925 13.9 L926.4 13.6 L927.8 13.2 L929.2 12.9 L930.6 12.6 L931.9 12.3 L933.3 12 L934.7 11.8 L936.1 11.6 L937.5 11.3 L938.9 11.1 L940.3 10.9 L941.7 10.7 L943.1 10.6 L944.4 10.4 L945.8 10.2 L947.2 10.1 L948.6 10 L950 9.8 L951.4 9.7 L952.8 9.6 L954.2 9.4 L955.6 9.3 L956.9 9.2 L958.3 9.1 L959.7 9 L961.1 8.9 L962.5 8.8 L963.9 8.7 L965.3 8.6 L966.7 8.5 L968.1 8.5 L969.4 8.4 L970.8 8.3 L972.2 8.2 L973.6 8.2 L975 8.1 L976.4 8.1 L977.8 8.1 L979.2 8 L980.6 8 L981.9 8 L983.3 8 L984.7 8 L986.1 8 L987.5 8 L988.9 8 L990.3 8.1 L991.7 8.1 L993.1 8.1 L994.4 8.2 L995.8 8.2 L997.2 8.2 L998.6 8.3 L1000 8.3" vector-effect="non-scaling-stroke">
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
 <linearGradient class="app-gain" id="_r_6_wash" x1="0" y1="0" x2="0" y2="1">
-<!-- as on the desktop: 5 -->
-<!-- not on the phone: 1 -->
+<stop stop-color="currentColor" stop-opacity=".38">
+</stop>
+<stop offset=".9" stop-color="currentColor" stop-opacity="0">
+</stop>
+</linearGradient>
 <clipPath id="_r_6_above">
-<!-- as on the desktop: 6 -->
-<!-- not on the phone: 1 -->
+<rect width="1000" height="92">
+</rect>
+</clipPath>
+</defs>
+<path d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
+<!-- as on the desktop: 1 -->
 <use href="#_r_6_face" fill="url(#_r_6_metal)">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+</use>
 <use href="#_r_6_face" fill="url(#_r_6_wash)" clip-path="url(#_r_6_above)">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+</use>
 <use href="#_r_6_face" fill="url(#_r_6_ribs)">
-<!-- as on the desktop: 4 -->
+</use>
+<!-- as on the desktop: 3 -->
 <!-- not on the phone: 1 -->
 <use href="#_r_6_line" stroke-width="1.65">
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 2 -->
+<!-- not on the phone: 1 -->
 <g clip-path="url(#_r_6_above)" class="app-gain" stroke="currentColor">
 <use href="#_r_6_gain" stroke-width="4" opacity=".19">
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
 <use href="#_r_6_gain" stroke-width="2.2">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
+</use>
+<!-- as on the desktop: 1 -->
 <use href="#_r_6_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
-<!-- as on the desktop: 23 -->
+</use>
+</g>
+<!-- as on the desktop: 21 -->
 <!-- not on the phone: 1 -->
 <div id="_r_5_">Bars · absolute changes including transfers</div>
-<!-- as on the desktop: 1473 -->
-<!-- not on the phone: 52 -->
+<!-- as on the desktop: 3219 -->
+<!-- not on the phone: 58 -->
 <div data-testid="home-actions" data-count="4">
 <div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
 <button class="app-act--lime" type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 13 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span>Deposit</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 17 -->
+<!-- not on the phone: 8 -->
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
-</path>
-</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span>Withdraw</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 7 -->
+<!-- not on the phone: 8 -->
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 13 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 47 -->
 <span>Pay yourself</span>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
@@ -2461,18 +4275,20 @@
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 12 -->
+<!-- not on the phone: 35 -->
 <span>Trade</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 13 -->
-</div>
-</div>
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 24 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 29 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 4 -->
 <!-- not on the phone: 4 -->
 <!-- as on the desktop: 7 -->
-<!-- not on the phone: 18 -->
+<!-- not on the phone: 20 -->
 <ul class="app-rows" aria-label="Positions">
 <li data-row="position">
 <a class="app-row" href="/trade/futures/BTC-PERP">
@@ -2486,7 +4302,7 @@
 <span class="app-row__sub">
 <b class="hm-side">Long 5×</b> <span data-slot="amount" dir="ltr" data-ltr="">0.15</span> <span class="app-t3">BTC</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 10 -->
+<!-- not on the phone: 16 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
 <span class="app-row__end">
@@ -2510,7 +4326,7 @@
 <span class="app-row__sub">
 <b class="hm-side">Short 3×</b> <span data-slot="amount" dir="ltr" data-ltr="">2</span> <span class="app-t3">ETH</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 10 -->
+<!-- not on the phone: 16 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
 <span class="app-row__end">
@@ -2534,64 +4350,51 @@
 <span class="app-row__sub">
 <b class="hm-side">Long 10×</b> <span data-slot="amount" dir="ltr" data-ltr="">40</span> <span class="app-t3">SOL</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 10 -->
+<!-- not on the phone: 16 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
 <span class="app-row__end">
 <span class="app-row__value app-num app-down">
 <span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 12 -->
+<!-- not on the phone: 60 -->
 <span class="app-row__note app-num app-down">▼ 2.36%</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 5 -->
+</span>
 </a>
 </li>
 </ul>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 13 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 64 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 12 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 24 -->
+<!-- not on the phone: 11 -->
 <div class="app-c5 app-stack app-stack--col">
 <!-- as on the desktop: 20 -->
 <!-- not on the phone: 2 -->
 <!-- as on the desktop: 116 -->
 <!-- not on the phone: 2 -->
-<!-- as on the desktop: 70 -->
-<!-- not on the phone: 4 -->
-</div>
-</div>
-</main>
+<!-- as on the desktop: 72 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home" aria-current="page">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 4 -->
+</path>
 </svg>Home</a>
 <a href="/trade">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 4 -->
+</path>
 </svg>Trade</a>
 <a href="/money">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 4 -->
+</path>
 </svg>Money</a>
 <a href="/uc/account">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 11 -->
+</path>
 </svg>Account</a>
 </nav>
 <!-- as on the desktop: 5 -->
