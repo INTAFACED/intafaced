@@ -59,6 +59,9 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
 };
 export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
 const MODE_READS = new Set(['userAbstraction']);
+const ACCOUNT_HISTORY_READS = new Set(['portfolio', 'userFunding', 'userNonFundingLedgerUpdates']);
+const NAMED_READS = new Set([...RARE_READS, ...ACCOUNT_HISTORY_READS]);
+const APPROVALS: ReadonlySet<string> = new Set(['approveAgent', 'approveBuilderFee']);
 const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'order',
   'cancel',
@@ -274,7 +277,7 @@ export abstract class HyperliquidCore {
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
   private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean }>();
-  private readonly readsEpoch = new Map<string, { orders: number; rare: Map<string, number> }>();
+  private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
   private readonly streamKeptMs = new Map<string, number>();
@@ -423,12 +426,14 @@ export abstract class HyperliquidCore {
   protected forgetReads(users: readonly string[], actionType?: string): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
     const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
-    const changed: readonly string[] = actionType !== undefined && ORDER_ACTIONS.has(actionType) ? [] : (named ?? [...RARE_READS]);
-    const drops = (type: string) => !RARE_READS.has(type) || changed.includes(type);
+    const approval = actionType !== undefined && APPROVALS.has(actionType);
+    const order = actionType !== undefined && ORDER_ACTIONS.has(actionType);
+    const changed: readonly string[] = [...(order ? [] : (named ?? RARE_READS)), ...(order || approval ? [] : ACCOUNT_HISTORY_READS)];
+    const drops = (type: string) => (NAMED_READS.has(type) ? changed.includes(type) : !approval);
     for (const u of forget) {
-      const epoch = this.readsEpoch.get(u) ?? { orders: 0, rare: new Map<string, number>() };
-      for (const type of changed) epoch.rare.set(type, (epoch.rare.get(type) ?? 0) + 1);
-      this.readsEpoch.set(u, { orders: epoch.orders + 1, rare: epoch.rare });
+      const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
+      for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
+      this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -437,7 +442,7 @@ export abstract class HyperliquidCore {
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
-    return epoch === undefined ? 0 : RARE_READS.has(type) ? (epoch.rare.get(type) ?? 0) : epoch.orders;
+    return epoch === undefined ? 0 : NAMED_READS.has(type) ? (epoch.named.get(type) ?? 0) : epoch.orders;
   }
 
   private keep(key: string, read: { text: string; user: string | null; type: string }): void {

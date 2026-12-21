@@ -936,6 +936,7 @@
     },
     { "kind": "role", "role": "button", "name": "Stop market", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Stop new trades", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Summit", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     {
       "kind": "role",
       "role": "button",
