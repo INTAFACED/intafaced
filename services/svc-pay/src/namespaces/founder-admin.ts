@@ -35,6 +35,7 @@ import { createDepositTravelRuleRouter, type DepositTravelRuleMountDeps } from '
 import { createDepositOpenItemsRouter, type DepositOpenItemsMountDeps } from '../custody/deposits/open-items.js';
 import { createRegistriesRouter, type RegistriesMountDeps } from '../registries/index.js';
 import { createCategoryPolicyRouter, type CategoryPolicyMountDeps } from '../onboarding-policy/category-router.js';
+import { createProviderTermsRouter, type ProviderTermsMountDeps } from '../provider-terms/router.js';
 import { createCustodyRouter, type CustodyMountDeps } from '../custody/router.js';
 import { createPurchaseHoldRouter, type PurchaseHoldMountDeps } from '../withdrawals/purchase-holds/router.js';
 import { createWithdrawalQuoteRouter, type WithdrawalQuoteMountDeps } from '../withdrawals/quotes/router.js';
@@ -77,6 +78,7 @@ export interface FounderAdminMounts {
   metrics?: MetricsRuntime;
   registries?: RegistriesMountDeps;
   categoryPolicy?: CategoryPolicyMountDeps;
+  providerTerms?: ProviderTermsMountDeps;
   depositSettings?: DepositSettingsMountDeps;
   depositFreezes?: DepositFreezesMountDeps;
   depositTravelRule?: DepositTravelRuleMountDeps;
@@ -163,6 +165,7 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
     ? createFounderMerchantReads({ sql: mounts.sql, pay: mounts.pay, disputes: mounts.disputes, starterFee: mounts.starterFee })
     : null;
   const ops = mounts.ops ?? createFounderOpsRouter({ founderAuthority });
+  const providerTerms = mounts.providerTerms ?? (mounts.sql ? { sql: mounts.sql } : undefined);
   const founder = founderProcedure(founderAuthority);
   const wrap = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -175,6 +178,7 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
     founderAdmin: router({
       ...(registries ? { registries: createRegistriesRouter({ founderAuthority, ...registries }) } : {}),
       ...(categoryPolicy ? { categoryPolicy: createCategoryPolicyRouter({ founderAuthority, ...categoryPolicy }) } : {}),
+      ...(providerTerms ? { providerTerms: createProviderTermsRouter({ founderAuthority, ...providerTerms }) } : {}),
       ...(depositSettings ? { depositSettings: createDepositSettingsRouter({ founderAuthority, ...depositSettings }) } : {}),
       ...(depositFreezes ? { depositFreezes: createDepositFreezesRouter({ founderAuthority, ...depositFreezes }) } : {}),
       ...(depositTravelRule ? { depositTravelRule: createDepositTravelRuleRouter({ founderAuthority, ...depositTravelRule }) } : {}),
