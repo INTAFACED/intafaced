@@ -15,6 +15,7 @@ import {
   isFixSubject,
   renamedNow,
 } from './test-catches.mjs';
+import { fileURLToPath } from 'node:url';
 
 test('annotations: a held vitest failure counts, an excused one does not', () => {
   const ann = [
@@ -223,7 +224,7 @@ test('free follows a rename from a name git would quote', async () => {
     list,
     JSON.stringify({ since: '2000-01-01T00:00:00.000Z', catches: { 'src/café.test.ts': '2026-12-01T00:00:00Z caught #1' } }),
   );
-  const script = new URL('./test-catches.mjs', import.meta.url).pathname;
+  const script = fileURLToPath(new URL('./test-catches.mjs', import.meta.url));
   const out = execFileSync(process.execPath, [script, 'free', '--list', list], { cwd: dir, encoding: 'utf8' });
   assert.equal(out.trim(), '');
 });

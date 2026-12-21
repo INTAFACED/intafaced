@@ -72,6 +72,11 @@ export function judge(changes, { judgeRuns = false } = {}) {
     if (c.status === 'D') {
       if (BROWSER_TEST.test(c.path)) problems.push({ path: c.path, why: 'journey or harness file deleted' });
       else if (c.sourceExists) problems.push({ path: c.path, why: 'test file deleted while the code it tests still exists' });
+      else if (!c.sourceDeleted)
+        problems.push({
+          path: c.path,
+          why: 'test file deleted while the code it tests may still exist (no source file of its name was here, so nothing shows that code is gone)',
+        });
       continue;
     }
     for (const l of c.added) {
@@ -439,16 +444,41 @@ function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 }
 
-export function sourceFor(path, exists = existsSync) {
+function sourcesOf(path) {
   const src = path.replace(/\.(?:test|spec)(\.[cm]?[jt]sx?)$/, '$1');
-  if (src === path) return false;
+  if (src === path) return [];
   const withAlt = (p) => [p, p.replace(/\.tsx?$/, (m) => (m === '.ts' ? '.tsx' : '.ts'))];
   const suite = src.replace(/\.[a-z][a-z0-9-]*(\.[cm]?[jt]sx?)$/, '$1');
-  const candidates = [...withAlt(src), ...(suite !== src ? withAlt(suite) : [])];
-  return candidates.some((p) => exists(p));
+  return [...withAlt(src), ...(suite !== src ? withAlt(suite) : [])];
+}
+
+export function sourceFor(path, exists = existsSync) {
+  return sourcesOf(path).some((p) => exists(p));
+}
+
+function deletedSource(path, { atHead = existsSync, atBase = () => false, renamed = new Map() } = {}) {
+  const names = sourcesOf(path);
+  if (names.some((p) => atHead(p) || (renamed.has(p) && atHead(renamed.get(p))))) return { sourceExists: true, sourceDeleted: false };
+  return { sourceExists: false, sourceDeleted: names.some((p) => atBase(p)) };
 }
 
 function collect(base) {
+  const mergeBase = git(['merge-base', base, 'HEAD']).trim();
+  const renamed = new Map(
+    git(['-c', 'core.quotePath=false', 'diff', '--name-status', '-M', '--diff-filter=R', `${base}...HEAD`])
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\t'))
+      .map(([, from, to]) => [from, to]),
+  );
+  const atBase = (p) => {
+    try {
+      execFileSync('git', ['cat-file', '-e', `${mergeBase}:${p}`], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const names = git(['diff', '--name-status', '--no-renames', `${base}...HEAD`])
     .split('\n')
     .filter(Boolean)
@@ -465,7 +495,8 @@ function collect(base) {
       }
     }
     const text = status === 'D' ? '' : git(['show', `HEAD:${path}`]);
-    return { path, status: status[0], removed, added, text, sourceExists: status === 'D' ? sourceFor(path) : true };
+    const source = status === 'D' ? deletedSource(path, { atBase, renamed }) : { sourceExists: true, sourceDeleted: false };
+    return { path, status: status[0], removed, added, text, ...source };
   });
 }
 
@@ -519,6 +550,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     }
   }
   const cut = found.filter((p) => /^test file deleted while|fewer assertion/.test(p.why)).map((p) => p.path);
+  const withCode = reverted ? [] : changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path) && c.sourceDeleted);
+  for (const c of withCode) console.log(`  deleted with the code it tests (its source of the same name is gone here): ${c.path}`);
   const show = (ref) => {
     try {
       return execFileSync('git', ['show', `${ref}:${CATCHES}`], {
@@ -625,7 +658,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     failed = true;
   }
   if (problems.length === 0) {
-    if (!failed) console.log('✓ test-diff-guard clean — no test was deleted, skipped or weakened');
+    if (!failed)
+      console.log(
+        withCode.length
+          ? `✓ test-diff-guard clean — ${withCode.length} test file(s) deleted only with the code they test; no other test was deleted, skipped or weakened`
+          : '✓ test-diff-guard clean — no test was deleted, skipped or weakened',
+      );
     process.exit(failed ? 1 : 0);
   }
   const head = declared

@@ -1435,7 +1435,7 @@ test("fullVerdict: a file main has since deleted is not missing; one main still 
 });
 
 test("journeyFilesAt: the journey files of a checkout's real-app folder, or null when it can't be read", () => {
-  const here = journeyFilesAt(new URL('../..', import.meta.url).pathname);
+  const here = journeyFilesAt(fileURLToPath(new URL('../..', import.meta.url)));
   assert.ok(here instanceof Set && here.size > 100, 'this checkout holds the journey files');
   assert.ok(here.has('J-home-ia-06.pw.mjs') && !here.has('J-home-ia-06-blocked.pw.mjs'), 'as main holds them since #8485');
   assert.ok(

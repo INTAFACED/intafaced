@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { executableInGit } from '../scripts/git-mode.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -35,7 +36,7 @@ export function checkFormalSync(repoRoot = REPO_ROOT, manifestPath = path.join(r
     }
     if (!fs.existsSync(checkSh)) {
       errors.push(`${model.id}: missing executable ${path.relative(repoRoot, checkSh)} for model-check.yml`);
-    } else if (!(fs.statSync(checkSh).mode & 0o111)) {
+    } else if (!executableInGit(repoRoot, path.relative(repoRoot, checkSh).split(path.sep).join('/'))) {
       errors.push(`${model.id}: ${path.relative(repoRoot, checkSh)} is not executable`);
     }
     if (!fs.existsSync(chartPath)) {

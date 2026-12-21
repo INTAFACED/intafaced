@@ -16,7 +16,7 @@ use crate::business_team::service::partner_account;
 use crate::errors::Refusal;
 use crate::partner::custody::Held;
 use crate::partner::{
-    FEES_OWNER, HISTORY_DAYS, LABEL, MERCHANT, Move, PAY_INS_OWNER, PAYOUTS_OWNER, SCA_AFTER_DAYS,
+    FEES_OWNER, HISTORY_DAYS, MERCHANT, Move, PAY_INS_OWNER, PAYOUTS_OWNER, SCA_AFTER_DAYS, label,
     refuse,
 };
 use crate::spaces::space::{in_tx, pg, with};
@@ -175,7 +175,8 @@ fn check_range(range: Range, now: Instant, sca: bool) -> Result<bool, Refusal> {
         return Err(refuse(
             "bank.statement_history_window",
             format!(
-                "{LABEL} keeps {HISTORY_DAYS} days of history, from {}. Choose a later start.",
+                "{} keeps {HISTORY_DAYS} days of history, from {}. Choose a later start.",
+                label(),
                 Instant(earliest).iso().get(..10).unwrap_or_default()
             ),
         ));
