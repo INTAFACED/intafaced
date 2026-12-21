@@ -237,7 +237,11 @@ export function createLayoutsBook({
   const open = () => {
     clearTimeout(opening);
     if (!view.waiting) return;
-    if (copy && requestedLayout && copy.layouts.some((one) => one.id === requestedLayout)) copy.active = requestedLayout;
+    if (copy && requestedLayout && requestedLayout !== copy.active && copy.layouts.some((one) => one.id === requestedLayout)) {
+      copy = { ...copy, active: requestedLayout };
+      keep();
+      if (record) later();
+    }
     show({ waiting: false, opening: market() });
   };
 

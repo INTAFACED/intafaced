@@ -322,8 +322,13 @@ describe("the perp desk's layouts, kept with the account", () => {
     await change(source, (held) => showing(make('Scalp')(held), on('SOL-PERP')));
     const target = named(source, 'Scalp').id;
     await change(source, (held) => showing(make('Slow')(held), on('ETH-PERP')));
-    const second = await device().open('a', a.io, 'perps', target);
+    const laptop = device();
+    const second = await laptop.open('a', a.io, 'perps', target);
     expect(second.view()).toMatchObject({ layouts: { active: target }, opening: 'SOL-PERP' });
+    second.stop();
+    const fallback = await laptop.open('a', a.io, 'perps', 'missing');
+    expect(fallback.view()).toMatchObject({ layouts: { active: target }, opening: 'SOL-PERP' });
+    expect((await device().open('a', a.io)).view().opening).toBe('SOL-PERP');
     expect(source.view().opening).toBeNull();
     expect(leftOn(shown(source)!)).toBe('ETH-PERP');
   });
