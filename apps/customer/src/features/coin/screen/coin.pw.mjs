@@ -720,6 +720,10 @@ test('your position: none open and none held says so, a failed read says it fail
   await mock(page, { venuePositions: 'error' });
   await open(page, '/coin/IFC');
   await expect(page.getByTestId('your-coin')).toContainText('Your position couldn’t be read.');
+  // Catches: a known spot balance masking a failed position read on an asset the person holds.
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('your-coin')).toContainText('Your position couldn’t be read.');
+  await expect(spot).toHaveCount(0);
 });
 
 test('your position: coins held on the venue count with the ledger’s, so a desk buy at launch shows as held (#15527)', async ({ page }) => {

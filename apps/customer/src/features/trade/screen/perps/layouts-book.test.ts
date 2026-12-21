@@ -16,6 +16,7 @@ import { presetLayout } from '../desk/workspace';
 import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, SPOT_LAYOUTS_KEY, type LayoutsBook, type LayoutsList } from './layouts-book';
 import {
   activeLayout,
+  chooseIn,
   createLayout,
   deleteLayout,
   firstLayouts,
@@ -126,6 +127,21 @@ beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-03T04:00:00Z') }
 afterEach(() => void vi.useRealTimers());
 
 describe("the perp desk's layouts, kept with the account", () => {
+  // Catches: picking the displayed market queues a first save during order review. The layout contents alone do not show a write.
+  it('only a changed market saves a fresh desk', async () => {
+    const a = account();
+    const book = await device().open('a', a.io);
+    const pick = (next: DeskLinkContext, current: DeskLinkContext) =>
+      change(book, (held) => withDesk(held, chooseIn(activeLayout(held).desk, 'markets', next, current).desk));
+    await pick(MARKETS.desk, MARKETS.desk);
+    expect(a.held.writes).toBe(0);
+    await pick(MARKETS.other, MARKETS.desk);
+    expect(a.held.writes).toBe(1);
+    expect(leftOn(shown(book)!)).toBe('ETH-PERP');
+    await pick(MARKETS.other, MARKETS.other);
+    expect(a.held.writes).toBe(1);
+  });
+
   it('a layout made on one device opens on another, on the market, interval and range it was left on; the other account sees none of it', async () => {
     const [a, b] = [account(), account()];
     const [laptop, desktop] = [device(), device()];
