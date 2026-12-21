@@ -39,6 +39,7 @@ const messages = {
   'Hide panel': 'Hide details',
   'Show panel': 'Show details',
   'Markets home': 'Home',
+  'Sign in for Home': 'Sign in for Home',
   'Day range': '24h range',
 
   'Value range': 'Range',
@@ -175,7 +176,6 @@ const messages = {
   'Some balances are unavailable and excluded.': 'Some balances are unavailable and excluded.',
   'Holdings by value': 'Holdings by value',
   'Price history': 'Price history',
-  Markets: 'Markets',
   'Buy {asset}': 'Buy {asset}',
   'Sell {asset}': 'Sell {asset}',
   'Choose a market': 'Choose a market',

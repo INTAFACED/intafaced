@@ -625,7 +625,7 @@ function PortfolioContents({
                       </Key>
                     )}
                     <a className="trace-link" href={directory ? '/home' : '/trade'}>
-                      {t(directory ? 'Markets home' : 'Markets')} ↗
+                      {t(directory ? (userId ? 'Markets home' : 'Sign in for Home') : 'Trade')} ↗
                     </a>
                     <Key variant="quiet" aria-label={t('Hide panel')} onPress={() => toggle(true)}>
                       ×

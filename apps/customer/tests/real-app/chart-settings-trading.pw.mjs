@@ -66,7 +66,7 @@ test.afterAll(async () => {
 
 function state() {
   const s = run.read();
-  if (!s.account || !s.owner || !s.trailAt) throw new Error('#1 made no account, position and orders to act on');
+  if (!s.account || !s.owner || !s.trailAt || !s.entryAt) throw new Error('#1 made no account, position and orders to act on');
   return s;
 }
 
@@ -192,16 +192,24 @@ function pricesOf(kinds) {
 }
 const KINDS = ['market', 'limit', 'stopMarket', 'stopLimit', 'trailingStop'];
 
-/** The position's lines: the entry's line in the library, with its result, its handle over the chart, and the liquidation line. */
+/**
+ * The position's lines: the entry's line in the library, which carries only its price on the axis; the label on its handle
+ * over the chart, with the side, size and result; and the liquidation line.
+ */
 async function positionDrawn() {
   const lines = await libraryLines();
-  const entry = lines.find(([title]) => /^Long [\d.]+ · /.test(title));
+  const { entryAt } = state();
+  const handle = page.getByTestId('exit-line-entry');
   return {
-    entry: entry ? entry[0] : null,
-    handle: await page.getByTestId('exit-line-entry').count(),
+    line: lines.filter(([title, price]) => title === '' && price === entryAt).length,
+    label: await handle.allTextContents(),
     liquidation: lines.some(([title]) => title === 'Liquidation, est.'),
   };
 }
+/** The handle's one label: the side and size, then the signed result, in the quote asset or in percent. */
+const LONG = { amount: /^Long 1(\.0+)?[+-][\d,.]+$/, percent: /^Long 1(\.0+)?[+-][\d.]+%$/ };
+const drawnWith = (label) => ({ line: 1, label: [expect.stringMatching(label)], liquidation: true });
+const NOT_DRAWN = { line: 0, label: [], liquidation: false };
 
 // ── the Starts line ──
 
@@ -291,12 +299,11 @@ test(`chart settings Trading #1 holds a TEST long with an exit order of each kin
   expect(resting.filter((o) => !o.trigger).map((o) => [o.side, n(o.price), n(o.amount)])).toEqual([['buy', n(LIMIT_BUY), n(LIMIT_SIZE)]]);
   const trail = (await protectionsOn(account, owner, SYMBOL)).find((p) => p.kind === 'trailing_stop');
   expect(trail).toMatchObject({ restsOn: 'engine', status: 'armed' });
-  run.write({ trailAt: n(trail.currentTrigger ?? trail.triggerPrice) });
+  run.write({ trailAt: n(trail.currentTrigger ?? trail.triggerPrice), entryAt: n((await positionOf(owner)).entryPrice) });
 
   await openDesk();
   await expect.poll(orderPrices, { timeout: 30_000 }).toEqual(pricesOf(KINDS));
-  expect(await positionDrawn()).toMatchObject({ handle: 1, liquidation: true });
-  expect((await positionDrawn()).entry).toMatch(/^Long [\d.]+ · [+-][\d,.]+$/);
+  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual(drawnWith(LONG.amount));
   await stepPicture(page);
 });
 
@@ -339,7 +346,7 @@ test(`chart settings Trading #3 turns off Show open orders: every order line goe
   await openDesk();
   await set('chart-trading', [['openOrders', false]]);
   await expect.poll(orderPrices, { timeout: 20_000 }).toEqual([]);
-  expect(await positionDrawn()).toMatchObject({ handle: 1, liquidation: true });
+  expect(await positionDrawn()).toEqual(drawnWith(LONG.amount));
   await settingsAt('chart-trading');
   for (const kind of KINDS) await expect(control(`orderKinds-${kind}`)).toBeDisabled();
   await closeSettings();
@@ -358,15 +365,14 @@ test(`chart settings Trading #4 turns off Show open positions, then shows the op
   test.setTimeout(240_000);
   await openDesk();
   await set('chart-trading', [['openPositions', false]]);
-  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual({ entry: null, handle: 0, liquidation: false });
+  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual(NOT_DRAWN);
   // The orders' lines stay.
   await expect.poll(orderPrices, { timeout: 20_000 }).toEqual(pricesOf(KINDS));
   await set('chart-trading', [
     ['openPositions', true],
     ['pnlUnit-percent', true],
   ]);
-  const PERCENT = /^Long [\d.]+ · [+-][\d.]+%$/;
-  await expect.poll(async () => (await positionDrawn()).entry, { timeout: 20_000 }).toMatch(PERCENT);
+  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual(drawnWith(LONG.percent));
   await set('chart-trading', [['openPositions', false]]);
   await page.reload();
   await openDesk();
@@ -374,12 +380,11 @@ test(`chart settings Trading #4 turns off Show open positions, then shows the op
     ['openPositions', false],
     ['pnlUnit-percent', true],
   ]);
-  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual({ entry: null, handle: 0, liquidation: false });
+  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual(NOT_DRAWN);
   await set('chart-trading', [['openPositions', true]]);
-  await expect.poll(async () => (await positionDrawn()).entry, { timeout: 20_000 }).toMatch(PERCENT);
-  expect(await positionDrawn()).toMatchObject({ handle: 1, liquidation: true });
+  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual(drawnWith(LONG.percent));
   await set('chart-trading', [['pnlUnit-amount', true]]);
-  await expect.poll(async () => (await positionDrawn()).entry, { timeout: 20_000 }).toMatch(/^Long [\d.]+ · [+-][\d,.]+$/);
+  await expect.poll(positionDrawn, { timeout: 20_000 }).toEqual(drawnWith(LONG.amount));
   await stepPicture(page);
 });
 
