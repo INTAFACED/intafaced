@@ -2225,6 +2225,39 @@ console.log('local-test-stack: customer folder override checks passed');
 }
 
 {
+  const { liveRecorder } = await import('./local-test-venue.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'hl-recorder-'));
+  const file = join(dir, 'J-x.json');
+  let worked = 0;
+  const hl = {
+    recordingFetch: (inner, into) =>
+      Object.assign(
+        async (url, init) => {
+          const res = await inner(url, init);
+          into.push(init.body);
+          return res;
+        },
+        { streamed: (body) => into.push(body.type) },
+      ),
+    traderRecording: (calls) => {
+      worked += 1;
+      return { calls: [...calls] };
+    },
+  };
+  const recorder = liveRecorder({ hl, file, recording: 'J-x', trader: null, fetch: async () => 'answer' });
+  assert.equal(await recorder.fetch('/info', { body: 'meta' }), 'answer');
+  await recorder.fetch('/info', { body: 'l2Book' });
+  recorder.onStreamed({ type: 'trades' }, '[]');
+  assert.equal(worked, 0, 'an answer never waits for the recording to be worked out (#16379)');
+  assert.equal(existsSync(file), false);
+  assert.equal(recorder.save(), 3);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).calls, ['meta', 'l2Book', 'trades'], 'one save holds every answer');
+  assert.equal(worked, 1);
+  rmSync(dir, { recursive: true });
+  console.log('local-test-stack: the live recorder writes its recording only when asked, with every answer in it');
+}
+
+{
   const { liveTestNetworkRefusal, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
   assert.equal(userVenueKind(undefined), null, 'unset starts no venue');
   for (const raw of [undefined, '', 'off', 'yes', '1', 'true', ' on-ish ']) {

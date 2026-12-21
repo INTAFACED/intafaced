@@ -2442,6 +2442,39 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
 });
 
 describe('review fixes: nonces, listing, symbols, paging, marks, destinations', () => {
+  // Catches: the five-minute refresh of the listing holding every read of the desk until it ends, so a slow one reads as a venue that is down; types pass.
+  it('while the listing refreshes, reads answer from the last one, for a minute; then they wait for the new one', async () => {
+    const fake = fakeVenue();
+    let now = NOW;
+    const warnings: string[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(now),
+      warn: (message) => warnings.push(message),
+      fetch: fake.fetch,
+    });
+    const listed = async () => (await venue.markets(null)).value.map((m) => m.symbol);
+    const lists = (...names: string[]) => {
+      fake.info.meta = () => ({ universe: [...META.universe, ...names.map((name) => ({ name, szDecimals: 0, maxLeverage: 5 }))] });
+    };
+    const first = await listed();
+    expect(first).toContain('ETH-PERP');
+
+    lists('DOGE');
+    now += 5 * 60_000 + 1_000;
+    expect(await listed()).toEqual(first);
+    await expect.poll(listed).toContain('DOGE-PERP');
+
+    lists('DOGE', 'PEPE');
+    now += 6 * 60_000;
+    expect(await listed()).toContain('PEPE-PERP');
+
+    delete fake.info.meta;
+    now += 5 * 60_000 + 1_000;
+    expect(await listed()).toContain('PEPE-PERP');
+    await expect.poll(() => warnings).toContainEqual(expect.stringMatching(/^venue listing: kept as last read: /));
+  });
+
   it('two instances sharing one nonce source never collide in the same millisecond', async () => {
     const shared = new InMemoryNonceSource();
     const fake = fakeVenue();
