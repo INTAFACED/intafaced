@@ -867,6 +867,9 @@
    Flatten stay whole when the book overflows. */
 .pdc-book[data-only='book'] .pdc-book-foot {
   inset-block-end: 0;
+  /* Rows scroll behind this footer. The panel itself can be translucent. */
+  background: var(--ds-summit-chart, var(--lit-solid-bg));
+  z-index: 1;
 }
 .pdc-book[data-only='book'] .pdc-pnl {
   display: grid;
@@ -1203,4 +1206,22 @@
 .pdc-date-field {
   display: grid;
   gap: 0.21875rem;
+}
+
+.pdc-read {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  overflow-wrap: anywhere;
+}
+.pdc-read summary {
+  cursor: pointer;
+  line-height: 1.5rem;
+}
+.pdc-read button {
+  text-decoration: underline;
 }

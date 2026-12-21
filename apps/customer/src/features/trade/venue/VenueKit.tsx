@@ -462,9 +462,13 @@ export function keepsDraft(result: ActionResult): boolean {
 const VENUE_DOWN = 'trade.venue.venue_down';
 
 export function ReadProblem({
+  retry,
+  fallback,
   failure,
   venueName,
 }: {
+  retry?: () => void;
+  fallback?: ReactNode;
   failure: { message: string; code?: string; retryAfterSeconds?: number } | null;
   venueName: string;
 }) {
@@ -494,6 +498,21 @@ export function ReadProblem({
         </Button>
       </div>
     );
+  }
+  if (failure.code !== READ_STALE) {
+    if (fallback) return <>{fallback}</>;
+    if (retry)
+      return (
+        <div className="pdc-read" role="status" data-testid="venue-read-problem">
+          <details>
+            <summary>{t('Data unavailable')}</summary>
+            {failure.message}
+          </details>
+          <Button tone="bare" size="sm" onClick={retry}>
+            {t('Try again')}
+          </Button>
+        </div>
+      );
   }
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">

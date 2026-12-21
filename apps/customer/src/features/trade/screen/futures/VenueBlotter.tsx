@@ -366,6 +366,7 @@ function PositionsTable({
   const v = venueCopy.useCopy().t;
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
+  const summit = useSummit();
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -500,7 +501,7 @@ function PositionsTable({
     },
     {
       key: 'liquidation',
-      label: t('Liquidation price'),
+      label: t(summit ? 'Liq compact' : 'Liquidation price'),
       align: 'end',
       cell: (row) => (
         <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />

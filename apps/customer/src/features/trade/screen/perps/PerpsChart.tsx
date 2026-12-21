@@ -344,7 +344,10 @@ export function PerpsChart({
   const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
-  const chartLines = [...accountLines, ...extremeLines];
+  // The live Summit entry handle carries the label. Replay and off-screen lines keep the full title.
+  const inSummit = useSummit();
+  const entryHandle = inSummit && !replaying && !!layers.orders && !!layers.position;
+  const chartLines = [...accountLines, ...extremeLines].map((line) => (entryHandle && line.entry ? { ...line, axisOnly: true } : line));
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
@@ -546,7 +549,11 @@ export function PerpsChart({
                 {spot.tools ? <div className="pdc-spot-tools">{spot.tools}</div> : null}
               </div>
             ) : null}
-            <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+            <ReadProblem
+              failure={candles.failure ?? (unverified ? null : tape.failure)}
+              venueName={venueName}
+              retry={inSummit ? (candles.failure ? candles.reload : tape.reload) : undefined}
+            />
             {candles.failure ? null : <StatusBanner status={data.status} format={statusTime} />}
             {unoffered ? (
               <p className="lt-note" role="status" data-testid="perps-chart-interval-note" data-code="trade.datafeed.interval_unsupported">
@@ -561,7 +568,7 @@ export function PerpsChart({
             ) : null}
             <div className="chart-body" aria-busy={reading || priceSource.reading || undefined} data-source={priceSource.basis}>
               {chart === null && candles.failure ? (
-                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} />
               ) : chart === null ? (
                 <p className="lt-note" role="status">
                   {t('Reading the venue')}
@@ -1126,7 +1133,11 @@ export function BookColumn({
           onChange={(x) => setTab(x as typeof tab)}
         />
       )}
-      <ReadProblem failure={book.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+      <ReadProblem
+        failure={book.failure ?? (unverified ? null : tape.failure)}
+        venueName={venueName}
+        retry={inSummit ? (book.failure ? book.reload : tape.reload) : undefined}
+      />
       {only ? (
         tab === 'book' ? (
           ladder

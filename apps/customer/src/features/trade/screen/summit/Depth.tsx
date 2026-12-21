@@ -24,7 +24,10 @@ export function Depth(props: BookLadderProps) {
 
     const visible = viewport.clientHeight;
     const head = viewport.querySelector('thead')?.offsetHeight ?? 0;
-    viewport.scrollTop = mark.offsetTop - (visible + head - mark.offsetHeight) / 2;
+    // Centre the spread on whole levels so the sticky heading never cuts through the first price.
+    const row = viewport.querySelector<HTMLElement>('tr[data-book-side]')?.offsetHeight;
+    const above = Math.max(0, (visible - head - mark.offsetHeight) / 2);
+    viewport.scrollTop = mark.offsetTop - head - (row ? Math.floor(above / row) * row : above);
   }
   useResizeObserver(scroll, centre);
   useWhenSet(asks.length + '/' + bids.length, centre);
