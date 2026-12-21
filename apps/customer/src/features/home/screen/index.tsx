@@ -638,7 +638,7 @@ function HomeFace({
               <PortfolioWorkspace
                 view={view}
                 setView={setView}
-                figure={figure}
+                figure={launch && profit && !hideBalances ? null : figure}
                 hidden={hideBalances}
                 portfolio={portfolio}
                 launch={launch}
@@ -661,7 +661,11 @@ function HomeFace({
                 }
                 chart={
                   launch && profit && !hideBalances ? (
-                    <TradingProfit range={range} hidden={false} />
+                    <TradingProfit
+                      range={range}
+                      hidden={false}
+                      control={<IconKey icon="eye" label={t('Hide balances')} pressed={false} onPress={toggleHidden} />}
+                    />
                   ) : (
                     <ValueChart range={range} hidden={hideBalances} />
                   )

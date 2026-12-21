@@ -1,6 +1,7 @@
 import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
+  'Your exposure': 'Your exposure',
   'Market prices': 'Market prices',
   'Market moves': 'Market moves',
   Flat: '{count} flat',

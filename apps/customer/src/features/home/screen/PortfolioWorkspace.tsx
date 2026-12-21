@@ -248,13 +248,25 @@ function PortfolioContents({
   const wide = useMediaQuery('(min-width: 2200px)');
   const open = useOpenPositionsRead(true);
   const { work, remember } = useWorkspace(scope);
-  const [closed, setClosed] = useState(work.closed ?? false);
+  const { userId } = useSession();
+  const detailsKey = 'desktop-details:' + (userId ?? 'guest');
+  const [closed, setClosed] = useState(() => {
+    try {
+      return localStorage.getItem(detailsKey) === 'closed' || (work.closed ?? false);
+    } catch {
+      return work.closed ?? false;
+    }
+  });
   const toggle = (next: boolean) => {
     setClosed(next);
     work.closed = next;
     remember();
+    try {
+      localStorage.setItem(detailsKey, next ? 'closed' : 'open');
+    } catch {
+      return;
+    }
   };
-  const { userId } = useSession();
   const favorites = useFavorites(userId);
   const owner = useHomeOwner();
   const valuation = standing?.valuation;
@@ -426,10 +438,10 @@ function PortfolioContents({
                   {reopen}
                   {ranges}
                 </div>
-                <div className="portfolio-overview">{figure}</div>
-                <div className="portfolio-plot">{chart}</div>
+                {figure && <div className="portfolio-overview">{figure}</div>}
                 {!hidden && exclusions.length > 0 && <span>{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</span>}
                 {!hidden && partial && <span>{t('Some balances are unavailable and excluded.')}</span>}
+                <div className="portfolio-plot">{chart}</div>
               </div>
             )}
             <div className="trace-statement">

@@ -75,6 +75,17 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
             <Key
               key={market.symbol}
               data-held={held ? true : undefined}
+              aria-label={
+                held
+                  ? label +
+                    ' ' +
+                    (perp ? t('Perp') : market.quote) +
+                    ' ' +
+                    num.percent(entry.ticker?.changePct24h) +
+                    ' ' +
+                    t('Your exposure')
+                  : undefined
+              }
               variant="quiet"
               aria-pressed={perp ? undefined : current?.asset === market.base}
               {...(perp
@@ -98,6 +109,12 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
           );
         })}
       </div>
+      {current &&
+        !current.hidden &&
+        active.some(({ entry }) => {
+          const m = current.metrics(entry.market.base);
+          return !!dec(isPerp(entry) ? m.leveraged : m.spot);
+        }) && <span className="trace-legend">{t('Your exposure')}</span>}
     </section>
   );
 }

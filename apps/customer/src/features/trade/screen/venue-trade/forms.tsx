@@ -337,7 +337,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <span>
               {t('Available')}{' '}
               <bdi>
-                {held} {buying ? PAY : coin}
+                {buying ? num.historyAxisPrice(trade.free, '0.01') : held} {buying ? PAY : coin}
               </bdi>
             </span>
             <span>

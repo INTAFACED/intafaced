@@ -159,7 +159,17 @@ export function useValueRange() {
   return useState<RangeKey>(desktop ? '1M' : '1D');
 }
 
-function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boolean; value: HomeValue }) {
+function ValueChartView({
+  range,
+  hidden,
+  value,
+  control,
+}: {
+  range: RangeKey;
+  hidden: boolean;
+  value: HomeValue;
+  control?: React.ReactNode;
+}) {
   const { t } = commandCopy.useCopy();
   const { timeZone } = usePreferences();
   const desktop = useAppProduct() === 'desktop';
@@ -194,10 +204,16 @@ function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boo
   const only = points.length === 1 ? points[0] : undefined;
   return (
     <div data-testid="home-value-chart" data-of={own ? 'trading-account' : 'total'}>
-      {own || value.profit ? (
-        <p className="hm-chartof app-label app-t3">
-          {t(value.profit ? (own ? 'Trading profit' : 'Balance profit') : 'Trading account value')}
-        </p>
+      {value.profit ? (
+        <div className="trace-profit">
+          <strong>{num.moneyChange(points.at(-1)?.value)}</strong>
+          <span>
+            {t(range)} · {t(own ? 'Trading profit' : 'Balance profit')}
+          </span>
+          {control}
+        </div>
+      ) : own ? (
+        <p className="hm-chartof app-label app-t3">{t('Trading account value')}</p>
       ) : null}
       {only ? (
         <div className="app-chart app-first-reading">
@@ -242,7 +258,7 @@ export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean
   );
 }
 
-export function TradingProfit({ range, hidden }: { range: RangeKey; hidden: boolean }) {
+export function TradingProfit({ range, hidden, control }: { range: RangeKey; hidden: boolean; control: React.ReactNode }) {
   const owner = useHomeOwner();
   const venue = useVenueApi();
   const { data, failure } = useAccountHistoryOf(venue, owner, READ_OF[ACCOUNT_RANGE[range]]);
@@ -254,11 +270,20 @@ export function TradingProfit({ range, hidden }: { range: RangeKey; hidden: bool
       const amount = dec(value);
       return { at, value: amount === null ? null : str(amount - opening) };
     });
-    return <ValueChartView hidden={hidden} range={range} value={{ state: 'drawn', points, own: false, profit: true, threeMonths: true }} />;
+    return (
+      <ValueChartView
+        control={control}
+        hidden={hidden}
+        range={range}
+        value={{ state: 'drawn', points, own: false, profit: true, threeMonths: true }}
+      />
+    );
   }
   const points = line?.known ? (cutRange(line.value, ACCOUNT_RANGE[range], new Date()) ?? []) : [];
   const state = !owner ? 'connect' : failure || line?.known === false ? 'down' : !line ? 'reading' : points.length ? 'drawn' : 'empty';
-  return <ValueChartView hidden={hidden} range={range} value={{ state, points, own: true, profit: true, threeMonths: true }} />;
+  return (
+    <ValueChartView control={control} hidden={hidden} range={range} value={{ state, points, own: true, profit: true, threeMonths: true }} />
+  );
 }
 
 export function PeriodCaption({ range, fallback }: { range: RangeKey; fallback: React.ReactNode }) {

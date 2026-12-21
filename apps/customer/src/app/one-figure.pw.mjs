@@ -232,7 +232,7 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
     [2560, 1440, 589, 2054, 492, 626, 1038, 827],
     [5120, 1440, 1976, 3551, 492, 626, 1038, 827],
     [1024, 768, 0, 678, 298, 416, 422, 560],
-    [1280, 720, 0, 924, 297, 413, 374, 596],
+    [1280, 720, 0, 924, 297, 413, 374, 560],
   ]) {
     await page.setViewportSize({ width, height });
     await expect
@@ -279,6 +279,9 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
     await expect(holding.first()).toBeInViewport({ ratio: 0.99 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await chart.boundingBox()).height).toBeGreaterThan(75);
+    const orders = page.locator('.trace-orders ul');
+    await expect(orders.locator('li')).toHaveCount(3);
+    expect(await orders.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
   }
 });
 
@@ -356,6 +359,23 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
   await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);
+});
+
+// Catches: leaving Favorites making the header shortcut inert, or a route change losing the details preference.
+test('desktop portfolio preserves the details choice and reopens the watchlist', async ({ page }) => {
+  await openPortfolio(page);
+  await page.getByRole('button', { name: 'Hide details' }).click();
+  const watch = page.locator('.trace-watch-link');
+  await watch.click();
+  const favorites = page.getByTestId('mkt-tabs').getByRole('button', { name: /^Favorites/ });
+  await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.portfolio-companion')).toBeHidden();
+  await page.getByRole('button', { name: 'Show details' }).click();
+  await expect(page.locator('.portfolio-companion')).toBeVisible();
+  await page.getByRole('button', { name: /^All 10$/ }).click();
+  await expect(page.locator('[data-symbol="PURR-USDC"]')).toBeVisible();
+  await watch.click();
+  await expect(favorites).toHaveAttribute('aria-pressed', 'true');
 });
 
 // Catches: a portfolio that tucks what waits for the person (here the backup after a first trade) behind More.

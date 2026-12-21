@@ -502,7 +502,7 @@
 }
 .portfolio-owned {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr minmax(24%, auto) minmax(31%, auto);
   text-align: end;
   gap: var(--app-sp-2);
   font-size: var(--app-t-portfolio-detail);
@@ -722,7 +722,7 @@
     min-block-size: calc(var(--app-sp-7) + var(--app-sp-6));
   }
   .trace-history .portfolio-plot {
-    min-block-size: calc(3 * var(--app-sp-7));
+    min-block-size: calc(2 * var(--app-sp-7) + var(--app-sp-5));
   }
 }
 .portfolio-table td small {
@@ -879,7 +879,7 @@
 }
 .trace-side {
   font-size: var(--app-t-portfolio-detail);
-  margin-inline-end: var(--app-sp-1);
+  margin-inline-end: var(--app-sp-2);
 }
 .portfolio-ticket,
 .portfolio-snapshot {
@@ -1228,6 +1228,15 @@
   .trace-directory .trace-gridtable :is(td, th) {
     padding-inline: var(--app-focus-gap);
   }
+  .trace-directory .trace-gridtable :is(th[data-col='volume'], th[data-col='last']) .app-sortkey {
+    white-space: normal;
+    text-align: end;
+    line-height: 1.15;
+    max-inline-size: 10ch;
+  }
+  .trace-directory .trace-gridtable :is(th, td):is([data-col='net'], [data-col='exposure']) {
+    padding-inline: var(--app-sp-1);
+  }
   .trace-directory .trace-gridtable th[data-col='impact'] {
     white-space: normal;
     max-inline-size: 9ch;
@@ -1344,5 +1353,102 @@
   }
   .portfolio-panels [data-testid='home-open'] .app-panel__head {
     min-block-size: var(--app-row-1);
+  }
+}
+
+.trace-profit {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-portfolio-detail);
+  color: var(--app-text-3);
+}
+.trace-profit strong {
+  color: var(--app-text-1);
+  font-size: var(--app-portfolio-value);
+}
+.trace-legend {
+  font-size: var(--app-t-portfolio-detail);
+  color: var(--app-text-3);
+}
+.trace-legend:before {
+  content: '';
+  display: inline-block;
+  inline-size: var(--app-dot);
+  block-size: var(--app-dot);
+  border-radius: var(--app-r-round);
+  background: var(--app-portfolio-accent);
+  margin-inline-end: var(--app-sp-2);
+}
+.trace-directory .trace-gridtable .app-gridasset > .app-key:has(.app-coin) {
+  padding: 0;
+  min-inline-size: var(--app-sp-5);
+  inline-size: var(--app-sp-5);
+}
+.trace-budget {
+  border-inline-end: var(--app-hairline) solid var(--app-line);
+  padding-inline-end: var(--app-sp-1);
+}
+.trace-amount .app-chips--quick .app-chip {
+  background: var(--app-portfolio-mark);
+}
+.trace-amount .app-chips--quick {
+  gap: var(--app-focus-gap);
+}
+@media (max-height: 759px) {
+  .portfolio-main:has(.trace-orders) .portfolio-panels .app-table :is(td, th),
+  .portfolio-main:has(.trace-orders) .portfolio-panels [data-testid='home-open'] .app-panel__head {
+    block-size: var(--app-portfolio-row);
+    min-block-size: var(--app-portfolio-row);
+  }
+  .portfolio-main:has(> .portfolio-table:not([hidden])):has([data-testid='home-open'] tbody tr):has(.trace-orders) {
+    grid-template-rows: var(--overview) var(--app-allocation) var(--app-portfolio-tabs) minmax(0, 1fr) calc(
+        6 * var(--app-portfolio-row) + var(--app-sp-4)
+      );
+  }
+  .trace-orders {
+    margin-block-start: 0;
+  }
+  .trace-orders :is(div, li, ul) {
+    min-block-size: var(--app-portfolio-row);
+  }
+}
+@media (min-height: 1100px) {
+  .portfolio-workspace .portfolio-price {
+    flex: 0 1 auto;
+  }
+  .portfolio-workspace .portfolio-price svg {
+    flex: none;
+    block-size: var(--app-portfolio-spark);
+  }
+  .trace-depth {
+    flex: auto;
+    align-content: space-evenly;
+  }
+  .portfolio-watch td,
+  .portfolio-watch th {
+    block-size: var(--app-portfolio-data);
+  }
+}
+
+@media (max-width: 1150px) {
+  .trace-history {
+    gap: 0;
+    padding-block: var(--app-sp-1);
+  }
+  .trace-orders {
+    padding-inline: 0;
+  }
+  .trace-orders .app-coin {
+    inline-size: var(--app-ic-s);
+    block-size: var(--app-ic-s);
+  }
+  .trace-orders li,
+  .trace-orders ul {
+    gap: var(--app-sp-1);
+    padding-inline: 0;
+  }
+  .trace-orders li + li {
+    padding-inline-start: var(--app-sp-1);
   }
 }

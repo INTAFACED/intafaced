@@ -35,7 +35,7 @@ export function exposure(spot: string | null, positions: readonly VenuePosition[
     }
     const signed = p.side === 'short' ? -size : size;
     if (leveraged !== null) leveraged += times(signed, mark);
-    const liquidation = p.liquidationPrice.known ? dec(p.liquidationPrice.value) : null;
+    const liquidation = p.liquidationPrice?.known ? dec(p.liquidationPrice.value) : null;
     if (liquidation !== null) {
       const delta = ratio(p.side === 'short' ? liquidation - mark : mark - liquidation, mark);
       if (delta !== null && (distance === null || delta < distance)) distance = delta;

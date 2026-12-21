@@ -328,13 +328,15 @@ export function MarketsList({
         );
       },
     };
+    const quote =
+      current && entries.length && entries.every((e) => e.market.quote === entries[0]?.market.quote) ? entries[0]?.market.quote : undefined;
     const last = figure(
       'last',
-      t('Price'),
+      quote ? t('Price') + ' (' + quote + ')' : t('Price'),
       ({ ticker }) => ticker?.last ?? null,
       ({ market, ticker }) => (
         <span data-slot="price" className="app-num" dir="ltr">
-          {num.marketPrice(market, ticker?.last)}
+          {current ? num.historyPrice(ticker?.last, '0.01', quote ? undefined : market.quote) : num.marketPrice(market, ticker?.last)}
         </span>
       ),
     );
@@ -361,12 +363,12 @@ export function MarketsList({
     );
     const volume = figure(
       'volume',
-      t('Volume 24h'),
+      quote ? t('Volume 24h') + ' (' + quote + ')' : t('Volume 24h'),
       ({ ticker }) => ticker?.quoteVolume24h ?? null,
       (entry) => (
         <span className="app-gridlines">
           <span className="app-num" data-slot="volume" dir="ltr">
-            {volumeText(entry.market, entry.ticker)}
+            {quote ? num.volume(entry.ticker?.quoteVolume24h, '').trim() : volumeText(entry.market, entry.ticker)}
           </span>
           {since(entry)}
         </span>

@@ -20,7 +20,8 @@ import {
 } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
-import { DESK_PATH, isHiddenPath } from './deps';
+import { useWhenSet } from '../../../../shared/outside';
+import { DESK_PATH, isHiddenPath, navigate } from './deps';
 import {
   marketName,
   refusalCopy,
@@ -100,10 +101,17 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   const tableTop = useRef<HTMLDivElement>(null);
   const searchId = useId();
 
+  const watchAddress = desktop && search === '?tab=favorites';
+  useWhenSet(watchAddress ? search : null, () => {
+    setQuery('');
+    setView((previous) => ({ ...previous, tab: 'favorites', chip: 'all', quote: null }));
+  });
+
   const change = (patch: Partial<ViewState>) => {
     const next = { ...view, ...patch };
     setView(next);
     writeView(browserStorage(), storageKey, next);
+    if (watchAddress && (next.tab !== 'favorites' || next.chip !== 'all')) navigate(path, true);
   };
 
   useSearchField((by, { target }) => {
