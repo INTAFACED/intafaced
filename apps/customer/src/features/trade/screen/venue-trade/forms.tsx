@@ -386,12 +386,14 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       trade={trade}
       t={t}
       onDeposit={onDeposit}
-      label={buying ? t('Order amount') : t('You get about')}
+      label={buying ? t(inline ? 'Budget' : 'Order amount') : t('You get about')}
       value={
         buying
-          ? trade.byCoin && trade.spend !== null
-            ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
-            : cost
+          ? inline && trade.ready && trade.quote
+            ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
+            : trade.byCoin && trade.spend !== null
+              ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
+              : cost
           : trade.getAbout === null
             ? `0.00 ${PAY}`
             : `${cents(trade.getAbout)} ${PAY}`

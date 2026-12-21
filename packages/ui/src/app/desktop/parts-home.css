@@ -894,7 +894,7 @@
 }
 .trace-history > span {
   color: var(--app-text-3);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-statement {
   border-inline-start: var(--app-hairline) solid var(--app-line);
@@ -923,7 +923,7 @@
   flex: 1;
 }
 .trace-statement [data-contributor] {
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   min-block-size: var(--app-sp-6);
 }
 .trace-statement [data-contributor] > :nth-child(3):not(:last-child),
@@ -941,7 +941,7 @@
   justify-content: space-between;
 }
 .portfolio-table thead th {
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .portfolio-table tbody tr[data-current] {
   background: var(--app-portfolio-mark);
@@ -963,7 +963,7 @@
 .trace-link {
   margin-inline-start: auto;
   color: var(--app-portfolio-accent);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .portfolio-workspace .portfolio-price {
   flex-direction: column;
@@ -984,7 +984,7 @@
 }
 .portfolio-price .trace-range {
   color: var(--app-text-3);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   justify-content: space-between;
 }
 .portfolio-owned {
@@ -992,7 +992,7 @@
   grid-template-columns: auto 1fr auto;
   text-align: end;
   gap: var(--app-sp-2);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   border-block-start: var(--app-hairline) solid var(--app-line);
   padding-block-start: var(--app-sp-3);
 }
@@ -1023,7 +1023,7 @@
   gap: var(--app-sp-1);
   padding-block-start: var(--app-sp-2);
   border-block-start: var(--app-hairline) solid var(--app-line);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-pair {
   display: grid;
@@ -1075,7 +1075,7 @@
   padding-block: var(--app-sp-4);
   gap: var(--app-sp-3);
 }
-.trace-moves h1 {
+.trace-moves .app-head {
   margin: 0;
   margin-inline-end: auto;
   font-size: var(--app-t-head);
@@ -1094,7 +1094,7 @@
   flex: 1;
   block-size: auto;
   min-inline-size: var(--app-sp-6);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   gap: var(--app-sp-1);
 }
 .trace-bars [aria-pressed='true'] {
@@ -1105,6 +1105,10 @@
   inline-size: 100%;
   block-size: 0;
   opacity: 0.75;
+}
+.trace-bars small,
+.trace-market-range small {
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-bars small {
   color: var(--app-text-3);
@@ -1139,7 +1143,7 @@
   inset-block-start: 0;
   background: var(--app-portfolio-page);
   z-index: 1;
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-directory .app-gridasset {
   gap: var(--app-sp-1);
@@ -1156,7 +1160,7 @@
 .trace-directory .app-gridactions .app-key {
   min-block-size: 0;
   block-size: var(--app-sp-6);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   padding-inline: var(--app-sp-2);
 }
 .trace-directory .app-marketfilters .app-search {
@@ -1202,7 +1206,7 @@
 }
 
 .portfolio-ticket .app-chips--quick .app-chip {
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   padding-inline: var(--app-sp-1);
 }
 .portfolio-ticket .app-chips--quick {
@@ -1254,7 +1258,7 @@
   text-align: end;
 }
 .trace-directory .app-gridtable .app-tag {
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-directory .app-gridtable .app-gridactions .app-key {
   min-inline-size: var(--app-sp-6);
@@ -1269,7 +1273,7 @@
     flex-basis: 100%;
   }
   .trace-history .app-balance__change {
-    font-size: var(--app-portfolio-detail);
+    font-size: var(--app-t-portfolio-detail);
   }
   .portfolio-workspace .trace-history .app-hero,
   .portfolio-workspace .trace-history .app-hero * {
@@ -1291,7 +1295,7 @@
   min-block-size: var(--app-portfolio-row);
   block-size: var(--app-portfolio-row);
   padding-inline: var(--app-sp-2);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   white-space: nowrap;
 }
 .trace-history .portfolio-overview {
@@ -1307,12 +1311,12 @@
   grid-column: 1/-1;
 }
 .trace-history .app-balance__change {
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-change {
   display: grid;
   gap: var(--app-sp-1);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   border-block-end: var(--app-hairline) solid var(--app-line);
   padding-block-end: var(--app-sp-2);
 }
@@ -1338,7 +1342,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--app-sp-3);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
   margin: 0;
 }
 .trace-directory [data-testid='mkt-not-offered'] .app-lines > div {
@@ -1357,13 +1361,13 @@
 }
 .trace-directory .app-gridtable td {
   padding-block: var(--app-sp-1);
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-directory .app-gridtable .app-gridasset .app-gridlines {
   gap: 0;
 }
 .trace-directory .app-gridtable .app-gridasset .app-label {
-  font-size: var(--app-portfolio-detail);
+  font-size: var(--app-t-portfolio-detail);
 }
 .trace-bars svg {
   opacity: 1;
@@ -1389,5 +1393,67 @@
   }
   .trace-history .portfolio-plot {
     min-block-size: calc(3 * var(--app-sp-7));
+  }
+}
+.portfolio-ticket .app-chips--quick .app-chip {
+  white-space: nowrap;
+  min-inline-size: max-content;
+}
+.portfolio-table td small {
+  color: var(--app-text-3);
+  font-size: var(--app-t-portfolio-detail);
+}
+.trace-depth {
+  display: none;
+}
+.portfolio-panels [data-testid='home-open'] :is(th, td) {
+  min-block-size: 0;
+  block-size: var(--app-portfolio-data);
+  padding-block: var(--app-sp-1);
+}
+@media (min-height: 1100px) {
+  .trace-depth {
+    display: grid;
+    gap: var(--app-sp-2);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    padding-block: var(--app-sp-3);
+  }
+  .trace-depth > div {
+    display: flex;
+    justify-content: space-between;
+  }
+  .trace-depth span {
+    color: var(--app-text-3);
+  }
+  .portfolio-snapshot {
+    justify-content: space-evenly;
+  }
+  .portfolio-workspace .portfolio-price {
+    max-block-size: calc(var(--app-portfolio-history) + var(--app-sp-7));
+  }
+  .portfolio-owned {
+    gap: var(--app-sp-4);
+  }
+  .trace-statement .portfolio-impact {
+    padding-block-start: var(--app-sp-3);
+  }
+}
+@media (min-width: 2200px) and (width < 4000px) and (min-height: 1250px) {
+  .portfolio-workspace:has([data-portfolio-panel='activity']:not(:empty))
+    .portfolio-main:has(> .portfolio-table:not([hidden])):has([data-testid='home-open'] tbody tr) {
+    grid-template-rows: var(--overview) var(--app-portfolio-tabs) minmax(0, 1fr) var(--app-portfolio-history);
+  }
+  .portfolio-main:has(> .portfolio-table:not([hidden])) > .portfolio-panels:has([data-testid='home-open'] tbody tr) {
+    display: block;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .portfolio-workspace .portfolio-optional:not([data-open]) > [data-portfolio-panel='activity'] {
+    grid-column: 1;
+    align-self: stretch;
+    margin-block-start: var(--overview);
+    block-size: auto;
+  }
+  .portfolio-workspace .portfolio-watch {
+    block-size: var(--overview);
   }
 }

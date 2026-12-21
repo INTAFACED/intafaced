@@ -18,9 +18,10 @@ type Open = { positions: VenuePosition[]; wallets: number; active: VenuePosition
 
 const POSITION_REFRESH_MS = 5_000;
 
-export function useOpenPositionsRead(): Resource<Open> {
+export function useOpenPositionsRead(includeActive = false): Resource<Open> {
   const { api, userId } = useSession();
-  const owner = useHomeOwner();
+  const currentOwner = useHomeOwner();
+  const owner = includeActive ? currentOwner : null;
   const { resource: accounts } = useResource(
     (signal) => (userId ? tradingAccounts(api, signal) : Promise.resolve(authoredRefusal('aborted', { key: 'beforeDispatch' }))),
     `home-open-accounts:${userId}:${owner}`,

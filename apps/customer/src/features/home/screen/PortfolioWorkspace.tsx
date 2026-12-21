@@ -1,4 +1,4 @@
-import { str } from '../../../data/decimal';
+import { compareDecimal, str, times } from '../../../data/decimal';
 import { TraceMarket, exposure, useWorkspace } from '../../../shared/trace';
 import { PositionsRead, useOpenPositionsRead } from './HomeRail';
 import { useMemo, useRef, useState, Suspense, type ReactNode } from 'react';
@@ -6,7 +6,6 @@ import { Coin, Key, Skel } from '@intafaced/ui/app';
 import { useMediaQuery } from '../../../shared/outside';
 import { useFavorites } from '../../../data';
 import { useSession } from '../../session';
-import { compareDecimal } from '../../../data/decimal';
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { PortfolioTicket } from '../../trade';
 import { assetName, homeCopy } from './copy';
@@ -98,7 +97,7 @@ function Watchlist({ markets, tickers }: { markets: Props['markets']; tickers: P
                     </Key>
                     <a href={coinHref(m.base)}>{marketName(m.symbol.replace('-', '/'))}</a>
                   </th>
-                  <td>{num.price(price?.last)}</td>
+                  <td>{num.marketPrice(m, price?.last)}</td>
                   <td data-trend={trendOf(price?.changePct24h)}>{moveText(price?.changePct24h) ?? UNKNOWN}</td>
                   <td>{price?.quoteVolume24h != null ? num.volume(price.quoteVolume24h, m.quote) : UNKNOWN}</td>
                 </tr>
@@ -247,7 +246,7 @@ function PortfolioContents({
   const copy = homeCopy.useCopy();
   const standing = useHomeStanding();
   const wide = useMediaQuery('(min-width: 2200px)');
-  const open = useOpenPositionsRead();
+  const open = useOpenPositionsRead(true);
   const { work, remember } = useWorkspace(scope);
   const [closed, setClosed] = useState(work.closed ?? false);
   const toggle = (next: boolean) => {
@@ -337,7 +336,9 @@ function PortfolioContents({
   const selectedRisk = selected ? risk(selected.asset) : null;
   const selectedPositions = selected ? (byCoin.get(selected.asset) ?? []) : [];
   const size =
-    positions === null ? null : str(selectedPositions.reduce((sum, p) => sum + (p.side === 'short' ? -1n : 1n) * (dec(p.size) ?? 0n), 0n));
+    positions === null || selectedPositions.some((p) => dec(p.size) === null)
+      ? null
+      : str(selectedPositions.reduce((sum, p) => sum + (p.side === 'short' ? -1n : 1n) * dec(p.size)!, 0n));
   const combined = dec(selected?.amount);
   const units = combined === null || size === null ? null : str(combined + dec(size)!);
   const pair = selected ? byAsset.get(selected.asset)?.market : undefined;
@@ -361,7 +362,11 @@ function PortfolioContents({
   };
   const price = (r: Holding) => {
     const item = byAsset.get(r.asset);
-    return r.priceUsd ?? (item?.market.quote === 'USD' && tickers.status === 'ready' ? tickers.data[item.symbol]?.last : null);
+    if (r.priceUsd != null) return r.priceUsd;
+    if (!item || tickers.status !== 'ready') return null;
+    const last = dec(tickers.data[item.symbol]?.last);
+    const rate = dec(item.market.quote === 'USD' ? '1' : holdingMap.get(item.market.quote)?.priceUsd);
+    return last !== null && last > 0n && rate !== null && rate > 0n ? str(times(last, rate)) : null;
   };
   const exclusions = standing?.unpriced ?? bank?.unpriced ?? [];
 
@@ -385,7 +390,7 @@ function PortfolioContents({
   );
   const chosen = selected?.asset;
   const metrics = (asset: string) => ({ net: risk(asset).net, impact: holdingMap.get(asset)?.usdChange24h ?? null });
-  const mark = selected ? (price(selected) ?? (pair?.quote === 'USDC' ? quote?.last : null) ?? null) : null;
+  const mark = selected ? (price(selected) ?? null) : null;
   const favorite = pair && favorites.isFavorite(pair.symbol);
   const fallback =
     chosen && !isHiddenPath('/trade/buy') && byAsset.has(chosen) ? (
@@ -517,7 +522,10 @@ function PortfolioContents({
                                 <span>{assetName(r.asset, copy)}</span>
                               </Key>
                             </th>
-                            <td>{num.price(price(r))}</td>
+                            <td>
+                              {!holdingMap.has(r.asset) && byCoin.has(r.asset) && <small>{t('Perp mark')} </small>}
+                              {num.price(price(r))}
+                            </td>
                             <td data-trend={trendOf(r.changeRatio)}>{moveText(r.changeRatio) ?? UNKNOWN}</td>
                             <td>
                               <div className="portfolio-spark">{spark(r.asset) ?? UNKNOWN}</div>
@@ -600,6 +608,34 @@ function PortfolioContents({
                       </div>
                     )}
                   </div>
+                  {quote && pair && (
+                    <section className="trace-depth" aria-label={t('Market data')}>
+                      <div>
+                        <span>{t('Price unit')}</span>
+                        <bdi>{marketName(pair.symbol)}</bdi>
+                      </div>
+                      <div>
+                        <span>{t('Pair price')}</span>
+                        <bdi>{num.marketPrice(pair, quote.last)}</bdi>
+                      </div>
+                      <div>
+                        <span>{t('Bid price')}</span>
+                        <bdi>{num.marketPrice(pair, quote.bid)}</bdi>
+                      </div>
+                      <div>
+                        <span>{t('Ask price')}</span>
+                        <bdi>{num.marketPrice(pair, quote.ask)}</bdi>
+                      </div>
+                      <div>
+                        <span>{t('Day high')}</span>
+                        <bdi>{num.marketPrice(pair, quote.high24h)}</bdi>
+                      </div>
+                      <div>
+                        <span>{t('Day low')}</span>
+                        <bdi>{num.marketPrice(pair, quote.low24h)}</bdi>
+                      </div>
+                    </section>
+                  )}
                   <div className="portfolio-owned">
                     <strong>{t('Your asset', { asset: selected.asset })}</strong>
                     <span>{t('Amount')}</span>

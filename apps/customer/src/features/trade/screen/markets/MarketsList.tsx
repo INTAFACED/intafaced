@@ -124,7 +124,7 @@ function SparkCell({ symbol, label, trend }: { symbol: string; label: string; tr
   const { t } = marketsCopy.useCopy();
   const { lines, days } = useContext(SparkContext);
   const values = lines[symbol] ?? [];
-  if (!drawsSpark(values)) return <span className="app-sr">{t('No price history')}</span>;
+  if (!drawsSpark(values)) return <span aria-label={t('No price history')}>—</span>;
   return (
     <span role="img" aria-label={label}>
       <MarketSpark {...venueSpark(days[symbol])} points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />

@@ -255,7 +255,10 @@ export function useTrade({
         if (reviewing.current !== order) return;
         const current = quote && conversion.matchesRequest(quote, order) && Date.now() < Date.parse(quote.freshUntil);
         const fresh = current ? quote : await conversion.getPrice(order);
-        if (fresh) conversion.setReviewing(true);
+        if (fresh && reviewing.current === order) {
+          draft?.write({ amount: '', inCoin: false });
+          conversion.setReviewing(true);
+        }
       } finally {
         if (reviewing.current === order) reviewing.current = null;
       }

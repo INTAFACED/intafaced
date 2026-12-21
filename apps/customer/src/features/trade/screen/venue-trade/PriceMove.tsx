@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Key } from '@intafaced/ui/app';
 import { scenario, type TicketView } from '../../../../shared/trace';
 import { num } from '../../../../data/figures';
-import { dec, str } from '../../../../data/decimal';
+import { dec, roundScaled, str } from '../../../../data/decimal';
 import { venueTradeCopy } from './copy';
 import type { Trade } from './use-trade';
 import { netOf, PAY } from './math';
@@ -17,7 +17,7 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
   const value = scenario(view.net, view.mark, units, buy ? 'buy' : 'sell', move);
   const cash = dec(trade.balances?.find((b) => b.asset === PAY)?.free);
   const change = q && known ? dec(buy ? q.maxCost : netOf(q)) : null;
-  const after = cash === null || change === null ? null : str(buy ? cash - change : cash + change);
+  const after = cash === null || change === null ? null : str(buy ? roundScaled(cash - change, 2, 'down') : cash + change);
   const tone = (amount: string | null) =>
     amount === null ? undefined : amount.startsWith('-') ? 'loss' : dec(amount) === 0n ? undefined : 'gain';
   const line = (label: string, now: string, then: string) => (

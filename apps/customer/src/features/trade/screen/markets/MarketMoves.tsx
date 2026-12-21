@@ -25,7 +25,9 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
     return (
       <section className="trace-moves">
         <div>
-          <h1>{t('Market prices')}</h1>
+          <div className="app-head" role="heading" aria-level={1}>
+            {t('Market prices')}
+          </div>
           <span>{t('No moves')}</span>
         </div>
         <div className="trace-quotes">
@@ -52,7 +54,9 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
   return (
     <section className="trace-moves" data-testid="mkt-board">
       <div>
-        <h1>{t('Market moves')}</h1>
+        <div className="app-head" role="heading" aria-level={1}>
+          {t('Market moves')}
+        </div>
         <span>{t('Rising', { count: moves.filter((x) => x.move > 0n).length })}</span>
         <span>{t('Falling', { count: moves.filter((x) => x.move < 0n).length })}</span>
         <span>{t('24h')}</span>

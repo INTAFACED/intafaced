@@ -12,7 +12,8 @@ const messages = {
   'Price impact': 'Price impact',
   'Quote needed': 'After values require a priced order.',
   'Exposure unavailable': 'Account exposure unavailable.',
-  'Linear change': '{difference} difference · before liquidation',
+  'Linear change': '{difference} change in estimated impact',
+  Budget: 'Maximum cost',
 
   Trade: 'Trade',
   'Page words': 'Buy, sell or convert in one sheet. More order types are on Pro Desk.',

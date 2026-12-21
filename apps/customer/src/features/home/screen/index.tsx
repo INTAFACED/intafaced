@@ -131,6 +131,7 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const home = homeCopy.useCopy();
   const { timeZone } = usePreferences();
+  const desktop = useAppProduct() === 'desktop';
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
   if (hidden) return <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />;
@@ -148,7 +149,9 @@ function StandingChange({ hidden }: { hidden: boolean }) {
       pct={valuation.change24hPct}
       when={
         valuation.windowStart == null
-          ? home.t('Price moves 24h')
+          ? desktop
+            ? t('Spot day')
+            : home.t('Price moves 24h')
           : home.t('Since {time}', { time: clockTime(valuation.windowStart, timeZone) })
       }
       hidden={hidden}

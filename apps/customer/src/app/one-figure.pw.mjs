@@ -231,7 +231,7 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
     [1440, 900, 0, 1062, 385, 456, 456, 662],
     [2560, 1440, 589, 2054, 512, 582, 989, 1129],
     [5120, 1440, 1976, 3551, 512, 582, 989, 1129],
-    [1024, 768, 0, 678, 322, 393, 367, 568],
+    [1024, 768, 0, 678, 322, 393, 388, 560],
     [1280, 720, 0, 934, 328, 399, 319, 689],
   ]) {
     await page.setViewportSize({ width, height });
@@ -299,8 +299,12 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await expect(stress).toContainText('4.76');
   await stress.getByRole('button', { name: '+5%', exact: true }).click();
   await expect(stress.locator('bdi').last()).toHaveAttribute('data-trend', 'gain');
+  const ethNet = holding.filter({ hasText: 'Ethereum' }).locator('td').nth(5);
+  await expect(ethNet).toHaveText(/4,281.76/);
+  const beforeNet = await ethNet.innerText();
   await page.locator('.portfolio-snapshot a[href="/trade"]').click();
   await expect(page.getByTestId('if-markets')).toBeVisible();
+  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="net"]')).toHaveText(beforeNet);
   await expect(order).toHaveValue('100');
   await expect(stress.getByRole('button', { name: '+5%', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.portfolio-snapshot a[href="/home"]').click();

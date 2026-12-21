@@ -229,7 +229,6 @@ export const desktop: ProductSet = {
   parts: [
     ['portfolio-statement', 'clamp(278px,23vw,445px)', 'breakdown beside the chart'],
     ['portfolio-data', 'clamp(31px,4dvh,48px)', 'exposure rows'],
-    ['portfolio-detail', 'clamp(11px,.83vw,13px)', 'secondary table labels'],
     ['portfolio-rail', 'clamp(346px,26.25vw,506px)', 'trade and contribution column'],
     ['portfolio-spark', 'clamp(90px, 15dvh, 220px)', 'selected holding on tall displays'],
     ['portfolio-history', '280px', 'activity under holdings on tall displays'],
@@ -340,6 +339,7 @@ export const desktop: ProductSet = {
     ['t-body', '15px', 'names and figures in rows'],
     ['lh-body', '20px', ''],
     ['w-body', '500', 'names'],
+    ['t-portfolio-detail', 'clamp(11px,.83vw,13px)', 'secondary table labels'],
     ['t-label', '13px', "labels, captions, the tab bar's words"],
     ['lh-label', '18px', ''],
     ['w-label', '400', ''],
