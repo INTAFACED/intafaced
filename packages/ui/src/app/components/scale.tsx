@@ -26,7 +26,6 @@ type Words = {
   order: string;
 };
 export interface ScaleProps {
-  presentation?: 'trace' | 'standard';
   points: readonly ScalePoint[];
   kind: ScaleKind;
   label: string;
@@ -45,7 +44,7 @@ export interface ScaleProps {
 }
 const percent = (x: number) => x / 10 + '%';
 const n1 = (n: number) => Math.round(n * 10) / 10;
-const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boolean; model: Model; chart?: string; hasOpen: boolean }) {
+const Foil = memo(function Foil({ model, chart, hasOpen }: { model: Model; chart?: string; hasOpen: boolean }) {
   const id = useId().replace(/[^a-z0-9_-]/gi, '');
   const paint = (name: string) => 'url(#' + id + name + ')';
   const { paths, signal, activity } = model;
@@ -59,20 +58,14 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
         .map((p) => p.gain)
         .filter(Boolean)
         .join('');
-  const showWash = !trace && model.hasAbove && signal !== null && signal > 0;
+  const showWash = model.hasAbove && signal !== null && signal > 0;
   const exposeRuns = chart === 'value-over-time';
   const reuseLine = Boolean(line) && (!exposeRuns || (showWash && model.allAbove));
   const showRef = signal !== null && !model.flat && signal > 8 && signal < 92;
   return (
     <svg data-chart={chart} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        {trace && face && (
-          <linearGradient id={id + 'area'} x1="0" y1="0" x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".22" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
-          </linearGradient>
-        )}
-        {!trace && face && (
+        {face && (
           <>
             <path id={id + 'face'} d={face} />
             <linearGradient id={id + 'metal'} x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
@@ -104,9 +97,9 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
         )}
       </defs>
       <path
-        d={trace ? 'M0 8h1000M0 50h1000M0 92h1000' : 'M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000'}
+        d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000"
         stroke="var(--app-line-2)"
-        strokeDasharray={trace ? undefined : '1 5'}
+        strokeDasharray="1 5"
         vectorEffect="non-scaling-stroke"
       />
       {showRef && (
@@ -118,10 +111,9 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
           vectorEffect="non-scaling-stroke"
         />
       )}
-      {trace && face && <path d={face} fill={paint('area')} />}
-      {!trace && face && <use href={'#' + id + 'face'} fill={paint('metal')} />}
+      {face && <use href={'#' + id + 'face'} fill={paint('metal')} />}
       {face && showWash && <use href={'#' + id + 'face'} fill={paint('wash')} clipPath={paint('above')} />}
-      {!trace && face && <use href={'#' + id + 'face'} fill={paint('ribs')} />}
+      {face && <use href={'#' + id + 'face'} fill={paint('ribs')} />}
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
         {seam && <path d={seam} opacity=".52" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
         {cuts && <path d={cuts} strokeWidth="1.5" opacity=".8" vectorEffect="non-scaling-stroke" />}
@@ -138,7 +130,7 @@ const Foil = memo(function Foil({ model, chart, hasOpen, trace }: { trace: boole
           </g>
         )}
         {exposeRuns ? (
-          <g strokeWidth=".65" stroke={trace ? 'currentColor' : 'var(--app-text-1)'} opacity=".76">
+          <g strokeWidth=".65" stroke="var(--app-text-1)" opacity=".76">
             {paths.map(({ vertices, mark }, j) => {
               const first = vertices[0];
               return vertices.length === 1 && first ? (
@@ -249,7 +241,6 @@ const Table = memo(function Table({
 
 type Drag = { id: number; left: number; span: number; x: number; y: number; origin: number; pos: number };
 export function ScaleChart({
-  presentation,
   points,
   kind,
   label,
@@ -503,7 +494,7 @@ export function ScaleChart({
         }}
         onPointerCancel={clear}
       >
-        <Foil trace={presentation === 'trace'} model={model} chart={chart} hasOpen={points.some((p) => p.open !== undefined)} />
+        <Foil model={model} chart={chart} hasOpen={points.some((p) => p.open !== undefined)} />
         {selection && <div className="app-scale__caliper" style={selection} />}
         {active && <span className="app-scale__reticle" style={{ left }} />}
         {top !== null && (

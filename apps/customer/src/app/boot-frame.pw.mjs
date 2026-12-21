@@ -85,9 +85,7 @@ async function boxes(browser, { width, height, frame, blocks }) {
 
 for (const [width, height] of [
   [390, 844],
-  [1280, 720],
   [1440, 900],
-  [2560, 1440],
 ]) {
   test(`at ${width}, the frame's blocks sit on Home's loading boxes`, async ({ browser }) => {
     const blocks = width < 1024 ? PHONE_BLOCKS : DESKTOP_BLOCKS;

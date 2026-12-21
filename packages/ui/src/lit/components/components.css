@@ -154,7 +154,7 @@
 }
 
 /* Focus: never the lit or selected colour. */
-:root:where([data-look='lit']) :focus-visible:not(:where([data-palette='titanium'] *, [data-palette='trace'] *)) {
+:root:where([data-look='lit']) :focus-visible:not(:where([data-palette='titanium'] *)) {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
 }

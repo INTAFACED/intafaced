@@ -133,7 +133,7 @@ function preferencesAnswer(url, method, body, store) {
   return null;
 }
 
-const HOME_WORLD_ROOMS = new Set(['/home', '/money', '/money/move', '/trade', '/exchange']);
+const HOME_WORLD_ROOMS = new Set(['/home', '/money', '/money/move']);
 
 export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences, room }) {
   const url = new URL(href, 'http://x');

@@ -1,7 +1,7 @@
 import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
-import { createContext, useContext, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
-import { Chart, ChipGroup, Fail, Note, useAppProduct } from '@intafaced/ui/app';
+import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
 import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
@@ -29,8 +29,6 @@ type AccountHistorySeries = { known: true; value: readonly Point[] } | { known: 
 export type HomeValue = {
   state: 'reading' | 'down' | 'connect' | 'empty' | 'drawn';
   own: boolean;
-  bridge?: BankValueBridge;
-  profit?: boolean;
   interval?: number;
   rangeChange?: string;
   gainBaseline?: string;
@@ -97,7 +95,6 @@ function homeValueOf(input: {
       own: false,
       threeMonths: true,
       points: banked,
-      ...(bridge ? { bridge } : {}),
       rangeChange: change,
       gainBaseline: continuous && bridge?.flowFree && change && !change.startsWith('-') ? (bridge.openingUsd ?? undefined) : undefined,
       interval,
@@ -130,19 +127,9 @@ function useHomeValue(range: RangeKey): HomeValue {
   return homeValueOf({ range, bank, owner: account, history, whole, now: new Date() });
 }
 
-const HistoryContext = createContext<HomeValue | null>(null);
-export function BalanceHistory({ range, children }: { range: RangeKey; children: React.ReactNode }) {
-  const value = useHomeValue(range);
-  return <HistoryContext.Provider value={value}>{children}</HistoryContext.Provider>;
-}
-function useBalanceHistory() {
-  const value = useContext(HistoryContext);
-  if (!value) throw new Error('Missing BalanceHistory');
-  return value;
-}
 export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (range: RangeKey) => void }) {
   const { t } = commandCopy.useCopy();
-  const { state, threeMonths } = useBalanceHistory();
+  const { state, threeMonths } = useHomeValue(range);
   if (state === 'connect') return null;
   return (
     <ChipGroup
@@ -155,28 +142,14 @@ export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (ran
 }
 
 export function useValueRange() {
-  const desktop = useAppProduct() === 'desktop';
-  return useState<RangeKey>(desktop ? '1M' : '1D');
+  return useState<RangeKey>('1D');
 }
 
-function ValueChartView({
-  range,
-  hidden,
-  value,
-  control,
-}: {
-  range: RangeKey;
-  hidden: boolean;
-  value: HomeValue;
-  control?: React.ReactNode;
-}) {
+function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boolean; value: HomeValue }) {
   const { t } = commandCopy.useCopy();
   const { timeZone } = usePreferences();
-  const desktop = useAppProduct() === 'desktop';
   const { state, own, points } = value;
-  const label = value.profit
-    ? t(own ? 'Trading profit range' : 'Balance profit range', { range: t(range) })
-    : t(own ? 'Trading account over time, {range}' : 'Your value over time, {range}', { range: t(range) });
+  const label = t(own ? 'Trading account over time, {range}' : 'Your value over time, {range}', { range: t(range) });
   if (hidden)
     return (
       <div className="app-first-reading">
@@ -204,17 +177,7 @@ function ValueChartView({
   const only = points.length === 1 ? points[0] : undefined;
   return (
     <div data-testid="home-value-chart" data-of={own ? 'trading-account' : 'total'}>
-      {value.profit ? (
-        <div className="trace-profit">
-          <strong>{num.moneyChange(points.at(-1)?.value)}</strong>
-          <span>
-            {t(range)} · {t(own ? 'Trading profit' : 'Balance profit')}
-          </span>
-          {control}
-        </div>
-      ) : own ? (
-        <p className="hm-chartof app-label app-t3">{t('Trading account value')}</p>
-      ) : null}
+      {own ? <p className="hm-chartof app-label app-t3">{t('Trading account value')}</p> : null}
       {only ? (
         <div className="app-chart app-first-reading">
           <span className="app-label app-t2">
@@ -224,8 +187,7 @@ function ValueChartView({
         </div>
       ) : (
         <HistoryChart
-          presentation={desktop ? 'trace' : 'standard'}
-          kind={value.profit ? 'pnl' : 'balance'}
+          kind="balance"
           rangeChange={value.rangeChange}
           baseline={value.gainBaseline ?? null}
           interval={value.interval}
@@ -246,7 +208,7 @@ function ValueChartView({
 
 export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const standing = useHomeStanding();
-  const value = useBalanceHistory();
+  const value = useHomeValue(range);
   const { t } = homeCopy.useCopy();
   return (
     <>
@@ -255,93 +217,5 @@ export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean
       )}
       <ValueChartView range={range} hidden={hidden} value={value} />
     </>
-  );
-}
-
-export function TradingProfit({ range, hidden, control }: { range: RangeKey; hidden: boolean; control: React.ReactNode }) {
-  const owner = useHomeOwner();
-  const venue = useVenueApi();
-  const { data, failure } = useAccountHistoryOf(venue, owner, READ_OF[ACCOUNT_RANGE[range]]);
-  const bank = useBalanceHistory();
-  const line = data?.value.pnl;
-  const opening = dec(bank.points[0]?.value);
-  if (!line?.known && bank.bridge?.flowFree && bank.rangeChange && opening !== null) {
-    const points = bank.points.map(({ at, value }) => {
-      const amount = dec(value);
-      return { at, value: amount === null ? null : str(amount - opening) };
-    });
-    return (
-      <ValueChartView
-        control={control}
-        hidden={hidden}
-        range={range}
-        value={{ state: 'drawn', points, own: false, profit: true, threeMonths: true }}
-      />
-    );
-  }
-  const points = line?.known ? (cutRange(line.value, ACCOUNT_RANGE[range], new Date()) ?? []) : [];
-  const state = !owner ? 'connect' : failure || line?.known === false ? 'down' : !line ? 'reading' : points.length ? 'drawn' : 'empty';
-  return (
-    <ValueChartView control={control} hidden={hidden} range={range} value={{ state, points, own: true, profit: true, threeMonths: true }} />
-  );
-}
-
-export function PeriodCaption({ range, fallback }: { range: RangeKey; fallback: React.ReactNode }) {
-  const { t } = commandCopy.useCopy();
-  const { rangeChange: delta, state, own } = useBalanceHistory();
-  if (state !== 'drawn' || !delta || own) return fallback;
-  return (
-    <p data-testid="home-change" className="app-balance__change">
-      <span data-slot="change-text" className={delta.startsWith('-') ? 'app-down' : 'app-gain'}>
-        {num.moneyChange(delta)}
-      </span>
-      <span className="app-balance__when">
-        {t(range)} · {t('Balance profit')}
-      </span>
-    </p>
-  );
-}
-export function PeriodChange({ range, hidden }: { range: RangeKey; hidden: boolean }) {
-  const { t } = commandCopy.useCopy();
-  const { bridge, points, own, state } = useBalanceHistory();
-  if (hidden || state !== 'drawn' || points.length < 2) return null;
-  const opening = dec(points[0]?.value),
-    closing = dec(points.at(-1)?.value);
-  const reconciled =
-    bridge &&
-    !bridge.missing.length &&
-    opening !== null &&
-    closing !== null &&
-    opening === dec(bridge.openingUsd) &&
-    closing === dec(bridge.closingUsd);
-  const deposits = dec(bridge?.depositsUsd),
-    withdrawals = dec(bridge?.withdrawalsUsd),
-    other = dec(bridge?.otherFlowsUsd),
-    fees = dec(bridge?.feesUsd);
-  const row = (label: string, amount: string | null | undefined) => (
-    <div>
-      <span>{label}</span>
-      <bdi>{num.moneyChange(amount)}</bdi>
-    </div>
-  );
-  return (
-    <section className="trace-change">
-      <div>
-        <strong>{t(own ? 'Trading change' : 'Balance change', { range: t(range) })}</strong>
-        <bdi>{num.moneyChange(opening === null || closing === null ? null : str(closing - opening))}</bdi>
-      </div>
-      <div>
-        <span>{t('Starting value')}</span>
-        <bdi>{num.money(points[0]?.value)}</bdi>
-      </div>
-      {reconciled && (
-        <>
-          {row(t('Net deposits'), deposits === null || withdrawals === null ? null : str(deposits - withdrawals))}
-          {other !== 0n && row(t('Other flows'), bridge.otherFlowsUsd)}
-          {row(t('Market effect'), bridge.marketMoveUsd)}
-          {row(t('Fees paid'), fees === null ? null : str(-fees))}
-        </>
-      )}
-    </section>
   );
 }

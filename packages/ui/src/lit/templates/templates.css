@@ -3255,7 +3255,7 @@ button.lt-tab:focus-visible {
 }
 
 /* Code in the look's mono face, never the browser's own monospace. */
-:where([data-look='lit']) :where(code, kbd, samp):not(:where([data-palette='titanium'] *, [data-palette='trace'] *)) {
+:where([data-look='lit']) :where(code, kbd, samp):not(:where([data-palette='titanium'] *)) {
   font-family: var(--lit-font-mono);
 }
 

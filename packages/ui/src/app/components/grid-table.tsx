@@ -33,7 +33,6 @@ export interface GridTableProps<Row> {
   headMarks?: DataMarks;
   loadingRows?: number;
   pinFirst?: boolean;
-  presentation?: 'standard' | 'trace';
 }
 
 const OWN_CONTROL = 'a, button, input, select, textarea, label, summary, [role="button"], [role="link"]';
@@ -52,7 +51,6 @@ export function GridTable<Row>({
   headMarks,
   loadingRows,
   pinFirst = false,
-  presentation = 'standard',
 }: GridTableProps<Row>) {
   const sorts = sort !== undefined && onSort !== undefined;
   const loading = loadingRows !== undefined;
@@ -63,7 +61,7 @@ export function GridTable<Row>({
   return (
     <div className="app-gridscroll" tabIndex={0} role="region" aria-label={caption}>
       <table
-        className={presentation === 'trace' ? 'trace-gridtable' : 'app-table app-gridtable'}
+        className="app-table app-gridtable"
         data-pin={pinFirst || undefined}
         role="grid"
         aria-label={caption}

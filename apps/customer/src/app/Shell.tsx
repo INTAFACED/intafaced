@@ -127,7 +127,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     desktop: () =>
       desktopFrame({
         ...app,
-        trace: ['/home', '/index', '/platform', '/trade', '/exchange'].includes(pathname),
         tab,
         links: APP_LINKS,
         widgets: guest ? undefined : () => openSearch(''),

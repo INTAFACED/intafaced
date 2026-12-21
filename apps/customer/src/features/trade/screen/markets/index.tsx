@@ -1,6 +1,3 @@
-import { useAppProduct } from '@intafaced/ui/app';
-import { TraceDirectory } from '../../../home';
-import { MarketMoves } from './MarketMoves';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChipGroup,
@@ -20,8 +17,7 @@ import {
 } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
-import { useWhenSet } from '../../../../shared/outside';
-import { DESK_PATH, isHiddenPath, navigate } from './deps';
+import { DESK_PATH, isHiddenPath } from './deps';
 import {
   marketName,
   refusalCopy,
@@ -85,33 +81,16 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     [venueStates, ownStatuses],
   );
 
-  const desktop = useAppProduct() === 'desktop';
   const storageKey = viewKey(userId);
-  const [view, setView] = useState<ViewState>(() => {
-    const storage = browserStorage();
-    const initial = readView(storage, storageKey);
-    try {
-      if (desktop && !storage?.getItem(storageKey)) initial.tab = 'all';
-    } catch {
-      if (desktop) initial.tab = 'all';
-    }
-    return applyAddress(initial, search);
-  });
+  const [view, setView] = useState<ViewState>(() => applyAddress(readView(browserStorage(), storageKey), search));
   const [query, setQuery] = useState(() => queryFromAddress(search));
   const tableTop = useRef<HTMLDivElement>(null);
   const searchId = useId();
-
-  const watchAddress = desktop && search === '?tab=favorites';
-  useWhenSet(watchAddress ? search : null, () => {
-    setQuery('');
-    setView((previous) => ({ ...previous, tab: 'favorites', chip: 'all', quote: null }));
-  });
 
   const change = (patch: Partial<ViewState>) => {
     const next = { ...view, ...patch };
     setView(next);
     writeView(browserStorage(), storageKey, next);
-    if (watchAddress && (next.tab !== 'favorites' || next.chip !== 'all')) navigate(path, true);
   };
 
   useSearchField((by, { target }) => {
@@ -260,7 +239,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     <Frame
       meta={meta}
       featured={featured}
-      entries={boardEntries}
       description={
         perpEntries.length > 0 ? t('Markets intro both', { count: allPool.length }) : t('Markets intro', { count: allPool.length })
       }
@@ -444,9 +422,7 @@ function Frame({
   meta,
   featured,
   description,
-  entries,
 }: {
-  entries?: readonly Entry[];
   children: ReactNode;
   meta: ReactNode;
   featured?: ReactNode;
@@ -470,31 +446,6 @@ function Frame({
       )}
     </>
   );
-  const desktop = useAppProduct() === 'desktop';
-  if (desktop && entries) {
-    return (
-      <AppScope>
-        <div data-testid="if-markets" className="trace-markets">
-          <TraceDirectory
-            heading={<MarketMoves entries={entries} />}
-            tools={
-              <div className="app-marketkeys">
-                {meta}
-                {doors}
-              </div>
-            }
-          >
-            {children}
-            <TradeAccess />
-            <details>
-              <summary>{t('Measure market')}</summary>
-              {featured}
-            </details>
-          </TraceDirectory>
-        </div>
-      </AppScope>
-    );
-  }
   return (
     <AppScope>
       <div data-testid="if-markets" className="app-marketpage">

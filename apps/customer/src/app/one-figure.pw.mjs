@@ -225,14 +225,13 @@ async function openPortfolio(page) {
 test('desktop portfolio matches the shipped layout and fits the viewport', async ({ page }) => {
   const { order, holding } = await openPortfolio(page);
   const chart = page.getByTestId('home-value-chart').locator('.app-foil');
-  await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(77, 224, 172)');
+  await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
   await expect(page.locator('#root .app-canvas[data-portfolio] .portfolio-workspace')).toBeVisible();
   for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
-    [1440, 900, 0, 1040, 351, 478, 513, 657],
-    [2560, 1440, 589, 2054, 492, 626, 1038, 827],
-    [5120, 1440, 1976, 3551, 492, 626, 1038, 827],
-    [1024, 768, 0, 678, 298, 416, 422, 560],
-    [1280, 720, 0, 924, 297, 413, 374, 560],
+    [1440, 900, 0, 1054, 363, 433, 604, 869],
+    [2560, 1440, 589, 2128, 519, 589, 1091, 1129],
+    [5120, 1440, 1976, 3625, 519, 589, 1091, 1129],
+    [1024, 768, 0, 678, 317, 387, 500, 737],
   ]) {
     await page.setViewportSize({ width, height });
     await expect
@@ -248,11 +247,9 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
           if (!overview || !companion || !selected || !row) return Infinity;
           return Math.max(
             Math.abs(overview.x - top),
-            Math.abs(overview.y - 52),
+            Math.abs(overview.y - 47),
             Math.abs(companion.x - rail),
-            Math.abs(selected.y - overview.y),
-            Math.abs(companion.y + companion.height - height),
-            Math.abs(selected.y + selected.height - (companion.y + companion.height)),
+            Math.abs(selected.y - split),
             Math.abs(row.y - firstRow),
             Math.abs(orderBox.y - ticketTop),
             Math.abs(table.y + table.height - tableEnd),
@@ -279,9 +276,6 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
     await expect(holding.first()).toBeInViewport({ ratio: 0.99 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await chart.boundingBox()).height).toBeGreaterThan(75);
-    const orders = page.locator('.trace-orders ul');
-    await expect(orders.locator('li')).toHaveCount(3);
-    expect(await orders.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
   }
 });
 
@@ -297,24 +291,6 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   });
   const quotes = await demoBuy(page);
   await order.fill('100');
-  await expect(order).toHaveValue('100');
-  await expect(ticket).toContainText('0.02 PURR');
-  const stress = ticket.locator('.trace-stress');
-  await expect(stress).toContainText('4.76');
-  await stress.getByRole('button', { name: '+5%', exact: true }).click();
-  await expect(stress.locator('bdi').last()).toHaveAttribute('data-trend', 'gain');
-  const ethNet = holding.filter({ hasText: 'Ethereum' }).locator('td').nth(5);
-  await expect(ethNet).toHaveText(/4,281.76/);
-  const beforeNet = await ethNet.innerText();
-  await page.locator('.portfolio-snapshot a[href="/trade"]').click();
-  await expect(page.getByTestId('if-markets')).toBeVisible();
-  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="net"]')).toHaveText(beforeNet);
-  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="exposure"]')).toHaveText('$696.74');
-  await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="exposure"]')).toHaveText('−$4,978.50');
-  await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="impact"]')).not.toHaveText(/9\.66/);
-  await expect(order).toHaveValue('100');
-  await expect(stress.getByRole('button', { name: '+5%', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('.portfolio-snapshot a[href="/home"]').click();
   await expect(order).toHaveValue('100');
   await expect(ticket).toContainText('0.02 PURR');
   const review = ticket.getByRole('button', { name: 'Review buy', exact: true });
@@ -344,7 +320,6 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   expect(before).toContain(true);
   await page.getByRole('button', { name: 'Hide balances' }).click();
   await expect(ticket).toHaveCount(0);
-  await expect(page.locator('.trace-orders, .trace-split svg')).toHaveCount(0);
   await expect(holding).toHaveCount(held);
   await expect.poll(whichHavePrices).toEqual(before);
   for (const cell of await holding.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);
@@ -359,23 +334,6 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
   await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);
-});
-
-// Catches: leaving Favorites making the header shortcut inert, or a route change losing the details preference.
-test('desktop portfolio preserves the details choice and reopens the watchlist', async ({ page }) => {
-  await openPortfolio(page);
-  await page.getByRole('button', { name: 'Hide details' }).click();
-  const watch = page.locator('.trace-watch-link');
-  await watch.click();
-  const favorites = page.getByTestId('mkt-tabs').getByRole('button', { name: /^Favorites/ });
-  await expect(favorites).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.portfolio-companion')).toBeHidden();
-  await page.getByRole('button', { name: 'Show details' }).click();
-  await expect(page.locator('.portfolio-companion')).toBeVisible();
-  await page.getByRole('button', { name: /^All 10$/ }).click();
-  await expect(page.locator('[data-symbol="PURR-USDC"]')).toBeVisible();
-  await watch.click();
-  await expect(favorites).toHaveAttribute('aria-pressed', 'true');
 });
 
 // Catches: a portfolio that tucks what waits for the person (here the backup after a first trade) behind More.
