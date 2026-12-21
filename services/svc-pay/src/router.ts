@@ -914,7 +914,7 @@ export function createPayRouter(
           PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
           ({ ctx, input }) =>
             wrap(async () => {
-              await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.payoutDestinations.setDefault');
+              await destinationChange.assertOwnerWrite(destinationCaller(ctx.principal), input.merchantId);
               return pay.setDefaultPayoutDestination(input);
             }),
           payRefusal,
@@ -923,7 +923,7 @@ export function createPayRouter(
           PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
           ({ ctx, input }) =>
             wrap(async () => {
-              await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.payoutDestinations.remove');
+              await destinationChange.assertOwnerWrite(destinationCaller(ctx.principal), input.merchantId);
               return pay.removePayoutDestination(input);
             }),
           payRefusal,

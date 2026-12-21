@@ -204,8 +204,7 @@ async function demoBuy(page) {
   return calls;
 }
 
-// Catches: a desktop layout that keeps the totals but loses the holdings or the selected asset's order.
-test('portfolio, contributors and ticket stay linked at desktop sizes', async ({ page }) => {
+async function openPortfolio(page) {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, { signedIn: true, node: node.url, refusal: REFUSAL });
@@ -215,11 +214,17 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
   const ticket = page.getByTestId('portfolio-order');
   const order = ticket.locator('input').first();
   const holding = page.locator('#root .portfolio-table tbody tr');
-  const chart = page.getByTestId('home-value-chart').locator('.app-foil');
   await expect(holding.first()).toBeVisible();
   await expect(page.locator('#boot-frame')).toBeHidden();
   await expect(page.locator('button[data-contributor]').first()).toBeVisible();
   await expect(order).toBeVisible();
+  return { ticket, order, holding };
+}
+
+// Catches: a desktop layout losing the approved chart colour, landmarks or usable controls at different widths.
+test('desktop portfolio matches the shipped layout and fits the viewport', async ({ page }) => {
+  const { order, holding } = await openPortfolio(page);
+  const chart = page.getByTestId('home-value-chart').locator('.app-foil');
   await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(102, 232, 171)');
   await expect(page.locator('#root .app-canvas[data-portfolio] .portfolio-workspace')).toBeVisible();
   for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
@@ -272,7 +277,11 @@ test('portfolio, contributors and ticket stay linked at desktop sizes', async ({
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect((await chart.boundingBox()).height).toBeGreaterThan(75);
   }
-  await page.setViewportSize({ width: 1440, height: 900 });
+});
+
+// Catches: selection, order review or privacy breaking even when the desktop layout is changing.
+test('portfolio selection, review, cancellation and privacy stay linked', async ({ page }) => {
+  const { ticket, order, holding } = await openPortfolio(page);
   const purr = holding.filter({ hasText: 'PURR' }).getByRole('button');
   await purr.click();
   await expect(ticket).toContainText('Buy PURR');
