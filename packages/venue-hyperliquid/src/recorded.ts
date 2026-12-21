@@ -343,6 +343,7 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string;
   const toRecorded = new Map<string, string>();
   const expiryNow = new Map<number, number>();
   const signedAt: SignedAt[] = [];
+  const replayTimeBySnapshot = new Map<string, number>();
   const clock = opts.now ?? Date.now;
   const misses: ReplayMiss[] = [];
   const earlier = new Set<string>();
@@ -451,7 +452,14 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string;
       const recordedNonce = next ? nonceOf(next.call.request) : null;
       return recordedNonce === null ? 0 : clock() - recordedNonce;
     };
-    const stamped = type === 'extraAgents' ? agentsOnThisRunsClock(found.answer, drift(), expiryNow) : found.answer;
+    let stamped = found.answer;
+    if (type === 'extraAgents') stamped = agentsOnThisRunsClock(stamped, drift(), expiryNow);
+    if (type === 'l2Book' && isRecord(stamped) && typeof stamped.time === 'number') {
+      const snapshot = `${key}:${stamped.time}`;
+      const time = replayTimeBySnapshot.get(snapshot) ?? stamped.time + drift();
+      replayTimeBySnapshot.set(snapshot, time);
+      stamped = { ...stamped, time };
+    }
     const swapped = swapNumbers(
       swapStrings(swapOrderPrices(stamped, movedPrices), (s) =>
         CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s,
