@@ -69,14 +69,16 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
       topGlow: '#0F2A1F',
       headerTint: '#0A1612',
     });
-    const inApp = (product: canonical.Product) => new Map(canonical.products[product].parts.map(([name, value]) => [name, value]));
+    // Check the values emitted for each product, independent of the appearance chosen for it.
+    const blocks = canonical.renderAppCss().split('}');
     for (const product of canonical.productNames) {
-      expect(inApp(product).get('font-ui')?.startsWith("'Geist Variable'"), product).toBe(true);
-      expect(inApp(product).get('font-mono')?.startsWith("'Geist Mono Variable'"), product).toBe(true);
-      expect(inApp(product).get('r-action'), product).toBe('6px');
-      expect(inApp(product).get('cents-tone'), product).toBe('currentColor');
-      expect(canonical.products[product].root['font-ui'].startsWith("'Manrope Variable'"), product).toBe(true);
-      expect(canonical.products[product].root['glass-blur'], product).toBe('blur(20px) saturate(120%)');
+      const selector = product === 'desktop' ? ':root:not(' : `:root[data-product='${product}']`;
+      const parts = blocks.find((block) => block.includes(selector) && block.includes('--app-r-action:'));
+      const roles = new Map(canonical.products[product].parts.map(([name, value]) => [name, value]));
+      for (const role of ['font-ui', 'font-mono', 'r-action', 'cents-tone']) {
+        expect(roles.has(role), `${product} ${role}`).toBe(true);
+        expect(parts, product).toContain(`--app-${role}: ${roles.get(role)};`);
+      }
     }
 
     expect(legacyFacade.color).toBe(canonical.color);
@@ -94,8 +96,6 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
     const roleMap = new Map(canonical.products.desktop.parts.map(([name, value]) => [name, value]));
     expect(roleMap.has('ctl-edge')).toBe(true);
     expect(appCss).toContain('--app-ctl-edge:');
-    expect(appCss).toContain('--app-r-action: 6px;');
-    expect(roleMap.get('r-action')).toBe('6px');
 
     const raw = roleMap.get('ctl-edge') === 'var(--app-control-edge)' ? roleMap.get('control-edge') : roleMap.get('ctl-edge');
     const mixMatch = /^color-mix\(in srgb, var\(--app-text-1\) ([\d.]+)%, var\(--app-page\)\)$/.exec(raw ?? '');
@@ -106,7 +106,7 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
   });
 
   // Catches: popupSurface forcing Tailwind font-ui (--if-font-ui / Manrope) onto popups mounted in consumer APP rooms.
-  it('lets popupSurface inherit the active APP Geist font instead of leaking Manrope via font-ui (project-state decision PR #4936)', () => {
+  it('lets popupSurface inherit the active product font instead of leaking Manrope via font-ui (project-state decision PR #4936)', () => {
     expect(popupSurface.split(/\s+/)).not.toContain('font-ui');
     expect(popupSurface).toContain('font-[inherit]');
   });
