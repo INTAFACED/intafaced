@@ -711,6 +711,8 @@ impl BankDoor {
                     crate::business_spend::router::answer(&d, ctx)
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::BusinessSpend))),
+            Slice::PaymentDisputes => crate::payment_disputes::answer(&self.store, ctx)
+                .unwrap_or_else(|| Err(not_ported(Slice::PaymentDisputes))),
         }
     }
 
