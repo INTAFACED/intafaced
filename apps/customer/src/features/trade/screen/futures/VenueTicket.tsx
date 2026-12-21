@@ -460,6 +460,7 @@ export function Ticket({
   ]);
   const request = useRef(0);
   const heldEmpty = useRef(false);
+  const initialTicket = useRef(ticketNow);
   const ticketSeen = useRef(ticketNow);
   const writesOfThePress = useRef(false);
   if (writesOfThePress.current) {
@@ -1170,7 +1171,25 @@ export function Ticket({
     />
   );
   return (
-    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
+    <section
+      className="lt-panel"
+      aria-label={t('Ticket')}
+      data-testid="venue-ticket"
+      data-lit-part="ticket"
+      data-market-held={
+        ticketNow !== initialTicket.current ||
+        review ||
+        routed ||
+        splitOffer ||
+        splitReview ||
+        attached ||
+        exitType ||
+        leverageDraft.mode !== null ||
+        leverageDraft.times !== null
+          ? 'true'
+          : undefined
+      }
+    >
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <TicketFields>
         <LeverageInForce symbol={market.symbol} inForce={inForce ?? null} read={leverageSet.data !== null} />

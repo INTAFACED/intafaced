@@ -1,7 +1,8 @@
 import { Skeleton } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../../shared/preferences';
-import { ChartLookContext, chartLookOf } from '../../../charts';
+import { ChartLookContext, DEFAULT_CHART_SETTINGS, chartLookOf } from '../../../charts';
 import { DeskViewProvider } from '../futures/desk-view';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 import { deskSounds } from './desk-sounds';
@@ -14,6 +15,8 @@ import './blotter.css';
 import './ticket.css';
 import './pnl.css';
 import './touch.css';
+
+const SUMMIT_CHART_SETTINGS = { ...DEFAULT_CHART_SETTINGS, gridLines: false };
 
 export function DeskShell({
   list,
@@ -30,6 +33,8 @@ export function DeskShell({
 }) {
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
+  const desktop = useAppProduct() === 'desktop';
+  const summit = desktop && list === 'perps';
   const { t } = perpsCopy.useCopy();
   const layouts = usePerpLayouts(presetNames(t), deviceChartSettings, list);
   const kept = settings.record.status === 'ready' ? settings.record.value : null;
@@ -40,6 +45,7 @@ export function DeskShell({
   return (
     <div
       data-screen={list}
+      data-summit-surface={summit || undefined}
       data-palette="lime-a"
       data-lit-segmented="fold"
       data-lit-react="layer"
@@ -48,7 +54,7 @@ export function DeskShell({
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
     >
-      <DeskSettingsProvider value={settings}>
+      <DeskSettingsProvider value={summit ? { ...settings, chartDefaults: SUMMIT_CHART_SETTINGS } : settings}>
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>
             {checking || (off === undefined && layouts.waiting) ? (
