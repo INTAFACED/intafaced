@@ -164,14 +164,13 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
   });
 });
 
-// Keep the current appearance separate from compiler and contrast checks (project-state decision PR #5070).
 const appearance = {
   desktop: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
   desk: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
   phone: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
 } satisfies Record<Product, { type: string; mono: string; radius: string }>;
 
-describe.each(productNames)('%s: shipped appearance', (product) => {
+describe.each(productNames)('%s: shipped appearance (project-state decision PR #5070)', (product) => {
   const { all } = setOf(product);
   const partsCss = sheetsOf(product);
   // Catches: an unintended change to a product's type, action corners, price legibility or sheet backing.

@@ -69,7 +69,6 @@ describe('canonical 4->1 token compiler and design-system audit invariants (proj
       topGlow: '#0F2A1F',
       headerTint: '#0A1612',
     });
-    // Check the values emitted for each product, independent of the appearance chosen for it.
     const blocks = canonical.renderAppCss().split('}');
     for (const product of canonical.productNames) {
       const selector = product === 'desktop' ? ':root:not(' : `:root[data-product='${product}']`;
