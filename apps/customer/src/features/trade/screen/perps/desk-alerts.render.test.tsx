@@ -488,7 +488,7 @@ describe('the perp desk alerts panel', () => {
   });
 
   it('a fired alert moves from Manage to Activity with its price and time, and is there after a reload (#12735)', async () => {
-    const firedAt = '2026-12-02T09:30:00.000Z';
+    const firedAt = '2026-12-12T09:30:00.000Z';
     const fired = row({ status: 'fired', firedAt });
     const open = row({ id: '22222222-2222-4222-8222-222222222222', targetPrice: '70000' });
     const firedRows = () => [...host.querySelectorAll('[data-testid="perps-alert-fired"]')].map((one) => one.textContent);
@@ -503,7 +503,7 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(2);
     act(() => byText('Activity')!.click());
-    expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired.');
+    expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired in the last 7 days.');
 
     answers['notify.alerts'] = () => trpc({ items: [fired, open], evaluation: LIVE });
     answers['notify.deleteAlert'] = () => trpc({ deleted: false });
@@ -512,8 +512,8 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(1);
     act(() => byText('Activity')!.click());
-    const said = `BTC-PERPRose above 65000.5${clockTime(Date.parse(firedAt), 'device')}`;
-    expect(firedRows()).toEqual([said]);
+    const said = (mark: string) => `BTC-PERPRose above 65000.5 (${mark})${clockTime(Date.parse(firedAt), 'device')}`;
+    expect(firedRows()).toEqual([said('mark not known')]);
 
     act(() => root.unmount());
     answers['notify.alertTriggers'] = () =>
@@ -543,7 +543,7 @@ describe('the perp desk alerts panel', () => {
       ),
     );
     await settle();
-    expect(firedRows()).toEqual([said]);
+    expect(firedRows()).toEqual([said('mark 65001')]);
     expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
   });
 
@@ -578,9 +578,62 @@ describe('the perp desk alerts panel', () => {
     expect(days.map((day) => day.querySelector('h3')?.textContent)).toEqual(['2 December', '30 November']);
     expect(days.map((day) => day.getAttribute('aria-label'))).toEqual(['2 December', '30 November']);
     const rowsOf = (day: Element) => [...day.querySelectorAll('[data-testid="perps-alert-fired"]')].map((li) => li.textContent);
-    expect(rowsOf(days[0]!)).toEqual(['PURR-USDCRose above 0.2112:05 UTC']);
-    expect(rowsOf(days[1]!)).toEqual(['BTC-PERPRose above 6100010:40 UTC', 'ETH-PERPRose above 300008:15 UTC']);
+    expect(rowsOf(days[0]!)).toEqual(['PURR-USDCRose above 0.21 (mark 0.21)12:05 UTC']);
+    expect(rowsOf(days[1]!)).toEqual(['BTC-PERPRose above 61000 (mark 61000)10:40 UTC', 'ETH-PERPRose above 3000 (mark 3000)08:15 UTC']);
     act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
+  });
+
+  // Catches: an alert that fired before the log's window coming back as a row with no price under "Kept for 7 days", or
+  // the day count fixed in the words instead of read from the service. Both are values, so types and the schema pass,
+  // and no other Activity test lists an alert older than the window, or a window other than 7 days.
+  it('each Activity row shows the mark it fired at, as the inbox notice does, and the panel says how many days it keeps (#16341)', async () => {
+    const recent = '2026-12-12T09:30:00.000Z';
+    const old = row({
+      id: '22222222-2222-4222-8222-222222222222',
+      status: 'fired',
+      firedAt: '2026-12-05T23:59:59.000Z',
+      targetPrice: '50000',
+    });
+    let days = 7;
+    answers['notify.alerts'] = () => trpc({ items: [row({ status: 'fired', firedAt: recent }), old], evaluation: LIVE });
+    answers['notify.alertTriggers'] = () =>
+      trpc({
+        retentionDays: days,
+        items: [
+          {
+            alertId: ID,
+            seq: 1,
+            marketId: 'BTC-PERP',
+            condition: 'greater_than',
+            targetPrice: '65000.5',
+            markPrice: '65017.25',
+            firedAt: recent,
+            notificationId: null,
+            deliveries: [],
+            webhook: null,
+          },
+        ],
+      });
+    const show = async () => {
+      act(() =>
+        root.render(
+          <TestSessionProvider value={session}>
+            <Desk />
+          </TestSessionProvider>,
+        ),
+      );
+      await settle();
+    };
+    await show();
+    const rules = () => [...host.querySelectorAll('[data-testid="perps-alert-fired"] .pda-row-rule')].map((one) => one.textContent);
+    expect(rules()).toEqual(['Rose above 65000.5 (mark 65017.25)']);
+    expect(q('[data-testid="perps-alerts-kept"]')?.textContent).toBe('Kept for 7 days.');
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    days = 1;
+    await show();
+    expect(q('[data-testid="perps-alerts-kept"]')?.textContent).toBe('Kept for 1 day.');
   });
 
   it('Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop', async () => {
@@ -633,6 +686,8 @@ describe('the perp desk alerts panel', () => {
     );
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
+    expect(q('[data-testid="perps-alert-fired"]')!.textContent).toContain('(mark not known)');
+    expect(q('[data-testid="perps-alerts-kept"]')).toBeNull();
     expect(q('[data-testid="perps-alerts"] [role="alert"]')).toBeNull();
 
     act(() => root.unmount());

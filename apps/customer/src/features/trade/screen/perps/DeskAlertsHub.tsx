@@ -66,7 +66,7 @@ export default function SignedIn({
   const triggers = useDeskTriggers(api, userId);
   const [tab, setTab] = useState<HubTab | null>(null);
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
-    setTab(firingsOf(list.data.items, triggers.data?.items ?? null).length > 0 ? 'activity' : 'manage');
+    setTab(firingsOf(list.data.items, triggers.data).length > 0 ? 'activity' : 'manage');
   }
   const { leaving, ref: going } = leave;
   const hubRef = useCallback(
@@ -155,7 +155,7 @@ function AlertsPanel({
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const { timeZone } = usePreferences();
   const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
-  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? null) : [];
+  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data) : [];
   const unread = triggers.failure && !isOff(triggers.failure) ? triggers.failure : null;
   const nothing = rows.length === 0 && fired.length === 0 && !unread;
   async function remove(row: PriceAlert) {
@@ -165,6 +165,7 @@ function AlertsPanel({
     const result = await deletePriceAlert(api, row.id);
     setDeleting(null);
     if (!result.ok) return setFailure(result);
+    if (!result.data.deleted) triggers.reload();
     setNotice(t(result.data.deleted ? 'Deleted' : 'Already gone'));
     reload();
   }
@@ -234,7 +235,10 @@ function AlertsPanel({
                       <li key={one.key} className="pda-row" data-testid="perps-alert-fired">
                         <span className="pda-row-market">{one.symbol}</span>
                         <span className="pda-row-rule">
-                          {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>
+                          {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>{' '}
+                          <span className="pda-row-mark">
+                            {one.markPrice === null ? t('Fired at unknown') : t('Fired at', { price: one.markPrice })}
+                          </span>
                         </span>
                         <time className="pda-row-time" dateTime={one.firedAt}>
                           {clockTime(Date.parse(one.firedAt), timeZone)}
@@ -246,8 +250,15 @@ function AlertsPanel({
               ))}
             </div>
           ) : unread ? null : (
-            <p className="lo-alerts-empty">{t('None fired')}</p>
+            <p className="lo-alerts-empty">
+              {triggers.data ? t('None fired lately', { count: triggers.data.retentionDays }) : t('None fired')}
+            </p>
           )}
+          {triggers.data ? (
+            <p className="pda-notice" data-testid="perps-alerts-kept">
+              {t('Kept', { count: triggers.data.retentionDays })}
+            </p>
+          ) : null}
         </>
       ) : rows.length === 0 ? (
         <div className="lo-alerts-empty">
