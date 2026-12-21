@@ -181,7 +181,7 @@ async function demoBuy(page) {
         venueId: 'hyperliquid-testnet',
         test: true,
         owner,
-        market: 'PURR/USDC',
+        market: 'PURR-USDC',
         side: 'buy',
         from,
         to,
