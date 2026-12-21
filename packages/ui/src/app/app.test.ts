@@ -231,7 +231,7 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
 
 describe("each app's own sheets (project-state decision PR #5070)", () => {
   const within = (folder: string) =>
-    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url)), { recursive: true })
+    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url)), { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith('.css'))
       .map((name) => name.split(sep).join('/'));
   const line = () => {
