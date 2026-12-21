@@ -25,6 +25,12 @@ import { limitInput, cursorInput } from './pay-founder-admin-procedures.js';
 
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
+const REFUND_AMOUNT_ABOVE_ZERO = 'a refund amount is above zero';
+const REFUND_AMOUNT_FITS_LEDGER = 'a refund amount has at most 20 whole digits, the most the ledger carries';
+const refundAmountSchema = amountSchema
+  .refine((amount) => /[1-9]/.test(amount), REFUND_AMOUNT_ABOVE_ZERO)
+  .refine((amount) => (amount.split('.')[0] ?? '').replace(/^0+/, '').length <= 20, REFUND_AMOUNT_FITS_LEDGER);
+
 export const PAY_PAYMENT_GET = defineProcedure({
   ...base,
   name: 'pay.payment.get',
@@ -229,9 +235,14 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
     'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
+    'pay.invalid_amount': 'BAD_REQUEST',
     'pay.invalid_refund_id': 'BAD_REQUEST',
     'pay.invalid_transition': 'CONFLICT',
     'pay.nothing_captured': 'CONFLICT',
+    'pay.payment_not_found': 'NOT_FOUND',
+    'pay.payment_not_in_our_custody': 'CONFLICT',
+    'pay.rail_failed': 'BAD_REQUEST',
+    'pay.rail_outcome_unknown': 'PRECONDITION_FAILED',
     'pay.refund_disputed': 'CONFLICT',
     'pay.refund_exceeds_captured': 'CONFLICT',
     'pay.refund_id_conflict': 'CONFLICT',
@@ -244,19 +255,72 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
   },
   input: z.object({
     paymentId: z.string().guid(),
-    amount: amountSchema,
+    amount: refundAmountSchema,
     refundId: z
       .string()
       .min(1)
       .max(200)
       .refine((id) => id.trim().length > 0, 'refundId must not be blank'),
   }),
-  checks: { refund_id_holds: { at: 'input.refundId', says: 'refundId must not be blank' } },
+  checks: {
+    refund_id_holds: { at: 'input.refundId', says: 'refundId must not be blank' },
+    refund_amount_above_zero: { at: 'input.amount', says: REFUND_AMOUNT_ABOVE_ZERO },
+    refund_amount_fits_ledger: { at: 'input.amount', says: REFUND_AMOUNT_FITS_LEDGER },
+  },
   output: paymentView,
   samples: [
     { verdict: 'accept', input: { paymentId: '11111111-1111-4111-8111-111111111111', amount: '1', refundId: 'USDC' } },
+    { verdict: 'accept', input: { paymentId: '11111111-1111-4111-8111-111111111111', amount: '0.000000000000000001', refundId: 'r-1' } },
+    {
+      verdict: 'accept',
+      input: { paymentId: '11111111-1111-4111-8111-111111111111', amount: '99999999999999999999.999999999999999999', refundId: 'r-2' },
+    },
     { verdict: 'refuse', input: 42 },
     { verdict: 'refuse', by: 'refund_id_holds', input: { paymentId: '11111111-1111-4111-8111-111111111111', amount: '1', refundId: ' ' } },
+    {
+      verdict: 'refuse',
+      by: 'refund_amount_above_zero',
+      input: { paymentId: '11111111-1111-4111-8111-111111111111', amount: '0.000', refundId: 'r-3' },
+    },
+    {
+      verdict: 'refuse',
+      by: 'refund_amount_fits_ledger',
+      input: { paymentId: '11111111-1111-4111-8111-111111111111', amount: '100000000000000000000', refundId: 'r-4' },
+    },
+  ],
+});
+
+export const PAY_PAYMENT_VOID = defineProcedure({
+  ...base,
+  name: 'pay.payment.void',
+  kind: 'mutation',
+  path: 'payment.void',
+  access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {
+    'pay.invalid_transition': 'CONFLICT',
+    'pay.invalid_void_id': 'BAD_REQUEST',
+    'pay.payment_not_found': 'NOT_FOUND',
+    'pay.rail_failed': 'BAD_REQUEST',
+    'pay.sandbox_looks_live': 'FORBIDDEN',
+    'pay.submerchant_permission_denied': 'FORBIDDEN',
+    'pay.void_id_conflict': 'CONFLICT',
+    'pay.void_unsupported': 'PRECONDITION_FAILED',
+  },
+  input: z.object({
+    paymentId: z.string().guid(),
+    voidId: z
+      .string()
+      .min(1)
+      .max(200)
+      .refine((id) => id.trim().length > 0, 'voidId must not be blank'),
+  }),
+  checks: { void_id_holds: { at: 'input.voidId', says: 'voidId must not be blank' } },
+  output: paymentView,
+  samples: [
+    { verdict: 'accept', input: { paymentId: '11111111-1111-4111-8111-111111111111', voidId: 'order-42:cancel' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', input: { paymentId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', by: 'void_id_holds', input: { paymentId: '11111111-1111-4111-8111-111111111111', voidId: '  ' } },
   ],
 });
 

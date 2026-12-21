@@ -7,6 +7,7 @@ import {
   fillParts,
   orderLines,
   perpFillOf,
+  recordCloses,
   VENUE_ACCOUNT,
   WALLET_ACCOUNT,
   type LineState,
@@ -34,6 +35,12 @@ export interface Money {
   readonly asset: string;
 }
 
+interface EntryPart {
+  readonly at: string;
+  readonly flow: string | null;
+  readonly fees: readonly Money[] | null;
+}
+
 export interface Entry {
   readonly id: string;
   readonly source: SourceLine['source'] | 'ledger';
@@ -56,6 +63,7 @@ export interface Entry {
   readonly facts: readonly { readonly label: string; readonly value: string; readonly mono?: boolean }[];
   readonly fees: readonly Money[] | null;
   readonly feeOnly: boolean;
+  readonly parts?: readonly EntryPart[];
   readonly assets: readonly string[];
   readonly coin: string | null;
   readonly ref: string;
@@ -181,6 +189,7 @@ interface Drawn {
   readonly facts?: Entry['facts'];
   readonly fees?: Entry['fees'];
   readonly feeOnly?: boolean;
+  readonly parts?: Entry['parts'];
   readonly coin?: string | null;
   readonly assets?: readonly string[];
   readonly fills?: readonly string[];
@@ -251,6 +260,11 @@ function drawTrade(
       ),
       fees,
       feeOnly: !closing,
+      parts: records.map((record) => ({
+        at: record.at,
+        flow: recordCloses(record) ? record.realisedPnl : '0',
+        fees: feesOf([record]).fees,
+      })),
       coin: marketCoin(market),
       assets: [line.asset, quote.asset],
       fills,
@@ -276,6 +290,11 @@ function drawTrade(
       ...feeFacts,
     ),
     fees,
+    parts: records.map((record, index) => ({
+      at: record.at,
+      flow: `${buy ? '-' : ''}${detail.fills?.[index]?.quoteAmount ?? quote.amount}`,
+      fees: feesOf([record]).fees,
+    })),
     coin: line.asset,
     assets: [line.asset, quote.asset],
     fills,
@@ -480,6 +499,7 @@ export function sourceEntries(
         facts: drawn.facts ?? [],
         fees: drawn.fees ?? null,
         feeOnly: drawn.feeOnly ?? false,
+        parts: drawn.parts,
         assets: drawn.assets ?? [line.asset],
         coin: drawn.coin ?? (isMoney(line.asset) || line.baseUnits ? null : line.asset),
         ref: line.ref,
@@ -640,21 +660,32 @@ export function keepEntry(entry: Entry, filters: ActivityFilters, zone: Zone, as
 
 export const inChip = (entry: Entry, chip: Chip): boolean => chip === 'all' || entry.chip === chip;
 
-export function monthFigures(entries: readonly Entry[], unit: string): { in: string | null; out: string | null; fees: string | null } {
+const partsOf = (entry: Entry): readonly EntryPart[] => {
+  const { amount } = entry.money;
+  const flow = entry.feeOnly || entry.sign === '' ? '0' : amount;
+  return entry.parts ?? [{ at: entry.at, flow: flow !== null && entry.sign === '−' ? `-${flow}` : flow, fees: entry.fees ?? [] }];
+};
+
+export function monthFigures(
+  entries: readonly Entry[],
+  unit: string,
+  within: (at: string) => boolean = () => true,
+): { in: string | null; out: string | null; fees: string | null } {
   let flowsKnown = true;
   let incoming = 0n;
   let outgoing = 0n;
   let fees: Scaled | null = 0n;
   for (const entry of entries) {
     if (entry.state !== 'completed' && entry.state !== 'pending') continue;
-    if (!entry.feeOnly && entry.money.asset === unit) {
-      if (entry.money.amount === null) flowsKnown = false;
-      else if (entry.sign === '+') incoming = add(incoming, signed(entry.money.amount));
-      else if (entry.sign === '−') outgoing = add(outgoing, signed(entry.money.amount));
-    }
-    if (entry.kind === 'trade' || entry.kind === 'convert' || entry.fees) {
-      if (entry.line?.detail?.kind === 'trade' && entry.fees === null) fees = null;
-      for (const fee of entry.fees ?? []) if (fees !== null && fee.asset === unit) fees = add(fees, signed(fee.amount));
+    for (const part of partsOf(entry)) {
+      if (!within(part.at)) continue;
+      if (entry.money.asset === unit) {
+        if (part.flow === null) flowsKnown = false;
+        else if (signed(part.flow) > 0n) incoming = add(incoming, signed(part.flow));
+        else outgoing = add(outgoing, -signed(part.flow));
+      }
+      if (part.fees === null) fees = null;
+      for (const fee of part.fees ?? []) if (fees !== null && fee.asset === unit) fees = add(fees, signed(fee.amount));
     }
   }
   return { in: flowsKnown ? str(incoming) : null, out: flowsKnown ? str(outgoing) : null, fees: fees === null ? null : str(fees) };

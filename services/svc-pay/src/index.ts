@@ -379,6 +379,7 @@ const pay = new PayService(sql, ledger, rails, {
   identityOperationAdmission: identityAdmission,
   identityAuthorityGuard: createPayfacAuthorityGuard(subMerchants),
   payoutDestinations,
+  payoutRailWaitMs: env.PAY_PAYOUT_RAIL_WAIT_MS,
   defaultFeeBps: env.PAY_DEFAULT_FEE_BPS,
   partnerFeeBps: env.PAY_PARTNER_FEE_BPS,
   custodyLayer: env.LEDGER_CUSTODY_LAYER,
