@@ -197,6 +197,7 @@ export type PayErrorCode =
   | 'pay.rail_pending'
   | 'pay.webhook_invalid'
   | 'pay.webhook_unmatched'
+  | 'pay.webhook_event_conflict'
   | 'pay.webhook_url_invalid'
   | 'pay.webhook_endpoint_not_found'
   | 'pay.webhook_not_configured'

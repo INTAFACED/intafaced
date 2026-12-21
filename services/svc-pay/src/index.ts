@@ -948,6 +948,10 @@ await app.register(async (webhookScope) => {
         app.log.warn({ err: err.message, railId: request.params.railId }, 'verified webhook matched no payment');
         return reply.code(202).send({ received: true, matched: false });
       }
+      if (err instanceof PayError && err.code === 'pay.webhook_event_conflict') {
+        app.log.warn({ err: err.message, railId: request.params.railId }, 'verified webhook reused an event id for a different delivery');
+        return reply.code(202).send({ received: true, applied: false, conflict: true });
+      }
       throw err;
     }
   });

@@ -97,6 +97,7 @@ export function LayoutTabs({
   keyed,
   create,
   summit,
+  duplicate,
   presets,
   names,
   markets,
@@ -109,6 +110,7 @@ export function LayoutTabs({
   setAdding: (open: boolean) => void;
   keyed: React.RefObject<Keyed>;
   summit?: (plan: Plan) => void;
+  duplicate?: ((source: PerpLayout) => void) | undefined;
   create: (from: DeskPerpPresetId | 'scratch') => void;
   presets: readonly DeskPerpPresetId[];
   names: Record<DeskPerpPresetId, string>;
@@ -156,6 +158,16 @@ export function LayoutTabs({
                 container={layer}
                 items={[
                   { key: 'rename', label: t('Rename layout'), onSelect: () => setRenaming(one), testId: `perps-rename-${one.id}` },
+                  ...(duplicate
+                    ? [
+                        {
+                          key: 'duplicate',
+                          label: t('Duplicate layout'),
+                          onSelect: () => duplicate(one),
+                          testId: `perps-duplicate-${one.id}`,
+                        },
+                      ]
+                    : []),
                   {
                     key: 'delete',
                     label: state.layouts.length > 1 ? t('Delete layout') : t('Delete layout last'),

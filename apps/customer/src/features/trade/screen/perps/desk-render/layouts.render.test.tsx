@@ -131,6 +131,33 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Two charts 2');
   });
 
+  // Catches: changing a copied chart can retarget the order or overwrite the source. Both broken layouts still pass the saved schema.
+  it('opens an independent copy and restores each layout with its own chart after reload', () => {
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-add"]'));
+    press(host.querySelector('[data-testid="perps-preset-summit"]'));
+    const original = kept().active;
+    const ticket = host.querySelector('[data-testid="venue-ticket"]');
+    const menu = host.querySelector(`[data-testid="perps-layout-${original}"] button[aria-haspopup="menu"]`);
+    pick(menu, `perps-duplicate-${original}`);
+    expect(shownTab()).toBe('Summit 2');
+    expect(kept().active).not.toBe(original);
+    pick(host.querySelector('[data-testid="perps-chart"] button[aria-label="Panel menu"]'), 'perps-chart-duplicate');
+    expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
+    const interval = (id: string) => host.querySelector(`[data-testid="${id}"] [data-testid="perps-chart-interval"]`);
+    expect(interval('perps-chart-2')?.getAttribute('aria-label')).toBe(interval('perps-chart')?.getAttribute('aria-label'));
+    pick(interval('perps-chart-2'), 'perps-chart-interval-4h');
+    expect(interval('perps-chart')?.getAttribute('aria-label')).not.toMatch(/4h/);
+    act(() => root!.unmount());
+    setRoot(null);
+    render(perps());
+    expect(shownTab()).toBe('Summit 2');
+    expect(interval('perps-chart-2')?.getAttribute('aria-label')).toMatch(/4h/);
+    press(host.querySelector(`[data-testid="perps-layout-${original}"] .tab-main`));
+    expect(shownTab()).toBe('Summit');
+    expect(interval('perps-chart-2')).toBeNull();
+  });
+
   it('Option, Ctrl or Cmd with an arrow on a focused border leaves the border where it is: Option switches the layout (#13056)', () => {
     render(perps());
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;

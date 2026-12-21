@@ -168,6 +168,14 @@ test('an idle tester is never an issue of their own: the idle testers of a day a
   runReports({ rows: first, file, deps: gh, now: at });
   assert.equal(gh.made.length, 1, 'three idle testers: one issue');
   assert.match(gh.made[0].title, /idle/);
+  // Catches: an idle report dispatches a builder again (#15977). The daily report alone cannot establish a defect.
+  ghDeps((args) => {
+    assert.deepEqual(
+      args.filter((_, i) => args[i - 1] === '--label'),
+      ['beta'],
+    );
+    return { status: 0, stdout: 'https://example.invalid/issues/42' };
+  }).open(gh.made[0]);
   for (const p of people.slice(0, 3)) assert.match(gh.made[0].body, new RegExp(p.id));
   runReports({ rows: rowsOf(people, at + 60 * 60_000), file, deps: gh, now: at + 60 * 60_000 });
   assert.equal(gh.made.length, 1);
@@ -217,6 +225,16 @@ test('#14946: the real-path walker, signed up with its own Access email, is the 
   assert.equal(gh.made.length, 1, 'one idle issue, for the person only');
   assert.match(gh.made[0].body, new RegExp(person.id));
   assert.doesNotMatch(gh.made[0].body, new RegExp(walker.id));
+});
+
+// Catches: a first desk failure sets the stage timestamp itself, hiding a real fault among idle observations.
+test('a failed first desk call reaches a builder immediately', () => {
+  const calls = new Map([[tester.id, [call(tester.id, 1, 'GET', '/api/v1/venue/orders/open', 503)]]]);
+  const { actions } = planReports({ rows: view({ calls }), now: min(10) });
+  assert.deepEqual(
+    actions.map((a) => a.key),
+    [`stuck:${tester.id}`],
+  );
 });
 
 test('a tester whose last call failed is filed at once, even when also past the idle time', () => {
