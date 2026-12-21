@@ -4680,8 +4680,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const builderApplies = side.builderFee !== null && !feeInBase;
       let builderFee = builderApplies ? div(mul(feeBasis, side.builderFee!.feeBps, QUOTE_ROUND), BPS, QUOTE_ROUND) : ZERO;
       let venueFee = venueFeeDue;
-      const was = market.kind === 'perpetual' ? side.account.positions.get(market.symbol) : undefined;
-      const positionBefore = !was || was.size === ZERO ? ZERO : was.side === 'long' ? was.size : sub(ZERO, was.size);
       const { realisedPnl, uncharged } = this.settle(market, side, qty, price, add(venueFee, builderFee));
       const builderCut = min(builderFee, uncharged);
       builderFee = sub(builderFee, builderCut);
@@ -4717,7 +4715,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         feeAsset: feeInBase ? market.baseAsset : market.quoteAsset,
         realisedPnl,
         filledAt: now,
-        ...(market.kind === 'perpetual' ? { positionBefore } : {}),
       });
     }
     const prints = this.prints.get(market.symbol) ?? [];
