@@ -91,9 +91,9 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     const storage = browserStorage();
     const initial = readView(storage, storageKey);
     try {
-      if (desktop && !storage?.getItem(storageKey)) initial.tab = 'all';
+      if (desktop && userId && !storage?.getItem(storageKey)) initial.tab = 'all';
     } catch {
-      if (desktop) initial.tab = 'all';
+      if (desktop && userId) initial.tab = 'all';
     }
     return applyAddress(initial, search);
   });
@@ -454,6 +454,7 @@ function Frame({
 }) {
   const { t } = marketsCopy.useCopy();
   const { session } = useSession();
+  const desktop = useAppProduct() === 'desktop';
   const doors = (
     <>
       {session && !isHiddenPath('/money/activity') ? (
@@ -462,7 +463,7 @@ function Frame({
           {t('Trade history')}
         </Key>
       ) : null}
-      {isHiddenPath(DESK_PATH) ? null : (
+      {(desktop && session) || isHiddenPath(DESK_PATH) ? null : (
         <Key variant="grey" href={DESK_PATH}>
           <Icon name="desk" small />
           {t('Pro Desk')}
@@ -470,7 +471,6 @@ function Frame({
       )}
     </>
   );
-  const desktop = useAppProduct() === 'desktop';
   if (desktop && entries) {
     return (
       <AppScope>
