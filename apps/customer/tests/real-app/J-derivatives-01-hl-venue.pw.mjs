@@ -1,6 +1,6 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
-import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { hyperliquidForThisFile, openVenueDesk, recordPerpDesk, sameDecimal, venueInfo, venueRecord } from './venue.mjs';
@@ -44,21 +44,6 @@ test.beforeAll(async ({ browser }) => {
 });
 
 recordPerpDesk(test, venue, run, '/trade/futures');
-
-/**
- * The first contract a new account picks has the desk save its layouts, half a second later. Waits until the account holds
- * them, so a step that counts writes counts only its own, however fast the steps before it closed their pages.
- */
-async function deskLayoutsSaved() {
-  const person = await api(run.read().account);
-  const input = encodeURIComponent(JSON.stringify({ namespace: 'trade.desk.layouts' }));
-  await expect
-    .poll(async () => (await person.get(`/api/identity/trpc/preferences.get?input=${input}`)).body?.result?.data?.value ?? null, {
-      timeout: 20_000,
-      message: 'the desk saved its layouts on the account',
-    })
-    .not.toBeNull();
-}
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
 async function desk(page) {
@@ -161,7 +146,6 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   // The venue's own record offers market and limit as plain orders, and no stop or target among them.
   expect(market.orderTypes).toEqual(expect.arrayContaining(['limit', 'market']));
   expect(market.orderTypes.filter((x) => x !== 'limit' && x !== 'market')).toEqual([]);
-  await deskLayoutsSaved();
 
   const types = page.getByTestId('venue-order-types');
   await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
