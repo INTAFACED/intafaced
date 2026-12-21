@@ -103,6 +103,8 @@ export interface ChartOrderLine {
   title?: string;
   tone?: 'up' | 'down' | 'neutral';
   dashed?: boolean;
+  entry?: { side: string; size: string; result: string };
+  axisOnly?: boolean;
 }
 
 export interface PriceChartProps {
@@ -409,7 +411,8 @@ export function PriceChart({
         lineWidth: 1,
         lineStyle: order.dashed === false ? 0 : 2,
         axisLabelVisible: true,
-        title: order.title ?? (order.side === 'buy' ? labels.buy : labels.sell),
+        ...(order.axisOnly ? { axisLabelColor: boxColours(host.current)('--lit-solid-bg-raised'), axisLabelTextColor: c.accent } : {}),
+        title: order.axisOnly ? '' : (order.title ?? (order.side === 'buy' ? labels.buy : labels.sell)),
       }));
     },
     useRestart([orderLines, ready, labels.buy, labels.sell]),
