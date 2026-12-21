@@ -62,6 +62,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC];
@@ -74,12 +75,12 @@ beforeEach(() => {
     ok: true,
     data: { asOf: ASOF, value: { symbol, ...bestOf(symbol) }, slippageCapBps: { known: true, value: '50' } },
   }));
-  preview.mockResolvedValue({
+  preview.mockImplementation(async (_owner, intent) => ({
     ok: true,
     data: {
       asOf: ASOF,
       value: {
-        symbol: 'BTC-PERP',
+        symbol: intent.symbol,
         kind: 'perpetual',
         lock: { asset: 'USDC', amount: '9.045' },
         role: 'taker',
@@ -93,10 +94,11 @@ beforeEach(() => {
         },
       },
     },
-  });
+  }));
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) {
     const mounted = root;
     root = null;
