@@ -1,0 +1,385 @@
+/* Independent desktop exposure workspace, project-state decision PR #5070. */
+.portfolio-workspace {
+  --app-gain: var(--app-portfolio-up);
+  --app-down: var(--app-portfolio-down);
+  --app-line: var(--app-portfolio-line);
+  --app-text-1: var(--app-portfolio-text);
+  --app-text-3: var(--app-portfolio-mute);
+  --app-t-body: var(--app-portfolio-caption);
+  --app-t-label: var(--app-portfolio-caption);
+  --app-t-head: var(--app-portfolio-caption);
+  --app-text-2: var(--app-portfolio-mute);
+  --app-t-hero: var(--app-portfolio-value);
+  --app-cents: var(--app-t-hero);
+  --app-balance-size: var(--app-t-hero);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--app-portfolio-caption);
+  line-height: 1.4;
+  color: var(--app-text-1);
+}
+.portfolio-workspace {
+  --overview: var(--app-portfolio-head);
+  --app-allocation: var(--app-portfolio-allocation);
+  display: grid;
+  grid-template-columns: var(--app-portfolio-split);
+  block-size: calc(100dvh - var(--app-portfolio-top));
+  min-block-size: calc(var(--app-portfolio-ticket) + var(--app-portfolio-short));
+}
+.portfolio-workspace :is(button, a) {
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.portfolio-workspace :is(button, a):focus-visible {
+  outline: var(--app-hairline) solid var(--app-focus);
+  outline-offset: calc(-1 * var(--app-hairline));
+}
+.portfolio-table,
+.portfolio-panels {
+  margin-inline: var(--app-portfolio-inset);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+}
+.portfolio-main,
+.portfolio-companion {
+  display: grid;
+  grid-template-rows: var(--overview) var(--app-allocation) var(--app-portfolio-tabs) minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.portfolio-companion {
+  grid-template-rows: minmax(0, 1fr);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+  background: var(--app-portfolio-panel);
+}
+.portfolio-scene,
+.portfolio-impact {
+  border-block-end: var(--app-hairline) solid var(--app-line);
+  min-block-size: 0;
+  overflow: auto;
+}
+.portfolio-scene {
+  background: var(--app-portfolio-chart);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement);
+  min-inline-size: 0;
+}
+.trace-statement {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  padding-inline: var(--app-portfolio-pad);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--app-sp-3);
+  gap: var(--app-sp-3);
+}
+.trace-statement .portfolio-impact {
+  padding: 0;
+  border: 0;
+  flex: auto;
+  min-block-size: 0;
+}
+@media (max-height: 800px) {
+  .trace-statement {
+    gap: var(--app-sp-1);
+    padding-block: var(--app-sp-2);
+  }
+}
+.portfolio-workspace {
+  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+}
+.portfolio-main {
+  grid-column: 1;
+  grid-row: 1;
+}
+.portfolio-companion {
+  grid-column: 2;
+  grid-row: 1;
+}
+@media (min-width: 2200px) {
+  .portfolio-workspace {
+    grid-template-columns: 23% var(--app-portfolio-split);
+  }
+  .portfolio-main {
+    grid-column: 2;
+  }
+  .portfolio-companion {
+    grid-column: 3;
+  }
+}
+@media (min-width: 4000px) {
+  .portfolio-workspace {
+    grid-template-columns: 17.6% 21% var(--app-portfolio-split) 20.76%;
+  }
+  .portfolio-watch {
+    grid-column: 2;
+  }
+  .portfolio-main {
+    grid-column: 3;
+  }
+  .portfolio-companion {
+    grid-column: 4;
+  }
+}
+@media (max-width: 1250px) {
+  .portfolio-workspace {
+    --overview: var(--app-portfolio-short);
+  }
+}
+
+.portfolio-workspace[data-directory] {
+  grid-template-columns: var(--app-portfolio-split);
+}
+[data-directory] .portfolio-main {
+  grid-column: 1;
+  grid-template-rows: minmax(0, 29%) minmax(0, 1fr);
+}
+[data-directory] .portfolio-companion {
+  grid-column: 2;
+}
+.portfolio-workspace[data-closed] {
+  --app-portfolio-rail: 0%;
+}
+.portfolio-companion[hidden] {
+  display: none;
+}
+#boot-frame .app-scope > .app-grid {
+  display: none;
+}
+#boot-frame .portfolio-workspace .bf-line {
+  inline-size: 45%;
+  block-size: var(--app-skel-bar);
+  margin: var(--app-sp-4) var(--app-portfolio-pad);
+  background: var(--app-portfolio-line);
+}
+#boot-frame .portfolio-scene .bf-line {
+  margin-inline: 0;
+  inline-size: 24%;
+}
+#boot-frame .portfolio-table .bf-line {
+  inline-size: 84%;
+}
+#boot-frame .bf-top {
+  min-block-size: 0;
+  block-size: var(--app-portfolio-top);
+  padding-inline: var(--app-portfolio-pad);
+}
+#boot-frame .bf-brand {
+  display: block;
+  block-size: var(--app-ic-s);
+  inline-size: calc(var(--app-ic-s) * 6.31);
+  background: var(--app-text-1);
+  -webkit-mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
+  mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
+}
+#boot-frame .bf-account,
+#boot-frame .bf-search,
+#boot-frame .bf-doors {
+  display: none;
+}
+#boot-frame .app-shell.app-scope {
+  max-inline-size: none;
+  display: block;
+  padding: 0;
+  background: var(--app-portfolio-page);
+  box-sizing: border-box;
+}
+.app-canvas[data-palette='trace'] > [data-trace-bar] {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-4);
+  padding-inline: var(--app-portfolio-pad);
+  block-size: var(--app-portfolio-top);
+  background: var(--app-portfolio-panel);
+  color: var(--app-portfolio-mute);
+  border-block-end: var(--app-hairline) solid var(--app-portfolio-line);
+  box-shadow: none;
+  font-size: var(--app-portfolio-caption);
+}
+[data-trace-bar] .tb-brand {
+  font-weight: var(--app-w-head);
+  letter-spacing: 0.075em;
+  color: var(--app-portfolio-text);
+  font-size: var(--app-t-body);
+  text-decoration: none;
+  margin-inline-end: var(--app-sp-3);
+}
+.app-topbar-l[data-trace-bar] nav {
+  display: flex;
+  align-items: stretch;
+  block-size: 100%;
+  gap: var(--app-sp-4);
+  background: none;
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+}
+.app-topbar-l[data-trace-bar] :is(nav a, .trace-watch-link, .app-widget-key) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  block-size: 100%;
+  white-space: nowrap;
+  padding: 0;
+  color: var(--app-portfolio-mute);
+  background: none;
+  font: inherit;
+  border: 0;
+  text-decoration: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.app-topbar-l[data-trace-bar] nav a[aria-current],
+.app-topbar-l[data-trace-bar] :is(a, button):hover {
+  color: var(--app-portfolio-text);
+  box-shadow: inset 0 calc(-2 * var(--app-hairline)) var(--app-portfolio-accent);
+}
+.app-topbar-l[data-trace-bar] .app-search {
+  position: static;
+  transform: none;
+  margin-inline: auto;
+  inline-size: min(30vw, 35em);
+  block-size: var(--app-sp-6);
+  background: var(--app-portfolio-page);
+  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-portfolio-line);
+  border-radius: var(--app-r-action);
+  font: inherit;
+  padding-inline: var(--app-sp-2);
+}
+.app-topbar-l[data-trace-bar] .app-search kbd {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--app-portfolio-mark);
+  box-shadow: none;
+}
+.trace-allocation {
+  display: flex;
+  border-block: var(--app-hairline) solid var(--app-line);
+  padding-inline: var(--app-portfolio-pad);
+  overflow: auto;
+  min-block-size: 0;
+  align-items: stretch;
+}
+.trace-sources {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-3);
+  flex: 1;
+  position: relative;
+}
+.trace-split {
+  flex: 1;
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline-end: var(--app-sp-3);
+  padding-block: var(--app-sp-2);
+}
+.trace-split > :is(a, div):before {
+  content: '';
+  display: inline-block;
+  width: var(--app-dot);
+  height: var(--app-dot);
+  background: var(--app-portfolio-accent);
+  border-radius: 50%;
+}
+.trace-split > :is(a, div):nth-child(2):before {
+  background: var(--app-portfolio-up);
+}
+.trace-split > :is(a, div),
+.trace-sources > button {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-sp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+}
+.trace-sources :is(a, button, div) > span:not([data-slot]) {
+  color: var(--app-text-3);
+  font-size: var(--app-t-portfolio-detail);
+}
+.trace-sources a:hover span,
+.trace-sources button:hover span {
+  color: var(--app-portfolio-accent);
+}
+.trace-sources svg {
+  position: absolute;
+  inset-block-end: 0;
+  inline-size: 100%;
+  inset-inline-start: 0;
+  block-size: var(--app-sp-1);
+}
+.trace-sources rect {
+  fill: var(--app-portfolio-accent);
+}
+.trace-sources rect + rect {
+  fill: var(--app-portfolio-up);
+}
+@media (max-width: 1250px) {
+  .app-canvas[data-palette='trace'] > [data-trace-bar],
+  .app-topbar-l[data-trace-bar] nav {
+    gap: var(--app-sp-2);
+  }
+  .app-topbar-l[data-trace-bar] .app-search {
+    inline-size: 22vw;
+    overflow: hidden;
+  }
+  .trace-sources {
+    font-size: var(--app-t-portfolio-detail);
+  }
+}
+
+.trace-allocation [data-testid='home-actions'] {
+  display: flex;
+  align-items: center;
+  margin-inline-start: var(--app-sp-4);
+  gap: var(--app-sp-2);
+}
+.trace-allocation [data-testid='home-actions'] .app-key {
+  min-block-size: var(--app-chip-h);
+  block-size: var(--app-chip-h);
+  padding: 0 var(--app-sp-2);
+  background: var(--app-portfolio-mark);
+  border-radius: var(--app-r-action);
+  white-space: nowrap;
+}
+.trace-allocation [data-testid='home-actions'] .app-key:first-child {
+  background: var(--app-portfolio-accent);
+  color: var(--app-portfolio-page);
+}
+.trace-allocation [data-testid='home-actions'] .app-key:hover {
+  box-shadow: inset 0 0 0 var(--app-hairline) currentColor;
+}
+.trace-directory > .portfolio-panels {
+  flex: none;
+  margin: 0;
+}
+@media (max-width: 1250px) {
+  .trace-split > :is(a, div),
+  .trace-sources > button {
+    flex-direction: column;
+    gap: 0;
+  }
+  .trace-split {
+    padding-block: 0 var(--app-sp-1);
+    margin: 0;
+  }
+  .trace-split > :is(a, div):before {
+    display: none;
+  }
+  .trace-allocation [data-testid='home-actions'] {
+    gap: var(--app-sp-1);
+    margin-inline-start: var(--app-sp-2);
+  }
+}

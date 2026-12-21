@@ -1,6 +1,6 @@
 import { compareDecimal, str, times } from '../../../data/decimal';
 import { TraceMarket, exposure, useWorkspace } from '../../../shared/trace';
-import { PositionsRead, useOpenPositionsRead } from './HomeRail';
+import { ActiveOrders, PositionsRead, useOpenPositionsRead } from './HomeRail';
 import { useMemo, useRef, useState, Suspense, type ReactNode } from 'react';
 import { Coin, Key, Skel } from '@intafaced/ui/app';
 import { useMediaQuery } from '../../../shared/outside';
@@ -389,9 +389,14 @@ function PortfolioContents({
     </th>
   );
   const chosen = selected?.asset;
-  const metrics = (asset: string) => ({ net: risk(asset).net, impact: holdingMap.get(asset)?.usdChange24h ?? null });
+  const metrics = (asset: string) => ({ ...risk(asset), impact: holdingMap.get(asset)?.usdChange24h ?? null });
   const mark = selected ? (price(selected) ?? null) : null;
   const favorite = pair && favorites.isFavorite(pair.symbol);
+  const reopen = closed && (
+    <Key variant="quiet" onPress={() => toggle(false)}>
+      {t('Show panel')}
+    </Key>
+  );
   const fallback =
     chosen && !isHiddenPath('/trade/buy') && byAsset.has(chosen) ? (
       <div className="portfolio-actions">
@@ -418,6 +423,7 @@ function PortfolioContents({
               <div className="trace-history">
                 <div className="portfolio-tools">
                   {series}
+                  {reopen}
                   {ranges}
                 </div>
                 <div className="portfolio-overview">{figure}</div>
@@ -428,7 +434,6 @@ function PortfolioContents({
             )}
             <div className="trace-statement">
               {period}
-              {balances && <div className="portfolio-overview">{balances}</div>}
               <Contributors
                 rows={holdings}
                 hidden={hidden}
@@ -437,8 +442,23 @@ function PortfolioContents({
               />
             </div>
           </section>
+          {!directory && (
+            <div className="trace-allocation">
+              {balances}
+              {actions}
+            </div>
+          )}
           {directory ? (
-            <div className="trace-directory">{directory}</div>
+            <div className="trace-directory">
+              {reopen}
+              {directory}
+              {open.status === 'ready' && open.data.positions.length > 0 && (
+                <div className="portfolio-panels">
+                  <PositionsRead trace hidden={hidden} open={open} />
+                </div>
+              )}
+              {actions}
+            </div>
           ) : (
             <>
               <nav className="portfolio-tabs" aria-label={t('Portfolio')}>
@@ -524,7 +544,9 @@ function PortfolioContents({
                             </th>
                             <td>
                               {!holdingMap.has(r.asset) && byCoin.has(r.asset) && <small>{t('Perp mark')} </small>}
-                              {num.price(price(r))}
+                              {price(r) == null && exclusions.includes(r.asset)
+                                ? t('Rate missing')
+                                : num.historyAxisPrice(price(r), '0.01')}
                             </td>
                             <td data-trend={trendOf(r.changeRatio)}>{moveText(r.changeRatio) ?? UNKNOWN}</td>
                             <td>
@@ -533,7 +555,16 @@ function PortfolioContents({
                             {view === 'exposure' ? (
                               <>
                                 <td>{masked(hidden, num.money(position.spot))}</td>
-                                <td>{masked(hidden, num.moneyChange(position.leveraged))}</td>
+                                <td>
+                                  {!hidden &&
+                                    byCoin.get(r.asset)?.map((item, i) => (
+                                      <small key={i} className="trace-side" data-trend={item.side === 'long' ? 'gain' : 'loss'}>
+                                        {t(item.side === 'long' ? 'Long' : 'Short')} {num.coin(str(BigInt(item.leverageBps) * 10n ** 14n))}
+                                        ×{' '}
+                                      </small>
+                                    ))}
+                                  {masked(hidden, num.moneyChange(position.leveraged))}
+                                </td>
                                 <td>
                                   <strong>{masked(hidden, num.money(position.net))}</strong>
                                 </td>
@@ -556,7 +587,8 @@ function PortfolioContents({
                 )}
               </section>
               <div className="portfolio-panels" data-inactive={view !== 'positions' || undefined}>
-                <PositionsRead hidden={hidden} open={open} />
+                <PositionsRead trace hidden={hidden} open={open} />
+                {owner && !hidden && <ActiveOrders key={owner} owner={owner} />}
               </div>
             </>
           )}
@@ -591,7 +623,9 @@ function PortfolioContents({
                   </h2>
                   <div className="portfolio-price">
                     <div>
-                      <strong>{mark !== null ? num.priceUsd(mark) : pair ? num.marketPrice(pair, quote?.last) : UNKNOWN}</strong>
+                      <strong>
+                        {mark !== null ? num.historyPrice(mark, '0.01', 'USD') : pair ? num.marketPrice(pair, quote?.last) : UNKNOWN}
+                      </strong>
                       <span data-trend={trendOf(selected.changeRatio ?? quote?.changePct24h)}>
                         {moveText(selected.changeRatio ?? quote?.changePct24h) ?? UNKNOWN}
                       </span>
@@ -673,7 +707,15 @@ function PortfolioContents({
                 <Suspense fallback={<Skel rows={3} label={t('Trade')} />}>
                   <PortfolioTicket
                     key={owner + ':' + chosen}
-                    view={{ work, remember, net: selectedRisk?.net ?? null, mark }}
+                    view={{
+                      work,
+                      remember,
+                      net: selectedRisk?.net ?? null,
+                      mark,
+                      spot: selectedRisk?.spot ?? null,
+                      total: complete ? (standing?.totalUsd ?? null) : null,
+                      cashMark: holdingMap.get('USDC')?.priceUsd ?? null,
+                    }}
                     asset={chosen}
                     owner={owner}
                     status={launch}
@@ -691,15 +733,6 @@ function PortfolioContents({
             {panels}
           </div>
         )}
-      </div>
-      <div className="portfolio-footer">
-        {actions}
-        {closed && (
-          <Key variant="quiet" onPress={() => toggle(false)}>
-            {t('Show panel')}
-          </Key>
-        )}
-        <a href={directory ? '/home' : '/trade'}>{t(directory ? 'Markets home' : 'Markets')}</a>
       </div>
     </TraceMarket.Provider>
   );

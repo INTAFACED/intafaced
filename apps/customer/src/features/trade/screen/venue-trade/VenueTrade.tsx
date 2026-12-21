@@ -413,19 +413,23 @@ function Trading({
   if (inline && shown.step === 'form') {
     return (
       <div data-testid="portfolio-order">
-        <Seg
-          label={t('Buy, sell or convert')}
-          chosen={tab}
-          options={[
-            { id: 'buy', label: t('Buy') + ' ' + trade.base },
-            { id: 'sell', label: t('Sell') + ' ' + trade.base },
-          ]}
-          onChoose={(next) => {
-            if (next !== tab) {
-              onTab(next);
-            }
-          }}
-        />
+        <div className="trace-direction" data-side={tab}>
+          <strong>{t('Preview trade')}</strong>
+          {status.test && <span className="trace-test">{t('Test venue')}</span>}
+          <Seg
+            label={t('Buy, sell or convert')}
+            chosen={tab}
+            options={[
+              { id: 'buy', label: t('Buy') + ' ' + trade.base },
+              { id: 'sell', label: t('Sell') + ' ' + trade.base },
+            ]}
+            onChoose={(next) => {
+              if (next !== tab) {
+                onTab(next);
+              }
+            }}
+          />
+        </div>
         {shown.body}
         {view && <PriceMove view={view} trade={trade} />}
         {shown.foot}

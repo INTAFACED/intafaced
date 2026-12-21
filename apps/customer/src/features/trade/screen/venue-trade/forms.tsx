@@ -11,6 +11,7 @@ import {
   SheetFootEnd,
   StatusWord,
   TextKey,
+  TextField,
   UnitField,
   What,
   useAppProduct,
@@ -59,6 +60,8 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
   ) : null;
   return {
     type,
+    warn,
+    elsewhere,
     field: (
       <div className="app-tradesheet__named">
         <AmountEntry
@@ -157,6 +160,7 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
 };
 
 function Foot({
+  inline,
   trade,
   t,
   onDeposit,
@@ -170,6 +174,7 @@ function Foot({
   label: string;
   value: string;
   action: ReactNode;
+  inline?: boolean;
 }) {
   const { move, from, spend, free } = trade;
   if (from === PAY && !trade.partner && (trade.empty || trade.short) && free !== null) {
@@ -224,6 +229,16 @@ function Foot({
         {null}
       </SheetFootEnd>
     );
+  if (inline)
+    return (
+      <div className="trace-review">
+        <div>
+          <span>{label}</span>
+          <bdi>{value}</bdi>
+        </div>
+        {action}
+      </div>
+    );
   return <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>;
 }
 
@@ -265,8 +280,31 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const max = { id: 'max', label: t('Max'), onPress: () => trade.shareOf(1n) };
   const body = (
     <>
-      <div className="app-tradesheet__entry">
-        {entry.field}
+      <div className={inline ? 'trace-amount' : 'app-tradesheet__entry'}>
+        {inline ? (
+          <div className="trace-budget">
+            <TextField
+              label={t('Amount in {unit}', { unit })}
+              hideLabel
+              inputMode="decimal"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              placeholder="0"
+              value={trade.amount}
+              bad={!!entry.warn}
+              aria-invalid={!!entry.warn}
+              onChange={(e) => entry.type(e.target.value)}
+              onBlur={() => {
+                if (trade.amount.endsWith('.')) trade.type(trade.amount.slice(0, -1));
+              }}
+            />
+            <span>{unit}</span>
+          </div>
+        ) : (
+          entry.field
+        )}
         <QuickKeys
           label={t('Quick amounts')}
           keys={
@@ -287,7 +325,15 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       </div>
       {inline ? (
         <>
+          {entry.warn ? (
+            <span role="alert" data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>
+              {entry.warn}
+            </span>
+          ) : (
+            entry.elsewhere
+          )}
           <div className="portfolio-quote">
+            {about && <span>{t('About {value}', { value: about })}</span>}
             <span>
               {t('Available')}{' '}
               <bdi>
@@ -297,7 +343,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <span>
               {coin}{' '}
               <bdi>
-                {num.price(trade.price)} {PAY}
+                {num.historyAxisPrice(trade.price, '0.01')} {PAY}
               </bdi>
             </span>
           </div>
@@ -386,17 +432,20 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       trade={trade}
       t={t}
       onDeposit={onDeposit}
+      inline={inline}
       label={buying ? t(inline ? 'Budget' : 'Order amount') : t('You get about')}
       value={
-        buying
-          ? inline && trade.ready && trade.quote
-            ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
-            : trade.byCoin && trade.spend !== null
-              ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
-              : cost
-          : trade.getAbout === null
-            ? `0.00 ${PAY}`
-            : `${cents(trade.getAbout)} ${PAY}`
+        inline && !trade.ready
+          ? t('No quote')
+          : buying
+            ? inline && trade.ready && trade.quote
+              ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
+              : trade.byCoin && trade.spend !== null
+                ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
+                : cost
+            : trade.getAbout === null
+              ? `0.00 ${PAY}`
+              : `${cents(trade.getAbout)} ${PAY}`
       }
       action={
         trade.ready ? (

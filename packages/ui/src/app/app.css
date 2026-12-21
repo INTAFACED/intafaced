@@ -749,22 +749,22 @@
 }
 
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app'] {
-  --app-portfolio-statement: clamp(278px, 23vw, 445px); /* breakdown beside the chart */
-  --app-portfolio-data: clamp(31px, 4dvh, 48px); /* exposure rows */
-  --app-portfolio-rail: clamp(346px, 26.25vw, 506px); /* trade and contribution column */
+  --app-portfolio-statement: clamp(254px, 21.67vw, 445px); /* breakdown beside the chart */
+  --app-portfolio-data: clamp(29px, 3.5dvh, 40px); /* exposure rows */
+  --app-portfolio-rail: clamp(346px, 27.8vw, 506px); /* trade and contribution column */
   --app-portfolio-spark: clamp(90px, 15dvh, 220px); /* selected holding on tall displays */
   --app-portfolio-history: 280px; /* activity under holdings on tall displays */
   --app-portfolio-top: 52px; /* navigation */
-  --app-portfolio-foot: 31px; /* quick actions */
-  --app-portfolio-head: clamp(276px, 37dvh, 460px); /* align value history and contributors */
+  --app-portfolio-allocation: clamp(43px, 6.2dvh, 64px); /* allocation and spendable funds */
+  --app-portfolio-head: clamp(245px, 33.25dvh, 440px); /* align value history and contributors */
   --app-portfolio-row: 24px; /* desktop holdings row */
   --app-portfolio-tabs: 43px; /* holdings navigation */
   --app-portfolio-ticket: clamp(356px, 44dvh, 520px); /* order entry */
   --app-portfolio-caption: 13px; /* desktop data labels */
   --app-portfolio-value: 32px; /* desktop portfolio balance */
   --app-portfolio-inset: clamp(6px, calc(1.68vw - 11px), 21px); /* table gutter */
-  --app-portfolio-pad: clamp(12px, calc(2.88vw - 17.5px), 32px); /* main view gutter */
-  --app-portfolio-short: max(255px, 35.15dvh); /* short laptop overview */
+  --app-portfolio-pad: clamp(12px, calc(2.4vw - 13px), 32px); /* main view gutter */
+  --app-portfolio-short: max(244px, 32dvh); /* short laptop overview */
   --app-portfolio-split: minmax(0, 1fr) var(--app-portfolio-rail); /* holdings and contextual column */
   --app-page: var(--lit-page); /* the page */
   --app-panel: var(--lit-solid-bg); /* a panel */

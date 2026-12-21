@@ -63,7 +63,7 @@ export function scenario(net: string | null, mark: string | null, units: string 
 export const TraceMarket = createContext<{
   asset: string | undefined;
   select: (asset: string) => void;
-  metrics: (asset: string) => { net: string | null; impact: string | null };
+  metrics: (asset: string) => { net: string | null; spot: string | null; leveraged: string | null; impact: string | null };
   hidden: boolean;
 } | null>(null);
 
@@ -72,4 +72,41 @@ export type TicketView = {
   remember: () => void;
   net: string | null;
   mark: string | null;
+  spot: string | null;
+  total: string | null;
+  cashMark: string | null;
 };
+
+export function projectedAccount(
+  view: Pick<TicketView, 'spot' | 'total' | 'cashMark' | 'mark'>,
+  units: string | null,
+  cashChange: string | null,
+  buy: boolean,
+) {
+  const total = dec(view.total),
+    spot = dec(view.spot),
+    mark = dec(view.mark),
+    rate = dec(view.cashMark);
+  const quantity = dec(units),
+    cost = dec(cashChange);
+  const weight = (part: bigint | null, all: bigint | null) =>
+    part === null || all === null || all <= 0n || part < 0n ? null : decOrNull(ratio(part, all));
+  const before = weight(spot, total);
+  if (
+    total === null ||
+    spot === null ||
+    mark === null ||
+    mark <= 0n ||
+    rate === null ||
+    rate <= 0n ||
+    quantity === null ||
+    quantity <= 0n ||
+    cost === null ||
+    cost <= 0n
+  )
+    return { before, after: null, total: null };
+  const asset = times(mark, quantity) * (buy ? 1n : -1n);
+  if (spot + asset < 0n) return { before, after: null, total: null };
+  const projected = total + asset + times(rate, cost) * (buy ? -1n : 1n);
+  return { before, after: weight(spot + asset, projected), total: str(projected) };
+}

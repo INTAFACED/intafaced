@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
-import { exposure, scenario } from './trace';
+import { exposure, projectedAccount, scenario } from './trace';
 import { dec } from '../data/decimal';
 
 describe('Spot and leveraged exposure', () => {
+  // Catches: assuming a dollar peg, treating the cost as the loss, or projecting a sale larger than the holding.
+  it('revalues the cash and the acquired units at their separate marks', () => {
+    const view = { spot: '100', total: '1000', mark: '20', cashMark: '0.98' };
+    expect(projectedAccount(view, '2', '45', true).total).toBe('995.9');
+    expect(projectedAccount(view, '2', '40', false).total).toBe('999.2');
+    expect(projectedAccount(view, '6', '40', false).total).toBeNull();
+    expect(projectedAccount({ ...view, cashMark: null }, '2', '40', true).after).toBeNull();
+    expect(projectedAccount(view, null, null, true).before).toBe('0.1');
+  });
   // Catches: counting a short as a long or treating margin as the value exposed, which reverses the loss shown before review.
   it('nets signed mark notionals and applies the move once to the fee-adjusted fill', () => {
     const short: VenuePosition = {

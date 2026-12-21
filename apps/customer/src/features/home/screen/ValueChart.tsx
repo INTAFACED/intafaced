@@ -1,7 +1,7 @@
 import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
-import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
+import { Chart, ChipGroup, Fail, Note, useAppProduct } from '@intafaced/ui/app';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
 import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
@@ -130,9 +130,19 @@ function useHomeValue(range: RangeKey): HomeValue {
   return homeValueOf({ range, bank, owner: account, history, whole, now: new Date() });
 }
 
+const HistoryContext = createContext<HomeValue | null>(null);
+export function BalanceHistory({ range, children }: { range: RangeKey; children: React.ReactNode }) {
+  const value = useHomeValue(range);
+  return <HistoryContext.Provider value={value}>{children}</HistoryContext.Provider>;
+}
+function useBalanceHistory() {
+  const value = useContext(HistoryContext);
+  if (!value) throw new Error('Missing BalanceHistory');
+  return value;
+}
 export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (range: RangeKey) => void }) {
   const { t } = commandCopy.useCopy();
-  const { state, threeMonths } = useHomeValue(range);
+  const { state, threeMonths } = useBalanceHistory();
   if (state === 'connect') return null;
   return (
     <ChipGroup
@@ -145,12 +155,14 @@ export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (ran
 }
 
 export function useValueRange() {
-  return useState<RangeKey>('1D');
+  const desktop = useAppProduct() === 'desktop';
+  return useState<RangeKey>(desktop ? '1M' : '1D');
 }
 
 function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boolean; value: HomeValue }) {
   const { t } = commandCopy.useCopy();
   const { timeZone } = usePreferences();
+  const desktop = useAppProduct() === 'desktop';
   const { state, own, points } = value;
   const label = value.profit
     ? t(own ? 'Trading profit range' : 'Balance profit range', { range: t(range) })
@@ -196,6 +208,7 @@ function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boo
         </div>
       ) : (
         <HistoryChart
+          presentation={desktop ? 'trace' : 'standard'}
           kind={value.profit ? 'pnl' : 'balance'}
           rangeChange={value.rangeChange}
           baseline={value.gainBaseline ?? null}
@@ -217,7 +230,7 @@ function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boo
 
 export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const standing = useHomeStanding();
-  const value = useHomeValue(range);
+  const value = useBalanceHistory();
   const { t } = homeCopy.useCopy();
   return (
     <>
@@ -233,7 +246,7 @@ export function TradingProfit({ range, hidden }: { range: RangeKey; hidden: bool
   const owner = useHomeOwner();
   const venue = useVenueApi();
   const { data, failure } = useAccountHistoryOf(venue, owner, READ_OF[ACCOUNT_RANGE[range]]);
-  const bank = useHomeValue(range);
+  const bank = useBalanceHistory();
   const line = data?.value.pnl;
   const opening = dec(bank.points[0]?.value);
   if (!line?.known && bank.bridge?.flowFree && bank.rangeChange && opening !== null) {
@@ -248,9 +261,24 @@ export function TradingProfit({ range, hidden }: { range: RangeKey; hidden: bool
   return <ValueChartView hidden={hidden} range={range} value={{ state, points, own: true, profit: true, threeMonths: true }} />;
 }
 
+export function PeriodCaption({ range, fallback }: { range: RangeKey; fallback: React.ReactNode }) {
+  const { t } = commandCopy.useCopy();
+  const { rangeChange: delta, state, own } = useBalanceHistory();
+  if (state !== 'drawn' || !delta || own) return fallback;
+  return (
+    <p data-testid="home-change" className="app-balance__change">
+      <span data-slot="change-text" className={delta.startsWith('-') ? 'app-down' : 'app-gain'}>
+        {num.moneyChange(delta)}
+      </span>
+      <span className="app-balance__when">
+        {t(range)} · {t('Balance profit')}
+      </span>
+    </p>
+  );
+}
 export function PeriodChange({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const { t } = commandCopy.useCopy();
-  const { bridge, points, own, state } = useHomeValue(range);
+  const { bridge, points, own, state } = useBalanceHistory();
   if (hidden || state !== 'drawn' || points.length < 2) return null;
   const opening = dec(points[0]?.value),
     closing = dec(points.at(-1)?.value);

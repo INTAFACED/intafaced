@@ -4,6 +4,7 @@ import { HOME_LINKS } from './links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
+  Key,
   ChipGroup,
   useAppProduct,
   Col,
@@ -23,7 +24,7 @@ import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
 import { commandCopy } from './command-copy';
 import { MoveMoneySheet, type DrawnFace, type MoveStart } from '../../money';
-import { PeriodChange, TradingProfit, ValueChart, ValueRanges, useValueRange } from './ValueChart';
+import { BalanceHistory, PeriodCaption, PeriodChange, TradingProfit, ValueChart, ValueRanges, useValueRange } from './ValueChart';
 import { OpenPositions, PositionsPreview } from './HomeRail';
 import { HomeMarkets } from './HomeMarkets';
 import { ActivityPanel } from './ActivityPanel';
@@ -86,7 +87,7 @@ const ACTIONS_FOR: Record<ActionMode, readonly ActionId[]> = {
   verify: [],
 };
 
-function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveStart) => void }) {
+function HomeActions({ mode, onMove, inline }: { inline?: boolean; mode: ActionMode; onMove: (start: MoveStart) => void }) {
   const { t } = commandCopy.useCopy();
   const all: Record<ActionId, QuickAction<ActionId>> = {
     deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
@@ -98,7 +99,15 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
   if (live.length === 0) return null;
   return (
     <div data-testid="home-actions" data-count={live.length}>
-      <ActionBar actions={live} />
+      {inline ? (
+        live.map((action) => (
+          <Key key={action.id} type="button" variant="quiet" onPress={action.onPress}>
+            {action.label}
+          </Key>
+        ))
+      ) : (
+        <ActionBar actions={live} />
+      )}
     </div>
   );
 }
@@ -253,13 +262,26 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
   );
 }
 
-function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: () => void }) {
+function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpendable: () => void; inline?: boolean }) {
   const { t } = commandCopy.useCopy();
   const standing = useHomeStanding();
   const spendable = useHomeSpendable();
   const valuationUnavailable = useHomeValuationUnavailable();
   const home = homeCopy.useCopy();
   if (!standing) return null;
+  const wallet = dec(standing.parts.find((p) => p.id === 'wallet')?.valueUsd);
+  const venue = dec(standing.parts.find((p) => p.id === 'venue')?.valueUsd);
+  const split =
+    !hidden &&
+    !standing.reading &&
+    !standing.unread.length &&
+    wallet !== null &&
+    venue !== null &&
+    wallet >= 0n &&
+    venue >= 0n &&
+    wallet + venue > 0n
+      ? (wallet * 10000n) / (wallet + venue)
+      : null;
   const items = (['wallet', 'venue'] as const).flatMap((id) => {
     const part = standing.parts.find((p) => p.id === id);
     if (!part) return [];
@@ -271,6 +293,23 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
           : part.rows.length > 0 && part.valueUsd === null
             ? t('Not valued')
             : null;
+    if (inline) {
+      const value = (
+        <>
+          <span>{id === 'wallet' ? t('Your wallet') : t('Trading account')}</span>
+          <strong>{!hidden && word ? word : <Shown value={num.money(part.valueUsd)} hidden={hidden} />}</strong>
+        </>
+      );
+      return [
+        isHiddenPath('/money') ? (
+          <div key={id}>{value}</div>
+        ) : (
+          <a key={id} href={id === 'wallet' ? '/money?at=wallet' : '/money?at=trading'}>
+            {value}
+          </a>
+        ),
+      ];
+    }
     return [
       <LedgerLine
         key={id}
@@ -284,6 +323,36 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   if (!items.length && !spendable && !valuationUnavailable && !hidden) return null;
   const showSpendable = hidden || spendable || valuationUnavailable;
   const reading = spendable?.parts.some((part) => part.state === 'reading');
+  if (inline)
+    return (
+      <section className="trace-sources" aria-label={t('Where it sits')}>
+        <div className="trace-split">
+          {items}
+          {split !== null && (
+            <svg role="img" aria-label={t('Priced split')} viewBox="0 0 10000 4" preserveAspectRatio="none">
+              <rect width={String(split)} height="4" />
+              <rect x={String(split)} width={String(10000n - split)} height="4" />
+            </svg>
+          )}
+        </div>
+        {showSpendable && (
+          <Key variant="quiet" type="button" data-testid="home-spendable" onPress={onSpendable} disabled={hidden}>
+            <span>{t('Spendable now')}</span>
+            <strong>
+              {hidden || spendable?.total != null ? (
+                <Shown value={num.money(spendable?.total)} hidden={hidden} />
+              ) : !spendable ? (
+                home.t('View sources')
+              ) : reading ? (
+                t('Reading')
+              ) : (
+                t('Not read')
+              )}
+            </strong>
+          </Key>
+        )}
+      </section>
+    );
   return (
     <Ledger
       id="home-money-title"
@@ -514,7 +583,17 @@ function HomeFace({
   const figure = (
     <div>
       {launch ? (
-        <StandingFigure hidden={hideBalances} drawn={drawn} change={<StandingChange hidden={hideBalances} />} />
+        <StandingFigure
+          hidden={hideBalances}
+          drawn={drawn}
+          change={
+            portfolioRoom && !hideBalances ? (
+              <PeriodCaption range={range} fallback={<StandingChange hidden={false} />} />
+            ) : (
+              <StandingChange hidden={hideBalances} />
+            )
+          }
+        />
       ) : (
         <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
       )}
@@ -528,11 +607,13 @@ function HomeFace({
   const hero = (
     <HeroBalance masked={hideBalances} testId="home-hero" label={command.t('Your balance')}>
       {figure}
-      {refused || fresh ? null : <ValueRanges range={range} onRange={setRange} />}
       {refused || fresh ? null : (
-        <div className="app-history">
-          <ValueChart range={range} hidden={hideBalances} />
-        </div>
+        <BalanceHistory range={range}>
+          <ValueRanges range={range} onRange={setRange} />
+          <div className="app-history">
+            <ValueChart range={range} hidden={hideBalances} />
+          </div>
+        </BalanceHistory>
       )}
       {fresh && arriving ? <Arrival item={arriving} /> : null}
       {stepsInHero ? first : null}
@@ -553,55 +634,58 @@ function HomeFace({
           <>
             <HomeNotices />
             <NextStep {...next} part="waiting" />
-            <PortfolioWorkspace
-              view={view}
-              setView={setView}
-              figure={figure}
-              hidden={hideBalances}
-              portfolio={portfolio}
-              launch={launch}
-              source={source}
-              markets={markets}
-              tickers={tickers}
-              ranges={<ValueRanges range={range} onRange={setRange} />}
-              series={
-                launch && !hideBalances ? (
-                  <ChipGroup
-                    label={command.t('Chart series')}
-                    chosen={profit ? 'profit' : 'balance'}
-                    options={[
-                      { id: 'balance', label: command.t('Account value') },
-                      { id: 'profit', label: command.t('Profit tab') },
-                    ]}
-                    onChoose={(next) => setProfit(next === 'profit')}
+            <BalanceHistory range={range}>
+              <PortfolioWorkspace
+                view={view}
+                setView={setView}
+                figure={figure}
+                hidden={hideBalances}
+                portfolio={portfolio}
+                launch={launch}
+                source={source}
+                markets={markets}
+                tickers={tickers}
+                ranges={<ValueRanges range={range} onRange={setRange} />}
+                series={
+                  launch && !hideBalances ? (
+                    <ChipGroup
+                      label={command.t('Chart series')}
+                      chosen={profit ? 'profit' : 'balance'}
+                      options={[
+                        { id: 'balance', label: command.t('Account value') },
+                        { id: 'profit', label: command.t('Profit tab') },
+                      ]}
+                      onChoose={(next) => setProfit(next === 'profit')}
+                    />
+                  ) : null
+                }
+                chart={
+                  launch && profit && !hideBalances ? (
+                    <TradingProfit range={range} hidden={false} />
+                  ) : (
+                    <ValueChart range={range} hidden={hideBalances} />
+                  )
+                }
+                period={<PeriodChange range={range} hidden={hideBalances} />}
+                actions={<HomeActions inline mode={actionMode} onMove={setMove} />}
+                balances={
+                  <StandingStrip
+                    inline
+                    hidden={hideBalances}
+                    onSpendable={() => {
+                      setSpent(true);
+                      setSpending(true);
+                    }}
                   />
-                ) : null
-              }
-              chart={
-                launch && profit && !hideBalances ? (
-                  <TradingProfit range={range} hidden={false} />
-                ) : (
-                  <ValueChart range={range} hidden={hideBalances} />
-                )
-              }
-              period={<PeriodChange range={range} hidden={hideBalances} />}
-              actions={<HomeActions mode={actionMode} onMove={setMove} />}
-              balances={
-                <StandingStrip
-                  hidden={hideBalances}
-                  onSpendable={() => {
-                    setSpent(true);
-                    setSpending(true);
-                  }}
-                />
-              }
-              connect={start.connect ? <ConnectCard /> : null}
-              panels={order.map((id) => (
-                <div key={id} data-portfolio-panel={id}>
-                  {panels[id]}
-                </div>
-              ))}
-            />
+                }
+                connect={start.connect ? <ConnectCard /> : null}
+                panels={order.map((id) => (
+                  <div key={id} data-portfolio-panel={id}>
+                    {panels[id]}
+                  </div>
+                ))}
+              />
+            </BalanceHistory>
           </>
         ) : (
           <Grid>

@@ -476,8 +476,8 @@ function Frame({
               </div>
             }
           >
-            <TradeAccess />
             {children}
+            <TradeAccess />
             <details>
               <summary>{t('Measure market')}</summary>
               {featured}

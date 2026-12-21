@@ -228,11 +228,11 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
   await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(77, 224, 172)');
   await expect(page.locator('#root .app-canvas[data-portfolio] .portfolio-workspace')).toBeVisible();
   for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
-    [1440, 900, 0, 1062, 385, 456, 456, 662],
-    [2560, 1440, 589, 2054, 512, 582, 989, 1129],
-    [5120, 1440, 1976, 3551, 512, 582, 989, 1129],
-    [1024, 768, 0, 678, 322, 393, 388, 560],
-    [1280, 720, 0, 934, 328, 399, 319, 557],
+    [1440, 900, 0, 1040, 351, 478, 513, 657],
+    [2560, 1440, 589, 2054, 492, 626, 1038, 827],
+    [5120, 1440, 1976, 3551, 492, 626, 1038, 827],
+    [1024, 768, 0, 678, 298, 416, 399, 560],
+    [1280, 720, 0, 924, 297, 413, 374, 596],
   ]) {
     await page.setViewportSize({ width, height });
     await expect
@@ -251,6 +251,7 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
             Math.abs(overview.y - 52),
             Math.abs(companion.x - rail),
             Math.abs(selected.y - overview.y),
+            Math.abs(companion.y + companion.height - height),
             Math.abs(selected.y + selected.height - (companion.y + companion.height)),
             Math.abs(row.y - firstRow),
             Math.abs(orderBox.y - ticketTop),
@@ -305,6 +306,9 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await page.locator('.portfolio-snapshot a[href="/trade"]').click();
   await expect(page.getByTestId('if-markets')).toBeVisible();
   await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="net"]')).toHaveText(beforeNet);
+  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="exposure"]')).toHaveText('$696.74');
+  await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="exposure"]')).toHaveText('−$4,978.50');
+  await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="impact"]')).not.toHaveText(/9\.66/);
   await expect(order).toHaveValue('100');
   await expect(stress.getByRole('button', { name: '+5%', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.portfolio-snapshot a[href="/home"]').click();
@@ -337,6 +341,7 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   expect(before).toContain(true);
   await page.getByRole('button', { name: 'Hide balances' }).click();
   await expect(ticket).toHaveCount(0);
+  await expect(page.locator('.trace-orders, .trace-split svg')).toHaveCount(0);
   await expect(holding).toHaveCount(held);
   await expect.poll(whichHavePrices).toEqual(before);
   for (const cell of await holding.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);

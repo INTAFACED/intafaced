@@ -268,7 +268,7 @@ export function MarketsList({
             <span className="app-gridpair">
               <span data-testid="mkt-name__ticker">
                 {baseName(entry)}
-                <span data-testid="mkt-name__quote" className="app-t2">
+                <span data-testid="mkt-name__quote" className={current ? 'app-sr' : 'app-t2'}>
                   {perp ? '-PERP' : `/${market.quote}`}
                 </span>
               </span>
@@ -281,7 +281,7 @@ export function MarketsList({
                 </span>
               ) : null}
             </span>
-            {full && !dense ? (
+            {full && !dense && !current ? (
               <span data-testid="mkt-name__full" className="app-label app-t2">
                 {full}
               </span>
@@ -424,9 +424,13 @@ export function MarketsList({
     const personal =
       current && !current.hidden
         ? [
-            unsortedColumn('net', t('Net exposure'), ({ market }) => num.money(current.metrics(market.base).net)),
-            unsortedColumn('impact', t('Spot impact'), ({ market }) => {
-              const impact = current.metrics(market.base).impact;
+            unsortedColumn('exposure', t('In market'), (entry) => {
+              const metric = current.metrics(entry.market.base);
+              return num.money(isPerp(entry) ? metric.leveraged : metric.spot);
+            }),
+            unsortedColumn('net', t('Asset net'), ({ market }) => num.money(current.metrics(market.base).net)),
+            unsortedColumn('impact', t('Spot impact'), (entry) => {
+              const impact = isPerp(entry) ? null : current.metrics(entry.market.base).impact;
               return (
                 <span data-trend={direction(impact) === 'up' ? 'gain' : direction(impact) === 'down' ? 'loss' : undefined}>
                   {num.moneyChange(impact)}
@@ -478,7 +482,14 @@ export function MarketsList({
         );
       },
     };
-    const perpColumns = withPerps ? [funding, interest] : [];
+    const perpColumns = !withPerps
+      ? []
+      : current && !pro
+        ? [
+            ...(entries.some((e) => e.perp?.funding1h != null) ? [funding] : []),
+            ...(entries.some((e) => e.perp?.openInterest != null) ? [interest] : []),
+          ]
+        : [funding, interest];
     const columns = pro
       ? [
           name,
@@ -504,7 +515,7 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-  }, [current, pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
+  }, [entries, current, pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
@@ -516,6 +527,7 @@ export function MarketsList({
   return (
     <SparkContext.Provider value={{ lines, days }}>
       <GridTable
+        presentation={current ? 'trace' : 'standard'}
         caption={label}
         columns={columns}
         rows={shown}

@@ -59,6 +59,8 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
         </div>
         <span>{t('Rising', { count: moves.filter((x) => x.move > 0n).length })}</span>
         <span>{t('Falling', { count: moves.filter((x) => x.move < 0n).length })}</span>
+        <span>{t('Flat', { count: moves.filter((x) => x.move === 0n).length })}</span>
+        <span>{t('Unavailable', { count: entries.filter((e) => e.market.orderable).length - moves.length })}</span>
         <span>{t('24h')}</span>
       </div>
       <div className="trace-bars">
@@ -67,9 +69,12 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
           const depth = String(max ? ((move < 0n ? -move : move) * 100n) / max : 0n);
           const perp = isPerp(entry);
           const label = baseName(entry);
+          const metric = current && !current.hidden ? current.metrics(market.base) : null;
+          const held = metric && dec(perp ? metric.leveraged : metric.spot);
           return (
             <Key
               key={market.symbol}
+              data-held={held ? true : undefined}
               variant="quiet"
               aria-pressed={perp ? undefined : current?.asset === market.base}
               {...(perp
@@ -84,7 +89,7 @@ export function MarketMoves({ entries }: { entries: readonly Entry[] }) {
                 viewBox="0 0 32 200"
                 preserveAspectRatio="none"
               >
-                <rect x="3" width="26" y={move < 0n ? '100' : String(100n - BigInt(depth))} height={depth} fill="currentColor" />
+                <rect x="8" width="16" y={move < 0n ? '100' : String(100n - BigInt(depth))} height={depth} fill="currentColor" />
                 <path d="M0 100H32" stroke="currentColor" />
               </svg>
               <strong>{label}</strong>

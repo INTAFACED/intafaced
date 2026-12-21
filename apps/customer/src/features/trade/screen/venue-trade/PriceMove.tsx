@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Key } from '@intafaced/ui/app';
-import { scenario, type TicketView } from '../../../../shared/trace';
+import { projectedAccount, scenario, type TicketView } from '../../../../shared/trace';
 import { num } from '../../../../data/figures';
 import { dec, roundScaled, str } from '../../../../data/decimal';
 import { venueTradeCopy } from './copy';
@@ -18,6 +18,7 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
   const cash = dec(trade.balances?.find((b) => b.asset === PAY)?.free);
   const change = q && known ? dec(buy ? q.maxCost : netOf(q)) : null;
   const after = cash === null || change === null ? null : str(buy ? roundScaled(cash - change, 2, 'down') : cash + change);
+  const projection = projectedAccount(view, units, change === null ? null : str(change), buy);
   const tone = (amount: string | null) =>
     amount === null ? undefined : amount.startsWith('-') ? 'loss' : dec(amount) === 0n ? undefined : 'gain';
   const line = (label: string, now: string, then: string) => (
@@ -37,7 +38,9 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
         <span>{t('After')}</span>
       </div>
       {line(t(buy ? 'Cash floor' : 'Cash estimate'), num.cents(cash === null ? null : str(cash)), num.cents(after))}
+      {line(t('Spot weight', { asset: trade.base }), num.share(projection.before), num.share(projection.after))}
       {line(t('Net exposure'), num.money(view.net), num.money(value.after))}
+      {line(t(buy ? 'At max cost' : 'Marked value'), num.money(view.total), num.money(projection.total))}
       <div className="trace-stress">
         <div>
           <strong>{t('If asset moves', { asset: trade.base })}</strong>
