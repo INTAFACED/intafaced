@@ -145,6 +145,7 @@ import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
 import * as m_bank_payment_dispute_procedures from './bank-payment-dispute-procedures.js';
+import * as m_bank_personal_refund_procedures from './bank-personal-refund-procedures.js';
 import * as m_bank_personal_request_procedures from './bank-personal-request-procedures.js';
 import * as m_bank_plans_procedures from './bank-plans-procedures.js';
 import * as m_bank_portfolio_procedures from './bank-portfolio-procedures.js';
@@ -1474,6 +1475,15 @@ const part_bank_payment_dispute_procedures: readonly ProcedureRecord[] = [
   m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ACCEPT_DECISION,
   m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_APPEAL,
   m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_DECIDE,
+];
+
+const part_bank_personal_refund_procedures: readonly ProcedureRecord[] = [
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ASK,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_CANCEL,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_DECLINE,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ISSUE,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_FOR_TRANSFER,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_LIST,
 ];
 
 const part_bank_personal_request_procedures: readonly ProcedureRecord[] = [
@@ -3984,6 +3994,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_partner_holds_procedures,
   ...part_bank_pay_yourself_procedures,
   ...part_bank_payment_dispute_procedures,
+  ...part_bank_personal_refund_procedures,
   ...part_bank_personal_request_procedures,
   ...part_bank_plans_procedures,
   ...part_bank_portfolio_procedures,
