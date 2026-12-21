@@ -126,7 +126,14 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
-recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
+// A worker started again after a failed step finds the desk on the layout #9 left, which has no market list to record from,
+// and the desk's reads are already in the recording: it only waits out the weight the failed step spent.
+if (venue.kind === 'hl-testnet' && process.env.JOURNEY_RUN_ID && run.read().openedAt)
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    await venueMinutePassed(Date.now());
+  });
+else recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
 
 /**
  * TEST setup, not a journey step: on Hyperliquid (live or replayed) the account holds an asset besides the contract's

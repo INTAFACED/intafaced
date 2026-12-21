@@ -3683,3 +3683,25 @@ button.lt-book-last-price {
   padding-inline: 0.328125rem;
   white-space: nowrap;
 }
+
+/* Directional order keys stay quiet beside the chart. The order side also
+   marks a primary review button without changing its action or disabled state. */
+[data-lit-order-keys='tinted'] .lit-segmented[data-lit-part='sides'] button:first-child,
+[data-lit-order-keys='tinted'] .lit-button:is([data-tone='up'], [data-lit-order-side='buy']) {
+  --lt-order-ink: var(--lt-order-up, var(--lit-up-text));
+}
+[data-lit-order-keys='tinted'] .lit-segmented[data-lit-part='sides'] button:last-child,
+[data-lit-order-keys='tinted'] .lit-button:is([data-tone='down'], [data-lit-order-side='sell']) {
+  --lt-order-ink: var(--lt-order-down, var(--lit-down-text));
+}
+[data-lit-order-keys='tinted'] .lit-segmented[data-lit-part='sides'] button[aria-pressed='true']:not(:disabled),
+[data-lit-order-keys='tinted']
+  .lit-button:is([data-tone='up'], [data-tone='down'], [data-lit-order-side]):not(:disabled):not([aria-disabled='true']) {
+  color: var(--lt-order-ink);
+  background: color-mix(in srgb, var(--lt-order-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lt-order-ink) 22%, transparent);
+  &:is(:hover, :focus-visible) {
+    color: var(--lit-on-market);
+    background: var(--lt-order-ink);
+  }
+}

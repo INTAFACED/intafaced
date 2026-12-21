@@ -1212,6 +1212,7 @@ export function Ticket({
   ) : (
     <Button
       tone="primary"
+      data-lit-order-side={side}
       disabled={short !== null}
       aria-describedby={short !== null ? shortId : undefined}
       onClick={() => void (ladder ? requestReview(openLadderReview) : openReview())}
