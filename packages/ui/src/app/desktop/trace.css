@@ -707,6 +707,7 @@
 }
 .trace-bars path {
   color: var(--app-text-3);
+  vector-effect: non-scaling-stroke;
 }
 .trace-history .portfolio-plot .app-foil {
   min-block-size: calc(2 * var(--app-sp-7));
@@ -715,6 +716,13 @@
   min-block-size: calc(3 * var(--app-sp-7) + var(--app-sp-2));
 }
 @media (max-height: 800px) {
+  .trace-moves {
+    padding-block: var(--app-sp-2);
+    gap: var(--app-sp-1);
+  }
+  .trace-moves .trace-bars {
+    min-block-size: calc(2 * var(--app-sp-7));
+  }
   .trace-history .hm-where {
     gap: var(--app-sp-1);
   }
@@ -1230,15 +1238,16 @@
     max-inline-size: 10ch;
   }
   .trace-directory .trace-gridtable th[data-col='volume'] .app-sortkey {
-    inline-size: 12ch;
+    inline-size: 10ch;
     max-inline-size: none;
   }
   .trace-directory .trace-gridtable :is(th, td):is([data-col='net'], [data-col='exposure']) {
-    padding-inline: var(--app-sp-1);
+    padding-inline: calc(var(--app-sp-1) + var(--app-focus-gap));
   }
   .trace-directory .trace-gridtable th[data-col='impact'] {
     white-space: normal;
-    max-inline-size: 9ch;
+    min-inline-size: 9ch;
+    text-wrap: balance;
     line-height: 1.15;
   }
   .trace-directory .trace-gridtable .app-spark {
