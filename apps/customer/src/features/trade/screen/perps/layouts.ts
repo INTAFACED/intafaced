@@ -312,7 +312,7 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 export const activeLayout = (state: PerpLayouts): PerpLayout => state.layouts.find((one) => one.id === state.active) ?? state.layouts[0]!;
 
-function freeId(state: PerpLayouts): string {
+export function freeId(state: PerpLayouts): string {
   for (let n = state.layouts.length + 1; ; n += 1) if (!state.layouts.some((one) => one.id === `layout-${n}`)) return `layout-${n}`;
 }
 
@@ -476,8 +476,8 @@ function baseOf(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
   return desk.preset && desk.preset in DESK_PERP_PRESETS ? DESK_PERP_PRESETS[desk.preset as DeskPerpPresetId] : SCRATCH;
 }
 
-export function resetBorder(desk: DeskWorkspaceV2, path: string): DeskWorkspaceV2 {
-  const base = findSplit(treeOf(baseOf(desk)), path);
+export function resetBorder(desk: DeskWorkspaceV2, path: string, template = baseOf(desk)): DeskWorkspaceV2 {
+  const base = findSplit(treeOf(template), path);
   return base ? moveBorder(desk, path, base.at) : desk;
 }
 
@@ -485,21 +485,21 @@ export type ResetState = 'can' | 'at-preset' | 'scratch';
 
 const presetOf = (desk: DeskWorkspaceV2): DeskPerpPresetId | undefined => DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
 
-export function resetStateOf(desk: DeskWorkspaceV2): ResetState {
+export function resetStateOf(desk: DeskWorkspaceV2, template?: DeskWorkspaceV2): ResetState {
   const preset = presetOf(desk);
-  if (!preset) return 'scratch';
-  const base = DESK_PERP_PRESETS[preset];
+  const base = template ?? (preset && DESK_PERP_PRESETS[preset]);
+  if (!base) return 'scratch';
   const same =
     desk.panels.length === base.panels.length &&
     base.panels.every((b) => desk.panels.some((p) => p.id === b.id && p.type === b.type && sameGrid(p.grid, b.grid)));
   return same ? 'at-preset' : 'can';
 }
 
-export function resetLayout(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
-  if (resetStateOf(desk) !== 'can') return desk;
-  const base = DESK_PERP_PRESETS[presetOf(desk)!];
+export function resetLayout(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext, template?: DeskWorkspaceV2): DeskWorkspaceV2 {
+  if (resetStateOf(desk, template) !== 'can') return desk;
+  const base = template ?? DESK_PERP_PRESETS[presetOf(desk)!];
   const kept = (b: DeskPanel) => desk.panels.find((p) => p.id === b.id && p.type === b.type);
-  const panels = base.panels.map((b) => ({ ...b, settings: { ...(kept(b)?.settings ?? b.settings) }, grid: { ...b.grid } }));
+  const panels = base.panels.map((b) => ({ ...b, settings: { ...b.settings, ...kept(b)?.settings }, grid: { ...b.grid } }));
   let links = desk.links ? linksOn(desk, deskMarket) : undefined;
   for (const gone of desk.panels.filter((p) => !panels.some((b) => b.id === p.id && b.type === p.type)))
     if (links) links = leaveGroup(links, gone.id);
@@ -522,7 +522,7 @@ const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 const orderPanel = (desk: DeskWorkspaceV2) =>
   (desk.panels.find((panel) => panel.type === 'order-entry') ?? desk.panels.find((panel) => panel.type === 'positions'))!;
 
-function orderColour(desk: DeskWorkspaceV2): DeskLinkColour | undefined {
+export function orderColour(desk: DeskWorkspaceV2): DeskLinkColour | undefined {
   return desk.links?.members[orderPanel(desk).id];
 }
 
@@ -776,6 +776,17 @@ export const canRemove = (desk: DeskWorkspaceV2, panelId: PanelId) =>
   (desk.panels.some((p) => !isBelow(p) && p.id !== panelId) || (orderPanel(desk).id === panelId && !has(desk, 'positions')));
 
 export function removePanel(desk: DeskWorkspaceV2, panelId: PanelId, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
+  const gone = desk.panels.find((p) => p.id === panelId);
+  const next = withoutPanel(desk, panelId, deskMarket);
+  if (next === desk || !gone?.settings.summitGrid) return next;
+  return withSettings(next, orderPanel(next).id, {
+    summitGrid: true,
+    summitPlan: gone.settings.summitPlan ?? 'trade',
+    summitCustom: true,
+  });
+}
+
+function withoutPanel(desk: DeskWorkspaceV2, panelId: PanelId, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
   const gone = desk.panels.find((p) => p.id === panelId);
   if (!gone || !canRemove(desk, panelId)) return desk;
   if (gone.type === 'order-entry' && !has(desk, 'positions')) {

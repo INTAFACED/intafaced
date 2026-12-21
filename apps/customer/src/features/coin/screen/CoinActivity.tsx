@@ -1,9 +1,10 @@
 import type { VenueFill } from '@intafaced/contracts/trade-venue-door';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { Fail, Icon, Note, Row, Rows, Skel, OnlyOn } from '@intafaced/ui/app';
+import { CoinLink } from './parts';
 import { coinCopy } from './copy';
 import type { CoinAccount } from './coin-account';
-import { add, Amount, dec, FILLS_PAGE, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
+import { add, Amount, dec, FILLS_PAGE, isClosingPerpFill, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
 import { dayAndTime } from './time';
 import type { Resource } from '../../../shared/resource';
 
@@ -54,9 +55,9 @@ export function CoinActivity({ asset, name, account, own }: { asset: string; nam
         <h2 className="app-head" id="coin-recent-title" data-testid="coin-h2">
           {t('Your {name} activity', { name })}
         </h2>
-        <a className="app-link" href={all} data-testid="coin-recent__all">
+        <CoinLink href={all} testId="coin-recent__all">
           <span>{t('All')}</span>
-        </a>
+        </CoinLink>
       </div>
       {hideBalances ? (
         <Amount value="" hidden />
@@ -92,8 +93,13 @@ function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
   const { timeZone, hideBalances } = usePreferences();
   const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
-  const closed = result !== null && result !== 0n;
+  const closed = isClosingPerpFill(fill) || (result !== null && result !== 0n);
   const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
+  const value = closed
+    ? result === null
+      ? t('Not reported')
+      : `${num.exactPrice(fill.realisedPnl)} ${fill.feeAsset}`
+    : `${paid} ${fill.feeAsset}`;
   return (
     <Row
       lead={<Icon name="trade" small />}
@@ -106,11 +112,9 @@ function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
           </OnlyOn>
         </>
       }
-      value={
-        <Money value={closed ? `${num.cents(fill.realisedPnl)} ${fill.feeAsset}` : `${paid} ${fill.feeAsset}`} hidden={hideBalances} />
-      }
-      trend={closed ? (result > 0n ? 'gain' : 'loss') : undefined}
-      note={closed ? t('Result') : t('Fee paid')}
+      value={<Money value={value} hidden={hideBalances} />}
+      trend={result === null || result === 0n ? undefined : result > 0n ? 'gain' : 'loss'}
+      note={closed ? t('Result before fees') : t('Fee paid')}
     />
   );
 }

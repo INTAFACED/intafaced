@@ -653,6 +653,64 @@
   }
 }
 
+:root:where([data-product='desk']) {
+  --ds-summit-ground: #060607; /*  */
+  --ds-summit-zenith: radial-gradient(
+    ellipse 34% 7.5% at 50% 0%,
+    #e6f0ed2e 0%,
+    #e6f0ed24 25%,
+    #e6f0ed11 53%,
+    #e6f0ed04 76%,
+    transparent 100%
+  ); /*  */
+  --ds-summit-aura: radial-gradient(
+    ellipse 51% 41% at 50% 0%,
+    #b1c9c322 0%,
+    #b1c9c316 18%,
+    #b1c9c30b 41%,
+    #b1c9c305 64%,
+    #b1c9c301 85%,
+    transparent 100%
+  ); /*  */
+  --ds-summit-horizon: linear-gradient(
+    180deg,
+    #191b1d 0%,
+    #16181a 13%,
+    #111214 25%,
+    #0c0d0e 38%,
+    #09090a 52%,
+    #070708 66%,
+    #060607 84%
+  ); /*  */
+  --ds-summit-panel: rgba(255, 255, 255, 0.022); /*  */
+  --ds-summit-raised: #191b1d; /*  */
+  --ds-summit-chart: #121314; /*  */
+  --ds-summit-grid: #ffffff0a; /*  */
+  --ds-summit-line: #ffffff13; /*  */
+  --ds-summit-edge: #ffffff06; /*  */
+  --ds-summit-wash: #ffffff09; /*  */
+  --ds-summit-handle: #aedfce66; /*  */
+  --ds-summit-scroll: #b0c9c132; /*  */
+  --ds-summit-secondary: #b9bfc1; /*  */
+  --ds-summit-border: #ffffff12; /*  */
+  --ds-summit-border-strong: #ffffff21; /*  */
+  --ds-summit-text: #f3f4f4; /*  */
+  --ds-summit-muted: #a5a8ab; /*  */
+  --ds-summit-bid: #7aff90; /*  */
+  --ds-summit-ask: #f38877; /*  */
+  --ds-summit-candle-up: #28ed39; /*  */
+  --ds-summit-candle-down: #e7491a; /*  */
+  --ds-summit-link-green: #72e5a5; /*  */
+  --ds-summit-link-amber: #e9bd73; /*  */
+  --ds-summit-link-blue: #86baff; /*  */
+  --ds-summit-link-red: #ee9288; /*  */
+  --ds-summit-glass: rgba(16, 25, 25, 0.89); /*  */
+  --ds-summit-rim: #d9fdf826; /*  */
+  --ds-summit-highlight: #ffffff0d; /*  */
+  --ds-summit-shade: #0008; /*  */
+  --ds-summit-scrim: #04080a38; /*  */
+}
+
 :where(:root:not([data-product='phone'], [data-product='desk'])) [data-system='app']:not(.app-workspace) {
   --lit-page: #07080a;
   --lit-page-2: #0a0b0d;

@@ -1,9 +1,17 @@
+import { PERPS_LIST } from './markets-logic';
+import { withTableView } from './table-views';
+import { SummitMode } from '../summit/summit-context';
+import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
+import { DeskSurface } from '../summit/DeskSurface';
+import { addIndependent, summitDesk, summitPlanOf, type Plan } from '../summit/desk-plan';
+import './summit.css';
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, ToastProvider } from '@intafaced/ui/lit';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
-import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
+import { useTabMarkets } from './tab-markets';
+import type { DeskLinkColour, DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { useRunning } from '../../../../shared/running';
 import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sync';
@@ -33,6 +41,8 @@ import {
   addPanel,
   belowOf,
   chartSyncOf,
+  chooseIn,
+  orderColour,
   createLayout,
   firstLayouts,
   shownTab,
@@ -62,6 +72,7 @@ import { Node, usePanelBoxes } from './frame/DeskGrid';
 import { fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
+import { useDeskCopies } from './frame/desk-copies';
 import { LayoutTabs } from './frame/LayoutTabs';
 import { PerpStrip } from './PerpStrip';
 import type { Drag } from './frame/panel-drag';
@@ -74,20 +85,63 @@ function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   return ids;
 }
 
-export function PerpsFrame(parts: DeskParts) {
+export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) {
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
-  const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind };
+  const deskMarket = useMemo<DeskLinkContext>(
+    () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
+    [parts.market.symbol, parts.status.venue.id, parts.kind],
+  );
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
   const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
-  const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
+  const wide = useAppProduct() === 'desktop';
+  const publicDesk = useUnverified();
+  const width = window.innerWidth;
+  const listed = parts.perps;
+  const buildPlan = useCallback(
+    (plan: Plan) => {
+      const symbols = listed
+        .slice(0, 8)
+        .filter((a) => a.symbol !== deskMarket.symbol)
+        .map((a) => a.symbol);
+      const next = summitDesk({ market: deskMarket, others: symbols, width, plan, publicDesk });
+      for (const panel of next.panels) {
+        if (panel.type === 'watchlist') {
+          panel.settings.tables = withTableView(panel.settings, `watchlist:${PERPS_LIST}`, {
+            order: ['price', 'dayChangePct', 'dayChange', 'dayVolume'],
+            hide: width < 3000 ? ['dayChange', 'dayVolume', 'averageVolume', 'bid', 'ask', 'range', 'funding', 'openInterest'] : undefined,
+          });
+        }
+        if (panel.type === 'positions' && width < 1240) {
+          panel.settings.tables = withTableView(panel.settings, 'positions', {
+            hide: ['value', 'last', 'margin', 'leverage', 'unrealised-pct'],
+          });
+        }
+        if (panel.type === 'scanner') {
+          const sort = panel.settings.summitView === 'losers' ? SCREEN_STARTS.losers : SCREEN_STARTS.gainers;
+          panel.settings.scan = { filters: { ...BLANK_FILTERS, kind: 'perpetual' }, sort, screen: null };
+        }
+        if (panel.settings.summitView === 'exposure' || panel.settings.summitView === 'protection') panel.type = 'asset';
+      }
+      return next;
+    },
+    [deskMarket, listed, width, publicDesk],
+  );
+  const path = useLocation();
+  const asked = layoutOf(path);
+  const [first] = useState(() => {
+    const initial = firstLayouts(names, markets, presets);
+    if (!wide || parts.kind !== 'perpetual' || parts.starter !== 'summit' || asked === 'trade') return book.firstOf(initial);
+    const starter = { id: 'summit', name: t('Summit'), desk: buildPlan('trade') };
+    return book.firstOf({ active: starter.id, layouts: [starter, ...initial.layouts.filter((one) => one.id !== 'trade')] });
+  });
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
@@ -102,11 +156,9 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const address = useLocation();
-  const accountAsked = accountSheetAsked(address);
+  const accountAsked = accountSheetAsked(path);
   const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
-  const path = useLocation();
   const ordersPlace = ordersPlaceOf(path);
   const ordersTitle = useVenueOrdersTitle(path);
   const beforeOrders = useRef<string | null>(null);
@@ -123,7 +175,6 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const withPositions =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  const wide = useAppProduct() === 'desktop';
   const phoneChart = !wide && parts.kind === 'perpetual' && place === null && !ordersPlace ? phoneChartOf(withPositions, deskMarket) : null;
   const desk = phoneChart?.desk ?? withPositions;
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
@@ -152,6 +203,27 @@ export function PerpsFrame(parts: DeskParts) {
       return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
     }, 'replace');
   });
+  const plan = wide && parts.kind === 'perpetual' ? summitPlanOf(desk) : undefined;
+  const summit = plan !== undefined;
+  const template = useMemo(() => (plan === undefined ? undefined : buildPlan(plan)), [plan, buildPlan]);
+  const stage = useRef<HTMLDivElement>(null);
+  function createSummit(plan: Plan) {
+    keyed.current.back = null;
+    setAdding(false);
+    const name =
+      plan === 'trade'
+        ? t('Summit')
+        : plan === 'focus'
+          ? t('Linked charts')
+          : plan === 'timeframes'
+            ? t('Summit timeframes')
+            : t('Summit charts', { count: plan });
+    const next = buildPlan(plan);
+    move((held) => {
+      const made = createLayout(held, 'scratch', name, markets);
+      return typeof made === 'string' ? held : withDesk(made, next);
+    });
+  }
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, unshownChart(next, phoneChart, deskMarket)));
   const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
   const onChartHost = useCallback(
@@ -160,7 +232,27 @@ export function PerpsFrame(parts: DeskParts) {
   );
   const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
     setState((held) => withDesk(held, change(activeLayout(held).desk)));
-  const applyLink = (change: LinkChange) => {
+  const receive = (colour: DeskLinkColour, symbol: string) => {
+    const panel = desk.panels.find((one) => desk.links?.members[one.id] === colour);
+    if (!panel || !listed.some((one) => one.symbol === symbol) || marketOf(desk, panel, deskMarket).symbol === symbol) return true;
+    const change = chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket);
+    if (
+      document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') ||
+      (change.order && document.querySelector('[data-market-held="true"]'))
+    )
+      return false;
+    applyLink(change);
+    return true;
+  };
+  const tabsLink = useTabMarkets(wide && parts.kind === 'perpetual', state, deskMarket, receive, () => {
+    if (!held) setState({ ...first });
+  });
+  const chooseMarket = (symbol: string) => {
+    parts.choose(symbol);
+    tabsLink.send(orderColour(desk), symbol);
+  };
+  const applyLink = (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => {
+    if (selection) tabsLink.send(selection.colour, selection.symbol);
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
@@ -178,7 +270,6 @@ export function PerpsFrame(parts: DeskParts) {
     navigate(layoutHref(here(), shownId), how === 'replace' || chosen);
   };
   const [lost, setLost] = useState(false);
-  const asked = layoutOf(address);
   useWhenSet(asked !== null && asked !== state.active ? asked : null, () => {
     const here = location.pathname + location.search + location.hash;
     const id = layoutOf(here);
@@ -187,7 +278,8 @@ export function PerpsFrame(parts: DeskParts) {
     setLost(false);
     if (now.layouts.some((one) => one.id === id))
       return setState((held) => showing(moveTo(held, switchTo(held, id), deskMarket).state, deskMarket));
-    setLost(!Object.values(drawnAs).includes(id));
+    const openedTrade = id === 'trade' && now.active === first.active && activeLayout(now).desk.preset === 'trade';
+    setLost(!openedTrade && !Object.values(drawnAs).includes(id));
     navigate(layoutHref(here, now.active), true);
   });
   const [adding, setAdding] = useState(false);
@@ -200,11 +292,12 @@ export function PerpsFrame(parts: DeskParts) {
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id);
-  const stepFirst = useUnverified() || !parts.owner;
+  const panels = !order && template ? [...desk.panels, ...template.panels.filter((panel) => panel.type === 'order-entry')] : desk.panels;
+  const stepFirst = publicDesk || !parts.owner;
   const tree = treeOf(desk);
   const phoneStrip =
     parts.ticker ??
-    (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} perps={parts.perps} choose={parts.choose} layer={layer} /> : null);
+    (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} /> : null);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
@@ -286,7 +379,15 @@ export function PerpsFrame(parts: DeskParts) {
     flushSync(() => setDesk(next));
     settlePanels(layer.current, before);
   };
+  const copies = useDeskCopies(state, path, layer);
+  const duplicateChart = (panel: DeskPanel) => {
+    const next = addIndependent(desk, 'chart', deskMarket, [], panel);
+    if (next === desk) return copies.setProblem('Panel limit');
+    void copies.copy(next, settle, next.panels.at(-1)!.id);
+  };
   const panelProps = {
+    duplicateChart: summit && wide && !oneChart ? duplicateChart : undefined,
+    template,
     parts,
     options,
     desk,
@@ -313,7 +414,7 @@ export function PerpsFrame(parts: DeskParts) {
         return { id: panel.id, host: chartHosts[panel.id] ?? null, group: desk.links?.members[panel.id] ?? null, ...sync };
       }),
   );
-  return (
+  const frame = (
     <RoomFrame
       template="desk"
       mode="pro"
@@ -325,7 +426,7 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
-        <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
+        <div className={summit ? 'pd-room rd summit-room' : 'pd-room rd'} data-desk={parts.kind} ref={fit}>
           <div className="pd-aura" aria-hidden="true">
             <div className="pd-aura-in">
               <div className="pd-aura-glow" />
@@ -347,9 +448,20 @@ export function PerpsFrame(parts: DeskParts) {
                   setAdding={setAdding}
                   keyed={keyed}
                   create={create}
+                  duplicate={
+                    wide && !oneChart
+                      ? (source) => {
+                          const next = createLayout(state, 'scratch', source.name, markets);
+                          if (typeof next === 'string') return copies.setProblem('Layout limit');
+                          void copies.copy(source.desk, (desk) => move(() => withDesk(next, desk)));
+                        }
+                      : undefined
+                  }
+                  summit={wide && parts.kind === 'perpetual' ? createSummit : undefined}
                   presets={presets}
                   names={names}
                   markets={markets}
+                  windows={tabsLink.menu}
                   layer={layer}
                 />
               }
@@ -361,7 +473,14 @@ export function PerpsFrame(parts: DeskParts) {
                   types={panelTypesOf(parts.kind)}
                   oneChart={oneChart}
                   add={(type: PerpPanelType) => {
-                    const next = addPanel(desk, type, deskMarket, oneChart);
+                    const next = summit
+                      ? addIndependent(
+                          desk,
+                          type,
+                          deskMarket,
+                          parts.perps.map((m) => m.symbol),
+                        )
+                      : addPanel(desk, type, deskMarket, oneChart);
                     setDesk(next);
                     if (!wide) setPicked(phoneTabOf(next, type, stepFirst));
                   }}
@@ -395,7 +514,7 @@ export function PerpsFrame(parts: DeskParts) {
           />
           <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
           <AccountSheet status={parts.status} owner={parts.owner} />
-          {!order && ticket.spot
+          {!order && !template && ticket.spot
             ? createPortal(
                 <section
                   className="pd-panel"
@@ -412,6 +531,22 @@ export function PerpsFrame(parts: DeskParts) {
             : null}
           {parts.alerts}
           {parts.question}
+          {copies.problem ? (
+            <p className="pd-unkept" role="alert">
+              {t(copies.problem)}{' '}
+              <Button tone="bare" onClick={() => copies.setProblem(null)}>
+                {t('Close')}
+              </Button>
+            </p>
+          ) : null}
+          {tabsLink.skipped ? (
+            <p className="pd-unkept" role="status" data-testid="perps-tab-kept">
+              {t('Tab kept market')}{' '}
+              <Button tone="quiet" size="sm" onClick={tabsLink.dismiss}>
+                {t('Dismiss tab notice')}
+              </Button>
+            </p>
+          ) : null}
           {lost ? (
             <p className="pd-unkept" role="status" data-testid="perps-layout-lost">
               {t('Layout not found')}
@@ -435,6 +570,11 @@ export function PerpsFrame(parts: DeskParts) {
               </Button>
             </p>
           ) : null}
+          {summit && (
+            <div className="sm-market">
+              <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
+            </div>
+          )}
           {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
           {tree && !wide ? (
             <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
@@ -454,13 +594,29 @@ export function PerpsFrame(parts: DeskParts) {
                 </div>
               ))}
             </div>
+          ) : tree && summit ? (
+            <DeskSurface
+              template={template}
+              stage={stage}
+              key={layout.id}
+              desk={desk}
+              commit={setDesk}
+              className="pd-frame"
+              labels={[t('Columns divider'), t('Rows divider')]}
+            >
+              {(panel, style) => (
+                <div key={panel.id} className="sm-cell" data-kind={panel.type} style={style}>
+                  <Node tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+                </div>
+              )}
+            </DeskSurface>
           ) : tree ? (
             <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
           ) : (
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
             : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
@@ -477,6 +633,7 @@ export function PerpsFrame(parts: DeskParts) {
       </ToastProvider>
     </RoomFrame>
   );
+  return <SummitMode.Provider value={summit}>{frame}</SummitMode.Provider>;
 }
 
 function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
@@ -512,7 +669,9 @@ function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
   return withDesk(held, withSettings(desk, chart.id, { interval, range: null }));
 }
 
-const isChartFocus = (desk: DeskWorkspaceV2) => desk.preset === 'chart-focus' && desk.panels.some((panel) => panel.type === 'chart');
+const isChartFocus = (desk: DeskWorkspaceV2) =>
+  (desk.preset === 'chart-focus' || desk.panels.some((p) => p.type === 'order-entry' && p.settings.summitPlan === 'focus')) &&
+  desk.panels.some((panel) => panel.type === 'chart');
 
 const TAB_WORDS = {
   chart: 'Part chart',

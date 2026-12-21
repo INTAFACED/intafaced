@@ -156,6 +156,8 @@ mod store_pg;
 mod test_seed_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
+#[path = "transfers_refunds_db.rs"]
+mod transfers_refunds_db;
 #[path = "transfers_schedules_db.rs"]
 mod transfers_schedules_db;
 #[path = "transfers_send_db.rs"]

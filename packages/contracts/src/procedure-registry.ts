@@ -146,6 +146,7 @@ import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
 import * as m_bank_payment_dispute_procedures from './bank-payment-dispute-procedures.js';
+import * as m_bank_personal_refund_procedures from './bank-personal-refund-procedures.js';
 import * as m_bank_personal_request_procedures from './bank-personal-request-procedures.js';
 import * as m_bank_plans_procedures from './bank-plans-procedures.js';
 import * as m_bank_portfolio_procedures from './bank-portfolio-procedures.js';
@@ -173,9 +174,12 @@ import * as m_campaigns_drops_procedures from './campaigns-drops-procedures.js';
 import * as m_campaigns_ops_procedures from './campaigns-ops-procedures.js';
 import * as m_campaigns_participation_procedures from './campaigns-participation-procedures.js';
 import * as m_campaigns_points_procedures from './campaigns-points-procedures.js';
+import * as m_campaigns_pot_procedures from './campaigns-pot-procedures.js';
 import * as m_campaigns_procedures from './campaigns-procedures.js';
+import * as m_campaigns_referral_earnings_procedures from './campaigns-referral-earnings-procedures.js';
 import * as m_campaigns_referral_procedures from './campaigns-referral-procedures.js';
 import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
+import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
 import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
 import * as m_campaigns_tge_procedures from './campaigns-tge-procedures.js';
 import * as m_dex_procedures from './dex-procedures.js';
@@ -1482,6 +1486,15 @@ const part_bank_payment_dispute_procedures: readonly ProcedureRecord[] = [
   m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_DECIDE,
 ];
 
+const part_bank_personal_refund_procedures: readonly ProcedureRecord[] = [
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ASK,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_CANCEL,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_DECLINE,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ISSUE,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_FOR_TRANSFER,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_LIST,
+];
+
 const part_bank_personal_request_procedures: readonly ProcedureRecord[] = [
   m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_CREATE,
   m_bank_personal_request_procedures.BANK_PERSONAL_REQUEST_LIST,
@@ -1685,6 +1698,13 @@ const part_campaigns_points_procedures: readonly ProcedureRecord[] = [
   m_campaigns_points_procedures.CAMPAIGNS_POINTS_REDEEM,
 ];
 
+const part_campaigns_pot_procedures: readonly ProcedureRecord[] = [
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_LIST,
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_REQUEST,
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_APPROVE,
+  m_campaigns_pot_procedures.CAMPAIGNS_OPS_PAYOUTS_LIST,
+];
+
 const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_JOIN,
   m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
@@ -1721,9 +1741,19 @@ const part_campaigns_procedures: readonly ProcedureRecord[] = [
   m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_EXPORTS_DOWNLOAD,
 ];
 
+const part_campaigns_referral_earnings_procedures: readonly ProcedureRecord[] = [
+  m_campaigns_referral_earnings_procedures.CAMPAIGNS_REFERRAL_EARNINGS,
+];
+
 const part_campaigns_referral_procedures: readonly ProcedureRecord[] = [m_campaigns_referral_procedures.CAMPAIGNS_REFERRAL_INVITEES];
 
 const part_campaigns_rewards_procedures: readonly ProcedureRecord[] = [m_campaigns_rewards_procedures.CAMPAIGNS_REWARDS_MINE];
+
+const part_campaigns_risk_procedures: readonly ProcedureRecord[] = [
+  m_campaigns_risk_procedures.CAMPAIGNS_OPS_RISK_SIGNAL,
+  m_campaigns_risk_procedures.CAMPAIGNS_RISK_MINE,
+  m_campaigns_risk_procedures.CAMPAIGNS_RISK_APPEAL,
+];
 
 const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_LIST,
@@ -3974,6 +4004,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_partner_holds_procedures,
   ...part_bank_pay_yourself_procedures,
   ...part_bank_payment_dispute_procedures,
+  ...part_bank_personal_refund_procedures,
   ...part_bank_personal_request_procedures,
   ...part_bank_plans_procedures,
   ...part_bank_portfolio_procedures,
@@ -4001,9 +4032,12 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_ops_procedures,
   ...part_campaigns_participation_procedures,
   ...part_campaigns_points_procedures,
+  ...part_campaigns_pot_procedures,
   ...part_campaigns_procedures,
+  ...part_campaigns_referral_earnings_procedures,
   ...part_campaigns_referral_procedures,
   ...part_campaigns_rewards_procedures,
+  ...part_campaigns_risk_procedures,
   ...part_campaigns_tasks_procedures,
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,

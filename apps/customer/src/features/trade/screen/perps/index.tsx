@@ -6,20 +6,25 @@ import { VenueReconnecting } from '../../venue-loading';
 import type { VenueMarketStates } from '../../../../data';
 import { SignedOutVenueDesk, VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { PerpsFrame } from './PerpsFrame';
+import type { DeskFrame } from '../futures/desk-parts';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
+
+const summitFrame: DeskFrame = (parts) => <PerpsFrame {...parts} starter="summit" />;
 
 export default function PerpsScreen({
   search,
   venue: readByOpener,
+  starter = 'trade',
   signedOut,
-}: ScreenProps & { venue?: VenueMode; signedOut?: VenueMarketStates }) {
+}: ScreenProps & { starter?: 'summit' | 'trade'; venue?: VenueMode; signedOut?: VenueMarketStates }) {
+  const frame = starter === 'summit' ? summitFrame : PerpsFrame;
   const ownRead = useVenueMode(readByOpener !== undefined || signedOut !== undefined);
   const symbol = new URLSearchParams(search).get('symbol');
   if (signedOut)
     return (
       <DeskShell list="perps">
-        {(opening) => <SignedOutVenueDesk states={signedOut} requested={symbol ?? opening} frame={PerpsFrame} />}
+        {(opening) => <SignedOutVenueDesk states={signedOut} requested={symbol ?? opening} frame={frame} />}
       </DeskShell>
     );
   const venue = readByOpener ?? ownRead;
@@ -30,7 +35,7 @@ export default function PerpsScreen({
       off={venue.mode === 'off' ? <Off /> : undefined}
       waiting={<VenueReconnecting mode={venue} />}
     >
-      {(opening) => (venue.mode === 'on' ? <VenueFuturesDesk mode={venue} symbol={symbol ?? opening} frame={PerpsFrame} /> : null)}
+      {(opening) => (venue.mode === 'on' ? <VenueFuturesDesk mode={venue} symbol={symbol ?? opening} frame={frame} /> : null)}
     </DeskShell>
   );
 }

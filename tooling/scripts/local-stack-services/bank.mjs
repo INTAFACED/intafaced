@@ -1,5 +1,6 @@
 import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
+import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
 
@@ -245,7 +246,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN, PUBLI
     BANK_GLOBAL_SIM_JSON: testValue('BANK_GLOBAL_SIM_JSON'),
     BANK_SEND_FIELD_RULES_JSON: testValue('BANK_SEND_FIELD_RULES_JSON'),
     BANK_TEST_PARTNER: 'test',
-    ...(PUBLIC_ORIGIN ? { BANK_TEST_PARTNER_WRITES: 'tools' } : {}),
+    ...(PUBLIC_ORIGIN
+      ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: publicName(PUBLIC_ORIGIN, 'TEST partner bank') }
+      : {}),
     ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'sim'
       ? { BANK_TEST_CASH_LEG_RATES: 'EUR:USDC:1.08,USD:USDC:1', BANK_TEST_CASH_LEG_VENUE_URL: urlOf('test-venue') }
       : {}),

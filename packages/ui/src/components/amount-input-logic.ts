@@ -1,3 +1,6 @@
+import { displayLocale, numberFormatter } from '@intafaced/i18n/display';
+import { SUPPORTED_LOCALES, intlTagFor } from '@intafaced/i18n/locales';
+
 export type DecimalSeparator = '.' | ',';
 
 const DIGITS = /^\d+$/;
@@ -65,16 +68,108 @@ export function parseTyped(raw: string, { precision, decimalSeparator = '.' }: T
   return frac === undefined ? normalised : `${normalised}.${frac}`;
 }
 
+const GROUP_MARK_NOT_LINE_BREAK = /[\p{Zs}'’]/u;
 const GROUP_MARKS_NOT_LINE_BREAKS = /[\p{Zs}'’]/gu;
 
 const count = (text: string, ch: string) => text.split(ch).length - 1;
 
-export function parsePasted(text: string, { precision, decimalSeparator = '.' }: TypedOptions): string | null {
-  const compact = text.replace(GROUP_MARKS_NOT_LINE_BREAKS, '');
-  const core = compact.replace(/^[^0-9.,]+/, '').replace(/[^0-9.,]+$/, '');
+export interface PasteOptions extends TypedOptions {
+  locale?: string;
+}
+
+const lakhByLocale = new Map<string, boolean>();
+
+function groupsByLakh(locale: string): boolean {
+  let lakh = lakhByLocale.get(locale);
+  if (lakh === undefined) {
+    try {
+      const sizes = numberFormatter({ numberingSystem: 'latn' }, intlTagFor(locale))
+        .formatToParts(1234567)
+        .filter((part) => part.type === 'integer')
+        .map((part) => part.value.length);
+      lakh = sizes.join() === '2,2,3';
+    } catch {
+      lakh = false;
+    }
+    lakhByLocale.set(locale, lakh);
+  }
+  return lakh;
+}
+
+let digitZeros: readonly number[] | undefined;
+
+function nativeDigitZeros(): readonly number[] {
+  if (digitZeros === undefined) {
+    const zeros = new Set<number>();
+    for (const { intlTag } of SUPPORTED_LOCALES) {
+      const zero = numberFormatter({ useGrouping: false }, intlTag).format(0).codePointAt(0);
+      if (zero !== undefined && zero !== 0x30 && /^\p{Nd}$/u.test(String.fromCodePoint(zero))) zeros.add(zero);
+    }
+    digitZeros = [...zeros];
+  }
+  return digitZeros;
+}
+
+const OTHER_DIGIT = /(?![0-9])\p{Nd}/u;
+const OTHER_DIGITS = /(?![0-9])\p{Nd}/gu;
+
+function toLatinDigitsKeepingUnknown(text: string): string {
+  return text.replace(OTHER_DIGITS, (digit) => {
+    const at = digit.codePointAt(0) ?? 0;
+    const zero = nativeDigitZeros().find((z) => at >= z && at <= z + 9);
+    return zero === undefined ? digit : String(at - zero);
+  });
+}
+
+const ARABIC_DECIMAL = '\u066b';
+const ARABIC_GROUP = '\u066c';
+
+function groupedBy(mark: string, lakh: boolean): RegExp {
+  const m = `\\${mark}`;
+  const thousands = `\\d{1,3}(?:${m}\\d{3})+`;
+  const lakhs = `\\d{1,2}(?:${m}\\d{2})+${m}\\d{3}`;
+  return new RegExp(lakh ? `^(?:${thousands}|${lakhs})$` : `^${thousands}$`);
+}
+
+function readArabicMarked(core: string, lakh: boolean): { int: string; frac: string } | null {
+  const decimal = core.includes(ARABIC_DECIMAL) ? ARABIC_DECIMAL : '.';
+  if (core.includes(',') || (decimal === ARABIC_DECIMAL && core.includes('.')) || count(core, decimal) > 1) return null;
+  const [ip = '', fp = ''] = core.split(decimal);
+  if (!(DIGITS.test(ip) || groupedBy(ARABIC_GROUP, lakh).test(ip) || (ip === '' && fp !== ''))) return null;
+  if (fp !== '' && !DIGITS.test(fp)) return null;
+  return { int: ip.split(ARABIC_GROUP).join(''), frac: fp };
+}
+
+function readSpaceGrouped(core: string): { int: string; frac: string } | null {
+  const marks = new Set(core.match(GROUP_MARKS_NOT_LINE_BREAKS));
+  if (marks.size !== 1) return null;
+  const [mark = ''] = marks;
+  const [decimal, ...more] = core.match(/[.,]/g) ?? [];
+  if (more.length > 0) return null;
+  const [ip = '', fp = ''] = decimal === undefined ? [core] : core.split(decimal);
+  const [head = '', ...groups] = ip.split(mark);
+  if (!/^\d{1,3}$/.test(head) || groups.length === 0 || !groups.every((g) => /^\d{3}$/.test(g))) return null;
+  if (fp !== '' && !DIGITS.test(fp)) return null;
+  return { int: head + groups.join(''), frac: fp };
+}
+
+export function parsePasted(text: string, { precision, decimalSeparator = '.', locale = displayLocale() }: PasteOptions): string | null {
+  const latin = toLatinDigitsKeepingUnknown(text);
+  if (OTHER_DIGIT.test(latin)) return null;
+  const core = latin.replace(/^[^0-9.,\u066b\u066c]+/, '').replace(/[^0-9.,\u066b\u066c]+$/, '');
+  if (!/\d/.test(core)) return null;
+  const lakh = groupsByLakh(locale);
+  if (core.includes(ARABIC_DECIMAL) || core.includes(ARABIC_GROUP)) {
+    const marked = readArabicMarked(core, lakh);
+    return marked === null ? null : cutToPrecision(marked.int, marked.frac, precision);
+  }
+  if (GROUP_MARK_NOT_LINE_BREAK.test(core)) {
+    const grouped = readSpaceGrouped(core);
+    if (grouped === null) return null;
+    return cutToPrecision(grouped.int, grouped.frac, precision);
+  }
   if (/[^0-9.,]/.test(core)) return null;
   const t = core;
-  if (!/\d/.test(t)) return null;
 
   const dots = count(t, '.');
   const commas = count(t, ',');
@@ -86,8 +181,7 @@ export function parsePasted(text: string, { precision, decimalSeparator = '.' }:
     const groupMark = decimalMark === '.' ? ',' : '.';
     if (count(t, decimalMark) !== 1) return null;
     const [ip = '', fp = ''] = t.split(decimalMark);
-    const grouped = new RegExp(`^\\d{1,3}(?:\\${groupMark}\\d{3})+$`);
-    if (!(grouped.test(ip) || DIGITS.test(ip) || ip === '')) return null;
+    if (!(groupedBy(groupMark, lakh).test(ip) || DIGITS.test(ip) || ip === '')) return null;
     if (fp !== '' && !DIGITS.test(fp)) return null;
     int = ip.split(groupMark).join('');
     frac = fp;
@@ -95,8 +189,7 @@ export function parsePasted(text: string, { precision, decimalSeparator = '.' }:
     const mark = dots > 0 ? '.' : ',';
     const parts = t.split(mark);
     if (parts.length > 2) {
-      const [head = '', ...rest] = parts;
-      if (!/^\d{1,3}$/.test(head) || !rest.every((p) => /^\d{3}$/.test(p))) return null;
+      if (!groupedBy(mark, lakh).test(t)) return null;
       int = parts.join('');
     } else {
       const [ip = '', fp = ''] = parts;
@@ -112,6 +205,10 @@ export function parsePasted(text: string, { precision, decimalSeparator = '.' }:
     int = t;
   }
 
+  return cutToPrecision(int, frac, precision);
+}
+
+function cutToPrecision(int: string, frac: string, precision: number): string {
   const cut = precision === 0 ? '' : frac.slice(0, precision);
   const whole = normaliseInt(int);
   return cut === '' ? whole : `${whole}.${cut}`;

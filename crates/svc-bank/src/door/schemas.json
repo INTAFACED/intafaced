@@ -8236,13 +8236,57 @@
       ],
       "catchall": "strict"
     },
+    { "t": "optional", "in": 97 },
     {
       "t": "object",
       "shape": [
-        ["caseId", 1948],
-        ["party", 1949],
-        ["question", 1950],
-        ["askKey", 1951]
+        ["transferId", 1835],
+        ["amount", 1947],
+        ["note", 1838],
+        ["idempotencyKey", 1406]
+      ]
+    },
+    { "t": "object", "shape": [["askId", 1414]] },
+    {
+      "t": "object",
+      "shape": [
+        ["askId", 1414],
+        ["note", 1838]
+      ]
+    },
+    {
+      "t": "number",
+      "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000, "incl": true }]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["sequence", 1951],
+        ["amount", 97],
+        ["askId", 1842],
+        ["note", 1838],
+        ["stepUpApprovalId", 228]
+      ]
+    },
+    { "t": "object", "shape": [["transferId", 1835]] },
+    { "t": "enum", "values": ["open", "declined", "cancelled", "refunded"] },
+    { "t": "optional", "in": 1954 },
+    {
+      "t": "object",
+      "shape": [
+        ["direction", 1408],
+        ["status", 1955],
+        ["limit", 1411]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1958],
+        ["party", 1959],
+        ["question", 1960],
+        ["askKey", 1961]
       ],
       "catchall": "strict"
     },
@@ -8267,15 +8311,15 @@
         { "k": "max_length", "n": 64 }
       ]
     },
-    { "t": "object", "shape": [["caseId", 1948]], "catchall": "strict" },
+    { "t": "object", "shape": [["caseId", 1958]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
-        ["caseId", 1948],
-        ["outcome", 1949],
-        ["reason", 1954],
-        ["approvalId", 1955],
-        ["operationId", 1957]
+        ["caseId", 1958],
+        ["outcome", 1959],
+        ["reason", 1964],
+        ["approvalId", 1965],
+        ["operationId", 1967]
       ],
       "catchall": "strict"
     },
@@ -8286,7 +8330,7 @@
         { "k": "max_length", "n": 2000 }
       ]
     },
-    { "t": "optional", "in": 1956 },
+    { "t": "optional", "in": 1966 },
     {
       "t": "string",
       "checks": [
@@ -8294,7 +8338,7 @@
         { "k": "max_length", "n": 128 }
       ]
     },
-    { "t": "optional", "in": 1958 },
+    { "t": "optional", "in": 1968 },
     {
       "t": "string",
       "checks": [
@@ -8302,9 +8346,9 @@
         { "k": "max_length", "n": 128 }
       ]
     },
-    { "t": "object", "shape": [["limit", 1960]], "catchall": "strict" },
+    { "t": "object", "shape": [["limit", 1970]], "catchall": "strict" },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
-    { "t": "object", "shape": [["caseId", 1948]], "catchall": "strict" }
+    { "t": "object", "shape": [["caseId", 1958]], "catchall": "strict" }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8689,6 +8733,12 @@
     "paymentDisputes.open": 1905,
     "paymentDisputes.respond": 1921,
     "paymentDisputes.withdraw": 1937,
+    "personalRefund.ask": 1948,
+    "personalRefund.cancel": 1949,
+    "personalRefund.decline": 1950,
+    "personalRefund.forTransfer": 1953,
+    "personalRefund.issue": 1952,
+    "personalRefund.list": 1956,
     "personalRequest.cancel": 1397,
     "personalRequest.create": 1399,
     "personalRequest.decline": 1397,
@@ -8804,10 +8854,10 @@
     "ops.cardProgrammeConfigure#fees": 1879,
     "ops.cardProgrammeConfigure#threeds": 1884,
     "ops.cardProgrammeRuleCreate#params": 1074,
-    "ops.paymentDisputeAsk": 1947,
-    "ops.paymentDisputeCase": 1952,
-    "ops.paymentDisputeDecide": 1953,
-    "ops.paymentDisputeDesk": 1959,
-    "paymentDisputes.questions": 1961
+    "ops.paymentDisputeAsk": 1957,
+    "ops.paymentDisputeCase": 1962,
+    "ops.paymentDisputeDecide": 1963,
+    "ops.paymentDisputeDesk": 1969,
+    "paymentDisputes.questions": 1971
   }
 }

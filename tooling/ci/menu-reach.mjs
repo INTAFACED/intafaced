@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MENU_REACH } from '../scripts/menu-crawl.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 export const BETA_SCREENS = 'beta screens';
 export const BETA_MOVES = 'beta moves';
@@ -221,4 +222,4 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (isEntry(import.meta.url)) await main();

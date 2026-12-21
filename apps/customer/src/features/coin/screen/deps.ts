@@ -22,5 +22,5 @@ export { stepOf } from '../../trade';
 export { partialWindowStart, sinceLabel } from '../../trade';
 export { usePreferences } from '../../../shared/preferences';
 export { useSession } from '../../session';
-export { FILLS_PAGE, useLotBook } from '../../money';
+export { FILLS_PAGE, isClosingPerpFill, useLotBook } from '../../money';
 export { useSupportedAssets } from '../../money';

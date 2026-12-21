@@ -228,7 +228,7 @@ export function Contracts({
     onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
     breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
-    desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
+    desk: { onTrade: toTicketField, placeAgain, allVenues: <AllVenuesPositions status={status} run={run} /> },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (

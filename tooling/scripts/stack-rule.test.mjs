@@ -19,6 +19,7 @@ import {
   startGate,
   visibleFiles,
 } from './stack-rule.mjs';
+import { fileURLToPath } from 'node:url';
 
 const agent = { T3CODE_THREAD_ID: 't' };
 const ui = ['apps/customer/src/routes/wallet.tsx'];
@@ -89,7 +90,7 @@ test('the queue: first come first served; a gone start leaves it', () => {
 
 test("an agent's start that may not run a stack exits 3 before it claims anything", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stack-rule-'));
-  const r = spawnSync(process.execPath, [new URL('./local-test-stack.mjs', import.meta.url).pathname, 'start'], {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./local-test-stack.mjs', import.meta.url)), 'start'], {
     env: { PATH: process.env.PATH, HOME: home, T3CODE_THREAD_ID: 't', LOCAL_STACK_SLOT: '2' },
     encoding: 'utf8',
     timeout: 60_000,
