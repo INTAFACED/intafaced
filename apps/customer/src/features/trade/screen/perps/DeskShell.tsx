@@ -45,11 +45,12 @@ export function DeskShell({
   return (
     <div
       data-screen={list}
-      data-summit-surface={summit || undefined}
+      data-summit-surface={desktop ? list : undefined}
       data-palette="lime-a"
       data-lit-segmented="fold"
       data-lit-react="layer"
       data-lit-down="dark"
+      data-lit-order-keys={desktop ? 'tinted' : undefined}
       data-lit-secondary="filled"
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}

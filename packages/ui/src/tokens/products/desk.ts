@@ -23,6 +23,8 @@ const ink = {
   headerTint: '#0A1612',
 } as const;
 
+const summitGreen = '#7aff90';
+
 export const desk: ProductSet = {
   root: {
     page: ink.page,
@@ -267,11 +269,11 @@ export const desk: ProductSet = {
       ['summit-border-strong', '#ffffff21', ''],
       ['summit-text', '#f3f4f4', ''],
       ['summit-muted', '#a5a8ab', ''],
-      ['summit-bid', '#7aff90', ''],
+      ['summit-bid', summitGreen, ''],
       ['summit-ask', '#f38877', ''],
       ['summit-candle-up', '#28ed39', ''],
       ['summit-candle-down', '#e7491a', ''],
-      ['summit-link-green', '#72e5a5', ''],
+      ['summit-link-green', summitGreen, ''],
       ['summit-link-amber', '#e9bd73', ''],
       ['summit-link-blue', '#86baff', ''],
       ['summit-link-red', '#ee9288', ''],
