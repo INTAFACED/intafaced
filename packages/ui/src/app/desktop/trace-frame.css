@@ -135,9 +135,17 @@
 .portfolio-workspace[data-directory] {
   grid-template-columns: var(--app-portfolio-split);
 }
+.app-canvas:not([data-palette='trace']) .portfolio-workspace[data-directory] {
+  block-size: calc(100dvh - var(--canvas-bar));
+}
 [data-directory] .portfolio-main {
   grid-column: 1;
   grid-template-rows: minmax(0, 29%) minmax(0, 1fr);
+}
+@media (max-height: 800px) {
+  [data-directory] .portfolio-main {
+    grid-template-rows: minmax(0, 25%) minmax(0, 1fr);
+  }
 }
 [data-directory] .portfolio-companion {
   grid-column: 2;
@@ -234,6 +242,13 @@
   text-decoration: none;
   box-shadow: none;
   border-radius: 0;
+}
+.app-topbar-l[data-trace-bar] nav [data-trace-widgets] {
+  align-self: center;
+  block-size: var(--app-sp-6);
+  padding-inline: var(--app-sp-2);
+  background: var(--app-portfolio-mark);
+  border-radius: var(--app-r-action);
 }
 .app-topbar-l[data-trace-bar] nav a[aria-current],
 .app-topbar-l[data-trace-bar] :is(a, button):hover {

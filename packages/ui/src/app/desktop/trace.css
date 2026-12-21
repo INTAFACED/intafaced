@@ -1229,6 +1229,10 @@
     line-height: 1.15;
     max-inline-size: 10ch;
   }
+  .trace-directory .trace-gridtable th[data-col='volume'] .app-sortkey {
+    inline-size: 12ch;
+    max-inline-size: none;
+  }
   .trace-directory .trace-gridtable :is(th, td):is([data-col='net'], [data-col='exposure']) {
     padding-inline: var(--app-sp-1);
   }
@@ -1238,7 +1242,7 @@
     line-height: 1.15;
   }
   .trace-directory .trace-gridtable .app-spark {
-    inline-size: 4em;
+    inline-size: 3.5em;
   }
   .trace-directory .trace-gridtable .app-gridasset {
     gap: var(--app-focus-gap);

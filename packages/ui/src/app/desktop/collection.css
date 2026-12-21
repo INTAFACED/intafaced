@@ -2,6 +2,7 @@
 @import './scale.css';
 /* The canvas stays matte. Only floating controls and the command window refract it. */
 .app-shell.app-canvas {
+  --canvas-bar: calc(var(--app-sp-7) + var(--app-sp-5));
   color-scheme: dark;
   background-color: var(--app-page);
   background-image: var(--app-canvas-light);
@@ -349,7 +350,7 @@ dialog.app-plane--glass,
 }
 .app-canvas > .app-topbar-l {
   padding-inline: max(var(--app-margin-laptop), calc((100% - var(--app-canvas-width)) / 2 + var(--app-margin-laptop)));
-  block-size: calc(var(--app-sp-7) + var(--app-sp-5));
+  block-size: var(--canvas-bar);
   gap: var(--app-sp-4);
 }
 .app-canvas .app-topbar-l:where(:not([data-trace-bar])) nav {

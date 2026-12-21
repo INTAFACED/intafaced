@@ -25,6 +25,7 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account }: Bar
         <a href={links.account}>{t('Account')}</a>
         {widgets && (
           <Key variant="quiet" data-trace-widgets="" aria-haspopup="dialog" onClick={widgets}>
+            <Icon name="sliders" small />
             {t('Widgets')}
           </Key>
         )}
