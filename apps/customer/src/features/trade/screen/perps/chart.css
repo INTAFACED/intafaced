@@ -502,9 +502,8 @@
   .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.5rem;
   }
-  /* A refusal the chart says first, straight under the strip (an interval the address asks for that the feed does not
-     offer, a price source refused), stands clear of the strip as a failed read's note does, never under its keys. */
-  .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']) {
+  .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
+  .pdc-main > .order-bar + .chart-body > :is(.lt-state, .lt-note):first-child {
     margin-block-start: 2.5rem;
   }
   .order-bar > :not(.ohlc) {

@@ -18,7 +18,7 @@ export { personSendStepUp } from './person-send-terms';
 export { standingCopy } from './screen/standing-copy';
 export { type HomeHolding, type HomePortfolio, moneyUnitOf, useDisplayRate, useHomePortfolio } from './screen/portfolio-source';
 export { type PartnerRead, usePartnerStanding, useStanding } from './screen/standing-data';
-export { type SourceLine, venueLines, venueWithdrawalLines, walletLines } from './screen/activity-sources';
+export { type SourceLine, isClosingPerpFill, venueLines, venueWithdrawalLines, walletLines } from './screen/activity-sources';
 export { useLotBook, useValueOverTime } from './screen/pnl-source';
 export { withdrawStepUpCopy } from './withdraw-step-up-copy';
 export { MoveMoneySheet, type MoveStart } from './move/MoveMoneySheet';
