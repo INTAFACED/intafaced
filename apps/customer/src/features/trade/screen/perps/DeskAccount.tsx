@@ -144,6 +144,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
     : [];
   const summit = useSummit();
+  const unread = summit ? 'Today unread short' : 'Today unread';
   const risk = <div className="account-risk">{figures}</div>;
   const overview = (
     <div className="account-overview">
@@ -170,13 +171,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">
           <span className="muted">
-            {t(
-              day.failure && day.failure.code !== NOT_OFFERED
-                ? 'Today unread'
-                : !day.data && !day.failure
-                  ? 'Today reading'
-                  : 'Today unknown',
-            )}
+            {t(day.failure && day.failure.code !== NOT_OFFERED ? unread : !day.data && !day.failure ? 'Today reading' : 'Today unknown')}
           </span>
         </p>
       ) : (

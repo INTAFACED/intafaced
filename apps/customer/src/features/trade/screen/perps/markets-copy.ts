@@ -88,6 +88,7 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Today unknown': 'The venue publishes no change for today.',
   'Today reading': 'Reading today’s change…',
   'Today unread': 'Today’s change was not read from the venue.',
+  'Today unread short': 'Today’s change didn’t load.',
   Overview: 'Overview',
   'Free to trade': 'Free to trade',
   'Can withdraw': 'Can withdraw',
