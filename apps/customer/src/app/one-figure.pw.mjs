@@ -232,7 +232,7 @@ test('desktop portfolio matches the shipped layout and fits the viewport', async
     [2560, 1440, 589, 2054, 512, 582, 989, 1129],
     [5120, 1440, 1976, 3551, 512, 582, 989, 1129],
     [1024, 768, 0, 678, 322, 393, 388, 560],
-    [1280, 720, 0, 934, 328, 399, 319, 689],
+    [1280, 720, 0, 934, 328, 399, 319, 557],
   ]) {
     await page.setViewportSize({ width, height });
     await expect

@@ -1457,3 +1457,21 @@
     block-size: var(--overview);
   }
 }
+@media (width < 2200px) and (720px <= height < 760px) {
+  .portfolio-main:has(> .portfolio-table:not([hidden])):has([data-testid='home-open'] tbody tr) {
+    grid-template-rows: var(--overview) var(--app-portfolio-tabs) minmax(0, 1fr) calc(4 * var(--app-portfolio-data) + var(--app-sp-2));
+  }
+  .portfolio-main:has(> .portfolio-table:not([hidden])) > .portfolio-panels:has([data-testid='home-open'] tbody tr) {
+    display: block;
+  }
+  .portfolio-panels [data-testid='home-open'] .app-panel__head {
+    padding-block: 0;
+    min-block-size: var(--app-portfolio-data);
+  }
+  .portfolio-panels [data-testid='home-open'] :is(th, td) {
+    padding-block: 0;
+  }
+  .portfolio-panels [data-testid='home-open'] thead th {
+    block-size: var(--app-portfolio-row);
+  }
+}
