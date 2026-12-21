@@ -431,8 +431,10 @@ describe('void an authorization', () => {
     await atRail.wait;
     const capturing = pay.capture(payment.id);
     release.open();
-    await expect(voiding).resolves.toMatchObject({ status: 'failed' });
-    await expect(capturing).rejects.toMatchObject({ code: 'pay.invalid_transition' });
+    await Promise.all([
+      expect(voiding).resolves.toMatchObject({ status: 'failed' }),
+      expect(capturing).rejects.toMatchObject({ code: 'pay.invalid_transition' }),
+    ]);
     expect(card.captured.size).toBe(0);
     expect(await clearingOf(merchantId)).toBe(0n);
   });
@@ -450,8 +452,10 @@ describe('void an authorization', () => {
     await atRail.wait;
     const voiding = pay.voidAuthorization(payment.id, { voidId: 'v-late-race' });
     release.open();
-    await expect(capturing).resolves.toMatchObject({ status: 'captured' });
-    await expect(voiding).rejects.toMatchObject({ code: 'pay.invalid_transition', detail: { from: 'captured' } });
+    await Promise.all([
+      expect(capturing).resolves.toMatchObject({ status: 'captured' }),
+      expect(voiding).rejects.toMatchObject({ code: 'pay.invalid_transition', detail: { from: 'captured' } }),
+    ]);
     expect(card.voidCalls).toBe(0);
     expect(await clearingOf(merchantId)).toBe(amt('10'));
   });
