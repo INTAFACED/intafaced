@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG, ruleOf } from '../ci/lint-ratchet.mjs';
+import { spawnToolSync } from '../scripts/tool-spawn.mjs';
 
 export const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 export const CEILINGS = 'apps/customer/kit-ceilings.json';
@@ -23,7 +24,7 @@ function countsOf(diagnostics, rules = RULES) {
 }
 
 export function countTree(cwd = ROOT, paths = [SCOPE]) {
-  const run = spawnSync(join(ROOT, 'node_modules', '.bin', 'oxlint'), ['-c', CONFIG, '--format', 'json', ...paths], {
+  const run = spawnToolSync(join(ROOT, 'node_modules', '.bin', 'oxlint'), ['-c', CONFIG, '--format', 'json', ...paths], {
     cwd,
     encoding: 'utf8',
     maxBuffer: 512 * 1024 * 1024,

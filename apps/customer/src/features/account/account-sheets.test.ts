@@ -34,7 +34,7 @@ describe("the account rooms' sheets", () => {
       );
     };
     const stray = sheets(here)
-      .map((file) => relative(here, file))
+      .map((file) => relative(here, file).split('\\').join('/'))
       .filter((file) => !SCOPED.includes(file) && !imported(file));
     expect(stray).toEqual([]);
   });
