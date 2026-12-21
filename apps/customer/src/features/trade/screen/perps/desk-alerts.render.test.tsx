@@ -237,6 +237,48 @@ describe('the perp desk alerts panel', () => {
     expect(posted('notify.alerts').length).toBe(2);
   });
 
+  // Catches: an alert on one of INTAFACED's own markets shown by its raw id, with a mark nothing reads. Every other case here watches a venue market, whose id is its name.
+  it('names the INTAFACED market of an alert saved before the desk change, with its mark, and says so when either is unreadable (#16339)', async () => {
+    const [PRICED, DARK, GONE] = ['5', '7', '9'].map(
+      (n) => `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`,
+    ) as [string, string, string];
+    const on = (marketId: string, targetPrice: string) => row({ id: marketId, marketId, market: { kind: 'ours', marketId }, targetPrice });
+    const rest = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+    const listed = (id: string, base: string) => ({ id, base, quote: 'USDC', symbol: `${base}/USDC`, precision: { price: '0.01' } });
+    answers['notify.alerts'] = () => trpc({ items: [on(PRICED, '6500'), on(DARK, '90'), on(GONE, '7')], evaluation: LIVE });
+    const firedAt = '2026-12-02T09:30:00.000Z';
+    const fired = { alertId: ID, seq: 1, marketId: PRICED, condition: 'greater_than', targetPrice: '6400', markPrice: '6401', firedAt };
+    answers['notify.alertTriggers'] = () =>
+      trpc({ retentionDays: 7, items: [{ ...fired, notificationId: null, deliveries: [], webhook: null }] });
+    answers['v1/markets'] = () => rest([listed(PRICED, 'BTC'), listed(DARK, 'ETH')]);
+    const nulls = 'high low bidVolume askVolume vwap close previousClose change percentage average baseVolume quoteVolume'.split(' ');
+    const at = { timestamp: TEST_NOW_MS, datetime: new Date(TEST_NOW_MS).toISOString() };
+    const ticker = { symbol: 'BTC/USDC', ...at, bid: '6000.1', ask: '6000.2', last: '6100', open: '5900' };
+    answers['v1/ticker/BTC/USDC'] = () => rest({ ...Object.fromEntries(nulls.map((name) => [name, null])), ...ticker });
+    answers['v1/ticker/ETH/USDC'] = () => rest({ code: 'ExchangeNotAvailable', message: 'down' }, 503);
+    act(() =>
+      root.render(
+        <TestSessionProvider value={session}>
+          <Desk />
+        </TestSessionProvider>,
+      ),
+    );
+    await settle();
+    expect(q('[data-testid="perps-alert-fired"]')!.textContent).toContain('BTC/USDC on INTAFACED');
+    act(() => byText('Manage')!.click());
+    await settle();
+    expect([...host.querySelectorAll('[data-testid="perps-alert-row"]')].map((one) => one.textContent)).toEqual([
+      'BTC/USDC on INTAFACEDRises above 6500',
+      'ETH/USDC on INTAFACEDRises above 90Its price can’t be read, so this can’t fire now.',
+      'Market no longer listedRises above 7',
+    ]);
+    act(() => byLabel('Edit the alert on BTC/USDC on INTAFACED at 6500')!.click());
+    await settle();
+    expect(field('Market').value).toBe('BTC/USDC on INTAFACED');
+    act(() => byText('Mark: 6000.15')!.click());
+    expect(field('Target price').value).toBe('6000.15');
+  });
+
   it('deletes an alert through notify.deleteAlert and reads the list again', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
     act(() =>
