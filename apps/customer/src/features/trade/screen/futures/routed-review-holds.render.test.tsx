@@ -240,6 +240,39 @@ const RESTING = {
 };
 
 describe('the routed review waits for the daily loss limit like the single and split reviews (#13005 1)', () => {
+  // Catches: the outer route matching while the chosen venue priced another market. The single-venue tests have no nested quote.
+  it('a different market in the selected route never opens confirmation', async () => {
+    const wrong = route('hyperliquid', 'TEST Venue');
+    wrong.chosen.preview.value = { ...wrong.chosen.preview.value, symbol: 'ETH-PERP' };
+    routePreview.mockResolvedValueOnce({ ok: true, data: wrong });
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    expect(routedReview()).toBeNull();
+    expect(ticket().textContent).toContain('different market');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // Catches: confirmation after expiry before the timer fires in a suspended tab. Advancing timers normally hides that gap.
+  it('a delayed timer cannot let a routed market order through after its price expires', async () => {
+    vi.useFakeTimers({ now: new Date(ASOF), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      render();
+      await chooseType('Market');
+      type(ticketField('Size (BTC)'), '0.01');
+      await press(button(ticket(), 'Review long'));
+      const confirm = button(routedReview()!, 'Open long');
+      expect(confirm.disabled).toBe(false);
+      vi.setSystemTime(Date.parse(ASOF) + 15001);
+      await press(confirm);
+      expect(run).not.toHaveBeenCalled();
+      expect(confirm.disabled).toBe(true);
+      expect(routedReview()!.textContent).toContain('out of date');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('past an advisory limit, Confirm waits for "open it anyway" and sends nothing; ticked, the order is sent once', async () => {
     loss.view = REACHED;
     run.mockResolvedValue(RESTING);

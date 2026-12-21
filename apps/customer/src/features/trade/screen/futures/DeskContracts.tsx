@@ -192,7 +192,7 @@ export function Contracts({
         {owner ? null : <WalletBar />}
         {owner ? (
           <TicketRead
-            key={`t:${market.symbol}`}
+            key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}
             status={status}
             market={market}
             owner={owner}
