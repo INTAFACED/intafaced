@@ -312,6 +312,7 @@
 }
 .portfolio-spark {
   inline-size: 90px;
+  max-inline-size: 8vw;
   margin-inline-start: auto;
 }
 .portfolio-spark svg {
