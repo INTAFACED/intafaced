@@ -24,8 +24,8 @@
     "@intafaced/sbe-codec": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
-    "fastify": "^5.12.9",
-    "ws": "^8.23.2",
+    "fastify": "^5.12.10",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
