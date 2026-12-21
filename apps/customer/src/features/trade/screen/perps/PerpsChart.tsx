@@ -69,7 +69,7 @@ import { DeskIcon } from './desk-icons';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
-import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, revealPhonePlot, type DeskChartMenu } from './DeskChartTools';
 import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
@@ -207,7 +207,7 @@ export function PerpsChart({
   const venue = useVenueApi();
   const { timeZone, language, accessibleColours } = usePreferences();
   const ownView = useChartView(testId);
-  const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
+  const [{ range, picked, volume = true }, saveView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
   const bookOpen = bookPicked ?? bookStartsOpen;
   const bookId = useId();
@@ -366,6 +366,10 @@ export function PerpsChart({
     dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
 
+  const setView = (next: ChartView) => {
+    if (next.picked !== picked || next.range !== range) revealPhonePlot(host);
+    saveView(next);
+  };
   const pressMenu = (id: DeskChartMenu, key: HTMLButtonElement) => {
     if (menu?.id === id) return closeMenu();
     flushSync(() => setMenu({ id, at: under(key, MENU_WIDTH_REM[id]) }));
