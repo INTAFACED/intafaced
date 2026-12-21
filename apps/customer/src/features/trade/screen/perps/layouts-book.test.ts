@@ -315,6 +315,19 @@ describe("the perp desk's layouts, kept with the account", () => {
     expect(names(await laptop.open(null, null))).toEqual(PRESETS);
   });
 
+  // Catches: opening a second saved layout in another tab silently overwrote its market with the first tab's selection.
+  it('opens a signed-in tab on the requested layout and its market even on a fresh device', async () => {
+    const a = account();
+    const source = await device().open('a', a.io);
+    await change(source, (held) => showing(make('Scalp')(held), on('SOL-PERP')));
+    const target = named(source, 'Scalp').id;
+    await change(source, (held) => showing(make('Slow')(held), on('ETH-PERP')));
+    const second = await device().open('a', a.io, 'perps', target);
+    expect(second.view()).toMatchObject({ layouts: { active: target }, opening: 'SOL-PERP' });
+    expect(source.view().opening).toBeNull();
+    expect(leftOn(shown(source)!)).toBe('ETH-PERP');
+  });
+
   it('signed out, layouts stay on this device, on the market they were left on', async () => {
     const laptop = device();
     const book = await laptop.open(null, null);
