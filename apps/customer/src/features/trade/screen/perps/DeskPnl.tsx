@@ -110,7 +110,11 @@ function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; v
           options={RANGES.map((r) => ({ value: r, label: RANGE_WORD[r], name: words(RANGE_NAME[r]) }))}
         />
       </div>
-      <ReadProblem failure={summary.failure ?? problem} venueName={status.venue.displayName} />
+      <ReadProblem
+        failure={summary.failure ?? problem}
+        venueName={status.venue.displayName}
+        retry={summary.failure ? summary.reload : read.reload}
+      />
       <div className="pdl-lines">
         <section aria-label={t('Value')}>
           <p className="pdl-note">{t('Value')}</p>
@@ -217,7 +221,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     );
   return (
     <div className="pdl">
-      <ReadProblem failure={unsigned ? null : read.failure} venueName={status.venue.displayName} />
+      <ReadProblem failure={unsigned ? null : read.failure} venueName={status.venue.displayName} retry={read.reload} />
       {masked ? <p className="pdl-note">{t('Journal masked')}</p> : null}
       {journal ? (
         <>

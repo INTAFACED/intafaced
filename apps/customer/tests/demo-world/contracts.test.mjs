@@ -33,6 +33,7 @@ const REST = {
   'ticker/*': tickerSchema,
   time: serverTimeSchema,
   tickers: z.record(z.string(), tickerSchema),
+  'venue/account-history': asOf(door.venueAccountHistorySchema),
   'venue/account-mode': asOf(door.venueAccountModeSchema),
   'venue/account-summary': asOf(door.venueAccountSummarySchema),
   'venue/agent-accounts': agentAccountsSchema,
@@ -136,6 +137,23 @@ describe('the demo world answers what the services answer', () => {
         .map((key) => `/api/${key.replace(':', '/trpc/')}`),
     ];
     expect(held.filter((path) => !served.has(path))).toEqual([]);
+  });
+
+  // Catches: a missing history route offering a retry on a healthy desk or reporting missing P&L as zero.
+  it('the demo account has no published history for each supported range', () => {
+    for (const range of door.venueHistoryRangeSchema.options) {
+      const path = `/api/v1/venue/account-history?range=${range}`;
+      const answer = ask(path, true);
+      expect(answer?.status).toBe(200);
+      expect(REST['venue/account-history'].parse(answer.json).value).toEqual({
+        range,
+        asset: 'USDC-PERP',
+        accountValue: { known: false },
+        pnl: { known: false },
+      });
+      expect(ask(path, false)?.status).not.toBe(200);
+    }
+    expect(ask('/api/v1/venue/account-history?range=invalid', true)?.status).not.toBe(200);
   });
 
   // Catches: a recorded, seeded or fixture REST answer the app's own schema refuses, which a picture test shows only as
