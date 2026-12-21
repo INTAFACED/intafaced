@@ -22,6 +22,7 @@ pub mod card_programme;
 pub mod cards;
 pub mod credit_previews;
 pub mod db;
+pub mod dispute_desk;
 pub mod door;
 pub mod earn;
 pub mod env;
