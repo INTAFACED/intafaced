@@ -101,6 +101,7 @@ export function LayoutTabs({
   presets,
   names,
   markets,
+  windows,
   layer,
 }: {
   state: PerpLayouts;
@@ -115,6 +116,7 @@ export function LayoutTabs({
   presets: readonly DeskPerpPresetId[];
   names: Record<DeskPerpPresetId, string>;
   markets: Markets;
+  windows?: { open: (layout: string) => void; disconnect: (() => void) | null } | null;
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
@@ -132,7 +134,13 @@ export function LayoutTabs({
   const presetsLeave = useLeaving(adding || null);
   return (
     <div className="pd-layouts">
-      <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts" ref={fitLayoutStrip}>
+      <nav
+        className="workspace-tabs lt-scroll-row"
+        data-window-tabs={windows ? true : undefined}
+        aria-label={t('Layouts')}
+        data-testid="perps-layouts"
+        ref={fitLayoutStrip}
+      >
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
@@ -175,6 +183,26 @@ export function LayoutTabs({
                     onSelect: () => setDeleting(one),
                     testId: `perps-delete-${one.id}`,
                   },
+                  ...(windows
+                    ? [
+                        {
+                          key: 'linked-tab',
+                          label: t('Open linked tab'),
+                          onSelect: () => windows.open(one.id),
+                          testId: `perps-window-${one.id}`,
+                        },
+                      ]
+                    : []),
+                  ...(shown && windows?.disconnect
+                    ? [
+                        {
+                          key: 'disconnect-tab',
+                          label: t('Disconnect tab'),
+                          onSelect: windows.disconnect,
+                          testId: 'perps-window-disconnect',
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
