@@ -1,19 +1,21 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { BANK_ACTIVITY_NOTES } from '@intafaced/contracts/bank-activity-procedures';
-import { Grid, PageHead, Skel } from '@intafaced/ui/app';
+import { Grid, PageHead, Skel, useAppProduct } from '@intafaced/ui/app';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
 import { APP_CHAIN_ID, WalletProvider } from '../../protocol';
 import { useSession } from '../../session';
-import { useVenueMode, VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
+import { useTradingAddress, useVenueMode, VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
 import { AppFrame } from './activity-app';
 import { ActivityBoard, type BoardRead } from './ActivityBoard';
+import { useActivityScope } from './ActivityNoteField';
 import { ActivityView } from './ActivityViews';
 import { activityCsv, sourceCsv, sourceCsvCount } from './activity-csv';
 import { ledgerEntries, sourceEntries, type Entry } from './activity-entries';
 import { askedOfTheBank, NO_FILTERS, serverOptions, type ActivityFilters } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
+import { previousActivity, rememberActivity, type ActivityVisit } from './activity-return';
 import { useActivityReading } from './activity-reading';
 import { fillFromSearch, groupActivityPages, lineGroups, titleOf, viewFromSearch } from './activity-view';
 import { moneyCopy } from './copy';
@@ -26,8 +28,8 @@ function useSavedNotes() {
 }
 
 export default function Activity({ search }: { search: string }) {
+  const scope = useActivityScope();
   const venue = useVenueMode();
-  const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
   const status = venue.mode === 'on' && venue.status.available ? venue.status : null;
   const fillOnLedger = venue.mode !== 'checking' && !status && fillFromSearch(search) !== null;
   const view = viewFromSearch(search) ?? (fillOnLedger ? 'trades' : null);
@@ -39,20 +41,19 @@ export default function Activity({ search }: { search: string }) {
     ) : (
       children
     );
-  const page = { search, filters, onFilters: setFilters };
   return (
     <AppFrame>
       <div data-testid="if-money">
-        <Grid>
+        <Grid key={scope}>
           {inWallet(
             view ? (
               <ActivityView view={view} search={search} status={status} />
             ) : venue.mode === 'checking' ? (
               <Reading mode={venue} />
             ) : status ? (
-              <VenueActivity {...page} status={status} />
+              <VenueList search={search} status={status} />
             ) : (
-              <LedgerActivity {...page} />
+              <ActivityList search={search} status={null} />
             ),
           )}
         </Grid>
@@ -77,9 +78,31 @@ function Reading({ mode }: { mode: VenueMode }) {
   );
 }
 
-type Page = { search: string; filters: ActivityFilters; onFilters: (next: ActivityFilters) => void };
+type Page = {
+  search: string;
+  filters: ActivityFilters;
+  onFilters: (next: ActivityFilters) => void;
+  returning: ActivityVisit | null;
+  remember: (visit: ActivityVisit) => void;
+};
 
-function VenueActivity({ search, filters, onFilters, status }: Page & { status: VenueUp }) {
+function VenueList({ search, status }: { search: string; status: VenueUp }) {
+  const owner = useTradingAddress();
+  const source = JSON.stringify([status.chainId, status.test, owner]);
+  return <ActivityList key={source} search={search} status={status} source={source} />;
+}
+
+function ActivityList({ search, status, source = 'ledger' }: { search: string; status: VenueUp | null; source?: string }) {
+  const { api } = useSession();
+  const desktop = useAppProduct() === 'desktop';
+  const scope = JSON.stringify([useActivityScope(), source, search]);
+  const [returning] = useState(() => (desktop ? previousActivity(api, scope) : null));
+  const [filters, onFilters] = useState<ActivityFilters>(returning?.filters ?? NO_FILTERS);
+  const page = { search, filters, onFilters, returning, remember: (visit: ActivityVisit) => rememberActivity(api, scope, visit) };
+  return status ? <VenueActivity {...page} status={status} /> : <LedgerActivity {...page} />;
+}
+
+function VenueActivity({ search, filters, onFilters, status, ...visit }: Page & { status: VenueUp }) {
   const { t } = activityPageCopy.useCopy();
   const { t: bank } = moneyCopy.useCopy();
   const { api, userId } = useSession();
@@ -120,6 +143,7 @@ function VenueActivity({ search, filters, onFilters, status }: Page & { status: 
   };
   return (
     <ActivityBoard
+      {...visit}
       search={search}
       read={board}
       filters={filters}
@@ -145,7 +169,7 @@ function VenueActivity({ search, filters, onFilters, status }: Page & { status: 
   );
 }
 
-function LedgerActivity({ search, filters, onFilters }: Page) {
+function LedgerActivity({ search, filters, onFilters, ...visit }: Page) {
   const { t } = activityPageCopy.useCopy();
   const { t: bank } = moneyCopy.useCopy();
   const { saved, onNote } = useSavedNotes();
@@ -185,6 +209,7 @@ function LedgerActivity({ search, filters, onFilters }: Page) {
   };
   return (
     <ActivityBoard
+      {...visit}
       search={search}
       read={board}
       filters={filters}
