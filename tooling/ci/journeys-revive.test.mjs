@@ -1297,7 +1297,7 @@ test('the time limit is read from the workflow, and only a job that ran that lon
 test("#14094: a red desk part and the roll-up after it are the check's own red; any other red job is the pull request's", () => {
   const { job, parts } = HELD_CHECKS[0];
   const run = (deskConclusion, other) => [
-    { id: 1, name: 'Money rooms', conclusion: 'success', steps: [{ name: 'Money screen in the harness', conclusion: 'success' }] },
+    { id: 1, name: 'Money rooms (1/2)', conclusion: 'success', steps: [{ name: 'Money screen in the harness', conclusion: 'success' }] },
     { id: 2, name: 'Perp desk frame (1/2)', conclusion: 'success', steps: [{ name: PERP, conclusion: 'success' }] },
     { id: 3, name: 'Perp desk frame (2/2)', conclusion: deskConclusion, steps: [{ name: PERP, conclusion: deskConclusion }] },
     { id: 4, name: job, conclusion: deskConclusion, steps: [{ name: 'Every part passed', conclusion: deskConclusion }] },

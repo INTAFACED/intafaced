@@ -3,6 +3,7 @@ import { clearingPendingMessage, heldInSettlementOf } from './funds.js';
 import { postPayRecipe } from '../ledger-receipt.js';
 import { FRESH, settleGuardRefusal } from '../seams/guards.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { formatAmount, merchantProceeds, parseAmount, recipes } from '@intafaced/ledger-client';
 import { assertRailMayMoveValue } from '../rails/posture.js';
 import { assertPayoutDestinationKind, DestinationKindError } from '../payout-destination.js';
@@ -20,6 +21,7 @@ import { readPricingSnapshots } from '../control/snapshots.js';
 import {
   finalizePayoutIdentity,
   PayoutAdmissionError,
+  type PayoutAdmission,
   insertPayoutAdmission,
   loadPayoutAdmission,
   payoutTransaction,
@@ -47,6 +49,49 @@ import {
   refuseUnusableRail,
   toSettlement,
 } from './internal.js';
+
+const PAST_THE_FINAL_CHECKPOINT = ['dispatched', 'rail_accepted', 'rail_refused', 'settled', 'reversed'];
+
+const PayoutOutcomeKindRow = z.object({ kind: z.string() });
+
+async function closeCancelledPayoutAttempt(svc: PayServiceInternal, connection: Sql, admission: PayoutAdmission): Promise<boolean> {
+  const rows = PayoutOutcomeKindRow.array().parse(
+    await connection`SELECT kind FROM pay.payout_outcomes WHERE admission_id=${admission.id}`,
+  );
+  const kinds = new Set(rows.map((row) => row.kind));
+  if (!kinds.has('identity_cancelled')) return false;
+  if (PAST_THE_FINAL_CHECKPOINT.some((kind) => kinds.has(kind))) return false;
+  const held = payoutHoldKeys(admission.settlement_id, admission.attempt);
+  if ((await svc.ledger.getTxByKey(held.legacy)) || (await svc.ledger.getTxByKey(held.proceeds))) return false;
+  const moved = await connection`
+    UPDATE pay.settlements
+       SET payout_attempts = payout_attempts + 1, updated_at = now()
+     WHERE id = ${admission.settlement_id} AND status IN ('posted', 'failed') AND payout_attempts = ${admission.attempt}
+    RETURNING id
+  `;
+  return moved.length > 0;
+}
+
+class RailWaitElapsed extends Error {
+  constructor(readonly waitedMs: number) {
+    super(`rail did not answer within ${waitedMs} ms`);
+    this.name = 'RailWaitElapsed';
+  }
+}
+
+async function boundedRailWait<T>(call: Promise<T>, waitMs: number | null): Promise<T> {
+  if (waitMs === null) return call;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const elapsed = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RailWaitElapsed(waitMs)), waitMs);
+  });
+  call.catch(() => undefined);
+  try {
+    return await Promise.race([call, elapsed]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function payoutSettlement(
   svc: PayServiceInternal,
@@ -222,7 +267,14 @@ export async function payoutSettlement(
           svc.identityAuthorityGuard,
         );
       } catch (error) {
-        if (error instanceof PayoutAdmissionError) throw new PayError(error.message, error.code);
+        if (error instanceof PayoutAdmissionError) {
+          const closed = error.code === 'pay.identity_admission_denied' && (await closeCancelledPayoutAttempt(svc, connection, admission));
+          throw new PayError(
+            error.message,
+            error.code,
+            closed ? { settlementId: admission.settlement_id, attemptClosed: admission.attempt } : undefined,
+          );
+        }
         throw error;
       }
       const proceedsPlan = settlementLedgerPlan({
@@ -310,7 +362,7 @@ export async function payoutSettlement(
           });
         let result: Awaited<ReturnType<typeof adapter.payout>>;
         try {
-          result = await withRailSpan(adapter.id, 'payout', () => adapter.payout(instruction));
+          result = await withRailSpan(adapter.id, 'payout', () => boundedRailWait(adapter.payout(instruction), svc.payoutRailWaitMs));
         } catch (error) {
           await svc.accountRailOutcome({
             kind: 'throw',
@@ -318,6 +370,13 @@ export async function payoutSettlement(
             railId: admission.rail_id,
             connection,
           });
+          if (error instanceof RailWaitElapsed) {
+            throw new PayError(
+              `Payout rail did not answer within ${error.waitedMs} ms; the hold stays until the rail says what happened to the original key`,
+              'pay.rail_outcome_unknown',
+              { settlementId: admission.settlement_id, idempotencyKey, state: 'dispatched', waitedMs: error.waitedMs },
+            );
+          }
           if (priorDispatched) throw unknownDispatch('Earlier payout dispatch is unknown; original hold remains');
           throw error;
         }

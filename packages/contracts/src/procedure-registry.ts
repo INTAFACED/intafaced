@@ -124,6 +124,7 @@ import * as m_bank_currencies_2_procedures from './bank-currencies-2-procedures.
 import * as m_bank_currencies_procedures from './bank-currencies-procedures.js';
 import * as m_bank_deposit_procedures from './bank-deposit-procedures.js';
 import * as m_bank_direct_debits_procedures from './bank-direct-debits-procedures.js';
+import * as m_bank_dispute_desk_procedures from './bank-dispute-desk-procedures.js';
 import * as m_bank_dormancy_procedures from './bank-dormancy-procedures.js';
 import * as m_bank_earn_2_procedures from './bank-earn-2-procedures.js';
 import * as m_bank_earn_procedures from './bank-earn-procedures.js';
@@ -145,6 +146,8 @@ import * as m_bank_own_moves_procedures from './bank-own-moves-procedures.js';
 import * as m_bank_partner_holds_procedures from './bank-partner-holds-procedures.js';
 import * as m_bank_pay_links_procedures from './bank-pay-links-procedures.js';
 import * as m_bank_pay_yourself_procedures from './bank-pay-yourself-procedures.js';
+import * as m_bank_payment_dispute_procedures from './bank-payment-dispute-procedures.js';
+import * as m_bank_personal_refund_procedures from './bank-personal-refund-procedures.js';
 import * as m_bank_personal_request_procedures from './bank-personal-request-procedures.js';
 import * as m_bank_plans_procedures from './bank-plans-procedures.js';
 import * as m_bank_portfolio_procedures from './bank-portfolio-procedures.js';
@@ -319,6 +322,7 @@ import * as m_pay_merchant_receiving_wallet_procedures from './pay-merchant-rece
 import * as m_pay_merchant_stores_procedures from './pay-merchant-stores-procedures.js';
 import * as m_pay_pay_halts_procedures from './pay-pay-halts-procedures.js';
 import * as m_pay_payment_procedures from './pay-payment-procedures.js';
+import * as m_pay_provider_terms_procedures from './pay-provider-terms-procedures.js';
 import * as m_pay_rail_health_procedures from './pay-rail-health-procedures.js';
 import * as m_pay_resolve_link_procedures from './pay-resolve-link-procedures.js';
 import * as m_pay_sandbox_funds_procedures from './pay-sandbox-funds-procedures.js';
@@ -1287,6 +1291,14 @@ const part_bank_direct_debits_procedures: readonly ProcedureRecord[] = [
   m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_LIST,
 ];
 
+const part_bank_dispute_desk_procedures: readonly ProcedureRecord[] = [
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_DESK,
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_CASE,
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_ASK,
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_DECIDE,
+  m_bank_dispute_desk_procedures.BANK_PAYMENT_DISPUTE_QUESTIONS,
+];
+
 const part_bank_dormancy_procedures: readonly ProcedureRecord[] = [m_bank_dormancy_procedures.BANK_DORMANCY_NOTICES];
 
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
@@ -1466,6 +1478,31 @@ const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
+];
+
+const part_bank_payment_dispute_procedures: readonly ProcedureRecord[] = [
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ELIGIBILITY,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_OPEN,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_LIST,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_GET,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ADD_EVIDENCE,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_RESPOND,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_OFFER,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ANSWER_OFFER,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ESCALATE,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_WITHDRAW,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_ACCEPT_DECISION,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_APPEAL,
+  m_bank_payment_dispute_procedures.BANK_PAYMENT_DISPUTE_DECIDE,
+];
+
+const part_bank_personal_refund_procedures: readonly ProcedureRecord[] = [
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ASK,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_CANCEL,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_DECLINE,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_ISSUE,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_FOR_TRANSFER,
+  m_bank_personal_refund_procedures.BANK_PERSONAL_REFUND_LIST,
 ];
 
 const part_bank_personal_request_procedures: readonly ProcedureRecord[] = [
@@ -3011,10 +3048,18 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_GET,
   m_pay_payment_procedures.PAY_PAYMENT_VIEWS_LIST,
   m_pay_payment_procedures.PAY_PAYMENT_REFUND,
+  m_pay_payment_procedures.PAY_PAYMENT_VOID,
   m_pay_payment_procedures.PAY_PAYMENT_VIEWS_DELETE,
   m_pay_payment_procedures.PAY_PAYMENT_UNMASK,
   m_pay_payment_procedures.PAY_PAYMENT_VIEWS_CREATE,
   m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_LIST,
+];
+
+const part_pay_provider_terms_procedures: readonly ProcedureRecord[] = [
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_LIST,
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_HISTORY,
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_SET,
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_QUOTE,
 ];
 
 const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [m_pay_rail_health_procedures.PAY_RAIL_HEALTH];
@@ -3251,6 +3296,7 @@ const part_quant_backtest_procedures: readonly ProcedureRecord[] = [
   m_quant_backtest_procedures.QUANT_BACKTEST_MONTE_CARLO,
   m_quant_backtest_procedures.QUANT_BACKTEST_HISTORY,
   m_quant_backtest_procedures.QUANT_BACKTEST_RENAME,
+  m_quant_backtest_procedures.QUANT_BACKTEST_GET,
 ];
 
 const part_quant_health_procedures: readonly ProcedureRecord[] = [m_quant_health_procedures.QUANT_HEALTH];
@@ -3314,6 +3360,7 @@ const part_quant_result_share_procedures: readonly ProcedureRecord[] = [
   m_quant_result_share_procedures.QUANT_RESULT_SHARE_CREATE,
   m_quant_result_share_procedures.QUANT_RESULT_SHARE_REVOKE,
   m_quant_result_share_procedures.QUANT_RESULT_SHARE_PUBLIC,
+  m_quant_result_share_procedures.QUANT_RESULT_SHARE_EMBED,
 ];
 
 const part_quant_sandbox_procedures: readonly ProcedureRecord[] = [
@@ -3955,6 +4002,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_currencies_procedures,
   ...part_bank_deposit_procedures,
   ...part_bank_direct_debits_procedures,
+  ...part_bank_dispute_desk_procedures,
   ...part_bank_dormancy_procedures,
   ...part_bank_earn_2_procedures,
   ...part_bank_earn_procedures,
@@ -3976,6 +4024,8 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_partner_holds_procedures,
   ...part_bank_pay_links_procedures,
   ...part_bank_pay_yourself_procedures,
+  ...part_bank_payment_dispute_procedures,
+  ...part_bank_personal_refund_procedures,
   ...part_bank_personal_request_procedures,
   ...part_bank_plans_procedures,
   ...part_bank_portfolio_procedures,
@@ -4150,6 +4200,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_merchant_stores_procedures,
   ...part_pay_pay_halts_procedures,
   ...part_pay_payment_procedures,
+  ...part_pay_provider_terms_procedures,
   ...part_pay_rail_health_procedures,
   ...part_pay_resolve_link_procedures,
   ...part_pay_sandbox_funds_procedures,

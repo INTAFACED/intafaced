@@ -62,7 +62,7 @@ import { useNeedsYou, WorkListView } from './WorkList';
 import { useWorkList } from './work-list-data';
 import { TotalUnitNote } from './TotalFigure';
 import { useStartedTile } from './started-data';
-import { CustomiseHome } from './CustomiseHome';
+import { useCustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { useLatestNotice } from './HomeInbox';
 import { useBackupReminder } from './BackupReminder';
@@ -339,6 +339,7 @@ function useHomeReads() {
   const showMarkets = !answered || all.length > 0;
 
   const home = useHomeLayout();
+  const customise = useCustomiseHome(home);
   const shows = (id: HomeTileId) => !isHidden(home.layout, id);
   const started = useStartedTile(!hideBalances && shows('started'));
   const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
@@ -357,6 +358,7 @@ function useHomeReads() {
     showMarkets,
     activityLimit,
     home,
+    customise,
     shows,
     started,
     setNeedsYou,
@@ -400,6 +402,7 @@ function HomeFace({
   showMarkets,
   activityLimit,
   home,
+  customise,
   shows,
   started,
   setNeedsYou,
@@ -464,7 +467,7 @@ function HomeFace({
           </section>
           {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
           {started.show ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
-          <CustomiseHome home={home} />
+          {customise}
         </div>
       );
       return where ? (

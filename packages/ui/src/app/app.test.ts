@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { posix, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { appProductNow } from '../product.js';
@@ -69,9 +70,17 @@ const setOf = (product: Product) => {
     }
     throw new Error(`--app-${name} is not opaque: ${v}`);
   };
-  return { all, darkRgb };
+  const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
+    for (const m of v.matchAll(/var\(--app-([\w-]+)\)/g)) {
+      const n = m[1] ?? '';
+      if (seen.has(n)) continue;
+      seen.add(n);
+      appReadsDeep(all.get(n) ?? '', seen);
+    }
+    return seen;
+  };
+  return { all, darkRgb, appReadsDeep };
 };
-const { all } = setOf('desktop');
 const lum = (c: number[]) =>
   c
     .map((x) => x / 255)
@@ -80,15 +89,6 @@ const lum = (c: number[]) =>
 const contrast = (a: number[], b: number[]) => {
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
-};
-const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
-  for (const m of v.matchAll(/var\(--app-([\w-]+)\)/g)) {
-    const n = m[1] ?? '';
-    if (seen.has(n)) continue;
-    seen.add(n);
-    appReadsDeep(all.get(n) ?? '', seen);
-  }
-  return seen;
 };
 
 describe.each(productNames)('%s: consumer ink', (product) => {
@@ -107,7 +107,7 @@ describe.each(productNames)('%s: consumer ink', (product) => {
 });
 
 describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) => {
-  const { all, darkRgb } = setOf(product);
+  const { all, darkRgb, appReadsDeep } = setOf(product);
   // Catches: the edge token dimmed below 3:1, or made see-through so the field's fill changes it.
   // Catches: the chosen chip's selection edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
   it("--app-chosen-rim's selection edge is 3:1 or more over its wash on the page, a panel and raised", () => {
@@ -162,11 +162,26 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
     const shadow = /box-shadow:\s*([^;]+);/.exec(body)?.[1] ?? '';
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
+});
 
-  // Catches: regression of customer Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and neutral e3 specular hairline.
-  it('enforces customer type weights, solid cents, 17px hero currency and neutral e3 specular top hairline (project-state decision PR #4930)', () => {
-    expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
-    expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
+const appearance = {
+  desktop: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
+  desk: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
+  phone: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
+} satisfies Record<Product, { type: string; mono: string; radius: string }>;
+
+describe.each(productNames)('%s: shipped appearance (project-state decision PR #5070)', (product) => {
+  const { all } = setOf(product);
+  const partsCss = sheetsOf(product);
+  // Catches: an unintended change to a product's type, action corners, price legibility or sheet backing.
+  it('keeps the selected typography, corners and materials (project-state decision PR #4930)', () => {
+    const { type, mono, radius } = appearance[product];
+    expect(all.get('font-ui')?.startsWith(`'${type}'`)).toBe(true);
+    expect(all.get('font-mono')?.startsWith(`'${mono}'`)).toBe(true);
+    expect(all.get('r-action')).toBe(radius);
+    expect(css).toContain(`--app-r-action: ${radius};`);
+    expect(products[product].root['font-ui'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(products[product].root['glass-blur']).toBe('blur(20px) saturate(120%)');
     expect(all.get('testbar-h')).toBe('0px');
     expect(all.get('w-hero')).toBe('400');
     expect(all.get('w-title')).toBe('400');
@@ -231,7 +246,9 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
 
 describe("each app's own sheets (project-state decision PR #5070)", () => {
   const within = (folder: string) =>
-    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url))).filter((name) => name.endsWith('.css'));
+    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url)), { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.css'))
+      .map((name) => name.split(sep).join('/'));
   const line = () => {
     let asked = '';
     vi.stubGlobal('window', { matchMedia: (query: string) => ((asked = query), { matches: true }) });
@@ -243,11 +260,25 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
     (n) => `${n}.css`,
   );
   const moved = ['collection.css', 'scale.css'];
-  // Catches: a sheet put back in the folder both apps share, or present in one app only; each app holds every sheet itself, and
-  // the shared folder holds only the doors that choose between them.
-  it('collection.css and scale.css left the shared folder, and each app holds every sheet', () => {
+  // Catches: a shared sheet leaking into both products, or a private sheet that is never loaded.
+  // The public entry points stay paired. Follow each product's own imports from there.
+  it('keeps all product styles reachable from their own entry points', () => {
     expect(within('components').sort()).toEqual([...doors].sort());
-    for (const app of apps) expect(within(app).sort()).toEqual([...doors, ...moved].sort());
+    for (const app of apps) {
+      const files = within(app);
+      const reached = new Set(doors);
+      for (const name of reached) {
+        const source = read(`./${app}/${name}`).replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const [, specifier = ''] of source.matchAll(/@import\s*(?:url\(\s*)?['"]?([^'")\s;]+)/gi)) {
+          expect(posix.isAbsolute(specifier)).toBe(false);
+          const path = posix.join(posix.dirname(name), specifier);
+          expect(files, `${app}/${name} imports ${specifier}`).toContain(path);
+          reached.add(path);
+        }
+      }
+      expect([...reached]).toEqual(expect.arrayContaining(moved));
+      expect(files.sort()).toEqual([...reached].sort());
+    }
   });
   // Catches: a sheet drawn by both apps again, so a desktop change moves the phone, or loaded at another width than the app
   // that draws with it; nothing else reads the pair, and types don't reach CSS.

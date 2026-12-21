@@ -370,6 +370,7 @@ export function jump(state: PerpLayouts, n: number): PerpLayouts {
 }
 
 export function withDesk(state: PerpLayouts, desk: DeskWorkspaceV2): PerpLayouts {
+  if (activeLayout(state).desk === desk) return state;
   return { ...state, layouts: state.layouts.map((one) => (one.id === state.active ? { ...one, desk } : one)) };
 }
 
@@ -522,7 +523,7 @@ const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 const orderPanel = (desk: DeskWorkspaceV2) =>
   (desk.panels.find((panel) => panel.type === 'order-entry') ?? desk.panels.find((panel) => panel.type === 'positions'))!;
 
-function orderColour(desk: DeskWorkspaceV2): DeskLinkColour | undefined {
+export function orderColour(desk: DeskWorkspaceV2): DeskLinkColour | undefined {
   return desk.links?.members[orderPanel(desk).id];
 }
 
@@ -653,6 +654,9 @@ export function chooseIn(
 } {
   const panel = desk.panels.find((one) => one.id === panelId);
   if (!panel) return { desk, order: null, reached: [] };
+  const shown = marketOf(desk, panel, deskMarket);
+  if (desk.links?.members[panelId] && shown.symbol === next.symbol && shown.venue === next.venue && shown.kind === next.kind)
+    return { desk, order: null, reached: [] };
   if (isOrderSet(panel) && desk.links?.members[panelId] === undefined) return { desk, order: next, reached: [panelId] };
   const groups = createLinkGroups(linksOn(desk, deskMarket));
   let order: DeskLinkContext | null = null;
