@@ -47,8 +47,8 @@ export function HomeMarkets({
   const { t } = commandCopy.useCopy();
   const home = homeCopy.useCopy();
   const [chosen, setChosen] = useState<View | null>(null);
-  const view: View = chosen ?? (moving.gainers.length > 0 ? 'gainers' : 'volume');
   const desktop = useAppProduct() === 'desktop';
+  const view: View = chosen ?? (moving.gainers.length > 0 && !(desktop && tall) ? 'gainers' : 'volume');
   const rows = moving[view].slice(0, tall && desktop ? ROWS + 3 : ROWS);
   const main = useLaunchVenue()?.venue.displayName ?? '';
   const shared = sharedNames(rows.map((item) => item.symbol));
