@@ -263,6 +263,7 @@ export function MarketsList({
         const target = targetOf(entry);
         const full = assetName(marketName(market.base), copy);
         const perp = isPerp(entry);
+        const kind = perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot');
         const pair = (
           <>
             <span className="app-gridpair">
@@ -273,7 +274,7 @@ export function MarketsList({
                 </span>
               </span>
               <span className="app-tag" data-testid="mkt-kind">
-                {perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot')}
+                {kind}
               </span>
               {market.assetClass === 'equity' ? (
                 <span className="app-tag" data-testid="mkt-class" data-class="equity">
@@ -307,7 +308,12 @@ export function MarketsList({
               {isAnnounced(market) || target === null ? (
                 <span className="app-gridlines">{pair}</span>
               ) : (
-                <a className="app-gridlink" data-row-link="" href={target}>
+                <a
+                  className="app-gridlink"
+                  data-row-link=""
+                  href={target}
+                  aria-label={current ? `${displayName(entry)} ${kind}` : undefined}
+                >
                   <span className="app-gridlines">{pair}</span>
                 </a>
               )}

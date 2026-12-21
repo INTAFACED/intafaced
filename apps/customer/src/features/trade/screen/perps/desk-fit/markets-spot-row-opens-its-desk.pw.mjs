@@ -50,6 +50,12 @@ for (const [width, height] of [
     }
     await press(async () => {
       const board = page.getByRole('region', { name: 'Featured' });
+      if (width >= 1024) {
+        const history = page.getByText('Measure price history', { exact: true });
+        await expect(board).toBeHidden();
+        await history.press('Enter');
+      }
+      await expect(board).toBeVisible();
       await board.getByRole('group', { name: 'Show a market' }).getByRole('button', { name: 'PURR', exact: true }).click();
       return board.getByRole('link', { name: 'Buy PURR' });
     });
