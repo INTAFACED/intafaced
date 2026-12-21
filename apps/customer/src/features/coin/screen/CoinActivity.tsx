@@ -94,7 +94,7 @@ function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
   const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
   const closed = isClosingPerpFill(fill) || (result !== null && result !== 0n);
-  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.exactPrice(str(-fee)) : num.coin(str(-fee));
+  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
   const value = closed
     ? result === null
       ? t('Not reported')
