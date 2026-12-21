@@ -34,6 +34,17 @@ test("the desk checks have their own sharded job, so their growth never spends t
   assert.match(rooms, /\n {4}runs-on: ubuntu-24\.04\n/);
   assert.match(rooms, /\n {4}timeout-minutes: 20\n/, 'the limit stays 20 minutes: speed the step, never only raise the limit');
   assert.doesNotMatch(rooms, DESK_STEP, 'the rooms job runs no desk check');
+  const parts = /\n {8}part: \[([\d, ]+)\]\n/
+    .exec(rooms)?.[1]
+    .split(',')
+    .map((n) => Number(n.trim()));
+  assert.ok(parts?.length >= 2, 'the rooms are split across at least two runners');
+  assert.match(rooms, new RegExp(`\\n {4}name: Money rooms \\(\\$\\{\\{ matrix\\.part \\}\\}/${parts.length}\\)\\n`));
+  assert.match(rooms, /\n {6}fail-fast: false\n/, 'one red part never cancels the other');
+  const steps = rooms.split(/\n {6}- /).filter((s) => s.includes('pnpm exec playwright test'));
+  const partOf = (s) => Number(/\n {8}if: \$\{\{ (?:!cancelled\(\) && )?matrix\.part == (\d+) \}\}\n/.exec(s)?.[1]);
+  for (const s of steps) assert.ok(parts.includes(partOf(s)), `"${s.split('\n')[0]}" names the one part it runs in`);
+  assert.deepEqual([...new Set(steps.map(partOf))].sort(), parts, 'every part runs a room');
 
   const desk = jobText('desk');
   assert.match(desk, /\n {4}runs-on: ubuntu-24\.04\n/, 'three workers are sized for the four-core ubuntu-24.04 runner');
