@@ -415,7 +415,6 @@ function Trading({
       <div data-testid="portfolio-order">
         <div className="trace-direction" data-side={tab}>
           <strong>{t('Preview trade')}</strong>
-          {status.test && <span className="trace-test">{t('Test venue')}</span>}
           <Seg
             label={t('Buy, sell or convert')}
             chosen={tab}

@@ -556,9 +556,7 @@ function PortfolioContents({
                             </th>
                             <td>
                               {!holdingMap.has(r.asset) && byCoin.has(r.asset) && <small>{t('Perp mark')} </small>}
-                              {price(r) == null && exclusions.includes(r.asset)
-                                ? t('Rate missing')
-                                : num.historyAxisPrice(price(r), '0.01')}
+                              {price(r) == null && exclusions.includes(r.asset) ? t('Rate missing') : num.exactPrice(price(r))}
                             </td>
                             <td data-trend={trendOf(r.changeRatio)}>{moveText(r.changeRatio) ?? UNKNOWN}</td>
                             <td>
@@ -635,9 +633,7 @@ function PortfolioContents({
                   </h2>
                   <div className="portfolio-price">
                     <div>
-                      <strong>
-                        {mark !== null ? num.historyPrice(mark, '0.01', 'USD') : pair ? num.marketPrice(pair, quote?.last) : UNKNOWN}
-                      </strong>
+                      <strong>{mark !== null ? num.moneyExact(mark) : pair ? num.marketPrice(pair, quote?.last) : UNKNOWN}</strong>
                       <span data-trend={trendOf(selected.changeRatio ?? quote?.changePct24h)}>
                         {moveText(selected.changeRatio ?? quote?.changePct24h) ?? UNKNOWN}
                       </span>

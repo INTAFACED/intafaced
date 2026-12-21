@@ -2,7 +2,6 @@ import { defineCopy } from '../../../../shared/i18n';
 
 const messages = {
   'No quote': 'Awaiting quote',
-  'Test venue': 'TEST venue',
   'Spot weight': '{asset} weight',
   'At max cost': 'Value at max cost',
   'Marked value': 'Est. account value',

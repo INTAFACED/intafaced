@@ -336,7 +336,11 @@ export function MarketsList({
       ({ ticker }) => ticker?.last ?? null,
       ({ market, ticker }) => (
         <span data-slot="price" className="app-num" dir="ltr">
-          {current ? num.historyPrice(ticker?.last, '0.01', quote ? undefined : market.quote) : num.marketPrice(market, ticker?.last)}
+          {current
+            ? quote
+              ? num.exactPrice(ticker?.last)
+              : num.historyPrice(ticker?.last, market.tickSize, market.quote)
+            : num.marketPrice(market, ticker?.last)}
         </span>
       ),
     );

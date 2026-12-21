@@ -928,11 +928,6 @@
 .portfolio-ticket .app-sheet__foot {
   padding: 0;
 }
-.trace-test {
-  color: var(--app-warn);
-  font-size: var(--app-t-portfolio-detail);
-  margin-inline-end: auto;
-}
 .trace-review {
   display: grid;
   gap: var(--app-sp-1);

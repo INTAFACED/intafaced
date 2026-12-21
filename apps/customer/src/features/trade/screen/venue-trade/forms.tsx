@@ -337,13 +337,13 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
             <span>
               {t('Available')}{' '}
               <bdi>
-                {buying ? num.historyAxisPrice(trade.free, '0.01') : held} {buying ? PAY : coin}
+                {buying ? num.exactPrice(trade.free) : held} {buying ? PAY : coin}
               </bdi>
             </span>
             <span>
               {coin}{' '}
               <bdi>
-                {num.historyAxisPrice(trade.price, '0.01')} {PAY}
+                {num.exactPrice(trade.price)} {PAY}
               </bdi>
             </span>
           </div>
