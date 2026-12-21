@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { mockState, host, root, render, perps, press, key, pick, typeInto, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import PerpsScreen from '..';
 import { LAYOUTS_KEY } from '../layouts-book';
 
@@ -131,6 +131,33 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Two charts 2');
   });
 
+  // Catches: changing a copied chart can retarget the order or overwrite the source. Both broken layouts still pass the saved schema.
+  it('opens an independent copy and restores each layout with its own chart after reload', () => {
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-add"]'));
+    press(host.querySelector('[data-testid="perps-preset-summit"]'));
+    const original = kept().active;
+    const ticket = host.querySelector('[data-testid="venue-ticket"]');
+    const menu = host.querySelector(`[data-testid="perps-layout-${original}"] button[aria-haspopup="menu"]`);
+    pick(menu, `perps-duplicate-${original}`);
+    expect(shownTab()).toBe('Summit 2');
+    expect(kept().active).not.toBe(original);
+    pick(host.querySelector('[data-testid="perps-chart"] button[aria-label="Panel menu"]'), 'perps-chart-duplicate');
+    expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
+    const interval = (id: string) => host.querySelector(`[data-testid="${id}"] [data-testid="perps-chart-interval"]`);
+    expect(interval('perps-chart-2')?.getAttribute('aria-label')).toBe(interval('perps-chart')?.getAttribute('aria-label'));
+    pick(interval('perps-chart-2'), 'perps-chart-interval-4h');
+    expect(interval('perps-chart')?.getAttribute('aria-label')).not.toMatch(/4h/);
+    act(() => root!.unmount());
+    setRoot(null);
+    render(perps());
+    expect(shownTab()).toBe('Summit 2');
+    expect(interval('perps-chart-2')?.getAttribute('aria-label')).toMatch(/4h/);
+    press(host.querySelector(`[data-testid="perps-layout-${original}"] .tab-main`));
+    expect(shownTab()).toBe('Summit');
+    expect(interval('perps-chart-2')).toBeNull();
+  });
+
   it('Option, Ctrl or Cmd with an arrow on a focused border leaves the border where it is: Option switches the layout (#13056)', () => {
     render(perps());
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
@@ -202,6 +229,48 @@ describe("/trade/perps's layouts", () => {
       'ETH-PERP',
     ]);
     expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
+  });
+
+  // Catches: an incoming market from another window erased a half-written order or was replayed after clearing the size.
+  it('linked tabs never forward incoming selections or trade over a local draft', () => {
+    const postMessage = vi.fn();
+    const close = vi.fn();
+    let incoming: (message: { data: { colour: string; symbol: string } }) => void;
+    class Tab {
+      postMessage = postMessage;
+      close = close;
+      set onmessage(handler: typeof incoming) {
+        incoming = handler;
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', Tab);
+    try {
+      history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP&deskLink=11111111-1111-4111-8111-111111111111');
+      render(perps());
+      const send = (symbol: string, colour = 'green') => act(() => incoming({ data: { symbol, colour } }));
+      const size = host.querySelector<HTMLInputElement>(
+        '[data-testid="venue-ticket"] :is(input[data-testid="perps-ticket-size"], [data-testid="perps-ticket-size"] input)',
+      )!;
+      typeInto(size, '0.3');
+      send('ETH-PERP');
+      expect(host.querySelector('[data-testid="perps-tab-kept"]')).not.toBeNull();
+      expect(panelMarket('perps-ticket')).toBe('BTC-PERP');
+      expect(size.value).toBe('0.3');
+      typeInto(size, '');
+      send('NOT-LISTED');
+      send('ETH-PERP', 'unknown');
+      expect(panelMarket('perps-ticket')).toBe('BTC-PERP');
+      send('SOL-PERP');
+      expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
+      expect(postMessage).not.toHaveBeenCalled();
+      press(host.querySelector('[data-testid="venue-contract-list"] button[aria-label^="ETH-PERP "]'));
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ colour: 'green', symbol: 'ETH-PERP' });
+      pick(host.querySelector('[data-testid="perps-layout-trade"] button[aria-haspopup="menu"]'), 'perps-window-disconnect');
+      expect(close).toHaveBeenCalled();
+      expect(new URLSearchParams(location.search).has('deskLink')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('a layout reopens on the market it was left on: chart, ticket and address, by tab, key and reload (#12326)', () => {

@@ -75,8 +75,8 @@ export function PanelBody({
         status={parts.status}
         listing={parts.listing}
         perps={parts.perps}
-        market={parts.market}
-        choose={parts.choose}
+        market={shown}
+        choose={choose}
         kind={parts.kind}
         keys={keys}
         list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}

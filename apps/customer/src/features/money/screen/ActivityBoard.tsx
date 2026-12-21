@@ -73,7 +73,9 @@ type Effect = (typeof EFFECTS)[number];
 
 function effectOf(entry: Entry, effects: Readonly<Record<string, string>> | null): string | null {
   const effect = entry.taxKind === null ? null : effects?.[entry.taxKind]?.trim() || null;
-  const buys = (entry.kind === 'trade' || entry.kind === 'convert') && entry.sign === '−' && isMoney(entry.money.asset);
+  const detail = entry.line?.detail;
+  const bought = detail?.kind === 'trade' ? detail.side === 'buy' : entry.sign === '−';
+  const buys = (entry.kind === 'trade' || entry.kind === 'convert') && bought && isMoney(entry.money.asset);
   return effect === 'disposal' && buys ? 'neutral' : effect;
 }
 const effectName = (effect: string | null, t: T): string =>
@@ -366,7 +368,7 @@ export function ActivityBoard({
               {
                 label: t('Money in, {unit}', { unit }),
                 value: (
-                  <span className={figures && !/^0*(\.0*)?$/.test(figures.in) ? 'app-mask app-gain' : 'app-mask'}>
+                  <span className={figures?.in && !/^0*(\.0*)?$/.test(figures.in) ? 'app-mask app-gain' : 'app-mask'}>
                     {money(figures?.in, '+')}
                   </span>
                 ),

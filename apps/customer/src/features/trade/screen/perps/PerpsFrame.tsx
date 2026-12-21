@@ -10,7 +10,8 @@ import { createPortal, flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, ToastProvider } from '@intafaced/ui/lit';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
-import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
+import { useTabMarkets } from './tab-markets';
+import type { DeskLinkColour, DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { useRunning } from '../../../../shared/running';
 import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sync';
@@ -40,6 +41,8 @@ import {
   addPanel,
   belowOf,
   chartSyncOf,
+  chooseIn,
+  orderColour,
   createLayout,
   firstLayouts,
   shownTab,
@@ -69,6 +72,7 @@ import { Node, usePanelBoxes } from './frame/DeskGrid';
 import { fitToWindow, noticesBelowHead } from './frame/frame-fit';
 import { layoutKey, panelKey, type Keyed } from './frame/frame-keys';
 import { LayoutPanel } from './frame/LayoutPanel';
+import { useDeskCopies } from './frame/desk-copies';
 import { LayoutTabs } from './frame/LayoutTabs';
 import { PerpStrip } from './PerpStrip';
 import type { Drag } from './frame/panel-drag';
@@ -228,7 +232,27 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   );
   const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
     setState((held) => withDesk(held, change(activeLayout(held).desk)));
-  const applyLink = (change: LinkChange) => {
+  const receive = (colour: DeskLinkColour, symbol: string) => {
+    const panel = desk.panels.find((one) => desk.links?.members[one.id] === colour);
+    if (!panel || !listed.some((one) => one.symbol === symbol) || marketOf(desk, panel, deskMarket).symbol === symbol) return true;
+    const change = chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket);
+    if (
+      document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') ||
+      (change.order && document.querySelector('[data-market-held="true"]'))
+    )
+      return false;
+    applyLink(change);
+    return true;
+  };
+  const tabsLink = useTabMarkets(wide && parts.kind === 'perpetual', state, deskMarket, receive, () => {
+    if (!held) setState({ ...first });
+  });
+  const chooseMarket = (symbol: string) => {
+    parts.choose(symbol);
+    tabsLink.send(orderColour(desk), symbol);
+  };
+  const applyLink = (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => {
+    if (selection) tabsLink.send(selection.colour, selection.symbol);
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
@@ -273,7 +297,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const tree = treeOf(desk);
   const phoneStrip =
     parts.ticker ??
-    (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} perps={parts.perps} choose={parts.choose} layer={layer} /> : null);
+    (parts.kind === 'perpetual' ? <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} /> : null);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
   const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
   const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
@@ -355,7 +379,14 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     flushSync(() => setDesk(next));
     settlePanels(layer.current, before);
   };
+  const copies = useDeskCopies(state, path, layer);
+  const duplicateChart = (panel: DeskPanel) => {
+    const next = addIndependent(desk, 'chart', deskMarket, [], panel);
+    if (next === desk) return copies.setProblem('Panel limit');
+    void copies.copy(next, settle, next.panels.at(-1)!.id);
+  };
   const panelProps = {
+    duplicateChart: summit && wide && !oneChart ? duplicateChart : undefined,
     template,
     parts,
     options,
@@ -417,10 +448,20 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
                   setAdding={setAdding}
                   keyed={keyed}
                   create={create}
+                  duplicate={
+                    wide && !oneChart
+                      ? (source) => {
+                          const next = createLayout(state, 'scratch', source.name, markets);
+                          if (typeof next === 'string') return copies.setProblem('Layout limit');
+                          void copies.copy(source.desk, (desk) => move(() => withDesk(next, desk)));
+                        }
+                      : undefined
+                  }
                   summit={wide && parts.kind === 'perpetual' ? createSummit : undefined}
                   presets={presets}
                   names={names}
                   markets={markets}
+                  windows={tabsLink.menu}
                   layer={layer}
                 />
               }
@@ -490,6 +531,22 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
             : null}
           {parts.alerts}
           {parts.question}
+          {copies.problem ? (
+            <p className="pd-unkept" role="alert">
+              {t(copies.problem)}{' '}
+              <Button tone="bare" onClick={() => copies.setProblem(null)}>
+                {t('Close')}
+              </Button>
+            </p>
+          ) : null}
+          {tabsLink.skipped ? (
+            <p className="pd-unkept" role="status" data-testid="perps-tab-kept">
+              {t('Tab kept market')}{' '}
+              <Button tone="quiet" size="sm" onClick={tabsLink.dismiss}>
+                {t('Dismiss tab notice')}
+              </Button>
+            </p>
+          ) : null}
           {lost ? (
             <p className="pd-unkept" role="status" data-testid="perps-layout-lost">
               {t('Layout not found')}
@@ -515,7 +572,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
           ) : null}
           {summit && (
             <div className="sm-market">
-              <PerpStrip market={parts.market} perps={parts.perps} choose={parts.choose} layer={layer} />
+              <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
             </div>
           )}
           {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}

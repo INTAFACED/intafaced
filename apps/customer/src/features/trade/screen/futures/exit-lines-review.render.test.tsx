@@ -9,7 +9,7 @@ import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
 import { feeBasis, type FeeBasis } from './exit-figures';
-import { dec } from '../../../../data/decimal';
+import { dec, str } from '../../../../data/decimal';
 import { fakeHost } from './exit-lines-host.test-util';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
@@ -442,5 +442,114 @@ describe('each exit line counts the size it closes, the same on the chart, while
     expect(line('target').dataset.r).toBe('1.50');
     render([exit('stop_loss', '2800'), target], { basis: NO_FEES });
     expect(line('target').dataset.r).toBe('');
+  });
+});
+
+describe('R never takes its risk from the order rows arrive in (#16302)', () => {
+  const basis = { ...NO_FEES, trade: asOf } as FeeBasis;
+  const stopAt = (price: string): VenueOrder => {
+    const size = price.startsWith('2900') ? '0.1' : '0.4';
+    return { ...exit('stop_loss', price), remaining: size, amount: size, venueClientOrderId: '0x' + price.padStart(32, '0') };
+  };
+  const read = (prices: string[], newDevice: boolean) => {
+    render([], { basis, at: null });
+    if (newDevice) window.localStorage.clear();
+    render([...prices.map(stopAt), exit('take_profit', '3300')], { basis });
+    expect([moves, signed]).toEqual([[], []]);
+    return [line('target').dataset.net, line('target').dataset.r];
+  };
+
+  // Catches: two stops at different prices on a first read, where whichever row came first became the trade's risk, so the same trade showed 3.00R or 1.50R.
+  it('two stops at different prices on a first read show the result and no R, in either order', () => {
+    expect([read(['2900', '2800'], true), read(['2800', '2900'], true)]).toEqual([
+      ['150', ''],
+      ['150', ''],
+    ]);
+  });
+
+  // Catches: a risk known from one stop lost when a second stop is added later in the same trade.
+  it('a risk known from one stop stays when another stop is added', () => {
+    expect(read(['2900'], true)).toEqual(['150', '3.00']);
+    expect(read(['2800', '2900'], false)).toEqual(['150', '3.00']);
+  });
+
+  // Catches: one price written two ways counted as two stops.
+  it('one price written two ways is one stop', () => {
+    expect(read(['2900', '2900.0'], true)).toEqual(['150', '3.00']);
+  });
+
+  // Catches: the stop left after one of two first-read stops goes being taken as the trade's opening risk.
+  it('once a first read was unclear, the stop that is left later does not become the risk', () => {
+    read(['2900', '2800'], true);
+    const after = read(['2800'], false);
+    read(['2800', '2900'], true);
+    expect([after, read(['2800'], false)]).toEqual([
+      ['150', ''],
+      ['150', ''],
+    ]);
+  });
+});
+
+describe('fills at the same moment are put in the order the venue filled them (#16302)', () => {
+  const at = (hh: string) => `2026-12-19T${hh}:00:00.000Z`;
+  type Leg = [side: 'buy' | 'sell', amount: string, fee: string, before: string | null, hh: string];
+  const fillsOf = (legs: Leg[]) =>
+    legs.map(
+      ([side, amount, venueFee, before, hh], i) =>
+        ({
+          fillId: String(501 + i * 10),
+          symbol: position.symbol,
+          side,
+          amount,
+          venueFee,
+          builderFee: '0',
+          filledAt: at(hh),
+          ...(before === null ? {} : { positionBefore: before }),
+        }) as VenueFill,
+    );
+  const basisOf = (legs: Leg[]) =>
+    feeBasis({ ...position, entryPrice: '2000' }, fillsOf(legs), { takerFeeBps: { known: true, value: '5' } }, {
+      builder: { feeBps: '0' },
+    } as VenueUp);
+  const seen = (b: FeeBasis) => (b.ok ? [b.trade, str(b.openingFees)] : [b.missing]);
+  const both = (first: Leg, tied: [Leg, Leg]) => [seen(basisOf([first, ...tied])), seen(basisOf([first, tied[1], tied[0]]))];
+  const opened: Leg = ['buy', '0.25', '0.1', '0', '08'];
+
+  // Catches: a close and a reopen filled at the same moment walked by time alone, so the row order picked whether the old trade or a new one is open and which opening fee it carries.
+  it('a close and a reopen at the same moment open a new trade, in either row order', () => {
+    const tied: [Leg, Leg] = [
+      ['sell', '0.25', '0.25', '0.25', '09'],
+      ['buy', '0.5', '0.5', '0', '09'],
+    ];
+    expect(both(opened, tied)).toEqual([
+      [at('09'), '0.5'],
+      [at('09'), '0.5'],
+    ]);
+    position = { ...position, entryPrice: '2000' };
+    render([{ ...exit('stop_loss', '1900'), remaining: '0.1', amount: '0.1' }], { basis: basisOf([opened, tied[1], tied[0]]) });
+    expect(line('stop').dataset.net).toBe('-10.195');
+  });
+
+  // Catches: a fix that just puts the sell first, which breaks a scale-in followed by a part close at the same moment.
+  it('a scale-in and a part close at the same moment keep the first trade and its share of fees, in either row order', () => {
+    expect(
+      both(opened, [
+        ['buy', '0.5', '0.5', '0.25', '09'],
+        ['sell', '0.25', '0.25', '0.75', '09'],
+      ]),
+    ).toEqual([
+      [at('08'), '0.4'],
+      [at('08'), '0.4'],
+    ]);
+  });
+
+  // Catches: an order made up for same-moment fills the venue gave no position for, where the two orders give different trades.
+  it('same-moment fills that the venue does not place in order leave the opening fees not known', () => {
+    expect(
+      both(opened, [
+        ['sell', '0.25', '0.25', null, '09'],
+        ['buy', '0.5', '0.5', null, '09'],
+      ]),
+    ).toEqual([['history'], ['history']]);
   });
 });
