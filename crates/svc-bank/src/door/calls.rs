@@ -28,6 +28,7 @@ pub enum Slice {
     BusinessPayouts,
     BusinessSpend,
     BankApi,
+    PaymentDisputes,
 }
 
 impl Slice {
@@ -56,12 +57,13 @@ impl Slice {
             Slice::BusinessPayouts => "business-payouts",
             Slice::BusinessSpend => "business-spend",
             Slice::BankApi => "bank-api",
+            Slice::PaymentDisputes => "payment-disputes",
         }
     }
 }
 
-/// The 536 calls.
-pub static CALLS: [Call; 543] = [
+/// The 556 calls.
+pub static CALLS: [Call; 556] = [
     Call {
         path: "accountDetails.get",
         kind: Kind::Query,
@@ -6898,6 +6900,229 @@ pub static CALLS: [Call; 543] = [
         }),
         slice: Slice::Automations,
         has_input: false,
+    },
+    Call {
+        path: "paymentDisputes.acceptDecision",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.addEvidence",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.answerOffer",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.appeal",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.decide",
+        kind: Kind::Mutation,
+        access: Access::Service(&["svc-support"]),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.eligibility",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.escalate",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.get",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.list",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.offer",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.open",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.respond",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.withdraw",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
     },
     Call {
         path: "personalRefund.ask",

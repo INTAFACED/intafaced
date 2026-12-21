@@ -138,6 +138,8 @@ mod partner_probe;
 mod partner_public_stack;
 #[path = "pay_withdrawal_addresses_keys.rs"]
 mod pay_withdrawal_addresses_keys;
+#[path = "payment_disputes_db.rs"]
+mod payment_disputes_db;
 #[path = "ramps_book_db.rs"]
 mod ramps_book_db;
 #[path = "ramps_offramp_db.rs"]

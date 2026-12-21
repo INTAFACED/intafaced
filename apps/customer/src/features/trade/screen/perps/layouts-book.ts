@@ -236,7 +236,13 @@ export function createLayoutsBook({
   };
   const open = () => {
     clearTimeout(opening);
-    if (view.waiting) show({ waiting: false, opening: market() });
+    if (!view.waiting) return;
+    if (copy && requestedLayout && requestedLayout !== copy.active && copy.layouts.some((one) => one.id === requestedLayout)) {
+      copy = { ...copy, active: requestedLayout };
+      keep();
+      if (record) later();
+    }
+    show({ waiting: false, opening: market() });
   };
 
   const adopt = (sent: Pending) => {
@@ -421,7 +427,7 @@ export function usePerpLayouts(
         write: async (value, ifVersion) => (here() ? io.write(value, ifVersion) : { ok: false, code: 'auth.required' }),
       },
       storage: () => localStorage,
-      requestedLayout: userId || typeof location === 'undefined' ? null : layoutOf(location.search),
+      requestedLayout: typeof location === 'undefined' ? null : layoutOf(location.search),
       names: session.current.names,
       chartSettings,
       list,

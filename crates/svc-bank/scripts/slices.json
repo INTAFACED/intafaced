@@ -118,5 +118,6 @@
   "business-team": ["businessTeam.*"],
   "business-payouts": ["businessPayouts.*"],
   "business-spend": ["businessBills.*", "businessCards.*", "businessBooks.*"],
-  "bank-api": ["bankApi.*"]
+  "bank-api": ["bankApi.*"],
+  "payment-disputes": ["paymentDisputes.*"]
 }
