@@ -57,4 +57,4 @@ Inside the product's own frame these change:
 
 The roles: `cents-size` 0.6em · `cents-shift` 0 · `radius-panel` 12px · `radius-tile` 8px · `radius-key` 999px · `radius-control` 6px · `radius-mark` 0.125rem · `radius-chip` 4px · `t-quick` 120ms · `t-base` 160ms · `t-slow` 600ms · `gap-section` 16px · `gap-item` 10px · `pad-panel` 14px · `row-h` 41px · `table-head-h` 30px · `control-h` 32px · `legal-band-min-h` 44px · `topbar-h` 56px · `dock-h` 4.8125rem
 
-27 more values (mixes, shadows, gradients, faces and curves) are in the code only.
+29 more values (mixes, shadows, gradients, faces and curves) are in the code only.

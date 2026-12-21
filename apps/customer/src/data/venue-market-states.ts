@@ -116,7 +116,7 @@ export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
   return 'OPEN';
 }
 
-export function venueListingOf(m: VenueMarketState): ListingState {
+function venueListingOf(m: VenueMarketState): ListingState {
   if (!m.listing.open) return 'upcoming';
   if (m.listing.delisted || m.status === 'delisted') return 'delisted';
   if (m.listing.delistsAt !== null) return 'delisting';

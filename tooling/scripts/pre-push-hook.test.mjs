@@ -173,11 +173,23 @@ test('a push with no journey file runs no journey-file tests, even a red one', (
 });
 
 const RATCHET = Object.fromEntries(
-  execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/ci/exact-revert.mjs'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-  })
+  execFileSync(
+    'git',
+    [
+      'ls-files',
+      '--',
+      '.oxlintrc.json',
+      'tooling/lint',
+      'tooling/ci/lint-ratchet.mjs',
+      'tooling/ci/exact-revert.mjs',
+      'tooling/scripts/is-entry.mjs',
+    ],
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
+    },
+  )
     .split('\n')
     .filter(Boolean)
     .map((f) => [f, readFileSync(join(ROOT, f), 'utf8')]),
@@ -532,10 +544,13 @@ test('a pushed workflow that may write statuses is refused, named; one that only
 });
 
 const LOOK = Object.fromEntries(
-  ['tooling/scripts/pre-push-changed.mjs', 'tooling/scripts/local-jobs.mjs', 'tooling/ci/look-drift.mjs'].map((f) => [
-    f,
-    readFileSync(join(ROOT, f), 'utf8'),
-  ]),
+  [
+    'tooling/scripts/pre-push-changed.mjs',
+    'tooling/scripts/local-jobs.mjs',
+    'tooling/scripts/tool-spawn.mjs',
+    'tooling/scripts/is-entry.mjs',
+    'tooling/ci/look-drift.mjs',
+  ].map((f) => [f, readFileSync(join(ROOT, f), 'utf8')]),
 );
 const TRIAL = 'apps/customer/src/features/trial/Trial.tsx';
 const RAW = {

@@ -109,6 +109,7 @@ fn jobs<'a>(door: &'a BankDoor, _env: &'a BankEnv) -> Vec<(&'static str, Job<'a>
 
 fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
+    svc_bank::partner::set_label(env.str("BANK_TEST_PARTNER_LABEL"));
     let partner = TestPartner::for_setting(
         env.str("BANK_TEST_PARTNER").unwrap_or("off"),
         raw("APP_ENV"),

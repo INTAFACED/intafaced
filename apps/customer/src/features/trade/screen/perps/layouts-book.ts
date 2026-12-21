@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import {
+  DESK_LAYOUTS_HARD_MAX,
   DESK_PERP_PRESET_IDS,
   DESK_SPOT_PRESET_IDS,
   EMPTY_DESK_LAYOUTS,
@@ -15,7 +16,18 @@ import { useSession } from '../../../session';
 import { rebaseAndWrite, type RecordIo } from '../../../watchlists';
 import { useRunning } from '../../../../shared/running';
 import { DESK_LAYOUTS_RECORD } from '../desk/saved-layouts';
-import { drawable, freeName, leftOn, readLayouts, withCurrentPreset, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
+import { layoutOf } from './places';
+import {
+  drawable,
+  freeId,
+  freeName,
+  leftOn,
+  readLayouts,
+  withCurrentPreset,
+  withSettings,
+  type PerpLayout,
+  type PerpLayouts,
+} from './layouts';
 
 export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
 export const SPOT_LAYOUTS_KEY = 'intafaced.trade.spot.layouts';
@@ -41,6 +53,29 @@ const text = (value: unknown) =>
       : one,
   );
 const same = (a: unknown, b: unknown) => text(a) === text(b);
+
+function mergeGuest(base: PerpLayouts, next: PerpLayouts, stored: PerpLayouts): PerpLayouts | null {
+  const layouts = [...stored.layouts];
+  let active = next.active;
+  for (const before of base.layouts) {
+    const local = next.layouts.find((one) => one.id === before.id);
+    const at = layouts.findIndex((one) => one.id === before.id);
+    if (same(local, before) && before.id !== active) continue;
+    if (same(local, layouts[at])) continue;
+    if (!same(before, layouts[at])) return null;
+    if (local) layouts[at] = local;
+    else layouts.splice(at, 1);
+  }
+  for (const one of next.layouts) {
+    if (base.layouts.some((old) => old.id === one.id)) continue;
+    if (layouts.length >= DESK_LAYOUTS_HARD_MAX) return null;
+    const id = layouts.some((old) => old.id === one.id) ? freeId({ layouts, active }) : one.id;
+    if (one.id === next.active) active = id;
+    layouts.push({ ...one, id, name: freeName(layouts, one.name) });
+  }
+  if (new Set(layouts.map((one) => one.name.trim().toLowerCase())).size !== layouts.length) return null;
+  return { layouts, active };
+}
 
 const UNTIMED = new Date(0).toISOString();
 
@@ -99,6 +134,7 @@ export function createLayoutsBook({
   names,
   chartSettings,
   list = 'perps',
+  requestedLayout = null,
   now = Date.now,
 }: {
   userId: string | null;
@@ -107,6 +143,7 @@ export function createLayoutsBook({
   names: Record<DeskPerpPresetId, string>;
   chartSettings: (panelId: string) => DeskWorkspaceV2['panels'][number]['settings'];
   list?: LayoutsList;
+  requestedLayout?: string | null;
   now?: () => number;
 }): LayoutsBook {
   const { field, key: deviceKey, presets } = LAYOUT_LISTS[list];
@@ -129,8 +166,10 @@ export function createLayoutsBook({
   });
   const own = (id: string, at: number) => `${id.slice(0, 48)}-${at.toString(36)}`;
 
+  let guestSnapshot: string | null = null;
   const readOwn = (): DeviceCopy | null => {
     const raw = get(key);
+    if (!userId) guestSnapshot = raw;
     const layouts = readLayouts(raw && userId ? layoutsOf(raw) : raw, () => null);
     return layouts && { ...layouts, pending: raw && userId ? pendingOf(raw) : {} };
   };
@@ -159,6 +198,8 @@ export function createLayoutsBook({
   };
 
   let copy = read();
+  const previousActive = copy?.active;
+  if (!userId && copy && requestedLayout && copy.layouts.some((one) => one.id === requestedLayout)) copy.active = requestedLayout;
   let record: { version: number; value: DeskLayoutsValue } | null = null;
   let running = false;
   let writing = false;
@@ -184,7 +225,9 @@ export function createLayoutsBook({
     if (!copy) return true;
     const { layouts, active, pending } = copy;
     try {
-      storage().setItem(key, JSON.stringify(userId ? { layouts, active, pending } : { layouts, active }));
+      const raw = JSON.stringify(userId ? { layouts, active, pending } : { layouts, active });
+      storage().setItem(key, raw);
+      if (!userId) guestSnapshot = raw;
       return true;
     } catch {
       view = { ...view, unkept: true };
@@ -276,7 +319,10 @@ export function createLayoutsBook({
     start() {
       if (running) return;
       running = true;
-      if (!io) return;
+      if (!io) {
+        if (!userId && copy && copy.active !== previousActive && get(key) === guestSnapshot && !keep()) show({ unkept: true });
+        return;
+      }
       if (joining && keep()) {
         try {
           storage().setItem(joinedKey, '1');
@@ -308,8 +354,17 @@ export function createLayoutsBook({
       if (!copy && userId) for (const { id } of first.layouts) held.pending[id] = { op: 'seed', at: moment(id) };
       const next = update(held);
       if (next === held) return;
-      if (!userId) copy = { layouts: next.layouts.map(withCharts), active: next.active, pending: {} };
-      else {
+      if (!userId) {
+        const raw = get(key);
+        const local = { layouts: next.layouts.map(withCharts), active: next.active };
+        copy = { ...local, pending: {} };
+        if (raw !== guestSnapshot) {
+          const latest = readLayouts(raw, () => null);
+          const merged = !view.unkept && latest && mergeGuest({ ...held, layouts: held.layouts.map(withCharts) }, local, latest);
+          if (!merged) return show({ unkept: true });
+          copy = { ...merged, pending: {} };
+        }
+      } else {
         const pending = { ...held.pending };
         let { active } = next;
         const layouts = next.layouts.map((one) => {
@@ -327,8 +382,8 @@ export function createLayoutsBook({
         for (const { id } of held.layouts) if (!next.layouts.some((one) => one.id === id)) pending[id] = { op: 'gone', at: moment(id) };
         copy = { layouts, active, pending };
       }
-      keep();
-      show({});
+      const kept = keep();
+      show(kept && !userId ? { unkept: false } : {});
       later();
     },
     retry: () => void (record ? save() : load()),
@@ -366,6 +421,7 @@ export function usePerpLayouts(
         write: async (value, ifVersion) => (here() ? io.write(value, ifVersion) : { ok: false, code: 'auth.required' }),
       },
       storage: () => localStorage,
+      requestedLayout: userId || typeof location === 'undefined' ? null : layoutOf(location.search),
       names: session.current.names,
       chartSettings,
       list,

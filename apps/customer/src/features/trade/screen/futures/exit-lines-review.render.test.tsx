@@ -2,12 +2,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProtectionRequest, TriggerMoveRequest, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
+import type { ProtectionRequest, TriggerMoveRequest, VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
 import { ChartLookContext, DEFAULT_CHART_LOOK } from '../../../charts';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { ExitLines } from './ExitLines';
+import { feeBasis, type FeeBasis } from './exit-figures';
+import { dec } from '../../../../data/decimal';
 import { fakeHost } from './exit-lines-host.test-util';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
@@ -110,8 +112,9 @@ afterEach(() => {
 });
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-function render(orders: VenueOrder[]) {
-  held = { orders, positions: [position] };
+const NO_FEES: FeeBasis = { ok: true, openingFees: 0n, closeFeeBps: 0n, trade: null };
+function render(orders: VenueOrder[], { basis = NO_FEES, at = position as VenuePosition | null } = {}) {
+  held = { orders, positions: at ? [at] : [] };
   act(() =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
@@ -122,9 +125,9 @@ function render(orders: VenueOrder[]) {
                 host={chart}
                 market={market}
                 owner={owner}
-                position={position}
+                position={at}
                 openOrders={orders}
-                basis={{ ok: true, openingFees: 0n, closeFeeBps: 0n }}
+                basis={basis}
                 breakeven={vi.fn()}
                 breakevenBusy={false}
                 breakevenNote={null}
@@ -375,5 +378,69 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(new Set(stops.map((s) => s.clientOrderId)).size).toBe(1);
     expect(note()?.textContent).toContain('2,900');
     expect(note()?.textContent).toContain('nothing new was sent');
+  });
+});
+
+describe('each exit line counts the size it closes, the same on the chart, while dragged and in the review (#16302)', () => {
+  const sized = (role: 'stop_loss' | 'take_profit', price: string, remaining: string, side?: 'buy' | 'sell'): VenueOrder => ({
+    ...exit(role, price),
+    remaining,
+    amount: remaining,
+    ...(side ? { side } : {}),
+  });
+  const shown = (kind: 'stop' | 'target') => line(kind).dataset.net;
+
+  // Catches: a stop or target resting for 0.1 of a 0.5 position valued on the chart, while dragged and in the review as if it closed all 0.5; the types allow any size and every other exit fixture rests for the whole position.
+  it.each([
+    ['long stop for part', 'long', 'stop', '0.1', 2900, 2950, '-10', '-5'],
+    ['long target for part', 'long', 'target', '0.1', 3300, 3200, '30', '20'],
+    ['long stop for all', 'long', 'stop', '0.5', 2900, 2950, '-50', '-25'],
+    ['long target for all', 'long', 'target', '0.5', 3300, 3200, '150', '100'],
+    ['long stop for more than is held', 'long', 'stop', '0.8', 2900, 2950, '-50', '-25'],
+    ['short stop for part', 'short', 'stop', '0.1', 3100, 3050, '-10', '-5'],
+    ['short target for part', 'short', 'target', '0.1', 2700, 2800, '30', '20'],
+  ] as const)('%s', async (_, side, kind, size, was, next, resting, dragged) => {
+    position = { ...position, side };
+    const closing = side === 'long' ? 'sell' : 'buy';
+    render([sized(kind === 'stop' ? 'stop_loss' : 'take_profit', String(was), size, closing)]);
+    expect(shown(kind)).toBe(resting);
+    await drag(kind, was, next);
+    expect(shown(kind)).toBe(dragged);
+    const closes = size === '0.8' ? '0.5' : size;
+    expect([value('size'), value('result')]).toEqual([closes, dragged]);
+    expect(moves).toEqual([]);
+  });
+
+  // Catches: a partial exit charged all the opening fee, or none of it, or a size that can't be read shown as a figure; the other exit fixtures carry no fees.
+  it('a part exit carries its share of the opening fee, and an exit of no readable size has no figure', () => {
+    position = { ...position, entryPrice: '2000' };
+    render([sized('stop_loss', '1900', '0.1')], { basis: { ...NO_FEES, openingFees: dec('0.1')!, closeFeeBps: dec('5')! } });
+    expect(shown('stop')).toBe('-10.115');
+    render([sized('stop_loss', '1900', '')]);
+    expect(shown('stop')).toBe('');
+  });
+
+  // Catches: a closed trade's opening stop counted as the risk of a new trade at the same price and size, so R says 3 where it is 1.5; the stored key had no trade in it, and only a close and reopen shows it.
+  it('R keeps the opening stop through one trade, and a trade opened again after flat counts its own', () => {
+    const t = (iso: string) => `2026-12-19T${iso}:00.000Z`;
+    const fill = (side: 'buy' | 'sell', at: string) =>
+      ({ symbol: position.symbol, side, amount: '0.5', venueFee: '0', builderFee: '0', filledAt: t(at) }) as VenueFill;
+    const basisOf = (fills: VenueFill[]) =>
+      feeBasis(position, fills, { takerFeeBps: { known: true, value: '0' } }, { builder: { feeBps: '0' } } as VenueUp);
+    const first = basisOf([fill('buy', '08:00')]);
+    const again = basisOf([fill('buy', '08:00'), fill('sell', '08:30'), fill('buy', '09:00')]);
+    const target = exit('take_profit', '3300');
+    render([exit('stop_loss', '2900'), target], { basis: first });
+    expect(line('target').dataset.r).toBe('3.00');
+    render([exit('stop_loss', '2800'), target], { basis: first });
+    expect(line('target').dataset.r).toBe('3.00');
+    render([], { basis: first, at: null });
+    render([exit('stop_loss', '2800'), target], { basis: first });
+    expect(line('target').dataset.r).toBe('3.00');
+    render([], { basis: first, at: null });
+    render([exit('stop_loss', '2800'), target], { basis: again });
+    expect(line('target').dataset.r).toBe('1.50');
+    render([exit('stop_loss', '2800'), target], { basis: NO_FEES });
+    expect(line('target').dataset.r).toBe('');
   });
 });
