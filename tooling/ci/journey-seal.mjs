@@ -31,6 +31,7 @@ import {
   mayBeQuiet,
   namedInputs,
   namedJourneyIds,
+  noShardReported,
   pathKind,
   printable,
   prPick,
@@ -239,6 +240,10 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, deriv
       if (exclBySha.get(r.head_sha)?.journeys.has(kj)) continue;
       const rep = await report(r);
       const where = `run ${r.id} (attempt ${r.run_attempt ?? 1})`;
+      if (reportedNothing(rep)) {
+        if (!lines.includes(nothingLine(r))) lines.push(nothingLine(r));
+        continue;
+      }
       if (rep.error) {
         unreadable ??= `${where}'s report couldn't be read (${rep.error}), so a failure there can't be ruled out`;
         if (!decided) break;
@@ -338,6 +343,10 @@ function speaking(mine) {
   };
 }
 
+const reportedNothing = (rep) => rep?.noReport === true && !(rep.earlier ?? []).length;
+const nothingLine = (r) =>
+  `run ${r.id} (attempt ${r.run_attempt ?? 1}) ended before any of its shards kept a report, so it proves no step and fails none, and is passed over`;
+
 export async function countJobs(runs, jobsOf) {
   const out = [];
   for (const r of runs ?? [])
@@ -390,6 +399,10 @@ export async function judgeTouchedRun({
       rep = (await reportOf(r)) ?? { error: 'no report' };
     } catch (e) {
       rep = { error: e.message };
+    }
+    if (reportedNothing(rep)) {
+      passedOver.push(`touched journeys: ${nothingLine(r)}`);
+      continue;
     }
     const bad = rep.error
       ? { where, error: rep.error }
@@ -758,7 +771,9 @@ export function makeIo(repo, token) {
       }
       if (!art) return { error: `no ${JOURNEYS_ARTIFACT} artifact from its current attempt` };
       const rep = await readArtifactReport(art);
-      return rep.none ? { error: rep.none } : rep;
+      if (!rep.none) return rep;
+      const whole = await api(`/repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`, token);
+      return { error: rep.none, noReport: noShardReported(whole) };
     },
     async earlierReports(run) {
       const current = Number(run?.run_attempt ?? 1);
@@ -1814,7 +1829,9 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
       headReports.set(
         r.id,
         Promise.resolve(reportOf(r)).then(async (rep) =>
-          rep && !rep.error && io.earlierReports && Number(r.run_attempt ?? 1) > 1 ? { ...rep, earlier: await io.earlierReports(r) } : rep,
+          rep && (!rep.error || rep.noReport) && io.earlierReports && Number(r.run_attempt ?? 1) > 1
+            ? { ...rep, earlier: await io.earlierReports(r) }
+            : rep,
         ),
       );
     return headReports.get(r.id);

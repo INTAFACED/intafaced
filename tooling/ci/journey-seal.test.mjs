@@ -343,6 +343,10 @@ test('#9253: a finished run that started no job is passed over and named; one wi
     false,
   );
   assert.equal((await judge({ runs: [noJob], reportOf: reports({ 2: noReport }) })).ok, false);
+  const stopped = { error: 'artifact 7 holds no report.json', noReport: true };
+  const both = [run(1, older), { ...noJob, jobCount: 1 }];
+  assert.equal((await judge({ runs: both, reportOf: reports({ 1: green, 2: stopped }) })).ok, true, 'it stopped in setup (PR #16401)');
+  assert.equal((await judge({ runs: both, reportOf: reports({ 1: stopped, 2: stopped }) })).ok, false, 'no run proved the steps');
   assert.equal(
     (await judge({ runs: [run(1, older), { ...noJob, status: 'in_progress', conclusion: null }], reportOf: reports({ 1: green }) })).state,
     'wait',
@@ -3081,6 +3085,15 @@ test('touched journeys: a red in an older run on the head holds it although a ne
   assert.equal(ok.ok, true, ok.lines.join('\n'));
   assert.match(ok.lines.join('\n'), /run 3 \(attempt 1\) ran J-cex-spot-21\.pw\.mjs clean/);
   assert.equal((await touched({ 2: { error: 'no report' }, 3: rep('passed') })).ok, false);
+  // Catches: a run that stopped in setup holding every later clean run red (PR #16401, run 50836923814), or passing a head no run proved.
+  const nothing = { error: 'artifact 7 holds no report.json', noReport: true };
+  const after = await touched({ 2: nothing, 3: rep('passed') });
+  assert.equal(after.ok, true, after.lines.join('\n'));
+  assert.match(after.lines.join('\n'), /run 2 \(attempt 1\) ended before any of its shards kept a report/);
+  assert.equal((await touched({ 2: nothing, 3: nothing })).ok, false, 'no run proved the file');
+  assert.equal((await touched({ 2: { ...nothing, noReport: false }, 3: rep('passed') })).ok, false, 'a shard kept a report: fails closed');
+  const reran = { ...nothing, earlier: [{ attempt: 1, states: { 'J-cex-spot-21#4': 'failed' } }] };
+  assert.equal((await touched({ 2: reran, 3: rep('passed') })).ok, false, 'its earlier attempt failed a step');
 });
 
 test("touched journeys: an earlier attempt's failed step that a run on the head now passes holds it; an excused one does not", async () => {
@@ -4325,16 +4338,26 @@ test('earlierReports: an earlier attempt whose artifact holds no report.json rep
   const run = { id: 46476274871, run_attempt: 2, run_started_at: '2026-11-30T18:20:00Z' };
   const artifact = { id: 15408802136, name: 'real-app-journeys', created_at: '2026-11-30T18:17:02Z', expired: false };
   const real = globalThis.fetch;
+  let listed = [artifact];
   const answer = (zip) => async (url) => {
     const u = String(url);
     if (u.endsWith('/attempts/1')) return Response.json({ run_started_at: '2026-11-30T17:30:00Z' });
-    if (u.includes('/artifacts?')) return Response.json({ total_count: 1, artifacts: [artifact] });
+    if (u.includes('/artifacts?')) {
+      const name = new URL(u, 'https://api.github.com').searchParams.get('name');
+      const got = listed.filter((a) => !name || a.name === name);
+      return Response.json({ total_count: got.length, artifacts: got });
+    }
     if (u.endsWith(`/artifacts/${artifact.id}/zip`)) return new Response(zip, { status: 200 });
     return new Response('{"message":"Not Found"}', { status: 404 });
   };
   try {
     globalThis.fetch = answer(zipOf({ 'set-aside.json': '{"notOnBeta":[]}', 'menu-reach.json': '{}' }));
     assert.deepEqual(await makeIo(REPO, 'x').earlierReports(run), [], 'a report-less attempt reported no step');
+    const first = { id: run.id, run_attempt: 1, run_started_at: '2026-11-30T17:30:00Z' };
+    assert.equal((await makeIo(REPO, 'x').reportOf(first)).noReport, true, 'no shard kept a report');
+    listed = [artifact, { ...artifact, id: 1, name: 'real-app-journeys-shard-1' }];
+    assert.equal((await makeIo(REPO, 'x').reportOf(first)).noReport, false, 'a shard kept one, so what it saw is unread');
+    listed = [artifact];
     globalThis.fetch = answer(Buffer.from('not a zip'));
     const [broken] = await makeIo(REPO, 'x').earlierReports(run);
     assert.equal(broken?.attempt, 1);
