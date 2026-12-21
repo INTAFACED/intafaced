@@ -73,6 +73,14 @@
 .pda-row-rule .lt-num {
   color: var(--lit-text-1);
 }
+.pda-row-mark {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pda-row-note {
+  display: block;
+  font-size: var(--lit-type-caption-size);
+}
 .pda-row-keys {
   grid-area: keys;
   display: flex;

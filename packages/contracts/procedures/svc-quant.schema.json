@@ -920,6 +920,262 @@
         }
       ]
     },
+    "quant.backtest.get": {
+      "service": "svc-quant",
+      "module": "quant",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "backtest.get",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "quant",
+        "plane": "fiat"
+      },
+      "refusals": {
+        "quant.run_not_found": "NOT_FOUND",
+        "quant.database_url_unset": "PRECONDITION_FAILED",
+        "quant.database_pool_max_unset": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["runId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["backtest", "sandbox", "paper"]
+          },
+          "strategyId": {
+            "type": ["string", "null"]
+          },
+          "strategyVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started": {
+            "type": "string"
+          },
+          "finished": {
+            "type": ["string", "null"]
+          },
+          "outcome": {
+            "type": ["string", "null"]
+          },
+          "equityCurve": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ts": {
+                      "type": "string"
+                    },
+                    "equity": {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["ts", "equity"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trades": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ts": {
+                      "type": "string"
+                    },
+                    "symbol": {
+                      "type": "string"
+                    },
+                    "qty": {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                    },
+                    "price": {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["ts", "symbol", "qty", "price"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "costs": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "fees": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["kind", "source"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "slippage": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["kind", "source"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "latency": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["kind", "source"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["fees", "slippage", "latency"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pnl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runId",
+          "kind",
+          "strategyId",
+          "strategyVersion",
+          "started",
+          "finished",
+          "outcome",
+          "equityCurve",
+          "trades",
+          "costs",
+          "pnl"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "runId": "r-1"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "runId": "r-1",
+            "accountId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "runId": ""
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "runId": "r-1",
+            "accountId": "not-a-uuid"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
     "quant.backtest.history": {
       "service": "svc-quant",
       "module": "quant",
@@ -11245,6 +11501,160 @@
           "verdict": "refuse",
           "input": {
             "seq": 0
+          }
+        }
+      ]
+    },
+    "quant.result.share.embed": {
+      "service": "svc-quant",
+      "module": "quant",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "result.share.embed",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "quant",
+        "plane": "fiat"
+      },
+      "refusals": {
+        "quant.share_rate_unset": "PRECONDITION_FAILED",
+        "quant.share_window_unset": "PRECONDITION_FAILED",
+        "quant.database_url_unset": "PRECONDITION_FAILED",
+        "quant.database_pool_max_unset": "PRECONDITION_FAILED",
+        "quant.params_invalid": "BAD_REQUEST",
+        "quant.embed_origins_unset": "PRECONDITION_FAILED",
+        "quant.share_token_unset": "BAD_REQUEST",
+        "quant.run_not_found": "NOT_FOUND",
+        "quant.share_not_found": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {}
+              },
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {}
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["runId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "snippet": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origins": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": ["snippet", "origins"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "runId": "r-1",
+            "token": "placeholder-share-token"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "runId": "r-1"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "runId": "r-1",
+            "token": 7,
+            "accountId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "runId": "r-1",
+            "token": {
+              "text": "placeholder-share-token"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "runId": "",
+            "token": "placeholder-share-token"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "token": "placeholder-share-token"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "runId": "r-1",
+            "accountId": "not-a-uuid"
           }
         }
       ]

@@ -16711,6 +16711,1039 @@
         }
       ]
     },
+    "pay.founderAdmin.providerTerms.history": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "founderAdmin.providerTerms.history",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "seq": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "providerId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,39}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "actorId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "before": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "providerId": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                    },
+                    "fees": {
+                      "anyOf": [
+                        {
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "assetCode": {
+                                "type": "string",
+                                "pattern": "^[A-Z0-9]{1,16}$"
+                              },
+                              "decimals": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 18
+                              },
+                              "percent": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d?)(\\.\\d{1,4})?$"
+                              },
+                              "fixed": {
+                                "type": "string",
+                                "pattern": "^\\d+(\\.\\d{1,18})?$"
+                              }
+                            },
+                            "required": ["assetCode", "decimals", "percent", "fixed"],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "rounding": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["half_up", "half_even", "down", "up"]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reserve": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "none"
+                                }
+                              },
+                              "required": ["kind"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "const": "rolling"
+                                },
+                                "percent": {
+                                  "type": "string",
+                                  "pattern": "^(100(\\.0{1,2})?|(0|[1-9]\\d?)(\\.\\d{1,2})?)$"
+                                },
+                                "holdDays": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 3650
+                                },
+                                "basis": {
+                                  "type": "string",
+                                  "enum": ["gross", "net"]
+                                }
+                              },
+                              "required": ["kind", "percent", "holdDays", "basis"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["providerId", "fees", "rounding", "reserve"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "after": {
+              "type": "object",
+              "properties": {
+                "providerId": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                },
+                "fees": {
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetCode": {
+                            "type": "string",
+                            "pattern": "^[A-Z0-9]{1,16}$"
+                          },
+                          "decimals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 18
+                          },
+                          "percent": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d?)(\\.\\d{1,4})?$"
+                          },
+                          "fixed": {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          }
+                        },
+                        "required": ["assetCode", "decimals", "percent", "fixed"],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rounding": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["half_up", "half_even", "down", "up"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reserve": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "none"
+                            }
+                          },
+                          "required": ["kind"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "rolling"
+                            },
+                            "percent": {
+                              "type": "string",
+                              "pattern": "^(100(\\.0{1,2})?|(0|[1-9]\\d?)(\\.\\d{1,2})?)$"
+                            },
+                            "holdDays": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 3650
+                            },
+                            "basis": {
+                              "type": "string",
+                              "enum": ["gross", "net"]
+                            }
+                          },
+                          "required": ["kind", "percent", "holdDays", "basis"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["providerId", "fees", "rounding", "reserve"],
+              "additionalProperties": false
+            },
+            "reason": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          },
+          "required": ["seq", "providerId", "version", "actorId", "before", "after", "reason", "createdAt"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "providerId": "test-acquirer",
+            "limit": 20
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "Test Acquirer"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "limit": 0
+          }
+        }
+      ]
+    },
+    "pay.founderAdmin.providerTerms.list": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "founderAdmin.providerTerms.list",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "providerId": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                },
+                "fees": {
+                  "anyOf": [
+                    {
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "assetCode": {
+                            "type": "string",
+                            "pattern": "^[A-Z0-9]{1,16}$"
+                          },
+                          "decimals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 18
+                          },
+                          "percent": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d?)(\\.\\d{1,4})?$"
+                          },
+                          "fixed": {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          }
+                        },
+                        "required": ["assetCode", "decimals", "percent", "fixed"],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rounding": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["half_up", "half_even", "down", "up"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reserve": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "none"
+                            }
+                          },
+                          "required": ["kind"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "rolling"
+                            },
+                            "percent": {
+                              "type": "string",
+                              "pattern": "^(100(\\.0{1,2})?|(0|[1-9]\\d?)(\\.\\d{1,2})?)$"
+                            },
+                            "holdDays": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 3650
+                            },
+                            "basis": {
+                              "type": "string",
+                              "enum": ["gross", "net"]
+                            }
+                          },
+                          "required": ["kind", "percent", "holdDays", "basis"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "updatedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": ["providerId", "fees", "rounding", "reserve", "version", "updatedAt", "updatedBy"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["providers"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer"
+          }
+        }
+      ]
+    },
+    "pay.founderAdmin.providerTerms.quote": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "founderAdmin.providerTerms.quote",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {
+        "pay.provider_terms_unset": "PRECONDITION_FAILED",
+        "pay.provider_fee_schedule_unset": "PRECONDITION_FAILED",
+        "pay.provider_fee_asset_unset": "PRECONDITION_FAILED",
+        "pay.provider_rounding_unset": "PRECONDITION_FAILED",
+        "pay.provider_reserve_terms_unset": "PRECONDITION_FAILED",
+        "pay.provider_amount_precision": "BAD_REQUEST",
+        "pay.provider_amount_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+          },
+          "assetCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{1,16}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          }
+        },
+        "required": ["providerId", "assetCode", "amount"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+          },
+          "termsVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "assetCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{1,16}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "fee": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "net": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "reserve": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "none"
+                  }
+                },
+                "required": ["kind"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "rolling"
+                  },
+                  "held": {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d{1,18})?$"
+                  },
+                  "holdDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  "basis": {
+                    "type": "string",
+                    "enum": ["gross", "net"]
+                  }
+                },
+                "required": ["kind", "held", "holdDays", "basis"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["providerId", "termsVersion", "assetCode", "amount", "fee", "net", "reserve"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "providerId": "test-acquirer",
+            "assetCode": "USD",
+            "amount": "100.00"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "assetCode": "USD",
+            "amount": 100
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "assetCode": "USD",
+            "amount": "-1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "assetCode": "usd",
+            "amount": "1"
+          }
+        }
+      ]
+    },
+    "pay.founderAdmin.providerTerms.set": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "founderAdmin.providerTerms.set",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {
+        "pay.provider_terms_exists": "CONFLICT",
+        "pay.provider_terms_not_found": "NOT_FOUND",
+        "pay.provider_terms_version_conflict": "CONFLICT",
+        "pay.provider_terms_unchanged": "BAD_REQUEST",
+        "pay.provider_fee_asset_twice": "BAD_REQUEST",
+        "pay.provider_fee_fixed_precision": "BAD_REQUEST",
+        "pay.provider_reserve_percent_zero": "BAD_REQUEST",
+        "pay.provider_amount_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "assetCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z0-9]{1,16}$"
+                    },
+                    "decimals": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 18
+                    },
+                    "percent": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d?)(\\.\\d{1,4})?$"
+                    },
+                    "fixed": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["assetCode", "decimals", "percent", "fixed"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rounding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["half_up", "half_even", "down", "up"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "none"
+                      }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "rolling"
+                      },
+                      "percent": {
+                        "type": "string",
+                        "pattern": "^(100(\\.0{1,2})?|(0|[1-9]\\d?)(\\.\\d{1,2})?)$"
+                      },
+                      "holdDays": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      "basis": {
+                        "type": "string",
+                        "enum": ["gross", "net"]
+                      }
+                    },
+                    "required": ["kind", "percent", "holdDays", "basis"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^\\S[\\s\\S]{1,498}\\S$"
+          }
+        },
+        "required": ["providerId", "fees", "rounding", "reserve", "expectedVersion", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,39}$"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "assetCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z0-9]{1,16}$"
+                    },
+                    "decimals": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 18
+                    },
+                    "percent": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9]\\d?)(\\.\\d{1,4})?$"
+                    },
+                    "fixed": {
+                      "type": "string",
+                      "pattern": "^\\d+(\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["assetCode", "decimals", "percent", "fixed"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rounding": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["half_up", "half_even", "down", "up"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "none"
+                      }
+                    },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "rolling"
+                      },
+                      "percent": {
+                        "type": "string",
+                        "pattern": "^(100(\\.0{1,2})?|(0|[1-9]\\d?)(\\.\\d{1,2})?)$"
+                      },
+                      "holdDays": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      "basis": {
+                        "type": "string",
+                        "enum": ["gross", "net"]
+                      }
+                    },
+                    "required": ["kind", "percent", "holdDays", "basis"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updatedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["providerId", "fees", "rounding", "reserve", "version", "updatedAt", "updatedBy"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [
+              {
+                "assetCode": "USD",
+                "decimals": 2,
+                "percent": "2.9",
+                "fixed": "0.30"
+              }
+            ],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "rolling",
+              "percent": "10",
+              "holdDays": 90,
+              "basis": "gross"
+            },
+            "expectedVersion": null,
+            "reason": "TEST record the signed terms"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": null,
+            "rounding": null,
+            "reserve": null,
+            "expectedVersion": 3,
+            "reason": "TEST blank"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [
+              {
+                "assetCode": "USD",
+                "decimals": 2,
+                "percent": "2.9",
+                "fixed": "0.30"
+              }
+            ],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "none"
+            },
+            "expectedVersion": 1,
+            "reason": "TEST no reserve"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [
+              {
+                "assetCode": "USD",
+                "decimals": 2,
+                "percent": "2.9",
+                "fixed": "0.30"
+              }
+            ],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "rolling",
+              "percent": "10",
+              "holdDays": 90,
+              "basis": "gross"
+            },
+            "expectedVersion": null
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "rolling",
+              "percent": "10",
+              "holdDays": 90,
+              "basis": "gross"
+            },
+            "expectedVersion": null,
+            "reason": "TEST empty"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [
+              {
+                "assetCode": "USD",
+                "decimals": 2,
+                "percent": "2.9",
+                "fixed": 0.3
+              }
+            ],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "rolling",
+              "percent": "10",
+              "holdDays": 90,
+              "basis": "gross"
+            },
+            "expectedVersion": null,
+            "reason": "TEST number money"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [
+              {
+                "assetCode": "USD",
+                "decimals": 2,
+                "percent": "2.9",
+                "fixed": "0.30"
+              }
+            ],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "rolling",
+              "percent": "100.5",
+              "holdDays": 90,
+              "basis": "gross"
+            },
+            "expectedVersion": null,
+            "reason": "TEST over 100"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "providerId": "test-acquirer",
+            "fees": [
+              {
+                "assetCode": "USD",
+                "decimals": 2,
+                "percent": "2.9",
+                "fixed": "0.30"
+              }
+            ],
+            "rounding": "half_up",
+            "reserve": {
+              "kind": "rolling",
+              "percent": "10",
+              "holdDays": 90,
+              "basis": "gross"
+            },
+            "expectedVersion": null,
+            "reason": " TEST padded "
+          }
+        }
+      ]
+    },
     "pay.founderAdmin.registries.history": {
       "service": "svc-pay",
       "module": "pay",
@@ -44897,9 +45930,14 @@
         "pay.identity_admission_conflict": "CONFLICT",
         "pay.identity_admission_denied": "FORBIDDEN",
         "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
+        "pay.invalid_amount": "BAD_REQUEST",
         "pay.invalid_refund_id": "BAD_REQUEST",
         "pay.invalid_transition": "CONFLICT",
         "pay.nothing_captured": "CONFLICT",
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.payment_not_in_our_custody": "CONFLICT",
+        "pay.rail_failed": "BAD_REQUEST",
+        "pay.rail_outcome_unknown": "PRECONDITION_FAILED",
         "pay.refund_disputed": "CONFLICT",
         "pay.refund_exceeds_captured": "CONFLICT",
         "pay.refund_id_conflict": "CONFLICT",
@@ -45193,6 +46231,14 @@
         "refund_id_holds": {
           "at": "input.refundId",
           "says": "refundId must not be blank"
+        },
+        "refund_amount_above_zero": {
+          "at": "input.amount",
+          "says": "a refund amount is above zero"
+        },
+        "refund_amount_fits_ledger": {
+          "at": "input.amount",
+          "says": "a refund amount has at most 20 whole digits, the most the ledger carries"
         }
       },
       "samples": [
@@ -45202,6 +46248,22 @@
             "paymentId": "11111111-1111-4111-8111-111111111111",
             "amount": "1",
             "refundId": "USDC"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "0.000000000000000001",
+            "refundId": "r-1"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "99999999999999999999.999999999999999999",
+            "refundId": "r-2"
           }
         },
         {
@@ -45215,6 +46277,24 @@
             "paymentId": "11111111-1111-4111-8111-111111111111",
             "amount": "1",
             "refundId": " "
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "refund_amount_above_zero",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "0.000",
+            "refundId": "r-3"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "refund_amount_fits_ledger",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "amount": "100000000000000000000",
+            "refundId": "r-4"
           }
         }
       ]
@@ -46095,6 +47175,336 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "pay.payment.void": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "payment.void",
+      "access": {
+        "caller": "scope",
+        "scope": "pay:write",
+        "module": "pay"
+      },
+      "refusals": {
+        "pay.invalid_transition": "CONFLICT",
+        "pay.invalid_void_id": "BAD_REQUEST",
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.rail_failed": "BAD_REQUEST",
+        "pay.sandbox_looks_live": "FORBIDDEN",
+        "pay.submerchant_permission_denied": "FORBIDDEN",
+        "pay.void_id_conflict": "CONFLICT",
+        "pay.void_unsupported": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "voidId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["paymentId", "voidId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "merchantId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "profileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "assetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "method": {
+            "type": "string"
+          },
+          "railAdapter": {
+            "type": "string"
+          },
+          "railRef": {
+            "type": ["string", "null"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["created", "authorized", "captured", "settled", "refunded", "disputed", "failed"]
+          },
+          "capturedAmount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "refundedAmount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "customerRef": {
+            "type": ["string", "null"]
+          },
+          "pricingSnapshot": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "fee": {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d{1,18})?$"
+                      },
+                      "assetCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      },
+                      "appliedLayer": {
+                        "type": "string",
+                        "enum": ["global", "tier", "merchant"]
+                      },
+                      "ruleId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      "feeBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "flatFee": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "spreadBps": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 10000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "roundingBeneficiary": {
+                        "type": "string",
+                        "enum": ["platform", "merchant"]
+                      },
+                      "roundingMode": {
+                        "type": "string",
+                        "enum": ["ceil", "floor"]
+                      },
+                      "bookedFee": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reserveAmount": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "recordedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "parts": {
+                        "anyOf": [
+                          {
+                            "minItems": 1,
+                            "maxItems": 4,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": ["percent", "flat", "minimum", "maximum"]
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "pattern": "^\\d+(\\.\\d{1,18})?$"
+                                }
+                              },
+                              "required": ["kind", "amount"],
+                              "additionalProperties": false
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "fee",
+                      "assetCode",
+                      "appliedLayer",
+                      "ruleId",
+                      "feeBps",
+                      "flatFee",
+                      "spreadBps",
+                      "roundingBeneficiary",
+                      "roundingMode",
+                      "bookedFee",
+                      "reserveAmount",
+                      "recordedAt",
+                      "parts"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "fee": {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d{1,18})?$"
+                      }
+                    },
+                    "required": ["fee"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9._]{0,63}$"
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": ["code", "message"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "merchantId",
+          "profileId",
+          "amount",
+          "assetId",
+          "method",
+          "railAdapter",
+          "railRef",
+          "status",
+          "capturedAmount",
+          "refundedAmount",
+          "createdAt",
+          "customerRef",
+          "pricingSnapshot",
+          "failure"
+        ],
+        "additionalProperties": false
+      },
+      "checks": {
+        "void_id_holds": {
+          "at": "input.voidId",
+          "says": "voidId must not be blank"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "voidId": "order-42:cancel"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "void_id_holds",
+          "input": {
+            "paymentId": "11111111-1111-4111-8111-111111111111",
+            "voidId": "  "
+          }
         }
       ]
     },

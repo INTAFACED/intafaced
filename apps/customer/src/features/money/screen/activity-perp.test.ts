@@ -89,4 +89,89 @@ describe('perpFillOf', () => {
     expect(move('buy')).toEqual({ side: 'short', turn: 'closed' });
     expect(move('sell', '0.0090')).toEqual({ side: 'short', turn: 'turned' });
   });
+  // Catches: an order whose fills straddle another order's fill called "closed" while the position is still open.
+  it('names no position change when another order moved the position between the fills, and keeps the result and fees', () => {
+    const leg = (fillId: string, order: string, side: 'sell' | 'buy', minute: number, positionBefore?: string): VenueFillRead => ({
+      ...close(side === 'sell' ? '2' : null),
+      fillId,
+      venueClientOrderId: order,
+      side,
+      amount: '0.5',
+      filledAt: `2026-11-14T00:0${minute}:00.000Z`,
+      positionBefore,
+    });
+    const long = [leg('f1', 'exit', 'sell', 1, '1'), leg('f2', 'add', 'buy', 2, '0.5'), leg('f3', 'exit', 'sell', 3, '1')];
+    const exit = (fills: VenueFillRead[]) =>
+      venueLines(fills, [], 'TEST venue', [], [], { includeOrders: true }).find((line) => line.ref === 'exit')!;
+    expect(perpFillOf(exit(long))).toEqual({
+      market: 'XJRN-PERP',
+      move: null,
+      closing: true,
+      result: '4',
+      shown: { amount: '4', asset: 'USDC', up: true },
+    });
+    const entries = activity(long);
+    expect(entries.map((entry) => entry.title).join()).not.toMatch(/closed/i);
+    expect(monthFigures(entries, 'USDC')).toEqual({ in: '4', out: '0', fees: '0.15' });
+    expect(venueLines(long, [], 'TEST venue').map((line) => perpFillOf(line)?.move?.turn)).toEqual(['reduced', 'added', 'reduced']);
+
+    const flip = (fill: VenueFillRead): VenueFillRead => ({
+      ...fill,
+      side: fill.side === 'sell' ? 'buy' : 'sell',
+      positionBefore: `-${fill.positionBefore}`,
+    });
+    expect(perpFillOf(exit(long.map(flip)))?.move).toBeNull();
+    const unbroken = [leg('f1', 'exit', 'sell', 1, '1'), leg('f3', 'exit', 'sell', 3, '0.5')];
+    expect(perpFillOf(exit(unbroken))?.move).toEqual({ side: 'long', turn: 'closed' });
+  });
+  // Catches: a grouped order judged by its net position change, so a fill's reported loss is dropped or called unknown.
+  it('sums the results of the closing fills in a grouped order, and the month matches the executions one by one', () => {
+    const leg = (
+      fillId: string,
+      order: string,
+      side: 'sell' | 'buy',
+      amount: string,
+      positionBefore: string,
+      realisedPnl: string | null,
+    ) => ({
+      ...close(realisedPnl),
+      fillId,
+      venueClientOrderId: order,
+      side,
+      amount,
+      positionBefore,
+      filledAt: `2026-11-14T00:0${fillId}:00.000Z`,
+    });
+    const both = (fills: VenueFillRead[]) => {
+      const grouped = activity(fills);
+      const figures = monthFigures(grouped, 'USDC');
+      expect(figures).toEqual(monthFigures(activity(fills.map((fill) => ({ ...fill, venueClientOrderId: null }))), 'USDC'));
+      return { row: grouped.find((entry) => entry.ref === 'a'), figures };
+    };
+    const straddled = both([
+      leg('1', 'a', 'buy', '0.5', '0', null),
+      leg('2', 'b', 'sell', '1', '0.5', '0'),
+      leg('3', 'a', 'buy', '0.6', '-0.5', '-3'),
+    ]);
+    expect(straddled.row).toMatchObject({ sign: '−', money: { amount: '3', asset: 'USDC' }, status: 'Filled' });
+    expect(straddled.figures).toEqual({ in: '0', out: '3', fees: '0.15' });
+
+    const closedThenOpened = both([leg('1', 'a', 'buy', '0.5', '-0.5', '-3'), leg('2', 'a', 'buy', '0.5', '0', null)]);
+    expect(closedThenOpened.row).toMatchObject({ sign: '−', money: { amount: '3', asset: 'USDC' }, status: 'Filled' });
+    expect(closedThenOpened.figures).toEqual({ in: '0', out: '3', fees: '0.1' });
+
+    const winAndLoss = both([leg('1', 'a', 'sell', '0.5', '1', '5'), leg('2', 'a', 'sell', '0.5', '0.5', '-3')]);
+    expect(winAndLoss.row).toMatchObject({ sign: '+', money: { amount: '2', asset: 'USDC' } });
+    expect(winAndLoss.figures).toEqual({ in: '5', out: '3', fees: '0.1' });
+
+    const across = [leg('1', 'a', 'sell', '0.5', '1', '-3'), leg('2', 'a', 'sell', '0.5', '0.5', '-4')];
+    const spot = across.map((fill) => ({ ...fill, symbol: 'ETH-USDC', side: 'buy' as const, realisedPnl: null }));
+    const afterFirst = (fills: VenueFillRead[]) => monthFigures(activity(fills), 'USDC', (at) => at > across[0]!.filledAt);
+    expect(afterFirst(across)).toEqual({ in: '0', out: '4', fees: '0.05' });
+    expect(afterFirst(spot)).toEqual({ in: '0', out: '52', fees: '0.05' });
+
+    const missing = both([leg('1', 'a', 'buy', '0.5', '-0.5', null), leg('2', 'a', 'buy', '0.5', '0', null)]);
+    expect(missing.row).toMatchObject({ said: 'Not reported', money: { amount: null } });
+    expect(missing.figures).toEqual({ in: null, out: null, fees: '0.1' });
+  });
 });
