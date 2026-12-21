@@ -111,11 +111,13 @@ function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   );
 }
 
-function Tail({ view, t }: { view: EntryView; t: T }) {
+function Tail({ view, t, desktop = false }: { view: EntryView; t: T; desktop?: boolean }) {
   const { entry, onNote } = view;
   return (
     <>
-      <ActivityNoteField key={entry.id} id={noteId(entry)} note={entry.note} onSaved={onNote} />
+      {desktop && view.hidden ? null : (
+        <ActivityNoteField key={entry.id} id={noteId(entry)} note={entry.note} onSaved={onNote} keepDraft={desktop} />
+      )}
       {entry.coin ? <Door href={coinHref(entry.coin)}>{t('{coin}, its page', { coin: COIN_NAME[entry.coin] ?? entry.coin })}</Door> : null}
     </>
   );
@@ -123,11 +125,24 @@ function Tail({ view, t }: { view: EntryView; t: T }) {
 
 const factsOf = (entry: Entry, hidden: boolean) => entry.facts.map((fact) => ({ label: fact.label, value: hidden ? '••••' : fact.value }));
 
-export function EntryPanel(view: EntryView) {
+export function EntryPanel(view: EntryView & { onFollow?: (href: string) => void; onReady?: (panel: HTMLElement) => void }) {
   const { t } = activityPageCopy.useCopy();
   const { entry, when, zone, hidden } = view;
   return (
-    <section className="app-panel" aria-label={t('Entry')} data-testid="money-entry" data-entry={entry.id}>
+    <section
+      className="app-panel"
+      aria-label={t('Entry')}
+      data-testid="money-entry"
+      data-entry={entry.id}
+      ref={(el) => {
+        if (el) view.onReady?.(el);
+      }}
+      onClickCapture={(event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
+        if (href) view.onFollow?.(href);
+      }}
+    >
       <div className="app-panel__head">
         <h2 className="app-head">{entry.title}</h2>
         <Tag>{entry.status}</Tag>
@@ -142,7 +157,7 @@ export function EntryPanel(view: EntryView) {
       </PFig>
       <Lines lines={factLines(view, t, factsOf(entry, hidden))} />
       <PFig top>
-        <Tail view={view} t={t} />
+        <Tail view={view} t={t} desktop />
       </PFig>
     </section>
   );
