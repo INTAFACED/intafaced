@@ -1,4 +1,7 @@
 /* Refined Ink, shared by the desktop and the trading desk. Each layer samples its own backdrop. */
+:root[data-product='desk']:has(.pd[data-accessible-colours='on']) {
+  --ink-accessible-loss: var(--lit-link-2);
+}
 :is(.finder-portal, .finder-buy)[data-system='app'] {
   --ink-window: linear-gradient(118deg, rgb(22 31 54 / 69%), rgb(26 26 45 / 64%) 56%, rgb(29 26 44 / 61%));
   --ink-menu: rgb(63 63 80 / 62%);
@@ -12,8 +15,15 @@
   --app-line-2: #ffffff24;
   --app-panel: #ffffff0a;
   --app-veil: #ffffff09;
-  --app-down: var(--ds-summit-ask, #ff7970);
-  --app-gain: var(--ds-summit-bid, #5ce3aa);
+  --app-down: #ff7970;
+  --app-gain: #5ce3aa;
+  /* The overlays mount outside the desk. Let the same market pair apply red-for-up here. */
+  :root[data-product='desk'] & {
+    --lit-up-text: var(--ds-summit-bid);
+    --lit-down-text: var(--ink-accessible-loss, var(--ds-summit-ask));
+    --app-gain: var(--market-up-text);
+    --app-down: var(--market-down-text);
+  }
   color: var(--app-text-1);
   place-items: center;
   padding-block: max(var(--app-banner-offset, 0px), 24px) 24px;

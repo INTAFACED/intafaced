@@ -141,7 +141,7 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
       )}
       {buy &&
         createPortal(
-          <div data-system="app" className="finder-buy">
+          <div data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
             <Suspense fallback={null}>
               <CommandBuy
                 {...buy}

@@ -39,7 +39,7 @@ for (const keys of ['Control+k', 'Meta+k']) {
   });
 }
 
-// Closing search must leave the existing order intact, with the desk palette throughout.
+// Closing search must leave the existing order intact.
 test('cancel a search in the middle of a limit order and resume typing in the same field', async ({ page }) => {
   await openDesk(page, 1280, 900);
   const ticket = page.getByTestId('perps-ticket');
@@ -53,15 +53,6 @@ test('cancel a search in the middle of a limit order and resume typing in the sa
   await expect(input).toBeFocused();
   await input.fill('eth');
   await expect(page.locator('.finder-dialog [aria-selected="true"][data-market="ETH-PERP"]')).toBeVisible();
-  const palette = await page.locator('.finder-portal').evaluate((portal) => {
-    const style = getComputedStyle(portal);
-    const read = (name) => style.getPropertyValue(name).trim();
-    return { gain: read('--app-gain'), loss: read('--app-down'), bid: read('--ds-summit-bid'), ask: read('--ds-summit-ask') };
-  });
-  expect(palette.bid).toBeTruthy();
-  expect(palette.ask).toBeTruthy();
-  expect(palette.gain).toBe(palette.bid);
-  expect(palette.loss).toBe(palette.ask);
   await input.press('Alt+Enter');
   await expect(page.locator('.finder-actions')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -73,4 +64,33 @@ test('cancel a search in the middle of a limit order and resume typing in the sa
   await expect(price).toHaveValue('58400');
   await expect(page).toHaveURL(original);
   await expect(page.getByTestId('venue-review')).toHaveCount(0);
+});
+
+// The overlay lives on the body, outside the desk's palette boundary.
+test('command results follow both desk colour preferences', async ({ page }) => {
+  await openDesk(page, 1280, 900);
+  await page.keyboard.press('Control+k');
+  const portal = page.locator('.finder-portal');
+  await expect(portal).toBeVisible();
+  for (const up of ['green', 'red']) {
+    for (const accessible of ['off', 'on']) {
+      const { desk, finder } = await portal.evaluate(
+        (el, { up, accessible }) => {
+          const root = document.querySelector('.pd[data-summit-surface]');
+          document.documentElement.dataset.upColor = up;
+          root.dataset.accessibleColours = accessible;
+          const read = (node, key) => getComputedStyle(node).getPropertyValue(key).trim();
+          return {
+            desk: ['--market-up-text', '--market-down-text'].map((key) => read(root, key)),
+            finder: ['--app-gain', '--app-down'].map((key) => read(el, key)),
+          };
+        },
+        { up, accessible },
+      );
+      expect(desk[0]).toBeTruthy();
+      expect(desk[1]).toBeTruthy();
+      expect(desk[0]).not.toBe(desk[1]);
+      expect(finder, `up=${up}, accessible=${accessible}`).toEqual(desk);
+    }
+  }
 });
