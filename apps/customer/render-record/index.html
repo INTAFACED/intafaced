@@ -56,6 +56,16 @@
 <div class="portfolio-workspace">
 <div class="portfolio-main">
 <section class="portfolio-scene" data-testid="home-hero">
+<div class="trace-history">
+<div class="portfolio-tools">
+<div class="app-chips" role="group" aria-label="Range">
+<button type="button" class="app-chip" aria-pressed="true">1D</button>
+<button type="button" class="app-chip" aria-pressed="false">1W</button>
+<button type="button" class="app-chip" aria-pressed="false">1M</button>
+<button type="button" class="app-chip" aria-pressed="false">3M</button>
+<button type="button" class="app-chip" aria-pressed="false">All</button>
+</div>
+</div>
 <div class="portfolio-overview">
 <div>
 <div class="hm-where">
@@ -1678,20 +1688,114 @@
 </div>
 </div>
 </div>
-<div class="portfolio-tools">
-<div class="app-chips" role="group" aria-label="Range">
-<button type="button" class="app-chip" aria-pressed="true">1D</button>
-<button type="button" class="app-chip" aria-pressed="false">1W</button>
-<button type="button" class="app-chip" aria-pressed="false">1M</button>
-<button type="button" class="app-chip" aria-pressed="false">3M</button>
-<button type="button" class="app-chip" aria-pressed="false">All</button>
-</div>
 <span>Not counted • ZED</span>
+</div>
+<div class="trace-statement">
+<section class="trace-change">
+<div>
+<strong>Balance change · 1D</strong>
+<bdi>+$199.00</bdi>
+</div>
+<div>
+<span>Starting value</span>
+<bdi>$12,282.91</bdi>
+</div>
+<div>
+<span>Net deposits</span>
+<bdi>$0.00</bdi>
+</div>
+<div>
+<span>Market movement</span>
+<bdi>+$199.00</bdi>
+</div>
+<div>
+<span>Fees paid</span>
+<bdi>$0.00</bdi>
+</div>
+</section>
+<div class="portfolio-overview">
+</div>
+<section class="portfolio-impact" aria-label="Top contributors">
+<h2 class="app-head">Spot · 24h impact <span data-trend="gain">
+<span data-slot="money" dir="ltr" data-ltr="">+$206.26</span>
+</span>
+</h2>
+<div data-contributor="">
+<span>Top contributors</span>
+<span>USD 24 h</span>
+<span>Impact</span>
+</div>
+<button data-contributor="" type="button" class="app-key app-key--quiet">
+<span data-portfolio-symbol="">
+<span class="app-coin" data-asset="BTC" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
+</span>BTC</span>
+<span data-trend="gain">
+<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
+<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
+</path>
+<rect x="5000" y="3" width="5000" height="4" rx="100" ry="1" fill="currentColor">
+</rect>
+</svg>
+</span>
+<span>▲ 2.75%</span>
+<span data-trend="gain">+$181.24</span>
+</button>
+<button data-contributor="" type="button" class="app-key app-key--quiet">
+<span data-portfolio-symbol="">
+<span class="app-coin" data-asset="ETH" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
+</span>ETH</span>
+<span data-trend="gain">
+<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
+<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
+</path>
+<rect x="5000" y="3" width="691" height="4" rx="100" ry="1" fill="currentColor">
+</rect>
+</svg>
+</span>
+<span>▲ 1.59%</span>
+<span data-trend="gain">+$25.05</span>
+</button>
+<button data-contributor="" type="button" class="app-key app-key--quiet">
+<span data-portfolio-symbol="">
+<span class="app-coin" data-asset="DOGE" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
+</span>DOGE</span>
+<span data-trend="loss">
+<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
+<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
+</path>
+<rect x="5000" y="3" width="0" height="4" rx="100" ry="1" fill="currentColor">
+</rect>
+</svg>
+</span>
+<span>▼ 4.94%</span>
+<span data-trend="loss">−$0.03</span>
+</button>
+<button data-contributor="" type="button" class="app-key app-key--quiet">
+<span data-portfolio-symbol="">
+<span class="app-coin" data-asset="USDT" aria-hidden="true">
+<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
+</span>USDT</span>
+<span data-trend="flat">
+<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
+<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
+</path>
+<rect x="5000" y="3" width="0" height="4" rx="100" ry="1" fill="currentColor">
+</rect>
+</svg>
+</span>
+<span>0.00%</span>
+<span data-trend="flat">$0.00</span>
+</button>
+</section>
 </div>
 </section>
 <nav class="portfolio-tabs" aria-label="Portfolio">
-<button aria-pressed="true" type="button" class="app-key app-key--quiet">Holdings 5</button>
-<button aria-pressed="false" type="button" class="app-key app-key--quiet" data-testid="portfolio-positions">Positions</button>
+<button aria-pressed="true" type="button" class="app-key app-key--quiet">Exposure 5</button>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet">Holdings 5</button>
+<button aria-pressed="false" type="button" class="app-key app-key--quiet" data-testid="portfolio-positions">Positions 3</button>
 <a href="/money/activity?tab=orders">Orders</a>
 <button aria-pressed="false" type="button" class="app-key app-key--quiet">More</button>
 </nav>
@@ -1703,15 +1807,13 @@
 <th scope="col">Price USD</th>
 <th scope="col">USD 24 h</th>
 <th scope="col">Price history</th>
-<th scope="col">Amount</th>
 <th scope="col" aria-sort="descending">
-<button type="button" class="app-key app-key--quiet">Worth ↓</button>
+<button type="button" class="app-key app-key--quiet">Spot value ↓</button>
 </th>
+<th scope="col">Leveraged</th>
+<th scope="col">Net exposure</th>
 <th scope="col">
-<button type="button" class="app-key app-key--quiet">Allocation</button>
-</th>
-<th scope="col">
-<button type="button" class="app-key app-key--quiet">Price moves</button>
+<button type="button" class="app-key app-key--quiet">Spot · 24h impact</button>
 </th>
 </tr>
 </thead>
@@ -1728,15 +1830,17 @@
 <td data-trend="gain">▲ 2.75%</td>
 <td>
 <div class="portfolio-spark">
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
 </div>
 </td>
-<td>0.1</td>
 <td>$6,781.24</td>
-<td>54.33%</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
 <td data-trend="gain">+$181.24</td>
 </tr>
 <tr>
@@ -1752,9 +1856,11 @@
 <td>
 <div class="portfolio-spark">—</div>
 </td>
-<td>4,100</td>
 <td>$4,100.00</td>
-<td>32.85%</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
 <td data-trend="flat">$0.00</td>
 </tr>
 <tr>
@@ -1769,15 +1875,17 @@
 <td data-trend="gain">▲ 1.59%</td>
 <td>
 <div class="portfolio-spark">
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
 </path>
 </svg>
 </div>
 </td>
-<td>0.5</td>
 <td>$1,600.05</td>
-<td>12.82%</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
 <td data-trend="gain">+$25.05</td>
 </tr>
 <tr>
@@ -1792,15 +1900,17 @@
 <td data-trend="loss">▼ 4.94%</td>
 <td>
 <div class="portfolio-spark">
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<svg class="app-spark app-spark--loss" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
 </path>
 </svg>
 </div>
 </td>
-<td>5</td>
 <td>$0.62</td>
-<td>&lt;0.01%</td>
+<td>—</td>
+<td>
+<strong>—</strong>
+</td>
 <td data-trend="loss">−$0.03</td>
 </tr>
 <tr>
@@ -1815,9 +1925,11 @@
 <td>
 <div class="portfolio-spark">—</div>
 </td>
-<td>12</td>
 <td>—</td>
 <td>—</td>
+<td>
+<strong>—</strong>
+</td>
 <td data-trend="flat">—</td>
 </tr>
 </tbody>
@@ -1972,81 +2084,6 @@
 </div>
 </div>
 <aside class="portfolio-companion">
-<section class="portfolio-impact" aria-label="Top contributors">
-<h2 class="app-head">Price moves <span data-trend="gain">
-<span data-slot="money" dir="ltr" data-ltr="">+$206.26</span>
-</span>
-</h2>
-<div data-contributor="">
-<span>Top contributors</span>
-<span>USD 24 h</span>
-<span>Impact</span>
-</div>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
-<span class="app-coin" data-asset="BTC" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>BTC</span>
-<span data-trend="gain">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="5000" height="4" rx="100" ry="1" fill="currentColor">
-</rect>
-</svg>
-</span>
-<span>▲ 2.75%</span>
-<span data-trend="gain">+$181.24</span>
-</button>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
-<span class="app-coin" data-asset="ETH" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>ETH</span>
-<span data-trend="gain">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="691" height="4" rx="100" ry="1" fill="currentColor">
-</rect>
-</svg>
-</span>
-<span>▲ 1.59%</span>
-<span data-trend="gain">+$25.05</span>
-</button>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
-<span class="app-coin" data-asset="DOGE" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
-</span>DOGE</span>
-<span data-trend="loss">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="0" height="4" rx="100" ry="1" fill="currentColor">
-</rect>
-</svg>
-</span>
-<span>▼ 4.94%</span>
-<span data-trend="loss">−$0.03</span>
-</button>
-<button data-contributor="" type="button" class="app-key app-key--quiet">
-<span data-portfolio-symbol="">
-<span class="app-coin" data-asset="USDT" aria-hidden="true">
-<img alt="" decoding="async" loading="eager" draggable="false" src="/coins/usdt.svg">
-</span>USDT</span>
-<span data-trend="flat">
-<svg aria-hidden="true" viewBox="0 0 10000 10" preserveAspectRatio="none">
-<path d="M5000 0V10" stroke-width="100" stroke="currentColor" opacity=".35">
-</path>
-<rect x="5000" y="3" width="0" height="4" rx="100" ry="1" fill="currentColor">
-</rect>
-</svg>
-</span>
-<span>0.00%</span>
-<span data-trend="flat">$0.00</span>
-</button>
-</section>
 <section class="portfolio-selected" aria-label="Selected asset">
 <div class="portfolio-snapshot">
 <h2 class="app-head">
@@ -2054,24 +2091,65 @@
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
 </span>BTC<span>Bitcoin</span> ↗</a>
+<button aria-label="Add BTC to watchlist" aria-pressed="false" type="button" class="app-key app-key--quiet">☆</button>
+<a class="trace-link" href="/trade">Markets ↗</a>
+<button aria-label="Hide details" type="button" class="app-key app-key--quiet">×</button>
 </h2>
 <div class="portfolio-price">
 <div>
-<strong>67,812.40 USD</strong>
+<strong>$67,812.40</strong>
 <span data-trend="gain">▲ 2.75%</span>
+<span class="trace-link">Volume 24 h —</span>
 </div>
-<svg class="app-spark app-spark--flat" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+<svg class="app-spark app-spark--gain" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
+<div class="trace-range">
+<span>—</span>
+<span>24h range</span>
+<span>—</span>
 </div>
+</div>
+<section class="trace-depth" aria-label="Market data">
+<div>
+<span>Pair</span>
+<bdi>BTC-USDT</bdi>
+</div>
+<div>
+<span>Pair price</span>
+<bdi>67,812.40 USDT</bdi>
+</div>
+<div>
+<span>Bid</span>
+<bdi>—</bdi>
+</div>
+<div>
+<span>Ask</span>
+<bdi>—</bdi>
+</div>
+<div>
+<span>24h high</span>
+<bdi>—</bdi>
+</div>
+<div>
+<span>24h low</span>
+<bdi>—</bdi>
+</div>
+</section>
 <div class="portfolio-owned">
-<span>Amount<bdi>0.1 BTC</bdi>
-</span>
-<span>Worth<bdi>$6,781.24</bdi>
-</span>
-<span>Price moves<bdi data-trend="gain">+$181.24</bdi>
-</span>
+<strong>Your BTC</strong>
+<span>Amount</span>
+<span>Exposure</span>
+<span>Spot value</span>
+<bdi>0.1</bdi>
+<bdi>$6,781.24</bdi>
+<span>Leveraged</span>
+<bdi>—</bdi>
+<bdi>—</bdi>
+<strong>Combined</strong>
+<bdi>—</bdi>
+<bdi>—</bdi>
 </div>
 </div>
 <div class="portfolio-ticket">
@@ -2360,10 +2438,11 @@
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
 <!-- as on the desktop: 6 -->
-<!-- not on the phone: 4 -->
+<!-- not on the phone: 12 -->
 <div class="app-grid">
 <div class="app-c12 app-stack">
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <div class="app-c7 app-stack app-stack--col">
 <section aria-label="Your balance" data-testid="home-hero" class="app-amount app-wealth">
 <!-- as on the desktop: 61 -->
@@ -2430,30 +2509,36 @@
 <!-- not on the phone: 1 -->
 <div id="_r_5_">Bars · absolute changes including transfers</div>
 <!-- as on the desktop: 1473 -->
-<!-- not on the phone: 52 -->
+<!-- not on the phone: 61 -->
 <div data-testid="home-actions" data-count="4">
 <div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Quick actions">
 <button class="app-act--lime" type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 13 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span>Deposit</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 17 -->
+<!-- not on the phone: 8 -->
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M5 19.5h14">
-</path>
-</svg>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span>Withdraw</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 7 -->
+<!-- not on the phone: 8 -->
 <button type="button">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M3 6h18v12.5H3zM3 10h18M7 15h3">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 13 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 39 -->
 <span>Pay yourself</span>
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 7 -->
@@ -2461,12 +2546,14 @@
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 <!-- as on the desktop: 2 -->
-<!-- not on the phone: 12 -->
+<!-- not on the phone: 35 -->
 <span>Trade</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 13 -->
-</div>
-</div>
+<!-- not on the phone: 9 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 24 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 29 -->
 <!-- as on the desktop: 1 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 4 -->
@@ -2541,19 +2628,16 @@
 <span class="app-row__value app-num app-down">
 <span data-slot="amount" dir="ltr" data-ltr="">−$93.20</span>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 12 -->
+<!-- not on the phone: 60 -->
 <span class="app-row__note app-num app-down">▼ 2.36%</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 5 -->
+</span>
 </a>
 </li>
 </ul>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 13 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 64 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 12 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 24 -->
+<!-- not on the phone: 11 -->
 <div class="app-c5 app-stack app-stack--col">
 <!-- as on the desktop: 20 -->
 <!-- not on the phone: 2 -->

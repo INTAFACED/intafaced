@@ -51,14 +51,180 @@
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div data-system="app" class="app-shell app-scope">
-<div data-testid="if-markets" class="app-marketpage">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Markets</h1>
-<span class="app-label app-t2">7 markets. Open any row to trade.</span>
-<span class="app-label app-t3">
-<span class="app-marketkeys">
-<span role="status" data-freshness="live">Live as of <time datetime="2026-10-21T12:00:00.000Z" class="app-num">12:00:00</time>
+<div data-testid="if-markets" class="trace-markets">
+<section aria-label="Featured" data-testid="mkt-board" class="app-columns">
+<ul class="app-skel" aria-busy="true" aria-label="Markets">
+<li aria-hidden="true">
+<span class="app-skel__lead">
 </span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+</ul>
+<ul class="app-skel" aria-busy="true" aria-label="What’s moving">
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+<li aria-hidden="true">
+<span class="app-skel__lead">
+</span>
+<span class="app-skel__main">
+<span class="app-skel__bar">
+</span>
+<span class="app-skel__bar">
+</span>
+</span>
+<span class="app-skel__end">
+</span>
+</li>
+</ul>
+</section>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 20 -->
+<header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<h1 class="app-title">Markets</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 5 -->
+<div data-testid="if-markets" class="app-marketpage">
+<div>
+<nav class="app-marketkeys" aria-label="More for trading">
 <a class="app-key app-key--grey" href="/money/activity?view=trades">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M6 3.5h12v17l-2.2-1.4-2 1.4-1.8-1.4-1.8 1.4-2-1.4L6 20.5zM9 8.5h6M9 12h6">
@@ -69,8 +235,7 @@
 <path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
 </path>
 </svg>Pro Desk</a>
-</span>
-</span>
+</nav>
 </div>
 <div data-testid="trade-access" data-state="verified" data-level="basic" class="app-gridpair app-label">
 <strong>Verified to trade</strong>
@@ -88,7 +253,8 @@
 <div class="app-gridasset">
 <span class="app-coin app-coin--l" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <div class="app-gridlines">
 <div class="app-gridpair">
 <strong>BTC/USDT</strong>
@@ -106,25 +272,26 @@
 </div>
 <div class="app-history">
 <div class="app-scale" data-kind="market" style="--scale-rail: 10ch;">
-<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="BTC/USDT, last 24 hours" aria-describedby="_r_2_" aria-valuemin="0" aria-valuemax="23" aria-valuenow="23" aria-valuetext="112.26030060897241 USDT 24 / 24">
+<div class="app-foil" data-chart="" data-scrubbing="false" tabindex="0" role="slider" aria-label="BTC/USDT, last 24 hours" aria-describedby="_r_3_" aria-valuemin="0" aria-valuemax="23" aria-valuenow="23" aria-valuetext="112.26030060897241 USDT 24 / 24">
 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
 <defs>
-<path id="_r_3_line" data-line="" d="M0 80.1H18.519M34.219 78.2H52.738M77.697 83.6H96.216M121.176 90.7H139.695M164.654 92H183.173M208.132 83.7H226.651M251.61 68.6H270.129M295.089 54.1H313.608M338.567 47H357.086M382.045 48.6H400.564M425.523 53.9H444.042M469.002 55.6H487.521M512.48 49.9H530.999M555.958 39.4H574.477M599.436 30.7H617.955M642.915 29.7H661.434M686.393 36.5H704.912M729.871 45.4H748.39M773.349 48.4H791.868M816.828 41.8H835.347M860.306 28.1H878.825M903.784 14.6H922.303M947.262 8H965.781M981.481 9.1H1000" vector-effect="non-scaling-stroke">
+<path id="_r_4_line" data-line="" d="M0 80.1H18.519M34.219 78.2H52.738M77.697 83.6H96.216M121.176 90.7H139.695M164.654 92H183.173M208.132 83.7H226.651M251.61 68.6H270.129M295.089 54.1H313.608M338.567 47H357.086M382.045 48.6H400.564M425.523 53.9H444.042M469.002 55.6H487.521M512.48 49.9H530.999M555.958 39.4H574.477M599.436 30.7H617.955M642.915 29.7H661.434M686.393 36.5H704.912M729.871 45.4H748.39M773.349 48.4H791.868M816.828 41.8H835.347M860.306 28.1H878.825M903.784 14.6H922.303M947.262 8H965.781M981.481 9.1H1000" vector-effect="non-scaling-stroke">
 </path>
 </defs>
 <path d="M0 8h1000M0 29h1000M0 50h1000M0 71h1000M0 92h1000" stroke="var(--app-line-2)" stroke-dasharray="1 5" vector-effect="non-scaling-stroke">
 </path>
 <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-<use href="#_r_3_line" stroke-width="1.65">
+<use href="#_r_4_line" stroke-width="1.65">
 </use>
-<use href="#_r_3_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
+<use href="#_r_4_line" stroke-width=".65" stroke="var(--app-text-1)" opacity=".76">
 </use>
 </g>
 </svg>
 <span class="app-scale__level" style="left: 100%; top: 9.1%;">
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <span class="app-scale__wedge" style="top: 9.1%;">
-</span>
+<!-- as on the desktop: 1 -->
 </div>
 <div class="app-scale__values app-chart__side app-num" aria-hidden="true">
 <span style="top: 9.1%;">112.26</span>
@@ -136,7 +303,7 @@
 <span style="left: 100%; transform: translateX(-100%);">#24</span>
 </div>
 <div class="app-scale__tools">
-<div id="_r_2_">Untimed closes</div>
+<div id="_r_3_">Untimed closes</div>
 <button aria-pressed="false" type="button" class="app-key app-key--quiet">Measure</button>
 </div>
 <div class="app-scale__tables">
@@ -275,15 +442,19 @@
 <span class="app-row__lead">
 <span class="app-coin" data-asset="DOGE" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/doge.svg">
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span class="app-row__main">
 <span class="app-row__name">DOGE/USDT</span>
 <span class="app-row__sub">
 <span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="app-num app-down">
 <span aria-hidden="true" data-arrow="down">▼</span> 4.94%</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">0.1235 USDT</span>
 <span class="app-row__note app-num">
@@ -292,23 +463,26 @@
 <path stroke-linecap="round" d="M0 17.3L43.5 9.5L87 8L130.4 16.4L173.9 31.5L217.4 45.7L260.9 52.4L304.3 50.8L347.8 46.1L391.3 45.6L434.8 52.5L478.3 64L521.7 72.8L565.2 73.4L608.7 65.9L652.2 56.6L695.7 53.4L739.1 60L782.6 73.4L826.1 86.2L869.6 92L913 90.4L956.5 86.8L1000 88.2">
 </path>
 </svg>
-</span>
-</span>
-</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 </a>
 <a data-testid="mkt-mover" class="app-row" href="/coin/BTC">
 <span class="app-row__lead">
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">BTC/USDT</span>
 <span class="app-row__sub">
 <span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
 <span aria-hidden="true" data-arrow="up">▲</span> 2.75%</span>
-</span>
-</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">67,812.40 USDT</span>
 <span class="app-row__note app-num">
@@ -317,23 +491,28 @@
 <path stroke-linecap="round" d="M0 80.1L43.5 78.2L87 83.6L130.4 90.7L173.9 92L217.4 83.7L260.9 68.6L304.3 54.1L347.8 47L391.3 48.6L434.8 53.9L478.3 55.6L521.7 49.9L565.2 39.4L608.7 30.7L652.2 29.7L695.7 36.5L739.1 45.4L782.6 48.4L826.1 41.8L869.6 28.1L913 14.6L956.5 8L1000 9.1">
 </path>
 </svg>
-</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 </a>
 <a data-testid="mkt-mover" class="app-row" href="/coin/XRP">
 <span class="app-row__lead">
 <span class="app-coin" data-asset="XRP" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/xrp.svg">
-</span>
-</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">XRP/USDT</span>
 <span class="app-row__sub">
 <span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
 <span aria-hidden="true" data-arrow="up">▲</span> 2.15%</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">0.5230 USDT</span>
 <span class="app-row__note app-num">
@@ -342,23 +521,27 @@
 <path stroke-linecap="round" d="M0 92L43.5 82.3L87 69.4L130.4 59.8L173.9 57.3L217.4 60.6L260.9 64.1L304.3 62.8L347.8 55.7L391.3 46.9L434.8 42.2L478.3 44.6L521.7 51.7L565.2 57.6L608.7 56.9L652.2 48.4L695.7 36.7L739.1 27.9L782.6 25.5L826.1 28.1L869.6 30.3L913 27.1L956.5 18.2L1000 8">
 </path>
 </svg>
-</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 </a>
 <a data-testid="mkt-mover" class="app-row" href="/coin/IFC">
 <span class="app-row__lead">
 <span class="app-coin" data-asset="IFC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/ifc.svg">
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <span class="app-row__main">
 <span class="app-row__name">IFC/USDT</span>
 <span class="app-row__sub">
 <span data-slot="pct" data-direction="down" data-dir="down" dir="ltr" data-ltr="" class="app-num app-down">
 <span aria-hidden="true" data-arrow="down">▼</span> 2.14%</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">0.4120 USDT</span>
 <span class="app-row__note app-num">
@@ -367,23 +550,29 @@
 <path stroke-linecap="round" d="M0 8L43.5 18.4L87 24.8L130.4 24.9L173.9 21.6L217.4 20.8L260.9 26.6L304.3 38.2L347.8 49.8L391.3 55.4L434.8 52.7L478.3 45.3L521.7 39.7L565.2 40.8L608.7 48.2L652.2 57L695.7 61.4L739.1 59.7L782.6 55.1L826.1 53.8L869.6 60L913 72.3L956.5 85.1L1000 92">
 </path>
 </svg>
-</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 </a>
 <a data-testid="mkt-mover" class="app-row" href="/coin/SOL">
 <span class="app-row__lead">
 <span class="app-coin" data-asset="SOL" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/sol.svg">
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">SOL/USDT</span>
 <span class="app-row__sub">
 <span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
 <span aria-hidden="true" data-arrow="up">▲</span> 1.75%</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">142.55 USDT</span>
 <span class="app-row__note app-num">
@@ -392,23 +581,29 @@
 <path stroke-linecap="round" d="M0 89.6L43.5 92L87 84.8L130.4 72.2L173.9 62.2L217.4 59.7L260.9 63.4L304.3 66.7L347.8 62.7L391.3 50L434.8 34L478.3 22.9L521.7 21.8L565.2 29.2L608.7 37.7L652.2 39.8L695.7 33.1L739.1 22.1L782.6 14.3L826.1 14.3L869.6 20.2L913 24.7L956.5 21.1L1000 8">
 </path>
 </svg>
-</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
 </a>
 <a data-testid="mkt-mover" class="app-row" href="/coin/ETH">
 <span class="app-row__lead">
 <span class="app-coin" data-asset="ETH" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/eth.svg">
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span class="app-row__main">
 <span class="app-row__name">ETH/USDT</span>
 <span class="app-row__sub">
 <span data-slot="pct" data-direction="up" data-dir="up" dir="ltr" data-ltr="" class="app-num app-gain">
 <span aria-hidden="true" data-arrow="up">▲</span> 1.59%</span>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <span class="app-row__end">
 <span class="app-row__value app-num">3,200.10 USDT</span>
 <span class="app-row__note app-num">
@@ -417,9 +612,10 @@
 <path stroke-linecap="round" d="M0 86.6L43.5 88.5L87 92L130.4 90.4L173.9 80.7L217.4 66.5L260.9 55.3L304.3 53L347.8 59.6L391.3 68.8L434.8 72.9L478.3 68.2L521.7 57.6L565.2 48L608.7 45L652.2 48.6L695.7 52.9L739.1 51.1L782.6 40.4L826.1 24.8L869.6 12L913 8L956.5 12.9L1000 20.6">
 </path>
 </svg>
-</span>
-</span>
-</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 </a>
 </section>
 </section>
@@ -428,8 +624,8 @@
 <div data-testid="mkt-tabs" class="app-marketfilters">
 <div class="app-chips app-chips--scroll" role="group" aria-label="Markets">
 <button type="button" class="app-chip" aria-pressed="false">Favorites 0</button>
-<button type="button" class="app-chip" aria-pressed="false">All 7</button>
-<button type="button" class="app-chip" aria-pressed="true">Spot</button>
+<button type="button" class="app-chip" aria-pressed="true">All 7</button>
+<button type="button" class="app-chip" aria-pressed="false">Spot</button>
 <button type="button" class="app-chip" aria-pressed="false">Gainers</button>
 <button type="button" class="app-chip" aria-pressed="false">Losers</button>
 </div>
@@ -440,7 +636,7 @@
 <path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
 </svg>
-<input autocomplete="off" spellcheck="false" enterkeyhint="search" id="_r_4_" aria-label="Search markets" placeholder="Search by coin or name" class="app-search__input" type="text" value="">
+<input autocomplete="off" spellcheck="false" enterkeyhint="search" id="_r_5_" aria-label="Search markets" placeholder="Search by coin or name" class="app-search__input" type="text" value="">
 </label>
 </div>
 <div class="app-gridscroll" tabindex="0" role="region" aria-label="Markets">
@@ -449,23 +645,26 @@
 <tr data-testid="mkt-header">
 <th data-col="name" data-phone="name" scope="col" data-align="start" aria-sort="none" data-said="Market">
 <button type="button" class="app-sortkey" aria-label="Sort by Market">Market<span aria-hidden="true">
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 </button>
 </th>
 <th data-col="last" data-phone="top" scope="col" data-align="end" aria-sort="none" data-said="Price">
 <button type="button" class="app-sortkey" aria-label="Sort by Price">Price<span aria-hidden="true">
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 </button>
 </th>
 <th data-col="change" data-phone="bottom" scope="col" data-align="end" aria-sort="none" data-said="24h">
 <button type="button" class="app-sortkey" aria-label="Sort by 24h">24h<span aria-hidden="true">
-</span>
+<!-- as on the desktop: 1 -->
 </button>
 </th>
 <th data-col="chart" data-phone="hide" scope="col" data-align="start">Last 24h</th>
 <th data-col="volume" data-phone="hide" scope="col" data-align="end" aria-sort="none" data-said="Volume 24h">
 <button type="button" class="app-sortkey" aria-label="Sort by Volume 24h">Volume 24h<span aria-hidden="true">
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 </button>
 </th>
 <th data-col="action" data-phone="hide" data-reveal="true" scope="col" data-align="end">
@@ -485,20 +684,25 @@
 </button>
 <span class="app-coin" data-asset="BTC" aria-hidden="true">
 <img alt="" decoding="async" loading="eager" draggable="false" src="/coins/btc.svg">
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <span class="app-gridlines">
 <a class="app-gridlink" data-row-link="" href="/coin/BTC">
 <span class="app-gridlines">
 <span class="app-gridpair">
 <span data-testid="mkt-name__ticker">BTC<span data-testid="mkt-name__quote" class="app-t2">/USDT</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <span class="app-tag" data-testid="mkt-kind">Spot</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <span data-testid="mkt-name__full" class="app-label app-t2">Bitcoin</span>
-</span>
+<!-- as on the desktop: 1 -->
 </a>
-</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 </td>
 <td data-phone="top" data-col="last" data-cell="last" data-label="Price" data-align="end">
 <span data-slot="price" class="app-num" dir="ltr">67,812.40 USDT</span>
@@ -723,7 +927,7 @@
 </span>
 </td>
 <td data-phone="hide" data-col="chart" data-cell="chart" data-label="Last 24h" data-align="start">
-<span class="app-sr">No price history</span>
+<span role="img" aria-label="No price history">—</span>
 </td>
 <td data-phone="hide" data-col="volume" data-cell="volume" data-label="Volume 24h" data-align="end">
 <span class="app-gridlines">
@@ -858,45 +1062,7 @@
 <dd>Not available: priority class not specified</dd>
 </div>
 </dl>
-</section>
-</div>
-</div>
-</div>
-</main>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
-<!-- the phone app draws -->
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 20 -->
-<header class="app-topbar-p" data-obscures="top">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">TE</span>
-</button>
-</div>
-<h1 class="app-title">Markets</h1>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-search__words">Search</span>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 1 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_5_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 5 -->
 <!-- as on the desktop: 5 -->
-<!-- not on the phone: 7 -->
-<div>
-<nav class="app-marketkeys" aria-label="More for trading">
-<!-- as on the desktop: 10 -->
-<!-- not on the phone: 2 -->
-</nav>
-<!-- as on the desktop: 792 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
