@@ -69,6 +69,7 @@ export type PanelProps = {
   ordersAt: string | null;
   orderShown: string | null;
   liveCharts: () => ReadonlySet<string>;
+  duplicateChart?: ((panel: DeskPanel) => void) | undefined;
   onChartHost: (panelId: string, host: SyncChartHost | null) => void;
   unsavedChart: string | null;
 };
@@ -93,6 +94,7 @@ export function LayoutPanel({
   ordersAt,
   orderShown,
   liveCharts,
+  duplicateChart,
   onChartHost,
   unsavedChart,
   template,
@@ -221,7 +223,22 @@ export function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...syncItems, ...moveItems, removeItem],
+    items: [
+      ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
+      ...syncItems,
+      ...(isChart && duplicateChart
+        ? [
+            {
+              key: 'duplicate',
+              label: t('Duplicate chart'),
+              onSelect: () => duplicateChart({ ...panel, settings: { ...panel.settings, ...settingsOfView(chartView[0]) } }),
+              testId: `${testId}-duplicate`,
+            },
+          ]
+        : []),
+      ...moveItems,
+      removeItem,
+    ],
     linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     moves: Object.fromEntries(
       SIDES.flatMap(([side]) => {
