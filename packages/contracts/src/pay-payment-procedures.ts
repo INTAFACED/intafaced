@@ -243,6 +243,7 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
     'pay.payment_not_in_our_custody': 'CONFLICT',
     'pay.rail_failed': 'BAD_REQUEST',
     'pay.rail_outcome_unknown': 'PRECONDITION_FAILED',
+    'pay.refund_disputed': 'CONFLICT',
     'pay.refund_exceeds_captured': 'CONFLICT',
     'pay.refund_id_conflict': 'CONFLICT',
     'pay.refund_id_required': 'BAD_REQUEST',

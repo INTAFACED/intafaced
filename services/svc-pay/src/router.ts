@@ -2101,6 +2101,7 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.capture_exceeds_authorized':
       case 'pay.refund_exceeds_captured':
       case 'pay.refund_in_flight':
+      case 'pay.refund_disputed':
       case 'pay.refund_id_spent':
       case 'pay.refund_id_conflict':
       case 'pay.void_id_conflict':
@@ -2138,6 +2139,7 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.withdrawal_not_reversible':
       case 'pay.withdrawal_canceled':
       case 'pay.idempotency_conflict':
+      case 'pay.webhook_event_conflict':
         return 'CONFLICT' as const;
       case 'pay.webhook_invalid':
         return 'UNAUTHORIZED' as const;

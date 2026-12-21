@@ -291,24 +291,33 @@ const isPerp = (symbol: string): boolean => /-PERP$/i.test(symbol);
 
 export type PerpTurn = 'opened' | 'added' | 'reduced' | 'closed' | 'turned';
 
-export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: PerpTurn } | null {
+interface PerpMove {
+  side: 'long' | 'short';
+  turn: PerpTurn;
+}
+
+function perpTurn(records: readonly VenueFillRecord[]): { move: PerpMove | null; unbroken: boolean } {
+  const unknown = { move: null, unbroken: false };
   const first = records[0];
-  if (!first || first.positionBefore === undefined) return null;
-  let earliest = Date.parse(first.at);
-  let before = signedUnits(first.positionBefore);
-  let change = 0n;
+  if (!first) return unknown;
+  const step = first.side === 'buy' ? 1n : -1n;
+  const fills: { at: number; prior: bigint; change: bigint }[] = [];
   for (const fill of records) {
-    if (fill.market !== first.market || fill.side !== first.side || fill.positionBefore === undefined) return null;
-    const at = Date.parse(fill.at);
-    const prior = signedUnits(fill.positionBefore);
-    const earlierInBatch = fill.side === 'buy' ? prior < before : prior > before;
-    if (at < earliest || (at === earliest && earlierInBatch)) {
-      earliest = at;
-      before = prior;
-    }
-    change += parseAmount(fill.size);
+    if (fill.market !== first.market || fill.side !== first.side || fill.positionBefore === undefined) return unknown;
+    fills.push({ at: Date.parse(fill.at), prior: signedUnits(fill.positionBefore), change: step * parseAmount(fill.size) });
   }
-  const after = first.side === 'buy' ? before + change : before - change;
+  fills.sort((a, b) => a.at - b.at || (step * a.prior < step * b.prior ? -1 : 1));
+  const before = fills[0]!.prior;
+  let after = before;
+  let unbroken = true;
+  for (const fill of fills) {
+    if (fill.prior !== after) unbroken = false;
+    after += fill.change;
+  }
+  return { move: moveBetween(before, after), unbroken };
+}
+
+function moveBetween(before: bigint, after: bigint): PerpMove | null {
   const side = (value: bigint) => (value > 0n ? ('long' as const) : ('short' as const));
   const size = (value: bigint) => (value < 0n ? -value : value);
   if (before === 0n) return after === 0n ? null : { side: side(after), turn: 'opened' };
@@ -317,9 +326,15 @@ export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 
   return { side: side(before), turn: size(after) > size(before) ? 'added' : 'reduced' };
 }
 
+const closesPosition = (move: PerpMove | null) => move !== null && move.turn !== 'opened' && move.turn !== 'added';
+
+export function isClosingPerpFill(fill: VenueFillRead): boolean {
+  return isPerp(fill.symbol) && closesPosition(perpTurn([fillRecord(fill)]).move);
+}
+
 export interface PerpFill {
   market: string;
-  move: { side: 'long' | 'short'; turn: PerpTurn } | null;
+  move: PerpMove | null;
   closing: boolean;
   result: string | null;
   shown: { amount: string; asset: string; up: boolean } | null;
@@ -329,8 +344,8 @@ export function perpFillOf(line: SourceLine): PerpFill | null {
   const detail = line.detail;
   if (detail?.kind !== 'trade' || detail.convert || detail.records.length === 0) return null;
   if (!detail.records.every((r) => isPerp(r.market))) return null;
-  const move = perpTurn(detail.records);
-  const closing = move !== null && move.turn !== 'opened' && move.turn !== 'added';
+  const { move, unbroken } = perpTurn(detail.records);
+  const closing = closesPosition(move);
   const known = detail.records.every((r) => r.realisedPnl !== null);
   const result = detail.records.reduce((sum, r) => sum + signedUnits(r.realisedPnl ?? '0'), 0n);
   const feeAsset = detail.records[0]!.feeAsset;
@@ -345,7 +360,13 @@ export function perpFillOf(line: SourceLine): PerpFill | null {
         : oneFeeAsset
           ? { amount: abs(fee), asset: feeAsset, up: fee < 0n }
           : null;
-  return { market: detail.records[0]!.market, move, closing, result: closing && known ? signedText(result) : null, shown };
+  return {
+    market: detail.records[0]!.market,
+    move: unbroken ? move : null,
+    closing,
+    result: closing && known ? signedText(result) : null,
+    shown,
+  };
 }
 
 function withPositions(fills: readonly VenueFillRead[]): VenueFillRead[] {

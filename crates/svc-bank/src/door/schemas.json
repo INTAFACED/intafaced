@@ -7998,7 +7998,288 @@
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [1898, 1555] }
+    { "t": "union", "options": [1898, 1555] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "trim" },
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._:-]+$/" }
+      ]
+    },
+    { "t": "object", "shape": [["transferId", 1900]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "trim" },
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._:-]+$/" }
+      ]
+    },
+    { "t": "enum", "values": ["not_received", "not_as_described", "wrong_amount", "duplicate", "other"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 1000 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1902],
+        ["reason", 1903],
+        ["details", 1904]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["sender", "recipient"] },
+    { "t": "enum", "values": ["active", "closed"] },
+    { "t": "optional", "in": 1907 },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    {
+      "t": "object",
+      "shape": [
+        ["role", 1906],
+        ["state", 1908],
+        ["limit", 1909]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["caseId", 1911]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 2000 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1913],
+        ["evidenceKey", 1914],
+        ["statement", 1915]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "enum", "values": ["accept", "contest"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 2000 }
+      ]
+    },
+    { "t": "optional", "in": 1919 },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1917],
+        ["answer", 1918],
+        ["statement", 1920]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 500 }] },
+    { "t": "optional", "in": 1925 },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1922],
+        ["offerKey", 1923],
+        ["amount", 1924],
+        ["note", 1926]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "enum", "values": ["accept", "decline"] },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1928],
+        ["offerId", 1929],
+        ["answer", 1930]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 2000 }
+      ]
+    },
+    { "t": "optional", "in": 1933 },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1932],
+        ["statement", 1934]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["caseId", 1936]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["caseId", 1938]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 2000 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1940],
+        ["statement", 1941]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "enum", "values": ["sender", "recipient"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 2000 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["caseId", 1943],
+        ["outcome", 1944],
+        ["reason", 1945]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "optional", "in": 97 },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["amount", 1947],
+        ["note", 1838],
+        ["idempotencyKey", 1406]
+      ]
+    },
+    { "t": "object", "shape": [["askId", 1414]] },
+    {
+      "t": "object",
+      "shape": [
+        ["askId", 1414],
+        ["note", 1838]
+      ]
+    },
+    {
+      "t": "number",
+      "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000, "incl": true }]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["sequence", 1951],
+        ["amount", 97],
+        ["askId", 1842],
+        ["note", 1838],
+        ["stepUpApprovalId", 228]
+      ]
+    },
+    { "t": "object", "shape": [["transferId", 1835]] },
+    { "t": "enum", "values": ["open", "declined", "cancelled", "refunded"] },
+    { "t": "optional", "in": 1954 },
+    {
+      "t": "object",
+      "shape": [
+        ["direction", 1408],
+        ["status", 1955],
+        ["limit", 1411]
+      ]
+    }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8370,6 +8651,25 @@
     "ownMoves.toWallet": 1389,
     "payYourself.record": 1391,
     "payYourself.setRule": 1395,
+    "paymentDisputes.acceptDecision": 1939,
+    "paymentDisputes.addEvidence": 1916,
+    "paymentDisputes.answerOffer": 1931,
+    "paymentDisputes.appeal": 1942,
+    "paymentDisputes.decide": 1946,
+    "paymentDisputes.eligibility": 1901,
+    "paymentDisputes.escalate": 1935,
+    "paymentDisputes.get": 1912,
+    "paymentDisputes.list": 1910,
+    "paymentDisputes.offer": 1927,
+    "paymentDisputes.open": 1905,
+    "paymentDisputes.respond": 1921,
+    "paymentDisputes.withdraw": 1937,
+    "personalRefund.ask": 1948,
+    "personalRefund.cancel": 1949,
+    "personalRefund.decline": 1950,
+    "personalRefund.forTransfer": 1953,
+    "personalRefund.issue": 1952,
+    "personalRefund.list": 1956,
     "personalRequest.cancel": 1397,
     "personalRequest.create": 1399,
     "personalRequest.decline": 1397,

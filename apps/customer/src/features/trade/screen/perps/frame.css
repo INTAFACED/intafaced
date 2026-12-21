@@ -68,6 +68,14 @@
 :where(.rd) .tab-pill:not(.tab-pill--active) .tab-glyph {
   display: none;
 }
+:where(.rd) [data-window-tabs] > .tab-pill:not(.tab-pill--active):is(:hover, :focus-within, :has([aria-expanded='true'])) > .tab-glyph {
+  display: flex;
+  position: absolute;
+  inset-inline-start: 0.5rem;
+}
+:where(.rd) [data-window-tabs] > .tab-pill:not(.tab-pill--active):is(:hover, :focus-within, :has([aria-expanded='true'])) .tab-main .icon {
+  visibility: hidden;
+}
 :where(.rd) .tab-pill:not(.tab-pill--active) .tab-main {
   gap: 0.5rem;
   padding-block: 0;
