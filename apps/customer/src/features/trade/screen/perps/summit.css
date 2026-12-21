@@ -81,6 +81,12 @@
     grid-row: 1 / span 2;
   }
   @media (min-width: 60rem) {
+    & .reflow[data-chart-ticket] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    & .reflow[data-chart-ticket] .sm-cell[data-kind='chart'] {
+      grid-column: 1 / -2;
+    }
     & .reflow .sm-cell[data-kind='orders'] {
       grid-column: span 2;
     }
