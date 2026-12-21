@@ -4419,6 +4419,66 @@
       ],
       "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
     },
+    "personalRefund.ask": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:write\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "personalRefund.cancel": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:write\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "personalRefund.decline": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:write\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "personalRefund.forTransfer": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:read\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "personalRefund.issue": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:write\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "personalRefund.list": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:read\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
     "personalRequest.cancel": {
       "answers": [
         "UNAUTHORIZED Authentication required",

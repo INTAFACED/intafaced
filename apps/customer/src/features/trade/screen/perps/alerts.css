@@ -77,6 +77,10 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+.pda-row-note {
+  display: block;
+  font-size: var(--lit-type-caption-size);
+}
 .pda-row-keys {
   grid-area: keys;
   display: flex;
