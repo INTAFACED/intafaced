@@ -2,6 +2,7 @@ import { DESK_PATH } from '../../../app/way-in';
 import { useCommandValue } from '../../../shared/command-values';
 import { Coin, Door, EmptyPreview, Fail, Icon, Note, OnlyOn, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
+import { usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { venueApi } from '../../trade';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
@@ -10,24 +11,40 @@ import { navigate } from '../../../app/location';
 import { commandCopy } from './command-copy';
 import { tradingAccounts } from './trading-accounts';
 import { dec, decOrNull, isHiddenPath, marketCoin, marketName, num, ratio, sharedNames, venueNote, type Decimal } from './deps';
-import { useLaunchVenue } from './HomeStanding';
+import { useHomeOwner, useLaunchVenue } from './HomeStanding';
 import { HomePanel, Shown, moveText, sumOf, trendOf } from './app-parts';
 
 type Open = { positions: VenuePosition[]; wallets: number };
 
+const POSITION_REFRESH_MS = 5_000;
+
 function useOpenPositionsRead(): Resource<Open> {
   const { api, userId } = useSession();
-  return useResource(async (signal): Promise<ApiResult<Open>> => {
-    if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-    const accounts = await tradingAccounts(api, signal);
-    if (!accounts.ok) return accounts;
-    const { owners, ownUnread } = accounts.data;
-    if (owners.length === 0 && ownUnread) return authoredRefusal('error', { key: 'loadFailed' });
-    const venue = venueApi(api);
-    const reads = await Promise.all(owners.map((owner) => venue.positions(owner, signal)));
-    if (reads.some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
-    return { ok: true, data: { positions: reads.flatMap((read) => (read.ok ? read.data.value : [])), wallets: owners.length } };
-  }, `home-open:${userId}`).resource;
+  const owner = useHomeOwner();
+  const { resource: accounts } = useResource(
+    (signal) => (userId ? tradingAccounts(api, signal) : Promise.resolve(authoredRefusal('aborted', { key: 'beforeDispatch' }))),
+    `home-open-accounts:${userId}:${owner}`,
+  );
+  const owners = accounts.status === 'ready' ? accounts.data.owners : [];
+  const { data, failure } = usePolled(
+    async (signal): Promise<ApiResult<Open> | null> => {
+      if (!owners.length) return null;
+      const venue = venueApi(api);
+      const reads = await Promise.all(owners.map((address) => venue.positions(address, signal))).catch(() => null);
+      if (!reads || reads.some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
+      return { ok: true, data: { positions: reads.flatMap((read) => (read.ok ? read.data.value : [])), wallets: owners.length } };
+    },
+    `home-open:${userId}:${owners.join(',')}`,
+    POSITION_REFRESH_MS,
+    'foreground',
+  );
+  if (accounts.status !== 'ready') return accounts;
+  if (!owners.length)
+    return accounts.data.ownUnread
+      ? { status: 'failed', failure: authoredRefusal('error', { key: 'loadFailed' }) }
+      : { status: 'ready', data: { positions: [], wallets: 0 } };
+  if (failure) return { status: 'failed', failure };
+  return data ? { status: 'ready', data } : { status: 'loading' };
 }
 
 function unrealisedShare(position: Pick<VenuePosition, 'size' | 'entryPrice' | 'unrealisedPnl'>): Decimal | null {
