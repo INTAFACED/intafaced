@@ -852,48 +852,61 @@ pub fn act(
         return Err(not_found());
     }
     let now = d.now;
-    in_tx(d.store, |tx| {
-        let row = read(tx, case_id, true)?.ok_or_else(not_found)?;
-        let role = row.role_of(who).ok_or_else(not_found)?;
-        if let Prior::Same = prior(tx, &row, role, action, extra)? {
-            return full(tx, &row, role, now);
+    in_tx(d.store, |tx| act_in(tx, now, who, case_id, action, extra))
+}
+
+/// `act` inside a transaction the caller holds, so a desk can write its own record of the step in the same commit.
+pub fn act_in(
+    tx: &mut postgres::Transaction<'_>,
+    now: Instant,
+    who: Who<'_>,
+    case_id: &str,
+    action: Action,
+    extra: &Extra<'_>,
+) -> Result<Json, Refusal> {
+    if !service_kit::tokens::is_guid(case_id) {
+        return Err(not_found());
+    }
+    let row = read(tx, case_id, true)?.ok_or_else(not_found)?;
+    let role = row.role_of(who).ok_or_else(not_found)?;
+    if let Prior::Same = prior(tx, &row, role, action, extra)? {
+        return full(tx, &row, role, now);
+    }
+    let appeal_days = match action {
+        Action::Decide(_) => terms(tx)?.map(|t| t.appeal_days),
+        _ => None,
+    };
+    let Step::Next { case: next, event } =
+        machine::step(&row.case, role, action, now, appeal_days).map_err(refusal)?
+    else {
+        return full(tx, &row, role, now);
+    };
+    let mut key = None;
+    if action == Action::Evidence {
+        if evidence_count(tx, &row.id, role)? >= EVIDENCE_MAX {
+            return Err(refuse(
+                "bank.payment_dispute_evidence_limit",
+                format!(
+                    "A party adds at most {EVIDENCE_MAX} statements to one case (bank.payment_dispute_evidence_limit)"
+                ),
+            ));
         }
-        let appeal_days = match action {
-            Action::Decide(_) => terms(tx)?.map(|t| t.appeal_days),
-            _ => None,
-        };
-        let Step::Next { case: next, event } =
-            machine::step(&row.case, role, action, now, appeal_days).map_err(refusal)?
-        else {
-            return full(tx, &row, role, now);
-        };
-        let mut key = None;
-        if action == Action::Evidence {
-            if evidence_count(tx, &row.id, role)? >= EVIDENCE_MAX {
-                return Err(refuse(
-                    "bank.payment_dispute_evidence_limit",
-                    format!(
-                        "A party adds at most {EVIDENCE_MAX} statements to one case (bank.payment_dispute_evidence_limit)"
-                    ),
-                ));
-            }
-            key = Some(evidence_key(role, extra.key));
-        }
-        write(tx, &row, &next, now)?;
-        let offer_id = answer_offers(tx, &row, action, &next, extra, now)?;
-        add_event(
-            tx,
-            &row.id,
-            &Event {
-                kind: event,
-                actor: role,
-                body: extra.body.as_deref(),
-                offer_id: offer_id.as_deref(),
-                key: key.as_deref(),
-            },
-            now,
-        )?;
-        let saved = read(tx, case_id, false)?.ok_or_else(not_found)?;
-        full(tx, &saved, role, now)
-    })
+        key = Some(evidence_key(role, extra.key));
+    }
+    write(tx, &row, &next, now)?;
+    let offer_id = answer_offers(tx, &row, action, &next, extra, now)?;
+    add_event(
+        tx,
+        &row.id,
+        &Event {
+            kind: event,
+            actor: role,
+            body: extra.body.as_deref(),
+            offer_id: offer_id.as_deref(),
+            key: key.as_deref(),
+        },
+        now,
+    )?;
+    let saved = read(tx, case_id, false)?.ok_or_else(not_found)?;
+    full(tx, &saved, role, now)
 }

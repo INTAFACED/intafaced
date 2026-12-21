@@ -124,6 +124,7 @@ import * as m_bank_currencies_2_procedures from './bank-currencies-2-procedures.
 import * as m_bank_currencies_procedures from './bank-currencies-procedures.js';
 import * as m_bank_deposit_procedures from './bank-deposit-procedures.js';
 import * as m_bank_direct_debits_procedures from './bank-direct-debits-procedures.js';
+import * as m_bank_dispute_desk_procedures from './bank-dispute-desk-procedures.js';
 import * as m_bank_dormancy_procedures from './bank-dormancy-procedures.js';
 import * as m_bank_earn_2_procedures from './bank-earn-2-procedures.js';
 import * as m_bank_earn_procedures from './bank-earn-procedures.js';
@@ -1287,6 +1288,14 @@ const part_bank_direct_debits_procedures: readonly ProcedureRecord[] = [
   m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_UNBLOCK,
   m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_REQUEST_REFUND,
   m_bank_direct_debits_procedures.BANK_DIRECT_DEBITS_LIST,
+];
+
+const part_bank_dispute_desk_procedures: readonly ProcedureRecord[] = [
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_DESK,
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_CASE,
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_ASK,
+  m_bank_dispute_desk_procedures.BANK_OPS_PAYMENT_DISPUTE_DECIDE,
+  m_bank_dispute_desk_procedures.BANK_PAYMENT_DISPUTE_QUESTIONS,
 ];
 
 const part_bank_dormancy_procedures: readonly ProcedureRecord[] = [m_bank_dormancy_procedures.BANK_DORMANCY_NOTICES];
@@ -3984,6 +3993,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_currencies_procedures,
   ...part_bank_deposit_procedures,
   ...part_bank_direct_debits_procedures,
+  ...part_bank_dispute_desk_procedures,
   ...part_bank_dormancy_procedures,
   ...part_bank_earn_2_procedures,
   ...part_bank_earn_procedures,
