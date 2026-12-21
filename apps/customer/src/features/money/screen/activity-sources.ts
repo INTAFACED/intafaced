@@ -292,11 +292,23 @@ const isPerp = (symbol: string): boolean => /-PERP$/i.test(symbol);
 export type PerpTurn = 'opened' | 'added' | 'reduced' | 'closed' | 'turned';
 
 export function perpTurn(records: readonly VenueFillRecord[]): { side: 'long' | 'short'; turn: PerpTurn } | null {
-  const ordered = [...records].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.fillId.localeCompare(b.fillId));
-  const first = ordered[0];
+  const first = records[0];
   if (!first || first.positionBefore === undefined) return null;
-  const before = signedUnits(first.positionBefore);
-  const after = ordered.reduce((held, r) => (r.side === 'buy' ? held + parseAmount(r.size) : held - parseAmount(r.size)), before);
+  let earliest = Date.parse(first.at);
+  let before = signedUnits(first.positionBefore);
+  let change = 0n;
+  for (const fill of records) {
+    if (fill.market !== first.market || fill.side !== first.side || fill.positionBefore === undefined) return null;
+    const at = Date.parse(fill.at);
+    const prior = signedUnits(fill.positionBefore);
+    const earlierInBatch = fill.side === 'buy' ? prior < before : prior > before;
+    if (at < earliest || (at === earliest && earlierInBatch)) {
+      earliest = at;
+      before = prior;
+    }
+    change += parseAmount(fill.size);
+  }
+  const after = first.side === 'buy' ? before + change : before - change;
   const side = (value: bigint) => (value > 0n ? ('long' as const) : ('short' as const));
   const size = (value: bigint) => (value < 0n ? -value : value);
   if (before === 0n) return after === 0n ? null : { side: side(after), turn: 'opened' };

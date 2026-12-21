@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { setDisplayLocale } from '@intafaced/i18n/display';
 import { Input } from './input.js';
 import { DecimalInput } from '../lit/components/b2-basics.js';
 import { AmountField } from '../lit/components/amount-field.js';
@@ -249,5 +250,30 @@ describe('a decimal box holds only an amount the person entered, never a differe
       }),
       { includeErrorInReport: true },
     );
+  });
+
+  // Catches: a box refusing the figure the app itself shows in the person's language (12,34,567.89 in Hindi), or
+  // reading that grouping in a language that never writes it. Only a rendered box shows its paste uses the language.
+  it('reads lakh grouping only in the language the person sees figures in', async () => {
+    const kinds: Kind[] = ['Input', 'DecimalInput', 'labelled DecimalInput', 'AmountField', 'hero AmountField'];
+    try {
+      for (const [language, held] of [
+        ['hi', '1234567.89'],
+        ['en', '5'],
+      ] as const) {
+        setDisplayLocale(language);
+        for (const kind of kinds) {
+          const page = draw({ kind, precision: 2, mark: '.' }, '5');
+          try {
+            await paste(page.host.querySelector('input')!, '12,34,567.89');
+            expect({ language, kind, held: page.held() }).toEqual({ language, kind, held });
+          } finally {
+            page.unmount();
+          }
+        }
+      }
+    } finally {
+      setDisplayLocale('en');
+    }
   });
 });

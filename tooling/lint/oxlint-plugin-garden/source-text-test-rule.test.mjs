@@ -55,6 +55,13 @@ test('every way a test reads source text fires and names the fix', skip, () => {
       "const d = readFileSync(routerPath, 'utf8');",
       "const e = await readFile(join(ROOT, 'apps', 'customer', 'src', 'App.tsx'), 'utf8');",
       "const f = readFileSync(join(HERE, 'freeze.ts'), 'utf8');",
+      "const here = new URL('.', import.meta.url).pathname;",
+      "const l = readFileSync(join(here, name), 'utf8');",
+      "const src = fileURLToPath(new URL('..', import.meta.url));",
+      "const m = readFileSync(join(src, 'cards', name), 'utf8');",
+      'const dir = import.meta.dirname;',
+      "const n = readFileSync(join(dir, name), 'utf8');",
+      "const o = readFileSync(join(HERE, name), 'utf8');",
     ].join('\n'),
     [TOOLING_TEST]: [
       HEAD,
@@ -62,12 +69,14 @@ test('every way a test reads source text fires and names the fix', skip, () => {
       "const h = readFileSync(join(ROOT, 'apps/admin/src/lib', name), 'utf8');",
       "const i = readFileSync(join(HERE, 'local-test-stack.mjs'), 'utf8');",
       "const j = readFileSync(new URL('./journey-seal.mjs', import.meta.url), 'utf8');",
+      "const base = new URL('.', import.meta.url);",
+      "const q = readFileSync(new URL('review-marker.mjs', base), 'utf8');",
       "const k = readFileSync(join(ROOT, 'tooling/ci/boundary-scan.mjs'), 'utf8');",
     ].join('\n'),
   });
   const { total, files } = countOf(diagnostics, RULE);
-  assert.deepEqual(files, { [SERVICE_TEST]: 6, [TOOLING_TEST]: 5 });
-  assert.equal(total, 11);
+  assert.deepEqual(files, { [SERVICE_TEST]: 10, [TOOLING_TEST]: 6 });
+  assert.equal(total, 16);
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-source-text-test)'))
     assert.match(d.message, /call the code and assert on its answer/u);
 });
@@ -83,6 +92,7 @@ test('data files, a tooling folder or fixture, a path under an unknown root and 
       "const p = readFileSync(join(HERE, '..', '..', 'package.json'), 'utf8');",
       "const s = readFileSync(join(ROOT, 'services/svc-bank/src/fixtures/card.json'), 'utf8');",
       'const v = readFileSync(somePath, "utf8");',
+      'const art = readFileSync(join(assetsDirFrom(HERE), name));',
     ].join('\n'),
     [TOOLING_TEST]: [
       HEAD,

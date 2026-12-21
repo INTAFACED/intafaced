@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { autoRevertOf } from './exact-revert.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const SCOPE = /^(?:apps\/customer\/|packages\/ui\/src\/lit\/).+\.(?:css|tsx?|mjs)$/;
 const PX_ALLOWED = /^packages\/ui\/src\/lit\/(?!templates\/)/;
@@ -81,6 +82,7 @@ function cssDeclarations(code) {
 }
 
 const KIT_CLASS = /\.(?:lit|app)-[a-z]/;
+const OWN_FONT = /(?:^|[\s;{])font-family\s*:\s*(?!\s*(?:inherit|var\(--(?:lit|app)-font-[\w-]+\))\s*(?:!important\s*)?(?:;|}|$))/;
 
 function cssSelector(code) {
   if (/^\s*@/.test(code)) return '';
@@ -211,11 +213,13 @@ export function oldTokenRole(name) {
   return OLD_COLOUR[n] ?? null;
 }
 
-export function oldTokens(code) {
+const KIT_ONLY_OLD = /^--(?:(?:color|font|text|leading|spacing)-|if-(?!space-|t-|dur-|ease|container-max|banner-offset))[\w-]/;
+
+export function oldTokens(code, kitRoom = false) {
   const out = [];
   for (const m of code.matchAll(/(?<![\w-])--[a-z][\w-]*(?![\w-])/g)) {
     if (/^\s*['"`]?\s*:(?!:)/.test(code.slice(m.index + m[0].length))) continue;
-    const use = oldTokenRole(m[0]);
+    const use = oldTokenRole(m[0]) ?? (kitRoom && KIT_ONLY_OLD.test(m[0]) ? 'a --lit-* role' : null);
     if (use) out.push({ name: m[0], use });
   }
   return out;
@@ -248,12 +252,13 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, r
       ? decl.replace(/(?<![\w.])-?(?:2|1\.5|0\.5)px\b/g, '')
       : decl;
     for (const [rule, re] of CSS_RULES) {
-      if (rule === 'pixel size' && query) continue;
+      if (rule === 'pixel size' && query && !(newLook && room && !/@(?:media|container)\b/.test(code))) continue;
       if (re.test(rule === 'pixel size' ? weights : decl)) found.add(rule);
     }
     if (newLook && CSS_BLOCK.test(decl)) found.add('top or bottom side');
     if (room && KIT_CLASS.test(cssSelector(code))) found.add('kit part restyled');
-    if (room && oldTokens(code).length) found.add('old token name');
+    if (room && oldTokens(code, newLook).length) found.add('old token name');
+    if (room && newLook && OWN_FONT.test(decl)) found.add('font of its own');
     return [...found];
   }
   for (const [rule, re] of TS_RULES) if (re.test(code)) found.add(rule);
@@ -261,7 +266,7 @@ export function judgeLine(line, kind, state = { query: 0 }, { newLook = false, r
   if (CLASS_CONTEXT.test(code) && classStrings(code).some((c) => TW_PHYSICAL.test(c))) found.add('physical side');
   if (newLook && (TS_BLOCK.some((re) => re.test(code)) || (CLASS_CONTEXT.test(code) && classStrings(code).some((c) => TW_BLOCK.test(c)))))
     found.add('top or bottom side');
-  if (room && oldTokens(code).length) found.add('old token name');
+  if (room && oldTokens(code, newLook).length) found.add('old token name');
   return [...found];
 }
 
@@ -390,7 +395,7 @@ export function judgeFile(path, text, only = null, rooms = new Set()) {
           rule,
           text: line.trim().slice(0, 140),
           ...(rule === 'old token name' && {
-            use: oldTokens(kind === 'ts' ? code.replace(/(^|[^:])\/\/.*$/, '$1') : code).map((t) => `${t.name} -> ${t.use}`),
+            use: oldTokens(kind === 'ts' ? code.replace(/(^|[^:])\/\/.*$/, '$1') : code, look.newLook).map((t) => `${t.name} -> ${t.use}`),
           }),
         });
   });
@@ -466,7 +471,7 @@ function addedLines(diff) {
   return out.filter((f) => f.path && SCOPE.test(f.path) && !NOT_JUDGED.test(f.path));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   if (process.argv.includes('--all')) {
     const files = git(['ls-files', 'apps/customer', 'packages/ui/src/lit']).split('\n').filter(Boolean);
     const byRule = new Map();

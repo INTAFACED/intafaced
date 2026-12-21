@@ -23,7 +23,8 @@ function plant({ change, pnpm }) {
   git(work, 'config', 'user.email', 't@example.invalid');
   git(work, 'config', 'user.name', 't');
   mkdirSync(join(work, 'tooling', 'scripts'), { recursive: true });
-  copyFileSync(join(ROOT, 'tooling', 'scripts', 'pre-push-wire-replay.mjs'), join(work, 'tooling', 'scripts', 'pre-push-wire-replay.mjs'));
+  for (const f of ['pre-push-wire-replay.mjs', 'tool-spawn.mjs'])
+    copyFileSync(join(ROOT, 'tooling', 'scripts', f), join(work, 'tooling', 'scripts', f));
   write('.gitignore', 'node_modules\n');
   write('services/svc-trade/package.json', '{ "name": "@intafaced/svc-trade" }\n');
   write('services/svc-trade/src/wire-replay.test.ts', '// the replay\n');
