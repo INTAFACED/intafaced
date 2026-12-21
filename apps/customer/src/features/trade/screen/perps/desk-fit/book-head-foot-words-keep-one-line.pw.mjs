@@ -13,6 +13,12 @@ const lines = (el) => {
 for (const { width, height } of [{ width: 1710, height: 985 }])
   test(`desk at ${width}x${height}: the book's day P&L label and its as-of time each keep one line, whole`, async ({ page }) => {
     await openDesk(page, width, height);
+    await expect(page.getByTestId('perps-depth').getByTestId('perps-book-row').first()).toBeVisible();
+    const toggle = page.getByTestId('venue-book-tape-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('venue-book-tape')).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const book = page.locator('.pdc-book:not([data-only]):visible').first();
     const day = book.getByTestId('perps-book-day-pnl');
     await expect(day).toBeVisible();

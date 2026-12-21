@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useRef } from 'react';
 import { z } from 'zod';
 import { useAccountRecord, type AccountRecord, type RecordWrite } from '../../../preferences';
 import { useSession } from '../../../session';
+import type { ChartSettings } from '../../../charts';
 import { useDeviceSetting } from '../../hooks';
 
 export type { DeskSettingsValue };
@@ -77,7 +78,7 @@ export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValu
   return rest;
 }
 
-export type DeskSettingsRecord = ReturnType<typeof useDeskSettings>;
+export type DeskSettingsRecord = ReturnType<typeof useDeskSettings> & { chartDefaults?: ChartSettings };
 
 export const DeskSettingsContext = createContext<DeskSettingsRecord | null>(null);
 export const DeskSettingsProvider = DeskSettingsContext.Provider;
