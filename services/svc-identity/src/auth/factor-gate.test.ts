@@ -180,8 +180,8 @@ if (!available) {
   async function accountWithTotp() {
     const { userId } = await register();
     const { secret } = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
-    const prev = (Math.floor(Date.now() / 30_000) - 1) * 30_000;
-    await auth.confirmTotpEnrolment(userId, PASSWORD_SESSION, secret, totp(secret, { at: new Date(prev) }));
+    await auth.confirmTotpEnrolment(userId, PASSWORD_SESSION, secret, totp(secret));
+    await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${userId}`;
     return { userId, secret };
   }
 
@@ -422,8 +422,8 @@ if (!available) {
     it('adding a passkey when the account already has a second factor leaves other sessions live (both doors)', async () => {
       const sessionA = await register();
       const { secret, recoveryCodes } = await auth.startTotpEnrolment(sessionA.userId, PASSWORD_SESSION);
-      const prev = (Math.floor(Date.now() / 30_000) - 1) * 30_000;
-      await auth.confirmTotpEnrolment(sessionA.userId, PASSWORD_SESSION, secret, totp(secret, { at: new Date(prev) }));
+      await auth.confirmTotpEnrolment(sessionA.userId, PASSWORD_SESSION, secret, totp(secret));
+      await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${sessionA.userId}`;
       const [user] = EmailRow.array().parse(await db.sql`SELECT email FROM users WHERE id = ${sessionA.userId}`);
       const sessionB = await auth.login({
         identifier: user!.email,
