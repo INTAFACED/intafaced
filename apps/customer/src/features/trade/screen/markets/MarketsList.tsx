@@ -3,6 +3,7 @@ import { drawsSpark, venueSpark, MarketSpark } from '../../../../shared/MarketSp
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
+import { UNKNOWN } from '../../../../data/format';
 import { assetName, marketsCopy } from './copy';
 import { direction, isHiddenPath, marketName, navigate, type Decimal, type MarketData } from './deps';
 import { useDayLines, withDayRange, type DayLines } from './day-lines';
@@ -124,7 +125,12 @@ function SparkCell({ symbol, label, trend }: { symbol: string; label: string; tr
   const { t } = marketsCopy.useCopy();
   const { lines, days } = useContext(SparkContext);
   const values = lines[symbol] ?? [];
-  if (!drawsSpark(values)) return <span aria-label={t('No price history')}>—</span>;
+  if (!drawsSpark(values))
+    return (
+      <span role="img" aria-label={t('No price history')}>
+        {UNKNOWN}
+      </span>
+    );
   return (
     <span role="img" aria-label={label}>
       <MarketSpark {...venueSpark(days[symbol])} points={values} trend={trend === 'up' ? 'gain' : trend === 'down' ? 'loss' : 'flat'} />
