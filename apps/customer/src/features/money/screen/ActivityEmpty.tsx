@@ -31,7 +31,17 @@ export function OnItsWay({ entry, hidden }: { entry: Entry; hidden: boolean }) {
       <div className="app-actarrival" data-testid="money-on-its-way" data-ref={entry.ref} aria-live="polite">
         <ArrivalCard
           label={t('On its way', { what: entry.title })}
-          title={<Big amount={hidden ? '••••' : moneyText(entry.money.amount)} asset={entry.money.asset} />}
+          title={
+            entry.money.amount === null ? (
+              hidden ? (
+                '••••'
+              ) : (
+                t('Not known')
+              )
+            ) : (
+              <Big amount={hidden ? '••••' : moneyText(entry.money.amount)} asset={entry.money.asset} />
+            )
+          }
           sub={t('On its way words')}
           stages={[
             { label: t('Signed'), state: 'done' },

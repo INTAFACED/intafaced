@@ -121,6 +121,9 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
         .toBe(wireUnits(newest[field]));
   }).toPass({ timeout: 60_000 });
   // The book: the best bid and best ask drawn are the venue's own best level, price and size, on each side it rests.
+  const ladder = page.getByTestId('perps-book-alone');
+  await expect(ladder).toBeVisible();
+  await expect(ladder.getByTestId('perps-book-long')).toHaveAccessibleName(`Set the ticket to long on ${symbol}`);
   await expect(async () => {
     const { status: code, body } = await testVenue('/book', { symbol, depth: 10 });
     expect(code).toBe(200);
@@ -130,7 +133,7 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
       ['bid', bids[0], (rows) => rows.first()],
       ['ask', asks[0], (rows) => rows.last()],
     ]) {
-      const rows = market.locator(`[data-testid=perps-book-row][data-side=${side}]`);
+      const rows = ladder.locator(`[data-testid=perps-book-row][data-side=${side}]`);
       if (!best) {
         await expect(rows).toHaveCount(0, { timeout: 1_000 });
         continue;
