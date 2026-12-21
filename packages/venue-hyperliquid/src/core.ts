@@ -39,6 +39,7 @@ export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 
 const MARKETS_TTL_MS = 5 * 60_000;
+const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
 const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
@@ -626,21 +627,28 @@ export abstract class HyperliquidCore {
   protected async loadMarkets(onMiss = false): Promise<MarketIndex> {
     const now = this.clock().getTime();
     const cached = this.marketsCache;
-    if (cached && !onMiss && now - cached.loadedAtMs < MARKETS_TTL_MS) return cached.index;
+    const ageMs = cached ? now - cached.loadedAtMs : Number.POSITIVE_INFINITY;
+    if (cached && !onMiss && ageMs < MARKETS_TTL_MS) return cached.index;
     if (cached && onMiss) {
       if (now - this.lastMissRefreshMs < MARKETS_MISS_REFRESH_MS) return cached.index;
       this.lastMissRefreshMs = now;
     }
-    if (!this.marketsInFlight) {
-      this.marketsInFlight = this.readMarkets()
-        .then((index) => {
-          this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
-          return index;
-        })
-        .finally(() => {
-          this.marketsInFlight = null;
-        });
-    }
+    const refreshing = this.marketsInFlight !== null;
+    const fresh = this.refreshMarkets();
+    if (!cached || onMiss || ageMs >= MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS) return fresh;
+    if (!refreshing) fresh.catch((error: unknown) => this.warn(`venue listing: kept as last read: ${messageOf(error)}`));
+    return cached.index;
+  }
+
+  private refreshMarkets(): Promise<MarketIndex> {
+    this.marketsInFlight ??= this.readMarkets()
+      .then((index) => {
+        this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
+        return index;
+      })
+      .finally(() => {
+        this.marketsInFlight = null;
+      });
     return this.marketsInFlight;
   }
 

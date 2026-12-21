@@ -2442,6 +2442,44 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
 });
 
 describe('review fixes: nonces, listing, symbols, paging, marks, destinations', () => {
+  // Catches: the five-minute refresh of the listing holding every read of the desk until it ends, so a slow one reads as a venue that is down; types pass.
+  it('while the listing refreshes, reads answer from the last one, for a minute; then they wait for the new one', async () => {
+    const fake = fakeVenue();
+    let now = NOW;
+    let refresh = Promise.resolve();
+    let release = () => {};
+    const warnings: string[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(now),
+      warn: (message) => warnings.push(message),
+      fetch: async (url, init) => {
+        const { type } = JSON.parse(init.body) as { type: string };
+        if (type === 'meta') await refresh;
+        return fake.fetch(url, init);
+      },
+    });
+    const listed = async () => (await venue.markets(null)).value.map((m) => m.symbol);
+    const metaReads = () => fake.infoTypes.filter((t) => t === 'meta').length;
+    const before = await listed();
+    expect(before).toContain('ETH-PERP');
+
+    fake.info.meta = () => ({ universe: [...META.universe, { name: 'DOGE', szDecimals: 0, maxLeverage: 5 }] });
+    refresh = new Promise((r) => (release = r));
+    now += 5 * 60_000 + 1_000;
+    expect(await listed()).toEqual(before);
+    now += 60_000;
+    const late = listed();
+    release();
+    expect(await late).toEqual(expect.arrayContaining([...before, 'DOGE-PERP']));
+    expect(metaReads()).toBe(2);
+
+    delete fake.info.meta;
+    now += 5 * 60_000 + 1_000;
+    expect(await listed()).toContain('DOGE-PERP');
+    await expect.poll(() => warnings).toContainEqual(expect.stringMatching(/^venue listing: kept as last read: /));
+  });
+
   it('two instances sharing one nonce source never collide in the same millisecond', async () => {
     const shared = new InMemoryNonceSource();
     const fake = fakeVenue();

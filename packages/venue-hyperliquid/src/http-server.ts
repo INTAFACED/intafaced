@@ -62,6 +62,7 @@ export interface ReplaySource {
   readonly recording: string | null;
   readonly trader: string | null;
   readonly misses: () => readonly unknown[];
+  readonly save?: () => number;
 }
 
 type Answer = readonly [number, unknown];
@@ -109,6 +110,8 @@ export async function answerUserVenue(
       },
     ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
+  if (path === '/recording/save')
+    return info.source?.save ? [200, { saved: info.source.save() }] : [404, { error: 'this venue records nothing' }];
   let parsed: unknown;
   try {
     parsed = rawBody.trim() === '' ? {} : JSON.parse(rawBody);

@@ -60,6 +60,8 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     restartWithSetting('trade', SWITCH, 'off');
     on = false;
     process.off('exit', offOnExit);
+    // A live file's recording is written here, once trade asks the venue nothing more: writing it holds up every answer, and the venue may run on after the last file.
+    if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
     expect(misses, 'requests the Hyperliquid recording has no answer for').toEqual([]);
   });
 }
