@@ -454,6 +454,7 @@
   { "path": "payment.views.delete", "type": "mutation", "caller": "scope" },
   { "path": "payment.views.list", "type": "query", "caller": "scope" },
   { "path": "payment.views.update", "type": "mutation", "caller": "scope" },
+  { "path": "payment.void", "type": "mutation", "caller": "scope" },
   { "path": "payments.receipt.preview", "type": "query", "caller": "scope" },
   { "path": "payments.receipt.send", "type": "mutation", "caller": "scope" },
   { "path": "plugins.cmsStatus", "type": "query", "caller": "public" },
