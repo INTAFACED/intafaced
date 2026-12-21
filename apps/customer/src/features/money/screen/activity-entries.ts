@@ -6,7 +6,7 @@ import {
   coinOf,
   fillParts,
   orderLines,
-  perpTurn,
+  perpFillOf,
   VENUE_ACCOUNT,
   WALLET_ACCOUNT,
   type LineState,
@@ -51,7 +51,7 @@ export interface Entry {
   readonly detail: string | null;
   readonly also: string | null;
   readonly sign: '+' | '−' | '';
-  readonly money: Money;
+  readonly money: { readonly amount: string | null; readonly asset: string };
   readonly said: string;
   readonly facts: readonly { readonly label: string; readonly value: string; readonly mono?: boolean }[];
   readonly fees: readonly Money[] | null;
@@ -69,7 +69,6 @@ export interface Entry {
 }
 
 const signed = (value: string): Scaled => dec(value) ?? 0n;
-const abs = (value: Scaled): Scaled => (value < 0n ? -value : value);
 const ceilTimes = (a: Scaled, b: Scaled): Scaled => (a * b + SCALE - 1n) / SCALE;
 export const shortRef = (ref: string): string => (ref.length > 14 ? `${ref.slice(0, 6)}…${ref.slice(-4)}` : ref);
 
@@ -178,7 +177,7 @@ interface Drawn {
   readonly detail?: string | null;
   readonly also?: string | null;
   readonly sign?: Entry['sign'];
-  readonly money?: Money;
+  readonly money?: Entry['money'];
   readonly facts?: Entry['facts'];
   readonly fees?: Entry['fees'];
   readonly feeOnly?: boolean;
@@ -227,14 +226,10 @@ function drawTrade(
     { label: t('Our fee'), value: feeWords(ours, t, buy ? t('None on a buy') : t('None')) },
     records.length > 1 ? { label: t('Fills'), value: t('{count} parts', { count: String(records.length) }) } : null,
   );
-  if (/-PERP$/i.test(market)) {
-    const move = perpTurn(records);
-    const known = records.every((record) => record.realisedPnl !== null && record.realisedPnl !== undefined);
-    const closing = move !== null && move.turn !== 'opened' && move.turn !== 'added';
-    const result = records.reduce((sum, record) => add(sum, signed(record.realisedPnl ?? '0')), 0n);
-    const counted = closing && known;
-    const paid = fees?.reduce((sum, fee) => add(sum, signed(fee.amount)), 0n) ?? null;
-    const shown = counted ? result : paid === null ? 0n : -paid;
+  const perp = perpFillOf(line);
+  if (perp) {
+    const { move, closing, shown } = perp;
+    const sign = !shown || shown.amount === '0' ? '' : shown.up ? '+' : '−';
     const title = !move
       ? t(buy ? 'Bought {asset}' : 'Sold {asset}', { asset: market })
       : move.turn === 'turned'
@@ -242,14 +237,14 @@ function drawTrade(
         : t(`${move.side} ${move.turn}` as const, { market });
     return {
       title,
-      status: counted || paid === null || paid <= 0n ? t('Filled') : t('Fee paid'),
+      status: !closing && sign === '−' ? t('Fee paid') : t('Filled'),
       detail: size,
-      sign: shown > 0n ? '+' : shown < 0n ? '−' : '',
-      money: { amount: str(abs(shown)), asset: quote.asset },
+      sign,
+      money: { amount: shown?.amount ?? null, asset: shown?.asset ?? quote.asset },
       facts: some(
         { label: t('Detail'), value: size },
         closing
-          ? { label: t('Result'), value: known ? `${result < 0n ? '−' : ''}${amountIn(str(abs(result)), quote.asset)}` : t('Not known') }
+          ? { label: t('Result'), value: shown ? `${sign === '−' ? '−' : ''}${amountIn(shown.amount, shown.asset)}` : t('Not known') }
           : null,
         hold,
         ...feeFacts,
@@ -476,9 +471,12 @@ export function sourceEntries(
         also: drawn.also ?? null,
         sign,
         money,
-        said: line.baseUnits
-          ? t('{amount} base units of {asset}', { amount: `${sign}${coinText(line.amount)}`, asset: line.asset })
-          : `${sign}${amountIn(money.amount, money.asset)}`,
+        said:
+          money.amount === null
+            ? t('Not known')
+            : line.baseUnits
+              ? t('{amount} base units of {asset}', { amount: `${sign}${coinText(line.amount)}`, asset: line.asset })
+              : `${sign}${amountIn(money.amount, money.asset)}`,
         facts: drawn.facts ?? [],
         fees: drawn.fees ?? null,
         feeOnly: drawn.feeOnly ?? false,
@@ -642,20 +640,22 @@ export function keepEntry(entry: Entry, filters: ActivityFilters, zone: Zone, as
 
 export const inChip = (entry: Entry, chip: Chip): boolean => chip === 'all' || entry.chip === chip;
 
-export function monthFigures(entries: readonly Entry[], unit: string): { in: string; out: string; fees: string | null } {
+export function monthFigures(entries: readonly Entry[], unit: string): { in: string | null; out: string | null; fees: string | null } {
+  let flowsKnown = true;
   let incoming = 0n;
   let outgoing = 0n;
   let fees: Scaled | null = 0n;
   for (const entry of entries) {
     if (entry.state !== 'completed' && entry.state !== 'pending') continue;
     if (!entry.feeOnly && entry.money.asset === unit) {
-      if (entry.sign === '+') incoming = add(incoming, signed(entry.money.amount));
-      if (entry.sign === '−') outgoing = add(outgoing, signed(entry.money.amount));
+      if (entry.money.amount === null) flowsKnown = false;
+      else if (entry.sign === '+') incoming = add(incoming, signed(entry.money.amount));
+      else if (entry.sign === '−') outgoing = add(outgoing, signed(entry.money.amount));
     }
     if (entry.kind === 'trade' || entry.kind === 'convert' || entry.fees) {
       if (entry.line?.detail?.kind === 'trade' && entry.fees === null) fees = null;
       for (const fee of entry.fees ?? []) if (fees !== null && fee.asset === unit) fees = add(fees, signed(fee.amount));
     }
   }
-  return { in: str(incoming), out: str(outgoing), fees: fees === null ? null : str(fees) };
+  return { in: flowsKnown ? str(incoming) : null, out: flowsKnown ? str(outgoing) : null, fees: fees === null ? null : str(fees) };
 }

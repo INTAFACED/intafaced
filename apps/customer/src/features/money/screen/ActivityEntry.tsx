@@ -100,6 +100,8 @@ function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
     <span data-testid="money-entry-amount" className={!hidden && entry.sign === '+' ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
       {hidden ? (
         '••••'
+      ) : entry.money.amount === null ? (
+        said
       ) : (
         <>
           {said.slice(0, cut)} <span className="app-label app-t2">{said.slice(cut + 1)}</span>
