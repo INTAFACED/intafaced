@@ -78,11 +78,11 @@ export function RiskStrip({
     <section className="xd-risk" aria-label={t('Risk now')} data-testid="venue-risk-strip">
       <dl>
         <div>
-          <dt title={summit ? t('Open result') : undefined}>{t(summit ? 'Net compact' : 'Open result')}</dt>
+          <dt aria-label={summit ? t('Open result') : undefined}>{t(summit ? 'Net compact' : 'Open result')}</dt>
           {r.open === null ? unknown('venue-risk-open', r.unknownBecause.open) : figure(r.open, 'venue-risk-open')}
         </div>
         <div>
-          <dt title={summit ? t('If every stop hits') : undefined}>{t(summit ? 'Stops compact' : 'If every stop hits')}</dt>
+          <dt aria-label={summit ? t('If every stop hits') : undefined}>{t(summit ? 'Stops compact' : 'If every stop hits')}</dt>
           {r.noStop.length > 0 ? (
             <dd data-testid="venue-risk-stops" data-value="">
               {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.join(', ') })}
@@ -94,7 +94,7 @@ export function RiskStrip({
           )}
         </div>
         <div>
-          <dt title={summit ? t('If every target hits') : undefined}>{t(summit ? 'Targets compact' : 'If every target hits')}</dt>
+          <dt aria-label={summit ? t('If every target hits') : undefined}>{t(summit ? 'Targets compact' : 'If every target hits')}</dt>
           {orders !== null && r.noTarget.length === r.count ? (
             <dd data-testid="venue-risk-targets" data-value="">
               {t('None set')}

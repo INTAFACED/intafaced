@@ -411,7 +411,7 @@ export function PriceChart({
         lineWidth: 1,
         lineStyle: order.dashed === false ? 0 : 2,
         axisLabelVisible: true,
-        ...(order.axisOnly ? { axisLabelColor: boxColours(host.current)('--ds-summit-raised'), axisLabelTextColor: c.accent } : {}),
+        ...(order.axisOnly ? { axisLabelColor: boxColours(host.current)('--lit-solid-bg-raised'), axisLabelTextColor: c.accent } : {}),
         title: order.axisOnly ? '' : (order.title ?? (order.side === 'buy' ? labels.buy : labels.sell)),
       }));
     },

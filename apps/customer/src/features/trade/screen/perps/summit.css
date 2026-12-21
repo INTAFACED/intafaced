@@ -560,9 +560,9 @@
     & .pdm-row-keys {
       inset-inline-end: 0;
     }
-    @container markets (width <= 32rem) {
-      & .pdm-row-keys .lit-button[data-size='sm'] {
-        min-inline-size: 1.5rem;
+    @container markets (width >= 14.5rem) {
+      & .lt-market-table .lt-table[data-view] thead th:last-child {
+        min-inline-size: 2rem;
       }
     }
     @container markets (width > 32rem) {

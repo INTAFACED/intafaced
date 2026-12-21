@@ -380,7 +380,6 @@ export function ExitLines({
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
                 data-entry-side={tag && !entryPull ? position.side : undefined}
-                title={tag && !entryPull ? t('Entry line', { price: displayAmount(position.entryPrice) }) : undefined}
                 data-price={entryPull?.price ?? position.entryPrice}
                 data-net={entryFigures?.net ?? ''}
                 data-dragging={drag?.kind === 'entry' ? 'true' : 'false'}

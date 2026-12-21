@@ -344,7 +344,6 @@ export function PerpsChart({
   const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
-  // The live Summit entry handle carries the label. Replay and off-screen lines keep the full title.
   const inSummit = useSummit();
   const entryHandle = inSummit && !replaying && !!layers.orders && !!layers.position;
   const chartLines = [...accountLines, ...extremeLines].map((line) => (entryHandle && line.entry ? { ...line, axisOnly: true } : line));
@@ -568,7 +567,11 @@ export function PerpsChart({
             ) : null}
             <div className="chart-body" aria-busy={reading || priceSource.reading || undefined} data-source={priceSource.basis}>
               {chart === null && candles.failure ? (
-                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} />
+                <StateBlock
+                  kind="empty"
+                  title={t('No chart from venue', { venue: venueName })}
+                  body={candles.failure.code === 'trade.venue.venue_down' ? candles.failure.message : undefined}
+                />
               ) : chart === null ? (
                 <p className="lt-note" role="status">
                   {t('Reading the venue')}
