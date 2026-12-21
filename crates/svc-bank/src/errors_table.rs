@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 670] = [
+pub static CODES: [Row; 671] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -4032,6 +4032,12 @@ pub static CODES: [Row; 670] = [
     Row {
         code: "bank.dispute_desk_second_person",
         trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_case_moved",
+        trpc: "CONFLICT",
         copy: None,
         suffix: false,
     },

@@ -1099,6 +1099,216 @@ fn a_case_above_the_agents_limit_takes_a_second_person_who_is_not_a_party() {
     );
 }
 
+/// Holds `hold` (a party's step, uncommitted, with the case's row lock) while `decide` runs on another connection,
+/// commits it only once that decision has made its unlocked read and is waiting for the row lock, and answers what
+/// the decision returned. The order is forced, not raced: the decision's read sees the case before the step, its
+/// write sees the case after it.
+fn decide_across<F>(
+    db: &TestDb,
+    hold: F,
+    decide: impl FnOnce() -> Result<Json, Refusal> + Send,
+) -> Result<Json, Refusal>
+where
+    F: FnOnce(&mut postgres::Transaction<'_>),
+{
+    let mut holder = db.client();
+    let mut tx = holder.transaction().unwrap();
+    hold(&mut tx);
+    std::thread::scope(|sc| {
+        let running = sc.spawn(decide);
+        let mut watch = db.client();
+        let start = std::time::Instant::now();
+        loop {
+            let waiting: i64 = watch
+                .query_one(
+                    "SELECT count(*) FROM pg_stat_activity \
+                     WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                    &[],
+                )
+                .unwrap()
+                .get(0);
+            if waiting > 0 {
+                break;
+            }
+            assert!(
+                !running.is_finished(),
+                "the decision finished without waiting for the case's row lock"
+            );
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(30),
+                "the decision never reached the case's row lock"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        tx.commit().unwrap();
+        running.join().unwrap()
+    })
+}
+
+// Catches: a decision judged on an unlocked read and written on a case that moved before its row lock (CI review,
+// item 4): an above-limit case decided and then appealed, where a second agent's no-approval "replay" of the first
+// decision lands after the appeal commits and closes the appeal alone, with no second person on record.
+#[test]
+fn a_case_that_moves_between_the_read_and_the_lock_is_judged_again_on_the_locked_row() {
+    let Some(db) = db() else { return };
+    let store = db.store();
+    let identity = Identity::default();
+    let desk = Desk {
+        store: &store,
+        approvals: &identity,
+    };
+    publish_case_terms(&db);
+    publish_desk(&db);
+    publish_limit(&db, "10");
+    seed(&db, "send-1-abc", ALICE, BOB, "12.5");
+    let t = T0 + DAY;
+    let over = desk.claim("send-1-abc", ALICE, BOB, t + 2 * HOUR);
+    let now = t + 3 * HOUR;
+    identity.approve("a-1", AGENT, AGENT_2, &over, "sender");
+    desk.decide(now, AGENT, &over, Side::Sender, &approval("a-1"))
+        .unwrap();
+    assert_eq!(case_status(&db, &over), "decided");
+
+    let got = decide_across(
+        &db,
+        |tx| {
+            cases::act_in(
+                tx,
+                Instant(now + 2),
+                Who::Party(BOB),
+                &over,
+                Action::Appeal,
+                &Extra {
+                    body: Some("it arrived".to_owned()),
+                    key: Some("evidence-key-1"),
+                    ..Extra::default()
+                },
+            )
+            .unwrap();
+        },
+        || {
+            let alone = Desk {
+                store: &store,
+                approvals: &NoApprovals,
+            };
+            alone.decide(now + 3, AGENT_3, &over, Side::Sender, &no_approval())
+        },
+    );
+    assert_eq!(code(got), "bank.dispute_desk_case_moved");
+    assert_eq!(
+        case_status(&db, &over),
+        "appealed",
+        "the appeal is still waiting for the desk"
+    );
+    assert_eq!(
+        db.count(
+            "SELECT count(*) FROM bank.payment_dispute_desk_decisions WHERE kind = 'final_decision' \
+             OR approver_id IS NULL"
+        ),
+        0,
+        "no final decision, and no decision above the limit without its second person"
+    );
+
+    // Read again, the appeal is judged as an appeal: above the limit it takes its own second person.
+    assert_eq!(
+        code(desk.decide(now + 4, AGENT_3, &over, Side::Sender, &no_approval())),
+        "action_approval.missing"
+    );
+    identity.approve("a-2", AGENT_3, AGENT_2, &over, "sender");
+    let w = desk
+        .decide(now + 4, AGENT_3, &over, Side::Sender, &approval("a-2"))
+        .unwrap();
+    assert_eq!(at(&w, &["case", "status"]), Json::str("closed"));
+    let made: Vec<(String, String, String)> = list(&w, "decisions")
+        .iter()
+        .map(|d| (s(d, "kind"), s(d, "agentId"), s(d, "approverId")))
+        .collect();
+    assert_eq!(
+        made,
+        vec![
+            ("decided".to_owned(), AGENT.to_owned(), AGENT_2.to_owned()),
+            (
+                "final_decision".to_owned(),
+                AGENT_3.to_owned(),
+                AGENT_2.to_owned()
+            )
+        ]
+    );
+}
+
+// Catches: an approval given for the claim's decision spent on the appeal's, when the case moved from the claim to
+// its appeal between the desk's read and its row lock.
+#[test]
+fn an_approval_read_for_one_state_is_not_used_on_the_case_after_it_moved() {
+    let Some(db) = db() else { return };
+    let store = db.store();
+    let identity = Identity::default();
+    let desk = Desk {
+        store: &store,
+        approvals: &identity,
+    };
+    publish_case_terms(&db);
+    publish_desk(&db);
+    publish_limit(&db, "10");
+    seed(&db, "send-1-abc", ALICE, BOB, "12.5");
+    let t = T0 + DAY;
+    let over = desk.claim("send-1-abc", ALICE, BOB, t + 2 * HOUR);
+    let now = t + 3 * HOUR;
+
+    // AGENT_3 reads the claim and spends an approval of a claim decision for the recipient; before its row lock, AGENT's
+    // decision for the sender (with its desk record) and BOB's appeal commit as one move.
+    identity.approve("a-3", AGENT_3, AGENT_2, &over, "recipient");
+    let got = decide_across(
+        &db,
+        |tx| {
+            cases::act_in(
+                tx,
+                Instant(now),
+                Who::Review,
+                &over,
+                Action::Decide(Side::Sender),
+                &Extra::default(),
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO bank.payment_dispute_desk_decisions (dispute_id, seq, kind, agent_id) \
+                 SELECT dispute_id, max(seq), 'decided', $2 FROM bank.payment_dispute_events \
+                 WHERE dispute_id = $1::text::uuid GROUP BY dispute_id",
+                &[&over, &AGENT],
+            )
+            .unwrap();
+            cases::act_in(
+                tx,
+                Instant(now + 2),
+                Who::Party(BOB),
+                &over,
+                Action::Appeal,
+                &Extra {
+                    body: Some("it arrived".to_owned()),
+                    key: Some("evidence-key-1"),
+                    ..Extra::default()
+                },
+            )
+            .unwrap();
+        },
+        || {
+            let racing = Desk {
+                store: &store,
+                approvals: &identity,
+            };
+            racing.decide(now + 3, AGENT_3, &over, Side::Recipient, &approval("a-3"))
+        },
+    );
+    assert_eq!(code(got), "bank.dispute_desk_case_moved");
+    assert_eq!(case_status(&db, &over), "appealed");
+    assert_eq!(
+        db.count(
+            "SELECT count(*) FROM bank.payment_dispute_desk_decisions WHERE kind = 'final_decision'"
+        ),
+        0
+    );
+}
+
 // Catches: a decision whose case moved but whose agent was never recorded (or the reverse) when the desk's write
 // fails after the case's step: if this crashes exactly here, the case must still be waiting for the desk.
 #[test]

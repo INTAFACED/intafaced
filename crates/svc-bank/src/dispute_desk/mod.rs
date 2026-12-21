@@ -67,6 +67,10 @@ pub fn refusal(r: Refused) -> Refusal {
             "bank.dispute_desk_second_person",
             "This case is above what one agent decides alone: another person, not a party, approves this agent's decision (bank.dispute_desk_second_person)",
         ),
+        Refused::CaseMoved => refuse(
+            "bank.dispute_desk_case_moved",
+            "The case changed while this decision was being taken, so nothing was decided: read the case again and decide what it is now waiting for (bank.dispute_desk_case_moved)",
+        ),
     }
 }
 
@@ -146,6 +150,7 @@ mod tests {
             Refused::AskOpen,
             Refused::AskLimit,
             Refused::SecondPerson,
+            Refused::CaseMoved,
         ];
         let mut codes = std::collections::BTreeSet::new();
         for made in all.into_iter().map(refusal).chain([terms_unset()]) {
@@ -157,7 +162,7 @@ mod tests {
             assert!(e.wire_message().contains(&c), "{c} names itself");
             codes.insert(c);
         }
-        assert_eq!(codes.len(), 7, "each refusal has its own code");
+        assert_eq!(codes.len(), 8, "each refusal has its own code");
         for c in [
             "bank.dispute_decision_limit_unset",
             "bank.dispute_desk_question_invalid",

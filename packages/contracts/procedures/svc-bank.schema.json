@@ -44079,6 +44079,7 @@
         "bank.dispute_desk_not_on_desk": "CONFLICT",
         "bank.dispute_desk_same_agent": "FORBIDDEN",
         "bank.dispute_desk_second_person": "FORBIDDEN",
+        "bank.dispute_desk_case_moved": "CONFLICT",
         "bank.payment_dispute_closed": "CONFLICT",
         "bank.payment_dispute_wrong_state": "CONFLICT",
         "bank.payment_dispute_decision_conflict": "CONFLICT",

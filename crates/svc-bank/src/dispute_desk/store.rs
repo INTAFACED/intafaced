@@ -501,6 +501,14 @@ pub fn ask(
     workspace(d, agent, &id)
 }
 
+fn seen(f: &Facts) -> rules::Seen {
+    rules::Seen {
+        status: f.status,
+        decision: f.decision,
+        amount: f.amount,
+    }
+}
+
 fn second_person() -> Refusal {
     refusal(Refused::SecondPerson)
 }
@@ -553,7 +561,13 @@ pub fn decide(
         None
     };
     in_tx(d.store, |tx| {
+        // Every rule above is judged again on the case under its row lock and the limit as it stands now: the read
+        // before the approval was unlocked, and the case may have moved since.
         let locked = facts(tx, &f.id, true, now)?.ok_or_else(not_found)?;
+        worked_by(&locked, agent)?;
+        let max = solo_max(tx, &locked.asset)?.ok_or_else(|| limit_unset(&locked.asset))?;
+        rules::judge_locked(seen(&f), seen(&locked), side, max, approver.is_some())
+            .map_err(refusal)?;
         let first = first_decider(tx, &f.id)?;
         rules::may_decide(locked.status, first.as_deref(), agent).map_err(refusal)?;
         let (before, _) = last_event(tx, &f.id)?;

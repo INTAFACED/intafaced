@@ -25,6 +25,8 @@ pub enum Refused {
     AskLimit,
     /// A decision above the agent's limit needs another person, not a party, to approve this agent's decision.
     SecondPerson,
+    /// The case changed between the read the decision was judged (and approved) on and its row lock.
+    CaseMoved,
 }
 
 /// A case is on the desk while INTAFACED's review owes it a decision: an escalated claim, or an appealed decision.
@@ -108,6 +110,40 @@ pub fn may_decide(status: Status, first_agent: Option<&str>, agent: &str) -> Res
         return Err(Refused::SameAgent);
     }
     Ok(())
+}
+
+/// What a decision was judged on: the case's state, its decision and its amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    pub status: Status,
+    pub decision: Option<Side>,
+    pub amount: Amount,
+}
+
+/// The decision judged again on the case read under its row lock, with the limit read in the same transaction. The
+/// locked case must be the one the decision was judged and approved on, or nothing is decided; then a replay writes
+/// nothing, and anything else must be on the desk and, above the limit, carry its second person. Answers whether the
+/// locked case is a replay.
+pub fn judge_locked(
+    read: Seen,
+    locked: Seen,
+    side: Side,
+    solo_max: Amount,
+    approved: bool,
+) -> Result<bool, Refused> {
+    if read != locked {
+        return Err(Refused::CaseMoved);
+    }
+    if is_replay(locked.status, locked.decision, side) {
+        return Ok(true);
+    }
+    if !on_desk(locked.status) {
+        return Err(Refused::NotOnDesk(locked.status));
+    }
+    if needs_second(locked.amount, solo_max) && !approved {
+        return Err(Refused::SecondPerson);
+    }
+    Ok(false)
 }
 
 /// Whether the case's amount is above what one agent decides alone.
@@ -244,6 +280,75 @@ mod tests {
             parse_amount("100.000000000000000001").unwrap(),
             max
         ));
+    }
+
+    // Catches: a decision written on a case that moved after the read it was judged and approved on (a no-approval
+    // replay of a decided case landing on its appeal), an above-limit decision without its second person once the limit
+    // is read again, or a replay that is refused or written again.
+    #[test]
+    fn a_decision_is_judged_again_on_the_locked_case() {
+        let max = parse_amount("10").unwrap();
+        let over = parse_amount("12.5").unwrap();
+        let under = parse_amount("5").unwrap();
+        let seen = |status, decision, amount| Seen {
+            status,
+            decision,
+            amount,
+        };
+        let decided = seen(Status::Decided, Some(Side::Sender), over);
+        let appealed = seen(Status::Appealed, Some(Side::Sender), over);
+        let claim = seen(Status::Claim, None, over);
+        assert_eq!(
+            judge_locked(decided, appealed, Side::Sender, max, false),
+            Err(Refused::CaseMoved)
+        );
+        assert_eq!(
+            judge_locked(claim, appealed, Side::Recipient, max, true),
+            Err(Refused::CaseMoved),
+            "an approval of the claim's decision is not one of the appeal's"
+        );
+        assert_eq!(
+            judge_locked(
+                claim,
+                seen(Status::Claim, None, under),
+                Side::Sender,
+                max,
+                false
+            ),
+            Err(Refused::CaseMoved)
+        );
+        assert_eq!(
+            judge_locked(decided, decided, Side::Sender, max, false),
+            Ok(true)
+        );
+        assert_eq!(
+            judge_locked(decided, decided, Side::Recipient, max, true),
+            Err(Refused::NotOnDesk(Status::Decided))
+        );
+        assert_eq!(
+            judge_locked(appealed, appealed, Side::Recipient, max, false),
+            Err(Refused::SecondPerson)
+        );
+        assert_eq!(
+            judge_locked(appealed, appealed, Side::Recipient, max, true),
+            Ok(false)
+        );
+        let small = seen(Status::Claim, None, under);
+        assert_eq!(
+            judge_locked(small, small, Side::Sender, max, false),
+            Ok(false)
+        );
+        assert_eq!(
+            judge_locked(
+                small,
+                small,
+                Side::Sender,
+                parse_amount("1").unwrap(),
+                false
+            ),
+            Err(Refused::SecondPerson),
+            "a limit lowered before the lock is the one judged"
+        );
     }
 
     // Catches: an approval someone else asked for, an agent approving themself, or a party approving their own case.
