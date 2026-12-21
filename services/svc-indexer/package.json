@@ -34,9 +34,9 @@
     "@intafaced/auth": "workspace:*",
     "@intafaced/svc-protocol": "workspace:*",
     "@types/node": "^22.20.8",
-    "rimraf": "^6.1.4",
+    "rimraf": "^6.1.5",
     "solc": "0.8.28",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }
