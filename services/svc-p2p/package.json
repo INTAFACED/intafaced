@@ -25,9 +25,9 @@
     "@intafaced/service-kit": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
-    "@trpc/server": "^11.36.11",
+    "@trpc/server": "^11.37.1",
     "drizzle-orm": "^0.45.4",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "postgres": "^3.4.11",
     "zod": "^4.6.7"
   },
