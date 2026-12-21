@@ -254,6 +254,7 @@ export const HELPER = /^apps\/customer\/tests\/real-app\/([A-Za-z0-9._-]+\.mjs)$
 export const STACK_HELPERS = [
   'admin.mjs',
   'agents.mjs',
+  'closed-in-view.mjs',
   'copy.mjs',
   'desk.mjs',
   'dex.mjs',
