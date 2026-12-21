@@ -8352,12 +8352,184 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 1973],
-        ["clientKey", 1974],
-        ["assetId", 1975],
-        ["amount", 1977],
-        ["note", 1979],
-        ["expiresAt", 1981]
+        ["idempotencyKey", 1973],
+        ["assetId", 1974],
+        ["total", 1975],
+        ["mode", 1976],
+        ["parts", 1977],
+        ["note", 1981],
+        ["expiresAt", 1983],
+        ["source", 1984]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 8 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 16 }
+      ]
+    },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/" }] },
+    { "t": "enum", "values": ["even", "exact"] },
+    {
+      "t": "array",
+      "el": 1978,
+      "checks": [
+        { "k": "min_length", "n": 2 },
+        { "k": "max_length", "n": 50 }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["userId", 1979],
+        ["amount", 1980]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "optional", "in": 1975 },
+    { "t": "optional", "in": 1982 },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "format",
+          "format": "datetime",
+          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/"
+        }
+      ]
+    },
+    { "t": "optional", "in": 1985 },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 1986],
+        ["id", 1987]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["card", "transfer"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 64 }
+      ]
+    },
+    { "t": "object", "shape": [["splitId", 1989]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["limit", 1991]], "catchall": "strict" },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
+    {
+      "t": "object",
+      "shape": [
+        ["groupId", 1993],
+        ["userIds", 1994]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "array",
+      "el": 1979,
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 50 }
+      ]
+    },
+    { "t": "object", "shape": [["groupId", 1996]], "catchall": "strict" },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["idempotencyKey", 1973],
+        ["name", 1998],
+        ["assetId", 1974],
+        ["memberUserIds", 1999]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 60 }
+      ]
+    },
+    { "t": "array", "el": 1979, "checks": [{ "k": "max_length", "n": 50 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["groupId", 2001],
+        ["idempotencyKey", 1973],
+        ["paidByUserId", 1979],
+        ["amount", 1975],
+        ["mode", 1976],
+        ["parts", 1977],
+        ["note", 1981]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["groupId", 2003],
+        ["limit", 1991]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
+      ]
+    },
+    { "t": "object", "shape": [["limit", 1991]], "catchall": "strict" },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 2006],
+        ["clientKey", 2007],
+        ["assetId", 2008],
+        ["amount", 2010],
+        ["note", 2012],
+        ["expiresAt", 2014]
       ],
       "catchall": "strict"
     },
@@ -8370,7 +8542,7 @@
         { "k": "regex", "src": "/^[A-Za-z0-9._:-]+$/" }
       ]
     },
-    { "t": "optional", "in": 1976 },
+    { "t": "optional", "in": 2009 },
     {
       "t": "string",
       "checks": [
@@ -8378,14 +8550,14 @@
         { "k": "max_length", "n": 16 }
       ]
     },
-    { "t": "optional", "in": 1978 },
+    { "t": "optional", "in": 2011 },
     {
       "t": "string",
       "checks": [{ "k": "regex", "src": "/^\\d+(\\.\\d{1,18})?$/", "msg": "amount must be an unsigned decimal string (max 18dp)" }]
     },
-    { "t": "optional", "in": 1980 },
+    { "t": "optional", "in": 2013 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 140 }] },
-    { "t": "optional", "in": 1982 },
+    { "t": "optional", "in": 2015 },
     {
       "t": "string",
       "checks": [
@@ -8396,17 +8568,17 @@
         }
       ]
     },
-    { "t": "object", "shape": [["limit", 1984]], "catchall": "strict" },
+    { "t": "object", "shape": [["limit", 2017]], "catchall": "strict" },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 100, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["linkId", 1986],
-        ["fromSpaceId", 1987],
-        ["payId", 1988],
-        ["amount", 1990],
-        ["note", 1991],
-        ["stepUpApprovalId", 1992]
+        ["linkId", 2019],
+        ["fromSpaceId", 2020],
+        ["payId", 2021],
+        ["amount", 2023],
+        ["note", 2024],
+        ["stepUpApprovalId", 2025]
       ],
       "catchall": "strict"
     },
@@ -8417,16 +8589,16 @@
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 1989 },
+    { "t": "optional", "in": 2022 },
     {
       "t": "string",
       "checks": [
         { "k": "format", "format": "guid", "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/" }
       ]
     },
-    { "t": "optional", "in": 1978 },
-    { "t": "optional", "in": 1980 },
-    { "t": "optional", "in": 1993 },
+    { "t": "optional", "in": 2011 },
+    { "t": "optional", "in": 2013 },
+    { "t": "optional", "in": 2026 },
     {
       "t": "string",
       "checks": [
@@ -8434,8 +8606,8 @@
         { "k": "max_length", "n": 128 }
       ]
     },
-    { "t": "object", "shape": [["linkId", 1986]], "catchall": "strict" },
-    { "t": "object", "shape": [["linkId", 1986]], "catchall": "strict" }
+    { "t": "object", "shape": [["linkId", 2019]], "catchall": "strict" },
+    { "t": "object", "shape": [["linkId", 2019]], "catchall": "strict" }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8500,6 +8672,9 @@
     "bills.recurring.list": 219,
     "bills.recurring.pause": 220,
     "bills.runDue": 222,
+    "billSplit.create": 1972,
+    "billSplit.get": 1988,
+    "billSplit.list": 1990,
     "business.addMember": 224,
     "business.approvals": 230,
     "business.approve": 238,
@@ -8805,11 +8980,19 @@
     "ownMoves.message": 1384,
     "ownMoves.recordDeposit": 1387,
     "ownMoves.toWallet": 1389,
-    "payLinks.create": 1972,
-    "payLinks.list": 1983,
-    "payLinks.pay": 1985,
-    "payLinks.resolve": 1994,
-    "payLinks.revoke": 1995,
+    "payLinks.create": 2005,
+    "payLinks.list": 2016,
+    "payLinks.pay": 2018,
+    "payLinks.resolve": 2027,
+    "payLinks.revoke": 2028,
+    "paymentGroup.addMembers": 1992,
+    "paymentGroup.balances": 1995,
+    "paymentGroup.create": 1997,
+    "paymentGroup.expense.add": 2000,
+    "paymentGroup.expense.list": 2002,
+    "paymentGroup.get": 1995,
+    "paymentGroup.leave": 1995,
+    "paymentGroup.list": 2004,
     "payYourself.record": 1391,
     "payYourself.setRule": 1395,
     "paymentDisputes.acceptDecision": 1939,

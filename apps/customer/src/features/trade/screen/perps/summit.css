@@ -95,7 +95,7 @@
     grid-column: 1/-1;
   }
 }
-:root[data-product] .pd[data-summit-surface] {
+:root[data-product] .pd[data-summit-surface='perps'] {
   --lit-page: var(--ds-summit-ground);
   --lit-solid-bg: var(--ds-summit-chart);
   --lit-solid-bg-raised: var(--ds-summit-raised);
@@ -107,7 +107,7 @@
   --lit-text-2: var(--ds-summit-secondary);
   --lit-text-3: var(--ds-summit-muted);
 }
-:root[data-product] .pd[data-summit-surface] .pd-room {
+:root[data-product] .pd[data-summit-surface='perps'] .pd-room {
   --panel: var(--ds-summit-panel);
   background-color: var(--ds-summit-ground);
   background-image: var(--ds-summit-zenith), var(--ds-summit-aura), var(--ds-summit-horizon);
@@ -172,11 +172,26 @@
 .pd-room .sm-plan-choices button:hover {
   background: var(--lit-line-strong);
 }
-:root:not([data-up-color='red']) .pd[data-summit-surface]:not([data-accessible-colours='on']) .pd-room {
-  --market-up-text: var(--ds-summit-bid);
-  --market-down-text: var(--ds-summit-ask);
-  --lit-up-text: var(--market-up-text);
-  --lit-down-text: var(--market-down-text);
+/* Bind at the palette boundary. The market pair, its tints and the legacy widget
+   aliases resolve here, including for dialogs outside the layout grid. */
+:root[data-product='desk'] .pd[data-summit-surface] {
+  --lit-up: var(--ds-summit-bid);
+  --lit-up-text: var(--lit-up);
+  --lit-accent-fill: var(--lit-up);
+  --lit-accent-fill-2: var(--lit-up);
+  --lit-status-done: var(--lit-up);
+  --lit-primary-bg: var(--ds-summit-text);
+  --lit-link-1: var(--ds-summit-link-amber);
+  --lit-link-3: var(--ds-summit-link-green);
+  &:not([data-accessible-colours='on']) {
+    --lit-down: var(--ds-summit-ask);
+    --lit-down-text: var(--lit-down);
+  }
+
+  --lt-order-up: var(--market-up-text);
+  --lt-order-down: var(--market-down-text);
+}
+:root:not([data-up-color='red']) .pd[data-summit-surface='perps']:not([data-accessible-colours='on']) .pd-room {
   & .pd-panel.chart-panel {
     --market-up: var(--ds-summit-candle-up);
     --market-down: var(--ds-summit-candle-down);
@@ -239,8 +254,6 @@
 }
 
 .pd .pd-room.summit-room {
-  --lit-link-3: var(--ds-summit-link-green);
-  --lit-link-1: var(--ds-summit-link-amber);
   --lit-link-2: var(--ds-summit-link-blue);
   --lit-link-4: var(--ds-summit-link-red);
   & .sm-cell .pd-panel-head {
@@ -481,14 +494,6 @@
       font-weight: 540;
       min-height: 1.75rem;
     }
-    & [data-lit-part='sides'] button[aria-pressed='true']:first-child {
-      background: var(--sm-positive);
-      color: var(--market-up-text);
-    }
-    & [data-lit-part='sides'] button[aria-pressed='true']:last-child {
-      background: var(--sm-negative);
-      color: var(--market-down-text);
-    }
     & [data-lit-part='types'] {
       display: flex;
       align-items: center;
@@ -554,17 +559,7 @@
       gap: 0.375rem;
     }
     & .pdt-keys > button:last-child {
-      background: var(--sm-positive);
-      color: var(--market-up-text);
       min-height: 2.25rem;
-      box-shadow: inset 0 0 0 1px currentColor;
-    }
-    &:has([data-lit-part='sides'] button:last-child[aria-pressed='true']) .pdt-keys > button:last-child {
-      background: var(--sm-negative);
-      color: var(--market-down-text);
-    }
-    & .pdt-keys > button:last-child:hover {
-      box-shadow: inset 0 0 0 0.125rem currentColor;
     }
   }
   & .sm-cell .pdc-book[data-only='book'] {
@@ -616,7 +611,6 @@
     }
     & .pdc-limit {
       grid-column: 1/-1;
-      background: var(--sm-positive);
     }
     & .pdc-book-foot {
       position: static;

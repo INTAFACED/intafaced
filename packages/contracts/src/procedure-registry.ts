@@ -165,6 +165,7 @@ import * as m_bank_sorter_procedures from './bank-sorter-procedures.js';
 import * as m_bank_spaces_2_procedures from './bank-spaces-2-procedures.js';
 import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
+import * as m_bank_split_pay_procedures from './bank-split-pay-procedures.js';
 import * as m_bank_statements_procedures from './bank-statements-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
@@ -1626,6 +1627,20 @@ const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
   m_bank_spaces_procedures.BANK_SPACES_REQUEST_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_CANCEL_UNLOCK,
   m_bank_spaces_procedures.BANK_SPACES_ARCHIVE,
+];
+
+const part_bank_split_pay_procedures: readonly ProcedureRecord[] = [
+  m_bank_split_pay_procedures.BANK_BILL_SPLIT_CREATE,
+  m_bank_split_pay_procedures.BANK_BILL_SPLIT_GET,
+  m_bank_split_pay_procedures.BANK_BILL_SPLIT_LIST,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_CREATE,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_GET,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_LIST,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_ADD_MEMBERS,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_LEAVE,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_EXPENSE_ADD,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_EXPENSE_LIST,
+  m_bank_split_pay_procedures.BANK_PAY_GROUP_BALANCES,
 ];
 
 const part_bank_statements_procedures: readonly ProcedureRecord[] = [
@@ -4043,6 +4058,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
+  ...part_bank_split_pay_procedures,
   ...part_bank_statements_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,

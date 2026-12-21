@@ -521,6 +521,35 @@ describe('replaying a write priced from a book that moved between two polls', ()
     ],
   };
 
+  // Catches: yesterday's book blocking a replayed market review, or polling making an expired book fresh again.
+  it('keeps the book age relative to the replayed action, including when the venue stamped it just before the action', async () => {
+    const signed = 1_797_302_500_000;
+    const snapshot = { ...book('1627.1', '1628.8'), time: signed - 178 };
+    const write = { ...CANCEL, nonce: signed };
+    let now = signed + 86_400_000;
+    const replay = replayRecording(
+      {
+        label: 'TEST',
+        note: 'TEST',
+        calls: [
+          call('/exchange', write, { status: 'ok' }),
+          call('/info', BOOK, snapshot),
+          call('/exchange', { ...write, nonce: signed + 1000 }, { status: 'ok' }),
+        ],
+      },
+      { now: () => now },
+    );
+    await replay(EXCHANGE, sent({ ...write, nonce: now }));
+    const read = async () => JSON.parse(await (await replay(INFO, sent(BOOK))).text()) as unknown;
+    const expected = { ...snapshot, time: now - 178 };
+    expect(await read()).toEqual(expected);
+    now += 16_000;
+    expect(await read()).toEqual(expected);
+    await replay(EXCHANGE, sent({ ...write, nonce: now }));
+    expect(await read()).toEqual(expected);
+    expect(snapshot.time).toBe(signed - 178);
+  });
+
   async function replayClose(p: string, s?: string) {
     const replay = replayRecording(recording);
     await replay(INFO, sent(BOOK));

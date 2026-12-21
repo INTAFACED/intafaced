@@ -1201,7 +1201,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     accounts: readonly string[],
     actionType: string,
   ): Promise<{ kind: 'json'; json: Json } | { kind: 'unknown'; reason: 'timeout' | 'connection_lost' | 'venue_error_after_send' }> {
-    this.forgetReads(accounts, actionType);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {

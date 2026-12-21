@@ -32,6 +32,7 @@ pub fn answer(
         .or_else(|| personal::answer(&d, ctx))
         .or_else(|| requests::answer(&d, ctx))
         .or_else(|| refunds::answer(&d, ctx))
+        .or_else(|| crate::split_pay::answer(&d, ctx))
         .or_else(|| crate::pay_links::answer(&d, ctx))?;
     Some(out.map(Some).map_err(|r| {
         to_trpc(r, || {
