@@ -42,7 +42,7 @@ function throughMoment(walk: Walk, moment: readonly OpeningFill[]): Walk | null 
   const [head, ...rest] = moment;
   if (head === undefined) return walk;
   if (rest.length === 0) return step(walk, head);
-  const chain = chainFrom(walk.held, moment);
+  const chain = fillChainFrom(walk.held, moment);
   if (chain) return chain.reduce(step, walk);
   const side = head.side;
   if (moment.every((f) => f.side === side)) {
@@ -74,10 +74,10 @@ function throughMoment(walk: Walk, moment: readonly OpeningFill[]): Walk | null 
   return ends.every(same) ? first : null;
 }
 
-function chainFrom(held: Amount, moment: readonly OpeningFill[]): OpeningFill[] | null {
+export function fillChainFrom<F extends OpeningFill>(held: Amount, moment: readonly F[]): F[] | null {
   if (moment.some((f) => f.positionBefore === undefined)) return null;
   const left = [...moment];
-  const chain: OpeningFill[] = [];
+  const chain: F[] = [];
   let at = held;
   while (left.length > 0) {
     const next = left.filter((f) => f.positionBefore !== undefined && compare(f.positionBefore, at) === 0);
