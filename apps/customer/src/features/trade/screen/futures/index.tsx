@@ -21,7 +21,7 @@ export default function FuturesScreen(props: ScreenProps) {
       </>
     );
   }
-  if (venue.mode === 'on') return <PerpsScreen {...props} venue={venue} />;
+  if (venue.mode === 'on') return <PerpsScreen {...props} starter="summit" venue={venue} />;
   return <OffFuturesScreen {...props} />;
 }
 
@@ -38,6 +38,6 @@ function SignedOutFuturesScreen(props: ScreenProps) {
         <Skeleton shape="chart" />
       </div>
     );
-  if (states.status === 'ready') return <PerpsScreen {...props} signedOut={states.data} />;
+  if (states.status === 'ready') return <PerpsScreen {...props} starter="summit" signedOut={states.data} />;
   return <TodayFuturesScreen {...props} />;
 }

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import prettier from 'prettier';
+import { isEntry } from '../../../tooling/scripts/is-entry.mjs';
 
 const RECORD = /^export const ([A-Z][A-Z0-9_]*) = defineProcedure\(/gm;
 
@@ -48,7 +49,7 @@ export async function registrySource(packageDir, exportName, procedureModule) {
   return prettier.format(text, { ...(await prettier.resolveConfig(target)), filepath: target });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const [packageDir, exportName, procedureModule, flag] = process.argv.slice(2);
   const target = join(packageDir, 'src', 'procedure-registry.ts');
   const want = await registrySource(packageDir, exportName, procedureModule);

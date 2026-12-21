@@ -58,6 +58,7 @@
   { "path": "points.programme", "type": "query", "caller": "scope" },
   { "path": "points.redeem", "type": "mutation", "caller": "scope" },
   { "path": "pool.board", "type": "query", "caller": "scope" },
+  { "path": "referral.earnings", "type": "query", "caller": "scope" },
   { "path": "referral.invitees", "type": "query", "caller": "scope" },
   { "path": "rewards.mine", "type": "query", "caller": "scope" },
   { "path": "risk.appeal", "type": "mutation", "caller": "scope" },

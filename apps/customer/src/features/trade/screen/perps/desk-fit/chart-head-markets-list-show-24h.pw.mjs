@@ -18,8 +18,8 @@ async function prepareDesk(page, width, height) {
   });
 }
 
-async function deskReady(page) {
-  await page.goto('/trade/futures');
+async function deskReady(page, path = '/trade/futures') {
+  await page.goto(path);
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
@@ -28,7 +28,7 @@ for (const [width, height] of DESK_SIZES) {
   test(`desk at ${width}x${height}: the chart head and the markets list show one 24h change for a market, named 24h`, async ({ page }) => {
     await prepareDesk(page, width, height);
     await routeDayTicker(page);
-    await deskReady(page);
+    await deskReady(page, '/trade/futures?layout=trade');
     const head = page.getByTestId('perps-chart').getByTestId('perps-chart-change');
     await expect(head).toHaveText('−3,813 (−6.09%) 24h');
     const row = page.getByTestId('perps-watchlist').locator('[data-symbol="BTC-PERP"]');
@@ -80,27 +80,30 @@ for (const [width, height] of DESK_SIZES) {
     for (const part of parts) expect(part.top, JSON.stringify({ title, part })).toBeGreaterThanOrEqual(title.bottom - 0.5);
   });
 
-  test(`desk at ${width}x${height}: a book size lowered under the venue's minimum, or a size typed under it, says so on the ticket, before any review`, async ({
-    page,
-  }) => {
-    await prepareDesk(page, width, height);
-    await deskReady(page);
-    if (width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
-    const ask = page.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
-    await page.getByTestId('perps-book-zoom-out').click();
-    const size = page.getByTestId('perps-book-size');
-    await expect(size.locator('input')).toHaveValue('0.00018');
-    await size.getByRole('button', { name: 'Less BTC' }).click({ clickCount: 2 });
-    await expect(size.locator('input')).toHaveValue('0.00016');
-    await ask.getByRole('button').first().click();
-    const ticket = page
-      .getByRole('dialog', { name: /Order ticket/ })
-      .or(page.getByTestId('perps-ticket'))
-      .first();
-    const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
-    await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
-    await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
-    await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
-    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
-  });
+  for (const layout of ['Trade', 'Summit'])
+    test(`desk at ${width}x${height} on ${layout}: a book size lowered under the venue's minimum, or a size typed under it, says so on the ticket, before any review`, async ({
+      page,
+    }) => {
+      await prepareDesk(page, width, height);
+      const trade = layout === 'Trade';
+      await deskReady(page, trade ? '/trade/futures?layout=trade' : '/trade/futures');
+      if (trade && width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
+      const book = page.getByTestId(trade ? 'venue-book-tape' : 'perps-book-alone');
+      const ask = book.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
+      if (trade) await book.getByTestId('perps-book-zoom-out').click();
+      const size = book.getByTestId('perps-book-size');
+      await expect(size.locator('input')).toHaveValue('0.00018');
+      await size.getByRole('button', { name: 'Less BTC' }).click({ clickCount: 2 });
+      await expect(size.locator('input')).toHaveValue('0.00016');
+      await ask.getByRole('button').first().click();
+      const ticket = page
+        .getByRole('dialog', { name: /Order ticket/ })
+        .or(page.getByTestId('perps-ticket'))
+        .first();
+      const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
+      await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
+      await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
+      await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
+      await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
+    });
 }

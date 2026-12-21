@@ -1,3 +1,4 @@
+import { useSummit } from '../summit/summit-context';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
@@ -67,6 +68,7 @@ function clearTopOf(el: HTMLElement): number {
 
 export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; lines: readonly ChartOrderLine[] }) {
   const { t } = perpsChartCopy.useCopy();
+  const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const hidden = useRef(new WeakMap<DrawnLine, { lineVisible: boolean; axisLabelVisible: boolean }>());
   const place = () => {
@@ -84,7 +86,8 @@ export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; line
       const options = priceLine.options();
       const y = host.main.priceToCoordinate(options.price);
       const was = hidden.current.get(priceLine);
-      if (width > 0 && tagged.has(options.price) && inBand(y, clearTop)) {
+      const atEdge = summit ? edgeOf(y, pane.height, clearTop) !== null : inBand(y, clearTop);
+      if (width > 0 && tagged.has(options.price) && atEdge) {
         if (!was && priceLine.applyOptions) {
           hidden.current.set(priceLine, { lineVisible: options.lineVisible ?? true, axisLabelVisible: options.axisLabelVisible });
           priceLine.applyOptions({ lineVisible: false, axisLabelVisible: false });
