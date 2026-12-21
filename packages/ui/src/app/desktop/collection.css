@@ -711,6 +711,29 @@ dialog.app-plane--glass,
   grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement);
   min-inline-size: 0;
 }
+.trace-statement {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  padding-inline: var(--app-portfolio-pad);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--app-sp-3);
+  gap: var(--app-sp-3);
+}
+.trace-statement .portfolio-impact {
+  padding: 0;
+  border: 0;
+  flex: auto;
+  min-block-size: min-content;
+}
+@media (max-height: 800px) {
+  .trace-statement {
+    gap: var(--app-sp-1);
+    padding-block: var(--app-sp-2);
+  }
+}
 .portfolio-workspace {
   grid-template-rows: minmax(0, 1fr);
   position: relative;
