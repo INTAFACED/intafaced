@@ -36,6 +36,7 @@ pub mod ops_approval;
 pub mod ops_desk;
 pub mod partner;
 pub mod partner_account;
+pub mod pay_links;
 pub mod payment_disputes;
 pub mod ramps;
 pub mod ready;

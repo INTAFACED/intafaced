@@ -34,6 +34,7 @@
     "personalRefund.*",
     "billSplit.*",
     "paymentGroup.*",
+    "payLinks.*",
     "safety.*",
     "holds.*",
     "ops.runDueTransfers"
