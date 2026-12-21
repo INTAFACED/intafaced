@@ -6,6 +6,7 @@ useDemoNode();
 test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom keys take the redesign’s measures', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openDesk(page, 1710, 985);
+  await page.getByTestId('venue-book-tape-toggle').click();
   const book = page.getByTestId('venue-book-tape');
   await expect(book.getByTestId('perps-book-row').first()).toBeVisible();
 
