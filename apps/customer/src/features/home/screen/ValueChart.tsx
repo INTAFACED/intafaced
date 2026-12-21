@@ -236,7 +236,6 @@ export function TradingProfit({ range, hidden }: { range: RangeKey; hidden: bool
   const bank = useHomeValue(range);
   const line = data?.value.pnl;
   const opening = dec(bank.points[0]?.value);
-  // Changes of value are profit only when every interval is free of flows.
   if (!line?.known && bank.bridge?.flowFree && bank.rangeChange && opening !== null) {
     const points = bank.points.map(({ at, value }) => {
       const amount = dec(value);

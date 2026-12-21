@@ -23,12 +23,12 @@ describe('Spot and leveraged exposure', () => {
     expect(dec(position.distance)).toBe(dec('0.1'));
     const buy = scenario(position.net, '184.6', '2.5', 'buy', -5);
     expect(dec(buy.now)).toBe(dec('664.56'));
-    expect(dec(buy.then)).toBe(dec('641.485'));
-    expect(dec(scenario(buy.after, '184.6', '2.5', 'sell', -5).then)).toBe(dec(buy.now));
+    expect(dec(buy.projected)).toBe(dec('641.485'));
+    expect(dec(scenario(buy.after, '184.6', '2.5', 'sell', -5).projected)).toBe(dec(buy.now));
     const hedged = exposure('22152', [short]);
     expect(dec(hedged.net)).toBe(0n);
     expect(exposure(null, [short]).net).toBeNull();
     expect(exposure('8860.8', null).net).toBeNull();
-    expect(scenario(position.net, '184.6', null, 'buy', -5).then).toBeNull();
+    expect(scenario(position.net, '184.6', null, 'buy', -5).projected).toBeNull();
   });
 });

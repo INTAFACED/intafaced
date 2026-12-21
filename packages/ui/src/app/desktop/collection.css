@@ -644,7 +644,7 @@ dialog.app-plane--glass,
   overflow-wrap: anywhere;
 }
 
-/* Desktop exposure workspace. */
+/* Independent desktop exposure workspace, project-state decision PR #5070. */
 .portfolio-workspace,
 .portfolio-footer {
   --app-gain: var(--app-portfolio-up);

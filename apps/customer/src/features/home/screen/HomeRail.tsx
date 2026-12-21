@@ -34,8 +34,6 @@ export function useOpenPositionsRead(): Resource<Open> {
       const venue = venueApi(api);
       const reads = await Promise.all(addresses.map((address) => venue.positions(address, signal))).catch(() => null);
       if (!reads || reads.slice(0, owners.length).some((read) => !read.ok)) return authoredRefusal('error', { key: 'loadFailed' });
-      // The connected trading address may not be in the list of linked
-      // accounts. Its exposure must never borrow another wallet's positions.
       const current = active ? reads[addresses.indexOf(active)] : null;
       return {
         ok: true,

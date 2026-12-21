@@ -2,8 +2,6 @@ import { createContext, useContext, useState } from 'react';
 import { dec, decOrNull, ratio, str, times } from '../data/decimal';
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 
-// Only unsubmitted text travels between the two desktop rooms. Quotes, wallet
-// state and reviews always belong to the mounted trading form.
 export type Draft = { amount: string; inCoin: boolean };
 export type Workspace = {
   selected?: string;
@@ -52,8 +50,6 @@ export function exposure(spot: string | null, positions: readonly VenuePosition[
   };
 }
 
-// A parallel price move, holding size constant. Fees reduce the quoted
-// quantity where applicable, never the market's percentage move.
 export function scenario(net: string | null, mark: string | null, units: string | null, side: 'buy' | 'sell', percent: number) {
   const before = dec(net),
     price = dec(mark),
@@ -61,7 +57,7 @@ export function scenario(net: string | null, mark: string | null, units: string 
   const impact = (value: bigint | null) => (value === null ? null : str(times(value, BigInt(percent) * 10n ** 16n)));
   const delta = price === null || price <= 0n || amount === null || amount <= 0n ? null : times(price, side === 'buy' ? amount : -amount);
   const after = before === null || delta === null ? null : before + delta;
-  return { after: decOrNull(after), now: impact(before), then: impact(after), difference: impact(delta) };
+  return { after: decOrNull(after), now: impact(before), projected: impact(after), difference: impact(delta) };
 }
 
 export const TraceMarket = createContext<{

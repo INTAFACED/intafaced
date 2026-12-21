@@ -212,7 +212,6 @@ export const desktop: ProductSet = {
   own: {
     prefix: 'app',
     tokens: [
-      // Independent desktop workspace, project-state decision PR #5070.
       ['portfolio-accent', '#a8caff', 'selection and review'],
       ['portfolio-up', '#65e0b4', 'positive change'],
       ['portfolio-down', '#ff8f92', 'negative change'],

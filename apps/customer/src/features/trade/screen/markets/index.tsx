@@ -93,7 +93,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     try {
       if (desktop && !storage?.getItem(storageKey)) initial.tab = 'all';
     } catch {
-      /* Keep the readable default when storage is unavailable. */
+      if (desktop) initial.tab = 'all';
     }
     return applyAddress(initial, search);
   });

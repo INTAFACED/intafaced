@@ -60,10 +60,10 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
         <div aria-live="polite">
           <span>{t('Price impact')}</span>
           <bdi data-trend={tone(value.now)}>{num.moneyChange(value.now)}</bdi> →{' '}
-          <bdi data-trend={tone(value.then)}>{num.moneyChange(value.then)}</bdi>
+          <bdi data-trend={tone(value.projected)}>{num.moneyChange(value.projected)}</bdi>
         </div>
         <small>
-          {value.then === null
+          {value.projected === null
             ? t(view.net === null || view.mark === null ? 'Exposure unavailable' : 'Quote needed')
             : t('Linear change', { difference: num.moneyChange(value.difference) })}
         </small>
