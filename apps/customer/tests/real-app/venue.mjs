@@ -345,9 +345,6 @@ export function recordPerpDesk(test, venue, run, path) {
         newest = Date.now();
       });
       await openVenueDesk(page, account, path, venue.key);
-      // A worker started again after a failed step finds the desk on the layout that step left; only Summit has the list.
-      const summit = page.getByRole('navigation', { name: 'Layouts', exact: true }).getByRole('button', { name: 'Summit', exact: true });
-      if ((await summit.getAttribute('aria-current')) !== 'true') await summit.click();
       const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td');
       await expect(cells.first()).toBeVisible({ timeout: 30_000 });
       for (const cell of await cells.all()) await cell.scrollIntoViewIfNeeded();
