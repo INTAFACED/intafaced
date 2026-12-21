@@ -1401,7 +1401,7 @@
 }
 .portfolio-table td small {
   color: var(--app-text-3);
-  font-size: var(--app-t-portfolio-detail);
+  font-size: inherit;
 }
 .trace-depth {
   display: none;
