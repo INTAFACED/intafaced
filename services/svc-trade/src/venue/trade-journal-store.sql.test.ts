@@ -101,11 +101,26 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
         (rows) => rows,
         (err: unknown) => (err instanceof Error ? err.message : String(err)),
       );
-    await store.keep(BOOK, [unknown], t0);
+    await store.keep(BOOK, { trades: [unknown], at: t0 });
     expect(await listed()).toEqual([{ trade: unknown, storedAt: t0 }]);
-    await store.keep(BOOK, [known], t1);
-    await store.keep(BOOK, [unknown], t2);
+    await store.keep(BOOK, { trades: [known], at: t1 });
+    await store.keep(BOOK, { trades: [unknown], at: t2 });
     expect(await listed()).toEqual([{ trade: known, storedAt: t1 }]);
+  });
+
+  // Catches: replacing history deletes the original and replay before a failed save. A successful update never exercises rollback.
+  it('keeps the saved trade and replay if a replacement batch is rejected', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const book = { ...BOOK, subAccount: 'returning' };
+    const at = new Date('2026-11-28T12:10:00Z');
+    const saved = trade('saved', at.toISOString(), true);
+    const replay = { tradeId: 'saved', complete: true, interval: '1m', bars: [], stops: [] };
+    await store.keep(book, { trades: [saved], at });
+    await store.keepReplays(book, [replay], at);
+    const corrected = { ...saved, fillIds: ['saved', 'new-exit'] };
+    await expect(store.keep(book, { trades: [corrected, trade('', at.toISOString(), true)], at })).rejects.toMatchObject({ code: '23514' });
+    expect(await store.list(book, at, 10)).toEqual([{ trade: saved, storedAt: at }]);
+    expect(await store.replayOf(book, saved.tradeId)).toEqual({ ...replay, storedAt: at });
   });
 
   it('drops or replaces a kept trade a later read pairs otherwise, with its replay (#13682)', async () => {
@@ -117,13 +132,13 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     const wrong = { ...trade('p3', '2026-11-28T12:03:00.000Z', true), fillIds: ['p3', 'p4'] };
     const other = trade('keep-me', '2026-11-28T12:04:00.000Z', true);
     const closedByFlip = { ...trade('a1', '2026-11-28T12:05:00.000Z', true), fillIds: ['a1', 'x'] };
-    await store.keep(BOOK, [phantom, wrong, other, closedByFlip], t0);
-    await store.keep(OTHER, [phantom], t0);
+    await store.keep(BOOK, { trades: [phantom, wrong, other, closedByFlip], at: t0 });
+    await store.keep(OTHER, { trades: [phantom], at: t0 });
     await store.keepReplays(BOOK, [{ tradeId: 'p1', complete: true, interval: '1m', bars: [], stops: [] }], t0);
     const right = { ...trade('p0', '2026-11-28T12:02:00.000Z', true), fillIds: ['p0', 'p1', 'p2'] };
     const fixed = { ...wrong, fillIds: ['p3', 'p5'] };
     const openedByFlip = { ...trade('x', '2026-11-28T12:06:00.000Z', true), fillIds: ['x', 'b2'] };
-    await store.keep(BOOK, [right, fixed, openedByFlip], t1);
+    await store.keep(BOOK, { trades: [right, fixed, openedByFlip], at: t1 });
     expect(await store.list(BOOK, since, 10)).toEqual([
       { trade: openedByFlip, storedAt: t1 },
       { trade: closedByFlip, storedAt: t0 },
@@ -133,7 +148,7 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     ]);
     expect(await store.replayOf(BOOK, 'p1')).toBeNull();
     expect((await store.list(OTHER, since, 10)).map((r) => r.trade.tradeId)).toEqual(['p1']);
-    await store.keep(BOOK, [{ ...right, netPnl: '1' }, fixed, openedByFlip], new Date('2026-11-28T12:30:00Z'));
+    await store.keep(BOOK, { trades: [{ ...right, netPnl: '1' }, fixed, openedByFlip], at: new Date('2026-11-28T12:30:00Z') });
     expect((await store.list(BOOK, since, 10)).map((r) => [r.trade.tradeId, r.storedAt])).toEqual([
       ['x', t1],
       ['a1', t0],
