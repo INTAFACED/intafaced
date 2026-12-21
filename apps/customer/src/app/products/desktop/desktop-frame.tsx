@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { DesktopBar, Icon } from '@intafaced/ui/app';
+import { DesktopBar, Icon, Key } from '@intafaced/ui/app';
 import { DESK_PATH } from '../../way-in';
 import { isHiddenPath } from '../../feature-registry';
 import { shellCopy } from '../../shell-copy';
@@ -31,9 +31,9 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account }: Bar
         {t('Watchlist')}
       </a>
       {widgets && (
-        <button type="button" className="app-widget-key" aria-haspopup="dialog" onClick={widgets}>
+        <Key variant="quiet" data-trace-widgets="" aria-haspopup="dialog" onClick={widgets}>
           {t('Widgets')}
-        </button>
+        </Key>
       )}
       {bell}
       {account}

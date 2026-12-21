@@ -220,7 +220,7 @@
   border: 0;
   border-radius: 0;
 }
-.app-topbar-l[data-trace-bar] :is(nav a, .trace-watch-link, .app-widget-key) {
+.app-topbar-l[data-trace-bar] :is(nav a, .trace-watch-link, [data-trace-widgets]) {
   display: inline-flex;
   align-items: center;
   gap: var(--app-sp-1);
@@ -290,7 +290,7 @@
   width: var(--app-dot);
   height: var(--app-dot);
   background: var(--app-portfolio-accent);
-  border-radius: 50%;
+  border-radius: var(--app-r-round);
 }
 .trace-split > :is(a, div):nth-child(2):before {
   background: var(--app-portfolio-up);

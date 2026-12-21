@@ -991,7 +991,7 @@
   color: var(--app-portfolio-accent);
 }
 .trace-direction[data-side='buy'] .app-seg button[aria-selected='true'] {
-  color: var(--app-gain);
+  color: var(--app-portfolio-up);
 }
 .trace-direction[data-side='sell'] .app-seg button[aria-selected='true'] {
   color: var(--app-down);
@@ -1314,7 +1314,7 @@
   inset-block-end: 0;
   inline-size: var(--app-sp-1);
   block-size: var(--app-sp-1);
-  border-radius: 50%;
+  border-radius: var(--app-r-round);
   background: var(--app-portfolio-accent);
 }
 .trace-bars [data-held] {
