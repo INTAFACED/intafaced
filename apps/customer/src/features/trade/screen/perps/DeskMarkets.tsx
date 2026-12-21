@@ -22,6 +22,7 @@ import {
   symbolsOf,
   useWatchlists,
 } from '../../../watchlists';
+import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
 import { DailyFigure, shownValue } from './market-figures';
 import { deskQuotesBackend, quotesFromVenue, watchDeskQuotes, type DeskQuotes } from './quotes/desk-quotes-adapter';
@@ -465,8 +466,9 @@ function RowKeys({
   menu: readonly MenuItemSpec[];
 }) {
   const { t } = deskMarketsCopy.useCopy();
+  const summit = useSummit();
   return (
-    <span className="pdm-row-keys">
+    <span className="pdm-row-keys" data-lit-keys={summit ? 'watchlist' : undefined}>
       {own ? (
         <>
           <Button tone="quiet" size="sm" disabled={!own.up} aria-label={t('Move up', { symbol })} onClick={() => own.move(-1)}>

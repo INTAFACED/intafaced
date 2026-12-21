@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   JUDGE_CHECK,
   JUDGE_DOWN_STEP,
@@ -35,7 +35,7 @@ const WF = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.
 const REVIEW = WF.slice(WF.indexOf('\n  review:\n'), WF.indexOf('\n  # The proof read, a check'));
 const HEAD = 'a'.repeat(40);
 const CI_DONE = { id: 1, head_sha: HEAD, event: 'pull_request', status: 'completed' };
-const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const stepOf = (name, text = REVIEW) => {
   const at = text.indexOf(`- name: ${name}\n`);
   assert.ok(at > 0, `step ${name}`);

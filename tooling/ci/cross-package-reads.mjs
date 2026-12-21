@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative, sep, dirname, resolve, posix } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
 const WORKSPACE_GLOBS = ['apps', 'services', 'packages'];
@@ -363,7 +364,7 @@ export function writeTurbo(root = ROOT) {
   return Object.keys(entries).length;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   if (process.argv.includes('--write-turbo')) {
     console.log(`✓ ${TURBO_FILE}: ${writeTurbo()} generated <package>#<task> entries written; run prettier on it`);
     process.exit(0);

@@ -47,6 +47,7 @@ import {
   staleRulesRerun,
   touchesMoney,
 } from './ci-jobs-seal.mjs';
+import { pathToFileURL } from 'node:url';
 
 const SHA = 'a'.repeat(40);
 const run = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', path: CI_WORKFLOW_PATH, status: 'completed', ...over });
@@ -638,7 +639,7 @@ function mainAndSeal(commits) {
     sha.push(git(main, ['rev-parse', 'HEAD']));
   }
   const seal = join(tmp, 'seal');
-  git(tmp, ['clone', '-q', '--depth=1', `file://${main}`, seal]);
+  git(tmp, ['clone', '-q', '--depth=1', pathToFileURL(main).href, seal]);
   return { main, seal, sha, done: () => rmSync(tmp, { recursive: true, force: true }) };
 }
 

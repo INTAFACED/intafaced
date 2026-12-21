@@ -10,7 +10,7 @@ pub mod tool_door;
 pub mod usage_payment;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
@@ -20,7 +20,29 @@ use compliance::Compliance;
 use desks::{DirectDebitDesk, PurchaseDesk};
 use switches::{Board, Switches};
 
-pub const LABEL: &str = "TEST partner bank";
+/// The TEST partner bank's name for itself on the journeys' own stack.
+pub const TEST_LABEL: &str = "TEST partner bank";
+static NAME: OnceLock<&'static str> = OnceLock::new();
+
+/// The name a customer reads for the partner. A stack served on a public origin names it in
+/// `BANK_TEST_PARTNER_LABEL` (project-state#4973), so its customers read no TEST label; any other keeps `TEST_LABEL`.
+pub fn label() -> &'static str {
+    NAME.get().copied().unwrap_or(TEST_LABEL)
+}
+
+/// Sets the partner's name once, at wiring. A blank or missing setting keeps `TEST_LABEL`.
+pub fn set_label(setting: Option<&str>) {
+    if let Some(name) = named(setting) {
+        let _ = NAME.set(Box::leak(name.into_boxed_str()));
+    }
+}
+
+fn named(setting: Option<&str>) -> Option<String> {
+    setting
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
+}
 /// The most moves the book keeps (`MAX_MOVES`); past it a move refuses `bank.partner_unavailable`.
 pub const MAX_MOVES: usize = 200_000;
 pub const STALE_AFTER_MS: i64 = 60_000;
@@ -397,7 +419,7 @@ impl Book {
             to: to.clone(),
             amount,
             moved_at: now,
-            label: LABEL,
+            label: label(),
             payees: None,
             sent_to: None,
         };
@@ -428,7 +450,7 @@ impl Book {
                 to: account.clone(),
                 amount,
                 moved_at: now,
-                label: LABEL,
+                label: label(),
                 payees: None,
                 sent_to: None,
             },
@@ -543,7 +565,7 @@ impl State {
                     amount: None,
                     as_of: None,
                     unavailable: true,
-                    label: LABEL,
+                    label: label(),
                 },
             };
         }
@@ -553,7 +575,7 @@ impl State {
                 amount: None,
                 as_of: None,
                 unavailable: false,
-                label: LABEL,
+                label: label(),
             };
         }
         let as_of = if sw.figures == "stale" {
@@ -566,7 +588,7 @@ impl State {
             amount: Some(self.book.amount(account)),
             as_of: Some(as_of),
             unavailable: false,
-            label: LABEL,
+            label: label(),
         };
         if let Some((at, _)) = self.last_given.remove(&key) {
             self.last_order.remove(&at);
@@ -678,7 +700,7 @@ impl State {
             to: req.to.clone(),
             amount: req.amount,
             moved_at: now,
-            label: LABEL,
+            label: label(),
             payees: req.payees.clone(),
             sent_to: None,
         };
@@ -768,7 +790,7 @@ impl State {
             to: to.clone(),
             amount: req.amount,
             moved_at: now,
-            label: LABEL,
+            label: label(),
             payees: None,
             sent_to: Some(req.sent_to.clone()),
         };
@@ -783,7 +805,7 @@ impl State {
                 to: fees.clone(),
                 amount: req.fee,
                 moved_at: now,
-                label: LABEL,
+                label: label(),
                 payees: None,
                 sent_to: None,
             };
@@ -875,7 +897,7 @@ impl State {
             closing,
             lines,
             as_of: now,
-            label: LABEL,
+            label: label(),
         })
     }
 
@@ -900,7 +922,7 @@ impl State {
             .map(|asset| OpenOrder {
                 id: format!("TEST-order:{user_id}:{asset}"),
                 asset_id: asset,
-                label: LABEL,
+                label: label(),
             })
             .into_iter()
             .collect()
@@ -933,7 +955,7 @@ impl State {
                 .read(user_id, |s| s.fee == "known")
                 .then_some(self.send_fee),
             as_of: now,
-            label: LABEL,
+            label: label(),
         })
     }
 
@@ -976,7 +998,7 @@ impl State {
             receives: fee.map(|f| amount.saturating_sub(f)),
             quoted_at: now,
             valid_until: Instant(now.0.saturating_add(QUOTE_MS)),
-            label: LABEL,
+            label: label(),
         })
     }
 
@@ -1030,7 +1052,7 @@ impl State {
             version: 1,
             previous: None,
             changed_at: now,
-            label: LABEL,
+            label: label(),
         };
         self.payments.push((req.clone(), made.clone()));
         Ok(made)
@@ -1105,7 +1127,7 @@ impl State {
             to: account.clone(),
             amount,
             moved_at: now,
-            label: LABEL,
+            label: label(),
             payees: None,
             sent_to: None,
         };
@@ -1147,7 +1169,7 @@ impl State {
             amount: Some(self.book.amount(account)),
             as_of: Some(now),
             unavailable: false,
-            label: LABEL,
+            label: label(),
         }
     }
 
