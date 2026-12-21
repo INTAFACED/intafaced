@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BASELINE_PATH, manifestsAt, moneyRule } from './journey-verdict.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const WRITE = 'node tooling/ci/baseline-money.mjs --write';
 const INPUTS = ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json', BASELINE_PATH];
@@ -74,4 +75,4 @@ function main() {
   process.exit(r.ok ? 0 : 1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isEntry(import.meta.url)) main();

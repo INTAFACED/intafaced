@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -12,7 +12,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: the account's equity sits under its title, and its change under it, as S01 spaces them (#12921)`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openTradeDesk(page, width, height);
     const panel = page.locator('.pd-panel[data-type="account"]');
     await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
     await expect(panel.locator('.account-change')).toBeVisible();

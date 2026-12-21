@@ -311,7 +311,13 @@ function plant(
   execFileSync('git', ['init', '-q', '-b', 'main', work]);
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
-  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', 'tooling/scripts/local-jobs.mjs', ...copy]) {
+  for (const f of [
+    '.githooks/pre-push',
+    'tooling/scripts/pre-push-changed.mjs',
+    'tooling/scripts/local-jobs.mjs',
+    'tooling/scripts/tool-spawn.mjs',
+    ...copy,
+  ]) {
     mkdirSync(dirname(join(work, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(work, f));
   }
