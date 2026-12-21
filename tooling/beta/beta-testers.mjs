@@ -12,7 +12,13 @@ const SELF = fileURLToPath(import.meta.url);
 export const ACCOUNT_CALL_MSG = 'edge.account_call';
 export const STUCK_AFTER_MS = 30 * 60_000;
 const STAGES = Object.freeze(['signedUp', 'wallet', 'funded', 'desk', 'firstOrder']);
-const STAGE_WORDS = { signedUp: 'signed up', wallet: 'wallet made', funded: 'funded', desk: 'desk reached', firstOrder: 'first order' };
+const STAGE_WORDS = {
+  signedUp: 'signed up',
+  wallet: 'wallet made',
+  funded: 'funded',
+  desk: 'desk reached',
+  firstOrder: 'submit after preview',
+};
 const DESK_PATHS = Object.freeze([
   '/api/v1/venue/session',
   '/api/v1/venue/session/start',
@@ -240,14 +246,14 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
   const lastAction = calls.filter((c) => c.method !== 'GET').at(-1) ?? null;
   const troubleAfter = [...calls]
     .reverse()
-    .find((c) => c.at > (progressAt ?? 0) && (c.status >= 500 || (c.method !== 'GET' && c.status >= 400)));
+    .find((c) => c.at >= (progressAt ?? 0) && (c.status >= 500 || (c.method !== 'GET' && c.status >= 400)));
   const idle = at.firstOrder === null && progressAt !== null && now - progressAt >= STUCK_AFTER_MS;
   const stuckKind = troubleAfter ? 'trouble' : idle ? 'idle' : null;
   const stuckSince = troubleAfter ? `trouble after ${iso(progressAt)}` : idle ? `idle after ${iso(progressAt)}` : null;
   const stuck = troubleAfter
-    ? `${troubleAfter.method} ${troubleAfter.path} answered ${troubleAfter.status}${troubleAfter.code ? ` ${troubleAfter.code}` : ''} after their last stage`
+    ? `${troubleAfter.method} ${troubleAfter.path} answered ${troubleAfter.status}${troubleAfter.code ? ` ${troubleAfter.code}` : ''} ${troubleAfter.at === progressAt ? 'at' : 'after'} their last stage`
     : idle
-      ? `no new stage for ${Math.floor((now - progressAt) / 60_000)} min, short of a first order`
+      ? `no new stage for ${Math.floor((now - progressAt) / 60_000)} min, no submit after preview recorded`
       : null;
   return {
     accountId: user.id,
@@ -287,7 +293,10 @@ export function testerView({ users, tokens, granted, testnet, calls, now, answer
 }
 
 export function viewText(rows, { callLines, logFile, front = [], move = null }) {
-  const out = [`Beta testers: ${rows.length} invited account(s), ${rows.filter((r) => r.stuck).length} STUCK`];
+  const idle = rows.filter((r) => r.stuckKind === 'idle').length;
+  const out = [
+    `Beta testers: ${rows.length} invited account(s), ${rows.filter((r) => r.stuck && r.stuckKind !== 'idle').length} STUCK, ${idle} idle`,
+  ];
   if (move)
     out.push(`Would you move your trading here? ${move.answered} answered: ${move.yes} yes, ${move['not-yet']} not yet, ${move.no} no`);
   if (front.length) out.push('', `The front saw ${front.length} kind(s) of trouble (signed out included):`);
@@ -301,7 +310,7 @@ export function viewText(rows, { callLines, logFile, front = [], move = null }) 
       `  (no ${ACCOUNT_CALL_MSG} lines in ${logFile}: the edge does not log them yet, so desk, orders, refusals and errors are blank)`,
     );
   for (const r of rows) {
-    out.push('', `${r.stuck ? 'STUCK ' : ''}account ${r.accountId}`);
+    out.push('', `${r.stuckKind === 'idle' ? 'IDLE ' : r.stuck ? 'STUCK ' : ''}account ${r.accountId}`);
     if (r.stuck) out.push(`  why: ${r.stuck}`);
     for (const s of STAGES)
       out.push(
