@@ -2,8 +2,7 @@
  * The redesign's menus, dialogs and order ticket, its own styles as they come: only the parts the desk uses, every rem
  * times 16/14 (the app's root is 14px, the redesign's 16px), scoped to the desk's root. Every colour is a role token.
  */
-.pd,
-.pd[data-summit-surface] .pd-room {
+.pd {
   --lo-bg: color-mix(in srgb, var(--lit-solid-bg) 6%, var(--lit-page));
   --lo-panel: var(--lit-solid-bg);
   --lo-border: var(--lit-line);

@@ -78,8 +78,7 @@
     grid-column: 1/-1;
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room {
-  --panel: var(--ds-summit-panel);
+:root[data-product] .pd[data-summit-surface] {
   --lit-page: var(--ds-summit-ground);
   --lit-solid-bg: var(--ds-summit-chart);
   --lit-solid-bg-raised: var(--ds-summit-raised);
@@ -90,8 +89,9 @@
   --lit-text-1: var(--ds-summit-text);
   --lit-text-2: var(--ds-summit-secondary);
   --lit-text-3: var(--ds-summit-muted);
-  --text: var(--lit-text-1);
-  --muted: var(--lit-text-3);
+}
+:root[data-product] .pd[data-summit-surface] .pd-room {
+  --panel: var(--ds-summit-panel);
   background-color: var(--ds-summit-ground);
   background-image: var(--ds-summit-zenith), var(--ds-summit-aura), var(--ds-summit-horizon);
   & > .pd-aura {
