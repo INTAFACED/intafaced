@@ -51,6 +51,7 @@ const messages = {
   Delete: 'Delete',
   'More order types on the desk': 'More order types on Pro Desk',
   'Order amount': 'Order amount',
+  'Enter amount for fee': 'Enter an amount to see the fee',
   'Fee pending': 'Awaiting quote',
   'Spot available': 'Available on spot',
   'Futures available': 'Available in futures',

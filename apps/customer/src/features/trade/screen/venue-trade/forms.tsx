@@ -303,7 +303,13 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           </div>
           <div className="portfolio-protection">
             <span>
-              {t('Fee')} {feeWords(trade, t)}
+              {(units(trade.amount) ?? 0n) > 0n ? (
+                <>
+                  {t('Fee')} {feeWords(trade, t)}
+                </>
+              ) : (
+                t('Enter amount for fee')
+              )}
             </span>
             <span>{protectionWords(trade, t)}</span>
           </div>

@@ -572,11 +572,16 @@ function HomeFace({
               }
               positions={<OpenPositions hidden={hideBalances} />}
               connect={start.connect ? <ConnectCard /> : null}
-              panels={order.map((id) => (
-                <div key={id} data-portfolio-panel={id}>
-                  {panels[id]}
-                </div>
-              ))}
+              activity={panels.activity}
+              panels={(omitActivity) =>
+                order.map((id) =>
+                  id === 'activity' && omitActivity ? null : (
+                    <div key={id} data-portfolio-panel={id}>
+                      {panels[id]}
+                    </div>
+                  ),
+                )
+              }
             />
           </>
         ) : (

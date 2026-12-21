@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChipGroup,
+  useAppProduct,
   Icon,
   SearchInput,
   OnlyOn,
@@ -15,6 +16,7 @@ import {
   asOfIso,
   formatAsOf,
 } from '@intafaced/ui/app';
+import { useDesktopDetails } from '../../../../shared/desktop-details';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
 import { DESK_PATH, isHiddenPath } from './deps';
@@ -33,7 +35,7 @@ import {
 } from './deps';
 import { isSeparateFromSpot, useListingStatus } from './listing-status';
 import { MarketsList } from './MarketsList';
-import { Board, BoardSkeleton } from './Board';
+import { Board, BoardSkeleton, hasMarketDetails } from './Board';
 import { TradeAccess } from './TradeAccess';
 import {
   anyListed,
@@ -48,10 +50,10 @@ import {
   type Tab,
 } from './select';
 import {
-  applyAddress,
+  marketVisit,
+  type MarketVisit,
   browserStorage,
   isSortColumn,
-  queryFromAddress,
   readView,
   viewKey,
   writeView,
@@ -68,7 +70,13 @@ import type { ScreenProps } from '../../../../app/screen-types';
 type TabValue = Tab | 'gainers' | 'losers';
 const STALE_AFTER_MS = 30_000;
 
-export default function TradeMarketsScreen({ path, search }: ScreenProps) {
+export default function TradeMarketsScreen(props: ScreenProps) {
+  const { userId, session } = useSession();
+  const scope = useAppProduct() === 'desktop' ? JSON.stringify([userId, session?.subAccountId, props.path, props.search]) : '';
+  return <MarketPage key={scope} scope={scope} {...props} />;
+}
+
+function MarketPage({ path, search, scope }: ScreenProps & { scope: string }) {
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const { userId } = useSession();
@@ -81,15 +89,34 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     [venueStates, ownStatuses],
   );
 
+  const details = useDesktopDetails(scope ? userId : null);
   const storageKey = viewKey(userId);
-  const [view, setView] = useState<ViewState>(() => applyAddress(readView(browserStorage(), storageKey), search));
-  const [query, setQuery] = useState(() => queryFromAddress(search));
+  const [visit, setVisit] = useState(() =>
+    marketVisit(
+      scope,
+      search,
+      readView(browserStorage(), storageKey),
+      !scope || typeof history === 'undefined' ? undefined : history.state?.marketVisit,
+    ),
+  );
+  const { view, query, selected } = visit;
+  const remember = (patch: Partial<MarketVisit>) => {
+    const next = { ...visit, focus: null, ...patch };
+    setVisit(next);
+    if (!scope) return;
+    try {
+      history.replaceState({ ...history.state, marketVisit: next }, '');
+    } catch {
+      return;
+    }
+  };
+  const setQuery = (query: string) => remember({ query });
   const tableTop = useRef<HTMLDivElement>(null);
   const searchId = useId();
 
   const change = (patch: Partial<ViewState>) => {
     const next = { ...view, ...patch };
-    setView(next);
+    remember({ view: next });
     writeView(browserStorage(), storageKey, next);
   };
 
@@ -124,6 +151,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     }));
   }, [venueStates, tickerMap]);
   const boardEntries = useMemo(() => [...openEntries, ...perpEntries], [openEntries, perpEntries]);
+  const canToggleDetails = useMemo(() => Boolean(scope) && hasMarketDetails(boardEntries, selected), [scope, boardEntries, selected]);
   const tab: Tab = view.tab === 'perps' && perpEntries.length === 0 ? 'spot' : view.tab;
   const spotPool = view.status === 'open' ? openEntries : everyEntry;
   const allPool = useMemo(() => [...spotPool, ...perpEntries], [spotPool, perpEntries]);
@@ -232,13 +260,29 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
     );
   })();
 
-  const featured = marketsLoading ? <BoardSkeleton /> : <Board entries={boardEntries} mode="simple" />;
+  const featured = marketsLoading ? (
+    <BoardSkeleton />
+  ) : (
+    <Board
+      entries={boardEntries}
+      showMovers={!scope || details.open}
+      mode="simple"
+      {...(scope ? { selected, onSelect: (symbol: string | null) => remember({ selected: symbol }) } : {})}
+    />
+  );
   const tickersRefused = tickers.status === 'refused' ? refusalCopy(tickers.code) : null;
 
   return (
     <Frame
       meta={meta}
       featured={featured}
+      detailControl={
+        !marketsLoading && canToggleDetails ? (
+          <Key variant="quiet" type="button" aria-expanded={details.open} onPress={details.toggle}>
+            {details.open ? t('Hide details') : t('Show details')}
+          </Key>
+        ) : null
+      }
       description={
         perpEntries.length > 0 ? t('Markets intro both', { count: allPool.length }) : t('Markets intro', { count: allPool.length })
       }
@@ -330,6 +374,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
         <MarketsList
           label={t('Markets')}
           entries={rows}
+          {...(scope ? { selected, restore: visit.focus, onVisit: (symbol: string) => remember({ selected: symbol, focus: symbol }) } : {})}
           mode="simple"
           density={density}
           sort={sort}
@@ -421,11 +466,13 @@ function Frame({
   children,
   meta,
   featured,
+  detailControl,
   description,
 }: {
   children: ReactNode;
   meta: ReactNode;
   featured?: ReactNode;
+  detailControl?: ReactNode;
   description?: ReactNode;
 }) {
   const { t } = marketsCopy.useCopy();
@@ -455,6 +502,7 @@ function Frame({
           aside={
             <span className="app-marketkeys">
               {meta}
+              {detailControl}
               {doors}
             </span>
           }

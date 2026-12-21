@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, Suspense, type ReactNode } from 'react';
 import { Coin, Key, Skel } from '@intafaced/ui/app';
+import { useDesktopDetails } from '../../../shared/desktop-details';
 import { useMediaQuery } from '../../../shared/outside';
 import { useFavorites } from '../../../data';
 import { useSession } from '../../session';
@@ -42,7 +43,8 @@ type Props = {
   actions: ReactNode;
   balances: ReactNode;
   positions: ReactNode;
-  panels: ReactNode;
+  activity: ReactNode;
+  panels: (omitActivity: boolean) => ReactNode;
   connect: ReactNode;
 };
 type Holding = {
@@ -233,12 +235,14 @@ function PortfolioContents({
   actions,
   balances,
   positions,
+  activity,
   panels,
   connect,
 }: Props & { scope: string }) {
   const { t } = commandCopy.useCopy();
   const copy = homeCopy.useCopy();
   const standing = useHomeStanding();
+  const details = useDesktopDetails(useSession().userId);
   const wide = useMediaQuery('(min-width: 2200px)');
   const owner = useHomeOwner();
   const valuation = standing?.valuation;
@@ -272,9 +276,10 @@ function PortfolioContents({
       return (compareDecimal(x, y) ?? 0) * (ascending ? 1 : -1) || a.asset.localeCompare(b.asset);
     });
   }, [launch, valuation, bank, sort, ascending]);
+  const inlineActivity = !wide && view === 'holdings' && rows.length > 0 && rows.length <= 6 && Boolean(activity);
   const spot = useMemo(() => listings(markets.status === 'ready' ? markets.data : []), [markets]);
   const byAsset = new Map(spot.map((item) => [item.base, item]));
-  const selected = rows.find((r) => r.asset === choice) ?? rows.find((r) => byAsset.has(r.asset)) ?? rows[0];
+  const selected = choice ? rows.find((r) => r.asset === choice) : (rows.find((r) => byAsset.has(r.asset)) ?? rows[0]);
   const names = [...new Set([...(selected ? [selected] : []), ...rows].flatMap((r) => byAsset.get(r.asset)?.symbol ?? []))].slice(0, 12);
   const own = useSparklines(source === 'own' ? names : none);
   const venue = useVenueSparklines(source === 'venue' ? names : none);
@@ -310,6 +315,7 @@ function PortfolioContents({
     </th>
   );
   const chosen = selected?.asset;
+  const market = view === 'holdings' && chosen ? byAsset.get(chosen)?.symbol : undefined;
   const fallback =
     chosen && !isHiddenPath('/trade/buy') && byAsset.has(chosen) ? (
       <div className="portfolio-actions">
@@ -321,7 +327,7 @@ function PortfolioContents({
     );
   return (
     <>
-      <div className="portfolio-workspace" ref={markPortfolioWhileMounted}>
+      <div className="portfolio-workspace" data-collapsed={!details.open || undefined} ref={markPortfolioWhileMounted}>
         {wide && <Watchlist markets={markets} tickers={tickers} />}
         <div className="portfolio-main">
           <section className="portfolio-scene" data-testid="home-hero">
@@ -352,6 +358,9 @@ function PortfolioContents({
             {!isHiddenPath('/money/activity') && <a href="/money/activity?tab=orders">{t('Orders')}</a>}
             <Key variant="quiet" type="button" aria-pressed={view === 'activity'} onClick={() => setView('activity')}>
               {t('More')}
+            </Key>
+            <Key variant="quiet" type="button" aria-expanded={details.open} onPress={details.toggle}>
+              {details.open ? t('Hide details') : t('Show details')}
             </Key>
           </nav>
           <section className="portfolio-table" aria-label={t('Holdings by value')} hidden={view !== 'holdings'}>
@@ -416,12 +425,17 @@ function PortfolioContents({
                 </tbody>
               </table>
             )}
+            {inlineActivity && (
+              <div className="portfolio-recent" data-portfolio-panel="activity">
+                {activity}
+              </div>
+            )}
           </section>
           <div className="portfolio-panels" data-inactive={view !== 'positions' || undefined}>
             {positions}
           </div>
         </div>
-        <aside className="portfolio-companion">
+        <aside className="portfolio-companion" hidden={!details.open}>
           <Contributors
             rows={rows}
             hidden={hidden}
@@ -487,12 +501,20 @@ function PortfolioContents({
           </section>
         </aside>
         <div className="portfolio-optional" data-open={view === 'activity' || undefined}>
-          {panels}
+          {panels(inlineActivity)}
         </div>
       </div>
       <div className="portfolio-footer">
         {actions}
-        <a href="/trade">{t('Markets')}</a>
+        <a
+          href={market ? '/trade?market=' + encodeURIComponent(market) : '/trade'}
+          onClick={() => {
+            if (market && chosen && chosen !== choice) choose(chosen);
+          }}
+        >
+          {t('Markets')}
+          {market ? ' · ' + chosen : ''}
+        </a>
       </div>
     </>
   );

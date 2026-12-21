@@ -1,7 +1,7 @@
 import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
 import { useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
-import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
+import { Chart, ChipGroup, Fail, Note, useAppProduct } from '@intafaced/ui/app';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
 import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
@@ -142,7 +142,24 @@ export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (ran
 }
 
 export function useValueRange() {
-  return useState<RangeKey>('1D');
+  const desktop = useAppProduct() === 'desktop';
+  const phone = useState<RangeKey>('1D');
+  const [range, setRange] = useState<RangeKey>(() => {
+    const saved: unknown = typeof history === 'undefined' ? null : history.state?.portfolioRange;
+    return RANGES.find(({ key }) => key === saved)?.key ?? '1M';
+  });
+  if (!desktop) return phone;
+  return [
+    range,
+    (next: RangeKey) => {
+      setRange(next);
+      try {
+        history.replaceState({ ...history.state, portfolioRange: next }, '');
+      } catch {
+        return;
+      }
+    },
+  ] as const;
 }
 
 function ValueChartView({ range, hidden, value }: { range: RangeKey; hidden: boolean; value: HomeValue }) {

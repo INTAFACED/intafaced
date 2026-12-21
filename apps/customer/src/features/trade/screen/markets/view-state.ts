@@ -99,3 +99,25 @@ export function applyAddress(view: ViewState, search: string): ViewState {
 }
 
 export const queryFromAddress = (search: string) => new URLSearchParams(search).get('q') ?? '';
+
+export interface MarketVisit {
+  scope: string;
+  view: ViewState;
+  query: string;
+  selected: string | null;
+  focus: string | null;
+}
+
+export function marketVisit(scope: string, search: string, defaults: ViewState, saved?: Partial<MarketVisit>): MarketVisit {
+  const back = saved?.scope === scope ? saved : undefined;
+  return {
+    scope,
+    view: back?.view ? parseView(back.view) : applyAddress(defaults, search),
+    query: typeof back?.query === 'string' ? back.query : queryFromAddress(search),
+    selected:
+      back && (typeof back.selected === 'string' || back.selected === null)
+        ? back.selected
+        : new URLSearchParams(search).get('market') || null,
+    focus: typeof back?.focus === 'string' ? back.focus : null,
+  };
+}
