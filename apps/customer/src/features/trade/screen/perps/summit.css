@@ -552,6 +552,34 @@
     font-size: 0;
     padding-inline: 0;
   }
+  & .sm-cell .pdm-table {
+    /* An idle sticky menu cell must not paint over the last figure on a selected row. */
+    & .lt-table td:has(.pdm-row-keys) {
+      background: transparent;
+    }
+    & .pdm-row-keys {
+      inset-inline-end: 0;
+    }
+    @container markets (width <= 32rem) {
+      & .pdm-row-keys .lit-button[data-size='sm'] {
+        min-inline-size: 1.5rem;
+      }
+    }
+    @container markets (width > 32rem) {
+      & .lt-table[data-view] :is(th, td):nth-child(6):not(:last-child) {
+        padding-inline-end: 2.25rem;
+      }
+    }
+    @container markets (width < 14.5rem) {
+      & .lt-table[data-view] :is(th, td):first-child {
+        padding-inline: 0.1875rem 0;
+        min-inline-size: 0;
+      }
+      & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
+        padding-inline: 0.09375rem;
+      }
+    }
+  }
   & .sm-cell .pdm-table .lt-market-full {
     font-weight: 500;
   }

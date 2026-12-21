@@ -45,6 +45,14 @@ test('Summit at 1280: account history recovers in place and a compact position k
   await expect(risk.getByTestId('venue-risk-no-stop')).toBeVisible();
   await expect(risk.getByTestId('venue-risk-no-stop')).toContainText('BTC-PERP');
   await risk.locator('summary').click();
+  const selected = page.getByTestId('perps-watchlist').locator('tbody tr[data-selected]').first();
+  await selected.hover();
+  const gap = await selected.evaluate((tr) => {
+    const value = document.createRange();
+    value.selectNodeContents(tr.querySelector('td:nth-child(4)'));
+    return tr.querySelector('.pdm-row-keys').getBoundingClientRect().left - value.getBoundingClientRect().right;
+  });
+  expect(gap, 'The watchlist menu must leave the entire daily change visible').toBeGreaterThanOrEqual(0);
   const book = page.getByTestId('perps-depth');
   const short = book.getByTestId('perps-book-short');
   await expect(short).toBeVisible();
