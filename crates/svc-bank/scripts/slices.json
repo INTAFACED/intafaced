@@ -26,7 +26,16 @@
     "bankAccount.*",
     "recovery.*"
   ],
-  "transfers": ["transfers.*", "limits.*", "fees.schedule.*", "personalRequest.*", "safety.*", "holds.*", "ops.runDueTransfers"],
+  "transfers": [
+    "transfers.*",
+    "limits.*",
+    "fees.schedule.*",
+    "personalRequest.*",
+    "personalRefund.*",
+    "safety.*",
+    "holds.*",
+    "ops.runDueTransfers"
+  ],
   "ops-desk": [
     "ops.heldSends",
     "ops.releaseHeldSend",
@@ -109,5 +118,6 @@
   "business-team": ["businessTeam.*"],
   "business-payouts": ["businessPayouts.*"],
   "business-spend": ["businessBills.*", "businessCards.*", "businessBooks.*"],
-  "bank-api": ["bankApi.*"]
+  "bank-api": ["bankApi.*"],
+  "payment-disputes": ["paymentDisputes.*"]
 }

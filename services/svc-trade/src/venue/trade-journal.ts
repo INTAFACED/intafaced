@@ -21,6 +21,7 @@ import type { JournalTradeFigures, ReplayBar, TradeJournal } from '@intafaced/co
 import { journalTradeComplete, sameFills, type JournalBook, type KeptReplay, type TradeJournalStore } from './trade-journal-store.js';
 import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRADES } from '@intafaced/contracts/trade-journal-procedures';
 import {
+  fillChainFrom,
   isTestVenue,
   type AsOf,
   VENUE_CANDLE_INTERVALS,
@@ -128,6 +129,7 @@ function chained(group: readonly UserVenueFill[], from: Amount, into: readonly A
     }
     runs.push(run);
   }
+  if (runs.length === 0) return fillChainFrom(from, group) ?? group;
   if (left.size !== 0) return group;
   const first = runs.find((r) => r[0] !== undefined && compare(r[0].before, from) === 0);
   const last = runs.find((r) => {
@@ -710,7 +712,7 @@ export async function workTradeJournal(
       return trade;
     }),
   );
-  await deps.store.keep(book, worked, now);
+  await deps.store.keep(book, { trades: worked, at: now, observed: new Set(perpFills.map((f) => f.fillId)) });
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));
   const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({

@@ -15,6 +15,7 @@ import { areaForSurface, isPayfacPermissionPort, resolveActorMerchantId, type Pa
 import { PERMISSION_AREAS, SubMerchantError, refuseSubMerchantWithoutConsent, type PermissionArea } from './submerchants.js';
 import { type MerchantWebhookService, type WebhookDeliveryStatus } from './merchant-webhooks.js';
 import { PayError, type PayService, type PaymentStatus } from './payment-service.js';
+import { refundAmountFrom } from './payment-service/refund-amount.js';
 import { SandboxRailRefusal } from './rails/posture.js';
 import { PayGuardRefusal } from './seams/guards.js';
 import { fingerprintRequest, MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
@@ -221,6 +222,7 @@ function statusFor(code: string): number {
     case 'pay.capture_exceeds_authorized':
     case 'pay.refund_exceeds_captured':
     case 'pay.refund_in_flight':
+    case 'pay.refund_disputed':
     case 'pay.refund_id_spent':
     case 'pay.refund_id_conflict':
     case 'pay.settlement_in_flight':
@@ -806,7 +808,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
           assertSandboxKeyDoesNotLookLive(principal.key_env, existing.railAdapter);
           const amount = requireDecimalString(req.body.amount, 'amount');
           const bodyRefundId = typeof req.body.refundId === 'string' ? req.body.refundId.trim() : '';
-          const payment = await deps.pay.refund(req.params.id, parseAmount(amount), {
+          const payment = await deps.pay.refund(req.params.id, refundAmountFrom(amount), {
             refundId: bodyRefundId.length > 0 ? bodyRefundId : restRefundId(req.params.id, key),
             identityAuthority: credentialAuthority(principal),
             ...(principal.key_env === 'sandbox' ? { keyEnv: 'sandbox' as const } : {}),

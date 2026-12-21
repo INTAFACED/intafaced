@@ -20,7 +20,16 @@ const fillsOf = (page) =>
     const panels = [...document.querySelectorAll('.pd-panel')].filter((el) => el.getClientRects().length);
     const other = panels.find((el) => !el.classList.contains('chart-panel'));
     const charts = panels.filter((el) => el.classList.contains('chart-panel'));
+    const sample = document.createElement('i');
+    document.querySelector('.pd-room').append(sample);
+    sample.style.backgroundColor = 'var(--ds-summit-panel)';
+    const surface = fill(sample);
+    sample.style.backgroundColor = 'var(--ds-summit-chart)';
+    const sticky = fill(sample);
+    sample.remove();
     return {
+      surface,
+      sticky,
       panel: fill(other),
       charts: charts.map((chart) => ({
         panel: fill(chart),
@@ -36,9 +45,7 @@ for (const { width, height } of [
   { width: 1440, height: 900 },
 ])
   for (const preset of ['trade', 'options', 'scanner'])
-    test(`desk at ${width}x${height}: the ${preset} layout's chart is filled as its other panels are, as S01, S02 and S03 fill it (#12921)`, async ({
-      page,
-    }) => {
+    test(`desk at ${width}x${height}: the ${preset} chart lets the shared panel show through the plot (#12921)`, async ({ page }) => {
       await openTradeDesk(page, width, height);
       if (preset !== 'trade') {
         await page.getByTestId('perps-layout-add').first().click();
@@ -48,12 +55,15 @@ for (const { width, height } of [
       const fills = await fillsOf(page);
       const at = JSON.stringify(fills);
       expect(fills.panel, at).not.toBe('rgba(0, 0, 0, 0)');
+      expect(fills.panel, at).toBe(fills.surface);
+      expect(fills.surface, at).toMatch(/^rgba\(/);
+      expect(fills.sticky, at).toMatch(/^rgb\(/);
       expect(fills.charts.length, at).toBeGreaterThan(0);
       for (const chart of fills.charts) {
         expect(chart.panel, at).toBe(fills.panel);
-        expect(chart.body, at).toBe(fills.panel);
-        if (chart.foot) expect(chart.foot, at).toBe(fills.panel);
-        expect(chart.plot, at).toBe(fills.panel);
+        expect(chart.body, at).toBe('rgba(0, 0, 0, 0)');
+        if (chart.foot) expect(chart.foot, at).toBe(fills.sticky);
+        expect(chart.plot, at).toBe('transparent');
       }
     });
 

@@ -522,7 +522,7 @@ const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 const orderPanel = (desk: DeskWorkspaceV2) =>
   (desk.panels.find((panel) => panel.type === 'order-entry') ?? desk.panels.find((panel) => panel.type === 'positions'))!;
 
-function orderColour(desk: DeskWorkspaceV2): DeskLinkColour | undefined {
+export function orderColour(desk: DeskWorkspaceV2): DeskLinkColour | undefined {
   return desk.links?.members[orderPanel(desk).id];
 }
 

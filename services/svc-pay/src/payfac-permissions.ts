@@ -53,6 +53,7 @@ const PAYFAC_SURFACE_AREAS = {
   'trpc.payment.authorize': 'payment',
   'trpc.payment.capture': 'payment',
   'trpc.payment.refund': 'payment.refund',
+  'trpc.payment.void': 'payment',
   'trpc.payment.get': 'payment',
   'trpc.payment.list': 'payment',
   'trpc.payment.history': 'payment',

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ISOLATION_TIER } from './control-seed.js';
 import {
   EVM_DESTINATION,
+  PROVIDER_TERMS_ID,
   MERCHANT_KEY_SCOPES,
   REGISTRY_NETWORK_ID,
   REGISTRY_VENUE_ID,
@@ -131,6 +132,17 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
   }),
   'founderAdmin.registries.preview': () => ({ registry: 'network', change: networkChange() }),
   'founderAdmin.registries.history': () => ({ registry: 'venue', limit: 10 }),
+  'founderAdmin.providerTerms.list': () => ({}),
+  'founderAdmin.providerTerms.history': () => ({ providerId: PROVIDER_TERMS_ID, limit: 10 }),
+  'founderAdmin.providerTerms.quote': () => ({ providerId: PROVIDER_TERMS_ID, assetCode: 'USD', amount: '100' }),
+  'founderAdmin.providerTerms.set': () => ({
+    providerId: `test-${randomUUID().slice(0, 8)}`,
+    fees: null,
+    rounding: null,
+    reserve: null,
+    expectedVersion: null,
+    reason: 'TEST isolation drill',
+  }),
   'founderAdmin.changes.submit': (w) => ({
     requestId: randomUUID(),
     merchantId: w.control.changeMerchantId,
