@@ -183,6 +183,7 @@ const RATCHET = Object.fromEntries(
       'tooling/ci/lint-ratchet.mjs',
       'tooling/ci/exact-revert.mjs',
       'tooling/scripts/is-entry.mjs',
+      'tooling/scripts/tool-spawn.mjs',
     ],
     {
       cwd: ROOT,

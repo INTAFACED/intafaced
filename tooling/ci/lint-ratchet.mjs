@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { autoRevertOf } from './exact-revert.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { spawnToolSync } from '../scripts/tool-spawn.mjs';
 
 const ROOT = process.cwd();
 export const LINTABLE = /\.(?:[cm]?[jt]sx?)$/u;
@@ -121,7 +122,7 @@ export function lintSide(files, config, dir, oxlint, found = {}) {
   }
   const counts = {};
   if (!paths.length) return counts;
-  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...paths], {
+  const run = spawnToolSync(oxlint, ['-c', CONFIG, '--format', 'json', '--report-unused-disable-directives', ...paths], {
     cwd: dir,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
@@ -168,7 +169,7 @@ export function newRules(mainConfig, headConfig) {
 }
 
 export function wholeTree(oxlint, rules, cwd = ROOT) {
-  const run = spawnSync(oxlint, ['-c', CONFIG, '--format', 'json'], {
+  const run = spawnToolSync(oxlint, ['-c', CONFIG, '--format', 'json'], {
     cwd,
     encoding: 'utf8',
     maxBuffer: 512 * 1024 * 1024,

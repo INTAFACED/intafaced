@@ -6,11 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compare, countedIn, enabledRules, newRules, ruleOf, suppressionsOf, TEST_FILE } from './lint-ratchet.mjs';
+import { countTree } from '../lint/kit-ceilings.mjs';
+import { compare, countedIn, enabledRules, lintSide, newRules, ruleOf, suppressionsOf, TEST_FILE, wholeTree } from './lint-ratchet.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
@@ -102,6 +103,51 @@ test('started through a path that is not its file URL (a symlink here, C:\\… o
     r.done();
   }
 });
+
+// Catches: oxlint started as node_modules/.bin/oxlint on Windows, where only the .cmd beside it can be started, so every lint ends in "oxlint gave no JSON" (#16386); no Windows runner checks it.
+test(
+  'on Windows the ratchet and the kit ceilings start oxlint through its .cmd shim',
+  { skip: process.platform === 'win32' && 'the real shim runs here' },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-win-'));
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const comspec = process.env.comspec;
+    t.after(() => {
+      Object.defineProperty(process, 'platform', platform);
+      if (comspec === undefined) delete process.env.comspec;
+      else process.env.comspec = comspec;
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const shell = join(dir, 'shell');
+    const answer = { diagnostics: [{ code: 'garden(no-raw-control)', filename: 'src\\a.ts', message: 'm' }] };
+    writeFileSync(shell, `#!/bin/sh\nprintf '%s\\n' "$2" >> '${dir}/asked'\nprintf '%s' '${JSON.stringify(answer)}'\n`);
+    chmodSync(shell, 0o755);
+    process.env.comspec = shell;
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+
+    const oxlint = join(dir, 'node_modules', '.bin', 'oxlint');
+    const started = (lint) => {
+      let found;
+      assert.doesNotThrow(() => (found = lint()), 'oxlint did not start');
+      return found;
+    };
+    const once = { 'garden/no-raw-control': { 'src/a.ts': 1 } };
+    assert.deepEqual(
+      started(() => lintSide({ 'src/a b.ts': '' }, {}, join(dir, 'head'), oxlint)),
+      once,
+    );
+    assert.deepEqual(
+      started(() => wholeTree(oxlint, ['garden/no-raw-control'], dir)).map((f) => f.file),
+      ['src/a.ts'],
+    );
+    assert.deepEqual(started(() => countTree(dir))['garden/no-raw-control'], once['garden/no-raw-control']);
+
+    const asked = readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n');
+    assert.equal(asked.length, 3);
+    for (const command of asked) assert.match(command, /\\node_modules\\\.bin\\oxlint\.cmd"? -c \.oxlintrc\.json --format json/u);
+    assert.match(asked[0], / "src\/a b\.ts"$/u);
+  },
+);
 
 test('adding one and removing one in a touched file passes', skip, () => {
   const r = repo(ENFORCING);
