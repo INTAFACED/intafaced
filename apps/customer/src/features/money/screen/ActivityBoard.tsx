@@ -23,6 +23,7 @@ import {
 import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
+import { keyOf } from '../../../shared/object-key';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
@@ -39,6 +40,7 @@ import { useActivityExport, type Exporter } from './activity-export';
 import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, type Entry, type T } from './activity-entries';
 import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
+import type { ActivityVisit } from './activity-return';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
 import { assetFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
@@ -73,7 +75,9 @@ type Effect = (typeof EFFECTS)[number];
 
 function effectOf(entry: Entry, effects: Readonly<Record<string, string>> | null): string | null {
   const effect = entry.taxKind === null ? null : effects?.[entry.taxKind]?.trim() || null;
-  const buys = (entry.kind === 'trade' || entry.kind === 'convert') && entry.sign === '−' && isMoney(entry.money.asset);
+  const detail = entry.line?.detail;
+  const bought = detail?.kind === 'trade' ? detail.side === 'buy' : entry.sign === '−';
+  const buys = (entry.kind === 'trade' || entry.kind === 'convert') && bought && isMoney(entry.money.asset);
   return effect === 'disposal' && buys ? 'neutral' : effect;
 }
 const effectName = (effect: string | null, t: T): string =>
@@ -111,6 +115,8 @@ export function ActivityBoard({
   unit,
   csv,
   onNote,
+  returning = null,
+  remember,
   notice = null,
 }: {
   search: string;
@@ -122,6 +128,8 @@ export function ActivityBoard({
   unit: string;
   csv: (rows: readonly Entry[]) => { count: number; make: () => string };
   onNote: (id: string, text: string) => void;
+  returning?: ActivityVisit | null;
+  remember?: (visit: ActivityVisit) => void;
   notice?: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
@@ -129,9 +137,10 @@ export function ActivityBoard({
   const { hideBalances: hidden, timeZone } = usePreferences();
   const wide = useAppProduct() === 'desktop';
   const [sheet, setSheet] = useState<'filters' | 'export' | 'statement' | null>(null);
-  const [byTax, setByTax] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [byTax, setByTax] = useState(returning?.byTax ?? false);
+  const [limit, setLimit] = useState(returning?.limit ?? PAGE);
+  const [picked, setPicked] = useState<string | null>(returning?.entry ?? null);
+  const focus = useRef(returning?.href);
 
   const chip = chipOf(tabFromSearch(search));
   const asset = assetFromSearch(search);
@@ -154,6 +163,7 @@ export function ActivityBoard({
     setWas(key);
     setLimit(PAGE);
     setPicked(null);
+    focus.current = undefined;
     pages.current = 0;
   }
   const now = Date.now();
@@ -178,10 +188,11 @@ export function ActivityBoard({
   });
 
   const filled = fill ? (rows.find((entry) => entry.fills.includes(fill))?.id ?? null) : null;
-  const reach = filled ? Math.max(limit, rows.findIndex((entry) => entry.id === filled) + 1) : limit;
+  const target = (wide && picked) || filled;
+  const reach = target ? Math.max(limit, rows.findIndex((entry) => entry.id === target) + 1) : limit;
   const shown = rows.slice(0, reach);
   const open = picked ?? filled ?? (wide ? (shown[0]?.id ?? null) : null);
-  const entry = open === '' ? null : (shown.find((one) => one.id === open) ?? (wide ? (shown[0] ?? null) : null));
+  const entry = open === '' ? null : (shown.find((one) => one.id === open) ?? null);
 
   const taxRead = useResource((signal) => api.call(BANK_ACTIVITY_TAX_EFFECTS, {}, { signal }), 'activity-tax-effects');
   const effects = taxRead.resource.status === 'ready' ? taxRead.resource.data.effects : null;
@@ -265,11 +276,14 @@ export function ActivityBoard({
         entries={shown}
         sections={byTax && effects ? sectionsOf(shown, effects, t) : null}
         chosen={wide ? (entry?.id ?? null) : null}
-        show={filled}
+        show={focus.current && picked ? picked : filled}
         unit={unit}
         hidden={hidden}
         whenOf={when}
-        onOpen={setPicked}
+        onOpen={(id) => {
+          focus.current = undefined;
+          setPicked(id);
+        }}
       />
     );
   else if (read.state === 'reading' || searching)
@@ -366,7 +380,7 @@ export function ActivityBoard({
               {
                 label: t('Money in, {unit}', { unit }),
                 value: (
-                  <span className={figures && !/^0*(\.0*)?$/.test(figures.in) ? 'app-mask app-gain' : 'app-mask'}>
+                  <span className={figures?.in && !/^0*(\.0*)?$/.test(figures.in) ? 'app-mask app-gain' : 'app-mask'}>
                     {money(figures?.in, '+')}
                   </span>
                 ),
@@ -431,7 +445,22 @@ export function ActivityBoard({
         </section>
       </Col>
       <Col span={4} stack="col">
-        {wide && view ? <EntryPanel {...view} /> : null}
+        {wide && view ? (
+          <EntryPanel
+            key={keyOf(api)}
+            {...view}
+            onFollow={(href) => remember?.({ entry: view.entry.id, href, filters, byTax, limit: reach })}
+            onReady={(panel) => {
+              if (!focus.current || panel.closest('[hidden], [inert]')) return;
+              const link = Array.from(panel.querySelectorAll('a')).find((one) => one.getAttribute('href') === focus.current);
+              if (!link) return;
+              focus.current = undefined;
+              if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
+            }}
+          />
+        ) : wide && picked && read.state !== 'reading' ? (
+          <p role="status">{t('Entry missing')}</p>
+        ) : null}
         <div className="app-actone">
           <Panel surface="ledger" title={t('Statements and exports')} testId="money-exports">
             <Rows>
