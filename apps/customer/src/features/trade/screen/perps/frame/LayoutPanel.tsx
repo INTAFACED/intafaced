@@ -62,7 +62,7 @@ export type PanelProps = {
   setDesk: (next: DeskWorkspaceV2) => void;
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
-  applyLink: (change: LinkChange) => void;
+  applyLink: (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
   openAlert: (symbol: string, price?: string) => void;
@@ -149,6 +149,7 @@ export function LayoutPanel({
   const wide = useAppProduct() === 'desktop';
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const visitor = usePublicStep() === 'sign-in' && wide;
+  const linkedBook = wide && isChart && colour && desk.panels.some((one) => one.type === 'depth' && desk.links?.members[one.id] === colour);
   const same = desk.panels.filter((one) => one.type === panel.type);
   const testId = same.length && same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
@@ -216,7 +217,7 @@ export function LayoutPanel({
     market: shown,
     perps: parts.perps,
     listing: parts.listing,
-    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
+    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
     layer,
@@ -292,7 +293,9 @@ export function LayoutPanel({
               head={head}
               name={name}
               testId={testId}
-              bookStartsOpen={parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !leavesBookShut(desk))}
+              bookStartsOpen={
+                parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
+              }
               spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
