@@ -6,7 +6,7 @@ use service_kit::money::js_trim;
 use super::{Deps, refuse};
 use crate::door::Ctx;
 use crate::errors::Refusal;
-use crate::partner::{LABEL, TestPartner, partner_down};
+use crate::partner::{TestPartner, label, partner_down};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetailSet {
@@ -171,7 +171,7 @@ pub(crate) fn test_set(user_id: &str, currency: &str) -> DetailSet {
         bsb: None,
         iban: None,
         bic: None,
-        partner_bank: LABEL.to_owned(),
+        partner_bank: label().to_owned(),
         restrictions: vec![
             "TEST details: no real account exists and nothing can be received".to_owned(),
         ],
