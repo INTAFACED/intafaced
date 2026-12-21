@@ -37,7 +37,7 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
     if (/\/api\/v1\/venue\/preview(\?|$)/.test(r.url())) previews.push(r.postDataJSON().intent);
     else sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
   });
-  await page.goto('/trade/futures');
+  await page.goto('/trade/futures?layout=trade');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

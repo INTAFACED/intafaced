@@ -227,6 +227,8 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   await connectVenueWallet(account, walletKey);
   // The journey's start: a trading session where the venue needs one, a leverage, and a TEST long open on the venue.
   if (sessionVenue) await startVenueSession(page);
+  // The venue can keep a leverage setting after the position is closed. Open it from the ticket.
+  await page.getByTestId('venue-ticket-leverage-change').click();
   const margin = page.getByTestId('venue-margin');
   await margin.getByRole('textbox', { name: 'Leverage (times)', exact: true }).fill(LEVERAGE);
   await margin.getByRole('button', { name: 'Sign this leverage setting', exact: true }).click();

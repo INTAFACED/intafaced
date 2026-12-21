@@ -144,7 +144,11 @@ export async function connectDeskWallet(page) {
   await connectDemoWallet(page, { signedIn: true });
 }
 
-export async function openDesk(page, width, height, answers = async () => {}) {
+export function openTradeDesk(page, width, height, answers) {
+  return openDesk(page, width, height, answers, '/trade/futures?layout=trade');
+}
+
+export async function openDesk(page, width, height, answers = async () => {}, path = '/trade/futures') {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -152,7 +156,7 @@ export async function openDesk(page, width, height, answers = async () => {}) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await answers();
-  await page.goto('/trade/futures');
+  await page.goto(path);
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isEntry } from '../scripts/is-entry.mjs';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
-export const ALLOWED = new URL('./volt-keep-ids.json', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+export const ALLOWED = fileURLToPath(new URL('./volt-keep-ids.json', import.meta.url));
 
 const walk = (dir, ok) => {
   let entries;
@@ -80,7 +82,7 @@ export function keepIds({ tests, texts }, allowed) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const allowed = JSON.parse(readFileSync(ALLOWED, 'utf8'));
   const r = keepIds(readRepo(), allowed);
   if (process.argv.includes('--write')) {

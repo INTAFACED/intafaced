@@ -32,4 +32,30 @@ describe('perpFillOf', () => {
       shown: null,
     });
   });
+  // Catches: two simultaneous fills make a flat position look reversed when an opaque fill ID sorts last for the first execution.
+  it('uses the starting position for a split close in either direction and preserves a genuine reversal', () => {
+    const move = (side: 'sell' | 'buy', finalSize = '0.0089') => {
+      const sign = side === 'sell' ? '' : '-';
+      const leg = (fillId: string, amount: string, before: string) => ({
+        fillId,
+        symbol: 'ETH-PERP',
+        venueClientOrderId: 'split',
+        side,
+        positionBefore: sign + before,
+        amount,
+        price: '1546.2',
+        venueFee: '0.0001',
+        builderFee: '0',
+        feeAsset: 'USDC',
+        filledAt: '2026-12-20T23:30:18.235Z',
+      });
+      const [line] = venueLines([leg('a', finalSize, '0.0089'), leg('z', '0.0009', '0.0098')], [], 'TEST venue', [], [], {
+        includeOrders: true,
+      });
+      return perpFillOf(line!)?.move;
+    };
+    expect(move('sell')).toEqual({ side: 'long', turn: 'closed' });
+    expect(move('buy')).toEqual({ side: 'short', turn: 'closed' });
+    expect(move('sell', '0.0090')).toEqual({ side: 'short', turn: 'turned' });
+  });
 });
