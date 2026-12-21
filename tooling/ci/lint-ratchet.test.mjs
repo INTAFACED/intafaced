@@ -126,13 +126,21 @@ test(
     Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
 
     const oxlint = join(dir, 'node_modules', '.bin', 'oxlint');
+    const started = (lint) => {
+      let found;
+      assert.doesNotThrow(() => (found = lint()), 'oxlint did not start');
+      return found;
+    };
     const once = { 'garden/no-raw-control': { 'src/a.ts': 1 } };
-    assert.deepEqual(lintSide({ 'src/a b.ts': '' }, {}, join(dir, 'head'), oxlint), once);
     assert.deepEqual(
-      wholeTree(oxlint, ['garden/no-raw-control'], dir).map((f) => f.file),
+      started(() => lintSide({ 'src/a b.ts': '' }, {}, join(dir, 'head'), oxlint)),
+      once,
+    );
+    assert.deepEqual(
+      started(() => wholeTree(oxlint, ['garden/no-raw-control'], dir)).map((f) => f.file),
       ['src/a.ts'],
     );
-    assert.deepEqual(countTree(dir)['garden/no-raw-control'], once['garden/no-raw-control']);
+    assert.deepEqual(started(() => countTree(dir))['garden/no-raw-control'], once['garden/no-raw-control']);
 
     const asked = readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n');
     assert.equal(asked.length, 3);
