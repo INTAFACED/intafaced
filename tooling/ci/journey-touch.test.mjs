@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -1427,6 +1428,61 @@ test('#8707 planted: an earlier run that is cancelled, of another pull request, 
   assert.equal(currentPickArtifact(r, [art('2026-11-17T01:00:05Z', { expired: true })]), null);
   assert.equal(currentPickArtifact(r, [art('2026-11-17T01:00:05Z', { name: 'real-app-journeys' })]), null);
   assert.equal(currentPickArtifact(r, [art('2026-11-17T01:00:05Z')]).id, 7);
+});
+
+// Catches: a push that changes no file leaving out the journeys an earlier run never ran, because it stopped in setup, so no run
+// ever proves them (PR #16401, run 50836923814); pullRunsCover's own tests are handed its picks and never see the artifacts.
+test('--reuse: a red run none of whose shards kept a report covers nothing; one whose shard kept one still does', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reuse-'));
+  try {
+    const file = CANARY[0];
+    const pick = JSON.stringify({ head: OLD, pr: 7, mode: 'run', target: file, named: '', named_read: true });
+    writeFileSync(join(dir, 'pick.json'), pick);
+    execFileSync('zip', ['-qj', join(dir, 'pick.zip'), join(dir, 'pick.json')]);
+    const past = run(1, { event: 'pull_request', head_sha: OLD, conclusion: 'failure', run_started_at: '2026-12-21T15:41:50Z' });
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!${process.execPath}
+const path = process.argv[3] ?? '';
+const say = (x) => process.stdout.write(typeof x === 'string' ? x : JSON.stringify(x));
+const all = ['${PICK_ARTIFACT}', 'real-app-journeys', ...(process.env.SHARD ? ['real-app-journeys-shard-1'] : [])];
+const arts = (n) => n.map((name, i) => ({ id: i + 1, name, expired: false, created_at: '2026-12-21T15:42:00Z' }));
+if (path.endsWith('/zip')) process.stdout.write(require('node:fs').readFileSync('${join(dir, 'pick.zip')}'));
+else if (path.includes('/artifacts?name=')) say({ total_count: 1, artifacts: arts(all.slice(0, 1)) });
+else if (path.includes('/artifacts?')) say({ total_count: all.length, artifacts: arts(all) });
+else if (path.includes('/jobs')) say({ total_count: 0, jobs: [] });
+else if (path.includes('head_sha=${OLD}') && path.includes('event=pull_request')) say({ workflow_runs: [${JSON.stringify(past)}] });
+else say({ workflow_runs: [] });
+`,
+      { mode: 0o755 },
+    );
+    const reuseOf = (SHARD) =>
+      JSON.parse(
+        execFileSync(process.execPath, [join(ROOT, 'tooling/ci/journey-touch.mjs'), '--reuse'], {
+          cwd: ROOT,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${dir}:${process.env.PATH}`,
+            RUNNER_TEMP: dir,
+            GITHUB_REPOSITORY: REPO,
+            GITHUB_RUN_ID: '9',
+            GH_TOKEN: 'test',
+            HEAD_SHA: HEAD,
+            PR_NUMBER: '7',
+            TARGET: file,
+            CARRIED: OLD,
+            NAMED: '',
+            NAMED_READ: '1',
+            SHARD,
+          },
+        }),
+      );
+    assert.deepEqual([reuseOf('').mode, reuseOf('').target], ['run', file]);
+    assert.equal(reuseOf('1').mode, 'none');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("#8707: real-app-journeys.yml runs a draft's journeys from its push, keeps what it runs, and ready never cancels it", () => {
