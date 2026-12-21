@@ -8235,6 +8235,50 @@
         ["reason", 1945]
       ],
       "catchall": "strict"
+    },
+    { "t": "optional", "in": 97 },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["amount", 1947],
+        ["note", 1838],
+        ["idempotencyKey", 1406]
+      ]
+    },
+    { "t": "object", "shape": [["askId", 1414]] },
+    {
+      "t": "object",
+      "shape": [
+        ["askId", 1414],
+        ["note", 1838]
+      ]
+    },
+    {
+      "t": "number",
+      "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 1000, "incl": true }]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["transferId", 1835],
+        ["sequence", 1951],
+        ["amount", 97],
+        ["askId", 1842],
+        ["note", 1838],
+        ["stepUpApprovalId", 228]
+      ]
+    },
+    { "t": "object", "shape": [["transferId", 1835]] },
+    { "t": "enum", "values": ["open", "declined", "cancelled", "refunded"] },
+    { "t": "optional", "in": 1954 },
+    {
+      "t": "object",
+      "shape": [
+        ["direction", 1408],
+        ["status", 1955],
+        ["limit", 1411]
+      ]
     }
   ],
   "inputs": {
@@ -8620,6 +8664,12 @@
     "paymentDisputes.open": 1905,
     "paymentDisputes.respond": 1921,
     "paymentDisputes.withdraw": 1937,
+    "personalRefund.ask": 1948,
+    "personalRefund.cancel": 1949,
+    "personalRefund.decline": 1950,
+    "personalRefund.forTransfer": 1953,
+    "personalRefund.issue": 1952,
+    "personalRefund.list": 1956,
     "personalRequest.cancel": 1397,
     "personalRequest.create": 1399,
     "personalRequest.decline": 1397,
