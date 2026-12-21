@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 659] = [
+pub static CODES: [Row; 671] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -3966,6 +3966,78 @@ pub static CODES: [Row; 659] = [
     Row {
         code: "bank.personal_refund_list_limit_unset",
         trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_terms_unset",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_decision_limit_unset",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_party_agent",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_same_agent",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_not_on_desk",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_question_invalid",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_ask_conflict",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_ask_open",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_ask_limit",
+        trpc: "TOO_MANY_REQUESTS",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_limit_invalid",
+        trpc: "BAD_REQUEST",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_second_person",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.dispute_desk_case_moved",
+        trpc: "CONFLICT",
         copy: None,
         suffix: false,
     },

@@ -62,8 +62,8 @@ impl Slice {
     }
 }
 
-/// The 556 calls.
-pub static CALLS: [Call; 556] = [
+/// The 561 calls.
+pub static CALLS: [Call; 561] = [
     Call {
         path: "accountDetails.get",
         kind: Kind::Query,
@@ -6440,6 +6440,58 @@ pub static CALLS: [Call; 556] = [
         has_input: true,
     },
     Call {
+        path: "ops.paymentDisputeAsk",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "support:ops",
+            tier: None,
+            person: false,
+            region: None,
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "ops.paymentDisputeCase",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "admin:read",
+            tier: None,
+            person: false,
+            region: None,
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "ops.paymentDisputeDecide",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "support:ops",
+            tier: None,
+            person: false,
+            region: None,
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "ops.paymentDisputeDesk",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "admin:read",
+            tier: None,
+            person: false,
+            region: None,
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
         path: "ops.poolTotals",
         kind: Kind::Query,
         access: Access::AnyScope {
@@ -7075,6 +7127,24 @@ pub static CALLS: [Call; 556] = [
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::PaymentDisputes,
+        has_input: true,
+    },
+    Call {
+        path: "paymentDisputes.questions",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
             tier: None,
             person: false,
             region: Some(Region {

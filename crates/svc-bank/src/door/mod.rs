@@ -712,6 +712,9 @@ impl BankDoor {
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::BusinessSpend))),
             Slice::PaymentDisputes => crate::payment_disputes::answer(&self.store, ctx)
+                .or_else(|| {
+                    crate::dispute_desk::answer(&self.store, self.transfers.approvals.as_ref(), ctx)
+                })
                 .unwrap_or_else(|| Err(not_ported(Slice::PaymentDisputes))),
         }
     }
