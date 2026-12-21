@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { autoRevertOf } from './exact-revert.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
 export const LINTABLE = /\.(?:[cm]?[jt]sx?)$/u;
@@ -345,4 +346,4 @@ export function run(argv = process.argv.slice(2)) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(run());
+if (isEntry(import.meta.url)) process.exit(run());

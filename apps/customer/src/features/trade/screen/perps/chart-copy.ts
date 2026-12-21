@@ -182,6 +182,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Last trade': 'Last trade',
   'Spread value': '{spread} ({bps} bps)',
   'Price col': 'Price ({quote})',
+  Total: 'Total',
   'Size col': 'Size ({base})',
   'Pick price': 'Use {price} on the ticket',
   'Pick ask': 'Long {size} {base} at {price}: opens the review on the ticket',

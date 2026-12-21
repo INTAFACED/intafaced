@@ -7,6 +7,7 @@ import { REBASE_QUERY } from './journeys-revert.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 export const MAX_ATTEMPT = 5;
 export const WAIT_MINUTES = { 1: 30, 2: 60, 3: 120, 4: 240 };
@@ -738,7 +739,7 @@ export async function nameRefusal(io, e) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo) {
     console.error('✖ journeys-revive: GITHUB_REPOSITORY is required');

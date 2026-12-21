@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 const dist = process.env.NOTIFICATION_TARGETS_DIST ?? '/tmp/intafaced-notification-targets-dist';
 export default defineConfig({
@@ -14,7 +15,7 @@ export default defineConfig({
     command:
       'pnpm --filter @intafaced/customer exec vite preview --outDir ' + JSON.stringify(dist) + ' --host 127.0.0.1 --port 3224 --strictPort',
     url: 'http://127.0.0.1:3224',
-    cwd: new URL('../../../../..', import.meta.url).pathname,
+    cwd: fileURLToPath(new URL('../../../../..', import.meta.url)),
     reuseExistingServer: false,
     timeout: 30000,
   },
