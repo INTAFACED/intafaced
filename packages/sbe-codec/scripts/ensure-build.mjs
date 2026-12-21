@@ -6,6 +6,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureToolchain } from './ensure-toolchain.mjs';
 import { isResolutionFailure, RETRY_WAIT_MS } from '../../../tooling/scripts/mvn-run.mjs';
+import { isEntry } from '../../../tooling/scripts/is-entry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TOOLS_DIR = join(ROOT, '.tools');
@@ -158,7 +159,7 @@ async function main() {
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   try {
     process.stdout.write(`${JSON.stringify(await main())}\n`);
   } catch (err) {

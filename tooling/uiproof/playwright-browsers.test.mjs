@@ -174,14 +174,14 @@ test('headless browser gate refuses agent headless launches on darwin (#4160) an
   assert.equal(headlessBrowserGate({ env: { ...agent, INTAFACED_ALLOW_MAC_BROWSER: '1' }, platform: 'darwin' }), null, 'explicit override');
   assert.equal(headlessBrowserGate({ env: agent, platform: 'linux' }), null, 'linux-box');
   if (process.platform === 'darwin') {
-    const r = spawnSync(process.execPath, [new URL('../verify/control-intafaced.mjs', import.meta.url).pathname, 'launch'], {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../verify/control-intafaced.mjs', import.meta.url)), 'launch'], {
       env: { PATH: process.env.PATH, HOME: process.env.HOME, T3CODE_THREAD_ID: 't' },
       encoding: 'utf8',
       timeout: 30_000,
     });
     assert.notEqual(r.status, 0, 'control-intafaced.mjs launch refuses fast on darwin for agents');
     assert.match(`${r.stdout}${r.stderr}`, /project-state#4160/);
-    const r2 = spawnSync(process.execPath, [new URL('../../packages/ui/gallery/shots.mjs', import.meta.url).pathname], {
+    const r2 = spawnSync(process.execPath, [fileURLToPath(new URL('../../packages/ui/gallery/shots.mjs', import.meta.url))], {
       env: { PATH: process.env.PATH, HOME: process.env.HOME, T3CODE_THREAD_ID: 't' },
       encoding: 'utf8',
       timeout: 30_000,

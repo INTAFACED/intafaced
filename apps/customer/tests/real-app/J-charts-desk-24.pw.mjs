@@ -178,6 +178,11 @@ test(`${J} #1 opens Trade, then Futures, and presses Add panel: a gallery of the
   await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/futures/);
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  // This exercise adds a ladder to Trade and checks it there on device B. Summit already has one.
+  await expect(tab('Summit')).toHaveAttribute('aria-current', 'true');
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-trade').click();
+  await expect(tab('Trade')).toHaveAttribute('aria-current', 'true');
   await page.getByRole('button', { name: 'Add panel', exact: true }).click();
   const gallery = page.getByRole('dialog', { name: 'Add panel', exact: true });
   await expect(gallery).toBeVisible();
