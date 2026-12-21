@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const listDir = (dir) => {
   try {
@@ -213,7 +213,7 @@ export const COMPOSE_RUNTIME = 'compose';
 const STACK_ID_RE = /^[0-9a-f]{32}$/;
 
 function readComposeStack(marker, services) {
-  const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const script = `
     const { createRequire } = require('node:module');
     const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
@@ -245,7 +245,7 @@ function readComposeStack(marker, services) {
 }
 
 function runComposeSql(db, sql) {
-  const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const script = `
     const { createRequire } = require('node:module');
     const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));

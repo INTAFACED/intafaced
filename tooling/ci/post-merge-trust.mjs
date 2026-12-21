@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isJourneyFile, readReport } from './journey-verdict.mjs';
 import { githubFetch } from './github-fetch.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 export const JOURNEYS_WORKFLOW = 'Real-app journeys';
 export const JOURNEYS_ARTIFACT = 'real-app-journeys';
@@ -912,7 +913,7 @@ async function main() {
   return journeys ? journeysCheck(ctx) : wholeRunCheck(ctx);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   main().catch((e) => {
     console.error(`✖ post-merge-trust: ${e.message}`);
     process.exit(1);

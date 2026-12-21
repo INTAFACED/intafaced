@@ -22,6 +22,40 @@ test('no-number-money: every float conversion in the UI kit fires, in subfolders
     assert.equal(files[`${UI}${file}`], 4, `${file}: ${JSON.stringify(files)}`);
 });
 
+// Catches: a float conversion in the customer app's money folders; desk/money-paths.test.ts holds the same until its 90-day window ends (#16313).
+test(
+  "no-number-money: every float conversion in data/ and the desk's own folder fires; a chart, a __ folder, a subfolder or a test does not",
+  skip,
+  () => {
+    const APP = 'apps/customer/src/';
+    const DESK = `${APP}features/trade/screen/desk/`;
+    const { files } = countPlanted('garden/no-number-money', {
+      [`${APP}data/activity-x.ts`]: FLOATS,
+      [`${APP}data/venue/rows-x.ts`]: FLOATS,
+      [`${DESK}book-x.ts`]: FLOATS,
+      [`${DESK}panel-x.tsx`]: FLOATS,
+      [`${APP}data/price-chart-x.ts`]: FLOATS,
+      [`${APP}data/__mocks__/rows-x.ts`]: FLOATS,
+      [`${DESK}parts/sub-x.ts`]: FLOATS,
+      [`${DESK}book-x.test.ts`]: FLOATS,
+    });
+    for (const file of [
+      'data/activity-x.ts',
+      'data/venue/rows-x.ts',
+      'features/trade/screen/desk/book-x.ts',
+      'features/trade/screen/desk/panel-x.tsx',
+    ])
+      assert.equal(files[`${APP}${file}`], 4, `${file}: ${JSON.stringify(files)}`);
+    for (const file of [
+      'data/price-chart-x.ts',
+      'data/__mocks__/rows-x.ts',
+      'features/trade/screen/desk/parts/sub-x.ts',
+      'features/trade/screen/desk/book-x.test.ts',
+    ])
+      assert.equal(files[`${APP}${file}`] ?? 0, 0, `${file}: ${JSON.stringify(files)}`);
+  },
+);
+
 test('no-number-money: the i18n formatter has no Number(), parseFloat() or parseInt(), but its toFixed on a ratio stays', skip, () => {
   const { files } = countPlanted('garden/no-number-money', {
     'packages/i18n/src/format.ts':

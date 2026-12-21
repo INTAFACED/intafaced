@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 
 const port = process.env.PORTAL_PW_PORT ?? '3226';
 export default defineConfig({
@@ -16,7 +17,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm --filter @intafaced/customer exec vite --host 127.0.0.1 --port ${port}`,
     url: `http://127.0.0.1:${port}`,
-    cwd: new URL('../../../../../..', import.meta.url).pathname,
+    cwd: fileURLToPath(new URL('../../../../../..', import.meta.url)),
     reuseExistingServer: true,
     timeout: 30_000,
   },

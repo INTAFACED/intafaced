@@ -34,12 +34,21 @@ test('desk at 1440x900: Alt+N puts focus on the new layout choices, Escape gives
 
   await page.keyboard.press('Alt+KeyN');
   await expect(page.getByTestId('perps-preset-scratch')).toBeFocused();
+  const choices = [
+    'perps-preset-summit',
+    'perps-preset-focus',
+    'perps-preset-timeframes',
+    ...Array.from({ length: 8 }, (_, i) => 'perps-preset-charts-' + (i + 1)),
+    'perps-preset-trade',
+    'perps-preset-chart-focus',
+    'perps-preset-two-charts',
+  ];
   const walked = [];
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < choices.length; i += 1) {
     await page.keyboard.press('Tab');
     walked.push(await focused());
   }
-  expect(walked).toEqual(['perps-preset-trade', 'perps-preset-chart-focus', 'perps-preset-two-charts']);
+  expect(walked).toEqual(choices);
   await page.keyboard.press('Enter');
   await expect(chooser).toHaveCount(0);
   const layouts = page.getByRole('navigation', { name: 'Layouts' });

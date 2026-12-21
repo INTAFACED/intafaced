@@ -137,6 +137,19 @@ test('planted: a model no check.sh would run fails the plan by name', () => {
   }
 });
 
+// Catches: the model plan refusing check.sh on a Windows checkout, whose file system has no exec bit (#16310).
+test('check.sh that git records as executable passes where the file system has no exec bit (Windows, NTFS)', () => {
+  const dir = scratch({ 'services/svc-a/model/A.tla': '', 'services/svc-a/model/check.sh': '' });
+  try {
+    chmodSync(join(dir, 'services/svc-a/model/check.sh'), 0o644);
+    const p = plan(dir, ['services/svc-a/model/A.tla']);
+    assert.deepEqual(p.errors, []);
+    assert.equal(p.run, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the command line writes the matrix for the workflow', () => {
   const dir = mkdtempSync(join(tmpdir(), 'model-check-out-'));
   try {
