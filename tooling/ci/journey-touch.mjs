@@ -676,6 +676,11 @@ export function afterReuse(target, reused, how = 'by hand') {
 }
 
 export const PICK_ARTIFACT = 'real-app-journeys-pick';
+
+export const noShardReported = (list) =>
+  Array.isArray(list?.artifacts) &&
+  list.total_count === list.artifacts.length &&
+  !list.artifacts.some((a) => String(a?.name).startsWith('real-app-journeys-shard-'));
 export const PICK_FILE = 'pick.json';
 
 export function pullRunsCover(
@@ -885,7 +890,11 @@ function reuseMain() {
         DISPATCH_TITLE.test(String(r.display_title ?? ''))
       ) {
         const jobs = runJobsSync(`repos/${repo}/actions/runs/${Number(r.id)}/jobs`, (p) => JSON.parse(ghApi(p))) ?? [];
-        if (jobs.some((j) => SHARD_JOB.test(String(j?.name)) && ['success', 'failure'].includes(j?.conclusion))) ranShards.add(r.id);
+        if (
+          jobs.some((j) => SHARD_JOB.test(String(j?.name)) && ['success', 'failure'].includes(j?.conclusion)) &&
+          !endedWithNoReport(repo, r)
+        )
+          ranShards.add(r.id);
       }
     const journeyFiles = checkoutJourneyFiles();
     const reused = reusableRuns(runs, { sha, repo, journeyFiles, ranShards });
@@ -1062,6 +1071,11 @@ function pullRunsOnHead(repo, sha) {
   );
 }
 
+const endedWithNoReport = (repo, r) =>
+  r?.status === 'completed' &&
+  r.conclusion !== 'success' &&
+  noShardReported(JSON.parse(ghApi(`repos/${repo}/actions/runs/${Number(r.id)}/artifacts?per_page=100`)));
+
 function readPicks(repo, sha, runs, self) {
   const picks = new Map();
   const dir = mkdtempSync(join(tmpdir(), 'pick-'));
@@ -1070,6 +1084,7 @@ function readPicks(repo, sha, runs, self) {
       if (r?.head_sha !== sha || !(Number(r.id) < self) || (r.status === 'completed' && ['cancelled', 'skipped'].includes(r.conclusion)))
         continue;
       try {
+        if (endedWithNoReport(repo, r)) continue;
         const arts = JSON.parse(ghApi(`repos/${repo}/actions/runs/${Number(r.id)}/artifacts?name=${PICK_ARTIFACT}&per_page=20`)).artifacts;
         let touch = null;
         try {
