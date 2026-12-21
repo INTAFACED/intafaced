@@ -356,6 +356,38 @@
 .pd-room > .bmq-strip form > :not(.lt-hint) {
   margin: 0;
 }
+/* Keep the chart and history usable after a close. Let long translations wrap. */
+@container room (min-width: 1024px) {
+  .pd-room > .bmq-strip {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 0.875rem;
+    padding-block: 0.25rem;
+  }
+  .pd-room > .bmq-strip > .lt-row {
+    gap: 0.875rem;
+  }
+  .pd-room > .bmq-strip form {
+    flex: 1 1 38rem;
+  }
+  .pd-room > .bmq-strip form > .lt-hint {
+    flex: 1 1 15rem;
+  }
+  .pd-room > .bmq-strip form,
+  .pd-room > .bmq-strip .lt-field,
+  .pd-room > .bmq-strip [role='status'] {
+    flex-direction: row;
+    align-items: center;
+  }
+  .pd-room > .bmq-strip .lt-field {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .pd-room > .bmq-strip .lt-field textarea {
+    inline-size: 10rem;
+  }
+}
 .pd-unkept {
   margin: 0;
   padding-block: 0.21875rem;
