@@ -80,10 +80,20 @@
 }
 :root[data-product] .pd[data-summit-surface] .pd-room {
   --panel: var(--ds-summit-panel);
+  --lit-page: var(--ds-summit-ground);
+  --lit-solid-bg: var(--ds-summit-chart);
+  --lit-solid-bg-raised: var(--ds-summit-raised);
+  --lit-control-bg: var(--ds-summit-raised);
+  --lit-secondary-bg: var(--ds-summit-raised);
+  --lit-line: var(--ds-summit-border);
+  --lit-line-strong: var(--ds-summit-border-strong);
+  --lit-text-1: var(--ds-summit-text);
+  --lit-text-2: var(--ds-summit-secondary);
+  --lit-text-3: var(--ds-summit-muted);
+  --text: var(--lit-text-1);
+  --muted: var(--lit-text-3);
   background-color: var(--ds-summit-ground);
-  background-image:
-    radial-gradient(ellipse 68% 48% at 49% -5%, var(--ds-summit-zenith), var(--ds-summit-aura) 43%, transparent),
-    linear-gradient(180deg, var(--ds-summit-horizon), color-mix(in srgb, var(--ds-summit-chart) 55%, var(--ds-summit-ground)) 92%);
+  background-image: var(--ds-summit-zenith), var(--ds-summit-aura), var(--ds-summit-horizon);
   & > .pd-aura {
     display: none;
   }
