@@ -16,7 +16,7 @@ import type { ChartOrderHost } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
-import { closableSize, exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
+import { closableSize, exitOf, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
@@ -106,7 +106,7 @@ export function ExitLines({
   const shownStop = drawn(stop);
   const shownTarget = drawn(target);
   const trade = basis?.ok ? basis.trade : null;
-  const opened = position ? openingStop(owner, position, trade, stop?.trigger?.price ?? null, deviceStore()) : null;
+  const opened = position ? openingStop(owner, position, trade, stopPricesOf(position, openOrders), deviceStore()) : null;
   const figures = (price: string, exit: VenueOrder | null, of: VenuePosition | null = position) => {
     const size = of ? closableSize(exit, of) : null;
     if (!of || !basis || size === null) return { net: null, r: null };

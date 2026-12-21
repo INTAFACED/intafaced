@@ -62,13 +62,14 @@ export type PanelProps = {
   setDesk: (next: DeskWorkspaceV2) => void;
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
-  applyLink: (change: LinkChange) => void;
+  applyLink: (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
   openAlert: (symbol: string, price?: string) => void;
   ordersAt: string | null;
   orderShown: string | null;
   liveCharts: () => ReadonlySet<string>;
+  duplicateChart?: ((panel: DeskPanel) => void) | undefined;
   onChartHost: (panelId: string, host: SyncChartHost | null) => void;
   unsavedChart: string | null;
 };
@@ -93,6 +94,7 @@ export function LayoutPanel({
   ordersAt,
   orderShown,
   liveCharts,
+  duplicateChart,
   onChartHost,
   unsavedChart,
   template,
@@ -215,14 +217,29 @@ export function LayoutPanel({
     market: shown,
     perps: parts.perps,
     listing: parts.listing,
-    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
+    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...syncItems, ...moveItems, removeItem],
+    items: [
+      ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
+      ...syncItems,
+      ...(isChart && duplicateChart
+        ? [
+            {
+              key: 'duplicate',
+              label: t('Duplicate chart'),
+              onSelect: () => duplicateChart({ ...panel, settings: { ...panel.settings, ...settingsOfView(chartView[0]) } }),
+              testId: `${testId}-duplicate`,
+            },
+          ]
+        : []),
+      ...moveItems,
+      removeItem,
+    ],
     linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     moves: Object.fromEntries(
       SIDES.flatMap(([side]) => {

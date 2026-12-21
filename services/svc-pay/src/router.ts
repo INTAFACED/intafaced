@@ -2122,6 +2122,7 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.withdrawal_not_reversible':
       case 'pay.withdrawal_canceled':
       case 'pay.idempotency_conflict':
+      case 'pay.webhook_event_conflict':
         return 'CONFLICT' as const;
       case 'pay.webhook_invalid':
         return 'UNAUTHORIZED' as const;
