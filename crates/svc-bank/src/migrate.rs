@@ -2,7 +2,7 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 268] = [
+pub const FILES: [(&str, &str); 270] = [
     (
         "0000_bank_init.down.sql",
         include_str!("../migrations/0000_bank_init.down.sql"),
@@ -1052,6 +1052,14 @@ pub const FILES: [(&str, &str); 268] = [
         include_str!("../migrations/20261220130000_split_pay.sql"),
     ),
     (
+        "20261220140000_pay_links.down.sql",
+        include_str!("../migrations/20261220140000_pay_links.down.sql"),
+    ),
+    (
+        "20261220140000_pay_links.sql",
+        include_str!("../migrations/20261220140000_pay_links.sql"),
+    ),
+    (
         "20261220140000_payment_disputes.down.sql",
         include_str!("../migrations/20261220140000_payment_disputes.down.sql"),
     ),
@@ -1100,7 +1108,7 @@ mod tests {
             let down = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
             assert!(MIGRATIONS.file(&down).is_ok(), "{up} has no {down}");
         }
-        assert_eq!(MIGRATIONS.ups().len(), 134);
+        assert_eq!(MIGRATIONS.ups().len(), 135);
         assert_eq!(MIGRATIONS.ups().len() * 2, FILES.len());
     }
 
