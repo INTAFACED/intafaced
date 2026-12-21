@@ -73,13 +73,40 @@ function listedAlertMarkets(rows: readonly ListedMarket[]): AlertMarket[] {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function useAlertMarkets(): MarketsState {
+function useListedMarkets(wanted: boolean) {
   const { api, userId } = useSession();
   const { resource } = useResource<ListedMarket[]>(
-    userId ? (signal) => api.rest('/markets', z.array(marketRow), { query: { limit: 500 }, signal }) : held,
-    `notify-alert-markets:${keyOf(api, userId)}`,
+    userId && wanted ? (signal) => api.rest('/markets', z.array(marketRow), { query: { limit: 500 }, signal }) : held,
+    `notify-alert-markets:${keyOf(api, userId)}:${wanted}`,
   );
-  const answer = useKept(resource.status === 'loading' ? null : resource);
+  return useKept(resource.status === 'loading' ? null : resource);
+}
+
+export type OwnMarket = Pick<AlertMarket, 'id' | 'symbol' | 'tickSize'>;
+export type OwnMarketsState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; markets: readonly OwnMarket[] };
+
+export function useOwnMarkets(wanted: boolean): OwnMarketsState {
+  const answer = useListedMarkets(wanted);
+  return useMemo<OwnMarketsState>(
+    () =>
+      answer === null
+        ? { status: 'loading' }
+        : answer.status === 'ready'
+          ? {
+              status: 'ready',
+              markets: answer.data.map((row) => ({
+                id: row.id,
+                symbol: row.symbol ?? `${row.base}/${row.quote}`,
+                tickSize: row.precision?.price ?? null,
+              })),
+            }
+          : { status: 'failed' },
+    [answer],
+  );
+}
+
+export function useAlertMarkets(): MarketsState {
+  const answer = useListedMarkets(true);
   return useMemo<MarketsState>(
     () =>
       answer === null
