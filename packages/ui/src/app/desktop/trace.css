@@ -629,7 +629,7 @@
 }
 .trace-directory .app-gridscroll {
   min-block-size: var(--app-portfolio-tabs);
-  max-block-size: max(calc(11 * var(--app-portfolio-data) + var(--app-sp-1)), 40dvh);
+  max-block-size: max(calc(11 * var(--app-portfolio-data) + var(--app-sp-4)), 40dvh);
   overflow: auto;
 }
 .trace-directory details {
@@ -1225,6 +1225,23 @@
   block-size: var(--app-sp-5);
 }
 @media (max-width: 1150px) {
+  .trace-directory .trace-gridtable :is(td, th) {
+    padding-inline: var(--app-focus-gap);
+  }
+  .trace-directory .trace-gridtable th[data-col='impact'] {
+    white-space: normal;
+    max-inline-size: 9ch;
+    line-height: 1.15;
+  }
+  .trace-directory .trace-gridtable .app-spark {
+    inline-size: 4em;
+  }
+  .trace-directory .trace-gridtable .app-gridasset {
+    gap: var(--app-focus-gap);
+  }
+  .trace-directory .trace-gridtable .app-gridasset .app-key {
+    padding-inline: 0;
+  }
   .portfolio-spark {
     max-inline-size: 4vw;
   }
