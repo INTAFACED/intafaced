@@ -162,11 +162,26 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
     const shadow = /box-shadow:\s*([^;]+);/.exec(body)?.[1] ?? '';
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
+});
 
-  // Catches: regression of customer Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and neutral e3 specular hairline.
-  it('enforces customer type weights, solid cents, 17px hero currency and neutral e3 specular top hairline (project-state decision PR #4930)', () => {
-    expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
-    expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
+const appearance = {
+  desktop: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
+  desk: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
+  phone: { type: 'Geist Variable', mono: 'Geist Mono Variable', radius: '6px' },
+} satisfies Record<Product, { type: string; mono: string; radius: string }>;
+
+describe.each(productNames)('%s: shipped appearance (project-state decision PR #5070)', (product) => {
+  const { all } = setOf(product);
+  const partsCss = sheetsOf(product);
+  // Catches: an unintended change to a product's type, action corners, price legibility or sheet backing.
+  it('keeps the selected typography, corners and materials (project-state decision PR #4930)', () => {
+    const { type, mono, radius } = appearance[product];
+    expect(all.get('font-ui')?.startsWith(`'${type}'`)).toBe(true);
+    expect(all.get('font-mono')?.startsWith(`'${mono}'`)).toBe(true);
+    expect(all.get('r-action')).toBe(radius);
+    expect(css).toContain(`--app-r-action: ${radius};`);
+    expect(products[product].root['font-ui'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(products[product].root['glass-blur']).toBe('blur(20px) saturate(120%)');
     expect(all.get('testbar-h')).toBe('0px');
     expect(all.get('w-hero')).toBe('400');
     expect(all.get('w-title')).toBe('400');
