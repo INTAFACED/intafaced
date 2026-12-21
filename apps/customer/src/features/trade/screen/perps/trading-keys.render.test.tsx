@@ -7,6 +7,7 @@ import { VenueFuturesDesk, WithLayers, type DeskParts } from '../futures/VenueFu
 import { BookColumn } from './PerpsChart';
 import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { savePreferences } from '../../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
 import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -82,6 +83,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC];
@@ -119,6 +121,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   savePreferences({ deskKeys: true });
   if (root) {
     const mounted = root;
@@ -128,9 +131,11 @@ afterEach(() => {
   host.remove();
 });
 
+const [position] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 3 })).positions;
+if (position?.side !== 'long') throw new Error('Expected a recorded long position');
 const LONG = {
+  ...position,
   symbol: 'BTC-PERP',
-  side: 'long',
   size: '0.01',
   entryPrice: '89000',
   markPrice: '90000',
@@ -485,6 +490,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date(ASOF));
     savePreferences({ deskKeys: true });
     await key('KeyB');
     expect(preview).toHaveBeenCalledTimes(1);

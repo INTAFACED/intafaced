@@ -3623,6 +3623,41 @@ describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', 
     expect(count(fake, 'recentTrades')).toBe(1);
   });
 
+  // Catches: each order reading the account twice, once while the venue still answers it and again after, so two closes in one
+  // minute spend the box's weight and the desk can't show their fills.
+  it('a desk that polls while the venue answers an order reads its fills and open orders again once, after the answer', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [];
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let sent = () => {};
+    const sending = new Promise<void>((resolve) => (sent = resolve));
+    const send = fake.fetch;
+    fake.fetch = async (url, init) => {
+      if (url.endsWith('/exchange')) {
+        sent();
+        await answered;
+      }
+      return send(url, init);
+    };
+    const venue = sharedVenue(fake, () => NOW);
+    const poll = async () => {
+      await venue.fills(account, new Date(NOW - 60_000));
+      await venue.openOrders(account);
+    };
+    await poll();
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid: prepared.venueClientOrderId } }));
+    const submitted = venue.submit(prepared, await sign(ownerKey, prepared));
+    await sending;
+    await poll();
+    answer();
+    await submitted;
+    await poll();
+    await poll();
+    expect([count(fake, 'userFillsByTime'), count(fake, 'frontendOpenOrders')]).toEqual([2, 2]);
+  });
+
   it('fills: desks asking from moments a few seconds apart share one read of the hour, and each gets only its own fills since (#11041)', async () => {
     const fake = fakeVenue();
     const fill = (tid: number, time: number) => ({

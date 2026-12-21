@@ -32,6 +32,8 @@
     "fees.schedule.*",
     "personalRequest.*",
     "personalRefund.*",
+    "billSplit.*",
+    "paymentGroup.*",
     "safety.*",
     "holds.*",
     "ops.runDueTransfers"

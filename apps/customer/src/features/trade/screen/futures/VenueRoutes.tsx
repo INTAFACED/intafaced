@@ -321,6 +321,8 @@ function approvalLimit(result: ActionResult | null): string | null {
 }
 
 export function RoutedReview({
+  expiryNotice,
+  priceExpired,
   title,
   route,
   intent,
@@ -343,6 +345,8 @@ export function RoutedReview({
 }: {
   title: string;
   route: RoutePreview;
+  expiryNotice?: string | null;
+  priceExpired?: () => boolean;
   intent: OrderIntent;
   size?: ReactNode;
   rows?: ReactNode;
@@ -394,14 +398,14 @@ export function RoutedReview({
   const approved = approvalNow === 'not_needed' || approvalNow === 'approved';
 
   async function order() {
-    if (!chosen) return;
+    if (!chosen || priceExpired?.()) return;
     const answer = await run(intent, { venueId: chosen.venueId });
     setResult(answer);
     onSent(answer);
   }
 
   async function confirm() {
-    if (!chosen || busy || holds.waits) return;
+    if (!chosen || busy || holds.waits || priceExpired?.()) return;
     if (hold.held()) return;
     setBusy(true);
     try {
@@ -420,7 +424,7 @@ export function RoutedReview({
   }
 
   async function approve() {
-    if (!chosen || !status.builder || busy) return;
+    if (!chosen || !status.builder || busy || priceExpired?.()) return;
     setBusy(true);
     try {
       const answer = await run(
@@ -485,7 +489,7 @@ export function RoutedReview({
                   {t('Approval words', { venue: chosen.displayName, bps: displayAmount(status.builder.feeBps) })}
                 </p>
                 <p data-line="approval-public">{t('Approval public words', { venue: chosen.displayName })}</p>
-                <Button tone="primary" disabled={busy} onClick={() => void approve()}>
+                <Button tone="primary" disabled={busy || !!expiryNotice} onClick={() => void approve()}>
                   {t('Approve in wallet')}
                 </Button>{' '}
                 <Button
@@ -588,6 +592,7 @@ export function RoutedReview({
             {t('Declined words', { venue: chosen.displayName })}
           </p>
         ) : null}
+        {expiryNotice && chosen && !result ? <p role="alert">{expiryNotice}</p> : null}
         {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
         {chosen ? (
@@ -595,6 +600,7 @@ export function RoutedReview({
             tone={step === 'approval' ? 'secondary' : 'primary'}
             disabled={
               busy ||
+              !!expiryNotice ||
               holds.waits ||
               step === 'approval' ||
               approvalNow === 'reading' ||

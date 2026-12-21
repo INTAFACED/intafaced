@@ -74,6 +74,7 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [MARK_TRIGGERS];
@@ -117,6 +118,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   if (root) {
     const mounted = root;
     root = null;
