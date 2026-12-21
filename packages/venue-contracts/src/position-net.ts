@@ -3,7 +3,11 @@ import type { UserVenueFill } from './user-venue.js';
 
 const BPS = 10_000n;
 
-type OpeningFill = Pick<UserVenueFill, 'side' | 'amount' | 'venueFee' | 'builderFee' | 'filledAt'>;
+type OpeningFill = Pick<UserVenueFill, 'side' | 'amount' | 'venueFee' | 'builderFee' | 'filledAt' | 'positionBefore'>;
+type Walk = { readonly held: Amount; readonly fees: Amount; readonly openedAt: Date | null };
+
+// Mixed buys and sells at one moment with no position-before chain are tried in every order up to this many fills.
+const MOST_TRIED_AT_ONCE = 6;
 
 export function openingFeesOf(
   position: { readonly side: 'long' | 'short'; readonly size: Amount },
@@ -17,33 +21,90 @@ export function openingOf(
   fills: readonly OpeningFill[],
 ): { readonly fees: Amount; readonly openedAt: Date | null } | null {
   const sorted = [...fills].sort((x, y) => x.filledAt.getTime() - y.filledAt.getTime());
-  let held = ZERO;
-  let fees = ZERO;
-  let openedAt: Date | null = null;
+  const moments: OpeningFill[][] = [];
   for (const f of sorted) {
-    const move = f.side === 'buy' ? f.amount : -f.amount;
-    const paid = add(f.venueFee, f.builderFee);
-    if (held === ZERO || held > ZERO === move > ZERO) {
-      if (held === ZERO) openedAt = f.filledAt;
-      held = add(held, move);
-      fees = add(fees, paid);
-      continue;
-    }
-    const size = held > ZERO ? held : -held;
-    const amount = move > ZERO ? move : -move;
-    if (compare(amount, size) <= 0) {
-      const left = sub(size, amount);
-      fees = left === ZERO ? ZERO : (fees * left) / size;
-      held = add(held, move);
-      continue;
-    }
-    const over = sub(amount, size);
-    fees = (paid * over) / amount;
-    held = move > ZERO ? over : -over;
-    openedAt = f.filledAt;
+    const last = moments.at(-1);
+    if (last?.[0]?.filledAt.getTime() === f.filledAt.getTime()) last.push(f);
+    else moments.push([f]);
+  }
+  let walk: Walk | null = { held: ZERO, fees: ZERO, openedAt: null };
+  for (const moment of moments) {
+    walk = throughMoment(walk, moment);
+    if (walk === null) return null;
   }
   const want = position.side === 'long' ? position.size : -position.size;
-  return held === want ? { fees, openedAt: held === ZERO ? null : openedAt } : null;
+  return walk.held === want ? { fees: walk.fees, openedAt: walk.held === ZERO ? null : walk.openedAt } : null;
+}
+
+// Fills that share a time are walked in the order the venue's position before each one proves. Without that proof,
+// one side's fills are one fill, and mixed sides count only when every order they could have come in agrees.
+function throughMoment(walk: Walk, moment: readonly OpeningFill[]): Walk | null {
+  const [head, ...rest] = moment;
+  if (head === undefined) return walk;
+  if (rest.length === 0) return step(walk, head);
+  const chain = chainFrom(walk.held, moment);
+  if (chain) return chain.reduce(step, walk);
+  const side = head.side;
+  if (moment.every((f) => f.side === side)) {
+    const sum = (pick: (f: OpeningFill) => Amount) => moment.reduce((total, f) => add(total, pick(f)), ZERO);
+    return step(walk, {
+      side,
+      amount: sum((f) => f.amount),
+      venueFee: sum((f) => f.venueFee),
+      builderFee: sum((f) => f.builderFee),
+      filledAt: head.filledAt,
+    });
+  }
+  if (moment.length > MOST_TRIED_AT_ONCE) return null;
+  const ends: Walk[] = [];
+  const tryFrom = (at: Walk, left: readonly OpeningFill[]): void => {
+    if (left.length === 0) return void ends.push(at);
+    left.forEach((f, i) => {
+      if (f.positionBefore !== undefined && compare(f.positionBefore, at.held) !== 0) return;
+      tryFrom(
+        step(at, f),
+        left.filter((_, k) => k !== i),
+      );
+    });
+  };
+  tryFrom(walk, moment);
+  const first = ends[0];
+  if (!first) return null;
+  const same = (w: Walk) => w.held === first.held && w.fees === first.fees && w.openedAt?.getTime() === first.openedAt?.getTime();
+  return ends.every(same) ? first : null;
+}
+
+function chainFrom(held: Amount, moment: readonly OpeningFill[]): OpeningFill[] | null {
+  if (moment.some((f) => f.positionBefore === undefined)) return null;
+  const left = [...moment];
+  const chain: OpeningFill[] = [];
+  let at = held;
+  while (left.length > 0) {
+    const next = left.filter((f) => f.positionBefore !== undefined && compare(f.positionBefore, at) === 0);
+    const f = next[0];
+    if (f === undefined || next.length !== 1) return null;
+    left.splice(left.indexOf(f), 1);
+    chain.push(f);
+    at = add(at, f.side === 'buy' ? f.amount : -f.amount);
+  }
+  return chain;
+}
+
+function step(walk: Walk, f: OpeningFill): Walk {
+  const { held, fees } = walk;
+  const move = f.side === 'buy' ? f.amount : -f.amount;
+  const paid = add(f.venueFee, f.builderFee);
+  if (held === ZERO || held > ZERO === move > ZERO) {
+    return { held: add(held, move), fees: add(fees, paid), openedAt: held === ZERO ? f.filledAt : walk.openedAt };
+  }
+  const size = held > ZERO ? held : -held;
+  const amount = move > ZERO ? move : -move;
+  if (compare(amount, size) <= 0) {
+    const left = sub(size, amount);
+    return { held: add(held, move), fees: left === ZERO ? ZERO : (fees * left) / size, openedAt: walk.openedAt };
+  }
+  const over = sub(amount, size);
+  return { held: move > ZERO ? over : -over, fees: (paid * over) / amount, openedAt: f.filledAt };
 }
 
 export function netIfClosedAt(input: {
