@@ -321,6 +321,7 @@ import * as m_pay_merchant_receiving_wallet_procedures from './pay-merchant-rece
 import * as m_pay_merchant_stores_procedures from './pay-merchant-stores-procedures.js';
 import * as m_pay_pay_halts_procedures from './pay-pay-halts-procedures.js';
 import * as m_pay_payment_procedures from './pay-payment-procedures.js';
+import * as m_pay_provider_terms_procedures from './pay-provider-terms-procedures.js';
 import * as m_pay_rail_health_procedures from './pay-rail-health-procedures.js';
 import * as m_pay_resolve_link_procedures from './pay-resolve-link-procedures.js';
 import * as m_pay_sandbox_funds_procedures from './pay-sandbox-funds-procedures.js';
@@ -3044,6 +3045,13 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   m_pay_payment_procedures.PAY_PAYMENT_REFUNDS_LIST,
 ];
 
+const part_pay_provider_terms_procedures: readonly ProcedureRecord[] = [
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_LIST,
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_HISTORY,
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_SET,
+  m_pay_provider_terms_procedures.PAY_FOUNDER_ADMIN_PROVIDER_TERMS_QUOTE,
+];
+
 const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [m_pay_rail_health_procedures.PAY_RAIL_HEALTH];
 
 const part_pay_resolve_link_procedures: readonly ProcedureRecord[] = [m_pay_resolve_link_procedures.PAY_RESOLVE_LINK];
@@ -4179,6 +4187,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_merchant_stores_procedures,
   ...part_pay_pay_halts_procedures,
   ...part_pay_payment_procedures,
+  ...part_pay_provider_terms_procedures,
   ...part_pay_rail_health_procedures,
   ...part_pay_resolve_link_procedures,
   ...part_pay_sandbox_funds_procedures,
