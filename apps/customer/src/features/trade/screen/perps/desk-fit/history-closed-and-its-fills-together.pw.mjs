@@ -32,14 +32,20 @@ function twelveClosedPositionsNewestClosedInTwoParts() {
   return { fills, closing: ['test-fill-close-1a', 'test-fill-close-1b'], closedAt: at(3) };
 }
 
-for (const [width, height] of [
+for (const [width, height, feedback] of [
   [1440, 900],
   [1710, 985],
   [2400, 900],
+  // Catches: the beta question clipped the second fill. The normal desk build omits that strip.
+  [1440, 900, true],
 ])
-  test(`desk at ${width}x${height}: a long History shows the newest closed position and the fills that closed it together, whole in the panel`, async ({
+  test(`desk at ${width}x${height}${feedback ? ' with beta feedback' : ''}: a long History shows the newest closed position and the fills that closed it together, whole in the panel`, async ({
     page,
   }) => {
+    if (feedback)
+      await page.addInitScript(() => {
+        window.__BETA_VOLT_ROOMS__ = [];
+      });
     const history = twelveClosedPositionsNewestClosedInTwoParts();
     await openDesk(page, width, height, () =>
       page.route(/\/api\/v1\/venue\/fills(\?|$)/, (route) =>
@@ -49,6 +55,7 @@ for (const [width, height] of [
         }),
       ),
     );
+    if (feedback) await expect(page.getByTestId('beta-move-question')).toBeVisible();
     const blotter = page.getByTestId('venue-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     const panel = blotter.getByTestId('venue-history');

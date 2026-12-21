@@ -279,6 +279,15 @@
   & .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll {
     max-block-size: max(4rem, 100cqb - 7rem);
   }
+  /* A shallow panel needs one close and its two fills, including both column headings. */
+  @container positions (height < 10.25rem) and (width > 56.875rem) {
+    & .pd-blotter [data-testid='venue-history'] .lt-table-scroll .lt-table tbody tr {
+      block-size: 1.875rem;
+    }
+    & .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll {
+      max-block-size: 3.75rem;
+    }
+  }
   & .sm-cell .pdc-book-foot {
     background: var(--ds-summit-chart);
     flex-wrap: wrap;
