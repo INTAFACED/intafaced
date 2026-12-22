@@ -128,6 +128,7 @@ afterEach(async () => {
 });
 
 describe('the order book', () => {
+  // Catches: asks drawn best first, so the best ask sits farthest from the middle, or a running total that starts at the wrong end; the order of rows is data no type describes.
   it('keeps the best prices beside the middle, with the last trade and the spread between them', async () => {
     await mount();
     expect(prices('ask')).toEqual(['102.5', '101.0']);
@@ -137,12 +138,14 @@ describe('the order book', () => {
     expect(one('perps-book-spread').textContent).toBe('1 (100.0 bps)');
   });
 
+  // Catches: each side's bars scaled to its own largest level, so a thin side looks as deep as a full one; both scalings are valid numbers, and only the drawn shares tell them apart.
   it('measures the bars of both sides on one scale', async () => {
     await mount();
     const share = (price: string) => Number(rowAt(price).style.getPropertyValue('--dp-share'));
     expect(share('102.5') / share('99')).toBeCloseTo(1.75 / 2.25, 2);
   });
 
+  // Catches: the rounded price on screen sent to the ticket in place of the venue's own, or a click that opens the review; both are strings and flags of the right type.
   it('puts a clicked price on the ticket, exactly, says so, and asks for no review', async () => {
     await mount();
     await click(keyAt('102.5'));
@@ -154,6 +157,7 @@ describe('the order book', () => {
     expect(toTicket).toHaveBeenLastCalledWith('sell', { price: '99', size: '0.01', review: false });
   });
 
+  // Catches: "on the ticket" said although the ticket was busy or belongs to another market; the hand-off may answer nothing at all, which its type allows.
   it.each([false, undefined])('claims nothing when the ticket answers %s to a price', async (answered) => {
     toTicket.mockReturnValue(answered);
     await mount();
@@ -161,12 +165,14 @@ describe('the order book', () => {
     expect(one('perps-book-said').querySelector('[role="status"]')?.textContent).toBe('');
   });
 
+  // Catches: the Long and Short keys named only by their one word, so a screen reader hears no market and the signed-out journey loses them; a name is free text to every type.
   it('names its two keys by what they do to the ticket', async () => {
     await mount();
     expect(one('perps-book-long').getAttribute('aria-label')).toBe('Set the ticket to long on BTC-PERP');
     expect(one('perps-book-short').getAttribute('aria-label')).toBe('Set the ticket to short on BTC-PERP');
   });
 
+  // Catches: a new best price sliding a row under a finger about to click, or sizes frozen along with the prices; it takes a second read arriving mid-hover.
   it('holds every price still while the pointer is on the book, keeps its sizes live, and follows again after', async () => {
     await mount();
     await pointer('pointerover', keyAt('101'));
@@ -183,6 +189,7 @@ describe('the order book', () => {
     expect(prices('ask')).toEqual(['102.5', '101.5']);
   });
 
+  // Catches: the price at release used instead of the one pressed when the row changes in between; both are real prices, so nothing else can tell.
   it('uses the price that was pressed, even when the row shows another one at release', async () => {
     await mount();
     const key = keyAt('101');
@@ -196,6 +203,7 @@ describe('the order book', () => {
     expect(toTicket).toHaveBeenCalledWith('buy', expect.objectContaining({ price: '101' }));
   });
 
+  // Catches: an own order drawn on the other side or a level away, or the entry not shown at all; the marks are plain text beside the right sizes.
   it('shows the trader’s orders and entry on their own levels', async () => {
     position = { symbol: 'BTC-PERP', side: 'long', size: '2', entryPrice: '99', unrealisedPnl: '3' } as VenuePosition;
     world.orders = [{ symbol: 'BTC-PERP', side: 'buy', price: '100', remaining: '0.3', trigger: null }];
@@ -206,6 +214,7 @@ describe('the order book', () => {
     expect(one('perps-book-position').textContent).toBe('Long 2 at 99');
   });
 
+  // Catches: an empty side drawn as blank rows with a made-up spread, which looks like a book still loading; an empty list is a valid read.
   it('says when one side is empty instead of drawing it', async () => {
     world.asks = [];
     await mount();
@@ -214,6 +223,7 @@ describe('the order book', () => {
     expect(prices('bid')).toEqual(['100.0', '99.0']);
   });
 
+  // Catches: a book that stopped still reading Live, and a click on its old price that doesn't say so; the last read stays valid for ever.
   it('says how old the book is when it stops, and on a price taken from it', async () => {
     await mount();
     expect(one('perps-book-as-of').textContent).toBe('Live');
@@ -225,6 +235,7 @@ describe('the order book', () => {
     expect(one('perps-book-as-of').textContent).toBe('Live');
   });
 
+  // Catches: the saved group ignored, or asks rounded down so the book shows a better price than the venue has; a rounded price is still a price.
   it('groups prices by the saved step without showing one better than the venue has', async () => {
     await mount(Depth, { group: 2 });
     expect(prices('ask')).toEqual(['103', '101']);
@@ -235,6 +246,7 @@ describe('the order book', () => {
 describe('the price ladder', () => {
   const axis = () => all('perps-book-price').map((cell) => cell.textContent?.replace(/[^\d.]/g, ''));
 
+  // Catches: the ladder recentring on every move, so prices run past the pointer, or its left side selling; both draw a complete ladder.
   it('keeps each price on its row while the market moves a little, and buys or sells at any row', async () => {
     await mount(Depth, { view: 'ladder', group: 1 });
     const before = axis();
@@ -247,6 +259,7 @@ describe('the price ladder', () => {
     expect(toTicket).toHaveBeenLastCalledWith('sell', expect.objectContaining({ price: '101.5' }));
   });
 
+  // Catches: the ladder following although the trader turned that off, or a key that doesn't say where the market went; the choice is one saved flag.
   it('stays put when the market leaves if asked to, says where it went, and recentres on request', async () => {
     await mount(Depth, { view: 'ladder', group: 1, follow: false });
     const before = axis();
@@ -258,6 +271,7 @@ describe('the price ladder', () => {
     expect(axis()).toContain('120.5');
   });
 
+  // Catches: the ladder jumping to the market while the trader is about to click; it needs a move and a pointer together.
   it('recentres by itself when the market leaves, but never under the pointer', async () => {
     await mount(Depth, { view: 'ladder', group: 1 });
     const before = axis();
@@ -273,6 +287,7 @@ describe('the trades tape', () => {
   const usual = Array.from({ length: 9 }, (_, i) => print(`u${i}`, '100', '1', i % 2 ? 'buy' : 'sell'));
   const rows = () => all('perps-tape-row');
 
+  // Catches: a trade's side told by colour alone, or a large trade that looks like the rest; colour and marks are styles no type sees.
   it('says in words who took each trade, and marks the large one', async () => {
     world.prints = [print('big', '100.5', '40', 'buy'), ...usual];
     await mount(DepthTape);
@@ -284,14 +299,16 @@ describe('the trades tape', () => {
     expect(rows()[1]!.textContent).toContain('Seller hit the bid');
   });
 
+  // Catches: the tape colouring the last trade by who took it and the ladder by its direction, so one price is green and red at once; each part is right alone.
   it('turns the last trade the way the ladder does, whoever took it', async () => {
-    world.prints = [print('t1', '99', '1', 'buy'), print('t0', '100', '1', 'sell')];
+    world.prints = [print('t2', '99', '1', 'buy'), print('t1', '99', '1', 'buy'), print('t0', '100', '1', 'sell')];
     await mount(DepthTape);
     const tape = one('perps-tape-last').parentElement!.dataset.direction;
     await mount(Depth);
     expect([tape, one('perps-book-last').parentElement!.dataset.direction]).toEqual(['down', 'down']);
   });
 
+  // Catches: a floor that hides every trade and leaves an empty tape with no word, or takes the last trade away with the small ones; an empty list is valid.
   it('hides trades under the saved floor, and says so when none is left', async () => {
     world.prints = [print('big', '100.5', '40', 'buy'), ...usual];
     await mount(DepthTape, { from: '1000' });
@@ -302,6 +319,7 @@ describe('the trades tape', () => {
     expect(one('perps-tape-last').textContent).toBe('100.5');
   });
 
+  // Catches: new trades pushing the rows down while one is being read, with nothing saying they came; it needs trades arriving mid-hover.
   it('holds still under the pointer and counts what came in', async () => {
     world.prints = usual;
     await mount(DepthTape);

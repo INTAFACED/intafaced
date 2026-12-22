@@ -220,6 +220,7 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: a click on a ladder price opening the order review over the desk, or losing the price or size on the way; the flag that stops it is optional, so leaving it out still compiles.
   it('fills the ticket and opens no review when the ladder asks for none', async () => {
     render();
     await toTicket('buy', { price: '90010', size: '0.002', review: false });
