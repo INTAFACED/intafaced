@@ -324,7 +324,7 @@ dialog.app-plane--glass,
 .app-ledger-line:has(small) strong {
   grid-row: 1;
 }
-.app-ledger-line:not(:has(small)) > :nth-child(2) {
+.app-ledger-line > [data-alone] {
   grid-row: 1 / span 2;
 }
 .app-ledger-line:has(.app-account-trigger:hover) .app-ledger-icon {
@@ -377,7 +377,8 @@ dialog.app-plane--glass,
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-.app-wealth:has(.app-history) > :not(:first-child, .app-chips) {
+.app-wealth > .app-history,
+.app-wealth > .app-history ~ * {
   grid-column: 1/-1;
 }
 .app-commandbar {

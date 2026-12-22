@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
+import { scaleWidthOf } from '../../../../shared/chart-overlay';
 import type { ChartSeries } from '../../../charts';
 
 export interface PriceScaleEdgeHost {
@@ -17,7 +18,7 @@ function Edge({ host }: { host: PriceScaleEdgeHost }) {
   const place = () => {
     const frame = host.element.closest<HTMLElement>(FRAME);
     if (!frame) return;
-    const width = host.main.priceScale().width();
+    const width = scaleWidthOf(host.main);
     if (width > 0) frame.style.setProperty('--pc-scale-inline', `${width}px`);
     else frame.style.removeProperty('--pc-scale-inline');
   };
