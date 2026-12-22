@@ -37,6 +37,7 @@ import {
   SUPPORT_DESK_SET_STATUS,
   SUPPORT_DESK_SIGNATURE,
   SUPPORT_DESK_SIGNATURE_SET,
+  SUPPORT_DESK_STAFF_HEARTBEAT,
   SUPPORT_DESK_STAFF_LIST,
   SUPPORT_DESK_STAFF_POLICY,
   SUPPORT_DESK_STAFF_SET_AVAILABILITY,
@@ -267,6 +268,18 @@ export async function loadStaff(ctx: FounderCallContext, now: Date = new Date())
     routing: partFrom(routing, (r) => r, LABELS),
     log: partFrom(log, (l) => l, LABELS),
   };
+}
+
+/** Tells svc-support this person's console is open. The answer is the owner's window, or null when there is nothing to send. */
+export async function sendStaffHeartbeat(ctx: FounderCallContext): Promise<{ readonly windowSeconds: number | null } | null> {
+  const policy = await founderRecordCall(ctx, SUPPORT_DESK_STAFF_POLICY, undefined);
+  if (policy.kind === 'forbidden') return { windowSeconds: null };
+  if (policy.kind !== 'ok') return null;
+  const windowSeconds = policy.data.heartbeatWindowSeconds;
+  if (windowSeconds === null) return { windowSeconds };
+  const beat = await founderRecordCall(ctx, SUPPORT_DESK_STAFF_HEARTBEAT, undefined);
+  if (beat.kind === 'forbidden') return { windowSeconds: null };
+  return beat.kind === 'ok' ? { windowSeconds } : null;
 }
 
 export async function loadGroupLog(ctx: FounderCallContext, groupId: string, now: Date = new Date()): Promise<SupportGroupLogView> {
