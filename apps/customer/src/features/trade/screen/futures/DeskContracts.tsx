@@ -22,6 +22,7 @@ import {
   type RunAction,
 } from '../../venue/VenueKit';
 import { ApproveDeskSheet, DeskSessionScope, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
+import { SessionLeaveGuard, SessionOffer } from '../../venue/SessionOffer';
 import { betaRooms } from '../../../../app/beta-volt';
 import { ChartLookContext } from '../../../charts';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -209,6 +210,7 @@ export function Contracts({
       <div className="lt-stack" ref={ticketRef}>
         {owner ? null : preview}
         {owner || desktop ? null : <WalletBar />}
+        {desktop ? <SessionOffer /> : null}
         {owner ? (
           <TicketRead
             key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}
@@ -231,7 +233,9 @@ export function Contracts({
           />
         ) : null}
         {owner ? <WalletBar /> : null}
-        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} /> : null}
+        {owner && !(desktop && needsSession) ? (
+          <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} />
+        ) : null}
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}
@@ -339,6 +343,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
+      {desktop ? <SessionLeaveGuard /> : null}
       {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );

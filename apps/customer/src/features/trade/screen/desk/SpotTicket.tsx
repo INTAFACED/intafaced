@@ -2,6 +2,7 @@ import { useState, type ReactNode, type Ref } from 'react';
 import { DateInput } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import type { SpotConditionalKind, VenueMarket, VenueUp } from '../../venue-api';
+import { SessionOffer } from '../../venue/SessionOffer';
 import { deskCopy } from './copy';
 import { SpotTicketHead } from './SpotTicketParts';
 import { expiryIsFuture, expiryOf } from './tif';
@@ -117,6 +118,7 @@ export function SpotTicket({
     );
     return (
       <div data-testid="dk-order" className="spot-ticket">
+        <SessionOffer />
         {conditional && owner ? (
           <VenueConditionalOrders
             key={`${owner}:${market.symbol}:${conditional}`}
