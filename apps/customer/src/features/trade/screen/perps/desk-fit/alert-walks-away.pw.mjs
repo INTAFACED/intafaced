@@ -1,0 +1,117 @@
+import { openDesk, routeDeskAlerts, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { expect, test } from '@playwright/test';
+import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
+
+useDemoNode();
+
+const shot = (page, name) =>
+  process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` }) : undefined;
+const DAY = 86_400_000;
+
+for (const [width, height] of [
+  [1440, 900],
+  [2560, 1440],
+]) {
+  test(`desk at ${width}x${height}: a price clicked on the chart becomes an alert, and its line is carried to a new price`, async ({
+    page,
+  }) => {
+    let store;
+    await openDesk(page, width, height, async () => {
+      store = await routeDeskAlerts(page);
+    });
+    const plot = page.getByTestId('perps-chart').first().getByTestId('pc-host');
+    await expect(plot.locator('canvas').first()).toBeVisible();
+    const box = await plot.boundingBox();
+    const [x, y] = [box.x + box.width * 0.4, box.y + box.height * 0.3];
+    await page.mouse.move(x, y, { steps: 4 });
+    const bell = page.getByTestId('perps-alert-at-pointer').first();
+    await expect(bell).toBeVisible();
+    const spot = await bell.boundingBox();
+    expect(Math.abs(spot.y + spot.height / 2 - y), 'the bell sits at the pointer').toBeLessThan(4);
+    expect(spot.x + spot.width, 'the bell stays on the plot').toBeLessThan(box.x + box.width);
+    await shot(page, `alert-pointer-bell-${width}`);
+    await page.mouse.move(spot.x + spot.width / 2, y, { steps: 8 });
+    await bell.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Add price alert' });
+    await expect(dialog).toBeVisible();
+    const price = await dialog.getByRole('textbox', { name: 'Target price' }).inputValue();
+    expect(price).toMatch(/^\d+(\.\d+)?$/);
+    await dialog.getByRole('combobox', { name: 'Until' }).selectOption('30');
+    await dialog.getByRole('textbox', { name: 'Note' }).fill('Sell half here');
+    await shot(page, `alert-form-${width}`);
+    await dialog.getByRole('button', { name: 'Save alert' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(store.writes).toHaveLength(1);
+    expect(store.writes[0].body).toMatchObject({ targetPrice: price, message: 'Sell half here' });
+    expect(Date.parse(store.writes[0].body.expiresAt) - DEMO_NOW).toBeGreaterThan(29 * DAY);
+
+    const label = page.getByTestId('chart-alert-line').first();
+    await expect(label).toContainText(price);
+    const at = await label.boundingBox();
+    const line = at.y + at.height / 2;
+    await page.mouse.move(x, line, { steps: 3 });
+    await expect(page.locator('[data-alert-line]')).toHaveCount(1);
+    await page.mouse.down();
+    await page.mouse.move(x, line + 60, { steps: 6 });
+    await expect(label).not.toContainText(price);
+    await shot(page, `alert-line-carried-${width}`);
+    await page.mouse.up();
+    await expect.poll(() => store.writes.length).toBe(2);
+    const { proc, body } = store.writes[1];
+    expect(proc).toBe('notify.updateAlert');
+    expect(Number(body.targetPrice)).toBeLessThan(Number(price));
+    await expect(label).toContainText(body.targetPrice);
+
+    await label.click();
+    await expect(page.getByRole('dialog', { name: 'Edit price alert' })).toBeVisible();
+    expect(store.writes, 'a press on the label moves nothing').toHaveLength(2);
+  });
+}
+
+test('desk at 1440x900: the bell counts what fired unseen, and Manage pauses, turns on again and copies', async ({ page }) => {
+  let store;
+  await openDesk(page, 1440, 900, async () => {
+    store = await routeDeskAlerts(page);
+  });
+  const add = async (price, note) => {
+    await page.getByTestId('perps-chart').first().getByRole('button', { name: 'Set an alert at the last price' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add price alert' });
+    await dialog.getByRole('textbox', { name: 'Target price' }).fill(price);
+    await dialog.getByRole('textbox', { name: 'Note' }).fill(note);
+    await dialog.getByRole('button', { name: 'Save alert' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await add('61000', 'Sell half');
+  await add('58000', 'Buy back');
+  await add('57000', '');
+  store.fire(store.items.find((one) => one.targetPrice === '58000').id, '57999.5', new Date(Date.now() + 60_000).toISOString());
+  await page.reload();
+  const bell = page.getByTestId('perps-alerts-bell');
+  await expect(page.getByTestId('perps-alerts-unseen')).toHaveText('1');
+  await expect(bell).toHaveAccessibleName('Alerts. 1 has fired since you last looked');
+  await shot(page, 'alert-bell-1440');
+  await bell.click();
+  const panel = page.getByRole('dialog', { name: 'Alerts' });
+  await expect(page.getByTestId('perps-alerts-unseen')).toHaveCount(0);
+  await panel.getByRole('tab', { name: 'Manage' }).click();
+  await panel.getByRole('button', { name: /^Pause the alert on .* at 57000$/ }).click();
+  await expect(panel.getByTestId('perps-alert-state')).toHaveText(['On', 'Paused', 'Fired']);
+  await shot(page, 'alert-manage-1440');
+  const clipped = await panel.evaluate((el) => {
+    const { left, right } = el.getBoundingClientRect();
+    return [...el.querySelectorAll('button, .pda-row-rule > *, .pda-state, .pda-ways')]
+      .filter((one) => {
+        const box = one.getBoundingClientRect();
+        return box.width > 0 && (box.left < left - 0.5 || box.right > right + 0.5);
+      })
+      .map((one) => one.textContent || one.getAttribute('aria-label'));
+  });
+  expect(clipped, 'parts cut off by the panel').toEqual([]);
+  await panel.getByRole('button', { name: /^Turn the alert on .* at 58000 back on$/ }).click();
+  await expect(panel.getByTestId('perps-alert-state')).toHaveText(['On', 'On', 'Paused']);
+  await panel.getByRole('button', { name: /^Copy the alert on .* at 61000$/ }).click();
+  const copy = page.getByRole('dialog', { name: 'Add price alert' });
+  await expect(copy.getByRole('textbox', { name: 'Note' })).toHaveValue('Sell half');
+  await expect(copy.getByRole('textbox', { name: 'Target price' })).toHaveValue('61000');
+});
