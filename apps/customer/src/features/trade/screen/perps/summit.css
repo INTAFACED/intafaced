@@ -298,7 +298,7 @@
   }
   & .pd-slot .widget-title {
     font-size: var(--lit-type-body-size);
-    font-weight: 535;
+    font-weight: 540;
   }
   & .pd-slot .pd-panel-body :is(h1, h2, h3) {
     font-size: var(--lit-type-menu-size);
@@ -422,7 +422,7 @@
         --account-pad: 0.625rem;
       }
     }
-    padding-block: 0.25rem 0.625rem;
+    padding-block: 0.125rem 0.625rem;
     & .account-head {
       min-block-size: 2rem;
       padding: 0 var(--account-pad);
@@ -601,10 +601,10 @@
   & .pd-slot .pdm-head,
   & .pd-slot .pdm .watchlist-title > span {
     font-size: var(--lit-type-body-size);
-    font-weight: 535;
+    font-weight: 540;
   }
   & .pd-slot .pdm-head {
-    min-block-size: 1.875rem;
+    min-block-size: 1.75rem;
   }
   & .pd-slot .pdm .watchlist-title {
     padding: 0;
@@ -1098,6 +1098,13 @@
   & > .widget-title {
     margin-block: 0.5rem 0.25rem;
   }
+  & .pd-blotter > .widget-title {
+    margin-block: calc(0.5rem - 1px) 0.25rem;
+  }
+  &[data-type='account'] > .pd-panel-body:not(:has(.account-head)) {
+    padding-inline: var(--pd-inset);
+    overflow-wrap: anywhere;
+  }
   & .scan-price {
     font-size: var(--lit-type-figure-size);
     line-height: 1.75rem;
@@ -1132,12 +1139,14 @@
   & .chart-body > .volume-line > .volume-head > :first-child {
     min-inline-size: 0;
   }
-  & .lt-chart-mark[data-mark='menu'] {
-    padding: 0;
-    & > button {
-      min-block-size: 1.5rem;
-      padding: 0 0.4375rem;
-      font-size: var(--lit-type-micro-size);
+  @container room (min-width: 64rem) {
+    & .lt-chart-mark[data-mark='menu'] {
+      padding: 0;
+      & > button {
+        min-block-size: 1.5rem;
+        padding: 0 0.4375rem;
+        font-size: var(--lit-type-micro-size);
+      }
     }
   }
 }

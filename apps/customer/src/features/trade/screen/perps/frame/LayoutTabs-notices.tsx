@@ -8,7 +8,7 @@ import { retriesByItself, useLayoutsDesk, type LayoutsNotice } from '../layouts-
 import { layoutTabsCopy } from '../layouts-book-copy';
 import { DeskIcon } from '../desk-icons';
 
-export const UNDO_FOR_MS = 10_000;
+const UNDO_FOR_MS = 10_000;
 
 const WORDS = {
   deleted: ['Deleted', 'Undo'],

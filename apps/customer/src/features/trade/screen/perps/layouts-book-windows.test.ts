@@ -38,15 +38,24 @@ const ok = <T>(value: T | string): T => {
 };
 
 function account() {
-  const held = { version: 0, value: null as DeskLayoutsValue | null, down: false, refuse: null as string | null, reads: 0, writes: 0 };
+  const held = {
+    version: 0,
+    value: null as DeskLayoutsValue | null,
+    down: false,
+    refuse: null as string | null,
+    reads: 0,
+    writes: 0,
+    asked: 0,
+    onItsWay: null as Promise<void> | null,
+  };
   const io: RecordIo<DeskLayoutsValue> = {
     read: async () => {
       held.reads += 1;
       return held.down ? null : structuredClone({ version: held.version, value: held.value });
     },
     write: async (next, ifVersion) => {
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests, garden/no-real-time-wait-in-tests -- the clock is vi.useFakeTimers: a save must take time for two of them to cross
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      held.asked += 1;
+      if (held.onItsWay) await held.onItsWay;
       if (held.down) return { ok: false, code: 'unreachable' };
       if (held.refuse) return { ok: false, code: held.refuse };
       if (ifVersion !== held.version) return { ok: false, code: CONFLICT };
@@ -414,11 +423,16 @@ describe('a save that fails', () => {
     const a = account();
     const mac = computer();
     const tab = await mac.openTab({ id: 'a', io: a.io });
+    let arrive = () => {};
+    a.held.onItsWay = new Promise((resolve) => (arrive = resolve));
     press(tab, make('Scalp'));
-    await elapse(520);
+    await elapse();
+    expect(a.held.asked).toBe(1);
+    expect(a.held.writes).toBe(0);
     mac.crash(tab);
     a.held.refuse = 'unavailable';
-    await elapse(100);
+    a.held.onItsWay = null;
+    arrive();
     const next = await mac.openTab({ id: 'a', io: a.io });
     expect(names(next)).toContain('Scalp');
     a.held.refuse = null;
