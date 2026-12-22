@@ -37,6 +37,7 @@ const readTables = (page, to) =>
         }
         for (const cell of row.cells) {
           if (getComputedStyle(cell).position === 'sticky' && cell.cellIndex === 0) continue;
+          if (cell.dataset.align !== 'end') continue;
           const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
           while (words.nextNode()) {
             const holder = words.currentNode.parentElement;
