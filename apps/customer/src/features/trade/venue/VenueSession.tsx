@@ -120,12 +120,13 @@ export function useSessionFirst(): boolean {
   return useSessionWanted(SESSION_NEEDED);
 }
 
-const SESSION_OVER: ReadonlySet<string | undefined> = new Set([SESSION_NEEDED, SESSION_KEY_GONE, 'trade.venue_session_signed_out']);
+const sessionOver = (code: string | undefined) =>
+  code === SESSION_NEEDED || code === SESSION_KEY_GONE || code === 'trade.venue_session_signed_out';
 
 export function useSessionRefused(): (answer: ActionResult) => boolean {
   const desk = useContext(DeskSessionContext);
   return (answer) => {
-    if (!desk?.owner || !desk.session.on || answer.kind !== 'refused' || !SESSION_OVER.has(answer.code)) return false;
+    if (!desk?.owner || !desk.session.on || answer.kind !== 'refused' || !sessionOver(answer.code)) return false;
     desk.session.reload();
     return true;
   };
