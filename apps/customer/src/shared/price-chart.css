@@ -33,23 +33,4 @@
     font-weight: 500;
     color: var(--lit-text-1);
   }
-  .pc-change[data-direction='up'] {
-    color: var(--market-up-text);
-  }
-  .pc-change[data-direction='down'] {
-    color: var(--market-down-text);
-  }
-  .pc-ma {
-    display: inline-flex;
-    gap: var(--if-space-2);
-  }
-  .pc-ma-1 {
-    color: var(--lit-study-1);
-  }
-  .pc-ma-2 {
-    color: var(--lit-study-2);
-  }
-  .pc-ma-3 {
-    color: var(--lit-study-3);
-  }
 }

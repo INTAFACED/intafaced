@@ -12,10 +12,6 @@
 .withdrawal-page .accent {
   color: var(--lit-accent-text);
 }
-.withdrawal-page .button--secondary {
-  background: var(--lit-page);
-  font-weight: 500;
-}
 .withdrawal-page .money-section > header {
   gap: var(--if-space-4);
 }
@@ -221,11 +217,4 @@
 }
 .withdrawal-page > .bd-stack {
   margin-block-end: var(--if-space-6);
-}
-
-.withdrawal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2, 0.4375rem);
-  margin-block-start: var(--space-3, 0.65625rem);
 }

@@ -43,10 +43,6 @@
     font-size: var(--lit-type-body-size);
     margin-top: var(--if-space-2);
   }
-  .plo-eyebrow {
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2) !important;
-  }
   .plo-tabs {
     display: flex;
     gap: var(--if-space-7);
@@ -82,21 +78,6 @@
   .plo-subtabs a[aria-current] {
     color: var(--lit-text-1);
   }
-  .plo-home-grid {
-    width: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 792fr) minmax(0, 408fr);
-    gap: var(--if-space-6);
-  }
-  .plo-main,
-  .plo-rail {
-    min-width: 0;
-  }
-  .plo-rail {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-6);
-  }
   .plo-balance {
     padding: 0 0 var(--if-space-8);
   }
@@ -111,18 +92,6 @@
     gap: var(--if-space-3);
     margin: var(--if-space-1) 0 var(--if-space-2);
     flex-wrap: wrap;
-  }
-  .plo-number {
-    font-size: 48px;
-    line-height: 56px;
-    font-weight: 600;
-    letter-spacing: -1.8px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .plo-unit {
-    font-size: var(--lit-type-notice-size);
-    color: var(--lit-text-2);
   }
   .plo .pp-asof {
     font-size: 11px;
@@ -149,9 +118,6 @@
     padding: var(--if-space-6);
     margin: 0 0 var(--if-space-6);
   }
-  .plo-rail .plo-card {
-    margin: 0;
-  }
   .plo h2 {
     font-size: var(--lit-type-notice-size);
     font-weight: 600;
@@ -175,24 +141,10 @@
   .plo-section-head > a:hover {
     color: var(--lit-text-1);
   }
-  .plo-account-status {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--if-space-2);
-    align-items: center;
-    font-size: var(--lit-type-micro-size);
-    margin-bottom: var(--if-space-4);
-  }
   .plo-account p {
     font-size: var(--lit-type-micro-size);
     color: var(--lit-text-2);
     line-height: var(--lit-type-body-line);
-  }
-  .plo-pending {
-    font-size: 22px;
-  }
-  .plo-metrics {
-    padding: var(--if-space-2) 0 var(--if-space-7);
   }
   .plo-kpi-strip {
     display: grid;
@@ -213,35 +165,8 @@
     font-weight: 500;
     overflow-wrap: anywhere;
   }
-  .plo-kpi-strip .pp-money-lines {
-    gap: var(--if-space-1);
-  }
   .plo .pp-unit {
     font-size: 11px;
-  }
-  .plo-payment-feed {
-    list-style: none;
-  }
-  .plo-payment-feed li + li {
-    border-block-start: 1px solid var(--lit-line-strong);
-  }
-  .plo-payment-feed a {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-3);
-    min-height: 80px;
-    padding: var(--if-space-3) 0;
-  }
-  .plo-payment-icon {
-    display: inline-flex;
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--lit-solid-bg-raised);
-    color: var(--lit-text-2);
   }
   .plo-payment-label {
     min-width: 0;
@@ -260,63 +185,8 @@
   .plo-payment-label [data-slot='status-tag'] {
     font-size: 10px;
   }
-  .plo-payment-amount {
-    font-size: var(--lit-type-body-size);
-    text-align: right;
-  }
-  .plo-payment-amount .pp-unit {
-    display: block;
-  }
-  .plo-rail .plo-payment-icon {
-    display: none;
-  }
-  .plo-rail .plo-payment-label strong {
-    font-size: var(--lit-type-micro-size);
-  }
-  .plo-rail .plo-payment-amount {
-    font-size: var(--lit-type-micro-size);
-  }
-  .plo-rail .plo-payment-feed a {
-    gap: var(--if-space-2);
-    min-height: 72px;
-  }
   .plo-volume {
     margin-bottom: var(--if-space-6);
-  }
-  .plo-chart-caption {
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2);
-    margin-bottom: var(--if-space-3) !important;
-  }
-  .plo-chart {
-    height: 230px;
-    display: flex;
-    gap: 5px;
-    align-items: end;
-    padding-top: var(--if-space-6);
-    margin-top: var(--if-space-2);
-    border-block-end: 1px solid var(--lit-line-strong);
-    background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--lit-line-strong) 25%);
-  }
-  .plo-chart-slot {
-    flex: 1;
-    height: 100%;
-    display: flex;
-    align-items: end;
-    justify-content: center;
-  }
-  .plo-chart-slot span {
-    width: 100%;
-    max-width: 48px;
-    background: var(--lit-text-2);
-    border-radius: 3px 3px 0 0;
-  }
-  .plo-chart-axis {
-    display: flex;
-    justify-content: space-between;
-    color: var(--lit-text-2);
-    font-size: 11px;
-    margin: var(--if-space-3) 0;
   }
   /* The existing Payments component keeps its data, filters, export and review flows. */
   .pay-room .plo .pay-section {
@@ -356,9 +226,6 @@
   }
   .pay-room .plo .pp-filter-row > :nth-child(5) {
     grid-column: span 2;
-  }
-  .pay-room .plo .pp-payout-filters {
-    align-items: end;
   }
   .pay-room .plo [data-slot='table-container'] {
     border-radius: var(--lit-radius-tile);
@@ -407,13 +274,7 @@
   .pay-room .plo .pp-kpi-value {
     overflow-wrap: anywhere;
   }
-  .plo [data-slot='accordion-panel'] .pp-dashboard {
-    padding-top: var(--if-space-5);
-  }
   @media (max-width: 1000px) {
-    .plo-home-grid {
-      grid-template-columns: minmax(0, 1fr) 320px;
-    }
     .plo-kpi-strip {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       row-gap: var(--if-space-6);
@@ -423,12 +284,6 @@
     .plo {
       width: calc(100% - 32px);
       padding: var(--if-space-3) 0 120px;
-    }
-    .plo-home-grid {
-      display: block;
-    }
-    .plo-rail {
-      margin-top: var(--if-space-6);
     }
     .plo-tabs {
       gap: var(--if-space-6);
@@ -443,16 +298,8 @@
     .plo-content {
       padding-top: var(--if-space-6);
     }
-    .plo-number {
-      font-size: 40px;
-      line-height: 48px;
-      letter-spacing: -1.4px;
-    }
     .plo-balance-asset {
       gap: var(--if-space-2);
-    }
-    .plo-unit {
-      font-size: var(--lit-type-body-size);
     }
     .plo-balance {
       padding-bottom: var(--if-space-7);
@@ -483,15 +330,8 @@
     .plo .pp-asof {
       font-size: 10px;
     }
-    .plo-chart {
-      height: 180px;
-      gap: 3px;
-    }
     .plo-payment-label strong {
       font-size: var(--lit-type-micro-size);
-    }
-    .plo-payment-amount {
-      font-size: var(--lit-type-label-size);
     }
     .pay-room .plo .pp-kpis {
       grid-template-columns: repeat(2, minmax(0, 1fr));

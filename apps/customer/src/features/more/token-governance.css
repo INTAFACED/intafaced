@@ -14,8 +14,7 @@
 .token-governance .panel {
   min-width: 0;
 }
-.token-governance-heading,
-.token-proposal-row {
+.token-governance-heading {
   display: flex;
   justify-content: space-between;
   gap: var(--if-space-3);
@@ -25,49 +24,11 @@
   align-items: center;
   margin-bottom: var(--if-space-4);
 }
-.token-governance-filters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--if-space-3);
-  margin-bottom: var(--if-space-4);
-}
 .token-proposal-list {
   display: grid;
 }
-.token-proposal-row {
-  width: 100%;
-  min-height: 72px;
-  padding: var(--if-space-4) var(--if-space-3);
-  border-radius: 0;
-  border-block-end: 1px solid var(--lit-line-strong);
-  text-align: start;
-  white-space: normal;
-}
-.token-proposal-row[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg));
-}
-.token-proposal-row > span:first-child {
-  display: grid;
-  gap: var(--if-space-2);
-  min-width: 0;
-}
-.token-proposal-row strong,
-.token-proposal-row code,
 .token-proposal-title {
   overflow-wrap: anywhere;
-}
-.token-proposal-row > span:last-child {
-  width: 76px;
-  flex-shrink: 0;
-  text-align: end;
-  font-size: var(--lit-type-label-size);
-}
-.token-proposal-row code {
-  font-size: var(--lit-type-micro-size);
-  color: var(--lit-text-2);
-}
-.token-proposal-row small {
-  color: var(--lit-text-2);
 }
 .token-proposal-title {
   font-size: var(--lit-type-figure-size);
@@ -131,18 +92,10 @@
 .token-ballot-review .more-details {
   margin: 0;
 }
-.token-create > summary {
-  cursor: pointer;
-  font-weight: 500;
-  padding: var(--if-space-4) 0;
-}
 @media (max-width: 440px) {
   .token-governance-heading {
     align-items: start;
     flex-direction: column;
-  }
-  .token-governance-filters {
-    grid-template-columns: minmax(0, 1fr);
   }
   .token-proposal-title {
     font-size: 1.0625rem;
@@ -181,23 +134,4 @@
   padding: 0;
   margin: 0;
   min-width: 0;
-}
-.token-ballot-choice {
-  display: flex;
-  gap: var(--if-space-3);
-  align-items: center;
-  flex-wrap: wrap;
-}
-/* The app resets native inputs to appearance: none; the ballot keeps the browser's own checkbox and radio. */
-.token-ballot-choice input[type='checkbox'],
-.token-ballot-choice input[type='radio'] {
-  appearance: auto;
-  flex: none;
-  width: 0.765625rem;
-  height: 0.765625rem;
-  margin: 0;
-}
-.token-ballot-sign pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

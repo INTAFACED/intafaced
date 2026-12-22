@@ -66,12 +66,6 @@
     border: thin solid var(--lit-line-strong);
     border-radius: var(--lit-radius-control);
   }
-  .ct-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4375rem;
-    align-items: center;
-  }
   .ct-ticket fieldset {
     display: flex;
     flex-wrap: wrap;

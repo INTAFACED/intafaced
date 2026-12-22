@@ -28,12 +28,6 @@
   .orders-note {
     margin: 0;
   }
-  .orders-note--good,
-  .orders-note--bad {
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: 0.5rem;
-    border: 1px solid var(--lit-line-strong);
-  }
   .orders-table {
     overflow-x: auto;
   }
@@ -53,13 +47,6 @@
   .orders-row dd {
     margin: 0;
     overflow-wrap: anywhere;
-  }
-  .orders-section {
-    display: grid;
-    gap: var(--if-space-2);
-  }
-  .orders-section h2 {
-    margin: 0;
   }
   .orders-fills,
   .orders-changes {

@@ -1228,7 +1228,6 @@
     .hd-asset-own h3 {
       min-block-size: var(--app-row-receipt);
     }
-    .hd-asset-ticket .trace-pair,
     .hd-asset-own :is(th, td) {
       min-block-size: var(--app-lh-body);
       block-size: var(--app-lh-body);
@@ -1496,18 +1495,6 @@
     gap: 0;
     padding-block-start: var(--app-sp-1);
     font-size: var(--app-t-portfolio-detail);
-  }
-  .hd-asset-ticket .trace-pair {
-    min-block-size: var(--app-portfolio-row);
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-  }
-  .hd-asset-ticket .trace-pair > :first-child {
-    color: var(--app-text-2);
-  }
-  .hd-asset-ticket .trace-pair > strong:first-child {
-    color: var(--app-text-1);
-    font-weight: var(--app-w-strong);
   }
   .hd-asset-ticket .trace-stress {
     margin-block-start: var(--app-sp-2);

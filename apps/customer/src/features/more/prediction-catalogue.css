@@ -68,10 +68,6 @@
   align-items: center;
   min-height: 44px;
 }
-.prediction-room-details,
-.prediction-room-planning {
-  border-block-start: 1px solid var(--lit-line-strong);
-}
 .prediction-room summary {
   min-height: 44px;
   padding: var(--if-space-3) 0;
@@ -84,25 +80,6 @@
   outline: 2px solid var(--lit-focus);
   outline-offset: 3px;
 }
-.prediction-room-requirements > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-2);
-  padding: var(--if-space-4) 0;
-  border-block-start: 1px solid var(--lit-line-strong);
-}
-.prediction-room-requirements dt {
-  display: flex;
-  align-items: baseline;
-  gap: var(--if-space-3);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  font-weight: 500;
-}
-.prediction-room-requirements dt > span:first-child {
-  flex: 1;
-  min-width: 0;
-}
 .prediction-room-state {
   width: 88px;
   flex: 0 0 88px;
@@ -112,12 +89,6 @@
   font-weight: 400;
   color: var(--lit-text-2);
   overflow-wrap: anywhere;
-}
-.prediction-room-requirements dd {
-  color: var(--lit-text-2);
-}
-.prediction-room-planning .field {
-  margin-block: var(--if-space-4);
 }
 @media (max-width: 1100px) {
   .prediction-room {

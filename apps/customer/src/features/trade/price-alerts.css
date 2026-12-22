@@ -54,9 +54,6 @@
   font-size: var(--lit-type-label-size);
   color: var(--lit-text-2);
 }
-.price-alerts-status--active {
-  color: var(--lit-text-1);
-}
 .price-alerts-quantity {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

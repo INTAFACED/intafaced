@@ -26,15 +26,13 @@
   .apps-secret h2 {
     margin: 0;
   }
-  .apps-row dl,
-  .apps-facts {
+  .apps-row dl {
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: var(--if-space-1) var(--if-space-3);
     margin: 0;
   }
-  .apps-row dd,
-  .apps-facts dd {
+  .apps-row dd {
     margin: 0;
     overflow-wrap: anywhere;
   }
@@ -57,23 +55,5 @@
   }
   .apps-refused {
     margin: 0;
-  }
-  .consent-room {
-    display: grid;
-    gap: var(--if-space-4);
-    max-inline-size: 28.4375rem;
-  }
-  .consent-scopes {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--if-space-2);
-  }
-  .consent-actions,
-  .apps-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--if-space-3);
   }
 }

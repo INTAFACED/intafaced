@@ -177,9 +177,6 @@
     line-height: var(--lit-type-micro-line);
     color: var(--lit-text-2);
   }
-  .cw-more-charts {
-    display: flex;
-  }
   .cw-title {
     margin: 0;
     font-size: var(--lit-type-label-size);
@@ -390,17 +387,6 @@
   }
   .wc-change[data-direction='down'] {
     color: var(--cw-down);
-  }
-  .cw-second {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-2);
-  }
-  .cw-second-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--if-space-3);
   }
   .cw-check {
     display: inline-flex;

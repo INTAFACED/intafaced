@@ -54,11 +54,6 @@
     align-items: center;
     gap: var(--if-space-2) var(--if-space-3);
   }
-  .st-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--if-space-1-5);
-  }
   .st-chip,
   .st-toggle {
     height: 26px;
@@ -267,11 +262,6 @@
     justify-content: space-between;
     gap: var(--if-space-2);
     color: var(--lit-text-1);
-  }
-  .st-settings {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-2-5);
   }
   .st-field {
     display: flex;

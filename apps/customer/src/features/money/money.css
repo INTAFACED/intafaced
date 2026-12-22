@@ -533,9 +533,7 @@
   gap: var(--if-space-2);
   margin-block-end: var(--if-space-4);
 }
-.money-ramp-direction .button[aria-pressed='true'],
-.money-selected-ramp > header .button--ghost,
-.money-rail-window > .money-section > header .button--ghost {
+.money-ramp-direction .button[aria-pressed='true'] {
   color: var(--lit-text-1);
 }
 .money-ramp-direction .button[aria-pressed='true'] {
@@ -747,11 +745,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--if-space-2) var(--if-space-3);
-}
-.money-selected-card > header > .button--ghost,
-.money-card-continuation .button--ghost,
-.money-owner-cards > .money-section > header .button--ghost {
-  color: var(--lit-text-1);
 }
 .money-selected-card h2,
 .money-card-history h3 {
@@ -1191,9 +1184,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--if-space-4);
-}
-.money-repeat-setup > .button--primary {
-  width: 100%;
 }
 .money-repeat-rule h3 {
   font-size: var(--lit-type-heading-size);

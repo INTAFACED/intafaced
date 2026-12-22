@@ -33,11 +33,6 @@
   line-height: 1.25rem;
   font-weight: 500;
 }
-.mining-room-status {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-2);
-}
 .mining-room-support,
 .mining-room-refresh {
   width: 100%;

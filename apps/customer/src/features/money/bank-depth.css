@@ -19,12 +19,6 @@
   gap: var(--if-space-6);
   align-items: start;
 }
-.bd-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(17.5rem, 100%), 1fr));
-  gap: var(--if-space-4);
-  align-items: start;
-}
 .bd-panel {
   display: flex;
   flex-direction: column;
@@ -76,19 +70,6 @@
   padding-inline-start: 1.125rem;
   font-size: var(--lit-type-body-size);
   line-height: var(--lit-type-heading-line);
-}
-.bd-links {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.bd-links li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-0-5);
 }
 .bd-disabled {
   display: flex;
@@ -192,11 +173,6 @@
   padding: 0 var(--if-space-2);
   color: var(--lit-text-2);
 }
-.bd-periods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--if-space-2);
-}
 
 /* Card face */
 .bd-card {
@@ -218,27 +194,6 @@
 }
 .bd-card[data-status='closed'] {
   opacity: 0.45;
-}
-.bd-card__top,
-.bd-card__bottom {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--if-space-3);
-  font-size: var(--lit-type-label-size);
-}
-.bd-card__brand {
-  flex: none;
-}
-.bd-card__state {
-  color: var(--lit-text-1);
-}
-.bd-card__pan {
-  font-size: var(--lit-type-heading-size);
-  letter-spacing: 0.12em;
-  font-variant-numeric: tabular-nums;
-}
-.bd-card__bottom {
-  color: var(--lit-text-2);
 }
 .bd-choice-row {
   display: grid;
@@ -302,61 +257,11 @@
 .bd-choice--off {
   opacity: 0.7;
 }
-
-/* Channel switches: the whole row is the control, so the touch target is at least 44 px tall. */
-.bd-switch-row {
-  border-block-start: 1px solid var(--lit-line-strong);
-  font-size: var(--lit-type-body-size);
-}
-.bd-switch-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--if-space-3);
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.bd-switch-btn[disabled] {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
 .bd-switch-state {
   display: inline-flex;
   align-items: center;
   gap: var(--if-space-2-5);
   color: var(--lit-text-2);
-}
-.bd-switch {
-  position: relative;
-  flex: none;
-  width: 2.5rem;
-  height: 1.5rem;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-key);
-  background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg));
-}
-.bd-switch__knob {
-  position: absolute;
-  inset-block-start: 0.1875rem;
-  inset-inline-start: 0.1875rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-text-2);
-}
-.bd-switch-btn[aria-checked='true'] .bd-switch {
-  border-color: var(--lit-text-1);
-}
-.bd-switch-btn[aria-checked='true'] .bd-switch__knob {
-  inset-inline-start: 1.1875rem;
-  background: var(--lit-text-1);
 }
 
 /* Journeys */
@@ -500,33 +405,6 @@
     align-items: stretch;
   }
 }
-
-/* Team and payroll lists */
-.bd-team {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.bd-team__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--if-space-1) var(--if-space-3);
-  padding: var(--if-space-2-5) 0;
-  border-block-start: 1px solid var(--lit-line-strong);
-  font-size: var(--lit-type-body-size);
-  min-width: 0;
-}
-.bd-team__row > * {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.bd-team__row small {
-  display: block;
-}
 .bd-address {
   display: flex;
   flex-direction: column;
@@ -538,74 +416,6 @@
 }
 .bd-address[disabled] {
   opacity: 0.6;
-}
-/* The money calendar (J-bank-06 #5): a Monday-first month grid that becomes one column on a phone. */
-.bd-cal {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-1);
-  min-width: 0;
-}
-.bd-cal__row,
-.bd-cal__days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: var(--if-space-1);
-}
-.bd-cal__head {
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-label-size);
-  font-weight: var(--lit-type-label-weight);
-  padding: var(--if-space-1) var(--if-space-1-5);
-}
-.bd-cal__day {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-1-5);
-  min-height: 5.5rem;
-  min-width: 0;
-  padding: var(--if-space-1-5);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: 0.375rem;
-  background: var(--lit-solid-bg);
-  font-size: var(--lit-type-label-size);
-}
-.bd-cal__day--pad {
-  border-color: transparent;
-  background: transparent;
-}
-.bd-cal__date {
-  color: var(--lit-text-2);
-}
-.bd-cal__item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--if-space-0-5);
-  padding-inline-start: var(--if-space-1-5);
-  border-inline-start: 2px solid var(--lit-text-1);
-  overflow-wrap: anywhere;
-}
-.bd-cal__item[data-status='failed'],
-.bd-cal__item[data-status='refused'] {
-  border-inline-start-color: var(--lit-down);
-}
-.bd-cal__item[data-status='skipped'],
-.bd-cal__item[data-status='paused'] {
-  border-inline-start-color: var(--lit-line-strong);
-}
-@media (max-width: 720px) {
-  .bd-cal__row {
-    display: none;
-  }
-  .bd-cal__days {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bd-cal__day {
-    min-height: 0;
-  }
-  .bd-cal__day:not(:has(.bd-cal__item)) {
-    display: none;
-  }
 }
 
 /* A plain tick or radio in the card rooms (terms, single-use, card type, design, speed, report reason). The app resets

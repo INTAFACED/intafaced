@@ -27,14 +27,6 @@
   margin-block-start: var(--lit-gap-item);
   color: var(--lit-text-2);
 }
-/* An own gap reads in the shared empty state, kept to one compact row beside its disabled action. */
-.protocol-room .protocol-actions__gap .empty-state {
-  min-height: 0;
-  padding: var(--lit-gap-item);
-  flex-direction: row;
-  justify-content: flex-start;
-  text-align: start;
-}
 .protocol-room .protocol-quote {
   display: grid;
   gap: var(--lit-pad-panel);
@@ -61,11 +53,6 @@
   grid-template-columns: repeat(auto-fit, minmax(12.03125rem, 1fr));
   gap: var(--lit-gap-section);
 }
-.protocol-room .protocol-refuse__title {
-  font-weight: 500;
-  margin: 0;
-  margin-block-end: var(--lit-gap-item);
-}
 .protocol-room .page > * + * {
   margin-block-start: var(--lit-pad-panel);
 }
@@ -79,27 +66,6 @@
 .protocol-room .protocol-pill {
   text-transform: none;
   letter-spacing: 0;
-}
-
-/* The wallet room's address code: a scanner needs dark on light in every theme. */
-.protocol-qr {
-  inline-size: 100%;
-  max-inline-size: 11.375rem;
-  padding: var(--lit-gap-item);
-  border-radius: var(--lit-radius-tile);
-  background: white; /* look-drift-allow: a QR code needs fixed dark-on-light contrast for scanners in every theme */
-  color: black; /* look-drift-allow: a QR code needs fixed dark-on-light contrast for scanners in every theme */
-  line-height: 0;
-}
-.protocol-qr svg {
-  display: block;
-  inline-size: 100%;
-  block-size: auto;
-}
-.protocol-scan video {
-  inline-size: 100%;
-  max-inline-size: 17.5rem;
-  border-radius: var(--lit-radius-tile);
 }
 /* The app resets native inputs to appearance: none, which leaves a checkbox with no size, and a tick inside a .field
    label takes the field's height, padding and frame; the protocol rooms' ticks (representation, contract send, address
@@ -116,8 +82,7 @@
   background: none;
   accent-color: var(--lit-text-1);
 }
-.protocol-room .field--check,
-.protocol-room .field--inline {
+.protocol-room .field--check {
   flex-direction: row;
   align-items: center;
   gap: var(--lit-gap-item);
