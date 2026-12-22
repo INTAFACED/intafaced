@@ -2131,6 +2131,9 @@ button.lt-tab:focus-visible {
 .lt-sort-mark {
   font-size: var(--lit-type-micro-size);
 }
+[data-lit-choices='control'] .lt-sort-mark:empty {
+  display: none;
+}
 
 /* An arranged table: a sort key's place when several sort the rows, the edge a header's width is dragged by,
    and the line above the table with the filters in force, the count they leave and the table's settings key. */

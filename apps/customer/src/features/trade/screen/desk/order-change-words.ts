@@ -1,10 +1,16 @@
-import { displayAmount } from '../../../../shared/money';
+import { displayAmount, parseAmount } from '../../../../shared/money';
 import type { ActionResult } from '../../venue/VenueKit';
+import type { VenueOrder } from '../../venue-api';
+import { moneyUnit } from '../futures/venue-history-logic';
 import type { CancelThenPlace } from './cancel-then-place';
 import type { spotVenueCopy } from './venue-copy';
 
 export type ChangeNote = { tone: 'good' | 'bad'; text: string; code?: string };
 type T = ReturnType<typeof spotVenueCopy.useCopy>['t'];
+
+export const moneyWords = ({ amount, asset }: { amount: string; asset: string }) => `${displayAmount(amount)} ${moneyUnit(asset)}`;
+export const heldBy = (order: VenueOrder | null | undefined, reviewed: string) =>
+  order && (order.reduceOnly || parseAmount(order.locked) > 0n) ? moneyWords({ amount: order.locked, asset: order.lockedAsset }) : reviewed;
 
 export function notDone(t: T, answer: ActionResult): ChangeNote | null {
   switch (answer.kind) {
@@ -40,7 +46,7 @@ export function replaced(t: T, answer: ActionResult): ChangeNote | null {
     tone: 'good',
     text: t('Replace done', {
       price: displayAmount(order?.price ?? ''),
-      lock: `${displayAmount(order?.locked ?? '')} ${order?.lockedAsset ?? ''}`,
+      lock: moneyWords({ amount: order?.locked ?? '', asset: order?.lockedAsset ?? '' }),
     }),
   };
 }
@@ -75,7 +81,7 @@ export function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { p
         tone: 'good',
         text: t('Replace done', {
           price: displayAmount(order?.price ?? reviewed.price),
-          lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : reviewed.lock,
+          lock: heldBy(order, reviewed.lock),
         }),
       };
     }

@@ -1,6 +1,7 @@
 import { useState, type RefObject } from 'react';
 import { PortalContainer } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { useEventListener } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartLayers } from '../futures/desk-parts';
 import { Depth } from './Depth';
@@ -15,6 +16,8 @@ export function ChartBook({
   layers,
   hidden,
   layer,
+  over,
+  foot,
 }: {
   id: string;
   market: VenueMarket;
@@ -22,6 +25,8 @@ export function ChartBook({
   layers: ChartLayers;
   hidden: boolean;
   layer: RefObject<HTMLElement | null>;
+  over: (() => void) | null;
+  foot: boolean;
 }) {
   const { t } = depthCopy.useCopy();
   const [tab, setTab] = useState<'book' | 'tape'>('book');
@@ -29,6 +34,14 @@ export function ChartBook({
   const [tape, keepTape] = useState<TapeChoice | null>(null);
   const part = { market, venueName, layers, inChart: true };
   const tabs = `${id}-tabs`;
+  useEventListener<KeyboardEvent>(over && !hidden ? window : null, 'keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !(event.target instanceof Element)) return;
+    const chart = document.getElementById(id)?.closest('.chart-panel');
+    if (!chart?.contains(event.target) || event.target.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]')) return;
+    event.preventDefault();
+    over?.();
+    chart.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(id)}"]`)?.focus();
+  });
   return (
     <aside
       className="pdc-book dp-in-chart"
@@ -36,6 +49,7 @@ export function ChartBook({
       aria-label={t('Chart book')}
       data-testid="venue-book-tape"
       data-lit-tabs="head"
+      data-over={over ? (foot ? 'foot' : 'whole') : undefined}
       hidden={hidden}
     >
       {hidden ? null : (

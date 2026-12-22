@@ -28,7 +28,8 @@ async function confirmReview(page, testId, name) {
   await review.getByRole('button', { name, exact: true }).click();
 }
 
-export const confirmArm = (page) => confirmReview(page, 'protect-arm-review', 'Confirm exit order');
+export const confirmArm = (page) =>
+  confirmReview(page, 'protect-arm-review', /^Confirm (exit order|take profit( limit)?|stop (loss|market|limit)|trailing stop)$/);
 export const confirmMove = (page) => confirmReview(page, 'protect-move-review', 'Confirm move');
 export const confirmDrop = (page) => confirmReview(page, 'protect-cancel-review', 'Confirm cancel');
 export const confirmBreakeven = (page) => confirmReview(page, 'breakeven-review', 'Confirm breakeven');

@@ -70,6 +70,10 @@
       inset-inline-end: 0;
       inline-size: 14rem;
       background: var(--ds-summit-raised, var(--lit-solid-bg-raised));
+      /* The ranges and the interval stay in reach under it. */
+      &[data-over='foot'] {
+        inset-block-end: 2.5rem;
+      }
     }
   }
   @container chart (width < 32.5rem) {
@@ -131,17 +135,15 @@
     }
   }
 
-  /* The readout says open, high, low and close first; with room for more, the candle's change leads them. */
+  /* The readout says open, high, low and close first, then the candle's change, its volume and its time, as room permits. */
   .chart-panel .ohlc [data-testid='pc-legend'] > span:not([data-testid]) {
-    order: 2;
+    order: 3;
   }
   .chart-panel .ohlc [data-testid='pc-legend'] > [data-testid='pc-volume'] {
-    order: 1;
+    order: 2;
   }
-  @container pdc (width < 40rem) {
-    .chart-panel .ohlc [data-testid='pc-legend'] > span.lt-signed {
-      order: 0;
-    }
+  .chart-panel .ohlc [data-testid='pc-legend'] > span.lt-signed {
+    order: 1;
   }
 
   .chart-body {
