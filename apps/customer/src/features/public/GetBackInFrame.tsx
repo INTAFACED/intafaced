@@ -1,29 +1,53 @@
 import { useId, type FormEvent, type ReactNode, type Ref } from 'react';
-import { BrandBar, CardNote, Icon, Key, OnlyOn, StatusWord } from '@intafaced/ui/app';
+import { CardNote, Col, Grid, Icon, OnlyOn, PageHead, Pane, PaneRow, Panel, StatusWord, useAppProduct } from '@intafaced/ui/app';
+import { WayInDesk } from './way-in-desk/WayInDesk';
 import { useSession } from '../session';
 import { recoveryCopy } from './password-recovery-copy';
 
-export function GetBackInFrame({ signInHref, title, children }: { signInHref: string; title?: string; children: ReactNode }) {
+export function GetBackInFrame({
+  signInHref,
+  title,
+  intro,
+  clock,
+  task,
+  facts,
+}: {
+  signInHref: string;
+  title?: string;
+  intro?: string;
+  clock?: ReactNode;
+  task: ReactNode;
+  facts?: readonly { key: string; title: string; body: ReactNode }[];
+}) {
   const { t } = recoveryCopy.useCopy();
   const { session, restoreFailed } = useSession();
   const known = Boolean(session) || restoreFailed;
+  if (useAppProduct() === 'desktop')
+    return (
+      <WayInDesk
+        room="get-back-in"
+        label={title ?? t('title')}
+        checks={false}
+        task={
+          <Pane level={1} title={title ?? t('title')} sub={intro} tools={clock}>
+            {task}
+          </Pane>
+        }
+        facts={
+          facts && (
+            <PaneRow cols={`repeat(${facts.length}, minmax(0, 1fr))`}>
+              {facts.map((fact) => (
+                <Pane key={fact.key} title={fact.title} flush>
+                  {fact.body}
+                </Pane>
+              ))}
+            </PaneRow>
+          )
+        }
+      />
+    );
   return (
     <div data-room="get-back-in" data-system="app" className="app-shell app-canvas app-gbi" data-palette="titanium">
-      <OnlyOn on="desktop">
-        <header className="app-topbar-l" data-layer="nav" data-obscures="top">
-          <a className="app-topbar-l__brand" href="/" aria-label="INTAFACED">
-            <BrandBar />
-          </a>
-          <nav aria-label={t('barLabel')}>
-            <a href="/trade">{t('markets')}</a>
-            <a href="/help">{t('help')}</a>
-          </nav>
-          <span className="app-topbar-l__space" />
-          <Key variant="line" href={known ? '/home' : signInHref} data-testid="get-back-in-sign-in">
-            {known ? t('openAccount') : t('barSignIn')}
-          </Key>
-        </header>
-      </OnlyOn>
       <OnlyOn on="phone">
         <header className="app-topbar-p" data-layer="nav" data-obscures="top">
           <a className="app-iconkey" href={known ? '/home' : signInHref} aria-label={t('back')}>
@@ -36,7 +60,23 @@ export function GetBackInFrame({ signInHref, title, children }: { signInHref: st
         </header>
       </OnlyOn>
       <main id="main" tabIndex={-1} className="app-main">
-        {children}
+        {facts === undefined ? (
+          <Grid>{task}</Grid>
+        ) : (
+          <Grid>
+            <PageHead title={title ?? t('title')} words={intro ?? ''} aside={clock} />
+            <Col span={7} stack="col">
+              {task}
+            </Col>
+            <Col span={5} stack="col">
+              {facts.map((fact) => (
+                <Panel key={fact.key} title={fact.title}>
+                  {fact.body}
+                </Panel>
+              ))}
+            </Col>
+          </Grid>
+        )}
       </main>
     </div>
   );
