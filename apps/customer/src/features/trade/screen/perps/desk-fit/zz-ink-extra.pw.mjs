@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { openDesk } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+useDemoNode();
 const dir = process.env.PERPS_FIT_SHOTS;
 test('ink buy sheet', async ({ page }) => {
   await openDesk(page, 1440, 900);
