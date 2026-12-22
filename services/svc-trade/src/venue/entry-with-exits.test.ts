@@ -201,8 +201,30 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     return door.submit(person, approval.actionKey, await sign(approval.prepared));
   };
   return {
-    ...{ person, owner, agent, account, door, store, exits, exitStore, protections, plan, sent, hidden, base },
-    ...{ bySession, byWallet, sign, session, send, wallets, orderOf, position, resting, pass, approveEngine },
+    person,
+    owner,
+    agent,
+    account,
+    door,
+    store,
+    exits,
+    exitStore,
+    protections,
+    plan,
+    sent,
+    hidden,
+    base,
+    bySession,
+    byWallet,
+    sign,
+    session,
+    send,
+    wallets,
+    orderOf,
+    position,
+    resting,
+    pass,
+    approveEngine,
   };
 }
 
@@ -416,8 +438,16 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     const set = await t.protections.create(
       t.person,
       {
-        ...{ owner: t.owner, symbol: ETH, side: 'sell', kind: 'stop_loss', quantity: '1', triggerPrice: '2700', triggerSource: 'mark' },
-        ...{ clientOrderId: 'set-again', attachTo: `${t.base}:entry`, signer: t.bySession },
+        owner: t.owner,
+        symbol: ETH,
+        side: 'sell',
+        kind: 'stop_loss',
+        quantity: '1',
+        triggerPrice: '2700',
+        triggerSource: 'mark',
+        clientOrderId: 'set-again',
+        attachTo: `${t.base}:entry`,
+        signer: t.bySession,
       },
       'DE',
     );
@@ -577,8 +607,11 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       try {
         const actionKey = `change:${t.base}`;
         const intent = {
-          ...{ kind: 'amend_order' as const, symbol: ETH, venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`) },
-          ...{ amount: a('0.5'), price: a('3000') },
+          kind: 'amend_order' as const,
+          symbol: ETH,
+          venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`),
+          amount: a('0.5'),
+          price: a('3000'),
         };
         await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, actionKey, intent })).rejects.toMatchObject({
           code: 'trade.venue_order_holds_exits',
