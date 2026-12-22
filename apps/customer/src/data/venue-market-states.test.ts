@@ -80,6 +80,7 @@ describe('atNewestMarks', () => {
     status: 'ready' as const,
     asOf: 0,
     data: {
+      venueId: 'test-venue',
       asOf: OPENS,
       test: true,
       value: {
