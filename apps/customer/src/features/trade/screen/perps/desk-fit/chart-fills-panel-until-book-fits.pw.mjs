@@ -20,7 +20,7 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
     await expect(panel.getByTestId('venue-test')).toHaveCount(0);
     await expect(title).toBeInViewport({ ratio: 1 });
     expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${id}: title fits whole`).toBe(true);
-    const head = await panel.locator('thead').first().boundingBox();
+    const head = await panel.locator(':is(thead, tbody tr)').locator('visible=true').first().boundingBox();
     const tabs = panel.locator('.pd-blotter > .lit-segmented');
     if (await tabs.count()) {
       const line = await tabs.evaluate((row) => ({

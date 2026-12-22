@@ -107,8 +107,7 @@ const paint = () =>
     for (const one of painted)
       for (const view of one.paneViews()) if (view.zOrder() === 'top') view.renderer().draw({ useBitmapCoordinateSpace: () => undefined });
   });
-const tags = () =>
-  [...stage.querySelectorAll<HTMLElement>('[data-testid="chart-tag"]')].filter((el) => !el.hidden && el.style.display !== 'none');
+const tags = () => [...stage.querySelectorAll<HTMLElement>('[data-testid="chart-tag"]')].filter((el) => el.style.display !== 'none');
 const words = () => tags().map((el) => el.textContent);
 const drawn = () => {
   draw();
@@ -226,6 +225,6 @@ describe('the last price and the pointer’s', () => {
     expect(quote.textContent).toBe('56,800');
     expect(leftAt(205)).toBeLessThan(far - 74);
     act(() => moves.forEach((move) => move({})));
-    expect(quote.hidden).toBe(true);
+    expect(quote.style.display).toBe('none');
   });
 });

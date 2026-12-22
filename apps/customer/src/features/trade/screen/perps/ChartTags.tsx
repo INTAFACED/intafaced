@@ -37,7 +37,7 @@ import type { ChartTier } from './chart-air';
 import { countOf, orderTagId, tagsOf, type ChartTag } from './chart-tags';
 import { chartTagsCopy } from './chart-tags-copy';
 import { CrosshairQuote } from './CrosshairQuote';
-import { createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
+import { AWAY, createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
 import type { SceneItem } from './tag-scene';
 import './chart-tags.css';
 
@@ -236,7 +236,6 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
               key={item.id}
               item={item}
               layer={layer}
-              drawn={items.includes(item)}
               first={item === items[0]}
               label={labelOf(item)}
               rail={rail}
@@ -263,7 +262,6 @@ const useHeld = (layer: TagLayer, part: LayerPart) => useState(() => (el: HTMLEl
 const Tag = memo(function Tag({
   item,
   layer,
-  drawn,
   first,
   label,
   rail,
@@ -272,7 +270,6 @@ const Tag = memo(function Tag({
 }: {
   item: SceneItem;
   layer: TagLayer;
-  drawn: boolean;
   first: boolean;
   label: string;
   rail: TagRail;
@@ -286,7 +283,7 @@ const Tag = memo(function Tag({
       ref={hold}
       tone="bare"
       className="chart-tag"
-      data-testid={drawn ? 'chart-tag' : undefined}
+      data-testid="chart-tag"
       data-at={item.at}
       data-ink={item.tone}
       data-kind={item.tags[0]?.kind ?? 'draft'}
@@ -374,11 +371,11 @@ function Last({ layer, text, name }: { layer: TagLayer; text: string; name: stri
   const named = useHeld(layer, 'name');
   return (
     <>
-      <span ref={last} hidden className="chart-last" data-testid="chart-last-price" aria-hidden="true">
+      <span ref={last} style={AWAY} className="chart-last" data-testid="chart-last-price" aria-hidden="true">
         {text}
       </span>
       {name ? (
-        <span ref={named} hidden className="chart-last-name" aria-hidden="true">
+        <span ref={named} style={AWAY} className="chart-last-name" aria-hidden="true">
           <span>{name}</span>
         </span>
       ) : null}
@@ -393,7 +390,7 @@ function Clock({ layer, clock: { openMs, stepMs, offsetMs } }: { layer: TagLayer
   return (
     <span
       ref={hold}
-      hidden
+      style={AWAY}
       role="timer"
       aria-label={t('Candle closes in', { time })}
       className="chart-last-clock"
