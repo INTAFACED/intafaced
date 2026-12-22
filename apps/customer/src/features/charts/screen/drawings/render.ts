@@ -10,6 +10,7 @@ import {
 } from './geometry';
 import { pointsNeeded, SIZE_DEFAULT, type Drawing, type DrawingKind, type Tone } from './model';
 import { type Decimal } from './decimal';
+import { averageNow, type AnchoredAverage } from './anchored-vwap';
 
 export interface View {
   width: number;
@@ -17,6 +18,9 @@ export interface View {
   x(time: number): number | null;
   y(price: Decimal): number | null;
   indexOf(time: number): number | null;
+  placeOf(time: number): number | null;
+  averageFrom(time: number): AnchoredAverage;
+  yOf(value: number): number | null;
   tick: Decimal;
   t(key: string, vars?: Record<string, string>): string;
 }
@@ -39,6 +43,7 @@ export interface Plan {
   id: string;
   ops: Op[];
   handles: Handle[];
+  ends: Handle[];
   note: string | null;
 }
 
@@ -179,7 +184,7 @@ const bodyOps = (d: Drawing, view: View, xy: Xy[]): { ops: Op[]; note: string | 
     }
     case 'gannFan': {
       if (!p1) break;
-      const slopes = gannSlopes(d.points[0]!, d.points[1]!, view.tick, view.indexOf);
+      const slopes = gannSlopes(d.points[0]!, d.points[1]!, view.tick, view.placeOf);
       if (typeof slopes === 'string') return { ops, note: view.t('Fan refused') };
       const dir = p1.x >= p0!.x ? 1 : -1;
       const xEnd = dir > 0 ? W : 0;
@@ -279,23 +284,48 @@ function rectOf(a: Xy, b: Xy): { x: number; y: number; w: number; h: number } {
 
 const MIDDLE_HANDLE: ReadonlySet<DrawingKind> = new Set(['trend', 'info', 'ray', 'measure', 'rectangle', 'ellipse', 'gannBox']);
 
+function planAverage(d: Drawing, view: View, selected: boolean): Plan {
+  const nothing: Plan = { id: d.id, ops: [], handles: [], ends: [], note: null };
+  const line = view.averageFrom(d.points[0]!.time);
+  if (typeof line === 'string') return { ...nothing, note: view.t(`Average ${line}`) };
+  const pts = line.flatMap(({ time, value }): Array<[number, number]> => {
+    const [x, y] = [view.x(time), view.yOf(value)];
+    return x === null || y === null ? [] : [[x, y]];
+  });
+  const price = averageNow(line, view.tick);
+  if (!pts[0] || price === null) return nothing;
+  const [x, y] = pts[0];
+  const [left, level] = pts.find(([at]) => at >= 0) ?? pts[0];
+  const start: Handle = { x, y, index: 0 };
+  const ops: Op[] = [
+    { op: 'poly', pts, tone: d.tone, width: selected ? 2 : 1.5 },
+    { op: 'dot', x, y, tone: d.tone },
+    { op: 'text', x: left + 8, y: level - 8, text: view.t('Average now {price}', { price }), tone: d.tone, size: 11 },
+  ];
+  return { ...nothing, ops, handles: selected ? [start] : [], ends: [start] };
+}
+
 export function planDrawing(d: Drawing, view: View, options: { selected?: boolean } = {}): Plan {
+  if (d.kind === 'anchoredVwap') return planAverage(d, view, options.selected ?? false);
   const xy = coords(d.points, view);
   if (!xy) {
     const outside = d.points.some((p) => view.x(p.time) === null);
-    return { id: d.id, ops: [], handles: [], note: outside ? view.t('Outside the loaded bars') : null };
+    return { id: d.id, ops: [], handles: [], ends: [], note: outside ? view.t('Outside the loaded bars') : null };
   }
-  if (xy.length < pointsNeeded(d.kind, d.variant)) return { id: d.id, ops: [], handles: [], note: null };
+  if (xy.length < pointsNeeded(d.kind, d.variant)) return { id: d.id, ops: [], handles: [], ends: [], note: null };
   const { ops, note } = bodyOps(d, view, xy);
   const handles: Handle[] = [];
+  const stroke = d.kind === 'brush';
+  const points: Handle[] = xy.map((p, index) => ({ x: p.x, y: p.y, index }));
+  const ends = stroke ? [] : points;
   if (options.selected) {
-    xy.forEach((p, index) => handles.push({ x: p.x, y: p.y, index }));
+    handles.push(...(stroke ? [points[0]!, points[points.length - 1]!] : points));
     if (MIDDLE_HANDLE.has(d.kind) && xy.length === 2) {
       handles.push({ x: (xy[0]!.x + xy[1]!.x) / 2, y: (xy[0]!.y + xy[1]!.y) / 2, index: 'middle' });
     }
     for (const h of handles) ops.push({ op: 'dot', x: h.x, y: h.y, tone: 'accent' });
   }
-  return { id: d.id, ops, handles, note };
+  return { id: d.id, ops, handles, ends, note };
 }
 
 export interface Hit {
@@ -315,12 +345,13 @@ function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: n
 }
 
 export function hitTest(plans: readonly Plan[], px: number, py: number): Hit | null {
-  for (let i = plans.length - 1; i >= 0; i -= 1) {
-    const plan = plans[i]!;
-    for (const h of plan.handles) {
-      if (Math.hypot(h.x - px, h.y - py) <= HANDLE_RADIUS) return { id: plan.id, handle: h.index };
+  for (const grips of ['handles', 'ends'] as const)
+    for (let i = plans.length - 1; i >= 0; i -= 1) {
+      const plan = plans[i]!;
+      for (const h of plan[grips]) {
+        if (Math.hypot(h.x - px, h.y - py) <= HANDLE_RADIUS) return { id: plan.id, handle: h.index };
+      }
     }
-  }
   for (let i = plans.length - 1; i >= 0; i -= 1) {
     const plan = plans[i]!;
     for (const op of plan.ops) {
@@ -338,6 +369,10 @@ export function hitTest(plans: readonly Plan[], px: number, py: number): Hit | n
           ? false
           : Math.min(Math.abs(px - op.x), Math.abs(px - op.x - op.w), Math.abs(py - op.y), Math.abs(py - op.y - op.h)) <= LINE_SLOP;
         if (inside && (op.fill || edge)) return { id: plan.id };
+      }
+      if (op.op === 'ellipse' && op.rx > 0 && op.ry > 0) {
+        const reach = Math.hypot((px - op.cx) / op.rx, (py - op.cy) / op.ry);
+        if (Math.abs(reach - 1) * Math.min(op.rx, op.ry) <= LINE_SLOP) return { id: plan.id };
       }
       if (op.op === 'text') {
         const w = Math.max(20, op.text.length * op.size * 0.6);
