@@ -51,12 +51,12 @@ test('a listed journey exists and runs whole', () => {
 });
 
 test('a change runs the walks it edits, their recordings too, and those of the steps its title claims', () => {
-  assert.deepEqual(pick([`${JOURNEY_DIR}rooms-fit.pw.mjs`]), ['rooms-fit.pw.mjs']);
-  assert.deepEqual(pick([`${JOURNEY_DIR}J-bank-13.pw.mjs`]), ['J-bank-13.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}menu-reach.pw.mjs`]), ['menu-reach.pw.mjs']);
+  assert.deepEqual(pick([`${JOURNEY_DIR}J-wallet-27.pw.mjs`]), ['J-wallet-27.pw.mjs']);
   assert.deepEqual(pick([`${JOURNEY_DIR}J-gone-01.pw.mjs`]), [], 'a walk it deletes cannot run');
   assert.deepEqual(journeys(['packages/venue-hyperliquid/recordings/J-derivatives-01-hl-venue.json']), ['J-derivatives-01']);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-bank: J-bank-13 a card (#1-3)' }), []);
-  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-bank: J-bank-13 #1-3 a card' }), ['J-bank-13.pw.mjs']);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-bank: J-wallet-27 an account (#1-3)' }), []);
+  assert.deepEqual(pick(['docs/a.md'], { title: 'svc-bank: J-wallet-27 #1-3 an account' }), ['J-wallet-27.pw.mjs']);
 });
 
 // Catches: the owner's switch doing nothing (project-state#5091).
