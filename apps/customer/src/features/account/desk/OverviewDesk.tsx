@@ -19,7 +19,7 @@ import { verificationLadderCopy } from '../verification-ladder-copy';
 import { AccountDesk, levelWord } from './AccountDesk';
 import { deskCopy } from './copy';
 import { useAccountFacts, type AccountFacts } from './facts';
-import { newly, rank, type Ladder } from './ladder';
+import { asCleared, newly, rank, type Ladder } from './ladder';
 
 type T = ReturnType<typeof deskCopy.useCopy>['t'];
 type Status = ReturnType<typeof useAccountStatus>;
@@ -321,8 +321,9 @@ export function OverviewDesk({
   const status = useAccountStatus();
   const profile = useResource((signal) => api.call(IDENTITY_PROFILE_GET, undefined, { signal }), `account-desk-profile:${userId}`);
   const describe = useResource((signal) => api.call(IDENTITY_KYC_LEVELS_DESCRIBE, {}, { signal }), `account-desk-ladder:${userId}`);
-  const ladder = describe.resource.status === 'ready' ? describe.resource.data : null;
   const level = facts.level.resource;
+  const tradingOnly = level.status === 'ready' ? level.data?.tradingOnly : undefined;
+  const ladder = describe.resource.status === 'ready' ? asCleared(describe.resource.data, tradingOnly) : null;
   const held = level.status === 'ready' && level.data ? level.data.tier : null;
   const latest = level.status === 'ready' && level.data ? level.data.records[0] : undefined;
   const name = profile.resource.status === 'ready' ? profile.resource.data.displayName : null;
