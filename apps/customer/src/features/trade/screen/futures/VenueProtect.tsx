@@ -326,7 +326,7 @@ export function ProtectDialog({
       clientOrderId: venueClientOrderId,
       nonce,
     }));
-    if (answer.kind === 'unknown') exitUnanswered(request, venueClientOrderId);
+    if (answer.kind === 'unknown') exitUnanswered(request, created.prepared);
     if (answer.kind === 'outcome') exitAnswered(request);
     return answer;
   }
