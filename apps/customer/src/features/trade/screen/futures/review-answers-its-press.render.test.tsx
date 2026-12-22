@@ -6,6 +6,7 @@ import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -406,22 +407,9 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
   });
 });
 
+const [HELD] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 3 })).positions;
 describe('a review says what the order does to the position held', () => {
-  const holding = (side: 'long' | 'short', size: string) => [
-    {
-      symbol: 'BTC-PERP',
-      side,
-      size,
-      entryPrice: '60000',
-      markPrice: '58000',
-      leverageBps: 100000,
-      marginMode: 'isolated',
-      unrealisedPnl: '10',
-      maintenanceMargin: { known: false },
-      liquidationPrice: { known: false },
-      margin: '100',
-    },
-  ];
+  const holding = (side: 'long' | 'short', size: string) => [{ ...HELD, symbol: 'BTC-PERP', side, size }];
   const title = () => review()?.closest('[role="dialog"], dialog')?.querySelector('h2')?.textContent;
   async function reviewLong() {
     render();

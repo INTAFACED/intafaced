@@ -11,7 +11,7 @@ const PRESSES_ON_THE_SCALE = 14;
 const PX_A_PRESS = 14;
 const answerTo = (url) => demoAnswer(url, 'GET', null, { signedIn: true, now: DEMO_NOW }).json;
 
-const inkUnderCountdown = (page) =>
+const underTheScaleMarks = (page) =>
   page.evaluate(async () => {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const chart = document.querySelector('[data-testid="perps-chart"]');
@@ -33,15 +33,33 @@ const inkUnderCountdown = (page) =>
       read += data.length / 4;
       for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 127 && Math.max(data[i], data[i + 1], data[i + 2]) > 90) inked += 1;
     }
-    return { hidden: countdown.hidden, read, inked };
+    const bell = chart.querySelector('[data-testid="price-bell"]');
+    const key = bell.getBoundingClientRect();
+    const edge = parseFloat(getComputedStyle(bell).paddingBlockStart);
+    const middle = (key.left + key.right) / 2;
+    let tagRows = 0;
+    for (const canvas of chart.querySelectorAll('[data-testid="pc-host"] canvas')) {
+      const at = canvas.getBoundingClientRect();
+      if (at.width === 0 || middle - 3 < at.left || middle + 3 > at.right || key.top < at.top || key.bottom > at.bottom) continue;
+      const by = canvas.width / at.width;
+      const wide = Math.round(6 * by);
+      const { data, height } = canvas
+        .getContext('2d')
+        .getImageData((middle - 3 - at.left) * by, (key.top + edge - at.top) * by, wide, (key.height - 2 * edge) * by);
+      for (let y = 0; y < height; y += 1) {
+        const row = Array.from({ length: wide }, (_, x) => data.subarray((y * wide + x) * 4, (y * wide + x) * 4 + 4));
+        if (row.every(([r, g, b, alpha]) => alpha > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 100)) tagRows += 1;
+      }
+    }
+    return { read, inked, tagRows, pressable: Math.min(key.width, key.height) };
   });
 
 for (const [width, height] of [
   [1440, 900],
   [2560, 1440],
 ])
-  // Catches: an own order's price on the scale hidden under the time left to the candle's close; a render test has no canvas to look under.
-  test(`desk at ${width}x${height}: the countdown covers no own order's price and no last price, however near the order is`, async ({
+  // Catches: an own order's price hidden under the time left to the candle's close, or its size under the bell; a render test has no canvas to look under.
+  test(`desk at ${width}x${height}: the countdown covers no order's price and the bell no order's tag, however near the order is`, async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -92,11 +110,14 @@ for (const [width, height] of [
       await page.mouse.down();
       for (let press = 0; press <= PRESSES_ON_THE_SCALE; press += 1) {
         await page.mouse.move(x, from - press * PX_A_PRESS);
-        const found = await inkUnderCountdown(page);
+        const found = await underTheScaleMarks(page);
         expect(found.read, `${name}: the scale under the countdown was read`).toBeGreaterThan(100);
-        if (found.inked === 0) continue;
+        expect(found.pressable, 'the bell stays a whole target').toBeGreaterThanOrEqual(24);
+        if (found.inked === 0 && found.tagRows <= 1) continue;
         if (!covered.some((one) => one.startsWith(name))) await shot(page, `countdown-${width}-${n}-covers`);
-        covered.push(`${name}, ${press * PX_A_PRESS}px up the scale: ${found.inked} of ${found.read} px`);
+        covered.push(
+          `${name}, ${press * PX_A_PRESS}px up the scale: ${found.inked} of ${found.read} px under the countdown, ${found.tagRows} rows of a tag under the bell`,
+        );
       }
       await page.mouse.up();
       await page.mouse.move(0, 0);
