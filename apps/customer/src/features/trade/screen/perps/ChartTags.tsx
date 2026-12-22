@@ -37,7 +37,7 @@ import type { ChartTier } from './chart-air';
 import { countOf, orderTagId, tagsOf, type ChartTag } from './chart-tags';
 import { chartTagsCopy } from './chart-tags-copy';
 import { CrosshairQuote } from './CrosshairQuote';
-import { createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
+import { AWAY, createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
 import type { SceneItem } from './tag-scene';
 import './chart-tags.css';
 
@@ -81,6 +81,15 @@ const heldInPlace = (items: readonly SceneItem[]): readonly SceneItem[] => {
   const after = others.findIndex((item) => item.at !== 'view' || item.tags[0]!.at < from);
   return others.toSpliced(after === -1 ? others.length : after, 0, held);
 };
+const KEPT_MOST = 40;
+const heldInDom = (before: readonly SceneItem[], now: readonly SceneItem[], known: ReadonlySet<string>): readonly SceneItem[] => {
+  const shown = new Set(now.map((item) => item.id));
+  const rest = [...now];
+  const all = before
+    .filter((item) => shown.has(item.id) || (item.at !== 'draft' && item.tags.every((tag) => known.has(tag.id))))
+    .flatMap((item) => (shown.has(item.id) ? rest.splice(0, rest.findIndex((one) => one.id === item.id) + 1) : [item]));
+  return all.length + rest.length > KEPT_MOST ? now : [...all, ...rest];
+};
 const ordersIn = (item: SceneItem | undefined): string[] => item?.tags.flatMap((tag) => tag.order ?? []) ?? [];
 const GRIPS = ['stop', 'target', 'entry'] as const satisfies readonly GripKind[];
 const DRAFT_ID = 'draft';
@@ -104,6 +113,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     entry: reachExit(rail, 'entry'),
     order: reachOrders(rail),
   }));
+  const inDom = useRef<readonly SceneItem[]>([]);
   const lastNow = useRef(lastPrice);
   lastNow.current = lastPrice;
   const live = clock !== null;
@@ -174,6 +184,8 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
   const stage = host.element.parentElement;
   if (!stage) return null;
   const items = heldInPlace(layer.now()?.scene.items ?? []);
+  const known = new Set([...tags, ...items.flatMap((item) => item.tags)].map((tag) => tag.id));
+  inDom.current = heldInDom(inDom.current, items, known);
   const shown = items.find((item) => item.id === open);
   const single = rail.orders && !held && shown && ordersIn(shown).length === 1 && shown.tags.length === 1 ? shown : null;
   const close = () => setOpen(null);
@@ -206,7 +218,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
   return createPortal(
     <>
       <span className="chart-tags-first-rows" data-toasts-below="" aria-hidden="true" />
-      {items.length === 0 ? null : (
+      {inDom.current.length === 0 ? null : (
         <div
           className="chart-tags"
           role="group"
@@ -219,12 +231,12 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
             if (!event.currentTarget.contains(event.relatedTarget)) close();
           }}
         >
-          {items.map((item, n) => (
+          {inDom.current.map((item) => (
             <Tag
               key={item.id}
               item={item}
               layer={layer}
-              first={n === 0}
+              first={item === items[0]}
               label={labelOf(item)}
               rail={rail}
               hands={item.tags.length > 1 && item.tags[0]?.order ? undefined : gripOf(item.tags[0])?.hands}
@@ -359,11 +371,11 @@ function Last({ layer, text, name }: { layer: TagLayer; text: string; name: stri
   const named = useHeld(layer, 'name');
   return (
     <>
-      <span ref={last} hidden className="chart-last" data-testid="chart-last-price" aria-hidden="true">
+      <span ref={last} style={AWAY} className="chart-last" data-testid="chart-last-price" aria-hidden="true">
         {text}
       </span>
       {name ? (
-        <span ref={named} hidden className="chart-last-name" aria-hidden="true">
+        <span ref={named} style={AWAY} className="chart-last-name" aria-hidden="true">
           <span>{name}</span>
         </span>
       ) : null}
@@ -378,7 +390,7 @@ function Clock({ layer, clock: { openMs, stepMs, offsetMs } }: { layer: TagLayer
   return (
     <span
       ref={hold}
-      hidden
+      style={AWAY}
       role="timer"
       aria-label={t('Candle closes in', { time })}
       className="chart-last-clock"

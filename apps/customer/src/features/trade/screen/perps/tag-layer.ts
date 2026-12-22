@@ -1,6 +1,7 @@
 import { boxColours } from '../../../../shared/box-colours';
-import { clearTopOf, pricePane } from '../../../../shared/chart-overlay';
+import { clearTopOf, pricePane, scaleWidthOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
+import { observeResize } from '../../../../shared/outside';
 import type { ChartHost, ChartSeries, GuestTag, TagBox } from '../../../charts';
 import { airFor, giveAir, type ChartTier } from './chart-air';
 import { inkOn, type ChartTag, type ForeignLine } from './chart-tags';
@@ -14,6 +15,7 @@ import {
   type LastSpot,
   type Letters,
   type SceneDraft,
+  type SceneRoom,
   type SceneText,
   type TagScene,
 } from './tag-scene';
@@ -32,9 +34,9 @@ const LAST_LEAST_PX = 74;
 const LAST_SIDES_PX = 14;
 const SMALL_LAST_SIDES_PX = 10;
 const SCALE_LEAST_PX = 64;
-const OBSTACLES_KEEP_MS = 500;
 const OBSTACLES = '.volume-line, .st-price-labels, #tv-attr-logo';
 const BAR = '.db-bar';
+const LEGEND_UNDER_BAR = 'data-bar-over-legend';
 const LAST_UP_PX = (LAST_PX - 1) / 2;
 const CLOCK_FROM_TIER = 2;
 const QUOTE_GAP_PX = 4;
@@ -100,7 +102,23 @@ interface Drawn {
   } | null;
 }
 
+type Room = Pick<SceneRoom, 'top' | 'height' | 'wide'>;
+interface Obstacles {
+  key: string;
+  room: Room;
+  found: readonly Element[];
+  above: Span[];
+  below: Span[];
+  bar: (Span & { bottom: number }) | null;
+}
+
 export type LayerPart = 'last' | 'clock' | 'name' | `tag:${string}`;
+
+export const AWAY = { display: 'none' } as const;
+export const putAway = (el: HTMLElement, away: boolean) => {
+  const display = away ? AWAY.display : '';
+  if (el.style.display !== display) el.style.display = display;
+};
 
 export function createTagLayer(onShape: () => void) {
   let inputs: LayerInputs | null = null;
@@ -115,7 +133,8 @@ export function createTagLayer(onShape: () => void) {
   let pointed: number | null = null;
   let scaleWide = { symbol: '', px: 0, given: -1 };
   let air = { plot: -1, tier: -1 };
-  let obstacles: { at: number; key: string; above: Span[]; below: Span[]; bar: (Span & { bottom: number }) | null } | null = null;
+  let obstacles: Obstacles | null = null;
+  let stopWatching: () => void = () => undefined;
   let inks: { key: string; host: ChartHost; is: TagInks } | null = null;
   let family = { host: null as ChartHost | null, name: '' };
   let clear = { key: '', px: 0 };
@@ -166,24 +185,40 @@ export function createTagLayer(onShape: () => void) {
     if (clear.key !== now) clear = { key: now, px: clearTopOf(host.element) };
     return clear.px;
   };
-  const obstaclesIn = ({ host }: LayerInputs, room: { top: number; height: number; wide: number }) => {
-    const said = `${room.top}:${room.height}:${room.wide}:${version}`;
-    const now = Date.now();
-    if (obstacles && obstacles.key === said && now - obstacles.at < OBSTACLES_KEEP_MS) return obstacles;
+  const readObstacles = (host: ChartHost, room: Room, key: string, found: readonly Element[]): Obstacles => {
     const box = host.element.getBoundingClientRect();
-    const boxes = [...(host.element.closest('.chart-body')?.querySelectorAll(OBSTACLES) ?? [])].map((el) => el.getBoundingClientRect());
+    const boxes = found.filter((el) => !el.matches(BAR)).map((el) => el.getBoundingClientRect());
     const over = (from: number) =>
       boxes
         .filter((one) => one.width > 0 && one.bottom - box.top > from && one.top - box.top < from + TAG_PX)
         .map((one) => ({ left: one.left - box.left, right: one.right - box.left }));
-    const bar = host.element.closest('.chart-body')?.querySelector(BAR)?.getBoundingClientRect();
-    obstacles = {
-      at: now,
-      key: said,
+    const bar = found.find((el) => el.matches(BAR))?.getBoundingClientRect();
+    return {
+      key,
+      room,
+      found,
       above: over(room.top),
       below: over(room.height - TAG_PX),
       bar: bar ? { left: bar.left - box.left, right: bar.right - box.left, bottom: bar.bottom - box.top } : null,
     };
+  };
+  const obstaclesIn = ({ host }: LayerInputs, room: Room): Obstacles => {
+    const body = host.element.closest('.chart-body');
+    const found = [...(body?.querySelectorAll(`${OBSTACLES}, ${BAR}`) ?? [])];
+    const said = `${room.top}:${room.height}:${room.wide}:${body?.hasAttribute(LEGEND_UNDER_BAR)}`;
+    const same = obstacles !== null && obstacles.found.length === found.length && found.every((el, i) => el === obstacles?.found[i]);
+    if (obstacles && same && obstacles.key === said) return obstacles;
+    obstacles = readObstacles(host, room, said, found);
+    if (same) return obstacles;
+    stopWatching();
+    stopWatching = observeResize(found, () => {
+      if (!obstacles || inputs?.host !== host) return;
+      const { above, below, bar } = obstacles;
+      obstacles = readObstacles(host, obstacles.room, obstacles.key, obstacles.found);
+      if (JSON.stringify([above, below, bar]) === JSON.stringify([obstacles.above, obstacles.below, obstacles.bar])) return;
+      key = '';
+      redraw();
+    });
     return obstacles;
   };
   const adopt = (host: ChartHost): ForeignLine[] =>
@@ -241,7 +276,7 @@ export function createTagLayer(onShape: () => void) {
     if (!now || series !== now.host.main) return null;
     const { host, tier } = now;
     const pane = pricePane(host);
-    const scale = host.main.priceScale().width();
+    const scale = scaleWidthOf(host.main);
     const plot = host.chart.timeScale().width?.() ?? host.element.clientWidth - scale;
     if (pane.height <= 0 || plot <= 0) return null;
     const seen = [
@@ -297,19 +332,19 @@ export function createTagLayer(onShape: () => void) {
     for (const [name, value] of Object.entries(more)) el.style.setProperty(name, value);
   };
   const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number, tall?: number) => {
-    el.hidden = spot === undefined;
+    putAway(el, spot === undefined);
     if (spot) style(el, spot.left, paneTop + spot.y - TAG_PX / 2, spot.wide, tall === undefined ? {} : { 'block-size': `${tall}px` });
   };
   const place = (part: LayerPart, el: HTMLElement, now: Drawn) => {
     const { last, pane, scene, plot } = now;
     if (part === 'last') {
-      el.hidden = !last?.price;
+      putAway(el, !last?.price);
       if (last?.price) style(el, last.left, pane.top + last.y - LAST_UP_PX, last.wide, { background: last.fill, color: last.ink });
     } else if (part === 'clock') {
-      el.hidden = !last?.clock;
+      putAway(el, !last?.clock);
       if (last?.clock) style(el, last.left, pane.top + last.y + LAST_UP_PX + 1, last.wide);
     } else if (part === 'name') {
-      el.hidden = !last?.price;
+      putAway(el, !last?.price);
       if (last?.price) style(el, plot, pane.top + last.y - TAG_PX / 2, null);
     } else {
       const item = scene.items.find((one) => one.id === part.slice(4));
@@ -388,12 +423,18 @@ export function createTagLayer(onShape: () => void) {
         series = to;
         drawn = null;
         key = '';
+        stopWatching();
+        obstacles = null;
         air = { plot: -1, tier: -1 };
         scaleWide = { symbol: '', px: 0, given: -1 };
         to.applyOptions({ priceFormat: { tickmarksFormatter: keepTicks } });
       },
       attached: (param: { requestUpdate: () => void }) => void (redraw = param.requestUpdate),
-      detached: () => void (redraw = () => undefined),
+      detached: () => {
+        redraw = () => undefined;
+        stopWatching();
+        obstacles = null;
+      },
       updateAllViews: () => undefined,
       paneViews: () => pane,
       priceAxisPaneViews: () => axis,
@@ -408,7 +449,7 @@ export function createTagLayer(onShape: () => void) {
       if (!el) return void parts.delete(part);
       parts.set(part, el);
       if (drawn) place(part, el, drawn);
-      else el.hidden = true;
+      else putAway(el, true);
       redraw();
     },
     now: () => drawn,

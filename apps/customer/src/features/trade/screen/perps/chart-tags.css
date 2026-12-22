@@ -27,12 +27,6 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.chart-tags > .chart-tag[hidden],
-.chart-last[hidden],
-.chart-last-clock[hidden],
-.chart-last-name[hidden] {
-  display: none;
-}
 .chart-tags > .chart-tag {
   --tag-ink: var(--lit-text-2);
   display: flex;
@@ -360,9 +354,6 @@
 .chart-quote[data-testid='chart-quote-time'] {
   text-align: center;
 }
-.chart-quote[hidden] {
-  display: none;
-}
 
 /*
  * One bell at a time, 4 left of the price it stands for: the pointer's in the plot, the last one's while the pointer is on
@@ -374,9 +365,6 @@
   }
   .pd[data-summit-surface] .chart-body .pda-at-pointer:not([hidden]) {
     display: flex;
-  }
-  .pd[data-summit-surface] .chart-body .pda-at-pointer-key[hidden] {
-    display: none;
   }
   .pd[data-summit-surface] .chart-body :is(.pda-at-pointer-key:not([hidden]), .price-bell-key) {
     display: grid;
