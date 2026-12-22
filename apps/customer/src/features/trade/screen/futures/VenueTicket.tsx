@@ -133,6 +133,7 @@ export function percentOf(fraction: string): string {
 export interface TicketFill {
   size: string;
   price?: string;
+  review?: boolean;
   whole?: { value?: string; reduceOnly: boolean };
 }
 export interface TicketHandle {
@@ -522,7 +523,7 @@ export function Ticket({
   const [wholeOrder, setWholeOrder] = useState<object | null>(null);
   useWhenSet(wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
-    fill(on, { size: given, price: at, whole }) {
+    fill(on, { size: given, price: at, whole, review: opens = true }) {
       if (whole) {
         clearTicketKeepingSideAndType();
         setReduceOnly(whole.reduceOnly);
@@ -554,7 +555,7 @@ export function Ticket({
         if (reviewWhole) setWholeOrder(reviewWhole);
         return;
       }
-      void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
+      if (opens) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
     },
     key(on, kind) {
       setSide(on);
