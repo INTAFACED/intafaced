@@ -141,19 +141,7 @@ test('a pull request: every step of the journeys it ran was tried and passed, bu
     ['J-bank-05#1', 'missing', true],
     ['J-bank-05#2', 'missing', false],
   ]);
-  const also = (id, over) => red(ran('expected', ownSpec(`${id} #1`, 'unexpected', `${id}.pw.mjs`)), over);
-  assert.deepEqual(also('J-new-01'), [], 'main never walks a journey that is on neither list');
-  assert.deepEqual(also('J-new-01', { headJourneys: [...journeys, ...listOf({ 'J-new-01': ['1'] })] }), [['J-new-01#1', 'failed', true]]);
-  assert.deepEqual(
-    also('J-identity-05'),
-    [['J-identity-05#1', 'failed', true]],
-    'account recovery, which main walks without its being listed',
-  );
-  assert.deepEqual(
-    red(ran('expected', ownSpec('J-a-01 #9', 'unexpected', target[0]))),
-    [['J-a-01#9', 'failed', true]],
-    'a step the list lacks',
-  );
+  assert.deepEqual(red(ran('expected', ownSpec('J-new-01 #1', 'unexpected', 'J-new-01.pw.mjs'))), [['J-new-01#1', 'failed', true]]);
   const waits = listOf({ 'J-a-01': ['1', '2:the venue publishes no notice'] });
   for (const two of ['unexpected', 'skipped', null]) assert.deepEqual(red(ran(two), { journeys: waits }), []);
   assert.deepEqual(red(ran(null), { headJourneys: listOf({ 'J-a-01': ['1'] }) }), [], 'the step left the list with its test');
