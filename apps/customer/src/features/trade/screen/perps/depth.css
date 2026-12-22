@@ -11,6 +11,7 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.25rem 0;
+  position: relative;
   font-size: var(--lit-type-micro-size);
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
@@ -43,6 +44,16 @@
   color: var(--ds-summit-muted);
   font-size: var(--lit-type-caption-size);
 }
+.dp > .vr-missing {
+  position: absolute;
+  inset-block-start: calc(var(--lit-gap-item) / 2);
+  inset-inline-end: calc(var(--dp-head) * 3.5);
+  margin: 0;
+  line-height: 1.75rem;
+}
+.dp:has(> .vr-missing) .dp-state {
+  visibility: hidden;
+}
 .dp-state:is([data-state='stopped'], [data-state='closed']) {
   color: var(--ds-summit-link-amber);
   font-weight: 560;
@@ -55,6 +66,11 @@
   margin: 0;
   min-block-size: 1rem;
   color: var(--ds-summit-secondary);
+  white-space: nowrap;
+}
+.dp-own > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dp-view {
   flex: 1 1 0;
@@ -138,6 +154,7 @@
   background: none;
   color: inherit;
   font: inherit;
+  line-height: var(--dp-row);
   text-align: start;
   cursor: pointer;
 }
@@ -270,6 +287,8 @@
   color: inherit;
   font: inherit;
   gap: 0.1875rem;
+  /* The key stays a full target tall while its row counts one line of it, so a spread on a second line fits too. */
+  margin-block: -0.25rem;
 }
 .dp-last .dp-pick:hover {
   text-decoration: underline;
@@ -320,7 +339,7 @@
   color: var(--dp-ink);
 }
 .dp-table[data-view='ladder'] td .dp-pick {
-  min-block-size: 1rem;
+  min-block-size: var(--dp-row);
 }
 .dp .dp-table[data-view='ladder'] tbody tr > td[data-lane]:is(:hover, :focus-within) {
   background-color: var(--ds-summit-wash);

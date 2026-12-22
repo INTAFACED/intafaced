@@ -656,6 +656,7 @@
   --app-cmd-row-h: 38px; /* a row */
   --app-cmd-sp-row: 5px; /* above and below a row */
   --app-cmd-market-h: 88px; /* a market row */
+  --app-cmd-offered-h: 52px; /* a market offered for a name that is several */
   --app-cmd-sp-14: 14px; /* beside a market row */
   --app-cmd-t-more: 11px; /* the more key */
   --app-cmd-spark-h: 58px; /* a market row's line */
@@ -668,6 +669,15 @@
   --app-cmd-sp-hair: 2px; /* between menu lines */
   --app-cmd-r-line: 9px; /* a menu line */
   --app-cmd-menu-line-h: 36px; /* a menu line */
+  --app-cmd-sp-in: 6px; /* between small parts */
+  --app-cmd-chip-h: 24px; /* a small tab beside a heading */
+  --app-cmd-t-small: 12px; /* the quietest text */
+  --app-cmd-card-h: 126px; /* a coin's card */
+  --app-cmd-card-w: 204px; /* the words on a coin's card */
+  --app-cmd-axis-w: 58px; /* the prices beside a coin's chart */
+  --app-cmd-axis-h: 20px; /* the times under a coin's chart */
+  --app-cmd-form-label: 202px; /* the labels of the buy form */
+  --app-cmd-form-w: 378px; /* the buy form's amount */
 }
 
 @media (max-width: 1023.98px) {
@@ -714,6 +724,8 @@
     linear-gradient(90deg, rgb(33 36 36 / 84%) 0% 19%, transparent 45%),
     linear-gradient(96deg, rgb(231 238 235 / 6.6%), rgb(231 238 235 / 4.2%)); /* the market row you are on */
   --app-cmd-menu-on: #f6faf81c; /* the menu line you are on */
+  --app-cmd-grid: rgb(255 255 255 / 6%); /* a price line on a coin's chart */
+  --app-cmd-close-line: rgb(255 255 255 / 34%); /* the last day's close on a coin's chart */
 }
 
 :root:where([data-product='desk']) {
@@ -1109,6 +1121,7 @@
   --app-cmd-row-h: 38px; /* a row */
   --app-cmd-sp-row: 5px; /* above and below a row */
   --app-cmd-market-h: 88px; /* a market row */
+  --app-cmd-offered-h: 52px; /* a market offered for a name that is several */
   --app-cmd-sp-14: 14px; /* beside a market row */
   --app-cmd-t-more: 11px; /* the more key */
   --app-cmd-spark-h: 58px; /* a market row's line */
@@ -1121,6 +1134,15 @@
   --app-cmd-sp-hair: 2px; /* between menu lines */
   --app-cmd-r-line: 9px; /* a menu line */
   --app-cmd-menu-line-h: 36px; /* a menu line */
+  --app-cmd-sp-in: 6px; /* between small parts */
+  --app-cmd-chip-h: 24px; /* a small tab beside a heading */
+  --app-cmd-t-small: 12px; /* the quietest text */
+  --app-cmd-card-h: 126px; /* a coin's card */
+  --app-cmd-card-w: 204px; /* the words on a coin's card */
+  --app-cmd-axis-w: 58px; /* the prices beside a coin's chart */
+  --app-cmd-axis-h: 20px; /* the times under a coin's chart */
+  --app-cmd-form-label: 202px; /* the labels of the buy form */
+  --app-cmd-form-w: 378px; /* the buy form's amount */
 }
 
 :root:where(:not([data-product='phone'], [data-product='desk'])) {
@@ -1156,6 +1178,8 @@
     linear-gradient(90deg, rgb(33 36 36 / 84%) 0% 19%, transparent 45%),
     linear-gradient(96deg, rgb(231 238 235 / 6.6%), rgb(231 238 235 / 4.2%)); /* the market row you are on */
   --app-cmd-menu-on: #f6faf81c; /* the menu line you are on */
+  --app-cmd-grid: rgb(255 255 255 / 6%); /* a price line on a coin's chart */
+  --app-cmd-close-line: rgb(255 255 255 / 34%); /* the last day's close on a coin's chart */
 }
 
 :root:where(:not([data-product='phone'], [data-product='desk'])) {
