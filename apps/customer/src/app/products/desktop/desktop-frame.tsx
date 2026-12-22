@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { BrandBar, DesktopBar, Icon, Key } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/states.css';
+import '@intafaced/ui/app/rooms/pages.css';
 import { DESK_PATH } from '../../way-in';
 import { isHiddenPath } from '../../feature-registry';
 import { shellCopy } from '../../shell-copy';
