@@ -232,6 +232,25 @@ test('our own accounts have no cap per person, and only a fresh one is paid', ()
 });
 
 // Catches: our own accounts, a new one or a retry, using up or holding up the TEST USDC an invited tester is promised.
+test('a failed send to our own account is tried again only while the account is fresh', async () => {
+  const w = world({ wallets: { o1: addr(1) }, dispatchFails: 9 });
+  const retrying = () => giftReports(readTestnet(w.file), {}, w.clock)[0].report.retrying;
+  await w.step([{ ...cand('o1', ours), createdAt: new Date(w.clock).toISOString() }]);
+  w.clock += RETRY_AFTER_MS;
+  assert.equal(retrying(), true);
+  await w.step([]);
+  assert.equal(w.dispatches.length, 2);
+  w.clock += OWN_FRESH_MS;
+  assert.equal(retrying(), false);
+  await w.step([]);
+  assert.equal(w.dispatches.length, 2, 'its browser has closed by now');
+  fs.writeFileSync(w.file, JSON.stringify({ accounts: { k: { ...w.records()[0], createdAt: undefined } } }));
+  assert.equal(retrying(), false);
+  await w.step([]);
+  assert.equal(w.dispatches.length, 2, 'a record from before this rule has no sign-up time');
+  w.done();
+});
+
 test('an invited tester is paid before our own accounts, and those always leave enough for ten more', async () => {
   const w = world({ wallets: { j: addr(1), u: addr(2), v: addr(3) }, funderFree: '285.99' });
   await w.step([cand('j', ours)]);

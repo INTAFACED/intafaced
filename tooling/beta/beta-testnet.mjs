@@ -39,7 +39,7 @@ const holdsGrant = (amount) => units(amount) >= units(TESTNET_GRANT.amount);
 export const OWN_FRESH_MS = 30 * 60_000;
 // Whatever our own accounts use up, ten invited testers can still be paid.
 const INVITED_RESERVE = 10n * grantCost();
-const ownFresh = (user, now) => now - Date.parse(user.createdAt) <= OWN_FRESH_MS;
+const expired = ({ token, createdAt }, now) => agentsInvite(token) && !(now - Date.parse(createdAt) <= OWN_FRESH_MS);
 
 export function testnetCandidates({ users, approved, tokens, accounts, now = Date.now() }) {
   const perPerson = new Map();
@@ -53,8 +53,9 @@ export function testnetCandidates({ users, approved, tokens, accounts, now = Dat
     const token = invitedOwner(u.email, tokens);
     if (!token || has.has(u.id)) continue;
     if (!approved.get(u.id)?.size) continue;
-    if (agentsInvite(token) ? !ownFresh(u, now) : (perPerson.get(token) ?? 0) >= MAX_FUNDED_PER_PERSON) continue;
-    out.push({ userId: u.id, email: u.email, token });
+    const candidate = { userId: u.id, email: u.email, token, createdAt: u.createdAt };
+    if (expired(candidate, now) || (!agentsInvite(token) && (perPerson.get(token) ?? 0) >= MAX_FUNDED_PER_PERSON)) continue;
+    out.push(candidate);
   }
   return out;
 }
@@ -117,7 +118,9 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   save();
   if (Object.values(doc.accounts).some((r) => r.state === 'dispatching' || r.state === 'dispatched')) return;
 
-  const again = Object.values(doc.accounts).filter((r) => r.state === 'failed' && r.tries < MAX_TRIES && age(r) >= RETRY_AFTER_MS);
+  const again = Object.values(doc.accounts).filter(
+    (r) => r.state === 'failed' && r.tries < MAX_TRIES && age(r) >= RETRY_AFTER_MS && !expired(r, now()),
+  );
   const invitedFirst = (a, b) => Number(agentsInvite(a.token)) - Number(agentsInvite(b.token));
   const existing = new Set(Object.values(doc.accounts).map((r) => r.userId));
   const records = (token) => Object.values(doc.accounts).filter((r) => r.token === token).length;
@@ -135,7 +138,14 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
       log(`invited ${c.userId}: testnet TEST USDC NOT sent: the wallet record's address "${address}" is not an 0x address`);
       continue;
     }
-    next = { userId: c.userId, token: c.token, address: address.toLowerCase(), amount: TESTNET_GRANT.amount, tries: 0 };
+    next = {
+      userId: c.userId,
+      token: c.token,
+      createdAt: c.createdAt,
+      address: address.toLowerCase(),
+      amount: TESTNET_GRANT.amount,
+      tries: 0,
+    };
     break;
   }
   if (!next) return;
@@ -183,7 +193,7 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
 
 const GIFT_STATE = Object.freeze({ dispatching: 'queued', dispatched: 'sent', sent: 'accepted', failed: 'failed' });
 
-export function giftReports(doc, reported = {}) {
+export function giftReports(doc, reported = {}, now = Date.now()) {
   const out = [];
   for (const [key, r] of Object.entries(doc.accounts ?? {})) {
     const state = GIFT_STATE[r.state];
@@ -192,7 +202,7 @@ export function giftReports(doc, reported = {}) {
       userId: r.userId,
       address: r.address.toLowerCase(),
       state,
-      retrying: state === 'failed' && (r.tries ?? 0) < MAX_TRIES,
+      retrying: state === 'failed' && (r.tries ?? 0) < MAX_TRIES && !expired(r, now),
       at: r.at,
     };
     const last = reported[key];
