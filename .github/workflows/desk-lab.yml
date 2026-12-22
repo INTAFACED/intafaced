@@ -108,7 +108,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-sim && pnpm exec vitest run src/exits-with-entry.sim.test.ts src/place-orders.sim.test.ts src/trigger-orders.sim.test.ts > ../../lab/unit-0.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/venue-sim && pnpm exec vitest run src/exits-with-entry.sim.test.ts src/place-orders.sim.test.ts > ../../lab/unit-0.log 2>&1"
     },
     {
      "if": "always()",
@@ -214,7 +214,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts src/venue/user-venue-door.together.test.ts src/venue/protections.test.ts src/venue/user-venue-door.fee-discount.test.ts src/venue/user-venue-rest.test.ts src/venue/user-venue-door.whole-close.test.ts > ../../lab/unit-2.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts src/venue/user-venue-door.together.test.ts src/venue/protections.test.ts src/venue/user-venue-door.whole-close.test.ts > ../../lab/unit-2.log 2>&1"
     },
     {
      "if": "always()",

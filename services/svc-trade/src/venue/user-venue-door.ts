@@ -3055,7 +3055,10 @@ export class UserVenueDoor {
     return out;
   }
 
-  private async orderOnVenue(p: PreparedVenueAction, clientOrderKey: string): Promise<AsOf<UserVenueOrder | null> | null> {
+  private async orderOnVenue(
+    p: PreparedVenueAction,
+    clientOrderKey: string,
+  ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
     const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
     const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${cloid}`;
     const done = this.finishedOrders.get(doneKey);

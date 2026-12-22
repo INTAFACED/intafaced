@@ -16,6 +16,7 @@ import { AccountInfo, todayChange } from './DeskAccount';
 import { panelKey } from './frame/frame-keys';
 import { savePreferences } from '../../../../shared/preferences';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import { moveSince } from '../../../../data/venue-market-states';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
@@ -79,6 +80,7 @@ const ticker = (symbol: string, fig: Record<string, string | null> = {}) => ({
   changePct: null,
   baseVolume: null,
   quoteVolume: null,
+  ...moveSince(fig.open, fig.mark),
   ...fig,
 });
 const LOADING = { status: 'loading' as const };
