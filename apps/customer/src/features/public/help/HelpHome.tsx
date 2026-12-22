@@ -291,6 +291,20 @@ function HelpPartPage({ at }: { at: HelpPart }) {
   const status = useServiceStatus();
   const desktop = useAppProduct() === 'desktop';
   const Part = PARTS[at];
+  if (desktop && at === 'learn')
+    return (
+      <LearnPart
+        headingRef={heading}
+        desk={{
+          title: t('title'),
+          back: (
+            <a href="/help" className="app-link" data-testid="help-link">
+              {t('backToHelp')}
+            </a>
+          ),
+        }}
+      />
+    );
   if (desktop)
     return (
       <HelpDeskFrame

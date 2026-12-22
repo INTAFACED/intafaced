@@ -28,7 +28,9 @@ export function useDeliveryFacts() {
   return { channels: useLoaded(channels.resource), policy: useLoaded(policy.resource) };
 }
 
-function channelBlock(rows: Loaded<ChannelRow[]>, channel: AlertChannel): 'off' | 'disabled' | 'unknown' | null {
+export type AlertDeliveryFacts = ReturnType<typeof useDeliveryFacts>;
+
+export function channelBlock(rows: Loaded<ChannelRow[]>, channel: AlertChannel): 'off' | 'disabled' | 'unknown' | null {
   if (rows.status !== 'ready') return rows.status === 'failed' ? 'unknown' : null;
   const row = rows.value.find((r) => r.channel === channel) as (ChannelRow & { reason?: string | null }) | undefined;
   if (!row) return 'unknown';
@@ -48,7 +50,7 @@ export function webhookProblem(raw: string): 'invalid' | null {
   }
 }
 
-const listWords = (values: readonly number[]) =>
+export const listWords = (values: readonly number[]) =>
   values.length <= 1 ? values.join('') : `${values.slice(0, -1).join(', ')} and ${values[values.length - 1]}`;
 
 export function AlertDelivery({

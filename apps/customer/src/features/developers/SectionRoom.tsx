@@ -44,6 +44,10 @@ const PAGES: Record<Exclude<PageSectionId, DevelopersPart>, (props: { title: str
   support: DeveloperSupportPage,
 };
 
+export function writtenPage(id: PageSectionId): ((props: { title: string }) => JSX.Element) | null {
+  return isDevelopersPart(id) ? null : PAGES[id];
+}
+
 export function SectionPage({ id }: { id: string }) {
   const { t } = developersCopy.useCopy();
   const section = sectionById(id)!;

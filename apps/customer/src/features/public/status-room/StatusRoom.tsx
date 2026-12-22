@@ -42,7 +42,8 @@ import { StatusComponents, StatusHero, StatusIncidents, whenUtc } from './Status
 import { feedNotices, maintenancePhase, readNotices, type Notice } from '../notices-api';
 import { StatusBadgeShare } from './StatusBadgeShare';
 import { StatusSubscribe } from './StatusSubscribe';
-import { ServiceStatusPart } from '../../developers';
+import { DevelopersRoutes, ServiceStatusPart } from '../../developers';
+import { useProduct } from '../../../shared/product';
 import { NoticesPart } from '../notices/NoticesPart';
 import { StatusLinkPart, statusPart, type StatusPart } from './StatusLinkPart';
 import { StatusDeskFrame, StatusVerdict } from './StatusDesk';
@@ -66,6 +67,12 @@ const MODE_TONE: Record<string, 'done' | 'waiting' | 'plain'> = {
 };
 
 export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: string } = {}) {
+  const product = useProduct();
+  if (at === 'api' && product !== 'phone') return <DevelopersRoutes path="/developers/status" search="" />;
+  return <StatusBoard at={at} noticeId={noticeId} />;
+}
+
+function StatusBoard({ at, noticeId }: { at?: StatusRoomPart; noticeId?: string }) {
   const copy = statusCopy.useCopy();
   const part = useRef<HTMLHeadingElement | null>(null);
   useFocusStep([at, noticeId], () => part.current);

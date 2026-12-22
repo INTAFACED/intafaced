@@ -124,7 +124,7 @@ export function StartPanel({ liveKeys }: { liveKeys: number | null }) {
 export function SamplePanel() {
   const { t } = homeCopy.useCopy();
   const [language, setLanguage] = useState<SampleLanguage>('curl');
-  const code = orderSample(language, globalThis.window?.location.origin ?? '');
+  const code = orderSample(language, globalThis.window?.location?.origin ?? '');
   return (
     <Panel title={t('sampleTitle')} headingId="dev-sample" action={<CopyKey value={code} label={t('sampleCopy')} />}>
       <CodeBlock

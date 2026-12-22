@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { useProduct } from '../../../shared/product';
 import { useSession } from '../../session';
 import { t as copyText } from '../copy';
 import { AcademySectionSwitch } from '../academy-sections';
@@ -8,8 +9,16 @@ import { AcademyCourseOutline } from '../AcademyCourseOutline';
 import { useKitAcademyAction } from './academy-action-kit';
 import { LearningPath, LessonArticle } from './LessonReader';
 import { PublicLesson, PublicRelated } from './PublicLessonReader';
+import { ReaderDesk } from './ReaderDesk';
 
 export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: string; initialPath?: string; signedIn: boolean }) {
+  const desk = useProduct() === 'desktop';
+  if (!signedIn && desk)
+    return (
+      <ReaderDesk visitor meta={<AcademySectionSwitch current="Learning" />} side={<PublicRelated slug={slug} />}>
+        <PublicLesson slug={slug} />
+      </ReaderDesk>
+    );
   if (!signedIn)
     return (
       <div data-academy-visitor="true">
@@ -23,10 +32,10 @@ export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: strin
         />
       </div>
     );
-  return <SignedInReader slug={slug} initialPath={initialPath} />;
+  return <SignedInReader slug={slug} initialPath={initialPath} desk={desk} />;
 }
 
-function SignedInReader({ slug, initialPath }: { slug: string; initialPath?: string }) {
+function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath?: string; desk: boolean }) {
   const { userId } = useSession(),
     action = useKitAcademyAction();
   const [progressMade, setProgressMade] = useState(0);
@@ -43,6 +52,22 @@ function SignedInReader({ slug, initialPath }: { slug: string; initialPath?: str
   }
   const state = useLearningState({ slug, initialPath, certId, action });
   const onProgress = () => setProgressMade((n) => n + 1);
+  if (desk)
+    return (
+      <>
+        <ReaderDesk
+          meta={<AcademySectionSwitch current="Learning" onLeave={action.retire} />}
+          outline={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
+          side={<LearningPath state={state} slug={slug} certId={certId} chooseCertificate={chooseCertificate} />}
+        >
+          <div className="lt-stack">
+            <LessonArticle state={state} certId={certId} action={action} onProgress={onProgress} />
+            {action.feedback}
+          </div>
+        </ReaderDesk>
+        {action.dialog}
+      </>
+    );
   return (
     <>
       <ReadingTemplate
