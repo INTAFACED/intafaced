@@ -11,7 +11,7 @@ export const JOURNEY_DIR = path.join(CHECKOUT, 'apps', 'customer', 'tests', 'rea
 const CONFIG = path.join(JOURNEY_DIR, 'real-app.playwright.config.mjs');
 const OUT = path.join(CHECKOUT, '.jr');
 
-export function parseArgs(argv) {
+function parseArgs(argv) {
   const ids = [];
   let only = null;
   let keep = false;
@@ -48,7 +48,7 @@ const CONSOLE_REACH = [
 ];
 const LOCAL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\/[A-Za-z0-9_.-]+\.mjs)['"]/g;
 
-export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
+function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
   const seen = new Set();
   const todo = [...files];
   while (todo.length) {

@@ -1,4 +1,4 @@
-export const BETA_MOVES = 'beta moves';
+const BETA_MOVES = 'beta moves';
 const DIRECT = ['goto', 'reload', 'goBack', 'goForward'];
 
 export function makeMoves(customer) {

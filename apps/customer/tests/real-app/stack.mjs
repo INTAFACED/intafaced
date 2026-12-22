@@ -577,7 +577,7 @@ export async function json(res) {
  * buy's fee is taken in the asset bought, so a sell of what was bought asks for more than the buy left (#8404
  * `8cd82aa5`, J-algo-dev-05 #3: "requested 0.001, available 0.000999"). The answer is otherwise the app's own.
  */
-export function withFeeNote(route, body, res) {
+function withFeeNote(route, body, res) {
   if (!/^\/api\/v1\/orders(\?|$)/.test(route) || body?.side !== 'sell' || res?.status !== 400) return res;
   const message = res.body?.message;
   const m = typeof message === 'string' ? /Insufficient (\S+): requested (\d[\d.]*\d|\d), available (\d[\d.]*\d|\d)/.exec(message) : null;

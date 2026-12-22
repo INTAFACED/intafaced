@@ -16,7 +16,7 @@ function relativeImports(src) {
   return [...src.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].map((m) => m[1]);
 }
 
-export function pastReads(file, { dir = JOURNEYS_DIR, read = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
+function pastReads(file, { dir = JOURNEYS_DIR, read = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
   const reasons = [];
   const seen = new Set();
   const walk = (p) => {
@@ -40,7 +40,7 @@ export function pastReads(file, { dir = JOURNEYS_DIR, read = (p) => readFileSync
   return reasons;
 }
 
-export function historyFor(files, opts = {}) {
+function historyFor(files, opts = {}) {
   const named = files.filter(Boolean);
   if (!named.length) return { history: 'journeys', reasons: ['no journey files named'] };
   const reasons = named.flatMap((f) => (/^[A-Za-z0-9._-]+\.pw\.mjs$/.test(f) ? pastReads(f, opts) : [`${f}: not a journey file name`]));

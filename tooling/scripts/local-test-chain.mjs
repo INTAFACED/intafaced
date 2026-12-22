@@ -118,7 +118,7 @@ function makeGate(gatePort, anvilPort) {
   };
 }
 
-export function anvilArgs(port, chainId, history = process.env.LOCAL_STACK_CHAIN_HISTORY) {
+function anvilArgs(port, chainId, history = process.env.LOCAL_STACK_CHAIN_HISTORY) {
   const args = ['--host', HOST, '--port', String(port), '--chain-id', String(chainId), '--accounts', '1', '--silent'];
   if (history === undefined || history === '') return args;
   const n = Number(history);

@@ -32,7 +32,7 @@ export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPT
 
 export const testUnderlyingMarks = () => JSON.stringify({ BTC: '60000', ETH: '2000' });
 
-export function testOptionExpiry(days, now = new Date()) {
+function testOptionExpiry(days, now = new Date()) {
   const earliest = new Date(now.getTime() + days * DAY_MS);
   for (let month = 0; ; month += 1) {
     const at = lastFridayAt8(earliest.getUTCFullYear(), earliest.getUTCMonth() + month);

@@ -21,7 +21,7 @@ export function nodeServiceReach(dir, name, env, stackEnv = process.env) {
   return { flags: ['--import', pathToFileURL(SELF).href], env: { ...env, [CODE_REACH_ENV]: path.join(dir, `${name}.jsonl`) } };
 }
 
-export function sourceOf(url, root = ROOT, exists = existsSync) {
+function sourceOf(url, root = ROOT, exists = existsSync) {
   let file;
   try {
     file = fileURLToPath(String(url));

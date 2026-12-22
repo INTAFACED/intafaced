@@ -71,7 +71,7 @@ function firstSentence(text) {
   return body.join(' ').replace(/\s+/g, ' ').replace(/`/g, '').trim();
 }
 
-export function scanEnvFile(src, service) {
+function scanEnvFile(src, service) {
   const found = [];
   const re = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/g;
   let m;
@@ -121,7 +121,7 @@ export function loadProfile(dir = PROFILE_DIR) {
   return profile;
 }
 
-export function build() {
+function build() {
   const settings = [];
   for (const d of readdirSync(join(ROOT, 'services'), { withFileTypes: true })) {
     const envFile = join(ROOT, 'services', d.name, 'src', 'env.ts');
@@ -213,7 +213,7 @@ export function profileEnvFor(service, appEnv = process.env.APP_ENV, profile = l
   );
 }
 
-export async function render(data) {
+async function render(data) {
   const prettier = await import('prettier');
   const config = (await prettier.resolveConfig(OUTPUT)) ?? {};
   return prettier.format(renderRaw(data), { ...config, parser: 'markdown' });

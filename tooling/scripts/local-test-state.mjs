@@ -273,7 +273,7 @@ export function composeSqlRead(marker, role, sql, { run = runComposeSql } = {}) 
   return run(`postgres://${role}:${role}@127.0.0.1:${db.port}/${db.name}`, sql);
 }
 
-export function assertComposeOwnership({ marker, services, read = readComposeStack }) {
+function assertComposeOwnership({ marker, services, read = readComposeStack }) {
   if (marker?.kind !== 'intafaced-local-test-stack' || marker.runtime !== COMPOSE_RUNTIME) refuse('not a compose marker');
   if (!STACK_ID_RE.test(String(marker.stackId ?? ''))) refuse('compose marker has no stack id');
   const db = marker.database ?? {};

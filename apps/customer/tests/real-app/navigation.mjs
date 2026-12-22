@@ -18,7 +18,7 @@
  */
 
 /** The browser's words for a response body it no longer holds (Chromium's Network.getResponseBody). */
-export const GONE = /No (?:data found for resource|resource) with given identifier/;
+const GONE = /No (?:data found for resource|resource) with given identifier/;
 
 /**
  * The answers to the page's next navigation only, one per `match`, each read whole as it arrives. `navigate` (for example
