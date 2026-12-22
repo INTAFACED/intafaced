@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../venue-api';
-import { dayResults, monthSum } from './day-results';
+import { dayResults, monthFunding, monthSum } from './day-results';
 import { pnlByMarket } from './pnl-by-market';
 
 let n = 0;
@@ -37,7 +37,23 @@ it('adds up to the same result by market and by day', () => {
     { symbol: 'ETH-PERP', trades: 1, won: 0, realised: '0.5', fees: '0.8', funding: '0', net: '-0.3' },
   ]);
   expect(total).toEqual({ trades: 2, won: 1, realised: '5.5', fees: '1.6', funding: '-1', net: '2.9' });
-  expect(monthSum(dayResults(FILLS, '2026-12', 'USDC', NOW, PAID))).toEqual({ result: '2.9', up: 1, down: 1, unknown: 0 });
+  expect(monthSum(dayResults(FILLS, '2026-12', 'USDC', NOW), monthFunding(PAID, '2026-12', 'USDC'))).toEqual({
+    result: '3.9',
+    funding: '-1',
+    net: '2.9',
+    up: 1,
+    down: 1,
+    unknown: 0,
+  });
+});
+
+// Catches: a calendar day that counts funding, so it differs from the profit chat gives for the same day.
+it('gives a day what its fills made less their fees, and leaves the month’s net unknown when its funding is', () => {
+  const days = dayResults(FILLS, '2026-12', 'USDC', NOW);
+  expect(days[7]).toEqual({ day: '2026-12-08', state: 'result', result: '4.2' });
+  expect(monthSum(days, null)).toMatchObject({ result: '3.9', funding: null, net: null });
+  expect(monthFunding([{ ...PAID[0]!, asset: 'HYPE' }], '2026-12', 'USDC')).toBeNull();
+  expect(monthFunding(PAID, '2026-11', 'USDC')).toBe('0');
 });
 
 // Catches: an unknown fee or funding counted as zero.

@@ -453,6 +453,7 @@
   white-space: nowrap;
 }
 .pd-tabs-sum b {
+  margin-inline-start: 0.125rem;
   color: var(--lit-text-1);
   font-weight: 600;
 }
@@ -462,9 +463,23 @@
 .pd-tabs-sum b[data-sign='down'] {
   color: var(--lit-down-text);
 }
-/* History's total sits with its filters where the line holds both, else under its lists. */
+/* History's total sits with its filters where the line holds both. A narrower line keeps the net, with the rest under the lists. */
 .pd-tabs-sum[data-place='tabs'] {
   display: none;
+}
+@container blotter (66rem <= width < 81.375rem) {
+  .pd-tabs-sum[data-place='tabs'] {
+    display: flex;
+  }
+  .pd-tabs-sum[data-place='tabs'] > :not(:nth-child(2)) {
+    display: none;
+  }
+  .pd-tabs-side .pd-history-bar {
+    column-gap: 0.25rem;
+  }
+  .pd-tabs-side .pd-history-bar .lit-button {
+    padding-inline: 0.25rem;
+  }
 }
 @container blotter (width >= 81.375rem) {
   .pd-tabs-sum[data-place='tabs'] {
@@ -526,10 +541,32 @@
   border-color: color-mix(in srgb, var(--lit-warn-text) 40%, transparent);
   color: var(--lit-warn-text);
 }
+/* A whole position is what a trader most often closes, so the field opens on 100 and has room for it. */
+@container room (min-width: 600px) {
+  .pd .summit-room .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3.25rem;
+  }
+}
+/* A read of the venue's settlements that failed is said under the lists it would have joined. */
+.pd .summit-room .pd-blotter:has(> .pd-tabs-side) > [role='alert'] {
+  order: 1;
+}
 @container room (min-width: 600px) {
   @container blotter (width < 81.375rem) {
     .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table {
       grid-template-columns: repeat(13, auto);
+    }
+    /* A position's figures and keys take two lines here, so both are drawn close: the panel then holds two positions at 900
+       high, not one. */
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tr {
+      grid-auto-rows: minmax(1.5rem, auto);
+      row-gap: 0;
+    }
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] td:is([data-cell='keys'], [data-cell='actions']) .lit-button,
+    .pd .summit-room .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+      min-block-size: 1.5rem;
+      block-size: 1.5rem;
+      padding-block: 0;
     }
   }
 }

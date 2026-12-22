@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
+import { DEMO_NOW, demoAnswer, demoPreferences } from '../../../../../../tests/demo-world/index.mjs';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
@@ -76,6 +76,15 @@ const openScanner = async (page) => {
   return scan;
 };
 const order = (scan) => scan.locator('tbody tr[data-symbol]').evaluateAll((rows) => rows.map((row) => row.dataset.symbol));
+
+const shareSavedScans = (page, account) =>
+  page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
+    const r = route.request();
+    const said = r.method() === 'GET' ? new URL(r.url()).searchParams.get('input') : r.postData();
+    if (JSON.parse(said ?? '{}').namespace !== 'trade.screens') return route.fallback();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW, preferences: account });
+    return route.fulfill({ status: answer.status, json: answer.json });
+  });
 
 for (const [width, height] of [
   [1440, 900],
@@ -170,4 +179,85 @@ test('desk at 2560x1440: figures move under the pointer while rows stay, then a 
   await page.mouse.move(5, 5);
   await expect.poll(() => order(scan)).not.toEqual(before);
   await expect(scan.getByTestId('perps-scan-held')).toHaveCount(0);
+});
+
+test('a scan saved at 1440x900 opens by name on another computer at 2560x1440 with its filters and order', async ({ page, browser }) => {
+  const account = demoPreferences();
+  await openDesk(page, 1440, 900, async () => {
+    await publishManyMarkets(page);
+    await shareSavedScans(page, account);
+  });
+  const scan = await openScanner(page);
+  await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByRole('form', { name: 'Screen filters' }).getByRole('textbox', { name: 'Volume 24h above' }).fill('20m');
+  await page.keyboard.press('Enter');
+  await expect(scan.getByTestId('perps-scan-applied').getByRole('listitem')).toHaveText(['Volume 24h above 20M']);
+  const found = await order(scan);
+  await scan.getByTestId('perps-scan-saved').click();
+  await page.getByRole('textbox', { name: 'Screen name' }).fill('Big movers');
+  await page.getByRole('button', { name: 'Save screen' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved Big movers' })).toBeVisible();
+  await shot(page, 'scan-saved-1440');
+
+  const elsewhere = await browser.newContext();
+  try {
+    const other = await elsewhere.newPage();
+    await openDesk(other, 2560, 1440, async () => {
+      await publishManyMarkets(other);
+      await shareSavedScans(other, account);
+    });
+    await other.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
+    const there = other.getByTestId('perps-scanner').getByTestId('perps-scan');
+    await expect(there.locator('tbody tr[data-symbol]'), 'the other computer starts with no scan').toHaveCount(0);
+    await there.getByTestId('perps-scan-saved').click();
+    await other.getByRole('combobox', { name: 'Saved screens' }).selectOption({ label: 'Big movers' });
+    await other.keyboard.press('Escape');
+    await expect(there.getByTestId('perps-scan-saved')).toContainText('Big movers');
+    await expect(there.getByTestId('perps-scan-applied').getByRole('listitem')).toHaveText(['Volume 24h above 20M']);
+    expect(await order(there)).toEqual(found);
+    await shot(other.getByTestId('perps-scanner'), 'scan-elsewhere-2560');
+  } finally {
+    await elsewhere.close();
+  }
+});
+
+test('desk at 1440x900: an empty scan and a refused read each say why and offer the next step', async ({ page }) => {
+  let world;
+  await openDesk(page, 1440, 900, async () => {
+    world = await publishManyMarkets(page);
+    world.down = true;
+  });
+  const scan = await openScanner(page);
+  await expect(scan.getByRole('alert')).toContainText('Changes and volumes couldn’t load');
+  await shot(page.getByTestId('perps-scanner'), 'scan-refused-1440');
+  world.down = false;
+  await scan.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(scan.getByRole('alert')).toHaveCount(0);
+  const all = (await order(scan)).length;
+
+  await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+  await page.getByRole('form', { name: 'Screen filters' }).getByRole('textbox', { name: 'Change 24h above (%)' }).fill('900');
+  await page.keyboard.press('Enter');
+  await expect(scan.getByText('Change 24h above 900% removed every market.')).toBeVisible();
+  await shot(page.getByTestId('perps-scanner'), 'scan-empty-1440');
+  await scan.getByRole('button', { name: 'Remove “Change 24h above 900%”', exact: true }).click();
+  await expect.poll(async () => (await order(scan)).length).toBe(all);
+});
+
+test('desk at 1440x900: with every column on, the figures scroll sideways under their market’s name', async ({ page }) => {
+  await openDesk(page, 1440, 900, () => publishManyMarkets(page));
+  const scan = await openScanner(page);
+  await scan.getByTestId('perps-scan-columns').click();
+  for (const name of ['High 24h', 'Low 24h', 'Open interest']) await page.getByRole('checkbox', { name, exact: true }).check();
+  await page.keyboard.press('Escape');
+  const scroller = scan.locator('.lt-table-scroll');
+  await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+  expect(await scroller.evaluate((el) => el.scrollLeft), 'the columns are wider than the panel').toBeGreaterThan(20);
+  const name = scan.locator('tbody tr[data-symbol] td:first-child').first();
+  const box = await scroller.boundingBox();
+  expect(Math.abs((await name.boundingBox()).x - box.x), 'the name stays at the panel’s edge').toBeLessThan(1.5);
+  await expect
+    .poll(() => name.evaluate((el) => getComputedStyle(el).backgroundColor), 'figures never show through the name')
+    .not.toBe('rgba(0, 0, 0, 0)');
+  await shot(page.getByTestId('perps-scanner'), 'scan-sideways-1440');
 });

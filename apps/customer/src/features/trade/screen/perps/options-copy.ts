@@ -13,7 +13,7 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Expiry list days left': 'Exp {date} ({days}D)',
   Vol: 'Vol',
   OI: 'OI',
-  COP: 'Chance',
+  COP: 'COP',
   Volume: 'Volume',
   'Open interest': 'Open interest',
   'Chance of profit': 'Chance of profit',
