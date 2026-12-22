@@ -55,7 +55,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/charts/screen/alerts/chart-alerts.test.ts src/features/notifications/screen/alert-popups.render.test.tsx src/features/notifications/screen/alert-popups.test.ts src/features/notifications/screen/alerts-actions.test.ts src/features/notifications/screen/alerts-manage.render.test.tsx src/features/notifications/screen/alerts-market-pick.test.tsx src/features/notifications/screen/alerts-market-quote.render.test.tsx src/features/notifications/screen/alerts-page.render.test.tsx src/features/notifications/screen/alerts-repeat.render.test.tsx src/features/notifications/screen/alerts-watchlist.save.test.tsx src/features/notifications/screen/bell-position.render.test.tsx src/features/notifications/screen/centre.render.test.tsx src/features/notifications/screen/notification-sheets.test.ts src/features/notifications/screen/notify-view.test.ts src/features/notifications/screen/push-sw.test.ts src/features/notifications/screen/tab-keys.render.test.tsx src/features/trade/screen/perps/desk-alerts.render.test.tsx src/features/trade/screen/perps/desk-chart-alerts.render.test.tsx src/shared/count-agreement.property.test.ts src/shared/i18n.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/shared/count-agreement.property.test.ts src/features/trade/screen/perps/unread-and-focus.render.test.tsx >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",
@@ -99,16 +99,16 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/svc-notify... --filter ."
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/i18n... --filter ."
     },
     {
      "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/svc-notify^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/i18n^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
     },
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-notify && pnpm exec vitest run src/alerts/conditions.test.ts src/alerts/delivery.test.ts src/alerts/evaluate.test.ts src/alerts/fired-direction.test.ts src/alerts/ops-health.test.ts src/alerts/owner-values.test.ts src/alerts/price-source.test.ts src/alerts/rearm.test.ts src/alerts/service.test.ts src/alerts/sweep-driver.test.ts src/alerts/sweep-mounted-pin.test.ts src/alerts/trade-http-mark.property.test.ts src/alerts/trade-http-mark.test.ts src/alerts/whale-mark.test.ts src/event-href-targets.test.ts src/notices-alerts.public.test.ts > ../../lab/unit-0.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/i18n && pnpm exec vitest run src/i18n.test.ts src/fixtures.test.ts src/format.test.ts src/display.test.ts src/zero-product-consumers.pin.test.ts > ../../lab/unit-0.log 2>&1"
     },
     {
      "if": "always()",
@@ -152,16 +152,16 @@
      }
     },
     {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/i18n... --filter ."
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/contracts... --filter ."
     },
     {
      "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/i18n^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/contracts^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
     },
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/i18n && pnpm exec vitest run src/catalog.test.ts > ../../lab/unit-1.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/contracts && pnpm exec vitest run src/notify-room.test.ts > ../../lab/unit-1.log 2>&1"
     },
     {
      "if": "always()",
