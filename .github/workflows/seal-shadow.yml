@@ -19,6 +19,6 @@ jobs:
           persist-credentials: false
       - run: node tooling/ci/seal-shadow.mjs
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKFLOW_YAML_DIR: ${{ runner.temp }}/workflow-yaml
           PULLS: '16447 16442 16439 16430 16463 16428 16452 16434 16468 16470 16482'
