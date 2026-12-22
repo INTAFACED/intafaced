@@ -553,7 +553,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   const row = room.locator(`tr[data-symbol="${SYMBOL}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
   const [p] = (await venueRecord(owner, '/positions')).value;
-  await expect(row.locator('[data-cell="size"]')).toHaveText(p.size);
+  await expect(row.locator('[data-cell="size"]')).toHaveText(grouped(p.size));
   const tick = await marketTick(owner, SYMBOL);
   await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
   await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
@@ -562,12 +562,12 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   // The leverage and margin mode as the venue reports them: 10x isolated, set in #5 and #6.
   expect(p.leverageBps).toBe(100_000);
   expect(p.marginMode).toBe('isolated');
-  await expect(row.locator('[data-cell="leverage"]')).toHaveText(`${p.leverageBps / 10_000}x Isolated`);
+  await expect(row.locator('[data-cell="leverage"]')).toHaveText(`${p.leverageBps / 10_000}× Isolated`);
   if (p.liquidationPrice.known) await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
-  else await expect(row.locator('[data-cell="liquidation"]')).toHaveText('not known');
+  else await expect(row.locator('[data-cell="liquidation"]')).toHaveText('Unknown');
   // The as-of line names the venue's own time: the asOf of a positions read the desk made in this step, written to the
-  // second as the app writes an event's time ("As of Today, 12:20:33"; VenueKit useAsOfText).
-  await expectPositionsAsOf(page, room, reads, from);
+  // second ("As of 12:20:33").
+  await expectPositionsAsOf(page, reads, from);
   await expect(room.getByTestId('venue-test')).toHaveCount(0);
   // The step's picture is of the positions room, every figure the step names whole in it.
   await openPositionsRoom(page, row, ['size', 'entry', 'mark', 'unrealised', 'margin', 'leverage', 'liquidation']);
