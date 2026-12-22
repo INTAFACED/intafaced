@@ -87,7 +87,7 @@ export { protectionCheck, samePrice, snapToTick } from './screen/trading/chart-o
 export { refusalText, StatusBanner, StatusChip } from './screen/DataStatus';
 export { rememberLastTrade, useServerClock } from './screen/market-state';
 export { templatesCopy } from './screen/templates-copy';
-export { PRICE_AXIS_TYPE, tickClearance } from './screen/tick-clearance';
+export { PRICE_AXIS_TYPE, stackedPriceRows, tagHeight, tickClearance } from './screen/tick-clearance';
 export { type AccountStudies, StudiesBar, type StudyMenuRow } from './screen/studies/StudiesBar';
 export { useStudyChips } from './screen/studies/study-names';
 export {
@@ -104,7 +104,7 @@ export {
 export { type ComparedMarket, CompareTools } from './screen/CompareTools';
 export { type DrawingDoc, type DrawingLimits, EMPTY_DOC, parseDoc, TONES as DRAWING_TONES } from './screen/drawings/model';
 export { type Replay, REPLAY_SPEEDS, replayBars, type ReplayRefusal, type ReplaySpeed, replayStart, useReplay } from './screen/replay';
-export { useLatestLabel } from './screen/latest-label';
+export { latestPlace, useLatestLabel } from './screen/latest-label';
 export { useMarkCandles } from './screen/mark-candles';
 export { useReadClock } from './screen/candle-countdown';
 export { newestPrintMs, useVenueChartMarkets, type VenueMarketsRead, venueStatusInputs } from './screen/venue-charts';

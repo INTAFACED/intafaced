@@ -78,6 +78,7 @@ export function DeskChartTools({
   open,
   onClose,
   own,
+  small = false,
 }: {
   idPrefix: string;
   root: React.RefObject<HTMLDivElement | null>;
@@ -89,6 +90,7 @@ export function DeskChartTools({
   open: { id: DeskChartMenu; at: CSSProperties } | null;
   onClose: (refocus?: boolean) => void;
   own?: ChartOwn;
+  small?: boolean;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: tt } = templatesCopy.useCopy();
@@ -404,7 +406,7 @@ export function DeskChartTools({
           <DeskPriceLineRows key={symbol} lines={priceLines.lines} tickSize={market.tickSize} onChange={priceLines.change} />
         </div>
         <DeskPriceLinesDrawn host={host} lines={priceLines.lines} />
-        {desktop && kept?.chart?.highLow !== false ? <ViewExtremes host={host} bars={bars} /> : null}
+        {desktop && !small && kept?.chart?.highLow !== false ? <ViewExtremes host={host} bars={bars} /> : null}
       </div>
     </PortalContainer>
   );
