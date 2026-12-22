@@ -718,7 +718,9 @@ export function Ticket({
       const reviewWhole = whole && (given || whole.value) ? {} : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
-      edit({ ladder: false, entersOn: null, fromRisk: false, unit: typedIn, typedIn, value: whole?.value ?? '', size: given });
+      edit({ ladder: false, entersOn: null });
+      const keepsSize = !opens && !whole && given === '';
+      if (!keepsSize) edit({ fromRisk: false, unit: typedIn, typedIn, value: whole?.value ?? '', size: given });
       clearChecks();
       if (at === undefined) {
         if (offered.includes('market')) {
