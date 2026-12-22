@@ -2,6 +2,7 @@ import { defineCopy } from '../../../../shared/i18n';
 
 export const scannerCopy = defineCopy('trade.perps.scanner', {
   'Scan for': 'Scan for',
+  'Scan for now': 'Scan for: {scan}. Pick another',
   'Top gainers': 'Biggest gainers',
   'Top losers': 'Biggest losers',
   'Top volume': 'Top volume',
