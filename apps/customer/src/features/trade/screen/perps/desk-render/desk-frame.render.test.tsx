@@ -142,10 +142,14 @@ describe('/trade/perps, the new perp desk', () => {
     const group = ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group');
     expect(key!.getAttribute('aria-label')).toBe(`Link group ${group}, on BTC-PERP`);
     act(() => key!.click());
-    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items.map((el) => el.textContent)).toContain(`Link group ${group} (in use)`);
-    const join = items.find((el) => /^Link to group \d$/.test(el.textContent ?? ''))!;
-    const to = join.textContent!.slice(-1);
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(items.map((el) => el.querySelector('.color-chip')?.getAttribute('data-group'))).toEqual(['1', '2', '3', '4']);
+    expect(items.filter((el) => el.getAttribute('aria-checked') === 'true').map((el) => el.textContent)).toEqual([
+      `Link group ${group}BTC-PERP`,
+    ]);
+    const join = items.find((el) => el.getAttribute('aria-checked') === 'false')!;
+    const to = join.querySelector('.color-chip')!.getAttribute('data-group')!;
+    expect(join.textContent).toMatch(new RegExp(`^Link to group ${to}`));
     act(() => join.click());
     expect(ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group')).toBe(to);
     expect(host.querySelector('[data-testid="perps-account"] .pd-link-key')).toBeNull();
