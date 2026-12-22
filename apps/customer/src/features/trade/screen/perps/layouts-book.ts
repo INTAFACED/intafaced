@@ -104,7 +104,7 @@ interface LayoutsView {
   aside: readonly SetAside[];
 }
 
-const retriesByItself = (problem: NonNullable<LayoutsView['problem']>) =>
+export const retriesByItself = (problem: NonNullable<LayoutsView['problem']>) =>
   problem.kind === 'unread' || !NOT_WORTH_RETRYING.has(problem.code);
 
 export interface LayoutsBook {
@@ -232,14 +232,23 @@ export function createLayoutsBook({
   let written: WindowMemory | null = null;
   let mine: WindowMemory | null = remembered && (requestedLayout ?? remembered.active) === remembered.active ? remembered : null;
   let movedActive = false;
-  const showRequested = () => {
-    if (!copy || !requestedLayout || !holds(requestedLayout)) return;
-    if (mine?.active !== requestedLayout) mine = null;
-    if (copy.active === requestedLayout) return;
-    copy = { ...copy, active: requestedLayout };
-    movedActive = true;
+  const requestedNow = (): string | null => {
+    if (!copy || !requestedLayout) return null;
+    if (holds(requestedLayout)) return requestedLayout;
+    const sinceSignIn = (id: string) => id.slice(0, id.lastIndexOf('-')) === requestedLayout;
+    return (userId && copy.layouts.find((one) => sinceSignIn(one.id))?.id) || null;
   };
-  showRequested();
+  const showRequested = (): Readonly<Record<string, string>> => {
+    const requested = requestedNow();
+    if (!copy || !requested || !requestedLayout) return {};
+    if (mine?.active !== requested) mine = null;
+    if (copy.active !== requested) {
+      copy = { ...copy, active: requested };
+      movedActive = true;
+    }
+    return requested === requestedLayout ? {} : { [requested]: requestedLayout };
+  };
+  const openedAs = showRequested();
 
   let record: AccountCopy | null = null;
   let readAt = 0;
@@ -276,7 +285,7 @@ export function createLayoutsBook({
     return state && leftOn(state);
   };
   const settled = () => copy !== null && !joining && !Object.values(copy.pending).some((change) => change.op === 'seed');
-  const opensNow = !io || (settled() && (requestedLayout === null || holds(requestedLayout)));
+  const opensNow = !io || (settled() && (requestedLayout === null || requestedNow() !== null));
   let view: LayoutsView = {
     layouts: draw(),
     opening: opensNow ? market() : null,
@@ -284,7 +293,7 @@ export function createLayoutsBook({
     unkept: false,
     problem: null,
     hidden: userId ? 0 : unread.length,
-    drawnAs: {},
+    drawnAs: openedAs,
     notice: null,
     aside: readAside(get(asideKey), now()),
   };
@@ -388,7 +397,7 @@ export function createLayoutsBook({
   const open = () => {
     clearTimeout(opening);
     if (!view.waiting) return;
-    showRequested();
+    view = { ...view, drawnAs: { ...view.drawnAs, ...showRequested() } };
     if (movedActive) keep();
     if (movedActive && record) later();
     view = { ...view, waiting: false };

@@ -55,13 +55,13 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/data/paint-pace.test.ts src/features/trade/venue src/shared src/features/trade/screen/perps/perps-chart src/features/trade/screen/perps/live-book-column src/features/trade/screen/perps/live-tape-column src/features/trade/screen/perps/desk- src/features/trade/screen/perps/perps-desk src/features/trade/screen/perps/older-candles src/features/trade/screen/perps/reads-held src/features/trade/screen/perps/trading-keys src/features/trade/screen/perps/limit-price src/features/trade/screen/perps/market-worst src/features/trade/screen/perps/price-box src/features/trade/screen/perps/ticket- src/features/trade/screen/futures src/features/trade/screen/summit src/features/trade/screen/desk >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/data/paint-pace.test.ts src/features/trade/venue/shared-read src/features/trade/screen/perps/perps-chart src/shared/i18n src/features/trade/screen/desk/spot-session src/features/trade/screen/summit/desktop src/features/trade/screen/futures/position-table src/features/trade/screen/perps/desk-idle src/features/trade/screen/perps/desk-second-device src/shared/count-agreement src/shared/count-words src/shared/root-size src/features/trade/screen/futures/beta-move-question src/features/trade/screen/futures/desk-times src/features/trade/screen/perps/perps-desk src/features/trade/screen/perps/desk-render >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
-      "name": "lab-1",
+      "name": "lab-unit",
       "path": "lab",
       "retention-days": 3,
       "if-no-files-found": "ignore"
