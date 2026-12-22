@@ -16,7 +16,7 @@ for (const [width, height] of [
     const scan = page.getByTestId('perps-scanner').getByTestId('perps-scan');
     await scan.scrollIntoViewIfNeeded();
 
-    await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await page.getByTestId('perps-scan-filter').click();
     const form = page.getByRole('form', { name: 'Screen filters' });
     await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
     await form.getByRole('combobox', { name: 'Quote' }).selectOption({ label: 'USDC' });

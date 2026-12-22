@@ -423,7 +423,7 @@ it('a scan saved on a narrow panel keeps its columns, and is not edited, on a wi
   const resize = measured();
   await press('Every market');
   resize(474);
-  await press('Untitled scan');
+  await press('Every market');
   fill('Screen name', 'Everything');
   await press('Save screen');
   resize(1700);
@@ -435,7 +435,7 @@ it('a scan saved on a narrow panel keeps its columns, and is not edited, on a wi
 it('the saved scans menu opens without the last visit’s answer or question', async () => {
   const says = (words: string) => document.body.textContent?.includes(words);
   await press('Every market');
-  await press('Untitled scan');
+  await press('Every market');
   fill('Screen name', 'Everything');
   await press('Save screen');
   expect(says('Saved Everything')).toBe(true);

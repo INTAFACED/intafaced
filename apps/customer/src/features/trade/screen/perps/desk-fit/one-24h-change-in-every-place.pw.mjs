@@ -60,7 +60,6 @@ test('desk at 1440x900: the strip, the market list, a chart’s head, the scanne
 
   await layouts.getByRole('button', { name: 'Scanner', exact: true }).click();
   const scanner = page.getByTestId('perps-scan');
-  await scanner.getByRole('button', { name: 'Every market', exact: true }).click();
   await expect(scanner.getByRole('row').filter({ hasText: 'BTC' }).first(), 'the scanner').toContainText(BY_THE_MARK);
   await shot(page, 'scanner');
 

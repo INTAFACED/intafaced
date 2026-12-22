@@ -161,6 +161,24 @@
     }
   }
 
+  & .pd-panel-head > .pd-head-title-at:has(> .scan-add) {
+    gap: 0.75rem;
+  }
+  & .pd-head-title-at > .scan-add {
+    flex: none;
+    block-size: 1.5rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--lit-radius-chip);
+    background: var(--ds-summit-wash);
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-label-size);
+    font-weight: 530;
+    white-space: nowrap;
+    &:hover {
+      color: var(--ds-summit-text);
+    }
+  }
+
   /* In a column too narrow for its name and every key, the second key waits in the panel's menu; the keyboard still finds it. */
   @container panel-head (width < 18rem) {
     & .pd-head-title-at > .account-head > .ac-head-keys > .deposit + .deposit:not(:focus-visible) {
@@ -241,6 +259,26 @@
         color: var(--ds-summit-text);
         font-weight: 560;
       }
+      &[data-past-room] {
+        position: absolute;
+        visibility: hidden;
+      }
+    }
+    & > .scan-tab-more {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      margin-inline-start: auto;
+    }
+  }
+  & [data-type='option-chain'] .pd-head-search {
+    border-inline-end: 0;
+  }
+  & [data-type='option-chain'] .pd-panel-search:not(:focus-within) {
+    margin-inline-start: 0;
+    & [data-part='box'] {
+      inline-size: 0;
+      overflow: hidden;
     }
   }
   & .pdo-views.chain-header {

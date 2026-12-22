@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, startScan, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -71,7 +71,9 @@ const shot = async (target, name) => {
 const openScanner = async (page) => {
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
   const scan = page.getByTestId('perps-scanner').getByTestId('perps-scan');
-  await scan.getByRole('button', { name: 'Biggest gainers', exact: true }).click();
+  await expect(page.getByTestId('perps-scan-saved')).toHaveText('Every market');
+  await expect(scan.locator('tbody tr[data-symbol]').first()).toBeVisible();
+  await startScan(page, 'Biggest gainers');
   await expect(scan.locator('tbody tr[data-symbol]').first()).toBeVisible();
   return scan;
 };
@@ -89,7 +91,7 @@ for (const [width, height] of [
     await shot(page, `scan-home-${width}`);
     const scan = await openScanner(page);
     await shot(page, `scan-layout-${width}`);
-    await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await page.getByTestId('perps-scan-filter').click();
     const form = page.getByRole('form', { name: 'Screen filters' });
     await form.getByRole('textbox', { name: 'Volume 24h above' }).fill('20m');
     await form.getByRole('textbox', { name: 'Funding 1h above (%)' }).fill('0');
@@ -136,11 +138,11 @@ for (const [width, height] of [
         return Math.round(at.top + at.height / 2);
       }),
     );
-    expect(tops.length, 'the bar holds the table key, the filter key and the menu').toBeGreaterThanOrEqual(3);
+    expect(tops.length, 'the bar holds the table key and the menu').toBeGreaterThanOrEqual(2);
     expect(Math.max(...tops) - Math.min(...tops), 'the bar’s keys share one line').toBeLessThanOrEqual(1);
     const named = await scan.locator('tbody tr[data-symbol] td:first-child').last().boundingBox();
     expect(named.width, 'figures start beside their market').toBeLessThan(400);
-    for (const key of ['perps-scan-columns', 'screener-count', 'perps-scan-as-of', 'perps-scan-saved']) {
+    for (const key of ['perps-scan-columns', 'screener-count', 'perps-scan-as-of', 'perps-scan-saved', 'perps-scan-filter']) {
       const at = await page.getByTestId('perps-scanner').getByTestId(key).boundingBox();
       expect(at.x, `${key} starts inside`).toBeGreaterThanOrEqual(panel.x - 0.5);
       expect(at.x + at.width, `${key} ends inside`).toBeLessThanOrEqual(panel.x + panel.width + 0.5);

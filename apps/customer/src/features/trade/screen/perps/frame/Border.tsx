@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { SplitBorder } from '@intafaced/ui/lit';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { perpsCopy } from '../copy';
-import { leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
+import { borderBase, leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
 import { usePanelName } from './panel-names';
 
 export function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
@@ -128,7 +128,7 @@ export function Border({
         if (d?.kept) setDesk(d.start);
         else if (d?.moved) drawSplits(d.room, desk);
       }}
-      onDoubleClick={() => settle(resetBorder(desk, split.path))}
+      onDoubleClick={() => settle(resetBorder(desk, split.path, borderBase(desk, window.innerWidth)))}
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';
         const on = axis === 'cols' ? 'ArrowRight' : 'ArrowDown';

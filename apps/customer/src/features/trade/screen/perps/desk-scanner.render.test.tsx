@@ -165,7 +165,7 @@ it('a scan, its filter and its order come back as they were when the panel is dr
   await press('Top funding');
   remount();
   expect(rows()).toEqual([]);
-  expect(host.textContent).toContain('Start a scan from the filter menu');
+  expect(host.textContent).toContain('Add a filter, or pick a ready-made scan below.');
 });
 
 it('the saved screen open comes back by name, and a second panel keeps its own scan', async () => {
@@ -192,7 +192,7 @@ it('settings that do not read as a scan start the panel with none', () => {
   settings = { scanner: { filters: { kind: 'perpetual' }, sort: 'up', screen: 7 } };
   mountKept();
   expect(rows()).toEqual([]);
-  expect(host.textContent).toContain('Start a scan from the filter menu');
+  expect(host.textContent).toContain('Add a filter, or pick a ready-made scan below.');
 });
 
 const filterBy = async (fields: Record<string, string>) => {

@@ -8,6 +8,8 @@ import {
   DESK_PERP_PRESETS,
   DESK_PERP_PRESET_IDS,
   DESK_PERP_ROWS,
+  deskPresetAt,
+  deskPresetForms,
   deskWorkspaceSchema,
   deskWorkspaceV2Schema,
   readDeskWorkspace,
@@ -35,6 +37,7 @@ import {
   type Spot,
   type Tree,
 } from './layouts-tree';
+import { everyMarketScan } from './scan-table';
 
 export { MIN_CELLS, type Tree };
 
@@ -113,6 +116,7 @@ export interface PerpLayouts {
 export interface Markets {
   desk: DeskLinkContext;
   other: DeskLinkContext;
+  computerWidth?: number | undefined;
 }
 
 export const LAYOUT_NAME_MAX = 40;
@@ -130,8 +134,23 @@ const storedSchema = z
 
 const copy = (desk: DeskWorkspaceV2): DeskWorkspaceV2 => JSON.parse(JSON.stringify(desk)) as DeskWorkspaceV2;
 
+export const withScanStarted = (desk: DeskWorkspaceV2): DeskWorkspaceV2 => ({
+  ...desk,
+  panels: desk.panels.map((panel) =>
+    panel.type === 'scanner' && panel.settings.scan === undefined
+      ? { ...panel, settings: { ...panel.settings, scan: everyMarketScan() } }
+      : panel,
+  ),
+});
+
+export const presetOn = (preset: DeskPerpPresetId, computerWidth: number): DeskWorkspaceV2 =>
+  withScanStarted(copy(deskPresetAt(preset, computerWidth)));
+
+const freshDesk = (from: DeskPerpPresetId | 'scratch', { computerWidth }: Markets): DeskWorkspaceV2 =>
+  from === 'scratch' ? copy(SCRATCH) : computerWidth === undefined ? copy(DESK_PERP_PRESETS[from]) : presetOn(from, computerWidth);
+
 export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets): DeskWorkspaceV2 {
-  const desk = copy(from === 'scratch' ? SCRATCH : DESK_PERP_PRESETS[from]);
+  const desk = freshDesk(from, markets);
   const order = orderColour(desk);
   const groups: DeskLinks['groups'] = {};
   for (const colour of DESK_LINK_COLOURS) {
@@ -435,7 +454,7 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
   return findSplit(path.startsWith(`${tree.path}a`) ? tree.a : tree.b, path);
 }
 
-const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart' };
+const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart', 'order-entry': '--pd-least-ticket' };
 
 export function leastCellsAt(cellPx: number, leastPx: (property: string) => number): (panel: DeskPanel) => number {
   return (panel) => {
@@ -480,6 +499,17 @@ function baseOf(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
   return desk.preset && desk.preset in DESK_PERP_PRESETS ? DESK_PERP_PRESETS[desk.preset as DeskPerpPresetId] : SCRATCH;
 }
 
+const splitShape = (tree: Tree | null): string =>
+  tree === null ? '' : tree.kind === 'panel' ? tree.panel.id : `${tree.axis}(${splitShape(tree.a)},${splitShape(tree.b)})`;
+
+export function borderBase(desk: DeskWorkspaceV2, computerWidth: number): DeskWorkspaceV2 {
+  const preset = presetOf(desk);
+  if (!preset) return baseOf(desk);
+  const shape = splitShape(treeOf(desk));
+  const forms = [deskPresetAt(preset, computerWidth), ...deskPresetForms(preset)];
+  return forms.find((form) => splitShape(treeOf(form)) === shape) ?? baseOf(desk);
+}
+
 export function resetBorder(desk: DeskWorkspaceV2, path: string, template = baseOf(desk)): DeskWorkspaceV2 {
   const base = findSplit(treeOf(template), path);
   return base ? moveBorder(desk, path, base.at, undefined, DESK_GRID_STEP) : desk;
@@ -487,7 +517,7 @@ export function resetBorder(desk: DeskWorkspaceV2, path: string, template = base
 
 export type ResetState = 'can' | 'at-preset' | 'scratch';
 
-const presetOf = (desk: DeskWorkspaceV2): DeskPerpPresetId | undefined => DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
+export const presetOf = (desk: DeskWorkspaceV2): DeskPerpPresetId | undefined => DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
 
 export function resetStateOf(desk: DeskWorkspaceV2, template?: DeskWorkspaceV2): ResetState {
   const preset = presetOf(desk);
@@ -689,7 +719,15 @@ function cut(grid: Grid, side: Side, share = 0.5): { added: Grid; kept: Grid } |
 }
 
 function homeOf(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
-  const base = baseOf(desk);
+  const preset = presetOf(desk);
+  for (const base of preset ? deskPresetForms(preset) : [SCRATCH]) {
+    const home = homeIn(base, desk, type);
+    if (home) return home;
+  }
+  return null;
+}
+
+function homeIn(base: DeskWorkspaceV2, desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
   const gone = base.panels.find((p) => p.type === type && !desk.panels.some((one) => one.id === p.id));
   if (!gone) return null;
   const left = without(base, gone.id);

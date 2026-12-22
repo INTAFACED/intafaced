@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESK_GRID_COLUMNS, DESK_PERP_PRESETS, type DeskLinkContext } from '@intafaced/contracts/desk-layouts-preferences';
+import { DESK_GRID_COLUMNS, DESK_PERP_PRESETS, deskPresetForms, type DeskLinkContext } from '@intafaced/contracts/desk-layouts-preferences';
 import {
   activeLayout,
   addPanel,
@@ -72,7 +72,7 @@ describe("the perp desk's presets as docked columns", () => {
     expect(shape(treeOf(DESK_PERP_PRESETS.options))).toBe(
       'cols@18(cols@6(rows@18(rows@9(account,positions),markets),rows@11(chart,chain)),rows@18(order,orders))',
     );
-    for (const id of DESK_PERP_PRESET_IDS) expect(drawable(DESK_PERP_PRESETS[id]), id).toBe(true);
+    for (const id of DESK_PERP_PRESET_IDS) for (const form of deskPresetForms(id)) expect(drawable(form), id).toBe(true);
   });
 
   it("maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part", () => {

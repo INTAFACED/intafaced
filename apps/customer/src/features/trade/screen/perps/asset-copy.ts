@@ -14,6 +14,7 @@ export const assetCopy = defineCopy('trade.perps.asset', {
   'Change unread': 'The 24h change didn’t load',
   'Bid and ask': 'Bid {bid} · Ask {ask}',
   'Asset detail': '{symbol} detail',
+  'More detail': 'More',
   Summary: 'Summary',
   Volatility: 'Volatility',
   Fundamentals: 'Fundamentals',

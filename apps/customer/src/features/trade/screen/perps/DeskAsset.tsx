@@ -1,6 +1,8 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { useWhenSet } from '../../../../shared/outside';
-import { Button, InfoTip } from '@intafaced/ui/lit';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
+import { ChevronDown } from 'lucide-react';
+import { useResizeObserver, useWhenSet } from '../../../../shared/outside';
+import { Button, InfoTip, Menu } from '@intafaced/ui/lit';
 import {
   direction,
   fmtAmount,
@@ -107,19 +109,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
             {t(spot ? 'Sell' : 'Short')}
           </Button>
         </div>
-        <div className="scan-tabs lt-scroll-row" role="group" aria-label={t('Asset detail', { symbol })}>
-          {tabs.map((one) => (
-            <Button
-              key={one}
-              tone="bare"
-              className={one === tab ? 'scan-tab is-active' : 'scan-tab'}
-              aria-pressed={one === tab}
-              onClick={() => setTab(one)}
-            >
-              {t(one)}
-            </Button>
-          ))}
-        </div>
+        <DetailTabs tabs={tabs} tab={tab} onTab={setTab} label={t('Asset detail', { symbol })} />
         {tab === 'Summary' ? (
           <>
             <Range
@@ -186,6 +176,67 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
           />
         )}
       </div>
+    </div>
+  );
+}
+
+const MORE_ROOM_PX = 104;
+const TAB_GAP_PX = 16;
+
+function DetailTabs({ tabs, tab, onTab, label }: { tabs: readonly Tab[]; tab: Tab; onTab: (tab: Tab) => void; label: string }) {
+  const { t } = assetCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
+  const row = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState<number>(TABS.length);
+  useResizeObserver(row, () => {
+    const el = row.current;
+    if (!el) return;
+    const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(el);
+    const room = el.clientWidth - parseFloat(paddingInlineStart) - parseFloat(paddingInlineEnd);
+    const ends: number[] = [];
+    for (const key of el.querySelectorAll<HTMLElement>('[data-detail]'))
+      ends.push((ends.at(-1) ?? -TAB_GAP_PX) + TAB_GAP_PX + key.offsetWidth);
+    const whole = ends.every((end) => end <= room);
+    setFits(whole ? TABS.length : ends.filter((end) => end <= room - MORE_ROOM_PX - TAB_GAP_PX).length);
+  });
+  const past = desktop ? tabs.slice(fits) : [];
+  const away = past.includes(tab);
+  return (
+    <div
+      ref={row}
+      className={desktop ? 'scan-tabs' : 'scan-tabs lt-scroll-row'}
+      role="group"
+      aria-label={label}
+      data-has-more={past.length > 0 ? '' : undefined}
+    >
+      {tabs.map((one) => (
+        <Button
+          key={one}
+          tone="bare"
+          className={one === tab ? 'scan-tab is-active' : 'scan-tab'}
+          aria-pressed={one === tab}
+          data-detail={one}
+          data-past-room={past.includes(one) ? '' : undefined}
+          onClick={() => onTab(one)}
+        >
+          {t(one)}
+        </Button>
+      ))}
+      {past.length > 0 ? (
+        <Menu
+          tone="bare"
+          align="end"
+          className={away ? 'scan-tab scan-tab-more is-active' : 'scan-tab scan-tab-more'}
+          testId="perps-asset-more"
+          label={
+            <>
+              {away ? t(tab) : t('More detail')}
+              <ChevronDown aria-hidden="true" size={12} />
+            </>
+          }
+          items={past.map((one) => ({ key: one, label: t(one), chosen: one === tab, onSelect: () => onTab(one) }))}
+        />
+      ) : null}
     </div>
   );
 }

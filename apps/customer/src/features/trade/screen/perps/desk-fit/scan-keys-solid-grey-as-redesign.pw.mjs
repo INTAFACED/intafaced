@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, startScan, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -12,6 +12,24 @@ for (const { width, height } of [
   }) => {
     await openDesk(page, width, height);
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
+    const add = page.getByTestId('perps-scan-filter');
+    await expect(add).toHaveText('Add filter');
+    const [named, key] = await Promise.all([page.getByTestId('perps-scan-saved').boundingBox(), add.boundingBox()]);
+    expect(key.x, 'Add filter stands to the right of the scan’s name').toBeGreaterThanOrEqual(named.x + named.width - 0.5);
+    if (width < 1710) {
+      await expect(page.locator('.scan-chips'), 'a narrow scanner keeps its height for rows').toHaveCount(0);
+      const starts = page.getByTestId('perps-scan-starts');
+      const chosen = (name) => starts.getByRole('button', { name, exact: true });
+      await page.getByTestId('perps-scan-saved').click();
+      await expect(chosen('Every market')).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await startScan(page, 'Biggest gainers');
+      await expect(page.getByTestId('perps-scan-saved')).toHaveText('Biggest gainers');
+      await page.getByTestId('perps-scan-saved').click();
+      await expect(chosen('Biggest gainers')).toHaveAttribute('aria-pressed', 'true');
+      await expect(chosen('Every market')).toHaveAttribute('aria-pressed', 'false');
+      return;
+    }
     const chips = page.locator('.scan-chips').first();
     await expect(chips).toBeVisible();
     const read = () =>
@@ -37,7 +55,7 @@ for (const { width, height } of [
         });
       });
     const keys = await read();
-    expect(keys.map((k) => k.words)).toContain('Add filter');
+    expect(keys.map((k) => k.words)).toContain('Biggest gainers');
     expect(keys.length).toBeGreaterThan(1);
     for (const k of keys)
       expect([k.filled, k.edge, k.quiet, k.weight, k.corners, k.inset, k.ring], k.words).toEqual([
@@ -51,15 +69,6 @@ for (const { width, height } of [
       ]);
 
     await chips.locator('.scan-chip').first().click();
-    if (width < 1710) {
-      const now = page.getByTestId('perps-scan-starts');
-      await expect(now).toHaveText('Biggest gainers');
-      await now.click();
-      const first = page.getByRole('menuitemradio', { name: 'Biggest gainers', exact: true });
-      await expect(first).toHaveAttribute('aria-checked', 'true');
-      await expect(page.getByRole('menuitemradio', { name: 'Every market', exact: true })).toHaveAttribute('aria-checked', 'false');
-      return;
-    }
     await expect(page.locator('.scan-chip[aria-pressed="true"]').first()).toBeVisible();
     const on = await page
       .locator('.scan-chip[aria-pressed="true"]')

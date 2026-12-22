@@ -65,6 +65,12 @@
 .pd-frame .lt-split-cell {
   overflow: hidden;
 }
+.pd-room[data-ticket-first] {
+  --pd-least-ticket: 18rem;
+}
+.pd-room[data-ticket-first] .pd-frame > .lt-split-cell:has(> .pd-slot[data-panel='order']) {
+  min-inline-size: var(--pd-least-ticket);
+}
 /* A part that is itself split fills its cell, so every panel down the tree takes the height its share gives it. */
 .pd-frame .lt-split-cell > .lt-split,
 .pd-frame .lt-split-cell > :is(.pd-slot, .pd-column) {
