@@ -130,7 +130,7 @@
   }
   .ln-more-area ul {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--app-sheet-w) * 0.55), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--app-sheet-w) * 0.48), 1fr));
     column-gap: var(--app-sp-5);
   }
   .ln-more-areahead {
@@ -1292,9 +1292,31 @@
   .ln-article ul > li::marker {
     color: var(--app-text-3);
   }
+  .ln-learn meter,
+  .ln-article meter {
+    appearance: none;
+    block-size: var(--app-bar-thin);
+    border: 0;
+    background: var(--app-line-2);
+  }
   .ln-article meter {
     inline-size: 100%;
     max-inline-size: calc(var(--app-sheet-w) * 0.5);
+  }
+  :is(.ln-learn, .ln-article) meter::-webkit-meter-inner-element {
+    display: block;
+  }
+  :is(.ln-learn, .ln-article) meter::-webkit-meter-bar {
+    block-size: 100%;
+    border: 0;
+    border-radius: 0;
+    background: var(--app-line-2);
+  }
+  :is(.ln-learn, .ln-article) meter::-webkit-meter-optimum-value {
+    background: var(--app-portfolio-accent);
+  }
+  :is(.ln-learn, .ln-article) meter::-moz-meter-bar {
+    background: var(--app-portfolio-accent);
   }
 
   @media (max-width: 1279px) {
@@ -1307,6 +1329,15 @@
     }
     .ln-fees .ws-head {
       flex-wrap: wrap;
+    }
+    .ln-fees .ws-head:has(> h1) {
+      padding-block-start: var(--app-sp-2);
+    }
+    .ln-learn .ws-main .learn-section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ln-learn .ws-main .learn-head {
+      grid-row: auto;
     }
     .ln-fees .ws-head > h1 {
       flex: none;
