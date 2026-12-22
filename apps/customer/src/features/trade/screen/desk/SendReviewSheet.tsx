@@ -16,7 +16,6 @@ export function SendReviewSheet<A, T>({
   confirmLabel,
   asOf,
   note,
-  back,
   children,
 }: {
   review: SendReview<A, T>;
@@ -25,7 +24,6 @@ export function SendReviewSheet<A, T>({
   confirmLabel: string;
   asOf: string | null;
   note?: string;
-  back?: string;
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
@@ -40,7 +38,7 @@ export function SendReviewSheet<A, T>({
       footer={
         <>
           <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={review.close}>
-            {back ?? t('Cancel')}
+            {t('Cancel')}
           </Button>
           <Button
             tone="primary"

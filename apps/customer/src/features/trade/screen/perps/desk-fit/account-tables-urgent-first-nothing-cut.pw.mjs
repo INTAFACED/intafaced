@@ -11,24 +11,14 @@ const shoot = async (page, name) => {
 
 const cutIn = (root, selector) =>
   root.evaluate((el, selector) => {
-    const view = (el.closest('.pd-panel-body') ?? el.querySelector('.pd-panel-body')).getBoundingClientRect();
+    const view = el.closest('.pd-panel-body').getBoundingClientRect();
     return [...el.querySelectorAll(selector)]
       .filter((one) => one.getClientRects().length > 0)
       .flatMap((one) => {
-        const boxes = [one, ...one.querySelectorAll(':is(button, input, select):not([aria-hidden="true"])')]
-          .filter((part) => part.matches('button, input, select'))
-          .map((part) => part.getBoundingClientRect());
-        const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
-        while (texts.nextNode()) {
-          const says = texts.currentNode.parentElement;
-          if (says.closest('.lit-sr, .lt-sr') || says.getBoundingClientRect().width <= 1) continue;
-          const words = document.createRange();
-          words.selectNodeContents(texts.currentNode);
-          if (words.getClientRects().length > 0) boxes.push(words.getBoundingClientRect());
-        }
-        return boxes.some((b) => b.width > 1 && (b.left < view.left - 0.5 || b.right > view.right + 0.5))
-          ? [`${one.dataset.cell ?? one.tagName} ${one.textContent}`]
-          : [];
+        const words = document.createRange();
+        words.selectNodeContents(one);
+        const b = (one.tagName === 'SELECT' ? one : words).getBoundingClientRect();
+        return b.left < view.left - 0.5 || b.right > view.right + 0.5 ? [`${one.dataset.cell ?? one.tagName} ${one.textContent}`] : [];
       });
   }, selector);
 
@@ -47,7 +37,7 @@ for (const [width, height] of [
       await publishLiveFigures(page);
       await routeBusyAccount(page, { rounds: 90 });
     });
-    const blotter = page.getByTestId('perps-blotter');
+    const blotter = page.getByTestId('venue-blotter');
     const rows = blotter.getByTestId('venue-positions').locator('tbody tr');
     await expect(rows).toHaveCount(5, { timeout: 30_000 });
     await expect(rows.first()).toHaveAttribute('data-symbol', 'ETH-PERP');

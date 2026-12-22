@@ -56,11 +56,11 @@ for (const { width, height } of [
     expect(market.cut, at).toEqual([]);
     expect(market.offLine, at).toEqual([]);
     if (width === 1710) {
-      expect(market.font, at).toBe('12px 520');
+      expect(market.font, at).toBe('13px 700');
       expect(market.markMiddle - market.wordEnd, at).toBeGreaterThanOrEqual(15.5);
       expect(market.markMiddle - market.wordEnd, at).toBeLessThanOrEqual(18);
-      expect(market.lockMiddle - market.markMiddle, at).toBeGreaterThanOrEqual(36.5);
-      expect(market.lockMiddle - market.markMiddle, at).toBeLessThanOrEqual(39.5);
+      expect(market.lockMiddle - market.markMiddle, at).toBeGreaterThanOrEqual(42.5);
+      expect(market.lockMiddle - market.markMiddle, at).toBeLessThanOrEqual(45.5);
     }
     await foot.getByTestId('perps-chart-of-menu').click();
     await expect(page.getByTestId('perps-chart-of-option')).toBeDisabled();

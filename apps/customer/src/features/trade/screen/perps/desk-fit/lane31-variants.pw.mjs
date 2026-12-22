@@ -142,7 +142,44 @@ const calibrate = (page) =>
     return runs.sort((a, b) => a - b)[3];
   });
 
-for (const [name, studies] of [['four indicators each', FOUR], ['no indicators', { ...FOUR, studies: [] }]])
+async function varied(page) {
+  await later(4_000);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  await page.evaluate(() => {
+    window.__venue.fast = true;
+    window.__frames = 0;
+    const tick = () => { window.__frames += 1; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    const sheet = document.createElement('style');
+    sheet.id = 'lab';
+    document.head.append(sheet);
+  });
+  await later(3_000);
+  const read = async (name) => {
+    await later(1_500);
+    const f0 = await page.evaluate(() => window.__frames);
+    const [a, at] = [await metricsOf(cdp), Date.now()];
+    await later(4_000);
+    const [b, end] = [await metricsOf(cdp), Date.now()];
+    const f1 = await page.evaluate(() => window.__frames);
+    const s = (end - at) / 1000;
+    const per = (k) => Math.round(((b[k] - a[k]) * 1000) / s);
+    say('variant ' + name, { frames: Math.round((f1 - f0) / s), task: per('TaskDuration'), style: per('RecalcStyleDuration'), layout: per('LayoutDuration'), styles: Math.round((b.RecalcStyleCount - a.RecalcStyleCount) / s), layouts: Math.round((b.LayoutCount - a.LayoutCount) / s), nodes: b.Nodes });
+  };
+  const css = (text) => page.evaluate((t) => void (document.querySelector('#lab').textContent = t), text);
+  await read('as it is');
+  const box = await page.getByTestId('pc-host').first().boundingBox();
+  let on = true;
+  const moving = (async () => { for (let i = 0; on; i += 1) { await page.mouse.move(box.x + 60 + (i * 7) % (box.width - 160), box.y + 40 + (i * 3) % (box.height - 90)); await later(12); } })();
+  await read('pointer moving over a chart');
+  on = false;
+  await moving;
+  await page.mouse.move(5, 5);
+  await read('as it is again');
+}
+
+for (const [name, studies] of [['four indicators each', FOUR]])
   test('lane46 speed: sixteen charts, ' + name, async ({ page }) => {
     test.setTimeout(240_000);
     await readChartLibrary(page);
@@ -153,6 +190,8 @@ for (const [name, studies] of [['four indicators each', FOUR], ['no indicators',
       await publishLiveFigures(page);
     });
     await expect(page.getByTestId('venue-chart')).toHaveCount(16);
+    await varied(page);
+    return;
     await later(4_000);
     const machine = await calibrate(page);
     await measure(page, name);

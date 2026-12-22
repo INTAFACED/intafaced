@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { useWallet } from '../../protocol';
-import { Fold } from '../screen/futures/Fold';
 import { venueCopy } from './venue-copy';
 
 const NETWORK_NAMES: Readonly<Record<number, string>> = {
@@ -19,7 +18,7 @@ function networkWords(chainId: number | null | undefined): string {
   return name ? `${name} (${chainId})` : String(chainId);
 }
 
-export function WalletBar({ drawKey, folded = false }: { drawKey?: (key: WalletKey) => ReactNode; folded?: boolean }) {
+export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode }) {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
   if (drawKey) {
@@ -41,50 +40,6 @@ export function WalletBar({ drawKey, folded = false }: { drawKey?: (key: WalletK
       </>
     );
   }
-  const wrongNetwork =
-    wallet.guard && !wallet.guard.ok ? (
-      <p role="alert">
-        {t('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-        <Button tone="primary" onClick={() => void wallet.switchNetwork()}>
-          {t('Switch network')}
-        </Button>
-      </p>
-    ) : null;
-  if (folded && wallet.status === 'connected' && wallet.address) {
-    const address = wallet.address.toLowerCase();
-    return (
-      <section aria-label={t('Your wallet')} data-testid="venue-wallet">
-        <Fold
-          name={t('Your wallet')}
-          aside={
-            <span className="lt-mono" title={address} data-testid="venue-wallet-address">
-              {address}
-            </span>
-          }
-        >
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono lt-wrap">{address}</dd>
-            </div>
-            <div>
-              <dt>{t('Network')}</dt>
-              <dd>{networkWords(wallet.chainId)}</dd>
-            </div>
-          </dl>
-          <Button tone="secondary" size="sm" onClick={wallet.disconnect}>
-            {t('Disconnect')}
-          </Button>
-        </Fold>
-        {wrongNetwork}
-        {wallet.problem ? (
-          <p className="lt-refusal" role="alert">
-            {wallet.problem}
-          </p>
-        ) : null}
-      </section>
-    );
-  }
   return (
     <section className="lt-stack" aria-label={t('Your wallet')} data-testid="venue-wallet">
       <h2>{t('Your wallet')}</h2>
@@ -102,7 +57,14 @@ export function WalletBar({ drawKey, folded = false }: { drawKey?: (key: WalletK
               <dd className="app-label">{networkWords(wallet.chainId)}</dd>
             </div>
           </dl>
-          {wrongNetwork}
+          {wallet.guard && !wallet.guard.ok ? (
+            <p role="alert">
+              {t('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
+              <Button tone="primary" onClick={() => void wallet.switchNetwork()}>
+                {t('Switch network')}
+              </Button>
+            </p>
+          ) : null}
           <div className="lt-actions">
             <Button tone="secondary" onClick={wallet.disconnect}>
               {t('Disconnect')}

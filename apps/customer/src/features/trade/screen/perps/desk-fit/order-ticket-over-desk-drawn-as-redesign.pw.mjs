@@ -43,7 +43,6 @@ for (const [width, height] of [
         };
         const text1 = role('--lit-text-1');
         const text2 = role('--lit-text-2');
-        const role2 = role('--ds-summit-secondary');
         const focus = role('--lit-focus');
         probe.remove();
         const price = el.querySelector('[data-testid="perps-ticket-price"]').closest('.lt-field');
@@ -82,14 +81,10 @@ for (const [width, height] of [
             size: style(price.querySelector(':scope > small')).fontSize,
             color: style(price.querySelector(':scope > small')).color,
           },
-          estimate: [
-            style('.pdt-estimate .lt-strong').fontWeight,
-            style(el.querySelector('.pdt-estimate > .lt-note') ?? '[data-testid="perps-ticket-available"] > span').color,
-          ],
+          estimate: [style('.pdt-estimate .lt-strong').fontWeight, style('.pdt-estimate > .lt-note').color],
           keys: keys.map((k) => [k.getBoundingClientRect().height, style(k).borderRadius, style(k).fontWeight]),
           keyGap: style('.pdt-keys').columnGap,
           text1,
-          words: el.closest('[data-summit-surface]') ? role2 : text2,
           text2,
           focus,
           cut: [
@@ -110,22 +105,16 @@ for (const [width, height] of [
 
     expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
     expect(look.title).toEqual({ size: width < 1024 ? '17px' : '16px', gap: '8px', market: '700' });
-    expect(look.sides).toEqual(
-      width < 1024
-        ? { height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] }
-        : { height: 28, padding: '2px', gap: '2px', chosen: [24, '600'], other: ['540', look.words] },
-    );
-    expect(look.fields).toEqual(
-      width < 1024
-        ? { gap: '0px', name: look.text1, control: 32, radius: '4px' }
-        : { gap: '6px', name: look.words, control: 30, radius: '4px' },
-    );
+    expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
+    expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
     expect(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);
-    expect(look.bidAsk).toEqual({ underName: true, size: width < 1024 ? '10.5px' : '11px', color: look.words });
-    const key = [32, '4px', width < 1024 ? '700' : '570'];
-    expect(look.estimate).toEqual([width < 1024 ? '700' : '600', look.words]);
-    expect(look.keys).toEqual([key, key]);
-    expect(look.keyGap).toBe(width < 1024 ? '8px' : '6px');
+    expect(look.bidAsk).toEqual({ underName: true, size: width < 1024 ? '10.5px' : '11px', color: look.text2 });
+    expect(look.estimate).toEqual(['700', look.text2]);
+    expect(look.keys).toEqual([
+      [32, '4px', '700'],
+      [32, '4px', '700'],
+    ]);
+    expect(look.keyGap).toBe('8px');
     expect(look.cut).toEqual([]);
   });
 }

@@ -22,7 +22,6 @@ import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
 import { useVenueApi } from './venue-words';
-import { Fold } from '../screen/futures/Fold';
 import { DeskSigningContext, SESSION_NEEDED } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
@@ -97,12 +96,10 @@ export function DeskSessionScope({
   );
 }
 
-export function DeskSessionLine({ folded = false }: { folded?: boolean }) {
+export function DeskSessionLine({ whyFolded = false }: { whyFolded?: boolean }) {
   const desk = useContext(DeskSessionContext);
-  return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} folded={folded} /> : null;
+  return desk?.owner ? <VenueSessionPanel session={desk.session} owner={desk.owner} status={desk.status} whyFolded={whyFolded} /> : null;
 }
-
-export const useDeskStatus = (): VenueUp | null => useContext(DeskSessionContext)?.status ?? null;
 
 export function useSessionWanted(code: string | undefined): boolean {
   const desk = useContext(DeskSessionContext);
@@ -137,7 +134,7 @@ export function VenueSessionPanel({
   status,
   startOnly = false,
   standing = false,
-  folded = false,
+  whyFolded = false,
   onStart,
 }: {
   session: DeskSession;
@@ -145,7 +142,7 @@ export function VenueSessionPanel({
   status: VenueUp;
   startOnly?: boolean;
   standing?: boolean;
-  folded?: boolean;
+  whyFolded?: boolean;
   onStart?: (result: SessionStartResult) => void;
 }) {
   const { t } = venueCopy.useCopy();
@@ -237,12 +234,21 @@ export function VenueSessionPanel({
       if (!sent.ok && sent.reason !== 'uncertain') setSaid({ tone: 'alert', text: t('Session start refused', { detail: sent.message }) });
     });
 
-  const why = t('Session why', { venue: status.venue.displayName });
-  const live = folded && line?.line === 'live' ? line : null;
-  const body = (
-    <>
+  return (
+    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
+      {whyFolded ? (
+        <details className="sm-risk-info">
+          <summary>{t('Session title')}</summary>
+          <p className="lt-hint">{t('Session why', { venue: status.venue.displayName })}</p>
+        </details>
+      ) : (
+        <>
+          <h2>{t('Session title')}</h2>
+          <p className="lt-hint">{t('Session why', { venue: status.venue.displayName })}</p>
+        </>
+      )}
       {line ? (
-        <p role={live ? undefined : 'status'} data-testid={live ? undefined : 'venue-session-line'} data-session={line.line}>
+        <p role="status" data-testid="venue-session-line" data-session={line.line}>
           {lineText()}
         </p>
       ) : null}
@@ -267,8 +273,8 @@ export function VenueSessionPanel({
         <div className="lt-actions">
           {line.offer === 'start' ? (
             <Button
-              tone={standing || folded ? 'secondary' : 'primary'}
-              size={folded ? 'sm' : undefined}
+              tone={standing || whyFolded ? 'secondary' : 'primary'}
+              size={whyFolded ? 'sm' : undefined}
               disabled={busy !== null}
               onClick={() => void start()}
               data-testid="venue-session-start"
@@ -276,43 +282,12 @@ export function VenueSessionPanel({
               {busy === 'start' ? t('Session starting') : t('Session start')}
             </Button>
           ) : (
-            <Button
-              tone="secondary"
-              size={folded ? 'sm' : undefined}
-              disabled={busy !== null}
-              onClick={() => void end()}
-              data-testid="venue-session-end"
-            >
+            <Button tone="secondary" disabled={busy !== null} onClick={() => void end()} data-testid="venue-session-end">
               {busy === 'end' ? t('Session ending') : t('Session end')}
             </Button>
           )}
         </div>
       ) : null}
-    </>
-  );
-  if (folded)
-    return (
-      <Fold
-        name={t('Session title')}
-        aside={
-          live ? (
-            <small role="status" data-testid="venue-session-line" data-session="live">
-              {live.validUntil ? t('Session on until', { time: at(live.validUntil) }) : t('Session on')}
-            </small>
-          ) : null
-        }
-        open={line !== null && live === null}
-        data-testid="venue-session"
-      >
-        {body}
-        <p className="ac-note">{why}</p>
-      </Fold>
-    );
-  return (
-    <section className="lt-stack" aria-label={t('Session title')} data-testid="venue-session">
-      <h2>{t('Session title')}</h2>
-      <p className="lt-hint">{why}</p>
-      {body}
     </section>
   );
 }

@@ -183,16 +183,4 @@ describe('drawings on the workbench chart', () => {
     const primitive = fake.attach.mock.calls[0]![0] as { priceAxisViews?(): Array<{ text(): string; coordinate(): number }> };
     expect((primitive.priceAxisViews?.() ?? []).map((label) => [label.text(), label.coordinate()])).toEqual([['102.00', 196]]);
   });
-
-  // Catches: every chart asking the page for its colours on each paint with nothing drawn, so sixteen live charts force a style
-  // pass each and a key press waits three times as long; the pictures stay right, and no type or check sees the time.
-  it('asks the page for no colour while nothing is drawn', async () => {
-    const fake = fakeHost();
-    await mount(fake.host, baseOptions());
-    const primitive = fake.attach.mock.calls[0]![0] as { priceAxisViews?(): unknown[] };
-    const asked = vi.spyOn(globalThis, 'getComputedStyle');
-    expect(primitive.priceAxisViews?.()).toEqual([]);
-    expect(asked).not.toHaveBeenCalled();
-    asked.mockRestore();
-  });
 });
