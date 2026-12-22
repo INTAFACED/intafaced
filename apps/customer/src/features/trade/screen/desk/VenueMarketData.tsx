@@ -184,7 +184,7 @@ export function VenueMarketPanel({
             </div>
             <div className="lt-canvas">
               {chart === null && candles.failure ? (
-                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} />
               ) : chart === null ? (
                 <p className="lt-note" role="status">
                   {t('Reading the venue')}
