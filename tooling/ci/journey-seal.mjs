@@ -10,8 +10,10 @@ import {
   BASELINE_PATH,
   BETA_GATE,
   JOURNEYS_ARTIFACT,
+  countedSteps,
   fetchInputs,
   isMainRun,
+  journeyFilesAt,
   judge,
   judgeOwn,
   provenAt,
@@ -941,13 +943,7 @@ const baseInputs = () =>
     memo: new Map(),
   });
 
-export function journeyFilesAt(root) {
-  try {
-    return new Set(readdirSync(join(root, 'apps/customer/tests/real-app')).filter((f) => f.endsWith('.pw.mjs')));
-  } catch {
-    return null;
-  }
-}
+export { journeyFilesAt };
 
 export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, headMoney = null, headBaseline = null }) {
   const { baseline, money, reports, memo } = inputs;
@@ -994,6 +990,7 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
     headMoney,
     headBaseline: headMoney ? (headBaseline ?? baseline) : null,
     offBeta,
+    listed: countedSteps({ steps: Object.keys(headMoney ?? money), orders: inputs.orders ?? {}, walks: onMain }),
   });
   const lastPass = {};
   for (const { step } of v.red) {
