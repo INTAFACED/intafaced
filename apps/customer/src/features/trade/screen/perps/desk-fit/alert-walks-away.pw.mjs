@@ -42,6 +42,7 @@ for (const [width, height] of [
     await dialog.getByRole('textbox', { name: 'Note' }).fill('Sell half here');
     await expect(dialog.getByRole('combobox', { name: 'Trigger' })).toHaveValue('greater_than');
     const repeat = dialog.getByRole('combobox', { name: 'Repeat' });
+    await dialog.getByRole('heading', { name: 'Add price alert' }).hover();
     expect((await sized(repeat, 'background-image'))['background-image'], 'one arrow').toBe('none');
     await repeat.hover();
     const pointed = await sized(repeat, 'background-image', 'background-size');
