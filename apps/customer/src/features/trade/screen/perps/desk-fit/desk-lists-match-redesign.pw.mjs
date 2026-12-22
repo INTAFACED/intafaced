@@ -75,7 +75,14 @@ for (const [width, height] of COMPUTERS) {
       return {
         inset: range.getBoundingClientRect().left - panel.getBoundingClientRect().left - panel.clientLeft,
         group,
-        fills: [...new Set([row, ...row.querySelectorAll('td')].map((el) => getComputedStyle(el).backgroundColor))],
+        fills: [
+          ...new Set(
+            [row, ...row.querySelectorAll('td')].map((el) => {
+              const own = getComputedStyle(el).backgroundColor;
+              return own === 'rgba(0, 0, 0, 0)' ? getComputedStyle(row).backgroundColor : own;
+            }),
+          ),
+        ],
         tint: drawn(row, `color-mix(in srgb, var(${link}) 13%, var(--lit-solid-bg))`, 'background-color'),
         rankSize: parseFloat(getComputedStyle(rank).fontSize),
         rankColour: getComputedStyle(rank).color,
