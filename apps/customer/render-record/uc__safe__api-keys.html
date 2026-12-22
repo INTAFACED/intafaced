@@ -79,22 +79,55 @@
 <div lang="en" style="display: contents;">
 <div lang="en">
 <div data-system="app" class="app-shell app-scope" aria-label="API keys">
-<div data-room="api-keys">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">API keys</h1>
-</div>
-<div class="app-c8 app-stack app-stack--col">
-<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-cap">
-<div class="app-panel__head">
-<h2 class="app-head" id="api-keys-cap">Keys on this account</h2>
+<div data-room="api-keys" class="ak-room">
+<div class="ws" data-side="true" data-testid="api-keys-desk">
+<div class="ws-main">
+<section class="ws-pane ak-head" aria-labelledby="api-keys-title">
+<header class="ws-head">
+<h1 class="app-title" id="api-keys-title">API keys</h1>
+<span class="ws-sub">Keys your own programs and agents use. Each one reaches only what it is given.</span>
+<div class="ws-tools">
 <button type="button" class="app-key app-key--quiet">Revoke all keys</button>
 </div>
-<div id="api-keys-cap-reason" role="status">
-<p class="app-pline app-pline--top">3 of 3 keys in use. Revoked and ended keys do not count.</p> <p class="app-pline">This account holds as many keys as it may. Revoke one to make another.</p>
+</header>
+<div class="ws-body">
+<dl class="ws-stats">
+<div>
+<dt>Live keys</dt>
+<dd class="app-num">3 of 3</dd>
+</div>
+<div>
+<dt>Agent keys</dt>
+<dd class="app-num">1</dd>
+</div>
+<div>
+<dt>Never used</dt>
+<dd class="app-num">0</dd>
+</div>
+<div>
+<dt>End within 30 days</dt>
+<dd class="app-num">1</dd>
+</div>
+<div>
+<dt>Revoked or ended</dt>
+<dd class="app-num">1</dd>
+</div>
+</dl>
+</div>
+</section>
+<section class="ws-pane ak-keys" aria-labelledby="api-keys-cap" data-testid="security__card">
+<header class="ws-head">
+<h2 class="app-head" id="api-keys-cap">Keys on this account</h2>
+</header>
+<div class="ws-body">
+<div id="api-keys-cap-reason" role="status" class="ak-cap">
+<p>3 of 3 keys in use. Revoked and ended keys do not count.</p>
+<p>
+<b>This account holds as many keys as it may. Revoke one to make another.</b>
+</p>
 </div>
 <div class="app-keys">
-<table data-testid="api-keys__table" class="app-table app-keys__table" aria-label="Keys on this account">
+<table data-testid="api-keys__table" class="app-table app-keys__table ak-table" aria-label="Keys on this account">
 <thead>
 <tr>
 <th scope="col">Name</th>
@@ -109,7 +142,7 @@
 </tr>
 </thead>
 <tbody>
-<tr data-key-id="7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
+<tr data-key-id="7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d" data-current="true">
 <th scope="row">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
@@ -128,13 +161,13 @@
 <span class="app-sr" data-cell="scopes">
 <bdi lang="und">trade:read, trade:write</bdi>
 </span>
-<span class="app-sr" data-cell="ips">Any address</span>
+<span class="ak-sub" data-cell="ips">Any address</span>
 </td>
 <td>
 <span class="app-keys__line">
 <code lang="und" class="app-t2">ifc_7Qd2f3</code>
 </span>
-<span class="app-sr" data-cell="mode">Live</span>
+<span class="ak-sub" data-cell="mode">Live</span>
 </td>
 <td class="app-t2">
 <time datetime="2026-10-21T10:00:00.000Z" dir="auto">21 Oct</time>
@@ -173,13 +206,13 @@
 <span class="app-sr" data-cell="scopes">
 <bdi lang="und">trade:read</bdi>
 </span>
-<span class="app-sr" data-cell="ips">Any address</span>
+<span class="ak-sub" data-cell="ips">Any address</span>
 </td>
 <td>
 <span class="app-keys__line">
 <code lang="und" class="app-t2">ifc_2Mx99b</code>
 </span>
-<span class="app-sr" data-cell="mode">Live</span>
+<span class="ak-sub" data-cell="mode">Live</span>
 </td>
 <td class="app-t2">
 <time datetime="2026-10-20T08:00:00.000Z" dir="auto">20 Oct</time>
@@ -219,13 +252,13 @@
 <span class="app-sr" data-cell="scopes">
 <bdi lang="und">trade:read, trade:write</bdi>
 </span>
-<span class="app-sr" data-cell="ips">Any address</span>
+<span class="ak-sub" data-cell="ips">Any address</span>
 </td>
 <td>
 <span class="app-keys__line">
 <code lang="und" class="app-t2">ifc_K41p0e</code>
 </span>
-<span class="app-sr" data-cell="mode">Live</span>
+<span class="ak-sub" data-cell="mode">Live</span>
 </td>
 <td class="app-t2">
 <time datetime="2026-10-21T11:46:00.000Z" dir="auto">21 Oct</time>
@@ -245,7 +278,7 @@
 </span>
 </td>
 </tr>
-<tr data-key-id="4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f80">
+<tr data-key-id="4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f80" data-closed="">
 <th scope="row">
 <span class="app-table__mk">
 <span class="app-row__lead" aria-hidden="true">
@@ -264,13 +297,13 @@
 <span class="app-sr" data-cell="scopes">
 <bdi lang="und">trade:read, trade:write</bdi>
 </span>
-<span class="app-sr" data-cell="ips">Any address</span>
+<span class="ak-sub" data-cell="ips">Any address</span>
 </td>
 <td>
 <span class="app-keys__line">
 <code lang="und" class="app-t2">ifc_9Tz0c1</code>
 </span>
-<span class="app-sr" data-cell="mode">Live</span>
+<span class="ak-sub" data-cell="mode">Live</span>
 </td>
 <td class="app-t2">
 <time datetime="2026-10-01T09:00:00.000Z" dir="auto">1 Oct</time>
@@ -290,7 +323,9 @@
 </tbody>
 </table>
 </div>
+</div>
 </section>
+<div class="ws-row" style="--ws-cols: minmax(0, 1fr) minmax(0, 1.3fr);">
 <section class="app-ledger-list" data-testid="api-keys__usage" aria-labelledby="api-keys-usage">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-usage">Usage</h2>
@@ -439,7 +474,95 @@
 </ul>
 </section>
 </div>
-<div class="app-c4 app-stack app-stack--col">
+</div>
+<aside class="ws-side" aria-label="The chosen key, its limits and how to keep keys safe">
+<section class="ws-pane ak-chosen" aria-labelledby="api-keys-chosen" data-testid="api-keys__chosen">
+<header class="ws-head">
+<h2 class="app-head" id="api-keys-chosen">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+<bdi lang="und">Grid bot</bdi>
+</h2>
+<div class="ws-tools">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Active</span>
+</div>
+</header>
+<div class="ws-body">
+<p class="ak-chosen__id">
+<code lang="und">ifc_7Qd2f3</code>
+</p>
+<dl class="ws-pairs" aria-label="Grid bot">
+<div>
+<dt>Can do</dt>
+<dd class="app-num">Read and trade</dd>
+</div>
+<div>
+<dt>Calls from</dt>
+<dd class="app-num">Any address</dd>
+</div>
+<div>
+<dt>Reaches</dt>
+<dd class="app-num">This account</dd>
+</div>
+<div>
+<dt>Mode</dt>
+<dd class="app-num">Live</dd>
+</div>
+<div>
+<dt>Signed requests</dt>
+<dd class="app-num">Not required</dd>
+</div>
+<div>
+<dt>Created</dt>
+<dd class="app-num">
+<time datetime="2026-10-06T09:00:00.000Z" dir="auto">6 Oct 2026</time>
+</dd>
+</div>
+<div>
+<dt>Last used</dt>
+<dd class="app-num">
+<time datetime="2026-10-21T10:00:00.000Z" dir="auto">21 Oct</time>
+</dd>
+</div>
+<div>
+<dt>Ends</dt>
+<dd class="app-num">
+<time datetime="2027-01-06T09:00:00.000Z" dir="auto">6 Jan 2027</time>
+</dd>
+</div>
+<div>
+<dt>Calls on record</dt>
+<dd class="app-num">1,284</dd>
+</div>
+</dl>
+<h3 class="ak-chosen__sub">Rights</h3>
+<ul class="ak-rights">
+<li>
+<span aria-hidden="true">◦</span>
+<span>Trading: see</span>
+<code lang="und">trade:read</code>
+</li>
+<li>
+<span aria-hidden="true">•</span>
+<span>Trading: make changes</span>
+<code lang="und">trade:write</code>
+</li>
+<li data-never="">
+<span aria-hidden="true">×</span>
+<span>
+<b>Never</b> No key can withdraw or move money off the platform. That needs you, signed in on a device.</span>
+</li>
+</ul>
+<div class="ak-chosen__acts">
+<a class="app-key app-key--grey" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">Open key settings</a>
+<button type="button" class="app-key app-key--quiet">Revoke this key</button>
+</div>
+</div>
+</section>
 <section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-safety">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-safety">Keeping a key safe</h2>
@@ -499,24 +622,6 @@
 </li>
 </ul>
 </section>
-<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-apps">
-<div class="app-panel__head">
-<h2 class="app-head" id="api-keys-apps">Connected apps</h2>
-</div>
-<details class="app-keys__choice">
-<summary class="app-row">
-<span class="app-row__main">No connected apps.</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</summary>
-<p class="app-pline">This platform gives no outside app access to an account, so there is none to remove.</p>
-<p class="app-pline">Your own programs use API keys.</p>
-</details>
-</section>
 <section class="app-ledger-list" data-testid="api-keys__limits" aria-labelledby="api-keys-limits">
 <div class="app-panel__head">
 <h2 class="app-head" id="api-keys-limits">Limits</h2>
@@ -542,6 +647,24 @@
 <p class="app-pline">
 <time datetime="2026-10-21T12:00:00.000Z">As of 12:00 UTC.</time> <a class="app-link" href="/developers/rate-limits">Ask for more in Developers.</a>
 </p>
+</section>
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-apps">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-apps">Connected apps</h2>
+</div>
+<details class="app-keys__choice">
+<summary class="app-row">
+<span class="app-row__main">No connected apps.</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</summary>
+<p class="app-pline">This platform gives no outside app access to an account, so there is none to remove.</p>
+<p class="app-pline">Your own programs use API keys.</p>
+</details>
 </section>
 <section class="app-ledger-list" data-testid="api-version" aria-labelledby="api-version-title">
 <div class="app-panel__head">
@@ -610,7 +733,7 @@
 </li>
 </ul>
 </section>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -648,11 +771,20 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 3 -->
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 20 -->
-<div>
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 8 -->
+<div data-room="api-keys">
+<div class="app-grid">
+<div class="app-c8 app-stack app-stack--col">
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-cap">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-cap">Keys on this account</h2>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 18 -->
+<div id="api-keys-cap-reason" role="status">
+<p class="app-pline app-pline--top">3 of 3 keys in use. Revoked and ended keys do not count.</p> <p class="app-pline">This account holds as many keys as it may. Revoke one to make another.</p>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 37 -->
 <ul class="app-rows" aria-label="Keys on this account">
 <li>
 <a class="app-row" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">
@@ -782,7 +914,7 @@
 <!-- as on the desktop: 1 -->
 <span class="app-row__note app-num">
 <!-- as on the desktop: 3 -->
-<!-- not on the phone: 6 -->
+<!-- not on the phone: 7 -->
 </span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -793,7 +925,37 @@
 </a>
 </li>
 </ul>
-<!-- as on the desktop: 330 -->
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 148 -->
+<!-- not on the phone: 89 -->
+<div class="app-c4 app-stack app-stack--col">
+<!-- as on the desktop: 59 -->
+<section class="app-ledger-list" data-testid="security__card" aria-labelledby="api-keys-apps">
+<div class="app-panel__head">
+<h2 class="app-head" id="api-keys-apps">Connected apps</h2>
+</div>
+<details class="app-keys__choice">
+<summary class="app-row">
+<span class="app-row__main">No connected apps.</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</summary>
+<p class="app-pline">This platform gives no outside app access to an account, so there is none to remove.</p>
+<p class="app-pline">Your own programs use API keys.</p>
+</details>
+</section>
+<!-- as on the desktop: 26 -->
+<!-- not on the phone: 18 -->
+<!-- as on the desktop: 67 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 7 -->
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
