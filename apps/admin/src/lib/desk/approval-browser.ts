@@ -8,6 +8,7 @@ export type ApprovalEndpoint =
   | '/api/identity-ops/policy'
   | '/api/identity-ops/staff'
   | '/api/accounts/restore'
+  | '/api/accounts/deposit-unfreeze'
   | '/api/accounts/closure'
   | '/api/accounts/archive'
   | '/api/accounts/documents'

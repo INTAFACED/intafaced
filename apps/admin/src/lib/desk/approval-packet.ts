@@ -4,7 +4,7 @@ import {
   reconciliationDecimalSchema,
   type ReconciliationLifecycle,
 } from '@intafaced/contracts/ledger-reconciliation';
-import { CASE_REF, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
+import { CASE_REF, DEPOSIT_ADDRESS, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
 import { RESTORE_NO, RESTORE_SERVICES, type RestoreServiceName } from '@/lib/restore';
 import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN } from '@intafaced/contracts/ops-staff-holds';
 import { kycSelfieDecisionSchema, type KycSelfieDecision } from '@intafaced/contracts/identity-kyc-selfie';
@@ -70,6 +70,14 @@ export type DeskRequest =
     }
   | { readonly kind: 'identity.staff.invite'; readonly requestId: string; readonly email: string; readonly displayName: string }
   | { readonly kind: 'identity.account.unfreeze'; readonly userId: string; readonly reason: string; readonly version: string }
+  | {
+      readonly kind: 'pay.deposit_address.unfreeze';
+      readonly userId: string;
+      readonly networkId: string;
+      readonly address: string;
+      readonly freezeId: string;
+      readonly reason: string;
+    }
   | {
       readonly kind: 'identity.account.close';
       readonly userId: string;
@@ -218,6 +226,21 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
     if (typeof raw.version !== 'string' || !/^(?:0|[1-9]\d{0,39})$/.test(raw.version)) return null;
     return { kind: 'identity.account.unfreeze', userId: raw.userId, reason: raw.reason, version: raw.version };
+  }
+  if (raw.kind === 'pay.deposit_address.unfreeze') {
+    if (keys !== 'address,freezeId,kind,networkId,reason,userId') return null;
+    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
+    if (typeof raw.freezeId !== 'string' || !UUID.test(raw.freezeId)) return null;
+    if (typeof raw.networkId !== 'string' || !NETWORK_ID.test(raw.networkId)) return null;
+    if (typeof raw.address !== 'string' || !DEPOSIT_ADDRESS.test(raw.address)) return null;
+    return {
+      kind: 'pay.deposit_address.unfreeze',
+      userId: raw.userId,
+      networkId: raw.networkId,
+      address: raw.address,
+      freezeId: raw.freezeId,
+      reason: raw.reason,
+    };
   }
   if (raw.kind === 'identity.account.close') {
     if (keys !== 'kind,reason,reasonCode,userId,version') return null;
@@ -494,6 +517,8 @@ export function confirmPhrase(request: DeskRequest): string {
       return `INVITE ${request.email.toUpperCase()}`;
     case 'identity.account.unfreeze':
       return `UNFREEZE ACCOUNT ${request.userId.slice(0, 8)}`;
+    case 'pay.deposit_address.unfreeze':
+      return `UNFREEZE ADDRESS ${request.address.slice(0, 10)}`;
     case 'identity.account.close':
       return `CLOSE ACCOUNT ${request.userId.slice(0, 8)}`;
     case 'identity.account.reopen':
@@ -569,6 +594,8 @@ export function describeRequest(request: DeskRequest): string {
       return `Invite ${request.displayName} (${request.email}) to the console as staff. They get a one-time link by email and set their own password at first connection. They hold no role, and so can do nothing, until roles are given to them.`;
     case 'identity.account.unfreeze':
       return `Lift the staff freeze on account ${request.userId} ("${request.reason}"): its owner can sign in again. Sessions, API keys and sub-accounts revoked by the freeze stay revoked. Identity applies it only if the account is still at control version ${request.version}.`;
+    case 'pay.deposit_address.unfreeze':
+      return `Lift the compliance freeze on deposit address ${request.address} (${request.networkId}) of account ${request.userId} ("${request.reason}"). Deposits held by the freeze are judged again, and each one that has its confirmations is credited once, under the same key as any deposit. svc-pay lifts it only if freeze ${request.freezeId.slice(0, 8)} is still the open one, and refuses the founder who approved it as the one who runs it.`;
     case 'identity.account.close':
       return `Close account ${request.userId} (reason code ${request.reasonCode.replace(/_/g, ' ')}: "${request.reason}"). Its owner is signed out and cannot sign in; sessions, API keys and sub-accounts are revoked. Identity refuses while the account still has open products or balances, and applies it only if the account is still at control version ${request.version}. ${request.reasonCode === 'customer_request' ? 'Closed at the customer’s request, it can be reopened later.' : 'Closed for this reason, it cannot be reopened.'}`;
     case 'identity.account.reopen':
