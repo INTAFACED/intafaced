@@ -21,7 +21,7 @@ const readOf = (key: string, answered: unknown) => {
 
 import { SubAccountsPanel } from './venue/SubAccounts';
 import { SubAccounts } from './positions/AllVenuesPositions';
-import { MarketMarginStep } from './screen/futures/VenueFuturesDesk';
+import { MarketMarginStep } from './screen/futures/MarketMarginStep';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
