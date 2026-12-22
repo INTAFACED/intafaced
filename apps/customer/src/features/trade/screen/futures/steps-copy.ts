@@ -3,6 +3,7 @@ import { defineCopy } from '../../../../shared/i18n';
 export const stepsCopy = defineCopy('trade.futures.steps', {
   Title: 'Review {symbol} {side}',
   'Size now': '{size} {asset} now',
+  'Size before': '{size} {asset} before',
   'Close half': 'Close half',
   'Close part': 'Close {percent}%',
   'Stop to entry': 'Stop to entry',
@@ -19,6 +20,8 @@ export const stepsCopy = defineCopy('trade.futures.steps', {
   'New stop plain': 'New stop',
   'Current stop': 'Current stop',
   'Current stops': 'Current stops',
+  'Old stop': 'Old stop',
+  'Old stops': 'Old stops',
   'No stop now': 'None',
   'On what is left': 'On the {size} {asset} left',
   'On all of it': 'On all {size} {asset}',
