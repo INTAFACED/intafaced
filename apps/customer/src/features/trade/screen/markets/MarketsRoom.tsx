@@ -1,5 +1,5 @@
-import { Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
-import { Fail, Icon, Key, Note, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
+import { Suspense, useCallback, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { Fail, Icon, Key, Note, PaneRow, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/markets.css';
 import { AppScope } from '../../../../shared/app-system';
 import { useDetailsPane } from '../../../../shared/details-pane';
@@ -28,6 +28,7 @@ import {
 import { isSeparateFromSpot, useListingStatus } from './listing-status';
 import { ImpactPane, MovesPane, RiskPane } from './RoomOverview';
 import { RoomSide } from './RoomSide';
+import { CostLadder, FuturesPane, HourTable } from '../venue-trade/VisitorMarket';
 import { RoomTable } from './RoomTable';
 import { accountFacts, firstChoice, leadMarkets } from './room-model';
 import { entriesFor, isAnnounced, isPaused, visibleEntries, type Entry, type FavoriteControl } from './select';
@@ -37,14 +38,18 @@ import { Freshness, NotOffered } from './notes';
 
 type Filter = 'all' | 'favorites' | 'held' | 'spot' | 'perps' | 'gainers' | 'losers';
 
+type Find = { query: string; setQuery: (query: string) => void; typing: RefObject<boolean> };
+
 export function MarketsRoom(props: ScreenProps) {
   const { t } = marketsCopy.useCopy();
+  const [query, setQuery] = useState(() => queryFromAddress(props.search));
+  const typing = useRef(false);
   return (
     <AppScope>
       <div className="mk-room" data-testid="if-markets">
         <Suspense fallback={<Skel rows={12} label={t('Loading')} />}>
           <MarketAccountScope>
-            <Room {...props} />
+            <Room {...props} find={{ query, setQuery, typing }} />
           </MarketAccountScope>
         </Suspense>
       </div>
@@ -52,7 +57,8 @@ export function MarketsRoom(props: ScreenProps) {
   );
 }
 
-function Room({ path, search }: ScreenProps) {
+function Room({ path, search, find }: ScreenProps & { find: Find }) {
+  const { query, setQuery, typing } = find;
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const { userId } = useSession();
@@ -70,7 +76,7 @@ function Room({ path, search }: ScreenProps) {
   const [filter, setFilter] = useState<Filter>(() => {
     if (/[?&]tab=favorites\b/.test(search)) return 'favorites';
     if (view.chip === 'gainers' || view.chip === 'losers') return view.chip;
-    if (!userId || /[?&]tab=/.test(search)) return view.tab;
+    if (/[?&]tab=/.test(search)) return view.tab;
     try {
       return browserStorage()?.getItem(storageKey) ? view.tab : 'all';
     } catch {
@@ -78,11 +84,16 @@ function Room({ path, search }: ScreenProps) {
     }
   });
   const [sort, setSort] = useState<SortState | null>(view.sort);
-  const [query, setQuery] = useState(() => queryFromAddress(search));
   const [chosen, setChosen] = useState<string | null>(null);
   const [closed, close] = useDetailsPane(userId);
   const { work, remember: keepWork } = useWorkspace(account.scope);
   const searchId = useId();
+  const keepCursor = useCallback(
+    (field: HTMLInputElement | null) => {
+      if (field && typing.current) field.focus();
+    },
+    [typing],
+  );
   const top = useRef<HTMLDivElement>(null);
   useWhenSet(/[?&]tab=favorites\b/.test(search) ? search : null, () => {
     setQuery('');
@@ -275,6 +286,13 @@ function Room({ path, search }: ScreenProps) {
                 <Icon name="search" small />
                 <SearchInput
                   id={searchId}
+                  ref={keepCursor}
+                  onFocus={() => {
+                    typing.current = true;
+                  }}
+                  onBlur={() => {
+                    typing.current = false;
+                  }}
                   aria-label={t('Search markets')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -381,6 +399,15 @@ function Room({ path, search }: ScreenProps) {
           />
         </section>
       )}
+      {account.state === 'guest' && current ? (
+        <div className="vm-below" data-testid="mkt-visitor-below">
+          <PaneRow cols="minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr)">
+            <HourTable compact market={current.market} />
+            <CostLadder compact market={current.market} side="buy" />
+            <FuturesPane compact base={current.market.base} />
+          </PaneRow>
+        </div>
+      ) : null}
       <footer className="mk-foot">
         <TradeAccess />
         <span className="mk-meta">{meta}</span>

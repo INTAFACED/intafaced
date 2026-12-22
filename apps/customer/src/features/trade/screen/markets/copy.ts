@@ -76,6 +76,7 @@ const messages = {
   Live: 'Live',
   Stale: 'Stale',
   Unknown: 'Unknown',
+  'Not known': 'Not known',
   Refused: 'Refused',
   'Search by coin or name': 'Search by coin or name',
   Name: 'Name',

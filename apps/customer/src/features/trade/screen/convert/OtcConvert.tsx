@@ -87,6 +87,25 @@ function OtcWriteNotice({ writer, onCheck, done }: { writer: RoomWriter; onCheck
   );
 }
 
+export function VisitorOtc() {
+  const { t } = convertCopy.useCopy();
+  return (
+    <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel tk-otc">
+      <div className="app-panel__head">
+        <h2 className="app-head">{t('OTC title')}</h2>
+      </div>
+      <div className="app-panel__tools app-stack">
+        <p className="app-label app-t2">{t('OTC visitor lead')}</p>
+        <div>
+          <Key variant="line" href={`/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`}>
+            {t('OTC visitor key')}
+          </Key>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function OtcConvert() {
   const { t } = convertCopy.useCopy();
   const { t: deskT } = otcCopy.useCopy();

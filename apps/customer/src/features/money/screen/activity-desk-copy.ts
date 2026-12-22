@@ -3,6 +3,8 @@ import { defineCopy } from '../../../shared/i18n';
 export const activityDeskCopy = defineCopy('money.activity-desk', {
   Net: 'Net, {unit}',
   'Records read': 'Records read, every date',
+  'Older unread': 'Older records still to read',
+  'Read count': { one: '{count} read so far', other: '{count} read so far' },
   'Shown of': '{shown} of {total} shown',
   'Left out': { one: '{count} left out by these filters', other: '{count} left out by these filters' },
   'Nothing left out': 'Nothing left out',

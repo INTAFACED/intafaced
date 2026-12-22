@@ -9,6 +9,10 @@ import { AppScope } from '../../../../shared/app-system';
 import { useVenueMode } from '../../use-venue-mode';
 import { SheetStateFrame } from './BuyTicket';
 import { DeskPage, TradePageHead } from '../sheet-page';
+import { venueTradeCopy } from '../venue-trade/copy';
+import { useBusiestCoin, VisitorDesk } from '../venue-trade/VisitorDesk';
+import { useWhenSet } from '../../../../shared/outside';
+import { useFormMarkets } from '../../../../data';
 import { useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
 
@@ -20,12 +24,8 @@ function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell
 
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
-  const { asset, side: initialSide } = readSearch(search);
-  const [side, setSide] = useState(initialSide);
-  const [jump, setJump] = useState({ asset, turn: 0 });
-  const [picked, setPicked] = useState(asset);
+  const { asset, side } = readSearch(search);
   const venue = useVenueMode();
-  const desktop = useAppProduct() === 'desktop';
   if (asset === null && new URLSearchParams(search).has('asset'))
     return (
       <AppScope>
@@ -37,6 +37,29 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
         />
       </AppScope>
     );
+  if (venue.mode === 'off') return <FormPage asset={asset} initialSide={side} />;
+  return (
+    <div data-testid="if-buy">
+      <AppScope>
+        {venue.mode === 'on' ? (
+          <VenueTradeRoom mode={venue} tab={side} asked={{ asset, from: null, to: null }} />
+        ) : (
+          <VenueTradeChecking mode={venue} />
+        )}
+      </AppScope>
+    </div>
+  );
+}
+
+function FormPage({ asset, initialSide }: { asset: string | null; initialSide: 'buy' | 'sell' }) {
+  const { t } = buyCopy.useCopy();
+  const vt = venueTradeCopy.useCopy().t;
+  const [side, setSide] = useState(initialSide);
+  const [jump, setJump] = useState({ asset, turn: 0 });
+  const [picked, setPicked] = useState(asset);
+  const form = useFormMarkets();
+  const visiting = form.venue;
+  const desktop = useAppProduct() === 'desktop';
   const selling = side === 'sell';
   const crumbs = (
     <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
@@ -52,18 +75,13 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
       {t('Order history')}
     </a>
   );
-  if (venue.mode !== 'off')
-    return (
-      <div data-testid="if-buy">
-        <AppScope>
-          {venue.mode === 'on' ? (
-            <VenueTradeRoom mode={venue} tab={initialSide} asked={{ asset, from: null, to: null }} />
-          ) : (
-            <VenueTradeChecking mode={venue} />
-          )}
-        </AppScope>
-      </div>
-    );
+  const words = visiting ? vt('Visitor words') : selling ? t('Sell crypto intro') : t('Buy crypto intro');
+  const pick = (base: string) => {
+    setPicked(base);
+    setJump((now) => ({ asset: base, turn: now.turn + 1 }));
+  };
+  const lead = useBusiestCoin(form);
+  useWhenSet(desktop && visiting && picked === null ? lead : null, pick);
   const card = <BuyCard look="app" initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />;
   if (desktop)
     return (
@@ -72,7 +90,7 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
           <DeskPage
             testId="buy-hero"
             title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
-            words={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
+            words={words}
             crumbs={crumbs}
             action={history}
             label={selling ? t('Sell crypto') : t('Buy crypto')}
@@ -85,18 +103,17 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
                 initialSide={side}
                 onAssetChange={setPicked}
                 onSideChange={setSide}
+                lead={visiting ? lead : null}
               />
             }
           >
             <EmailProofNotice />
             <YourOrders />
-            <BuyPrices
-              chosen={picked}
-              onPick={(base) => {
-                setPicked(base);
-                setJump((now) => ({ asset: base, turn: now.turn + 1 }));
-              }}
-            />
+            {visiting ? (
+              <VisitorDesk chosen={picked} onPick={pick} side={side} />
+            ) : (
+              <BuyPrices chosen={picked} selling={selling} onPick={pick} />
+            )}
           </DeskPage>
         </AppScope>
       </div>
@@ -107,7 +124,7 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
         <TradePageHead
           testId="buy-hero"
           title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
-          words={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
+          words={words}
           crumbs={crumbs}
           action={history}
         />
