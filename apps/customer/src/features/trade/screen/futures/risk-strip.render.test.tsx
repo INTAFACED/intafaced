@@ -153,7 +153,7 @@ describe('RiskStrip', () => {
     draw([kept as ProtectionView]);
     expect(summary()).toBe('1 position partly covered');
     draw(null);
-    expect(summary()).toBe('2 open');
+    expect([summary(), text('venue-risk-stops')]).toEqual(['2 open · stops unknown', 'Unknown']);
     expect(text('venue-risk-stops-unread')).toBe('stops not read on BTC-PERP, ETH-PERP');
   });
 

@@ -25,4 +25,5 @@ export const stopCoverCopy = defineCopy('trade.futures.stop-cover', {
   'Short of cover': '{none} without a stop · {part} partly covered',
   'Partly covered on': 'stops cover {covers} of {of} on {symbol}',
   'Cover unread on': 'stops not read on {symbols}',
+  'Open unread': '{count} open · stops unknown',
 });
