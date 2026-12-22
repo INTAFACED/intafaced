@@ -12,6 +12,7 @@ import {
   continueInWallet,
   openVenueDesk,
   openVenuePage,
+  pressWithdraw,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -1146,7 +1147,7 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   await expect(panel).toContainText(owner);
   const perpsBefore = usdcIn((await modeOf(owner)).perps);
   const asked = wallet.requests.length;
-  await panel.getByRole('button', { name: /^Withdraw/ }).click();
+  await pressWithdraw(panel);
   const withdraw = page.getByRole('dialog', { name: /withdraw/i });
   await withdraw.getByRole('textbox', { name: /^Amount/ }).fill('5');
   await withdraw

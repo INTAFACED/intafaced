@@ -322,6 +322,15 @@ export async function openVenueDesk(page, who, path, privateKey) {
 }
 
 /**
+ * Withdraw on the spot desk's account panel, from the panel's menu: at the width the walks open, the panel's head has room
+ * for Deposit alone, and the menu is where a person finds Withdraw.
+ */
+export async function pressWithdraw(panel) {
+  await panel.getByRole('button', { name: 'Panel menu', exact: true }).click();
+  await panel.page().getByRole('menuitem', { name: 'Withdraw', exact: true }).click();
+}
+
+/**
  * Live only, once per worker before any write: the new perp desk opened with the wallet, every watchlist cell brought on
  * screen, and left until it has asked the venue nothing new for 12 seconds, so the recording holds what every replay of
  * that desk asks. The account's value and order history are asked for outright: a closed panel reads neither.
