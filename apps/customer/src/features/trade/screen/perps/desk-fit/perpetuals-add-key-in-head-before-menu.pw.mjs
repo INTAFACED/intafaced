@@ -40,15 +40,19 @@ for (const { width, height } of [
 
     const foot = panel.locator('.pd-panel-body').getByTestId('perps-watchlist-add-foot');
     const name = head.getByTestId('perps-watchlist-switch');
-    if ((await boxOf(panel)).height < 256) {
-      await expect(name, 'a short panel gives its height to markets: the name in its head, one +').toBeVisible();
+    const box = await boxOf(panel);
+    if (box.height < 256) {
+      await expect(foot, 'a short panel gives its height to markets: one +').toHaveCount(0);
+      if (box.width < 232) return expect(name).toHaveCount(0);
+      const [word, key] = [await boxOf(name.locator('[data-panel-title]')), await boxOf(add)];
+      expect(word.top + word.height / 2, 'on the line of the keys beside it').toBeCloseTo(key.top + key.height / 2, 0);
       const type = (el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight, el.scrollWidth <= el.clientWidth];
       const ladder = await page.getByTestId('perps-depth').locator('.sm-heading').evaluate(type);
       expect(await name.locator('[data-panel-title]').evaluate(type), "whole, in the type of the Ladder's name").toEqual([
         ...ladder.slice(0, 2),
         true,
       ]);
-      return expect(foot).toHaveCount(0);
+      return;
     }
     await expect(name).toHaveCount(0);
     await expect(foot).toHaveCount(1);
