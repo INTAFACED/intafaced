@@ -1,0 +1,78 @@
+import type { subAccountAssets } from '../venue-api';
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { SendReviewSheet } from './SendReviewSheet';
+import { useSendReview } from './use-send-review';
+import { useVenueApi } from './VenueKit';
+import { venueCopy } from './venue-copy';
+
+export interface SubAccountMove {
+  readonly subAccount: string;
+  readonly name: string;
+  readonly asset: ReturnType<typeof subAccountAssets>[number];
+  readonly amount: string;
+}
+interface MoveFacts {
+  readonly move: SubAccountMove;
+  readonly left: string;
+  readonly asOf: string;
+}
+
+export function useSubAccountReview(owner: string, send: (move: SubAccountMove) => Promise<void>) {
+  const { t } = venueCopy.useCopy();
+  const venue = useVenueApi();
+  const factsOf = async (move: SubAccountMove): Promise<MoveFacts | { why: string }> => {
+    const read = await venue.balances(owner);
+    if (!read.ok) return { why: t('Sub move unread') };
+    const free = read.data.value.find((b) => b.asset === move.asset)?.free ?? '0';
+    const left = parseAmount(free) - parseAmount(move.amount);
+    if (left < 0n) return { why: t('Sub move above free', { free: displayAmount(free), asset: move.asset }) };
+    return { move, left: formatAmount(left), asOf: read.data.asOf };
+  };
+  const review = useSendReview<SubAccountMove, MoveFacts>({
+    scope: `sub-account-move:${owner}`,
+    read: async (move) => {
+      const facts = await factsOf(move);
+      return 'why' in facts ? { ok: false, why: facts.why } : { ok: true, value: facts };
+    },
+    check: async (was) => {
+      const now = await factsOf(was.move);
+      return 'why' in now ? now : now.left === was.left ? 'same' : 'changed';
+    },
+    send: ({ move }) => send(move),
+    noAnswer: t('Sub move unread'),
+  });
+  const facts = review.shown;
+  const rows = facts
+    ? ([
+        ['amount', t('Amount'), `${displayAmount(facts.move.amount)} ${facts.move.asset}`],
+        ['from', t('Sub move from'), t('Sub move main')],
+        ['to', t('Sub move to'), facts.move.name],
+        ['left', t('Sub move left'), `${displayAmount(facts.left)} ${facts.move.asset}`],
+      ] as const)
+    : [];
+  return {
+    ask: (move: SubAccountMove) => void review.open(move),
+    busy: review.stage !== 'idle',
+    problem: facts ? null : review.problem,
+    sheet: facts ? (
+      <SendReviewSheet
+        review={review}
+        testId="sub-account-review"
+        title={t('Sub move title', { asset: facts.move.asset, name: facts.move.name })}
+        confirmLabel={t('Sub move confirm')}
+        asOf={facts.asOf}
+      >
+        <dl className="lt-kv">
+          {rows.map(([line, label, value]) => (
+            <div key={line}>
+              <dt>{label}</dt>
+              <dd className="lt-num" data-line={line}>
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </SendReviewSheet>
+    ) : null,
+  };
+}
