@@ -11,7 +11,7 @@ test('desk at 1440x900: in a saved layout of two pages, a press that starts befo
   await expect(ticket).not.toBeInViewport();
   await ticket.scrollIntoViewIfNeeded();
   await expect(ticket).toBeInViewport({ ratio: 0.99 });
-  const tab = page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true });
+  const tab = page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true });
   await expect(tab).toHaveAttribute('aria-pressed', 'false');
 
   await page.evaluate(() => {

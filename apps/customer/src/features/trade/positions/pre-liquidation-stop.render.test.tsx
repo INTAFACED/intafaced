@@ -169,11 +169,11 @@ async function atHalf() {
 it('a stop is reviewed as one, with the position it closes, before anything is prepared', async () => {
   await show();
   await atHalf();
-  expect(review('arm')?.textContent).toContain('Review your Stop loss on ETH-PERP');
+  expect(review('arm')?.textContent).toContain('Review stop loss on ETH-PERP');
   expect(review('arm')?.querySelector('[data-line="trigger"]')?.getAttribute('data-value')).toBe('2371.2');
   expect(review('arm')?.querySelector('[data-line="covers"]')?.getAttribute('data-value')).toBe('whole');
   expect(createProtection).not.toHaveBeenCalled();
-  await confirm('Confirm exit order');
+  await confirm('Confirm stop loss');
   expect(createProtection).toHaveBeenCalledOnce();
   expect(createProtection.mock.calls[0]![0]).toMatchObject({ kind: 'stop_loss', side: 'sell', quantity: '0.3', triggerPrice: '2371.2' });
   expect(submit).toHaveBeenCalledOnce();
@@ -184,10 +184,10 @@ it('a position that changed while the review was open is shown again, with the s
   await show();
   await atHalf();
   world.position = { ...LONG, size: '0.6', margin: '156', maintenanceMargin: { known: true, value: '9.36' } };
-  await confirm('Confirm exit order');
+  await confirm('Confirm stop loss');
   expect(createProtection).not.toHaveBeenCalled();
   expect(review('arm')?.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
-  await confirm('Confirm exit order');
+  await confirm('Confirm stop loss');
   expect(createProtection.mock.calls[0]![0]).toMatchObject({ quantity: '0.6' });
 });
 
@@ -196,10 +196,10 @@ it('after no answer, the same stop is asked about under the same id and never as
   submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'TEST lost' });
   await show();
   await atHalf();
-  await confirm('Confirm exit order');
+  await confirm('Confirm stop loss');
   expect(said()).not.toContain('Set:');
   await press('Set stop');
-  await confirm('Confirm exit order');
+  await confirm('Confirm stop loss');
   const ids = createProtection.mock.calls.map(([request]) => request.clientOrderId);
   expect(ids).toEqual([ids[0], ids[0]]);
   expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]);

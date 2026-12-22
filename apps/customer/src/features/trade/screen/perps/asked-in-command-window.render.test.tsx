@@ -364,7 +364,7 @@ describe('what changed while a review from ⌘K was open is caught before anythi
     await ask(STOP);
     expect(line('protect-arm-review', 'trigger')).toBe('55000');
     venue.positions = [{ ...LONG, size: '0.1' }];
-    await press('protect-arm-review', 'Confirm exit order');
+    await press('protect-arm-review', 'Confirm stop loss');
     expect(sent()).toEqual(NOTHING);
     expect(changed()).toBe(true);
     expect(line('protect-arm-review', 'position')).toBe('0.1');

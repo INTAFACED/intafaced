@@ -4,6 +4,7 @@ export const historyCopy = defineCopy('trade.futures.history', {
   Filters: 'Filter your history',
   Shows: 'What this list shows',
   'Shows trades': 'Trades',
+  Fills: 'Fills',
   'Shows orders': 'Orders',
   Range: 'Time',
   'Range 1D': 'Last 24 hours',

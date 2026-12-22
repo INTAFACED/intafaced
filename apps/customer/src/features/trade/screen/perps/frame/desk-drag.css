@@ -8,9 +8,9 @@ html[data-desk-drag] .pd-room .pd-slot {
 }
 .pd .pd-landing {
   z-index: 40;
-  border: 2px solid var(--lit-text-1);
+  border: 1px solid var(--ds-summit-secondary);
   border-radius: var(--lit-radius-control);
-  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+  background: var(--ds-summit-wash);
   opacity: 1;
 }
 .pd .pd-landing[data-back] {

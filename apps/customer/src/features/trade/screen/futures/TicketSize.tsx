@@ -73,7 +73,8 @@ export function TicketSize({
       <div className="pdt-size" data-unit={unit} data-default={standing ? '' : undefined}>
         <DecimalInput
           id={id}
-          label={label}
+          label={labels ? label : t('Size column')}
+          aria-label={label}
           value={text}
           readOnly={readOnly}
           precision={places?.[unit] ?? PRECISION}
