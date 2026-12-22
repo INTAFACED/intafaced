@@ -16,7 +16,10 @@ const mockState: {
   markets: VenueMarket[];
   best: { bid: string | null; ask: string | null };
   unpolled: string[];
-} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] };
+  held: unknown[] | null;
+} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], held: [] };
+const sendsNothing = async () => ({ kind: 'waiting' });
+const run = vi.fn<(intent: unknown) => Promise<unknown>>(sendsNothing);
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const routePreview = vi.fn();
@@ -104,6 +107,8 @@ beforeEach(() => {
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
+  mockState.held = [];
+  run.mockReset().mockImplementation(sendsNothing);
   preview.mockReset();
   routePreview.mockReset();
   bestPrices.mockReset();
@@ -132,14 +137,19 @@ function render(status: VenueUp = STATUS, owner = '0x111111111111111111111111111
         wallet={{}}
         risk
         resource
-        actions={{ run: vi.fn(), resend: vi.fn() }}
+        actions={{ run, resend: vi.fn() }}
         api={{
           preview,
           bestPrices,
           routePreview,
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
         }}
-        account={{ balances: EMPTY_LIST, positions: EMPTY_LIST, openOrders: EMPTY_LIST, fills: EMPTY_LIST }}
+        account={{
+          balances: EMPTY_LIST,
+          positions: { ...EMPTY_LIST, data: mockState.held && { asOf: ASOF, value: mockState.held } },
+          openOrders: EMPTY_LIST,
+          fills: EMPTY_LIST,
+        }}
         read={(_fn: unknown, key: string) => {
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
           if (key === 'venue-gated-list')
@@ -391,7 +401,79 @@ describe('a review answers only the ticket it was pressed on (#12938)', () => {
     const split = document.querySelector<HTMLElement>('[data-testid="venue-split-review"]');
     expect(split).not.toBeNull();
     expect(preview.mock.calls.every(([, order]) => (order as { side: string }).side === 'sell')).toBe(true);
-    expect(shown('Review split: 2 orders (short)')).toBe(true);
+    expect(shown('Review split: 2 orders (open short)')).toBe(true);
     expect(button(split!, 'Open short')).toBeDefined();
+  });
+});
+
+describe('a review says what the order does to the position held', () => {
+  const holding = (side: 'long' | 'short', size: string) => [
+    {
+      symbol: 'BTC-PERP',
+      side,
+      size,
+      entryPrice: '60000',
+      markPrice: '58000',
+      leverageBps: 100000,
+      marginMode: 'isolated',
+      unrealisedPnl: { known: false },
+      liquidationPrice: { known: false },
+      margin: { known: false },
+    },
+  ];
+  const title = () => review()?.closest('[role="dialog"], dialog')?.querySelector('h2')?.textContent;
+  async function reviewLong() {
+    render();
+    await limitLong();
+    preview.mockResolvedValue({ ok: true, data: PREVIEW });
+    await press(button(ticket(), 'Review long'));
+  }
+
+  // Catches: "open long" over an order that only makes a short smaller, and the last position's words kept for the next one.
+  it('a buy while short makes the short smaller, in the title and on the key that sends it', async () => {
+    mockState.held = holding('short', '3');
+    await reviewLong();
+    expect(title()).toBe('Review: make your short smaller');
+    expect(button(review()!, 'Make short smaller').disabled).toBe(false);
+    expect(shown('Open long')).toBe(false);
+  });
+
+  // Catches: Confirm on "make your short smaller" opening a long because a stop closed the short while the review was open; the venue would take that order.
+  it('when the position closes while the review is open, Confirm waits for a new review and nothing is sent', async () => {
+    mockState.held = holding('short', '3');
+    await reviewLong();
+    mockState.held = [];
+    render();
+    expect(title()).toBe('Review: make your short smaller');
+    expect(button(review()!, 'Make short smaller').disabled).toBe(true);
+    expect(review()!.textContent).toContain('Your position changed');
+    await press(button(review()!, 'Make short smaller'));
+    expect(run).not.toHaveBeenCalled();
+    await press(button(review()!, 'Back'));
+    await press(button(ticket(), 'Review long'));
+    expect(title()).toBe('Review: open long');
+  });
+
+  // Catches: the order's own fill read as a changed position, which would ask the trader to send the same order twice.
+  it('the order’s own fill never asks for a second order', async () => {
+    let answered!: (value: unknown) => void;
+    run.mockImplementation(() => new Promise((done) => (answered = done)));
+    await reviewLong();
+    await press(button(review()!, 'Open long'));
+    expect(run).toHaveBeenCalledTimes(1);
+    mockState.held = holding('long', '0.01');
+    render();
+    expect(title()).toBe('Review: open long');
+    expect(review()!.textContent).not.toContain('Your position changed');
+    await act(async () => answered({ kind: 'waiting' }));
+    expect(review()!.textContent).not.toContain('Your position changed');
+  });
+
+  // Catches: a position that could not be read taken for no position.
+  it('while the positions are not read, the review says buy and claims no position', async () => {
+    mockState.held = null;
+    await reviewLong();
+    expect(title()).toBe('Review: buy BTC-PERP');
+    expect(button(review()!, 'Buy')).toBeDefined();
   });
 });
