@@ -33,8 +33,6 @@ import { createPrivateWebSocketGateway, redactAccessTokenQuery } from './private
 import { createIdentityAuthorityClient } from './private/authority.js';
 import { createDropCopyWebSocketGateway } from './drop-copy/gateway.js';
 import { HttpPrivateBookPort } from './private/book.js';
-import { leaseRangeFromEnv } from './private/cod.js';
-import { HttpTradeCancelPort } from './private/cod-cancel.js';
 import { NewConnectionWindow } from './new-connection-window.js';
 import { PerIpGuard } from './per-ip.js';
 import { createWebSocketGateway } from './ws/gateway.js';
@@ -465,8 +463,6 @@ const privateGateway = createPrivateWebSocketGateway({
   tokens: privateTokens,
   busAttached: busLifecycle.privateBus,
   book: new HttpPrivateBookPort({ baseUrl: env.TRADE_URL }),
-  codRange: leaseRangeFromEnv(env.WS_COD_MIN_LEASE_MS, env.WS_COD_MAX_LEASE_MS),
-  tradeCancel: new HttpTradeCancelPort({ baseUrl: env.TRADE_URL }),
   authority,
   customerOrigins,
   trustedProxies: env.WS_TRUST_PROXY,

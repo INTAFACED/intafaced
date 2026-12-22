@@ -194,18 +194,6 @@ export const DROP_COPY_GAP = 'drop_copy.gap' as const;
 
 const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
 
-const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
-
-const GATEWAY_COD_REFUSE_CODES = [
-  'cod.malformed',
-  COD_LEASE_RANGE_UNCONFIGURED,
-  'cod.write_required',
-  'cod.excluded_classes_unconfigured',
-  'cod.scope_unsupported',
-  'cod.ttl_out_of_range',
-  'cod.unarmed',
-] as const;
-
 export function describeGatewayPolicy() {
   return {
     emptyBookStaysEmpty: true as const,
@@ -231,13 +219,9 @@ export function describeGatewayPolicy() {
     dropCopyIndependentOfTradingSession: true as const,
     dropCopyReadOnly: true as const,
     dropCopyReplayDurable: false as const,
-    cancelOnDisconnectLease: true as const,
-    codClientClockIgnored: true as const,
-    codInventedMassSuccess: false as const,
     refuseCodes: [...GATEWAY_DEPTH_REFUSE_CODES],
     privateRefuseCodes: [...GATEWAY_PRIVATE_REFUSE_CODES],
     dropCopyRefuseCodes: [...GATEWAY_DROP_COPY_REFUSE_CODES],
-    codRefuseCodes: [...GATEWAY_COD_REFUSE_CODES],
     inventsQuietMarket: false as const,
     inventsFuturesPositions: false as const,
   };

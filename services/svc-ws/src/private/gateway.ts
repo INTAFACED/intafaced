@@ -11,7 +11,6 @@ import { CLOSE_GOING_AWAY, type DepthSink, type HubLogger } from '../depth/hub.j
 import { marketDataFeedRefuse, ORDERS_ENGINE_UNAVAILABLE, writeMarketDataFeedRefuse } from '../gateway-policy.js';
 import { type PrivateOrderHub, type PrivateStreamChannel } from './hub.js';
 import { EMPTY_PRIVATE_BOOK, type PrivateBookPort } from './book.js';
-import { CodController, type CodLeaseRange, type TradeCancelPort } from './cod.js';
 import { assertLiveCredential, type LiveCredentialPort } from './live-credential.js';
 import { publicCallerIp } from './caller-ip.js';
 import { requestOriginFromUpgrade } from './key-origin.js';
@@ -102,10 +101,7 @@ export interface PrivateWebSocketGatewayOptions {
   readonly tokens: TokenConfig | null;
   readonly busAttached?: () => boolean;
   readonly book?: PrivateBookPort;
-  readonly codRange?: CodLeaseRange | null;
-  readonly tradeCancel?: TradeCancelPort | null;
   readonly now?: () => number;
-  readonly scheduleCod?: (fn: () => void, delayMs: number) => () => void;
   readonly liveCredential?: LiveCredentialPort | null;
   readonly authority?: CurrentAuthorityPort | null;
   readonly positions?: PositionsStream | null;
@@ -115,7 +111,6 @@ export interface PrivateWebSocketGatewayOptions {
 
 export interface PrivateWebSocketGateway {
   readonly connections: number;
-  readonly armedCount: number;
   close(reason: string): Promise<void>;
 }
 
@@ -172,7 +167,6 @@ type PrivateSeat = {
   stream: boolean;
   expiresAtMs: number;
   userId: string;
-  hasWrite: boolean;
   sessionId: string;
   scopes: string[];
   apiKeyId?: string;
@@ -370,12 +364,6 @@ async function hydratePrivateBook(input: {
   }
 }
 
-function defaultCodSchedule(fn: () => void, delayMs: number): () => void {
-  const timer = setTimeout(fn, Math.max(0, Math.min(delayMs, MAX_TIMEOUT_MS)));
-  timer.unref?.();
-  return () => clearTimeout(timer);
-}
-
 function messageText(data: WebSocket.RawData): string | null {
   if (typeof data === 'string') return data;
   if (Buffer.isBuffer(data)) return data.toString('utf8');
@@ -392,10 +380,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
     tokens,
     busAttached = () => true,
     book: configuredBook,
-    codRange = null,
-    tradeCancel = null,
     now = () => Date.now(),
-    scheduleCod = defaultCodSchedule,
     liveCredential = null,
     authority = null,
     customerOrigins,
@@ -408,7 +393,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
       ? (userId, accessToken) => configuredBook.readOpenPositions!({ accessToken, userId })
       : undefined;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1_024, perMessageDeflate: false });
-  const cod = new CodController({ range: codRange ?? null, now, schedule: scheduleCod, cancel: tradeCancel ?? null });
   let draining = false;
 
   const alive = new WeakSet<WebSocket>();
@@ -474,7 +458,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
 
         let userId: string;
         let expiresAtMs: number;
-        let hasWrite: boolean;
         let sessionId: string;
         let scopes: string[];
         let apiKeyId: string | undefined;
@@ -498,7 +481,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
           }
           userId = principal.userId;
           expiresAtMs = principal.expiresAt.getTime();
-          hasWrite = principal.scopes.includes('trade:write');
           scopes = [...principal.scopes];
           sessionId = principal.sid;
           apiKeyId = principal.kid;
@@ -549,7 +531,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             stream,
             expiresAtMs,
             userId,
-            hasWrite,
             sessionId,
             scopes,
             apiKeyId,
@@ -562,7 +543,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
                 assert: () => assertLiveCredential(liveCredential, liveCredentialInput(seat)).then(() => undefined),
                 onDead: () => {
                   lease.revoke();
-                  cod.drop(ws);
                 },
               }
             : undefined;
@@ -579,12 +559,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
           seats.set(ws, seat);
           alive.add(ws);
           const expiryTimer = armExpiry(ws, expiresAtMs);
-          const sendCod = (frame: string) => {
-            try {
-              if (ws.readyState === ws.OPEN) sink.send(frame);
-            } catch {}
-          };
-          const unlisten = cod.listen(userId, sendCod);
           ws.on('pong', () => {
             alive.add(ws);
             awaitingPong.delete(ws);
@@ -600,11 +574,8 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             inbound = inbound
               .then(async () => {
                 if (inboundClosed || !lease.isCurrent()) return;
-                let hasWrite = seat.hasWrite;
                 try {
                   const { principal } = await verifyStreamSeatToken(seat.token, tokens);
-                  hasWrite = principal.scopes.includes('trade:write');
-                  seat.hasWrite = hasWrite;
                   seat.scopes = [...principal.scopes];
                   seat.expiresAtMs = principal.expiresAt.getTime();
                 } catch (err) {
@@ -619,7 +590,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
                   } catch {
                     lease.revoke();
                     inboundClosed = true;
-                    cod.drop(ws);
                     closeUnauthorized(ws);
                     return;
                   }
@@ -643,13 +613,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
                   sink.send(subscribeReply);
                   return;
                 }
-                cod.handleText(ws, text, {
-                  userId: seat.userId,
-                  accessToken: seat.token,
-                  hasWrite,
-                  ...(seat.stream ? { streamToken: true } : {}),
-                  send: sendCod,
-                });
               })
               .catch(() => undefined);
           });
@@ -660,16 +623,11 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             detachPositions = null;
             clearTimeout(expiryTimer);
             expiryTimers.delete(expiryTimer);
-            unlisten();
             detach();
-            const current = lease.isCurrent();
             lease.dispose();
-            if (draining || !current) cod.drop(ws);
-            else void cod.disconnect(ws);
           });
 
           lease.start(() => {
-            cod.drop(ws);
             if (Date.now() >= seat.expiresAtMs) {
               closeExpired(ws);
               return;
@@ -685,12 +643,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
               sink.send(JSON.stringify({ channel, type: 'ready', userId, bus }));
             }
           } catch {}
-          const replay = (frame: string) => {
-            try {
-              sink.send(frame);
-            } catch {}
-          };
-          cod.replayLastFire(userId, replay);
           log.info({ userId }, 'ws-private: client connected');
           void hydratePrivateBook({ hub, book, sink, userId, accessToken: raw, stream, channelSel, log });
         });
@@ -720,7 +672,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
           () => {
             if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) {
               seat.lease.revoke();
-              cod.drop(ws);
               closeUnauthorized(ws);
             }
           },
@@ -760,7 +711,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             () => {
               if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) {
                 seat.lease.revoke();
-                cod.drop(ws);
                 closeUnauthorized(ws);
               }
             },
@@ -785,12 +735,8 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
     get connections() {
       return wss.clients.size;
     },
-    get armedCount() {
-      return cod.armedCount;
-    },
     async close(reason: string) {
       draining = true;
-      cod.dispose();
       clearInterval(heartbeat);
       for (const timer of expiryTimers) clearTimeout(timer);
       expiryTimers.clear();
