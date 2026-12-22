@@ -38,7 +38,6 @@ function chipText(status: DataStatus, t: Words): string {
 
 export function StatusChip({ status }: { status: DataStatus }) {
   const { t } = chartsCopy.useCopy();
-  if (status.chip === 'class_unset') return null;
   const text = chipText(status, t);
   return (
     <span

@@ -1957,7 +1957,7 @@ export function Ticket({
                 : balance(`${displayAmount(centsUp(marginPlusOpeningFee), 2)} ${market.quoteAsset}`)}
             </span>
           </div>
-          <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
+          <p className="lt-note" data-testid="perps-ticket-available" data-value={free === null ? undefined : balance(free)}>
             {free === null
               ? t(balances === null ? 'Margin available unread' : 'Margin available unnamed')
               : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}

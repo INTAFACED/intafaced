@@ -469,10 +469,7 @@
 @container room (min-width: 1024px) {
   @media (pointer: fine) {
     .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
-      inline-size: calc(100% + 1rem);
       min-block-size: 1.75rem;
-      margin-inline: -0.5rem;
-      padding-inline: 0.5rem;
       border-radius: var(--pdt-radius);
     }
   }
