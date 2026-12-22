@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseType, ticketField } from './ticket.test-util';
-import type { VenueMarket, VenueUp } from '../../venue-api';
+import type { AsOf, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { ToastProvider } from '@intafaced/ui/lit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
@@ -17,7 +17,8 @@ const mockState: {
   markets: VenueMarket[];
   best: { bid: string | null; ask: string | null };
   unpolled: string[];
-} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] };
+  openOrders: AsOf<VenueOrder[]>;
+} = { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], openOrders: { venueId: 'hyperliquid', asOf: ASOF, value: [] } };
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const routePreview = vi.fn();
@@ -88,6 +89,7 @@ beforeEach(() => {
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
+  mockState.openOrders = { venueId: 'hyperliquid', asOf: ASOF, value: [] };
   preview.mockReset();
   run.mockReset();
   bestPrices.mockReset();
@@ -119,7 +121,7 @@ const desk = () => (
     risk
     resource
     wallet={{}}
-    account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+    account={{ balances: emptyRead, positions: emptyRead, openOrders: { ...emptyRead, data: mockState.openOrders }, fills: emptyRead }}
     actions={{ run, resend: vi.fn() }}
     api={{
       preview,
@@ -223,6 +225,48 @@ describe('an order’s answer is a notice on the desk, and the ticket still show
     const sent = await sendLong();
     await sent.answer({ kind: 'refused', code: 'trade.venue.closed', message: 'The market is closed.', beforeWallet: true });
     expect(titles()).toEqual(['The venue refused it: The market is closed.']);
+  });
+
+  // Catches: a resting order's answer said by a notice over the review that already says it, and a ticket that still says the order is open after it was cancelled or filled; both are words on screen, which no type or schema sees.
+  it('a resting order’s answer is said once, and the ticket stops saying it is open once it has left the book', async () => {
+    const order: VenueOrder = {
+      venueOrderId: 'TEST-1',
+      venueClientOrderId: '0xabc',
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      type: 'limit',
+      timeInForce: 'GTC',
+      price: '58000',
+      amount: '0.01',
+      filled: '0',
+      remaining: '0.01',
+      averagePrice: null,
+      status: 'open',
+      locked: '58',
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+    };
+    const said = () => document.body.textContent!.split('Open on the venue.').length - 1;
+    const read = (asOf: string, value: VenueOrder[]) => {
+      mockState.openOrders = { venueId: 'hyperliquid', asOf, value };
+      act(() => root!.render(desk()));
+    };
+    const sent = await sendLong();
+    await sent.answer({
+      kind: 'outcome',
+      outcome: { definite: true, accepted: true, venueRef: 'TEST-1', order, asOf: '2026-11-25T00:00:05Z' },
+      reused: false,
+      clientOrderId: '0xabc',
+      nonce: '1',
+    });
+    expect(notices(), 'the review on screen says it').toHaveLength(0);
+    expect(said()).toBe(1);
+    await press(button(review(), 'Back'));
+    expect(said(), 'a read from before the order was placed proves nothing').toBe(1);
+    read('2026-11-25T00:00:10Z', [order]);
+    expect(said()).toBe(1);
+    read('2026-11-25T00:00:20Z', []);
+    expect(said()).toBe(0);
   });
 
   it('Confirm carries the ring for a buy from the press until the ring has run, then lets it go', async () => {

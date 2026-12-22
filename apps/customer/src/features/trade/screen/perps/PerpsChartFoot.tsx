@@ -8,7 +8,7 @@ import { stepOf } from '../chart/chart-data';
 import { intervalLabel } from '../desk/VenueMarketData';
 import { perpsChartCopy } from './chart-copy';
 import { CHART_RANGES, type ChartRange } from './chart-ranges';
-import { ChartOf } from './ChartOf';
+import { ChartOf, FootMenuMark } from './ChartOf';
 import { ChartSession } from './ChartSession';
 import type { DeskOptions } from './options-state';
 import type { ChartView } from './PerpsChart';
@@ -84,7 +84,7 @@ export const ChartFoot = memo(function ChartFoot({
           label={
             <>
               {range ?? t('Range')}
-              <RdIcon name="interval" size={12} />
+              <FootMenuMark />
             </>
           }
           triggerLabel={range ? t('Range menu', { range: t(`Range ${range}`) }) : t('Range menu none')}
@@ -122,7 +122,7 @@ export const ChartFoot = memo(function ChartFoot({
           label={
             <>
               <span className="sr-only">{intervalLabel(interval)}</span>
-              <RdIcon name="interval" size={12} />
+              <FootMenuMark />
             </>
           }
           triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}

@@ -25,7 +25,7 @@ import { leavingNow, losesTheSame, type Leaving } from '../futures/order-drop';
 import { TriggerEdit } from '../futures/TriggerEdit';
 import { canonical } from '../futures/venue-protect-logic';
 import { cancelThenPlace } from './cancel-then-place';
-import { cancelledThenPlaced, notDone, replaced, type ChangeNote } from './order-change-words';
+import { cancelledThenPlaced, moneyWords, notDone, replaced, type ChangeNote } from './order-change-words';
 import { spotVenueCopy } from './venue-copy';
 
 type Note = ChangeNote | null;
@@ -183,7 +183,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
         tone: 'good',
         text: t('Amend done', {
           amount: displayAmount(after?.remaining ?? terms.amount),
-          lock: `${displayAmount(after?.locked ?? '')} ${after?.lockedAsset ?? ''}`,
+          lock: moneyWords({ amount: after?.locked ?? '', asset: after?.lockedAsset ?? '' }),
         }),
       },
       next,
@@ -207,7 +207,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
       });
       const note = cancelledThenPlaced(t, result, {
         price: intent.price,
-        lock: `${displayAmount(preview.lock.amount)} ${preview.lock.asset}`,
+        lock: moneyWords(preview.lock),
       });
       if (result.kind === 'not_cancelled') return { note, next: nextAfter(result.answer, false) };
       if (result.kind === 'unsure' || (result.kind === 'placed' && result.answer.kind !== 'outcome')) return { note, next: 'send again' };
@@ -287,7 +287,7 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
           </p>
           <p data-testid="venue-replace-lock">
             {t('Replace lock', {
-              lock: `${displayAmount(shown.replacement.preview.lock.amount)} ${shown.replacement.preview.lock.asset}`,
+              lock: moneyWords(shown.replacement.preview.lock),
             })}
           </p>
           <Fold name={t('Order ids')} data-testid="venue-order-ids">

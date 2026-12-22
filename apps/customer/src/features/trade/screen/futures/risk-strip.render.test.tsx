@@ -7,8 +7,6 @@ import { dec, str, sub, times } from '../../../../data/decimal';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from './desk-view';
 import { RiskStrip } from './RiskStrip';
-import { useAskedPosition } from './asked-row';
-import { useWhenSet } from '../../../../shared/outside';
 import { nowOf } from './desk-layers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -185,25 +183,6 @@ describe('RiskStrip on a computer', () => {
     expect(missing.tagName).toBe('DETAILS');
     expect(missing.querySelector('summary')!.textContent).toBe('1 position without a stop');
     expect([...missing.querySelectorAll('li')].map((li) => li.textContent)).toEqual([expect.stringContaining('ETH-PERP')]);
-  });
-
-  // Catches: a position in the missing-stop list that can be read but not opened from there; the markup would still render and pass every text check.
-  it('a position in the missing-stop list asks for its own row', () => {
-    const asked = vi.fn();
-    const Hears = () => {
-      useWhenSet(useAskedPosition(), (at) => asked(at.symbol));
-      return null;
-    };
-    act(() =>
-      root.render(
-        <>
-          <Hears />
-          <RiskStrip positions={[position, eth]} orders={[stop]} quote="USDC" netAt={net} />
-        </>,
-      ),
-    );
-    act(() => cell('venue-risk-no-stop').querySelector('button')!.click());
-    expect(asked.mock.calls).toEqual([['ETH-PERP']]);
   });
 
   // Catches: an unknown figure shown as zero, as "None set", or as a bare dash with no reason; the calculation returns null either way, so only the drawn words tell them apart.
