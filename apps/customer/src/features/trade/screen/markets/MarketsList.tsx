@@ -4,7 +4,7 @@ import { createContext, useContext, useId, useMemo, useState, type ReactNode } f
 import { Coin, Icon, Key, GridTable, type GridColumn, sortRows, type SortState } from '@intafaced/ui/app';
 import { num } from '../../../../data/figures';
 import { UNKNOWN } from '../../../../data/format';
-import { assetName, marketsCopy } from './copy';
+import { marketsCopy, phoneAssetName } from './copy';
 import { direction, isHiddenPath, marketName, navigate, type Decimal, type MarketData } from './deps';
 import { useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
@@ -261,7 +261,7 @@ export function MarketsList({
       cell: (entry) => {
         const { market } = entry;
         const target = targetOf(entry);
-        const full = assetName(marketName(market.base), copy);
+        const full = phoneAssetName(marketName(market.base), copy);
         const perp = isPerp(entry);
         const kind = perp ? (leverageText(entry.perp) ?? (current ? null : t('Perp'))) : t('Spot');
         const pair = (

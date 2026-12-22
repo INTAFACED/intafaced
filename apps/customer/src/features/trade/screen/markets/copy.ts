@@ -256,9 +256,15 @@ const messages = {
 
 export const marketsCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.trade.markets', messages);
 
-const assetNameKey = {
+const phoneNameKey = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
+  USDT: 'Tether',
+  USDC: 'USD Coin',
+} as const satisfies Record<string, keyof typeof messages>;
+
+const assetNameKey = {
+  ...phoneNameKey,
   SOL: 'Solana',
   HYPE: 'Hyperliquid',
   AVAX: 'Avalanche',
@@ -272,10 +278,15 @@ const assetNameKey = {
   DOT: 'Polkadot',
   NEAR: 'NEAR Protocol',
   UNI: 'Uniswap',
-  USDT: 'Tether',
-  USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
 export function assetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
   return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
+}
+
+const phoneNames: ReadonlyMap<string, keyof typeof messages> = new Map(Object.entries(phoneNameKey));
+
+export function phoneAssetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
+  const key = phoneNames.get(base);
+  return key ? copy.t(key) : null;
 }

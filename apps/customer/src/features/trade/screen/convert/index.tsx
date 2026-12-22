@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { classifyRefusal, defaultPoller, refusalCopy, useFormMarkets, useMarketTicker, type MarketRow, num } from '../../../../data';
+import { UNKNOWN } from '../../../../data/format';
 import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
@@ -679,7 +680,7 @@ function ConvertCard({
                         label={t('You get')}
                         name={t('To')}
                         value={quote ? num.coin(quote.outAmount) : guess !== null ? num.coin(guess) : ''}
-                        placeholder="0"
+                        placeholder={UNKNOWN}
                         readOnly
                       />
                     </div>

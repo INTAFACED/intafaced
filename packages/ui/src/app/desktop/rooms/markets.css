@@ -590,7 +590,7 @@
     inline-size: 6em;
   }
   .mk-grid th[data-col='chart'] {
-    inline-size: 6em;
+    inline-size: 22%;
   }
   .mk-grid th[data-col='range'] {
     inline-size: 12em;
@@ -622,7 +622,6 @@
   }
   .mk-grid .app-spark {
     inline-size: 100%;
-    max-inline-size: 7em;
     block-size: var(--app-sp-5);
   }
   .mk-grid .app-gridactions a,
@@ -776,6 +775,14 @@
     .mk-grid:has(th[data-col='hold']) :is(th, td)[data-col='range'],
     .mk-grid:has(th[data-col='hold']) .mk-full {
       display: none;
+    }
+  }
+  @container mk-table (max-width: 1599px) {
+    .mk-grid th[data-col='chart'] {
+      inline-size: 6em;
+    }
+    .mk-grid .app-spark {
+      max-inline-size: 7em;
     }
   }
   @container mk-table (max-width: 1093px) {
