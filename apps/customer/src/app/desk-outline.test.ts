@@ -6,13 +6,14 @@ import { DESK_OUTLINE_KEY, keepDeskOutline } from './desk-outline';
 const html = document.documentElement;
 const outline = () => document.getElementById('desk-outline');
 const root = () => document.getElementById('root')!;
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const DESK = `<div class="pd-room" data-box="0,0,1440,900">
   <div class="pd-slot" data-panel="chart" data-box="4,52,1000,840"><div class="pd-panel" data-box="4,52,1000,840"></div></div>
   <div class="pd-slot" data-panel="order" data-box="1008,52,428,840"><div class="pd-panel" data-box="1008,52,428,840"></div></div>
 </div>`;
 
+const hidden = () => vi.waitFor(() => expect(root().style.visibility).toBe('hidden'));
 let frames: FrameRequestCallback[] = [];
+const frameAsked = () => vi.waitFor(() => expect(frames).not.toEqual([]));
 const nextFrame = () => frames.splice(0).forEach((run) => run(0));
 
 function open(address: string, width = 1440) {
@@ -28,26 +29,30 @@ function open(address: string, width = 1440) {
   new Function(BOOT_SCRIPT)();
 }
 
-function leaveTheDesk(address = '/trade/futures') {
-  open(address);
+function drawDesk() {
   root().innerHTML = DESK;
+  for (const part of root().querySelectorAll<HTMLElement>('[data-box]')) {
+    const [x, y, width, height] = part.dataset.box!.split(',').map(Number);
+    part.getBoundingClientRect = () => new DOMRect(x, y, width, height);
+  }
+}
+
+function leaveTheDesk() {
+  open('/trade/futures');
+  drawDesk();
   keepDeskOutline();
+  frames = [];
 }
 
 beforeEach(() => {
   frames = [];
   localStorage.clear();
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const [x = 0, y = 0, width = 0, height = 0] = (this.getAttribute('data-box') ?? '').split(',').map(Number);
-    return new DOMRect(x, y, width, height);
-  });
 });
 afterEach(() => {
   window.dispatchEvent(new Event('error'));
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 describe('the desk outline', () => {
@@ -61,11 +66,11 @@ describe('the desk outline', () => {
     expect(drawn).toEqual(['0px 0px 1440px 900px', '4px 52px 1000px 840px', '1008px 52px 428px 840px']);
     expect(outline()!.textContent, 'no price or balance from the last visit').toBe('');
     root().innerHTML = '<header>intafaced</header><div class="room-loading" role="status">Opening room…</div>';
-    await flush();
+    await hidden();
     expect(outline()).not.toBeNull();
-    expect(root().style.visibility).toBe('hidden');
-    root().innerHTML = DESK;
-    await flush();
+    expect(frames).toEqual([]);
+    drawDesk();
+    await frameAsked();
     nextFrame();
     expect(outline()).not.toBeNull();
     nextFrame();
@@ -113,7 +118,7 @@ describe('the desk outline', () => {
     open('/trade/futures');
     expect(outline()).not.toBeNull();
     root().innerHTML = screen;
-    await flush();
+    await frameAsked();
     nextFrame();
     nextFrame();
     expect(outline()).toBeNull();
@@ -124,11 +129,9 @@ describe('the desk outline', () => {
     leaveTheDesk();
     open('/trade/futures');
     root().innerHTML = '<header>intafaced</header><main><p>Trade</p></main>';
-    await flush();
+    await frameAsked();
     nextFrame();
     root().innerHTML = '<header>intafaced</header><main></main>';
-    await flush();
-    nextFrame();
     nextFrame();
     root().append(new Image());
     root().querySelector('img')!.dispatchEvent(new Event('error'));
