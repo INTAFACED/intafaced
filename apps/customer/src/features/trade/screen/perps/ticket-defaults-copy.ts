@@ -11,7 +11,7 @@ export const ticketDefaultsCopy = defineCopy('trade.perps.ticket-defaults', {
   'Size keys': 'Size keys',
   'Size key': 'Size key {number}',
   'Same as every': 'Same as every market',
-  'No default': 'None',
+  'No default': 'Not set',
   'Unit base': 'Coins',
   'Unit quote': 'Dollars',
   'Unit share': '% of available',

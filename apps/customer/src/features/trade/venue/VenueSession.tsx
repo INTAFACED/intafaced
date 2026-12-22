@@ -299,6 +299,7 @@ export function VenueSessionPanel({
       {line ? (
         <p role="status" data-testid="venue-session-line" data-session={line.line}>
           {lineText()}
+          {line.line === 'live' && (standing || whyFolded) ? ` ${t('Session keeps')}` : null}
         </p>
       ) : startOnly ? (
         <p role="status" data-testid="venue-session-line" data-session="unread">
