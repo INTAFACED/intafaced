@@ -1165,15 +1165,19 @@ export function ReverseDialog({
       closeLang={uiLanguage('closeDialog')}
     >
       <div className="lt-stack" data-testid="reverse-dialog">
-        <p>
-          {t('Reverse plan', {
-            size: facts?.size ?? canonical(snapshot.size),
-            base: market.baseAsset,
-            side: sideWords(t, snapshot.side),
-            opposite: sideWords(t, opposite),
-          })}
-        </p>
-        <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
+        {now ? null : (
+          <>
+            <p>
+              {t('Reverse plan', {
+                size: facts?.size ?? canonical(snapshot.size),
+                base: market.baseAsset,
+                side: sideWords(t, snapshot.side),
+                opposite: sideWords(t, opposite),
+              })}
+            </p>
+            <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
+          </>
+        )}
         {facts ? (
           <>
             {review.changed ? (
