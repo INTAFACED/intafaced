@@ -17,7 +17,10 @@ async function routeVenue(page, held) {
       return route.fulfill({ json: change(structuredClone(answer?.json), asked) });
     });
   await on('status', (json) => ({ ...json, entersOnTrigger: true }));
-  await on('markets', (json) => ({ ...json, value: json.value.map((one) => ({ ...one, triggerSources: ['mark'] })) }));
+  await on('markets', (json) => ({
+    ...json,
+    value: json.value.map((one) => ({ ...one, triggerSources: ['mark'], mark: one.symbol === 'BTC-PERP' ? known('59990') : one.mark })),
+  }));
   await on('orders/open', (json) => {
     const [seeded] = json.value;
     const waits = {
@@ -49,7 +52,7 @@ async function routeVenue(page, held) {
       role: 'taker',
       venueFee: usdc((worth * 0.00045).toFixed(6)),
       builderFee: usdc((worth * 0.0001).toFixed(6)),
-      atTrigger: { locked: { known: false } },
+      atTrigger: { holds: { known: false } },
       perpetual: {
         leverageBps: 100_000,
         marginMode: 'cross',
@@ -83,17 +86,17 @@ test('desk at 1440x900: a breakout is asked, reviewed whole and sent by nobody, 
   await expect(ticket.getByTestId('venue-ticket-fault-trigger')).toContainText('so this would buy at once');
   await expect(ticket.getByTestId('venue-entry-other-kind')).toBeInViewport({ ratio: 1 });
   await shot(page, 'wrong-side');
-  await trigger.fill('60000');
+  await trigger.fill('61000');
   await trigger.blur();
   await expect(ticket.getByTestId('venue-ticket-fault-trigger')).toBeHidden();
   await shot(page, 'ticket');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const review = page.getByTestId('venue-review');
-  await expect(review.locator('[data-line="entry-when"]')).toHaveText('The mark price rises to 60,000 USDC');
+  await expect(review.locator('[data-line="entry-when"]')).toHaveText('The mark price rises to 61,000 USDC');
   await expect(review.locator('[data-line="entry-then"]')).toContainText('Buys 0.01 BTC at market, at most at');
   await expect(review.getByRole('button', { name: /^(Add to|Open) / })).toBeInViewport({ ratio: 1 });
   await shot(page, 'review');
-  expect(asks.previews.at(-1)).toMatchObject({ intent: { trigger: { price: '60000', role: 'stop_loss' }, reduceOnly: false } });
+  expect(asks.previews.at(-1)).toMatchObject({ trigger: { price: '61000', role: 'stop_loss' }, reduceOnly: false });
   expect(asks.sent).toEqual([]);
 
   held.waits = true;

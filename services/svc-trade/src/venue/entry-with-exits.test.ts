@@ -695,7 +695,7 @@ describe('an entry that waits for its price: a breakout or a touch the venue hol
       const review = (await t.door.preview(t.person, t.owner, intent)).value;
       expect(review).toMatchObject({
         lock: { amount: a('624.813525') },
-        atTrigger: { locked: { known: true, value: ZERO } },
+        atTrigger: { holds: { known: true, value: ZERO } },
         refusal: null,
       });
       const made = await t.door.prepare(t.person, { owner: t.owner, signer, intent });

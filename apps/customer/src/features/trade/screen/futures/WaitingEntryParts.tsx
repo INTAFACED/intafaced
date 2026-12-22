@@ -134,7 +134,7 @@ export function WaitingEntryRows({
   const { t } = waitingEntryCopy.useCopy();
   const at = displayAmount;
   const quote = market.quoteAsset;
-  const locked = preview.atTrigger?.locked;
+  const holds = preview.atTrigger?.holds;
   const rows = {
     when: ['Review when', t(waitsAbove(intent.side, entry.kind) ? 'Review rises' : 'Review falls', { price: at(entry.price), quote })],
     then: [
@@ -148,11 +148,11 @@ export function WaitingEntryRows({
     ],
     until: [
       'Review until',
-      !locked?.known
+      !holds?.known
         ? t('Until lock unread')
-        : parseAmount(locked.value) === 0n
+        : parseAmount(holds.value) === 0n
           ? t('Until nothing locked')
-          : t('Until locked', { locked: amountAtStep(locked.value, preview.lock.asset), asset: preview.lock.asset }),
+          : t('Until locked', { locked: amountAtStep(holds.value, preview.lock.asset), asset: preview.lock.asset }),
     ],
     estimates: ['Review estimates', t('Estimates value', { price: at(intent.price), quote })],
     short: ['Review short', t('Short value')],

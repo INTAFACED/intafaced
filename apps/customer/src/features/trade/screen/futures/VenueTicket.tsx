@@ -1437,7 +1437,7 @@ export function Ticket({
   const perp = review?.preview.value.perpetual ?? null;
   const reviewWaits = review && entryAsked(review.intent);
   const exitsAsked: readonly ExitKind[] = waiting ? [] : ['take_profit', 'stop_loss'];
-  const liquidationReviewed = perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
+  const liquidationReviewed = desktop && perp?.liquidationPrice.known ? perp.liquidationPrice.value : null;
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
     : null;

@@ -929,7 +929,7 @@ export const venuePreviewSchema = z.object({
     .nullable()
     .optional(),
   fill: maybeKnown(z.object({ amount: decimalSchema, averagePrice: decimalSchema.nullable() })).optional(),
-  atTrigger: z.object({ locked: maybeKnown(decimalSchema) }).optional(),
+  atTrigger: z.object({ holds: maybeKnown(decimalSchema) }).optional(),
   perpetual: z
     .object({
       leverageBps: z.number().int().positive(),
