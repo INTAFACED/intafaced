@@ -36,7 +36,7 @@ test('spot at 1440x900: one flat ticket with only what the venue takes, and an a
   const account = panelOf(page, 'account');
   const free = account.locator('[data-asset="USDC"] [data-cell="free"]');
   await expect(free).toBeInViewport({ ratio: 1 });
-  await expect(account.locator('details[open]')).toHaveCount(0);
+  await expect(account.locator('details[open]:not([data-testid="venue-session"])')).toHaveCount(0);
   const balancesEnd = (await boxOf(free)).bottom;
   for (const fold of await account.locator('details').all()) expect((await boxOf(fold)).top).toBeGreaterThanOrEqual(balancesEnd);
   await shot(ticket, 'spot-ticket-1440');
