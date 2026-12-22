@@ -131,7 +131,10 @@ function useHomeValue(range: RangeKey): HomeValue {
 }
 
 const HistoryContext = createContext<HomeValue | null>(null);
-export function BalanceHistory({ range, children }: { range: RangeKey; children: React.ReactNode }) {
+export function BalanceHistory({ range, children, enabled = true }: { range: RangeKey; children: React.ReactNode; enabled?: boolean }) {
+  return enabled ? <HistoryRead range={range}>{children}</HistoryRead> : children;
+}
+function HistoryRead({ range, children }: { range: RangeKey; children: React.ReactNode }) {
   const value = useHomeValue(range);
   return <HistoryContext.Provider value={value}>{children}</HistoryContext.Provider>;
 }
