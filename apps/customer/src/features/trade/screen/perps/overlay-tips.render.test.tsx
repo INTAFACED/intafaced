@@ -65,7 +65,7 @@ describe('the desk’s tips', () => {
   const rest = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: new Date('2026-12-01T00:00:00Z') });
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
