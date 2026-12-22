@@ -26,8 +26,6 @@ import { DESK_CHART_MODES } from '@intafaced/contracts/desk-settings-preferences
 import { templatesCopy } from '../../../charts';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
-import type { VenueMarket } from '../../venue-api';
-import { marketsToCompare } from './markets-logic';
 import { perpsChartCopy } from './chart-copy';
 import {
   comparisonsOf,
@@ -78,7 +76,6 @@ export function DeskChartTools({
   bars,
   market,
   markets,
-  listing,
   interval,
   open,
   onClose,
@@ -92,7 +89,6 @@ export function DeskChartTools({
   bars: readonly Candle[];
   market: DeskMarket;
   markets: readonly DeskMarket[];
-  listing: readonly VenueMarket[];
   interval: ChartInterval;
   open: { id: DeskChartMenu; at: CSSProperties } | null;
   onClose: (refocus?: boolean) => void;
@@ -372,7 +368,7 @@ export function DeskChartTools({
                         testId="perps-chart-percent"
                       />
                     </div>
-                    <CompareRows compared={compared} others={others} listing={desktop ? listing : NONE_NAMED} add={add} />
+                    <CompareRows compared={compared} others={others} add={add} />
                   </>
                 ),
               }}
@@ -450,23 +446,19 @@ function StudyRow({ study, row, interval }: { study: StudyMenuRow; row: ReactNod
   );
 }
 
-const NONE_NAMED: readonly VenueMarket[] = [];
-
 function CompareRows({
   compared,
   others,
-  listing,
   add,
 }: {
   compared: readonly ComparedMarket[];
   others: readonly DeskMarket[];
-  listing: readonly VenueMarket[];
   add: (symbol: string) => void;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const [query, setQuery] = useState<string | null>(null);
-  const typed = (query ?? '').trim();
-  const found = query === null ? [] : marketsToCompare(others, typed, listing).slice(0, FOUND_MAX);
+  const needle = (query ?? '').trim().toUpperCase();
+  const found = others.filter((one) => one.symbol.toUpperCase().includes(needle)).slice(0, FOUND_MAX);
   const pick = (symbol: string) => {
     add(symbol);
     setQuery(null);
@@ -516,24 +508,13 @@ function CompareRows({
             }}
           />
           {found.map((one) => (
-            <Button
-              key={one.symbol}
-              tone="bare"
-              className="cc-comp-result"
-              aria-description={one.name ?? undefined}
-              onClick={() => pick(one.symbol)}
-            >
+            <Button key={one.symbol} tone="bare" className="cc-comp-result" onClick={() => pick(one.symbol)}>
               {one.symbol}
-              {one.name ? (
-                <span aria-hidden="true" className="cc-comp-name">
-                  {one.name}
-                </span>
-              ) : null}
             </Button>
           ))}
-          {found.length === 0 && typed !== '' ? (
+          {found.length === 0 && needle !== '' ? (
             <p className="lt-note" role="status">
-              {t('No market found', { query: typed })}
+              {t('No market found', { query: query.trim() })}
             </p>
           ) : null}
         </div>

@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../../shared/preferences';
 import { ChartLookContext, DEFAULT_CHART_SETTINGS, chartLookOf, DESKTOP_CHART_LOOK } from '../../../charts';
 import { DeskViewProvider } from '../futures/desk-view';
-import { DeskSettingsProvider, holdsToClose, keptSettings, useDeskSettings } from './desk-settings';
+import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 import { deskSounds } from './desk-sounds';
 import { TicketDefaultsProvider, useTicketDefaults } from './ticket-defaults';
 import { PerpLayoutsProvider, usePerpLayouts, type LayoutsList } from './layouts-book';
@@ -42,8 +42,7 @@ export function DeskShell({
   const orders = keptSettings(settings.record).orders?.perpetual ?? {};
   const [events] = useState(() => deskSounds());
   const look = useMemo(() => chartLookOf(kept ?? {}, desktop ? DESKTOP_CHART_LOOK : undefined), [kept, desktop]);
-  const holdToClose = holdsToClose(settings.record);
-  const view = list === 'perps' ? { hideBalances, orders, holdToClose, events } : { hideBalances, holdToClose };
+  const view = list === 'perps' ? { hideBalances, orders, events } : { hideBalances };
   return (
     <div
       data-screen={list}

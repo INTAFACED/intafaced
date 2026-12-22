@@ -21,7 +21,7 @@ for (const { width, height, tab } of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: tab, exact: true }).click();
     const panel = page.getByTestId('perps-blotter');
-    await expect(panel.getByRole('button', { name: /^Flip / }).first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Reverse' }).first()).toBeVisible();
     const cut = await panel.evaluate((box) => {
       const edge = box.getBoundingClientRect();
       return [...box.querySelectorAll('tr[data-symbol] button')]

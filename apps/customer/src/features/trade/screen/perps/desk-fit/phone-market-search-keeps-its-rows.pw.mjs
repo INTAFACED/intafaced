@@ -65,17 +65,3 @@ test('at 390x844 the market searches draw the rows they always drew, and a name 
   await everywhere.fill('korea');
   await expect(korea.locator('.app-row__sub')).toHaveText('KR200');
 });
-
-test('probe: compare by name', async ({ page }) => {
-  await openDesk(page, 1440, 900, () => withKorea(page));
-  await page.getByTestId('perps-chart-compare').first().click();
-  const fly = page.getByTestId('perps-fly-compare').first();
-  await fly.locator('[data-action="add-symbol"]').click();
-  await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/compare-blank.png` });
-  await fly.getByRole('textbox', { name: 'Find a market to compare' }).fill('ethereum');
-  await expect(fly.getByRole('button', { name: 'ETH-PERP', exact: true })).toContainText('Ethereum');
-  await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/compare-ethereum.png` });
-  await page.keyboard.press('Enter');
-  await expect(fly.locator('.cc-comp-row')).toHaveCount(1);
-  await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/compare-added.png` });
-});

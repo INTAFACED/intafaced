@@ -153,25 +153,6 @@ async function routeTradingVenue(page) {
     } = typed({ ...asked, kind: 'stop' }, asked.signer ?? { role: 'owner', address: asked.owner });
     return { restsOn: 'venue', actionKey, prepared: step, reused };
   });
-  await on('protections/breakeven', async (r) => {
-    const { owner, symbol } = r.postDataJSON();
-    const held = venue.positions.find((one) => one.symbol === symbol);
-    const paid = held.side === 'long' ? 1.0009 : 0.9991;
-    const { actionKey, prepared: step, reused } = typed({ kind: 'stop' }, { role: 'owner', address: owner });
-    return {
-      symbol,
-      side: held.side === 'long' ? 'sell' : 'buy',
-      quantity: held.size,
-      entryPrice: held.entryPrice,
-      openingFees: '6.6',
-      closeFeeBps: '4.5',
-      exactPrice: held.entryPrice,
-      triggerPrice: String(Math.round(Number(held.entryPrice) * paid)),
-      steps: [{ does: 'place_stop', actionKey, prepared: step, reused }],
-      replaces: [],
-      next: 'call_again',
-    };
-  });
   await on('protection-agent', () => ({ agentAddress: orderId(1).slice(0, 42), agentName: 'TEST', approved: true, validUntil: null }));
   await on('preview', (r) => {
     const { intent } = r.postDataJSON();

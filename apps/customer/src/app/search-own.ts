@@ -9,7 +9,6 @@ const FUTURES_CASH = 'USDC-PERP';
 
 export interface OwnFigures extends OwnAccount {
   ready: string | null;
-  owner: string | null;
 }
 
 export function useOwnAccount(values: CommandValues, asked: boolean): OwnFigures {
@@ -22,7 +21,6 @@ export function useOwnAccount(values: CommandValues, asked: boolean): OwnFigures
   const balances = read.balances.data?.value ?? null;
   return useMemo(
     () => ({
-      owner,
       connected: owner !== null,
       hidden: hideBalances,
       positions: positions && positions.filter((position) => parseAmount(position.size) > 0n),

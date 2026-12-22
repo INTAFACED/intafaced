@@ -14,10 +14,8 @@ import { optionsCopy } from '../options/copy';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import {
   DISPLAY_DEFAULTS,
-  holdsToClose,
   keptSettings,
   notSavedKey,
-  withHoldToClose,
   withOrderDefault,
   withoutOrderDefaults,
   type DeskSettingsRecord,
@@ -348,15 +346,6 @@ function OrdersPage({ record, market }: { record: DeskSettingsRecord; market: De
   ];
   return (
     <div data-testid="perps-settings-orders">
-      {desktop ? (
-        <SwitchRow
-          label={t('Hold to close')}
-          why={t('Hold to close note')}
-          checked={holdsToClose(held) === true}
-          onChange={(next) => void write((v) => withHoldToClose(v, next))}
-          testId="perps-settings-hold-to-close"
-        />
-      ) : null}
       {KINDS.map((kind) => {
         const name = t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot');
         return (

@@ -79,7 +79,7 @@ export function liveCandles(symbol: string, interval: string, limit: number): Li
 
 export function useVenueBest(symbol: string, everyMs: number = VENUE_POLL_MS) {
   const venue = useVenueApi();
-  return useVenueRead((signal) => venue.bestPrices(symbol, signal), symbol === '' ? null : `best:${symbol}`, everyMs, liveBest(symbol));
+  return useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, everyMs, liveBest(symbol));
 }
 
 export function useVenueBook(symbol: string, depth: number) {
