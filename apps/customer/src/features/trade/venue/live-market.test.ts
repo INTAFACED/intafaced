@@ -275,6 +275,76 @@ describe('createLiveMarket', () => {
     expect(sockets[0]!.sent.at(-1)).toMatchObject({ op: 'subscribe', channels: [{ ch: 'book', market: 'ETH-PERP' }] });
   });
 
+  // Catches: a price that stands still and still reads live: a connection that died without closing sends no event at all, so nothing but its silence tells it from a quiet market.
+  it('a stream that falls silent without closing is asked, then told down and opened again', () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
+    const a = watcher();
+    live.watch({ ch: 'book', market: 'BTC-PERP' }, a.watcher);
+    const s = sockets[0]!;
+    s.onopen?.({});
+    s.ackAll();
+    s.frame(snapshot(5, '100', '101'));
+    vi.advanceTimersByTime(20_000);
+    expect(s.sent.filter((op) => op.op === 'resync')).toHaveLength(1);
+    expect(a.downs()).toBe(1);
+    expect(s.closed).toBe(true);
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.onopen?.({});
+    sockets[1]!.frame(snapshot(1, '90', '91'));
+    expect(a.seen.at(-1)).toMatchObject({ bids: [['90', '1']] });
+  });
+
+  // Catches: a quiet market taken for a dead connection, so its stream is closed and opened every few seconds and its price flickers.
+  it('a quiet market whose stream still answers keeps its one connection and stays live', () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
+    const a = watcher();
+    live.watch({ ch: 'trades', market: 'BTC-PERP' }, a.watcher);
+    const s = sockets[0]!;
+    s.onopen?.({});
+    s.ackAll();
+    for (let second = 0; second < 60; second += 1) {
+      const asked = s.sent.length;
+      vi.advanceTimersByTime(1_000);
+      for (const op of s.sent.slice(asked))
+        s.frame({
+          op: 'ack',
+          for: op.op,
+          id: op.id,
+          results: [{ i: 0, ch: 'trades', market: 'BTC-PERP', ok: false, code: 'unsupported' }],
+        });
+    }
+    expect(a.downs()).toBe(0);
+    expect(sockets).toHaveLength(1);
+  });
+
+  // Catches: a desk that waits for ever on a connection that neither opens nor fails; no event arrives to act on.
+  it('a connection that never opens is given up and tried again', () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
+    live.watch({ ch: 'book', market: 'BTC-PERP' }, watcher().watcher);
+    vi.advanceTimersByTime(20_000);
+    expect(sockets[0]!.closed).toBe(true);
+    expect(sockets).toHaveLength(2);
+  });
+
+  // Catches: a price that still reads live after the network is gone, or a stream that stays shut after it is back.
+  it('a lost network tells down at once, and its return opens the stream again', () => {
+    let tell: (event: 'offline' | 'online' | 'woke' | 'answered') => void = () => undefined;
+    const link = (listener: typeof tell) => ((tell = listener), () => undefined);
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open, link });
+    const a = watcher();
+    live.watch({ ch: 'book', market: 'BTC-PERP' }, a.watcher);
+    sockets[0]!.onopen?.({});
+    sockets[0]!.frame(snapshot(5, '100', '101'));
+    tell('offline');
+    expect(a.downs()).toBe(1);
+    const before = sockets.length;
+    tell('online');
+    expect(sockets.length).toBeGreaterThan(before);
+    sockets.at(-1)!.onopen?.({});
+    sockets.at(-1)!.frame(snapshot(1, '90', '91'));
+    expect(a.seen.at(-1)).toMatchObject({ bids: [['90', '1']] });
+  });
+
   it('opens nothing where there is no stream', () => {
     const live = createLiveMarket(() => null, { open });
     live.watch({ ch: 'book', market: 'BTC-PERP' }, watcher().watcher);

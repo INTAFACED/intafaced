@@ -78,7 +78,7 @@ export function RiskStrip({
     <section className="xd-risk" aria-label={t('Risk now')} data-testid="venue-risk-strip">
       <dl>
         <div>
-          <dt aria-label={summit ? t('Open result') : undefined}>{t(summit ? 'Net compact' : 'Open result')}</dt>
+          <dt>{t('Open result')}</dt>
           {r.open === null ? unknown('venue-risk-open', r.unknownBecause.open) : figure(r.open, 'venue-risk-open')}
         </div>
         <div>

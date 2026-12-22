@@ -1,111 +1,55 @@
-import { useSummit } from '../summit/summit-context';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
-import { savedScreenSchema } from '@intafaced/contracts/watchlists-preferences';
-import {
-  Button,
-  ButtonLink,
-  Checkbox,
-  MarketTable,
-  Pct,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Segmented,
-  Select,
-  type MarketRow,
-} from '@intafaced/ui/lit';
-import { Sparkline } from '@intafaced/ui/lit/templates';
-import {
-  fmtAmount,
-  fmtPct,
-  fmtPrice,
-  useSparklines,
-  useVenueDays,
-  useVenueTickers,
-  venuePrices,
-  type MarketRow as ListedMarket,
-  type TickerRow,
-} from '../../../../data';
+import { useAppProduct } from '@intafaced/ui/product';
+import { SCREEN_COLUMNS, savedScreenSchema, type SavedScreen } from '@intafaced/contracts/watchlists-preferences';
+import { Button, ButtonLink, Checkbox, Popover, PopoverContent, PopoverTrigger, Segmented, Select } from '@intafaced/ui/lit';
+import { decodeSort, encodeSort, type SortState, type TableView } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
+import { useResizeObserver } from '../../../../shared/outside';
 import { useSession } from '../../../session';
-import type { VenueMarket, VenueUp } from '../../venue-api';
+import { useWatchlists } from '../../../watchlists';
 import { BoundFields, useFilterDraft } from '../../screener/BoundFields';
-import { SavedScreens, useScreenSaves } from '../../screener/SavedScreens';
 import {
   BLANK_FILTERS,
-  BOUNDS,
+  COMMON_BOUNDS,
   SCREEN_STARTS,
   SCREEN_TIMEFRAMES,
+  boundsFor,
   columnsFor,
   draftOf,
+  filtersOf,
   kindOf,
   listSymbols,
-  orderRows,
-  orderedColumns,
-  resultsCsv,
-  resultsFileName,
-  screen,
+  partsSet,
+  sameScan,
   startOf,
-  volumeOf,
-  type Row,
   type ScreenColumn,
   type ScreenFilters,
   type ScreenKind,
-  type ScreenSort,
   type ScreenStart,
   type ScreenTimeframe,
 } from '../../screener/model';
-import { useScreenMarkets, useTimeframeChanges, type Cell } from '../../screener/reads';
+import { useScreenMarkets } from '../../screener/reads';
+import { SavedScreens, useScreenSaves } from '../../screener/SavedScreens';
 import { screenerCopy } from '../../screener/screener-copy';
-import { useWatchlists } from '../../../watchlists';
+import type { VenueMarket, VenueUp } from '../../venue-api';
 import { pairOf } from '../desk/market';
+import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
-import { hourlyFunding } from './markets-logic';
+import { PerpPreview, PerpScan, SpotPreview, SpotScan, type ScanResultsProps, type ScanView } from './scan-results';
+import { KEY_OF_COLUMN, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept } from './scan-table';
 import { scannerCopy } from './scanner-copy';
 import './redesign-panels.css';
 import './scanner.css';
 
 const EVERY_PERPETUAL: ScreenFilters = { ...BLANK_FILTERS, kind: 'perpetual' };
 const COLUMNS: ScreenColumn[] = ['last', 'change', 'volume', 'funding'];
+const EVERY_COLUMN: ScreenColumn[] = [...SCREEN_COLUMNS];
+const ROOM_FOR_EVERY_COLUMN_PX = 768;
 const STARTS: readonly ScreenStart[] = ['gainers', 'losers', 'volume', 'funding'];
-const VIEWS = ['table', 'chart'] as const;
-type ScanView = (typeof VIEWS)[number];
 
-const listed = (m: VenueMarket): ListedMarket => ({
-  symbol: m.symbol,
-  base: m.baseAsset,
-  quote: m.quoteAsset,
-  orderable: true,
-  tickSize: m.tickSize,
-  lotSize: m.lotSize,
-  minAmount: null,
-  listedAt: null,
-});
-
-const UNPRICED: Omit<TickerRow, 'symbol'> = {
-  last: null,
-  bid: null,
-  ask: null,
-  open24h: null,
-  high24h: null,
-  low24h: null,
-  change24h: null,
-  changePct24h: null,
-  baseVolume24h: null,
-  quoteVolume24h: null,
-  windowStart: null,
-  source: 'server',
-};
-const priced = (perps: readonly VenueMarket[], read: Readonly<Record<string, TickerRow>>): Record<string, TickerRow> =>
-  Object.fromEntries(
-    perps.map((m) => {
-      const ticker = read[m.symbol] ?? { symbol: m.symbol, ...UNPRICED };
-      return [m.symbol, m.mark.known ? { ...ticker, last: m.mark.value } : ticker];
-    }),
-  );
-
+const tableKey = z.string().max(64);
 const scanKeptSchema = savedScreenSchema
   .pick({ filters: true })
   .extend({
@@ -113,7 +57,11 @@ const scanKeptSchema = savedScreenSchema
     screen: z.string().nullable(),
     columns: savedScreenSchema.shape.columns.optional(),
     changeTimeframe: savedScreenSchema.shape.changeTimeframe.optional(),
-    view: z.enum(VIEWS).optional(),
+    view: z.enum(['table', 'chart']).optional(),
+    sorts: z.array(tableKey).max(3).optional(),
+    order: z.array(tableKey).max(16).optional(),
+    w: z.record(tableKey, z.number().int().min(0).max(4096)).optional(),
+    every: z.boolean().optional(),
   })
   .strict();
 export type ScanKept = z.infer<typeof scanKeptSchema>;
@@ -122,286 +70,7 @@ const keptScan = (value: unknown): ScanKept | null => {
   return read.success ? read.data : null;
 };
 
-interface Universe {
-  markets: readonly ListedMarket[];
-  tickers: Readonly<Record<string, TickerRow>> | undefined;
-  funding: Readonly<Record<string, string | null>> | undefined;
-  marketsRead: 'loading' | 'ready' | 'empty' | 'failed';
-  pricesRead: 'loading' | 'ready' | 'failed';
-  source: 'own' | 'venue';
-}
-
-function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
-  const read = useVenueTickers();
-  return useMemo(() => {
-    const tickers = venuePrices(read);
-    return {
-      markets: perps.map(listed),
-      tickers: priced(perps, tickers.status === 'ready' ? tickers.data : {}),
-      funding: Object.fromEntries(perps.map((m) => [m.symbol, hourlyFunding(m)])),
-      marketsRead: perps.length === 0 ? 'empty' : 'ready',
-      pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' ? 'ready' : 'failed',
-      source: 'venue',
-    };
-  }, [read, perps]);
-}
-
-function useSpotUniverse(): Universe {
-  const { markets, tickers, source } = useScreenMarkets('spot');
-  return useMemo(
-    (): Universe => ({
-      markets: markets.status === 'ready' ? markets.data : [],
-      tickers: tickers.status === 'ready' ? tickers.data : undefined,
-      funding: undefined,
-      marketsRead:
-        markets.status === 'ready' ? 'ready' : markets.status === 'empty' ? 'empty' : markets.status === 'loading' ? 'loading' : 'failed',
-      pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' || tickers.status === 'empty' ? 'ready' : 'failed',
-      source,
-    }),
-    [markets, tickers, source],
-  );
-}
-
-function SpotScan(props: Omit<ScanResultsProps, 'universe'>) {
-  return <ScanResults {...props} universe={useSpotUniverse()} />;
-}
-function PerpScan({ perps, ...props }: Omit<ScanResultsProps, 'universe'> & { perps: readonly VenueMarket[] }) {
-  return <ScanResults {...props} universe={usePerpUniverse(perps)} />;
-}
-
-interface ScanRow extends MarketRow {
-  row: Row;
-  cell: Cell;
-}
-
-interface ScanResultsProps {
-  universe: Universe;
-  kind: ScreenKind;
-  filters: ScreenFilters;
-  sort: ScreenSort | undefined;
-  columns: readonly ScreenColumn[];
-  tf: ScreenTimeframe;
-  view: ScanView;
-  universeList: readonly string[] | null;
-  listGone: boolean;
-  screenName: string | null;
-  selected: string;
-  pick: (symbol: string) => void;
-  applied: ReactNode;
-  status: VenueUp;
-}
-
-const ratioOf = (cell: Cell) => (cell.state === 'value' ? cell.ratio : null);
-
-function ScanResults({
-  universe,
-  kind,
-  filters,
-  sort,
-  columns,
-  tf,
-  view,
-  universeList,
-  listGone,
-  screenName,
-  selected,
-  pick,
-  applied,
-}: ScanResultsProps) {
-  const { t } = scannerCopy.useCopy();
-  const s = screenerCopy.useCopy().t;
-  const screened = useMemo(() => {
-    const { rows, removedBy } = screen(universe.markets, universe.tickers, filters, listGone ? [] : universeList, universe.funding);
-    return { rows: orderRows(rows, sort, kind), removedBy };
-  }, [universe, filters, listGone, universeList, sort, kind]);
-  const symbols = screened.rows.map((row) => row.market.symbol);
-  const changeOf = useTimeframeChanges(symbols, tf, universe.tickers, universe.source);
-  const fromVenue = kind === 'perpetual' || universe.source === 'venue';
-  const sparks = useSparklines(view === 'chart' && !fromVenue ? symbols : []);
-  const days = useVenueDays(view === 'chart' && fromVenue ? symbols : []);
-  const shown = columnsFor(kind).filter((column) => columns.includes(column));
-  const has = (column: ScreenColumn) => shown.includes(column);
-  const unknown = kind === 'spot' ? s('noHistory') : '—';
-
-  const rows: ScanRow[] = screened.rows.map((row) => {
-    const { market, ticker } = row;
-    const volume = volumeOf(row, kind);
-    return {
-      id: market.symbol,
-      symbol: market.base,
-      ...(kind === 'spot' ? { name: market.symbol } : {}),
-      price: ticker?.last ? fmtPrice(ticker.last, market.tickSize) : null,
-      change: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : null,
-      ...(has('volume') ? { volume: volume === null ? null : fmtAmount(volume, { compact: kind === 'perpetual' }) } : {}),
-      row,
-      cell: changeOf(market.symbol),
-    };
-  });
-
-  const changeLabel = kind === 'spot' ? s('col_change', { tf: s(`tfShort_${tf}`) }) : t('Change');
-  const changeText = (cell: Cell) =>
-    cell.state === 'value'
-      ? fmtPct(cell.ratio)
-      : cell.state === 'loading'
-        ? s('loadingCell')
-        : cell.state === 'not-served'
-          ? s('notServed')
-          : unknown;
-  const figure = (value: string | null | undefined, text: (value: string) => string) =>
-    value == null ? unknown : <span className="lt-num">{text(value)}</span>;
-  const extra = [
-    ...(has('change')
-      ? [
-          {
-            key: 'change',
-            label: changeLabel,
-            align: 'end' as const,
-            cell: (r: ScanRow) =>
-              r.cell.state === 'value' ? <Pct value={fmtPct(r.cell.ratio)} /> : <span className="lt-num">{changeText(r.cell)}</span>,
-            cellMarks: (r: ScanRow) => ({ 'data-column': 'change', 'data-state': r.cell.state }),
-          },
-        ]
-      : []),
-    ...(['high', 'low'] as const).filter(has).map((column) => ({
-      key: column,
-      label: s(`col_${column}`),
-      align: 'end' as const,
-      cell: (r: ScanRow) =>
-        figure(column === 'high' ? r.row.ticker?.high24h : r.row.ticker?.low24h, (v) => fmtPrice(v, r.row.market.tickSize)),
-      cellMarks: () => ({ 'data-column': column }),
-    })),
-    ...(has('funding')
-      ? [
-          {
-            key: 'funding',
-            label: t('Funding'),
-            align: 'end' as const,
-            cell: (r: ScanRow) => figure(r.row.funding, (v) => fmtPct(v, { places: 4 })),
-            cellMarks: () => ({ 'data-column': 'funding' }),
-          },
-        ]
-      : []),
-  ];
-
-  const loading = universe.marketsRead === 'loading' || universe.pricesRead === 'loading';
-  const empty =
-    universe.marketsRead === 'failed' ? (
-      <p className="pds-note" role="alert">
-        {s('marketsFailedTitle')}. {s('marketsFailedBody')}
-      </p>
-    ) : universe.marketsRead === 'empty' ? (
-      <p className="pds-note">{s('noMarketsBody')}</p>
-    ) : (
-      <p className="pds-note">
-        {s('emptyTitle')}.{' '}
-        {listGone
-          ? s('listGone')
-          : screened.removedBy === null || screened.removedBy === 'universe'
-            ? s('removedByList')
-            : s('removedBy', {
-                filter:
-                  screened.removedBy === 'quote'
-                    ? s('applied_quote', { value: filters.quote ?? '' })
-                    : s(`applied_${screened.removedBy}`, { value: filters[screened.removedBy] ?? '' }),
-              })}
-      </p>
-    );
-
-  const onExport = () => {
-    const csv = resultsCsv(screened.rows, orderedColumns(shown), tf, (row) => ratioOf(changeOf(row.market.symbol)), kind);
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = resultsFileName(screenName);
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  const sparkData = sparks.status === 'ready' ? sparks.data : {};
-  const dayData = days.status === 'ready' ? days.data : {};
-  const chartsLoading = sparks.status === 'loading' || days.status === 'loading';
-  const charts = (
-    <ul className="pds-charts" aria-label={s('charts')}>
-      {screened.rows.map((row) => {
-        const symbol = row.market.symbol;
-        const points = sparkData[symbol] ?? dayData[symbol]?.closes ?? [];
-        const cell = changeOf(symbol);
-        return (
-          <li key={symbol} data-symbol={symbol} data-selected={symbol === selected || undefined}>
-            <h3>
-              <Button tone="bare" className="pds-chart-pick" aria-label={t('Open market', { symbol })} onClick={() => pick(symbol)}>
-                {symbol}
-              </Button>
-            </h3>
-            {points.length > 1 ? (
-              <div data-chart="drawn">
-                <Sparkline values={points} label={s('chartLabel', { symbol })} />
-              </div>
-            ) : (
-              <p className="pds-note" data-chart={chartsLoading ? 'loading' : 'no-history'}>
-                {s('chartNone')}
-              </p>
-            )}
-            <p className="pds-note">
-              <span className="lt-num">{fmtPrice(row.ticker?.last ?? null, row.market.tickSize)}</span> ·{' '}
-              <span className="lt-num">{changeText(cell)}</span>
-            </p>
-          </li>
-        );
-      })}
-    </ul>
-  );
-
-  return (
-    <>
-      <div className="pds-summary">
-        <p className="pds-note" data-testid="screener-count" aria-live="polite">
-          {loading ? s('loadingCell') : s('count', { count: String(screened.rows.length) })}
-        </p>
-        <Button tone="quiet" size="sm" onClick={onExport} disabled={loading || screened.rows.length === 0}>
-          {s('exportCsv')}
-        </Button>
-      </div>
-      {applied}
-      {universe.pricesRead === 'failed' ? (
-        <p className="pds-note" role="alert">
-          {t('Prices failed')}
-        </p>
-      ) : null}
-      <div className="pds-table">
-        {view === 'chart' && !loading && screened.rows.length > 0 ? (
-          charts
-        ) : (
-          <MarketTable<ScanRow>
-            labels={{
-              caption: s('results'),
-              market: s('col_symbol'),
-              ...(has('last') ? { price: kind === 'spot' ? s('col_last') : t('Mark') } : {}),
-              ...(has('volume') ? { volume: kind === 'spot' ? s('col_volume') : t('Volume') } : {}),
-            }}
-            rows={loading ? [] : rows}
-            loadingRows={loading ? 8 : undefined}
-            columns={extra}
-            selected={selected}
-            onSelect={pick}
-            pickLabel={(r) => t('Open market', { symbol: r.id })}
-            rowMarks={(r) => ({ 'data-symbol': r.id })}
-            empty={empty}
-            dense
-            scroll
-            mode="pro"
-          />
-        )}
-        <p className="pds-note"></p>
-      </div>
-    </>
-  );
-}
-
 export function DeskScanner({
-  status,
   perps,
   market,
   choose,
@@ -419,52 +88,92 @@ export function DeskScanner({
 }) {
   const { t } = scannerCopy.useCopy();
   const s = screenerCopy.useCopy().t;
+  const desktop = useAppProduct() === 'desktop';
   const { userId } = useSession();
   const lists = useWatchlists();
   const head = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [roomy, setRoomy] = useState(false);
+  useResizeObserver(box, () => setRoomy((box.current?.clientWidth ?? 0) >= ROOM_FOR_EVERY_COLUMN_PX));
   const [held] = useState(() => keptScan(kept));
   const [filters, setFilters] = useState<ScreenFilters>(held?.filters ?? EVERY_PERPETUAL);
-  const [sort, setSort] = useState<ScreenSort | undefined>(held?.sort ?? undefined);
-  const [columns, setColumns] = useState<ScreenColumn[]>(orderedColumns(held?.columns ?? COLUMNS));
+  const [sorts, setSorts] = useState<SortState[]>(() => sortsOfKept(held));
+  const [order, setOrder] = useState<string[] | undefined>(held?.order);
+  const [widths, setWidths] = useState<Record<string, number> | undefined>(held?.w);
+  const [picked, setPicked] = useState<ScreenColumn[] | null>(() => (held?.columns ? [...new Set(held.columns)] : null));
+  const columns = picked ?? (desktop && roomy ? EVERY_COLUMN : COLUMNS);
   const [pickedTf, setTf] = useState<ScreenTimeframe>(held?.changeTimeframe ?? '24h');
   const [view, setView] = useState<ScanView>(held?.view ?? 'table');
+  const [every, setEvery] = useState(held?.every ?? false);
   const [filtering, setFiltering] = useState(false);
+  const [keyAt, setKeyAt] = useState<HTMLElement | null>(null);
   const kind = kindOf(filters);
   const tf = kind === 'spot' ? pickedTf : '24h';
-  const saves = useScreenSaves(
-    () => ({
-      filters,
-      columns: columnsFor(kind).filter((column) => columns.includes(column)),
-      changeTimeframe: tf,
-      ...(sort ? { sort } : {}),
-    }),
-    {
-      openId: held?.screen ?? null,
-      opened: (screen) => keep?.({ filters, sort: sort ?? null, screen, columns, changeTimeframe: pickedTf, view }),
-    },
-  );
+  const sort = screenSortOf(sorts) ?? undefined;
   type Scan = {
     filters: ScreenFilters;
-    sort: ScreenSort | undefined;
+    sorts: SortState[];
     screen: string | null;
-    columns: ScreenColumn[];
+    picked: ScreenColumn[] | null;
     tf: ScreenTimeframe;
     view: ScanView;
+    order: string[] | undefined;
+    w: Record<string, number> | undefined;
+    every: boolean;
   };
+  const now = (screen: string | null): Scan => ({ filters, sorts, screen, picked, tf: pickedTf, view, order, w: widths, every });
+  const keptOf = (shown: Scan): ScanKept => ({
+    filters: shown.filters,
+    sort: screenSortOf(shown.sorts),
+    screen: shown.screen,
+    ...(shown.picked ? { columns: shown.picked } : {}),
+    changeTimeframe: shown.tf,
+    view: shown.view,
+    sorts: shown.sorts.map(encodeSort),
+    ...(shown.order ? { order: shown.order } : {}),
+    ...(shown.w ? { w: shown.w } : {}),
+    ...(shown.every ? { every: true } : {}),
+  });
+  const current = {
+    filters,
+    columns: shownInOrder(columnsFor(kind), columns, order),
+    changeTimeframe: tf,
+    ...(sort ? { sort } : {}),
+  };
+  const saves = useScreenSaves(() => current, {
+    openId: held?.screen ?? null,
+    opened: (screen) => scan(screen === null ? { screen } : { screen, picked: columns }),
+  });
+  const changed = saves.openScreen !== null && !sameScan(saves.openScreen, current);
   const scan = (next: Partial<Scan>) => {
-    const shown: Scan = { filters, sort, screen: saves.openId, columns, tf: pickedTf, view, ...next };
+    const shown: Scan = { ...now(saves.openId), ...next };
     if ('filters' in next) setFilters(shown.filters);
-    if ('sort' in next) setSort(shown.sort);
-    if ('columns' in next) setColumns(shown.columns);
+    if ('sorts' in next) setSorts(shown.sorts);
+    if ('picked' in next) setPicked(shown.picked);
     if ('tf' in next) setTf(shown.tf);
     if ('view' in next) setView(shown.view);
-    keep?.({
-      filters: shown.filters,
-      sort: shown.sort ?? null,
-      screen: shown.screen,
-      columns: shown.columns,
-      changeTimeframe: shown.tf,
-      view: shown.view,
+    if ('order' in next) setOrder(shown.order);
+    if ('w' in next) setWidths(shown.w);
+    if ('every' in next) setEvery(shown.every);
+    keep?.(keptOf(shown));
+  };
+  const onTable = (next: TableView) => {
+    const offered = columnsFor(kind);
+    const hidden = next.hide ?? [];
+    const nextSorts = (next.sort ?? []).flatMap((text) => decodeSort(text) ?? []).slice(0, 3);
+    const nextColumns = SCREEN_COLUMNS.filter((column) =>
+      offered.includes(column) ? !hidden.includes(KEY_OF_COLUMN[column]) : columns.includes(column),
+    );
+    const sameColumns = nextColumns.length === columns.length && nextColumns.every((column) => columns.includes(column));
+    scan({
+      sorts: nextSorts,
+      every: nextSorts.length === 0,
+      order: next.order ? [...next.order] : undefined,
+      w:
+        next.w && Object.keys(next.w).length > 0
+          ? Object.fromEntries(Object.entries(next.w).map(([k, px]) => [k, Math.round(px)]))
+          : undefined,
+      picked: sameColumns ? picked : nextColumns,
     });
   };
   const { draft, setDraft, bad, submit } = useFilterDraft(filters, (next) => {
@@ -477,33 +186,43 @@ export function DeskScanner({
     [filters.universe, filters.listId, lists.value],
   );
   const listGone = filters.universe === 'list' && universeList === null;
-  const set = BOUNDS.flatMap((key) => (filters[key] === null ? [] : [s(`applied_${key}`, { value: filters[key] })]));
-  const only = filters.quote === null ? set : [s('applied_quote', { value: filters.quote }), ...set];
-  const list = lists.value.find((item) => item.id === filters.listId);
-  const over = filters.universe === 'list' ? [list ? s('appliedOverList', { name: list.name }) : s('listGone'), ...only] : only;
-  const narrowed = kind === 'spot' ? [s('kind_spot'), ...over] : over;
-  const open = (id: string) => {
-    const saved = saves.open(id);
-    if (!saved) return scan({ screen: null });
+  const listName = lists.value.find((item) => item.id === filters.listId)?.name ?? null;
+  const screenBy = (next: ScreenFilters) => {
+    setDraft(draftOf(next));
+    scan({ filters: next, every: true });
+  };
+  const showSaved = (saved: SavedScreen) => {
     setDraft(draftOf(saved.filters));
     scan({
       filters: saved.filters,
-      sort: saved.sort,
+      sorts: saved.sort ? [sortOfScreen(saved.sort)] : [],
       screen: saved.id,
-      columns: orderedColumns(saved.columns),
+      picked: [...new Set(saved.columns)],
+      order: scanOrder(saved.columns),
       tf: saved.changeTimeframe,
+      every: true,
     });
   };
+  const open = (id: string) => {
+    const saved = saves.open(id);
+    if (!saved) return scan({ screen: null });
+    showSaved(saved);
+  };
   const clear = () => {
-    scan({ filters: EVERY_PERPETUAL });
+    scan({ filters: EVERY_PERPETUAL, every: desktop });
     setDraft(draftOf(EVERY_PERPETUAL));
   };
+  const drafted = useMemo(() => filtersOf(draft), [draft]);
+  const draftedList = useMemo(
+    () => (drafted.universe === 'list' ? (listSymbols(lists.value, drafted.listId) ?? []) : null),
+    [drafted, lists.value],
+  );
   const summit = useSummit();
   const start = startOf(sort);
-  const idle = sort === undefined && narrowed.length === 0;
+  const idle = sorts.length === 0 && partsSet(filters).length === 0 && !every;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
-  const offered = columnsFor(kind);
+  const offered = columnsFor(kind).filter((column) => desktop || column !== 'openInterest');
   const chips = (
     <div className="scan-chips" role="group" aria-label={t('Scan for')}>
       {STARTS.filter((one) => kind === 'perpetual' || one !== 'funding').map((one) => (
@@ -512,11 +231,16 @@ export function DeskScanner({
           tone="bare"
           className="scan-chip"
           aria-pressed={start === one}
-          onClick={() => scan({ sort: start === one ? undefined : SCREEN_STARTS[one] })}
+          onClick={() => scan({ sorts: start === one ? [] : [sortOfScreen(SCREEN_STARTS[one])], every: false })}
         >
           {t(`Top ${one}`)}
         </Button>
       ))}
+      {desktop && idle ? (
+        <Button tone="bare" className="scan-chip" onClick={() => scan({ every: true })}>
+          {t('Every market')}
+        </Button>
+      ) : null}
       <Button
         tone="bare"
         className="scan-chip scan-add"
@@ -542,7 +266,9 @@ export function DeskScanner({
                   key={column}
                   checked={columns.includes(column)}
                   onCheckedChange={(on) =>
-                    scan({ columns: on ? orderedColumns([...columns, column]) : columns.filter((item) => item !== column) })
+                    scan({
+                      picked: on ? [...columns.filter((item) => item !== column), column] : columns.filter((item) => item !== column),
+                    })
                   }
                 >
                   {column === 'change'
@@ -555,12 +281,17 @@ export function DeskScanner({
                 </Checkbox>
               ))}
             </div>
-            <Select
-              label={s('timeframe')}
-              value={tf}
-              onChange={(value) => scan({ tf: value as ScreenTimeframe })}
-              options={(kind === 'spot' ? SCREEN_TIMEFRAMES : (['24h'] as const)).map((item) => ({ value: item, label: s(`tf_${item}`) }))}
-            />
+            {desktop && kind === 'perpetual' ? null : (
+              <Select
+                label={s('timeframe')}
+                value={tf}
+                onChange={(value) => scan({ tf: value as ScreenTimeframe })}
+                options={(kind === 'spot' ? SCREEN_TIMEFRAMES : (['24h'] as const)).map((item) => ({
+                  value: item,
+                  label: s(`tf_${item}`),
+                }))}
+              />
+            )}
             {kind === 'spot' ? <p className="pds-note">{s('timeframeNote')}</p> : null}
           </div>
         </PopoverContent>
@@ -576,40 +307,42 @@ export function DeskScanner({
       />
     </div>
   );
-  const applied =
-    narrowed.length > 0 ? (
-      <p className="pds-note" data-testid="perps-scan-applied">
-        {narrowed.join(' · ')}{' '}
-        <Button tone="quiet" size="sm" onClick={clear}>
-          {t('Clear filters')}
-        </Button>
-      </p>
-    ) : null;
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
-  const results: Omit<ScanResultsProps, 'universe'> = {
+  const results: ScanResultsProps = {
     kind,
     filters,
-    sort,
+    setFilters: screenBy,
+    clear,
+    table: { sorts, order, w: widths },
+    onTable,
+    keyAt: keys ? keyAt : undefined,
     columns,
     tf,
     view,
     universeList,
     listGone,
+    listName,
     screenName: saves.openScreen?.name ?? null,
     selected: market.symbol,
     pick,
-    applied,
-    status,
+    tools,
   };
 
   return (
-    <div className="rd pd-own pds" data-testid="perps-scan" data-kind={kind}>
+    <div ref={box} className="rd pd-own pds" data-testid="perps-scan" data-kind={kind}>
       <Popover open={filtering} onOpenChange={setFiltering}>
         {keys
           ? createPortal(
-              <PopoverTrigger render={<Button tone="bare" className="chrome-btn" />} aria-label={t('Filter menu')} title={t('Filter menu')}>
-                <DeskIcon name="filter" />
-              </PopoverTrigger>,
+              <>
+                <span className="pd-head-table-key" ref={setKeyAt} hidden={idle} />
+                <PopoverTrigger
+                  render={<Button tone="bare" className="chrome-btn" />}
+                  aria-label={t('Filter menu')}
+                  title={t('Filter menu')}
+                >
+                  <DeskIcon name="filter" />
+                </PopoverTrigger>
+              </>,
               keys,
             )
           : null}
@@ -636,34 +369,60 @@ export function DeskScanner({
               />
             )}
             <QuoteField kind={draft.kind} value={draft.quote} quotes={quotes} onChange={(quote) => setDraft({ ...draft, quote })} />
-            <BoundFields draft={draft} setDraft={setDraft} />
+            {desktop ? (
+              <div className="scan-bounds">
+                <BoundFields bounds={boundsFor(draft.kind)} hints draft={draft} setDraft={setDraft} />
+              </div>
+            ) : (
+              <BoundFields bounds={COMMON_BOUNDS} draft={draft} setDraft={setDraft} />
+            )}
             {bad ? <p role="alert">{bad}</p> : null}
+            {!desktop || !filtering ? null : draft.kind === 'spot' ? (
+              <SpotPreview filters={drafted} universeList={draftedList} />
+            ) : (
+              <PerpPreview filters={drafted} universeList={draftedList} perps={perps} />
+            )}
             <Button type="submit" tone="primary">
               {s('apply')}
             </Button>
           </form>
         </PopoverContent>
       </Popover>
-      <Popover>
-        <PopoverTrigger ref={head} render={<Button tone="bare" className="scan-title" />} title={s('saved')} data-testid="perps-scan-saved">
-          <span>{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
-          <span className="scan-sort" aria-hidden="true">
-            <DeskIcon name="upDown" />
+      <div className="scan-head">
+        <Popover onOpenChange={(open) => (open ? saves.fresh() : undefined)}>
+          <PopoverTrigger
+            ref={head}
+            render={<Button tone="bare" className="scan-title" />}
+            title={s('saved')}
+            data-testid="perps-scan-saved"
+          >
+            <span>{saves.openScreen?.name ?? (summit && start ? t(`Top ${start}`) : t('Untitled scan'))}</span>
+            <span className="scan-sort" aria-hidden="true">
+              <DeskIcon name="upDown" />
+            </span>
+          </PopoverTrigger>
+          <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
+            {userId === null ? (
+              <p>
+                {s('signInToSave')}{' '}
+                <ButtonLink size="sm" tone="quiet" href={`/login?redirect=${encodeURIComponent(here)}`}>
+                  {t('Sign in')}
+                </ButtonLink>
+              </p>
+            ) : (
+              <SavedScreens saves={saves} open={open} {...(desktop ? { edit: { changed, show: showSaved } } : {})} />
+            )}
+          </PopoverContent>
+        </Popover>
+        {desktop && changed && saves.openScreen ? (
+          <span className="scan-edited">
+            {t('Edited')}
+            <Button tone="quiet" size="sm" disabled={saves.screens.busy} onClick={() => saves.openScreen && saves.update(saves.openScreen)}>
+              {t('Save changes')}
+            </Button>
           </span>
-        </PopoverTrigger>
-        <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
-          {userId === null ? (
-            <p>
-              {s('signInToSave')}{' '}
-              <ButtonLink size="sm" tone="quiet" href={`/login?redirect=${encodeURIComponent(here)}`}>
-                {t('Sign in')}
-              </ButtonLink>
-            </p>
-          ) : (
-            <SavedScreens saves={saves} open={open} />
-          )}
-        </PopoverContent>
-      </Popover>
+        ) : null}
+      </div>
       {idle ? (
         <div className="scan-empty">
           <span className="empty-icon">
@@ -675,7 +434,6 @@ export function DeskScanner({
       ) : (
         <>
           {chips}
-          {tools}
           {kind === 'spot' ? <SpotScan {...results} /> : <PerpScan {...results} perps={perps} />}
         </>
       )}
