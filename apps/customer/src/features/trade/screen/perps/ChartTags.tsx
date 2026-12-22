@@ -232,7 +232,6 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
               key={item.id}
               item={item}
               layer={layer}
-              drawn={items.includes(item)}
               first={item === items[0]}
               label={labelOf(item)}
               rail={rail}
@@ -259,7 +258,6 @@ const useHeld = (layer: TagLayer, part: LayerPart) => useState(() => (el: HTMLEl
 const Tag = memo(function Tag({
   item,
   layer,
-  drawn,
   first,
   label,
   rail,
@@ -268,7 +266,6 @@ const Tag = memo(function Tag({
 }: {
   item: SceneItem;
   layer: TagLayer;
-  drawn: boolean;
   first: boolean;
   label: string;
   rail: TagRail;
@@ -282,7 +279,7 @@ const Tag = memo(function Tag({
       ref={hold}
       tone="bare"
       className="chart-tag"
-      data-testid={drawn ? 'chart-tag' : undefined}
+      data-testid="chart-tag"
       data-at={item.at}
       data-ink={item.tone}
       data-kind={item.tags[0]?.kind ?? 'draft'}

@@ -185,7 +185,9 @@ export function readCharts(page) {
           parts: [...new Set(seen.map((one) => one.part))],
           candles: Math.round(height),
           marks: marks.map(({ title, labelled, drawn }) => `${title}:${labelled ? 'label' : drawn ? 'line' : 'out'}`),
-          named: [...panel.querySelectorAll('.chart-tag')].map((el) => el.innerText.replace(/\s+/g, ' ').trim()),
+          named: [...panel.querySelectorAll('.chart-tag')]
+            .filter((el) => el.checkVisibility())
+            .map((el) => el.innerText.replace(/\s+/g, ' ').trim()),
           faults,
         };
       }),

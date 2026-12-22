@@ -17,6 +17,7 @@ import { venuePriceAt } from '../futures/chart-price';
 import { deskAlertsCopy } from './alerts-copy';
 import { closeSavedNotice, editDeskAlert, openDeskAlert } from './alerts-open';
 import { useDeskAlerts } from './desk-alerts-read';
+import { putAway } from './tag-layer';
 
 interface Props {
   host: ChartHost | null;
@@ -72,10 +73,9 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
   const rail = useTagRail();
   const [isHere] = useState(pointerIn);
   const stage = host.element.parentElement;
-  const show = (el: HTMLElement | null, shown: boolean) => {
-    if (el && el.hidden === shown) el.hidden = !shown;
+  const hide = () => {
+    if (key.current) putAway(key.current, true);
   };
-  const hide = () => show(key.current, false);
   const follow = (param: CrosshairPoint) => {
     const here = isHere(param);
     const el = key.current;
@@ -86,7 +86,7 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     const at = venuePriceAt(host.main.coordinateToPrice(param.point.y), market);
     if (!at) return hide();
     price.current = at;
-    show(el, true);
+    putAway(el, false);
     el.style.insetBlockStart = `${pane.top + param.point.y}px`;
     const scale = scaleWidthOf(host.main);
     const quote = rail?.quoteLeft?.(param.point.y) ?? null;
@@ -98,7 +98,7 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     };
     name(bell.current, t('Alert at', { price: displayAmount(at) }));
     const start = rail?.orders?.start ?? null;
-    show(plus.current, start !== null);
+    if (plus.current) putAway(plus.current, start === null);
     if (start) name(plus.current, start.words(at));
   };
   const latest = useRef(follow);
