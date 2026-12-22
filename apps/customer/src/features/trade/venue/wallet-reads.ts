@@ -15,12 +15,14 @@ import {
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
+import { accountMoved } from './account-moves';
 import { READS_HELD } from './poll';
 
 export interface WalletReadsTarget {
   readonly venueId: string;
   readonly baseUrl: string;
   readonly perpDexs: readonly string[];
+  readonly live?: boolean;
 }
 
 export type WalletRead =
@@ -45,7 +47,7 @@ export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 export interface WalletReader {
   readonly venueId: string;
   read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>>;
-  forgetOwnReads(): void;
+  forgetOwnReads(actionType?: 'order'): void;
 }
 
 export type OwnOrderLabels = (
@@ -61,6 +63,7 @@ export function walletReader(
     fetch: (input, init) => fetchImpl(input, init),
     perpDexs: target.perpDexs,
     warn: (message) => console.warn(message),
+    ...(target.live ? { accountStream: { onMoved: ({ user, what }) => accountMoved(user, what) } } : {}),
   });
   const keptLabels = new Map<
     string,
@@ -80,8 +83,8 @@ export function walletReader(
   };
   return {
     venueId: target.venueId,
-    forgetOwnReads: () => {
-      reads.forgetOwnReads();
+    forgetOwnReads: (actionType) => {
+      reads.forgetOwnReads(actionType);
       keptLabels.clear();
     },
     async read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>> {
