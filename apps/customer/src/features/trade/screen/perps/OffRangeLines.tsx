@@ -70,7 +70,7 @@ const EDGE_ROWS = 2;
 
 const isOrderTag = (node: Node) => node instanceof Element && node.matches('.lt-chart-mark');
 
-function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => void) | null {
+export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => void) | null {
   const body = plot.closest('.chart-body');
   if (!body) return null;
   const watch = new MutationObserver((changes) => {
