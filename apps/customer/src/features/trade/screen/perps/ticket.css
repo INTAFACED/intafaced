@@ -858,6 +858,7 @@
   /* A rule in more words than a control holds has the whole row under its name. */
   & .lt-field[data-testid='venue-self-trade']:not(:has(> input)) {
     grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
     row-gap: 0.1875rem;
   }
   & .lt-field > :is(label, span),

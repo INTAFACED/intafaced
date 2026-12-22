@@ -705,6 +705,13 @@
     &[data-selected] {
       box-shadow: inset 0.125rem 0 var(--pd-pick, var(--ds-summit-text));
     }
+    /* A record on two lines lights up whole: its cells leave gaps on the second line. */
+    &:hover > td {
+      background: none;
+    }
+    &[data-row]:hover:not([data-selected]) {
+      background: color-mix(in srgb, var(--ds-summit-text) 4%, transparent);
+    }
     &:is([data-empty], [data-no-match]) {
       display: block;
       padding: 0;
