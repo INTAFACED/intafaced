@@ -31,7 +31,6 @@ import { feeShown } from './fee-rates';
 import { amountAtStep, averageAtStep } from './own-step';
 import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
-import { entryKindOf } from './waiting-entry';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
@@ -771,20 +770,13 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
 export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
   const waits = o.waitsForEntry === true ? 'held' : 'waiting';
-  if (!o.trigger) return word(t, 'type', o.type);
-  const entry = entryKindOf(o);
-  const priced = (price: string) => (hidden ? HIDDEN_MASK : displayAmount(price));
-  const said = {
-    kind: word(t, 'type', entry ?? o.trigger.role),
-    price: priced(o.trigger.price),
-    source: word(t, 'source', o.trigger.source),
-  };
-  if (entry && o.cancelReason === 'margin') return t('entry_margin', said);
-  if (entry && o.trigger.state === 'waiting') {
-    if (ended) return t('entry_ended', said);
-    return o.type === 'market' ? t('entry_waiting_market', said) : t('entry_waiting_limit', { ...said, limit: priced(o.price) });
-  }
-  return t(`trigger_${o.trigger.state !== 'waiting' ? o.trigger.state : ended ? 'ended' : waits}`, said);
+  return o.trigger
+    ? t(`trigger_${o.trigger.state !== 'waiting' ? o.trigger.state : ended ? 'ended' : waits}`, {
+        kind: word(t, 'type', o.trigger.role),
+        price: hidden ? HIDDEN_MASK : displayAmount(o.trigger.price),
+        source: word(t, 'source', o.trigger.source),
+      })
+    : word(t, 'type', o.type);
 }
 
 export function OrdersTable({
@@ -935,11 +927,7 @@ export function OrdersTable({
               cellMarks: () => ({ 'data-cell': 'actions' }),
               cell: (o) => (
                 <>
-                  {onEdit &&
-                  !o.waitsForEntry &&
-                  !entryKindOf(o) &&
-                  o.venueClientOrderId &&
-                  (o.status === 'open' || o.status === 'partially_filled') ? (
+                  {onEdit && !o.waitsForEntry && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (
                     <>
                       <Button tone="secondary" onClick={() => onEdit(o)} aria-label={t('Edit order', { id: o.venueClientOrderId })}>
                         {t('Edit')}

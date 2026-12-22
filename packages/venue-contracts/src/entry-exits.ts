@@ -37,6 +37,6 @@ export function exitKeyBesideEntry(entryKey: string, role: VenueTrigger['role'])
   return entryKey.endsWith(ENTRY_LEG) ? `${entryKey.slice(0, -ENTRY_LEG.length)}:${role}` : null;
 }
 
-export function exitProtectsNow(order: Pick<UserVenueOrder, 'trigger' | 'waitsForEntry' | 'reduceOnly'>): boolean {
-  return order.trigger?.state === 'waiting' && order.reduceOnly && order.waitsForEntry !== true;
+export function exitProtectsNow(order: Pick<UserVenueOrder, 'trigger' | 'waitsForEntry'>): boolean {
+  return order.trigger?.state === 'waiting' && order.waitsForEntry !== true;
 }

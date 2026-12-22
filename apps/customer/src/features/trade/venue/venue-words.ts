@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
-import { num } from '../../../data/figures';
 import type { ApiClient } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
@@ -9,7 +8,6 @@ import { publicVenueApi, useUnverified } from './public-reads';
 import { venueCopy } from './venue-copy';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { ActionResult } from './VenueKit';
-import { entryKindOf } from './waiting-entry';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
@@ -105,20 +103,17 @@ export function outcomeText(t: T, result: ActionResult, approval?: { confirm?: s
       if (!o.accepted) return t('Outcome refused', { detail: o.refusal.detail });
       const status = o.order?.status;
       const part = o.order ? partialEnd(o.order) : null;
-      const waits = o.order?.trigger?.state === 'waiting' && status === 'open' ? entryKindOf(o.order) : null;
       const main = part
         ? t('Outcome part filled', part)
-        : waits
-          ? t('Outcome entry waits', { kind: word(t, 'type', waits), price: num.exact(o.order?.trigger?.price) })
-          : status === 'open'
-            ? t('Outcome open')
-            : status === 'filled'
-              ? t('Outcome filled')
-              : status === 'partially_filled'
-                ? t('Outcome partly')
-                : status === 'canceled'
-                  ? t('Outcome cancelled')
-                  : t('Outcome done');
+        : status === 'open'
+          ? t('Outcome open')
+          : status === 'filled'
+            ? t('Outcome filled')
+            : status === 'partially_filled'
+              ? t('Outcome partly')
+              : status === 'canceled'
+                ? t('Outcome cancelled')
+                : t('Outcome done');
       return result.reused ? `${main} ${t('Outcome reused')}` : main;
     }
   }

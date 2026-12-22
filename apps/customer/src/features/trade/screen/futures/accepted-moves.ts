@@ -21,12 +21,7 @@ export function withAcceptedMoves(orders: readonly VenueOrder[]): readonly Venue
     const move = venueClientOrderId ? acceptedMoves.get(venueClientOrderId.toLowerCase()) : undefined;
     if (!trigger || !move || !samePrice(trigger.price, move.from) || Date.now() - move.at > ORDER_LIST_CATCHES_UP_MS) return [order];
     const replacedBy = orders.some(
-      (o) =>
-        o !== order &&
-        o.symbol === order.symbol &&
-        o.reduceOnly === order.reduceOnly &&
-        o.trigger?.role === trigger.role &&
-        samePrice(o.trigger.price, move.to),
+      (o) => o !== order && o.symbol === order.symbol && o.trigger?.role === trigger.role && samePrice(o.trigger.price, move.to),
     );
     return replacedBy ? [] : [{ ...order, trigger: { ...trigger, price: move.to } }];
   });

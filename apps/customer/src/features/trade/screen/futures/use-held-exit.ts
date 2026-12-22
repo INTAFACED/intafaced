@@ -14,8 +14,7 @@ export function useHeldExit(held: HeldExit | null, openOrders: readonly VenueOrd
   const rests =
     held !== null &&
     !!openOrders?.some(
-      (o) =>
-        o.symbol === held.symbol && o.reduceOnly && guardsNow(o) && o.trigger?.role === held.role && samePrice(held.price, o.trigger.price),
+      (o) => o.symbol === held.symbol && guardsNow(o) && o.trigger?.role === held.role && samePrice(held.price, o.trigger.price),
     );
   useWhenSet(rests && seen !== held ? held : null, setSeen);
   useWhenSet(openOrders && !rests && seen === held ? held : null, onGone);

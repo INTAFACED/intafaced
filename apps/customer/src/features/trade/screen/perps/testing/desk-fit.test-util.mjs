@@ -250,34 +250,6 @@ export async function showPart(page, name) {
   await page.getByTestId('perps-phone-tabs').getByRole('button', { name, exact: true }).click();
 }
 
-const MY_TWO_PAGES = {
-  id: 'my-two-pages',
-  name: 'My two pages',
-  savedAt: new Date(DEMO_NOW - 86_400_000).toISOString(),
-  desk: {
-    v: 2,
-    columns: 24,
-    panels: [
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 18, h: 24 } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 24, w: 6, h: 24 } },
-    ],
-  },
-};
-
-export async function openTwoPageDesk(page, width, height) {
-  await openDesk(page, width, height, () =>
-    routeDeskSettings(page, 'trade.desk.layouts', {
-      layouts: [],
-      active: null,
-      deleted: [],
-      perps: { active: MY_TWO_PAGES.id, layouts: [MY_TWO_PAGES] },
-    }),
-  );
-  await page.getByTestId('perps-layouts').getByRole('button', { name: MY_TWO_PAGES.name, exact: true }).click();
-}
-
 export async function takeDockedTicketOff(page) {
   await page.getByTestId('perps-ticket').getByRole('button', { name: 'Panel menu' }).click();
   await page.getByRole('menuitem', { name: 'Remove panel' }).click();

@@ -178,7 +178,7 @@ export function ReviewDialog({
         <dl className="lt-kv">
           {orderFirst ? extra : null}
           <div>
-            <dt>{t(p.atTrigger ? 'Venue locks then' : 'Venue locks')}</dt>
+            <dt>{t('Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
               {amountAtStep(p.lock.amount, p.lock.asset)} {p.lock.asset}
             </dd>
@@ -210,12 +210,10 @@ export function ReviewDialog({
             <dt>{t('Fee role')}</dt>
             <dd data-line="role">{word(t, 'role', p.role)}</dd>
           </div>
-          {p.atTrigger ? null : (
-            <div>
-              <dt>{t('Time in force')}</dt>
-              <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
-            </div>
-          )}
+          <div>
+            <dt>{t('Time in force')}</dt>
+            <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
+          </div>
           <div>
             <dt>{t('Sent once')}</dt>
             <dd className="lt-end" data-line="client-id" data-order-key={intent.clientOrderKey}>

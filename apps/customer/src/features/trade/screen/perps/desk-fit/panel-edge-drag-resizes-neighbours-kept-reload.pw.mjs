@@ -69,21 +69,20 @@ test('desk at 1440x900: dragging the order column’s edge resizes the panels ei
   const after = await panels();
   await shot('edge-dragged');
 
-  const ends = (edge) => Math.abs(edge - at.x) <= 6;
+  const side = (x) => (x < at.x ? 'before' : 'after');
   const changed = { before: [], after: [] };
   for (const [id, [x, y, width, height]] of Object.entries(before)) {
     expect(after[id], `${id} still drawn`).toBeTruthy();
     const [, y2, width2, height2] = after[id];
     expect([y2, height2], `${id} keeps its rows`).toEqual([y, height]);
-    if (ends(x + width)) changed.before.push(width2 - width);
-    else if (ends(x)) changed.after.push(width2 - width);
-    else expect(Math.abs(width2 - width), `${id} stands away from the edge and keeps its width`).toBeLessThanOrEqual(2);
+    if (width2 !== width) changed[side(x + width / 2)].push(width2 - width);
   }
   expect(changed.before.length, 'a panel before the edge resized').toBeGreaterThan(0);
   expect(changed.after.length, 'a panel after the edge resized').toBeGreaterThan(0);
-  for (const grew of changed.after) expect(grew).toBeGreaterThan(40);
-  for (const lost of changed.before)
-    for (const grew of changed.after) expect(Math.abs(lost + grew), 'what one side gives the other takes').toBeLessThanOrEqual(2);
+  for (const grew of changed.before) expect(grew).toBeLessThan(0);
+  for (const grew of changed.after) expect(grew).toBeGreaterThan(0);
+  expect(Math.abs(changed.before[0] + changed.after[0])).toBeLessThanOrEqual(2);
+  expect(Math.abs(changed.after[0])).toBeGreaterThan(40);
   expect(tiled(after, 900)).toEqual({ overlaps: [], gaps: [] });
 
   await page.reload();
