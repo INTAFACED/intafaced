@@ -399,7 +399,7 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
       </AddressCode>
       {copied === 'failed' && <ErrLine>{t('receiveCopyFailed')}</ErrLine>}
       <PLine>{t('homeWarning', { coin, network: networkLabel(chainId).name })}</PLine>
-      <BetaMoney chainId={chainId} />
+      <BetaMoney chainId={chainId} className="app-pline" />
     </Panel>
   );
 }
