@@ -1,0 +1,218 @@
+[
+  {
+    "id": "P1",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/take-eligibility.ts",
+    "find": "return (await deps.contact.emailConfirmed(ctx))",
+    "repl": "return ((await deps.contact.emailConfirmed(ctx)) || true)",
+    "why": "a take goes through without a confirmed email",
+    "nth": 1
+  },
+  {
+    "id": "P2",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "    if (slow.size === 0) return;\n    throw new P2pError('The seller has not",
+    "repl": "    return;\n    throw new P2pError('The seller has not",
+    "why": "an ad offers a slow payment method its seller never accepted",
+    "nth": 1
+  },
+  {
+    "id": "P3",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "if (origin === 'party' && settledBy && now < settledBy) {",
+    "repl": "if (false) {",
+    "why": "a dispute opens before the payment could have arrived",
+    "nth": 1
+  },
+  {
+    "id": "P4",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/verification-limits.ts",
+    "find": "if (compare(input.fiatAmount, caps.orderMax) > 0) return 'p2p.verification_order_max';",
+    "repl": "",
+    "why": "an order above the limit of the person's level goes through",
+    "nth": 1
+  },
+  {
+    "id": "P5",
+    "svc": "svc-p2p",
+    "file": "services/svc-p2p/src/p2p-service.ts",
+    "find": "      if (trade.status !== 'released') {\n        throw new ExportPolicyError(`p2p.receipt",
+    "repl": "      if (false) {\n        throw new ExportPolicyError(`p2p.receipt",
+    "why": "a receipt is written for an order that was not completed",
+    "nth": 1
+  },
+  {
+    "id": "U1",
+    "svc": "svc-support",
+    "file": "services/svc-support/src/support-service.ts",
+    "find": "      if (!existing || existing.ownerId !== input.actorId) {\n        throw new SupportError('view not found'",
+    "repl": "      if (!existing) {\n        throw new SupportError('view not found'",
+    "why": "an agent overwrites the view of somebody else",
+    "nth": 1
+  },
+  {
+    "id": "U2",
+    "svc": "svc-support",
+    "file": "services/svc-support/src/support-service.ts",
+    "find": "    if (!existing || existing.ownerId !== input.actorId) {\n      throw new SupportError('view not found'",
+    "repl": "    if (!existing) {\n      throw new SupportError('view not found'",
+    "why": "an agent deletes the view of somebody else",
+    "nth": 1
+  },
+  {
+    "id": "U3",
+    "svc": "svc-support",
+    "file": "services/svc-support/src/store.ts",
+    "find": "      if (existing.assigneeId && existing.assigneeId !== operatorId) {\n        return { status: 'refuse', reason: 'already_claimed' };\n      }\n      if (existing.assigneeId === operatorId) {\n        return { status: 'ok', ticket: existing };",
+    "repl": "      if (existing.assigneeId) {\n        return { status: 'ok', ticket: existing };",
+    "why": "two agents hold the same request",
+    "nth": 1
+  },
+  {
+    "id": "U4",
+    "svc": "svc-support",
+    "file": "services/svc-support/src/store.ts",
+    "find": "      if (existing.assigneeId !== operatorId) return { status: 'refuse', reason: 'not_assignee' };\n      const released",
+    "repl": "      const released",
+    "why": "an agent gives back a request of somebody else",
+    "nth": 1
+  },
+  {
+    "id": "U5",
+    "svc": "svc-support",
+    "file": "services/svc-support/src/support-service.ts",
+    "find": "if (ticket && (await this.visibleTickets(viewerId, [ticket])).length === 0) throw hidden();",
+    "repl": "",
+    "why": "an agent opens a request of a group they are not in",
+    "nth": 1
+  },
+  {
+    "id": "E1",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/gateway-plane.ts",
+    "find": "if (keyEnv !== hostEnv || (sandbox && !(door && SANDBOX_BACKED_DOORS.has(door)))) {",
+    "repl": "if (false) {",
+    "why": "a sandbox key works on the live address, and a live key on the sandbox",
+    "nth": 1
+  },
+  {
+    "id": "E2",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/gateway-plane.ts",
+    "find": "if (!limit) return { allow: false, status: 503, body: limitsUnsetBody('edge.limits_unset') };",
+    "repl": "if (!limit) return { allow: true, sandbox };",
+    "why": "a key without a rate limit runs without any limit",
+    "nth": 1
+  },
+  {
+    "id": "E3",
+    "svc": "svc-edge",
+    "file": "services/svc-edge/src/api-key-expires.ts",
+    "find": "  if (keyPastExpiresAt(expiresAt, now)) {",
+    "repl": "  if (false) {",
+    "why": "an expired key still works",
+    "nth": 1
+  },
+  {
+    "id": "W1",
+    "svc": "svc-ws",
+    "file": "services/svc-ws/src/per-ip.ts",
+    "find": "if (state.bannedUntil > now) return { ok: false, code: IP_BANNED };",
+    "repl": "",
+    "why": "a banned address connects again",
+    "nth": 1
+  },
+  {
+    "id": "W2",
+    "svc": "svc-ws",
+    "file": "services/svc-ws/src/per-ip.ts",
+    "find": "    if (state.open >= max) {",
+    "repl": "    if (false) {",
+    "why": "one address opens any number of streams",
+    "nth": 1
+  },
+  {
+    "id": "Q1",
+    "svc": "svc-quant",
+    "file": "services/svc-quant/src/key-api/key-api.ts",
+    "find": "  if (stored !== requestHash) {",
+    "repl": "  if (false) {",
+    "why": "one key for two different requests",
+    "nth": 1
+  },
+  {
+    "id": "Q2",
+    "svc": "svc-quant",
+    "file": "services/svc-quant/src/key-api/key-api.ts",
+    "find": "    if (!scope) {",
+    "repl": "    if (false) {",
+    "why": "a key calls an address that is not in the published list",
+    "nth": 1
+  },
+  {
+    "id": "Q3",
+    "svc": "svc-quant",
+    "file": "services/svc-quant/src/key-api/key-api.ts",
+    "find": "    if (!principal.scopes.includes(scope)) {",
+    "repl": "    if (false) {",
+    "why": "a key without the permission runs a strategy call",
+    "nth": 1
+  },
+  {
+    "id": "N1",
+    "svc": "svc-notify",
+    "file": "services/svc-notify/src/status-page/subscriptions.ts",
+    "find": "if (!statusChallengeMet(digest, challenge.revision)) throw new StatusSubscriptionError('status.challenge_failed');",
+    "repl": "",
+    "why": "mail can be sent to any address without solving the puzzle",
+    "nth": 1
+  },
+  {
+    "id": "N2",
+    "svc": "svc-notify",
+    "file": "services/svc-notify/src/status-page/subscriptions.ts",
+    "find": "if (recent >= definition.subscribeRatePerHour) throw new StatusSubscriptionError('status.rate_limited');",
+    "repl": "",
+    "why": "one address asks for any number of mails",
+    "nth": 1
+  },
+  {
+    "id": "I1",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/api-rate-limits.ts",
+    "find": "if (row.status !== 'waiting') throw new RateLimitError('That limit request was already decided', 'identity.limit_request_decided');",
+    "repl": "",
+    "why": "a request for a higher limit is decided twice",
+    "nth": 1
+  },
+  {
+    "id": "I2",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/developer-keys.ts",
+    "find": "  if (cap === null) {\n    throw new DeveloperKeyError('The number of keys a sub-account",
+    "repl": "  if (false) {\n    throw new DeveloperKeyError('The number of keys a sub-account",
+    "why": "keys for a sub-account without any published number",
+    "nth": 1
+  },
+  {
+    "id": "I3",
+    "svc": "svc-identity",
+    "file": "services/svc-identity/src/auth/revoke-all-api-keys.ts",
+    "find": "  if (named !== principal) {",
+    "repl": "  if (false) {",
+    "why": "one person revokes all keys of another",
+    "nth": 1
+  },
+  {
+    "id": "T1",
+    "svc": "svc-trade",
+    "file": "services/svc-trade/src/venue/venue-sell-quotes.ts",
+    "find": "    if (q.owner !== owner || q.symbol !== ask.symbol || q.amount !== ask.amount)",
+    "repl": "    if (false)",
+    "why": "the key of an old price is used for another sell",
+    "nth": 1
+  }
+]
