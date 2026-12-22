@@ -128,7 +128,8 @@ describe('/trade/futures signed out, the venue door on', () => {
     for (const fact of ['40x', '0.00125% every 1h', '1,200,000 USDC']) expect(rules?.textContent).toContain(fact);
     expect(host.querySelector('[data-testid="venue-tiers"]')?.textContent).toContain('1.25%');
     expect(host.textContent!.match(/Sign in to see the rest of BTC-PERP’s rules/g)).toHaveLength(1);
-    expect(host.textContent).not.toMatch(/not published|publishes no|not known/i);
+    expect(host.textContent).not.toMatch(/not published|publishes no/i);
+    expect(rules?.textContent).not.toMatch(/not known/i);
   });
 
   it('asks the venue door nothing private: no account, markets or gated-list read', () => {

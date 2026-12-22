@@ -275,29 +275,32 @@ describe('the draft', () => {
     expect(kept()).toEqual(['Short', '91000', '0.02', '93000']);
   });
 
-  // Catches: a sent order coming back filled in after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
+  // Catches: a sent order still filled in, at once or after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
   it.each([
     [
       'accepted',
       { kind: 'outcome', outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF }, clientOrderId: null },
-      '',
+      ['', ''],
+      ['', ''],
     ],
-    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ''],
-    ['turned down in the wallet', { kind: 'rejected' }, '0.02'],
-  ])('is kept only while its order is not sent: %s', async (_says, answer, sizeAfter) => {
+    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ['0.02', '80000'], ['', '']],
+    ['turned down in the wallet', { kind: 'rejected' }, ['0.02', '80000'], ['0.02', '80000']],
+  ])('is kept only while its order is not sent: %s', async (_says, answer, atOnce, afterReload) => {
+    const typed = () => [size().value, exit('stop_loss').value];
     run.mockResolvedValue(answer);
     show();
     await type(size(), '0.02');
+    await type(exit('stop_loss'), '80000');
     await press('Review long');
     await press('Open long', review()!);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(size().value).toBe('0.02');
+    expect(typed()).toEqual(atOnce);
     books['BTC-PERP'] = { bid: '90090', ask: '90100' };
     await act(async () => price().focus());
     await act(async () => price().blur());
     leave();
     show();
-    expect(size().value).toBe(sizeAfter);
+    expect(typed()).toEqual(afterReload);
   });
 
   // Catches: Tab through the price freezing it at the book of that moment, so the order goes at a price nobody chose.
