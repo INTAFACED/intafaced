@@ -36,7 +36,7 @@ for (const [width, height] of [
     await openDesk(page, width, height);
     const price = page.getByTestId('perps-ticket').locator('.lt-field:has([data-testid="perps-ticket-price"])');
     for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
-      await page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"]`).first().click();
+      await page.getByTestId('venue-positions').locator(`tbody tr[data-symbol="${symbol}"] [data-cell="mark"]`).first().click();
       await expect(page.getByTestId('perps-chart').locator('input.chart-symbol')).toHaveValue(symbol);
       await expect(price.locator(':scope > small')).toHaveText(/^Bid [\d,.]+ · Ask [\d,.]+$/);
       await shot(page, `ticket-quote-${width}-${symbol}`);
