@@ -198,6 +198,7 @@ describe('the order book', () => {
     expect(prices('ask')).toEqual(['102.5', '101.0']);
     expect(rowAt('101').querySelector('[data-testid="perps-book-amount"]')?.textContent).toBe('0');
     expect(rowAt('102.5').querySelector('[data-testid="perps-book-amount"]')?.textContent).toBe('4.00');
+    expect(rowAt('102.5').querySelector<HTMLElement>('[data-testid="perps-book-amount"]')?.dataset.size).toBe('4');
     await pointer('pointerout', keyAt('101'));
     expect(prices('ask')).toEqual(['102.5', '101.5']);
   });

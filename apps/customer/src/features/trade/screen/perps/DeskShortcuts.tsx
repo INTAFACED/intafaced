@@ -185,7 +185,7 @@ export function ShortcutsDialog({
   const refusalText = (refused: KeyRefusal, key: DeskKey) => {
     switch (refused.kind) {
       case 'held':
-        return t('Key refused held', { keys: shown(key), holder: nameOf(refused.by) });
+        return t('Key refused held', { pressed: shown(key), holder: nameOf(refused.by) });
       case 'alt_needed':
         return t('Key refused alt needed', { alt: ALT });
       case 'alt_refused':

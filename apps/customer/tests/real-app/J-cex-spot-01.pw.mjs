@@ -157,8 +157,10 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
         })
         .toBe(wireUnits(best.price));
       await expect(async () => {
-        const drawn = await row(rows).getByTestId('perps-book-amount').innerText();
-        expect(shownUnits(drawn), `best ${side} size`).toBe(asDrawnSize(best.amount, drawn));
+        const amount = row(rows).getByTestId('perps-book-amount');
+        const [exact, drawn] = await amount.evaluate((cell) => [cell.dataset.size, cell.innerText]);
+        expect(wireUnits(exact), `best ${side} size`).toBe(wireUnits(best.amount));
+        expect(shownUnits(drawn), `best ${side} size as drawn`).toBe(asDrawnSize(best.amount, drawn));
       }).toPass({ timeout: 1_000 });
     }
   }).toPass({ timeout: 30_000 });
