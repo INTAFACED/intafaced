@@ -164,14 +164,14 @@
     .lt-table-scroll
     .lt-table
     tbody
+    tr
     td:is([data-cell='keys'], [data-cell='actions']) {
-    justify-self: stretch;
+    background-color: transparent;
   }
-  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] > bdi {
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] {
     position: sticky;
     inset-inline-end: 0.75rem;
-    inline-size: max-content;
-    margin-inline-start: auto;
+    justify-self: end;
   }
   .pd[data-summit-surface]
     .pd-blotter

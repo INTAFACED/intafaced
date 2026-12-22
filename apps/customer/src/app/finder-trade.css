@@ -143,6 +143,11 @@
 .finder-word__problem {
   color: var(--app-down);
 }
+.finder-word__keys {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
 .finder-word__problem:empty {
   display: none;
 }
