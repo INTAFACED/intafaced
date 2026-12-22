@@ -27,6 +27,7 @@ import type { VenueBalance, VenueOrder, VenueUp } from '../../venue-api';
 import type { Conversion, ConvertPair } from '../../venue-convert-api';
 import { heldKeys, orderPrice, useVenueAccount, useVenueActions, useVenueApi, word, type ActionResult } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
+import { entryKindOf } from '../../venue/waiting-entry';
 import { venueConvertCopy } from '../convert/venue-convert-copy';
 import { useConvertApi } from '../convert/venue-conversion';
 import { sendOneCancel } from '../futures/cancel-one';
@@ -292,10 +293,11 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   const v = venueCopy.useCopy().t;
   const time = useStamp();
   const side = (o: VenueOrder) => (o.side === 'buy' ? t('Buy') : t('Sell'));
-  const exit = (o: VenueOrder) => (o.trigger ? word(v, 'type', o.trigger.role) : null);
+  const trigger = (o: VenueOrder) => (o.trigger ? word(v, 'type', entryKindOf(o) ?? o.trigger.role) : null);
+  const named = (o: VenueOrder) => (entryKindOf(o) ? `${side(o)} · ${trigger(o)}` : (trigger(o) ?? side(o)));
   const key = (o: VenueOrder) => {
     if (!isOpen(o) || !cancel.can(o.venueClientOrderId)) return null;
-    const kind = exit(o);
+    const kind = entryKindOf(o) ? null : trigger(o);
     const label = kind ? t('Cancel exit', { kind }) : t('Cancel order');
     return <CancelKey cancel={cancel} order={o} row={o} label={label} named={kind ? `${label}, ${marketName(o.symbol)}` : undefined} />;
   };
@@ -310,7 +312,7 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
                 <li key={idOf(o)}>
                   <Row
                     lead={<Icon name={o.side === 'buy' ? 'deposit' : 'withdraw'} />}
-                    name={`${exit(o) ?? side(o)} ${amountWords(o, t)}`}
+                    name={`${named(o)} ${amountWords(o, t)}`}
                     sub={placedAt ? `${pairName(o.symbol)} · ${time(placedAt)}` : pairName(o.symbol)}
                     note={press ? undefined : <Grey>{word(v, 'status', o.status)}</Grey>}
                     trailing={press ?? undefined}
@@ -339,7 +341,7 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
               cells: {
                 time: placedAt ? <span className="app-t2">{time(placedAt)}</span> : '—',
                 market: <TableMark mark={<Coin asset={o.symbol.split('-')[0] ?? o.symbol} />}>{pairName(o.symbol)}</TableMark>,
-                side: o.trigger ? `${side(o)} · ${exit(o)}` : side(o),
+                side: o.trigger ? `${side(o)} · ${trigger(o)}` : side(o),
                 amount: <span className="app-num">{amountWords(o, t)}</span>,
                 filled: <span className="app-num">{num.exact(o.filled)}</span>,
                 status: isOpen(o) ? (
