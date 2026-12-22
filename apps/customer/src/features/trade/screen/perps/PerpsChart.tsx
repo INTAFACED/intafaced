@@ -1,5 +1,5 @@
 import { useSummit } from '../summit/summit-context';
-import { memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
@@ -9,7 +9,8 @@ import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
-import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
+import { readAhead, useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
+import { useMarketExpected } from './market-expected';
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
 import { useEventListener } from '../../../../shared/outside';
@@ -90,6 +91,8 @@ import './chart.css';
 import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
 
+const candleKeyOf = (symbol: string, interval: ChartInterval, limit: number) =>
+  `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
 const NO_MARKETS: readonly DeskMarket[] = [];
 const ChartTools = memo(DeskChartTools);
 const NO_BARS: readonly never[] = [];
@@ -192,6 +195,7 @@ export function PerpsChart({
   own,
   onHost,
   chartOf,
+  followsRows = true,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -209,6 +213,7 @@ export function PerpsChart({
   own?: ChartOwn;
   onHost?: (host: ChartHost | null) => void;
   chartOf?: DeskOptions;
+  followsRows?: boolean;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -221,7 +226,9 @@ export function PerpsChart({
   const bookOpen = !leftOut.tools && (bookPicked ?? (bookStartsOpen && !leftOut.book));
   const bookId = useId();
   const menuId = useId();
-  const [host, setHost] = useState<ChartHost | null>(null);
+  const symbol = market.symbol;
+  const [drawnHost, setHost] = useState<ChartHost | null>(null);
+  const host = drawnHost?.symbol === symbol ? drawnHost : null;
   const [menu, setMenu] = useState<{ id: DeskChartMenu; at: CSSProperties } | null>(null);
   const [readout, setReadout] = useState<HTMLDivElement | null>(null);
   const [volumeValue, setVolumeValue] = useState<HTMLSpanElement | null>(null);
@@ -255,18 +262,22 @@ export function PerpsChart({
   );
   const source = chartMarkets.status === 'ready' ? chartMarkets.data : venueFallbackSource;
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
-  const symbol = market.symbol;
   const servedIntervals = useSame(menuIntervals(source.kind === 'venue' ? source.intervals : CHART_INTERVALS));
   const shownFavourites = useSame(servedFavourites(favourites, servedIntervals));
   const unoffered = unofferedChartInterval(useLocation(), servedIntervals);
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
-  const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
+  const candleKey = candleKeyOf(symbol, interval, limit);
   const unverified = useUnverified();
   const candles = useVenueRead(
     (signal) => venue.candles(symbol, interval, limit, signal),
     candleKey,
     VENUE_POLL_MS,
     liveCandles(symbol, interval, limit),
+    VENUE_POLL_MS,
+    true,
+  );
+  useMarketExpected(followsRows, (next) =>
+    readAhead(candleKeyOf(next, interval, limit), (signal) => venue.candles(next, interval, limit, signal)),
   );
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const [newestTrade, setNewestTrade] = useState<NewestTrade | null>(null);
@@ -389,6 +400,10 @@ export function PerpsChart({
   );
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
+  const drawnBefore = useRef(false);
+  if (chart !== null) drawnBefore.current = chart.length > 0;
+  else if (candles.failure) drawnBefore.current = false;
+  const firstRead = chart === null && candles.failure === null;
   const latest = chart?.[chart.length - 1];
   const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
   useLatestLabel(host, {
@@ -508,22 +523,26 @@ export function PerpsChart({
                 {t(`Source refused ${priceSource.refusal.why}`, { source: t(`Source name ${priceSource.refusal.basis}`) })}
               </p>
             ) : null}
-            <div className="chart-body" aria-busy={reading || priceSource.reading || undefined} data-source={priceSource.basis}>
+            <div
+              className="chart-body"
+              aria-busy={reading || firstRead || priceSource.reading || undefined}
+              data-source={priceSource.basis}
+            >
               {chart === null && candles.failure ? (
                 <StateBlock
                   kind="empty"
                   title={t('No chart from venue', { venue: venueName })}
                   body={candles.failure.code === 'trade.venue.venue_down' ? candles.failure.message : undefined}
                 />
-              ) : chart === null ? (
+              ) : chart === null && !drawnBefore.current ? (
                 <p className="lt-note" role="status">
                   {t('Reading the venue')}
                 </p>
-              ) : chart.length === 0 ? (
+              ) : chart?.length === 0 ? (
                 <StateBlock kind="empty" title={t('No trades in this period')} />
               ) : (
                 <PriceChart
-                  candles={chart}
+                  candles={chart ?? NO_BARS}
                   mode={look.mode}
                   colourToken={chartColourToken(look, accessibleColours)}
                   interval={chartInterval}
@@ -568,7 +587,7 @@ export function PerpsChart({
                   </Button>
                 </div>
               ) : null}
-              {reading ? (
+              {reading || (firstRead && drawnBefore.current) ? (
                 <p className="lt-note chart-reading" role="status">
                   {t('Reading the venue')}
                 </p>
@@ -650,6 +669,7 @@ export function PerpsChart({
               <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
             <ChartTools
+              key={`tools:${symbol}`}
               idPrefix={menuId}
               root={menus}
               host={chart !== null && chart.length > 0 ? host : null}
@@ -662,8 +682,11 @@ export function PerpsChart({
               own={own}
               small={leftOut.tags}
             />
-            {layers.orders?.(chart !== null && chart.length > 0 && !replaying && !leftOut.tags ? host : null)}
+            <Fragment key={`orders:${symbol}`}>
+              {layers.orders?.(chart !== null && chart.length > 0 && !replaying && !leftOut.tags ? host : null)}
+            </Fragment>
             <DeskChartAlerts
+              key={`alerts:${symbol}`}
               host={chart !== null && chart.length > 0 && !replaying ? host : null}
               market={market}
               levels={switches.alertLevels}
