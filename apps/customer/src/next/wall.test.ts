@@ -69,9 +69,11 @@ const fileOf = (path: string) =>
 function oldBehind(src: string): string[] {
   const next = join(src, 'next') + sep;
   const name = (file: string) => relative(src, file);
-  const start = (readdirSync(next, { recursive: true }) as string[])
-    .map((one) => join(next, one))
-    .filter((one) => /\.tsx?$/.test(one) && !TEST.test(one));
+  // the door runs in the same page, before the new front is fetched
+  const start = [
+    ...(readdirSync(next, { recursive: true }) as string[]).map((one) => join(next, one)),
+    join(src, 'app/next-door.ts'),
+  ].filter((one) => /\.tsx?$/.test(one) && !TEST.test(one) && existsSync(one));
   const found: string[] = [];
   const seen = new Set(start);
   const queue = start.map((file) => ({ file, way: name(file) }));
@@ -141,6 +143,9 @@ describe('the clean ground', () => {
       'next/live/a.ts:2 -> data/index.ts:2 -> data/drags.ts:1 -> shared/ui.tsx',
     ]);
     expect(chains("export const e = import.meta.glob('../../shared/*.tsx');")).toEqual(['next/live/a.ts:1 -> glob ../../shared/*.tsx']);
+    expect(oldBehind(ground({ ...old, 'next/a.ts': '', 'app/next-door.ts': "import './redesign.css';" }))).toEqual([
+      'app/next-door.ts:1 -> app/redesign.css',
+    ]);
     expect(chains('export const d = (x: string) => import(x);')).toEqual(['next/live/a.ts:1 -> (a path built from values)']);
   });
 

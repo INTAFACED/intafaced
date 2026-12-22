@@ -172,6 +172,10 @@ export interface Position {
   leverage: Dec;
   marginMode: 'cross' | 'isolated';
   liquidation: Dec | null;
+  /** Only true when the engine ruled out liquidation at this size: no price takes it, all else staying as it is. Null price alone means unknown. */
+  noLiquidation?: boolean;
+  /** A price that covers entry and exit fees, funding and all prior fills. Null when the trade is ahead at any price. */
+  breakEven?: Dec | null;
   /** How far the price is from liquidation: "0.099" is 9.9 %. */
   room: Dec | null;
   stop: Exit | null;
@@ -239,6 +243,26 @@ export interface Trade {
   /** What it earned, fees and funding included. The only answer to that question anywhere in the product. */
   result: Dec;
   ended: 'by hand' | 'stop' | 'target' | 'liquidation';
+  /** What its own stop said it could cost. Null: it ended without a stop. Absent: not known, as on a public account. */
+  said?: SaidAndWas | null;
+}
+/**
+ * Said and was. `amount` is what the whole trade would have made or lost at its last stop, fees included: the same figure the screens
+ * showed when that stop was set or the size last changed. What it did make is `Trade.result`, and exactly
+ *   result = amount + price + slippage + funding + fees
+ * Every part carries its sign: below zero it took money, above zero it saved or brought some.
+ */
+export interface SaidAndWas {
+  stop: Dec;
+  amount: Dec;
+  /** It left somewhere else than at its stop: at the target, by hand, by liquidation. Zero when the stop closed it. */
+  price: Dec;
+  /** It got another price than the one that set it off (the stop, the target, the best price in the book). */
+  slippage: Dec;
+  /** Funding since then. */
+  funding: Dec;
+  /** Leaving at another price costs another fee. */
+  fees: Dec;
 }
 /** Coins the person owns, wherever they lie. */
 export interface Holding {
@@ -301,6 +325,23 @@ export interface Insight {
   figures: readonly { name: string; amount: Dec }[]; // in USDC, signed
 }
 
+/**
+ * What this account tells in the first ten seconds, one exact sentence each, the most pressing first, without advice.
+ * `liquidation`: how far the nearest one is, and what a usual day does to it. `stops`: which positions have none. `costs`: what
+ * fees and funding took in the last 30 days. `earned`: by market. An account without positions says what it `holds` and what
+ * `waits`; one with nothing says so (`empty`).
+ */
+export interface Glance {
+  id: 'liquidation' | 'stops' | 'costs' | 'earned' | 'holds' | 'waits' | 'empty';
+  /** `reading`: true for the time it names, and it may reach further back in a moment. `unknown`: `words` say what isn't known. */
+  state: 'known' | 'reading' | 'unknown';
+  words: string;
+  /** The market it is about: a press may open it. */
+  market: MarketId | null;
+  /** The numbers inside the sentence, and for `earned` every market's own. A `share` "0.12" is 12 %. Signed. */
+  figures: readonly { name: string; amount: Dec; in: 'USDC' | 'share' | 'days'; market?: MarketId }[];
+}
+
 /** What became of the address somebody pasted, also when it came with the link (`?watch=0x…`). Null: nobody looks. */
 export interface Looking {
   state: 'opening' | 'open' | 'refused';
@@ -313,6 +354,9 @@ export interface Looking {
 export interface Example {
   address: string;
   name: string;
+  /** Everything it is worth, in USDC, and how many positions are open, at the moment it was picked. */
+  worth?: Dec;
+  positions?: number;
 }
 
 // ---------------------------------------------------------------- doing something
@@ -340,6 +384,10 @@ export type Draft =
       /** How far a market order may run from the best price, as a share. The person's own setting when absent. */
       slip?: Dec;
     }
+  /**
+   * `stopTo: 'entry'` is the price at which the whole trade loses nothing, its fees and funding included. `stopTo` and `targetTo` go
+   * with a part that closes at the market: after a limit order nothing has closed yet.
+   */
   /** `share` "0.5" is half. `F` held closes all of it and cancels that market's orders, so that no old order opens it again. */
   | {
       do: 'close';
@@ -348,12 +396,13 @@ export type Draft =
       kind: 'market' | 'limit';
       price?: Dec;
       stopTo?: 'entry' | Dec;
+      targetTo?: Dec;
       orders?: 'cancel' | 'keep';
       slip?: Dec;
     }
   | { do: 'flip'; market: MarketId }
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[] }
-  | { do: 'protect'; market: MarketId; stop: Dec | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
+  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
@@ -387,11 +436,54 @@ export interface Preview {
   /** No market order may cross this price. */
   worst: Dec | null;
   fee: Dec | null;
+  /**
+   * In and out: what it costs to open exactly this size and close it again, here and now, both at the market. Null when the order book
+   * isn't here yet or holds less than this size. A limit order can cost less.
+   */
+  inAndOut?: InAndOut | null;
+  /** A breakdown of fee when both charges can be identified, in quote. */
+  feeParts?: { venue: Dec; platform: Dec };
   liquidation: { before: Dec | null; after: Dec | null };
+  /** Only true when no price can liquidate the projected position. */
+  noLiquidationAfter?: boolean;
   ifStop: Dec | null;
   ifTarget: Dec | null;
   before: Short;
   after: Short;
+}
+
+/** Costs in dollars, zero or more. The three parts add up exactly to `total`. */
+export interface InAndOut {
+  total: Dec;
+  /** The gap between the best buyer and the best seller. */
+  spread: Dec;
+  /** What this size pays beyond the best price, on both sides. */
+  slippage: Dec;
+  fees: Dec;
+}
+
+/** What fits: all the free money in one market now, with one percent of it kept back. `plug.preview` says the same for this
+ * size; for a market whose order book isn't open here, this counts at the best price and the preview then adds the depth. */
+export interface Fit {
+  market: MarketId;
+  side: Side;
+  /** What was asked for, or the most this market allows at this size. */
+  leverage: Dec;
+  size: Dec | null;
+  value: Dec | null;
+  margin: Dec | null;
+  /** Without a stop. Null with `noLiquidation`: no price takes it. */
+  liquidation: Dec | null;
+  noLiquidation?: boolean;
+  /** How far the price is from liquidation: "0.099" is 9.9 %. */
+  room: Dec | null;
+  /**
+   * What a usual day does to it: `share` is how far the price moved in the middle one of the last thirty days, up or down, and `amount` is
+   * that in dollars for this size. Null until those days are read.
+   */
+  usualDay: { share: Dec; amount: Dec | null } | null;
+  /** Why it can't be opened now, in a few words. The figures may be there all the same, for example at an old price. */
+  why: string | null;
 }
 
 declare const sealed: unique symbol;
@@ -485,12 +577,17 @@ export interface Plug {
   dangers: Live<readonly Danger[]>;
   /** Known only where the past is known: today on a public account that is watched. */
   insights?: Live<readonly Insight[]>;
+  /** The first ten seconds, in sentences. Only while a public account is watched; on your own it is `unknown`. */
+  glance?: Live<readonly Glance[]>;
   holds: Live<readonly Hold[]>;
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 
   preview(draft: Draft): Preview;
   whatIf(prices: Readonly<Record<MarketId, Dec>>): WhatIf;
-  say(text: string, here: MarketId | null): Said;
+  /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
+  fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
+  /** `pasted`: somebody else may have written it, so it never means the market on screen. */
+  say(text: string, here: MarketId | null, how?: { pasted?: boolean }): Said;
   /**
    * Reads everything again, checks every rule and fixes the result for the person to see. No market order on a price older
    * than 15 seconds. A close is never refused because a read failed: it can only make a position smaller.
@@ -509,6 +606,11 @@ export interface Plug {
   /** Public accounts for whoever has no address at hand. They open even without a network. */
   examples?: readonly Example[];
   looking?: Live<Looking | null>;
+  /**
+   * Three to five accounts for whoever has no address at hand, picked now among those that trade this minute: "$84M account,
+   * 12 positions". It starts picking when a screen first watches it, and shows the recorded `examples` until then.
+   */
+  toWatch?: Live<readonly Example[]>;
 
   /** What a person set up (layouts, keys, sizes, drawings). It belongs to their account and follows them to the next machine. */
   kept?<T>(name: string, first: T): Live<T> & { set(next: T): void };
@@ -522,4 +624,7 @@ export interface Plug {
   rest?: Rest;
   /** Practice only: forget everything this person did and begin again. */
   again?(): Promise<void>;
+
+  /** "A trade may cost me 100. Three of those, and my day is over." Kept by the engine, whatever a screen does: `plug/promise.ts`. */
+  promise?: import('./plug/promise.ts').PromiseHalf;
 }
