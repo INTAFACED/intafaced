@@ -134,7 +134,14 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
   });
 }
 
-const fill = (fillId: string, symbol: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string | null, filledAt: string) => ({
+const fill = (
+  fillId: string,
+  symbol: string,
+  side: 'buy' | 'sell',
+  positionBefore: string,
+  realisedPnl: string | null,
+  filledAt: string,
+) => ({
   fillId,
   venueClientOrderId: null,
   symbol,
@@ -545,9 +552,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       await press('Enter');
       expect(dialog()).toBeNull();
       expect(window.location.pathname).toBe('/money/activity');
-      await settle(() =>
-        expect(host.querySelector('[data-testid="money-entry"]')?.getAttribute('data-entry')).toBe('venue:fill:close-1'),
-      );
+      await settle(() => expect(host.querySelector('[data-testid="money-entry"]')?.getAttribute('data-entry')).toBe('venue:fill:close-1'));
     };
     try {
       await openViaKey();
@@ -555,6 +560,9 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
         await typeInFinder(words);
         await settle(() => expect(trade()?.textContent).toMatch(/Yesterday.*\+12\.34 USDC/));
       }
+      await typeInFinder('BTC-PERP long closed');
+      await settle(() => expect(trade()?.getAttribute('aria-selected'), 'its whole name puts the trade first').toBe('true'));
+      await typeInFinder('12.34');
       await act(async () => savePreferences({ hideBalances: true }));
       await settle(() => expect(rows().some((row) => row.textContent?.includes('closed'))).toBe(false));
       await typeInFinder('closed');

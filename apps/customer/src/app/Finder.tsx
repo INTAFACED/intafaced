@@ -966,10 +966,13 @@ function SearchPanel({
             },
           ]
         : [];
+      const past = understood(ask) ? [] : activityList;
+      const named = past.some((row) => row.label.toLowerCase().includes(trimmed.toLowerCase()));
       return [
+        ...(named ? past : []),
         ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
         ...see,
-        ...(understood(ask) ? [] : [...pages, ...elsewhere()]),
+        ...(understood(ask) ? [] : [...pages, ...helpList, ...paymentList, ...(named ? [] : past)]),
       ];
     }
     if (source.status !== 'ready') return [...pages, ...elsewhere()];
@@ -1270,7 +1273,9 @@ function SearchPanel({
     ? runsOf(visible).map((run, order) => ({ ...run, key: `${order}:${run.group}`, note: null }))
     : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
   const lateNotes =
-    desktop && words.length && !isSlash && !understood(ask) ? [noteOf('Markets'), noteOf('Help'), noteOf('Your activity')].filter((note) => note !== null) : [];
+    desktop && words.length && !isSlash && !understood(ask)
+      ? [noteOf('Markets'), noteOf('Help'), noteOf('Your activity')].filter((note) => note !== null)
+      : [];
   const labelOf = (group: Group) => (group === 'Quick actions' ? fc.t('Quick actions') : isOwnGroup(group) ? fc.t(group) : t(group));
   const results = (
     <ul id={id} role="listbox" aria-label={t('Search results')}>

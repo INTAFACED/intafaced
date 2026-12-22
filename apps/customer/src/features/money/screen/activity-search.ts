@@ -19,7 +19,12 @@ export function useEveryEntry(owner: string | null, asked: boolean): EveryEntry 
   const { t: bankWords } = moneyCopy.useCopy();
   const mode = useVenueMode(!asked);
   const status = mode.mode === 'on' && mode.status.available ? mode.status : null;
-  const { lines, venueOrders, bank, asked: parts } = useActivityReading({
+  const {
+    lines,
+    venueOrders,
+    bank,
+    asked: parts,
+  } = useActivityReading({
     status,
     chainId: status?.chainId ?? APP_CHAIN_ID,
     owner: status ? owner : null,

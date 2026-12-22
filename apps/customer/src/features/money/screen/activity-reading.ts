@@ -184,11 +184,7 @@ export function useActivityReading({
   const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
   const asked: Part[] = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
   const shown = (part: Part, rows: SourceLine[]) => (asked.includes(part) && part.state === 'read' ? rows : NO_LINES);
-  const [walletShown, venueShown, partnerShown] = [
-    shown(walletPart, walletRows),
-    shown(venuePart, venueRows),
-    shown(partnerPart, partner),
-  ];
+  const [walletShown, venueShown, partnerShown] = [shown(walletPart, walletRows), shown(venuePart, venueRows), shown(partnerPart, partner)];
   const lines = useMemo(
     () => oneList([...walletShown, ...venueShown, ...partnerShown], filters.sort),
     [walletShown, venueShown, partnerShown, filters.sort],
