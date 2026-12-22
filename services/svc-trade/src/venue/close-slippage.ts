@@ -1,5 +1,6 @@
 import { div, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { TradeError } from '../spot/types.js';
+import { venueBoundPrice } from './venue-price.js';
 
 export function requireCloseSlippageBps(bps: number | null | undefined): bigint {
   if (bps == null || !Number.isInteger(bps) || bps < 1 || bps > 5000) {
@@ -17,4 +18,15 @@ export function closeTolerancePrice(side: 'buy' | 'sell', from: Amount, bps: num
   return side === 'sell'
     ? div(mul(from, parseAmount(String(10_000n - tolerance))), tenThousand, 'floor')
     : div(mul(from, parseAmount(String(10_000n + tolerance))), tenThousand, 'ceil');
+}
+
+export function stopWorstPrice(
+  side: 'buy' | 'sell',
+  stop: { readonly from: Amount; readonly tick: Amount; readonly closeSlippageBps: number | null | undefined },
+): Amount {
+  return venueBoundPrice(side, {
+    moved: closeTolerancePrice(side, stop.from, stop.closeSlippageBps),
+    reference: stop.from,
+    tick: stop.tick,
+  });
 }

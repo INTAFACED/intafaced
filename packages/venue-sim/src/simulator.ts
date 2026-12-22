@@ -23,6 +23,9 @@ import {
   venueClientOrderId,
   positionModesOf,
   ordersTakenTogether,
+  entryWithExitsOf,
+  entryWithExitsProblem,
+  takesExitsWithEntry,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,
@@ -462,6 +465,7 @@ interface OrderState {
   closing?: Amount;
   readonly marginAccount: string | null;
   readonly parent?: OrderState | null;
+  readonly sentWithEntry?: boolean;
   readonly requested?: Amount;
 }
 
@@ -524,6 +528,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   declareMovesTriggersInPlace(on: boolean): void {
     const { movesTriggersInPlace: _dropped, ...rest } = this.venue;
     this.venue = on ? { ...rest, movesTriggersInPlace: true } : rest;
+  }
+  declareExitsWithEntry(on: boolean): void {
+    const { exitsWithEntry: _dropped, ...rest } = this.venue;
+    this.venue = on ? { ...rest, exitsWithEntry: true } : rest;
   }
   declareCancelsPerAction(n: number | null): void {
     const { cancelsPerAction: _dropped, ...rest } = this.venue;
@@ -854,6 +862,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     else this.linksNoExits.add(symbol);
   }
   private readonly linksNoExits = new Set<string>();
+  private linksExits(symbol: string): boolean {
+    return !takesExitsWithEntry(this.venue) && !this.linksNoExits.has(symbol);
+  }
 
   setMarketMaxLeverage(symbol: string, maxLeverageBps: number): void {
     const market = this.market(symbol);
@@ -1313,7 +1324,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         priceBandBps: this.marketState.get(m.symbol)?.dynamicBand?.widthBps ?? this.marketState.get(m.symbol)?.priceBandBps ?? null,
         priceBand: this.priceBandOf(m),
         maxOpenOrders: this.marketState.get(m.symbol)!.maxOpenOrders,
-        attachedExits: !this.linksNoExits.has(m.symbol),
+        attachedExits: this.linksExits(m.symbol),
         builderFeeCapBps: m.builderFeeCapBps ?? { known: false },
         listedBy: published(m.listedBy),
         oracleRule: published(m.oracleRule),
@@ -1698,6 +1709,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const { account, signer, intent } = action;
     this.up();
     this.validate(account, signer, intent);
+    const entry = intent.kind === 'place_orders' ? entryWithExitsOf(intent.orders)?.entry : undefined;
     const cloid =
       intent.kind === 'place_order' || intent.kind === 'cancel_order'
         ? venueClientOrderId(this.venue.id, intent.clientOrderKey)
@@ -1705,7 +1717,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           ? venueClientOrderId(this.venue.id, intent.order.clientOrderKey)
           : intent.kind === 'amend_order' || intent.kind === 'move_trigger'
             ? intent.venueClientOrderId
-            : null;
+            : entry
+              ? venueClientOrderId(this.venue.id, entry.clientOrderKey)
+              : null;
     const builderFee: PreparedVenueAction['builderFee'] =
       intent.kind === 'place_order' && intent.builderFee
         ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
@@ -1741,6 +1755,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.refuseDuringLiquidation(state, intent);
     switch (intent.kind) {
       case 'place_orders': {
+        const group = Array.isArray(intent.orders) ? entryWithExitsOf(intent.orders) : null;
+        if (group) {
+          if (!takesExitsWithEntry(this.venue)) refuse(this.venue.id, 'not_offered', 'a trigger order is signed on its own');
+          const problem = entryWithExitsProblem(group);
+          if (problem) refuse(this.venue.id, 'not_offered', problem);
+          for (const order of intent.orders) this.validate(account, signer, { ...order, parentClientOrderKey: null });
+          return;
+        }
         const most = ordersTakenTogether(this.venue);
         if (most < 2)
           refuse(this.venue.id, 'not_offered', `${this.venue.displayName} takes one order per signature: sign each order on its own`);
@@ -1753,7 +1775,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'venue_rejected', 'each order signed together has its own client order key');
         for (const order of intent.orders) {
           if (order?.kind !== 'place_order') refuse(this.venue.id, 'venue_rejected', 'only orders are signed together');
-          if (order.trigger || order.parentClientOrderKey) refuse(this.venue.id, 'not_offered', 'a trigger order is signed on its own');
           this.validate(account, signer, order);
         }
         return;
@@ -3751,14 +3772,63 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       }
       throw error;
     }
+    const group = entryWithExitsOf(intent.orders);
     const legs: VenueLegOutcome[] = [];
-    for (const order of intent.orders) {
+    for (const order of group ? [group.entry] : intent.orders) {
       const leg = this.apply({ ...prepared, intent: order, venueClientOrderId: venueClientOrderId(this.venue.id, order.clientOrderKey) });
       this.runTriggers();
       if (!leg.definite) throw new Error('a TEST venue order answers definitely');
       legs.push(leg);
     }
+    if (group) {
+      const [answered] = legs;
+      if (answered && !answered.accepted) return answered;
+      const entry = this.account(prepared.account).orders.get(venueClientOrderId(this.venue.id, group.entry.clientOrderKey));
+      if (!entry) throw new Error('TEST simulator invariant: a taken entry is on the account');
+      if (!isLive(entry) && entry.order.filled === ZERO) {
+        entry.order = { ...entry.order, status: 'rejected' };
+        return {
+          definite: true,
+          accepted: false,
+          refusal: { venueId: this.venue.id, code: 'venue_rejected', detail: 'the order could not match any resting order at once' },
+          asOf: now,
+        };
+      }
+      for (const exit of group.exits) legs.push(this.holdExit(entry, exit));
+      this.runTriggers();
+    }
     return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: now };
+  }
+
+  /**
+   * External: Hyperliquid's `grouping: 'normalTpsl'` ("TP/SL associated with a parent order", and public order histories read on
+   * 22 Dec 2026): the exits keep the entry's whole size; an entry that fills at once, whole or in part, has them live with it; behind
+   * an entry that rests they wait until it has filled whole, and end with it when it is cancelled.
+   */
+  private holdExit(entry: OrderState, exit: PlaceUserOrderIntent): VenueLegOutcome {
+    const asOf = this.clock();
+    const taken = (order: UserVenueOrder): VenueLegOutcome => ({
+      definite: true,
+      accepted: true,
+      venueRef: order.venueOrderId,
+      order,
+      asOf,
+    });
+    const cloid = venueClientOrderId(this.venue.id, exit.clientOrderKey);
+    const placed = entry.account.orders.get(cloid);
+    if (placed) return taken(placed.order);
+    const fee = exit.builderFee ? { builder: exit.builderFee.builder.toLowerCase(), feeBps: exit.builderFee.feeBps } : null;
+    const answered = this.placeTrigger(
+      entry.account,
+      exit,
+      cloid,
+      fee,
+      (code, detail) => ({ definite: true, accepted: false, refusal: { venueId: this.venue.id, code, detail }, asOf }),
+      (venueRef, order) => ({ definite: true, accepted: true, venueRef, order, asOf }),
+      entry,
+    );
+    if (!answered.definite) throw new Error('a TEST venue order answers definitely');
+    return answered;
   }
 
   private checkLeverageOnItsFace(symbol: string, leverageBps: number, marginMode: VenueMarginMode): SimMarketConfig {
@@ -4773,9 +4843,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private armChildren(entry: OrderState): void {
     for (const o of entry.account.orders.values()) {
       if (o.parent !== entry || !isLive(o) || o.order.trigger?.state !== 'waiting') continue;
+      if (o.sentWithEntry) {
+        if (entry.order.status === 'filled') this.standNow(o);
+        continue;
+      }
       const amount = min(o.requested ?? o.order.amount, entry.order.filled);
       if (amount !== ZERO) o.order = { ...o.order, amount, remaining: amount };
     }
+  }
+
+  private standNow(exit: OrderState): void {
+    const { waitsForEntry: _waited, ...live } = exit.order;
+    exit.order = live;
   }
 
   private placeTrigger(
@@ -4785,16 +4864,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     builderFee: PreparedVenueAction['builderFee'],
     refused: (code: VenueRefusalCode, detail: string) => VenueSubmitOutcome,
     accepted: (venueRef: string | null, order: UserVenueOrder | null) => VenueSubmitOutcome,
+    entry: OrderState | null = null,
   ): VenueSubmitOutcome {
     const market = this.market(intent.symbol);
     const trigger = intent.trigger as VenueTrigger;
     const spot = market.kind !== 'perpetual';
     const setting = state.leverage.get(market.symbol);
     if (!spot && !setting) return refused('leverage_not_set', `no leverage is set on ${market.symbol} for this account`);
-    let parent: OrderState | null = null;
-    if (!spot && intent.parentClientOrderKey) {
-      if (this.linksNoExits.has(market.symbol))
-        return refused('not_offered', 'an order attached to an entry is not offered on this market');
+    let parent: OrderState | null = entry;
+    if (!spot && !entry && intent.parentClientOrderKey) {
+      if (!this.linksExits(market.symbol)) return refused('not_offered', 'an order attached to an entry is not offered on this market');
       parent = state.orders.get(venueClientOrderId(this.venue.id, intent.parentClientOrderKey)) ?? null;
       if (!parent || parent.order.symbol !== market.symbol || parent.order.reduceOnly)
         return refused('venue_rejected', 'the entry order this protection is attached to is not an opening order on this account');
@@ -4802,14 +4881,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (compare(intent.amount, parent.order.amount) > 0) return refused('venue_rejected', 'a protection is larger than its entry order');
       if (!isLive(parent) && parent.order.filled === ZERO)
         return refused('venue_rejected', 'the entry order ended without a fill: there is nothing to protect');
-    } else if (!spot) {
+    } else if (!spot && !entry) {
       const p = state.positions.get(market.symbol);
       const held = p !== undefined && p.size !== ZERO ? p : undefined;
       if (!held || (held.side === 'long') === (intent.side === 'buy'))
         return refused('venue_rejected', 'reduce-only order would open or grow a position');
       if (compare(intent.amount, held.size) > 0) return refused('venue_rejected', 'reduce-only order is larger than the position');
     }
-    const unfilledEntry = parent?.order.filled === ZERO ? parent.order : null;
+    const waits = entry !== null && isLive(entry);
+    const unfilledEntry = waits || parent?.order.filled === ZERO ? (parent?.order ?? null) : null;
     const now = unfilledEntry ? unfilledEntry.price : this.sourcePrice(market.symbol, trigger.source);
     if (now !== null && crossed(intent.side, trigger, now)) {
       const want = (trigger.role === 'take_profit') === (intent.side === 'sell') ? 'above' : 'below';
@@ -4819,7 +4899,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       );
     }
     const { lockAsset, lockPerUnit } = this.orderLock(market, intent, setting, builderFee, state);
-    const amount = parent && parent.order.filled !== ZERO ? min(intent.amount, parent.order.filled) : intent.amount;
+    const amount = !entry && parent && parent.order.filled !== ZERO ? min(intent.amount, parent.order.filled) : intent.amount;
     const lockAmount = mul(lockPerUnit, intent.amount, QUOTE_ROUND);
     const marginAccount = market.marginAccount ? market.marginAccount.name : null;
     const balance = this.lockBalance(state, marginAccount, lockAsset);
@@ -4844,6 +4924,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       lockPerUnit,
       marginAccount,
       parent,
+      ...(entry ? { sentWithEntry: true } : {}),
       requested: intent.amount,
       order: {
         venueOrderId: `sim-${this.venueOrderCounter}`,
@@ -4863,6 +4944,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         reduceOnly: !spot,
         trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
         parentClientOrderId: parent?.order.venueClientOrderId ?? null,
+        ...(waits ? { waitsForEntry: true } : {}),
         cancelReason: null,
         origin: trigger.role === 'take_profit' ? 'take_profit' : 'stop',
         originRef: null,
@@ -4888,7 +4970,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           for (const o of [...waiting].sort((a, b) => a.seq - b.seq)) {
             const trigger = o.order.trigger;
             if (!isLive(o) || !trigger || trigger.state !== 'waiting') continue;
-            if (o.parent && o.parent.order.filled === ZERO) continue;
+            if (o.order.waitsForEntry || (o.parent && o.parent.order.filled === ZERO)) continue;
             const now = this.sourcePrice(symbol, trigger.source);
             if (now === null || !crossed(o.order.side, trigger, now)) continue;
             this.fire(o);
@@ -4918,7 +5000,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       }
       qty = min(qty, held.size);
     }
-    if (o.parent) qty = min(qty, o.parent.order.filled);
+    if (o.parent && !o.sentWithEntry) qty = min(qty, o.parent.order.filled);
     const balance = this.lockBalance(state, o.marginAccount, o.order.lockedAsset);
     const lock = mul(o.lockPerUnit, qty, QUOTE_ROUND);
     balance.locked = add(sub(balance.locked, o.order.locked), lock);
@@ -5280,6 +5362,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const waiting = this.triggers.get(o.symbol) ?? [];
     const w = waiting.indexOf(order);
     if (w >= 0) waiting.splice(w, 1);
+    if (status === 'filled' || o.trigger) return;
+    for (const exit of order.account.orders.values()) {
+      if (exit.parent !== order || !exit.order.waitsForEntry || !isLive(exit)) continue;
+      // External: the exits stand "if and only if the parent order fully fills or is partially filled followed by a cancelation for insufficient margin".
+      if (cancelReason === 'margin' && o.filled !== ZERO) this.standNow(exit);
+      else this.release(exit, 'canceled');
+    }
   }
 }
 
