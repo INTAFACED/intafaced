@@ -141,7 +141,7 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string; reduceOnly: boolean };
+  whole?: { value?: string };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -600,7 +600,7 @@ export function Ticket({
     fill(on, { size: given, price: at, review: opens = true, whole }) {
       if (whole) {
         clearTicketKeepingSideAndType();
-        edit({ reduceOnly: whole.reduceOnly });
+        edit({ reduceOnly: false });
       }
       const reviewWhole = whole && (given || whole.value) ? {} : null;
       const typedIn = whole?.value ? 'quote' : 'base';

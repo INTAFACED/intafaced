@@ -67,6 +67,7 @@ export function TopSearch({
   const [buy, setBuy] = useState<Omit<ComponentProps<typeof CommandBuy>, 'onClose'> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const buyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly } = held;
@@ -124,18 +125,21 @@ export function TopSearch({
   }
 
   function toggleActions(): boolean {
-    const menu = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
+    const box = buy ? buyRef.current : boxRef.current;
+    const menu = box?.querySelector<HTMLDetailsElement>('.finder-pane[data-actions]');
     if (!menu) return false;
     menu.open = !menu.open;
-    (menu.open ? menu.querySelector('input') : inputRef.current)?.focus();
+    (menu.open ? menu : box)?.querySelector('input')?.focus();
     return true;
   }
 
   useSearchBox({
-    shown: open,
+    shown: open || buy !== null,
     open: show,
     close: () => {
-      if (!toggleActions()) close(true);
+      if (toggleActions()) return;
+      if (!buy) close(true);
+      else if (!buyRef.current?.querySelector('dialog[open]')) backToWindow();
     },
     slashText: () => {
       if (desk && !currentPreferences().deskKeys) return null;
@@ -185,7 +189,7 @@ export function TopSearch({
       )}
       {buy &&
         createPortal(
-          <div data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
+          <div ref={buyRef} data-system="app" className="finder-buy" data-palette={desk ? 'titanium' : undefined}>
             <HeldWhileLoading onCancel={backToWindow} onFail={loadFailed}>
               <CommandBuy {...buy} onClose={backToWindow} />
             </HeldWhileLoading>

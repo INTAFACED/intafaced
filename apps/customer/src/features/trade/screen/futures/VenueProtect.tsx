@@ -206,6 +206,7 @@ export function ProtectDialog({
   fills = null,
   resting = null,
   initialKind = 'take_profit',
+  initialTrigger,
 }: {
   market: VenueMarket;
   position: VenuePosition | null;
@@ -217,6 +218,7 @@ export function ProtectDialog({
   fills?: readonly VenueFill[] | null;
   resting?: readonly VenueOrder[] | null;
   initialKind?: ProtectionKind;
+  initialTrigger?: string;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -226,7 +228,11 @@ export function ProtectDialog({
   const exitSigner = useExitSigner(owner);
   const [kind, setKind] = useState<ProtectionKind>(initialKind);
   const [source, setSource] = useState<ProtectionSource>('mark');
-  const [fields, setFields] = useState<Record<Field, string>>({ triggerPrice: '', limitPrice: '', trailingDistance: '' });
+  const [fields, setFields] = useState<Record<Field, string>>({
+    triggerPrice: initialTrigger ?? '',
+    limitPrice: '',
+    trailingDistance: '',
+  });
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -286,6 +292,8 @@ export function ProtectDialog({
     }
     void armReview.open({ request, where });
   }
+
+  useWhenSet(initialTrigger && size ? initialTrigger : null, askArm);
 
   async function positionNow(): Promise<{ position: VenuePosition | null; asOf: string } | null> {
     const read = await venue.positions(owner);
