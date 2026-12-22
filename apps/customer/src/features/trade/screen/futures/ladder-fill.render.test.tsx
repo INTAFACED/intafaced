@@ -220,6 +220,19 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  // Catches: a click on a ladder price opening the order review over the desk, or losing the price or size on the way; the flag that stops it is optional, so leaving it out still compiles.
+  it('fills the ticket and opens no review when the ladder asks for none', async () => {
+    render();
+    await toTicket('buy', { price: '90010', size: '0.002', review: false });
+    expect(chosenType()).toBe('limit');
+    expect(ticketField('Price').value).toBe('90010');
+    expect(ticketField('Size (BTC)').value).toBe('0.002');
+    expect(button(ticket(), 'Review long')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('Long and Short with the ladder’s size fill the side and size only: no review, nothing sent', async () => {
     render();
     await toTicket('sell', { size: '0.003' });
