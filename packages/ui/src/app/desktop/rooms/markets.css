@@ -622,7 +622,12 @@
   }
   .mk-grid .app-spark {
     inline-size: 100%;
+    max-inline-size: 7em;
     block-size: var(--app-sp-5);
+  }
+  .mk-grid td[data-col='chart'] .app-spark {
+    inline-size: 100%;
+    max-inline-size: none;
   }
   .mk-grid .app-gridactions a,
   .mk-grid .app-gridactions .app-key {
@@ -780,9 +785,6 @@
   @container mk-table (max-width: 1599px) {
     .mk-grid th[data-col='chart'] {
       inline-size: 6em;
-    }
-    .mk-grid .app-spark {
-      max-inline-size: 7em;
     }
   }
   @container mk-table (max-width: 1093px) {
