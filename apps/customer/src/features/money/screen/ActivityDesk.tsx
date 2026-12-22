@@ -202,7 +202,7 @@ export function DeskKinds({
         {CHIPS.map((id) => (
           <Press key={id} aria-pressed={id === chip} aria-label={t(CHIP_WORD[id])} onClick={() => onChoose(id)}>
             {t(CHIP_WORD[id])}
-            {counts[id] ? <small>{counts[id]}</small> : null}
+            <small>{counts[id]}</small>
           </Press>
         ))}
       </div>
@@ -302,8 +302,7 @@ export function DeskFilters({
         <Pick icon="filter" value={t('More')} onPress={onMore} />
       </form>
       <p className="act-left" role="status" aria-live="polite" data-testid="money-left-out" data-left={left}>
-        <span className="app-num">{d('Shown of', { shown: String(shown), total: String(before) })}</span>
-        {plus ? <span>{d('Older unread')}</span> : null}
+        <span className="app-num">{d('Shown of', { shown: String(shown), total: String(before) })}</span>{' '}
         {left > 0 ? (
           <>
             <span>{d('Left out', { count: String(left) })}</span>

@@ -320,21 +320,18 @@
     block-size: var(--app-row-2);
   }
   .ws [data-testid='your-coin'] .ws-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--app-sp-7) * 5)), 1fr));
     row-gap: var(--app-sp-1);
     padding: var(--app-sp-2) var(--app-portfolio-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .ws [data-testid='your-coin'] .ws-stats > div {
     display: flex;
-    flex: 0 1 auto;
     align-items: baseline;
     gap: var(--app-sp-2);
-    padding-inline: var(--app-sp-4);
-  }
-  .ws [data-testid='your-coin'] .ws-stats > div:first-child {
-    padding-inline-start: 0;
   }
   .ws [data-testid='your-coin'] .ws-stats dt {
+    white-space: nowrap;
     color: var(--app-text-3);
     font-size: var(--app-t-portfolio-detail);
   }

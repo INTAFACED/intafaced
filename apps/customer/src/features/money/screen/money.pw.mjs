@@ -834,13 +834,14 @@ test('activity opens on All, each kind one chip along with how many it holds', a
   await expect(page.locator('h1')).toHaveText('Activity');
   await expect(page.getByTestId('money-act')).toHaveCount(10);
   expect(await texts(page.getByTestId('money-tabs').locator('button'))).toEqual([
-    'All10+',
-    'Trades1+',
-    'Orders0+',
-    'Deposits3+',
-    'Transfers5+',
-    'Fees1+',
+    'All10',
+    'Trades1',
+    'Orders0',
+    'Deposits3',
+    'Transfers5',
+    'Fees1',
   ]);
+  await expect(page.getByTestId('money-count')).toHaveText('10 read so far');
   await expect(chosen(page)).toHaveAccessibleName('All');
   await open(page, '/money/activity?tab=nonsense');
   await expect(chosen(page)).toHaveAccessibleName('All');

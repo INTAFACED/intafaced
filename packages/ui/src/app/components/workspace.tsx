@@ -166,7 +166,7 @@ const textLength = (node: ReactNode): number =>
 export function Stats({ items, lead = false, label }: { items: readonly Stat[]; lead?: boolean; label?: string }) {
   const widest = (pick: (item: Stat) => ReactNode) => Math.max(0, ...items.map((item) => textLength(pick(item))));
   const style: CSSProperties & { '--ws-stat-min': string } = {
-    '--ws-stat-min': `max(7.5rem, ${(widest((item) => item.label) * 0.41).toFixed(2)}rem, ${(widest((item) => item.value) * 0.55).toFixed(2)}rem)`,
+    '--ws-stat-min': `max(7.5rem, calc(${widest((item) => item.label)} * 0.41rem), calc(${widest((item) => item.value)} * 0.55rem))`,
   };
   return (
     <dl className="ws-stats" data-lead={lead || undefined} aria-label={label} style={style}>

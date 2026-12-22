@@ -1196,8 +1196,25 @@
   .hd-asset-plot {
     display: flex;
     flex-direction: column;
-    block-size: var(--app-portfolio-spark);
+    block-size: calc(var(--app-portfolio-spark) * 1.5);
     margin: 0;
+  }
+  .hd-asset-ticket:has(+ .hd-asset-book) {
+    flex-grow: 0;
+  }
+  .hd-asset > .hd-asset-book {
+    flex: 1 0 auto;
+  }
+  @media (max-height: 1099px) {
+    .hd-asset-plot {
+      block-size: var(--app-portfolio-spark);
+    }
+    .hd-asset > .hd-asset-book {
+      display: none;
+    }
+    .hd-asset-ticket:has(+ .hd-asset-book) {
+      flex-grow: 1;
+    }
   }
   @media (max-height: 1000px) {
     .hd-asset-plot {
@@ -1365,17 +1382,6 @@
   }
   :is(.hd-asset-own, .hd-asset-book) .hd-pairs > div {
     min-block-size: var(--app-portfolio-row);
-  }
-  .hd-asset > .hd-asset-book {
-    display: none;
-  }
-  @media (min-height: 1100px) {
-    .hd-asset > .hd-asset-book {
-      display: block;
-    }
-    .hd-asset-plot {
-      block-size: calc(var(--app-portfolio-spark) * 1.5);
-    }
   }
   .hd-asset-risk {
     display: flex;

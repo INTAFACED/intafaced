@@ -749,6 +749,13 @@
   .ws:has(> .ws-main > .pnl-top) .app-pnlhero__notes :is(.app-pline, .app-pnl-list) {
     padding-inline: 0;
   }
+  .ws:has(> .ws-main > .pnl-top) :is(.app-pnlhero, .app-methods) .app-chips {
+    justify-content: flex-start;
+    gap: var(--app-sp-1);
+  }
+  .ws:has(> .ws-main > .pnl-top) :is(.app-pnlhero, .app-methods) .app-chip {
+    flex: none;
+  }
   .pnl-top .ws-head h1 {
     flex: none;
     font-size: var(--app-t-title);

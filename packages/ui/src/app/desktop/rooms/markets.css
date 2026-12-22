@@ -1087,6 +1087,12 @@
     grid-column: 1 / -1;
     justify-content: flex-start;
   }
+  .mk-ticket.portfolio-ticket {
+    padding-inline: var(--mk-gutter, var(--app-pad));
+  }
+  .mk-ticket > .tk {
+    padding: 0;
+  }
   .mk-ticket .mk-actions {
     display: flex;
     gap: var(--app-sp-2);

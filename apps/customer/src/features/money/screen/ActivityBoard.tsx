@@ -310,7 +310,10 @@ export function ActivityBoard({
       </>
     );
 
-  const searching = rows.length === 0 && feed !== null && feed.hasMore && pages.current < AUTO_PAGES && !feed.moreFailed;
+  const paging =
+    feed !== null && (feed.loadingMore || (narrowed && pages.current < AUTO_PAGES) || (monthOpen && monthPages.current < MONTH_PAGES));
+  const searching =
+    rows.length === 0 && feed !== null && feed.hasMore && pages.current < AUTO_PAGES && !feed.moreFailed && (!wide || paging);
   const view = entry
     ? { entry, when: when(entry.at), zone, tax: effects ? effectName(effectOf(entry, effects), t) : null, test, hidden, onNote }
     : null;
@@ -444,7 +447,7 @@ export function ActivityBoard({
     if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
   };
   if (wide) {
-    const counts = Object.fromEntries(CHIPS.map((id) => [id, plus ? '' : String(inKind(id).length)])) as Record<Chip, string>;
+    const counts = Object.fromEntries(CHIPS.map((id) => [id, String(inKind(id).length)])) as Record<Chip, string>;
     const before = (chip === 'fees' && read.fees ? read.fees : entries.filter((one) => inChip(one, chip))).length;
     const statement = monthName(lastFullMonth(new Date(now)));
     const deskList =
