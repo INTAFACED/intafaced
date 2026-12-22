@@ -359,6 +359,8 @@
     "token-proposal/fr",
     "trade.desk/es",
     "trade.desk/fr",
+    "trade.perps.chart-tags/es",
+    "trade.perps.chart-tags/fr",
     "trade.priceAlerts/es",
     "trade.priceAlerts/fr"
   ],

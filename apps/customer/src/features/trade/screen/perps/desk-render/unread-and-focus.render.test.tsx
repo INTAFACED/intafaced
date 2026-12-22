@@ -49,6 +49,6 @@ describe('/trade/perps with reads that have not answered', () => {
     act(() => root!.render(perps()));
     expect(positionsPanel().querySelector('tr[data-symbol="ETH-PERP"]')).not.toBeNull();
     expect(positionsPanel().querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('TEST Venue isn’t answering');
-    expect(positionsPanel().querySelector('[data-testid="venue-as-of"]')).not.toBeNull();
+    expect(blotter().querySelector('[data-testid="venue-as-of"]')).not.toBeNull();
   });
 });

@@ -4,11 +4,13 @@ import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../../t
 
 useDemoNode();
 
-for (const [width, height] of [
-  [1710, 985],
-  [1920, 1080],
+for (const [width, height, folded] of [
+  [1710, 985, ['Last', 'Margin', 'Leverage']],
+  [1920, 1080, []],
 ])
-  test(`desk at ${width}x${height}, Chart focus: each position is one line, every figure whole with nothing scrolled`, async ({ page }) => {
+  test(`desk at ${width}x${height}, Chart focus: each position's figures are one line, whole with nothing scrolled, and its keys take a second only where they must`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await prepareDemoPage(page, {
       signedIn: true,
@@ -34,16 +36,17 @@ for (const [width, height] of [
       };
       const oneLine = (tr) => {
         const middles = [...tr.children]
-          .filter((cell) => cell.dataset.cell !== 'actions')
+          .filter((cell) => !['actions', 'keys'].includes(cell.dataset.cell))
           .flatMap((cell) => {
             const range = document.createRange();
             range.selectNodeContents(cell);
             return [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2);
           });
-        return Math.max(...middles) - Math.min(...middles) <= 8 && tr.getBoundingClientRect().height <= 2.75 * 16 + 0.5;
+        return Math.max(...middles) - Math.min(...middles) <= 8;
       };
+      const drawn = (cell) => cell.textContent !== '' && cell.getClientRects().length > 0;
       const heads = [...list.querySelectorAll('thead th')].filter((th) => th.textContent !== '');
-      const cells = [...heads, ...list.querySelectorAll('tbody td:not([data-cell="actions"]):not([data-cell="keys"])')];
+      const cells = [...heads, ...list.querySelectorAll('tbody td:not([data-cell="actions"]):not([data-cell="keys"])')].filter(drawn);
       const parts = cells.map((cell) => {
         const box = words(cell);
         const at = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
@@ -56,6 +59,9 @@ for (const [width, height] of [
         overflow: region.scrollWidth - region.clientWidth,
         header: oneLine(list.querySelector('thead tr')),
         rows: [...list.querySelectorAll('tbody tr')].map(oneLine),
+        tall: Math.max(...[...list.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height))),
+        folded: heads.filter((th) => !drawn(th)).map((th) => th.textContent),
+        opens: list.querySelectorAll('tbody [aria-expanded="false"]').length,
         hidden: parts.filter((one) => !one.seen).map((one) => one.name),
         overlaps: parts.flatMap((a, i) =>
           parts
@@ -68,5 +74,8 @@ for (const [width, height] of [
         ),
       };
     });
-    expect(seen).toEqual({ scrolled: 0, overflow: 0, header: true, rows: [true, true], hidden: [], overlaps: [] });
+    const { tall, opens, ...rest } = seen;
+    expect(rest).toEqual({ scrolled: 0, overflow: 0, header: true, rows: [true, true], folded, hidden: [], overlaps: [] });
+    expect(tall).toBeLessThanOrEqual(folded.length > 0 ? 56 : 44);
+    expect(opens).toBe(folded.length > 0 ? 2 : 0);
   });

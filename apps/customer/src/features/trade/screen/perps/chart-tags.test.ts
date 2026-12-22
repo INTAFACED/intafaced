@@ -16,7 +16,7 @@ const lines: ChartOrderLine[] = [
 it('one vocabulary names every line: its purpose first, its size only on an order', () => {
   const tags = tagsOf(lines, [{ price: 60100, title: 'Yesterday' }], 'BTC', t);
   expect(tags.map(({ words, tone }) => [words, tone])).toEqual([
-    ['Buy 0.1', 'up'],
+    ['Buy 0.10', 'up'],
     ['Stop', 'down'],
     ['Target', 'up'],
     ['Liq. est.', 'quiet'],
@@ -24,7 +24,7 @@ it('one vocabulary names every line: its purpose first, its size only on an orde
     ['Yesterday', 'quiet'],
   ]);
   expect(tags.map(({ name }) => name)).toEqual([
-    'Buy order, 0.1 BTC',
+    'Buy order, 0.10 BTC',
     'Stop, closes 0.25 BTC',
     'Target on your position',
     'Estimated liquidation price',

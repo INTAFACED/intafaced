@@ -70,6 +70,16 @@ describe('where a chart says its orders and exits', () => {
   });
 });
 
+describe('a crowded chart', () => {
+  // Catches: the count of the orders that found no row drawn over the tag of the lowest one that did, because nothing below the view had kept room for it.
+  it('the count of the orders without a row stands clear of every tag in view', () => {
+    const crowd = Array.from({ length: 24 }, (_, n) => tag(n % 2 ? 'buy' : 'sell', 960 - n * 17, `order-${n}`));
+    const { items } = scene([...crowd, tag('liquidation', 562), tag('stop', 580), tag('entry', 600), tag('target', 950)], {}, { y: 260, clock: true });
+    const rows = items.map(({ y }) => y).sort((a, b) => a - b);
+    for (const [n, y] of rows.entries()) if (n > 0) expect(y - rows[n - 1]!).toBeGreaterThanOrEqual(18);
+  });
+});
+
 describe('a small chart', () => {
   const POSITION = [tag('entry', 700), tag('liquidation', 100), tag('target', 800), tag('buy', 650)];
 
@@ -89,7 +99,7 @@ describe('a small chart', () => {
 
   // Catches: the smallest chart hiding that an order exists, or an order beyond its view drawn as a level inside it.
   it('the smallest one draws a tick for every price, pointing out of the view for those beyond it, and names none', () => {
-    const { items, edges, levels } = scene([...POSITION, tag('stop', 990)], { tier: 0, top: 0 });
+    const { items, edges, levels } = scene([...POSITION, tag('stop', 1200)], { tier: 0, top: 0 });
     expect(edges.map(({ y, beyond }) => [y, beyond])).toEqual([
       [300, null],
       [200, null],

@@ -60,7 +60,7 @@ test('desk at 1440x900: each Account range that can be picked draws its own valu
   const ranges = panel.getByRole('group', { name: 'Account value range' });
   await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
 
-  await expect(ranges.getByRole('button')).toHaveText(OFFERED.map((r) => r.key));
+  await expect(ranges.getByRole('button')).toHaveText(OFFERED.map((r) => (r.key === 'ALL' ? 'All' : r.key)));
   await expect(ranges.getByRole('button', { name: 'One year', exact: true })).toHaveCount(0);
 
   const readout = panel.locator('.lt-timeline-readout');
@@ -69,7 +69,7 @@ test('desk at 1440x900: each Account range that can be picked draws its own valu
     await expect(ranges.getByRole('button', { name: range.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
     if (!range.first) {
       await expect(panel.getByRole('figure', { name: `Account value over ${range.name}`, exact: true })).toContainText(
-        'No account history for this range.',
+        'No history for this range',
       );
       await expect(panel.getByTestId('perps-account-chart')).toHaveCount(0);
       continue;

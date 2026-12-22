@@ -11,14 +11,23 @@ const shoot = async (page, name) => {
 
 const cutIn = (root, selector) =>
   root.evaluate((el, selector) => {
-    const view = el.closest('.pd-panel-body').getBoundingClientRect();
+    const view = (el.closest('.pd-panel-body') ?? el.querySelector('.pd-panel-body')).getBoundingClientRect();
     return [...el.querySelectorAll(selector)]
       .filter((one) => one.getClientRects().length > 0)
       .flatMap((one) => {
-        const words = document.createRange();
-        words.selectNodeContents(one);
-        const b = (one.tagName === 'SELECT' ? one : words).getBoundingClientRect();
-        return b.left < view.left - 0.5 || b.right > view.right + 0.5 ? [`${one.dataset.cell ?? one.tagName} ${one.textContent}`] : [];
+        const boxes = [one, ...one.querySelectorAll(':is(button, input, select):not([aria-hidden="true"])')]
+          .filter((part) => part.matches('button, input, select'))
+          .map((part) => part.getBoundingClientRect());
+        const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) {
+          if (texts.currentNode.parentElement.closest('.lit-sr, .lt-sr')) continue;
+          const words = document.createRange();
+          words.selectNodeContents(texts.currentNode);
+          if (words.getClientRects().length > 0) boxes.push(words.getBoundingClientRect());
+        }
+        return boxes.some((b) => b.width > 1 && (b.left < view.left - 0.5 || b.right > view.right + 0.5))
+          ? [`${one.dataset.cell ?? one.tagName} ${one.textContent}`]
+          : [];
       });
   }, selector);
 
