@@ -47,6 +47,8 @@ export interface Market {
   priceStep(near: Dec): Dec;
   /** The smallest order, in the quote currency. */
   minValue: Dec;
+  /** The rules that only a signed-in person's read names; until then these fields hold no answer. */
+  unread?: readonly ('minValue' | 'maxLeverage')[];
 }
 
 export interface Quote {
@@ -81,6 +83,8 @@ export interface Print {
   size: Dec;
   /** The side that hit the book. */
   side: 'buy' | 'sell';
+  /** The market did not say which side it was; `side` then means nothing. */
+  unsided?: true;
 }
 /** For drawing only, so these are plain numbers. Never work out money from them. */
 export interface Candle {
@@ -114,6 +118,8 @@ export interface Account {
   today: { change: Dec; share: Dec | null } | null; // share "0.0053" is +0.53 %
   /** On its way in or out, and counted in no other figure here. */
   moving?: { in: Dec; out: Dec };
+  /** The trading venue did not say it; the field then holds no answer. */
+  unread?: readonly 'withdrawable'[];
 }
 
 export type Side = 'long' | 'short';
@@ -143,8 +149,11 @@ export interface Position {
   room: Dec | null;
   stop: Exit | null;
   target: Exit | null;
+  /** What it has cost since it was opened; below zero means that it earned that. */
   paid: { fees: Dec; funding: Dec } | null;
   openedAt: Time | null;
+  /** What could not be read. A null in one of these says nothing: never show it as "no stop" or "can't be liquidated". */
+  unread?: readonly ('exits' | 'liquidation' | 'paid')[];
 }
 export interface Order {
   id: string;
@@ -157,6 +166,8 @@ export interface Order {
   trigger: Dec | null;
   closesOnly: boolean;
   at: Time;
+  /** When it was placed is not known; `at` is when it was read. */
+  undated?: true;
 }
 export interface Fill {
   id: string;

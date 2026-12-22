@@ -1,173 +1,29 @@
 import { useMemo } from 'react';
-import {
-  venueChartCandlesReadSchema,
-  venueMarketStatesSchema,
-  venueTickersReadSchema,
-  type VenueMarketState,
-  type VenueMarketStates,
-  type VenueTickerRow,
-  type VenueTickersRead,
-} from '@intafaced/contracts/trade-venue-door';
-import { maintenanceOf, type MaintenanceWindowSoon } from '../shared/market-maintenance';
 import { useDataEnv, useSource } from './hooks';
-import type { Fetcher } from './poll';
-import type { DataEnv } from './queries';
-import { combine, constantSource, newestAsOf, type Source } from './source';
-import type { Decimal, ListingState, Loadable, MarketRow, TickerRow } from './types';
+import type { Loadable } from './types';
+import {
+  venueMarketStatesSource,
+  venueSparklinesSource,
+  venueTickersSource,
+  type VenueMarketStates,
+  type VenueSparkline,
+  type VenueTickersRead,
+} from './venue-markets';
 
-export type { VenueMarketState, VenueMarketStates, VenueTickersRead };
-
-export const VENUE_DOOR_OFF = 'trade.user_venue_off';
-
-const INTERVAL_MS = 30_000;
+export * from './venue-markets';
 
 export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   const env = useDataEnv();
-  return useSource(
-    useMemo(() => {
-      const fetcher: Fetcher<VenueMarketStates> = (signal) => env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
-      return env.poller.source('venue-market-states', fetcher, { intervalMs: INTERVAL_MS });
-    }, [env]),
-  );
+  return useSource(useMemo(() => venueMarketStatesSource(env), [env]));
 }
 
 export function useVenueTickers(): Loadable<VenueTickersRead> {
   const env = useDataEnv();
-  return useSource(
-    useMemo(() => {
-      const fetcher: Fetcher<VenueTickersRead> = (signal) => env.api.rest('/venue/tickers', venueTickersReadSchema, { signal });
-      return env.poller.source('venue-tickers', fetcher, { intervalMs: INTERVAL_MS });
-    }, [env]),
-  );
-}
-
-type VenueSparkline = { closes: Decimal[]; times: number[]; opening?: string };
-const DAY_LINE = { interval: '1h', limit: 25 } as const;
-const DAY_LINE_MS = 300_000;
-
-function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueSparkline>> {
-  const wanted = [...new Set(symbols)];
-  if (wanted.length === 0) return constantSource<Record<string, VenueSparkline>>({ status: 'empty' });
-  const reads = wanted.map((symbol) =>
-    env.poller.source(
-      `venue-day-line:${symbol}`,
-      (signal) => env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, ...DAY_LINE }, signal }),
-      { intervalMs: DAY_LINE_MS },
-    ),
-  );
-  return combine(reads, (snaps): Loadable<Record<string, VenueSparkline>> => {
-    const lines = snaps.flatMap((snap, i): [string, VenueSparkline][] =>
-      snap.status === 'ready' && snap.data.value.length > 1
-        ? [
-            [
-              wanted[i]!,
-              {
-                opening: snap.data.value[0]?.openPrice,
-                closes: snap.data.value.map((candle) => candle.closePrice),
-                times: snap.data.value.map((c) => Date.parse(c.openAt)),
-              },
-            ],
-          ]
-        : [],
-    );
-    if (lines.length === 0 && snaps.some((snap) => snap.status === 'loading')) return { status: 'loading' };
-    return { status: 'ready', data: Object.fromEntries(lines), asOf: newestAsOf(snaps) };
-  });
+  return useSource(useMemo(() => venueTickersSource(env), [env]));
 }
 
 export function useVenueSparklines(symbols: readonly string[]): Loadable<Record<string, VenueSparkline>> {
   const env = useDataEnv();
   const key = [...new Set(symbols)].join(',');
   return useSource(useMemo(() => venueSparklinesSource(env, key ? key.split(',') : []), [env, key]));
-}
-
-export function venueTickerRow(t: VenueTickerRow): TickerRow {
-  return {
-    symbol: t.symbol,
-    last: t.last ?? t.mark ?? null,
-    lastAt: t.last === null ? null : (t.lastAt ?? null),
-    bid: t.bid,
-    ask: t.ask,
-    open24h: t.open ?? null,
-    high24h: t.high,
-    low24h: t.low,
-    change24h: t.change ?? null,
-    changePct24h: t.changePct ?? null,
-    baseVolume24h: t.baseVolume,
-    quoteVolume24h: t.quoteVolume,
-    windowStart: null,
-    source: 'server',
-  };
-}
-
-export const venueDoorOff = (load: Loadable<unknown>): boolean => load.status === 'refused' && load.code === VENUE_DOOR_OFF;
-
-export type VenueModeKey = 'OPEN' | 'PRELAUNCH' | 'LIMIT_ONLY' | 'HALTED' | 'CANCEL_ONLY' | 'REDUCE_ONLY' | 'DELISTING';
-
-export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
-  if (m.listing.delisted || m.status === 'delisted') return 'DELISTING';
-  if (m.listing.routing === 'stop') return 'HALTED';
-  if (!m.listing.open) return 'PRELAUNCH';
-  if (m.status === null) return null;
-  if (m.status === 'halted') return 'HALTED';
-  if (m.status === 'cancel_only') return 'CANCEL_ONLY';
-  if (m.session.known && m.session.value.state === 'closed') return 'HALTED';
-  if (m.status === 'limit_only') return 'LIMIT_ONLY';
-  if (m.listing.routing === 'close_only') return 'REDUCE_ONLY';
-  return 'OPEN';
-}
-
-function venueListingOf(m: VenueMarketState): ListingState {
-  if (!m.listing.open) return 'upcoming';
-  if (m.listing.delisted || m.status === 'delisted') return 'delisted';
-  if (m.listing.delistsAt !== null) return 'delisting';
-  return venueModeOf(m) === 'OPEN' ? 'open' : 'halted';
-}
-
-export function venueMarketRow(m: VenueMarketState): MarketRow {
-  const listing = venueListingOf(m);
-  return {
-    symbol: m.symbol,
-    base: m.baseAsset,
-    quote: m.quoteAsset,
-    orderable: listing === 'open' && m.assetClass !== 'equity',
-    tickSize: m.tickSize,
-    lotSize: m.lotSize,
-    minAmount: null,
-    listedAt: m.listing.opensAt,
-    listing,
-    delistsAt: m.listing.delistsAt,
-    assetClass: m.assetClass ?? null,
-    venue: true,
-    ...(m.zone === 'higher_risk' || m.status === 'limit_only' ? { limitOnly: true as const } : {}),
-  };
-}
-
-export function venueListingStatuses(states: VenueMarketStates): Readonly<
-  Record<
-    string,
-    {
-      separateFromSpot: boolean;
-      sessionOpen: boolean | null;
-      opensAt: number | null;
-      maintenance: MaintenanceWindowSoon | null;
-    }
-  >
-> {
-  const out: Record<
-    string,
-    { separateFromSpot: boolean; sessionOpen: boolean | null; opensAt: number | null; maintenance: MaintenanceWindowSoon | null }
-  > = {};
-  for (const m of states.value.markets) {
-    const sess = m.session.known ? m.session.value : null;
-    const shut = sess?.state === 'closed';
-    const reopens = shut && sess?.reopensAt ? Date.parse(sess.reopensAt) : Number.NaN;
-    out[m.symbol] = {
-      separateFromSpot: false,
-      sessionOpen: sess ? !shut : null,
-      opensAt: Number.isNaN(reopens) ? null : reopens,
-      maintenance: maintenanceOf(m.upcomingMaintenance),
-    };
-  }
-  return out;
 }

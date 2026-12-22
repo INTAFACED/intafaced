@@ -72,6 +72,7 @@ export const BOOT_SCRIPT = bootScript([]);
 
 const OLD_FRONT = /\/src\/app\/old-front\.tsx$/;
 const NEXT_FRONT = /\/src\/next\/boot\.tsx$/;
+const PAGE = /\/src\/main\.tsx$/;
 
 /** What the old front loads at its start: its sheets, and its scripts with those they import. */
 function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scripts: string[] } {
@@ -86,7 +87,7 @@ function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scrip
     }
     for (const sheet of chunk.viteMetadata?.importedCss ?? []) sheets.add(sheet);
   };
-  for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && OLD_FRONT.test(chunk.facadeModuleId ?? '')) add(chunk);
+  for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.moduleIds.some((id) => OLD_FRONT.test(id))) add(chunk);
   return { sheets: [...sheets], scripts: [...scripts] };
 }
 
@@ -112,16 +113,20 @@ export function frontChunks(): Rolldown.CodeSplittingGroup[] {
       const seen = new Set<string>();
       const queue = [id];
       // any module leads back to the page's entry through its importers, and from there to both fronts
-      for (let at = queue.pop(); at !== undefined && roots.size < 2; at = queue.pop()) {
+      for (let at = queue.pop(); at !== undefined && roots.size < 3; at = queue.pop()) {
         if (seen.has(at)) continue;
         seen.add(at);
         if (OLD_FRONT.test(at)) roots.set('old', at);
         if (NEXT_FRONT.test(at)) roots.set('next', at);
+        if (PAGE.test(at)) roots.set('page', at);
         const info = ctx.getModuleInfo(at);
         queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
       }
+      // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
+      if (roots.size < 3) return null;
       const set = (name: string) => (roots.has(name) ? reach(roots.get(name)!, ctx) : new Set<string>());
-      starts = { old: set('old'), next: set('next') };
+      // what the page itself starts with (the bundler's own import helper) runs in both fronts
+      starts = { old: set('old'), next: new Set([...set('next'), ...set('page')]) };
     }
     return starts.old.has(id) ? starts.next.has(id) : null;
   };
@@ -142,12 +147,15 @@ export function homeBoot(): Plugin {
     },
     generateBundle(_options, bundle) {
       const { sheets, scripts } = oldFrontFiles(bundle);
+      if (scripts.length === 0) return this.error('home-boot: no file holds the old front');
       const source = bootScript(sheets.map((name) => base + name));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');
+      const linked = sheets.find((name) => (html.source as string).includes(name));
+      if (linked) return this.error(`home-boot: the page itself loads ${linked}, so the new front would open with old styles`);
       // The old front is what nearly everybody opens, so the page itself still asks for its files early. A hint only
       // fetches: in the new front none of them runs or draws.
       const hints = [

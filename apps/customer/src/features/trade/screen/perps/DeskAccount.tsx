@@ -1,7 +1,7 @@
 import { useSummit } from '../summit/summit-context';
 import { Suspense, lazy, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
-import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
+import { TimeLine } from '@intafaced/ui/lit/templates';
 import { loadTradingAccountSheet } from '../..';
 import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
@@ -11,16 +11,18 @@ import type { VenueUp } from '../../venue-api';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { displayAmount } from '../../../../shared/money';
 import { fmtPct } from '../../../../data';
-import { dec, decOrNull, ratio } from '../../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
 import { DeskDailyLoss } from '../../risk/DailyLossParts';
 import { counted, useDailyLoss } from '../../risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
+import { dayChangeRatio, todayChange } from './day-pnl';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 import { stamp } from '../../../../shared/time';
+
+export { dayPnl, dayPnlSince, rangeChange, todayChange } from './day-pnl';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
 
@@ -254,62 +256,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       {!summit && overview}
     </>
   );
-}
-
-type PnlSeries = { known: true; value: readonly { at: string; value: string }[] } | { known: false };
-
-const DAY_MS = 86_400_000;
-const DAY_START_NEAR_MS = 90 * 60_000;
-
-export function dayPnl(pnl: PnlSeries | null): string | null {
-  const span = daySpan(pnl);
-  return span ? subtractDecimals(span.last.value, span.from.value) : null;
-}
-
-function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; last: { at: string; value: string } } | null {
-  if (!pnl?.known || pnl.value.length === 0) return null;
-  const last = pnl.value[pnl.value.length - 1]!;
-  const lastAt = Date.parse(last.at);
-  if (Number.isNaN(lastAt)) return null;
-  const start = Math.floor(lastAt / DAY_MS) * DAY_MS;
-  const near = (p: { at: string }) => Math.abs(Date.parse(p.at) - start) <= DAY_START_NEAR_MS;
-  const before = pnl.value.filter((p) => Date.parse(p.at) <= start && near(p)).at(-1);
-  const from = before ?? pnl.value.find((p) => Date.parse(p.at) > start && near(p));
-  return from ? { from, last } : null;
-}
-
-export function dayPnlSince(pnl: PnlSeries | null): { change: string; since: string | null; sameDay: boolean } | null {
-  const exact = dayPnl(pnl);
-  if (exact !== null) return { change: exact, since: null, sameDay: true };
-  if (!pnl?.known || pnl.value.length < 2) return null;
-  const last = pnl.value[pnl.value.length - 1]!;
-  const lastAt = Date.parse(last.at);
-  if (Number.isNaN(lastAt)) return null;
-  const start = Math.floor(lastAt / DAY_MS) * DAY_MS;
-  const today = pnl.value.find((p) => Date.parse(p.at) >= start);
-  const sameDay = today !== undefined && today !== last;
-  const from = sameDay ? today : pnl.value[0]!;
-  return { change: subtractDecimals(last.value, from.value), since: from.at, sameDay };
-}
-
-function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | null): string | null {
-  const span = daySpan(history?.pnl ?? null);
-  const values = history?.accountValue;
-  if (!span || !values?.known) return null;
-  const at = Date.parse(span.from.at);
-  const start = dec(values.value.find((p) => Date.parse(p.at) === at)?.value);
-  const change = dec(subtractDecimals(span.last.value, span.from.value));
-  return start === null || change === null ? null : decOrNull(ratio(change, start));
-}
-
-export function todayChange(pnl: PnlSeries | null): string | null {
-  const change = dayPnl(pnl);
-  return change === null ? null : displayAmount(change);
-}
-
-export function rangeChange(pnl: PnlSeries | null): string | null {
-  if (!pnl?.known || pnl.value.length < 2) return null;
-  return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
 }
 
 export function timeText(iso: string): string {
