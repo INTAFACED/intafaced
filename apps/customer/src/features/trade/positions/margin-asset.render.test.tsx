@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { venueSubAccountAssetSchema } from '@intafaced/contracts/trade-venue-door';
 import { TestPolledProvider } from '../../protocol';
 import { TestVenueProvider } from '../venue/venue.testkit';
@@ -25,9 +25,13 @@ const readOf = (key: string) => {
   return { data: { asOf: AS_OF, value }, failure: null, reload: () => undefined, live: false };
 };
 
+const api = { balances: async () => ({ ok: true, data: { asOf: AS_OF, value: MAIN } }) };
+
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(AS_OF) }));
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root?.unmount());
   host?.remove();
   root = null;
@@ -50,7 +54,7 @@ function draw(run: Parameters<typeof SubAccounts>[0]['run']): HTMLElement {
   act(() =>
     root!.render(
       <TestPolledProvider value={(_load, key) => readOf(key) as never}>
-        <TestVenueProvider api={{}}>
+        <TestVenueProvider api={api}>
           <SubAccounts owner="0xowner" venue={VENUE} mainRows={[]} marketOf={() => null as never} run={run} onDone={() => undefined} />
         </TestVenueProvider>
       </TestPolledProvider>,
@@ -70,6 +74,14 @@ it('J-derivatives-05 #7: the margin move sends the venue’s own margin asset, n
   const button = [...el.querySelectorAll('[data-testid="positions-move-margin"] button')].find((b) => b.textContent === 'Move margin')!;
   await act(async () => {
     (button as HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(10);
+  });
+  expect(document.querySelector('[data-testid="sub-account-review"] [data-line="left"]')?.textContent).toBe('240.5 USDC-PERP');
+  expect(run).not.toHaveBeenCalled();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+  await act(async () => {
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm move')!.click();
+    await vi.advanceTimersByTimeAsync(10);
   });
   expect(run).toHaveBeenCalledTimes(1);
   expect(run.mock.calls[0]![0]).toMatchObject({
