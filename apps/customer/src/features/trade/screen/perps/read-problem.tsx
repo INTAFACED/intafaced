@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { useOffline } from '../../../data/feed-link';
-import { useWhenSet } from '../../../shared/outside';
-import { READ_STALE, READS_HELD } from './poll';
+import { useOffline } from '../../../../data/feed-link';
+import { useWhenSet } from '../../../../shared/outside';
+import { READ_STALE, READS_HELD } from '../../venue/poll';
 import { readProblemCopy } from './read-problem-copy';
-import { useVenueOutageLine } from './venue-outage';
-import { venueCopy } from './venue-copy';
+import { useVenueOutageLine } from '../../venue/venue-outage';
+import { venueCopy } from '../../venue/venue-copy';
 import './read-problem.css';
 
 const VENUE_DOWN = 'trade.venue.venue_down';
@@ -20,7 +20,7 @@ export type ReadFailure = {
 
 type Kind = 'held' | 'offline' | 'silent' | 'down' | 'stale' | 'failed';
 
-export function readProblemKind(failure: ReadFailure, offline: boolean): Kind {
+function readProblemKind(failure: ReadFailure, offline: boolean): Kind {
   if (offline && (failure.reason === 'unreachable' || failure.code === VENUE_DOWN)) return 'offline';
   if (failure.code === READS_HELD || failure.status === 429) return 'held';
   if (failure.code === VENUE_DOWN && failure.retryAfterSeconds !== undefined) return 'held';

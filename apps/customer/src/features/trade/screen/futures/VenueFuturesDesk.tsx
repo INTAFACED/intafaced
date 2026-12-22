@@ -22,7 +22,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import { useSaidForTheDesk } from '../../venue/read-problem';
+import { useSaidForTheDesk } from '../perps/read-problem';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { Contracts } from './DeskContracts';
