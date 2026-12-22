@@ -47,10 +47,12 @@ const underTheScaleMarks = (page) =>
       const { data, height } = canvas
         .getContext('2d')
         .getImageData((middle - 3 - at.left) * by, (key.top + edge - at.top) * by, wide, (key.height - 2 * edge) * by);
+      let here = 0;
       for (let y = 0; y < height; y += 1) {
         const row = Array.from({ length: wide }, (_, x) => data.subarray((y * wide + x) * 4, (y * wide + x) * 4 + 4));
-        if (row.every(([r, g, b, alpha]) => alpha > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 100)) tagUnderBell += 1 / by;
+        if (row.every(([r, g, b, alpha]) => alpha > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 100)) here += 1 / by;
       }
+      tagUnderBell = Math.max(tagUnderBell, here);
     }
     return { read, inked, tagUnderBell, pressable: Math.min(key.width, key.height) };
   });
