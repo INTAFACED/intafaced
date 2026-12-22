@@ -1137,7 +1137,7 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   const btc = grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: /^BTC\/USDC$/ }) });
   await btc.getByRole('link', { name: /^(Trade|Buy) / }).click();
   await expect(page).toHaveURL(/\/coin\/BTC\?quote=USDC$/, { timeout: 30_000 });
-  await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
+  await page.getByTestId('coin-price-card').getByRole('link', { name: 'Pro Desk', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/spot\/BTC-USDC$/, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible({ timeout: 30_000 });
   const panel = page.getByRole('region', { name: /venue account/i });

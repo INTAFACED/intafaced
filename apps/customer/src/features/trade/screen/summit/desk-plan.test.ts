@@ -25,6 +25,10 @@ describe('Summit workspaces', () => {
           for (let j = 0.1; j < 24; j += 0.5)
             if (desk.panels.filter(({ grid: g }) => i >= g.x && i < g.x + g.w && j >= g.y && j < g.y + g.h).length !== 1) wrong += 1;
         expect(wrong, String(plan)).toBe(0);
+        expect(
+          desk.panels.reduce((sum, { grid: g }) => sum + g.w * g.h, 0),
+          String(plan),
+        ).toBe(24 * 24);
         const saved = { active: 'summit', layouts: [{ name: 'Summit', id: 'summit', desk }] };
         expect(readLayouts(JSON.stringify(saved), () => null)).toEqual(saved);
       }
