@@ -130,8 +130,8 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
   });
 }
 
-function SearchHarness() {
-  return <TopSearch held={useHeldSearch()} helpCap={4} />;
+function SearchHarness({ helpCap = 4 }: { helpCap?: number | null }) {
+  return <TopSearch held={useHeldSearch()} helpCap={helpCap} />;
 }
 
 function Reading() {
@@ -258,7 +258,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(dialog()!.textContent).not.toMatch(/\bTEST\b/);
 
     await typeInFinder('AVAX');
-    await vi.waitFor(() => expect(dialog()?.querySelector('details')?.textContent).toContain('AVAX-USDC'));
+    await vi.waitFor(() => expect(dialog()?.querySelector('.finder-card .app-row__sub')?.textContent).toBe('AVAX-USDC'));
     const spot = dialog()?.querySelector('details')?.textContent;
     expect(spot).toContain('KindSpot');
     expect(spot).not.toMatch(/Funding|Open interest/);
@@ -614,6 +614,32 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(desk.outerHTML).toBe(beforeHtml);
   });
 
+  // Catches: a search that finds nothing without saying so in words a screen reader announces, or our example sentences listed as if they were results, so pressing a "result" goes nowhere.
+  it('says plainly that nothing was found, and offers sentences to try beside the results', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness helpCap={null} />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', metaKey: true });
+    await typeInFinder('zq nothing 7');
+    const works = () => dialog()?.querySelector('.finder-results [role="group"][aria-label="Try"]');
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(works()).toBeTruthy();
+    });
+    const said = [...dialog()!.querySelectorAll('.finder-results [role="status"]')].map((line) => line.textContent);
+    expect(said).toEqual([expect.stringContaining('No results for "zq nothing 7"')]);
+    expect([...dialog()!.querySelectorAll('.finder-results [role="option"]')].map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Open Help',
+    ]);
+    const buy = [...works()!.querySelectorAll('button')].find((key) => key.textContent?.startsWith('buy '))!;
+    await act(async () => buy.click());
+    expect(searchInput().value).toBe(buy.textContent);
+  });
+
   // Catches: losing units, links or keyboard access when the market strip changes.
   it('makes each priced market reachable from search and returns focus on ArrowDown', async () => {
     await act(async () => {
@@ -646,12 +672,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
     expect(foot.textContent).not.toContain('Hidden screens are never results');
-    expect(foot.textContent).toContain('Jump');
-    expect(foot.textContent).toContain('Actions');
-    expect(foot.textContent).toContain('Watchlist');
-    expect(foot.textContent).toContain('Close');
+    expect(foot.textContent).toContain('↵');
+    expect(foot.querySelector('button')?.getAttribute('aria-label')).toBe('Commands');
+    expect(dialog()?.textContent).toContain('Esc');
+    expect(document.body.querySelector('[data-testid="finder-watchlist-pager"]')).not.toBeNull();
 
-    const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    const footItemBlock = /\.finder-foot__go\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
     expect(footItemBlock).toContain('white-space: nowrap');
     expect(footItemBlock).toContain('flex-shrink: 0');
 
