@@ -21,6 +21,7 @@ import {
   fitTree,
   isBelow,
   MIN_CELLS,
+  panelsIn,
   sameGrid,
   treeOfPanels,
   WHOLE_CELLS,
@@ -729,27 +730,13 @@ export function addPanel(desk: DeskWorkspaceV2, type: PerpPanelType, deskMarket:
 }
 
 function without(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
-  const parent = (tree: Tree | null): Extract<Tree, { kind: 'split' }> | null => {
-    if (!tree || tree.kind === 'panel') return null;
-    const mine = (part: Tree) => part.kind === 'panel' && part.panel.id === panelId;
-    return mine(tree.a) || mine(tree.b) ? tree : (parent(tree.a) ?? parent(tree.b));
-  };
-  const split = parent(treeOf(desk));
   const gone = desk.panels.find((p) => p.id === panelId);
-  if (gone && isBelow(gone)) return desk.panels.filter((p) => p !== gone);
-  if (!split || !gone) return desk.panels;
-  const first = split.a.kind === 'panel' && split.a.panel.id === panelId;
-  const cols = split.axis === 'cols';
-  return desk.panels
-    .filter((p) => p !== gone)
-    .map((p) => {
-      if (!inside(p, split.region)) return p;
-      const { x, y, w, h } = p.grid;
-      const touches = first ? (cols ? x : y) === split.at : (cols ? x + w : y + h) === split.at;
-      if (!touches) return p;
-      if (cols) return { ...p, grid: { ...p.grid, x: first ? gone.grid.x : x, w: w + gone.grid.w } };
-      return { ...p, grid: { ...p.grid, y: first ? gone.grid.y : y, h: h + gone.grid.h } };
-    });
+  if (!gone) return desk.panels;
+  const rest = desk.panels.filter((p) => p !== gone);
+  if (isBelow(gone)) return rest;
+  const tree = treeOf(desk);
+  const left = tree && withoutPanelIn(tree, panelId);
+  return left ? withGrids({ ...desk, panels: rest }, panelsIn(left)).panels : desk.panels;
 }
 
 export const canRemove = (desk: DeskWorkspaceV2, panelId: PanelId) =>

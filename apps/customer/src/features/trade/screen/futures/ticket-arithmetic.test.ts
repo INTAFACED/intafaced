@@ -119,6 +119,7 @@ describe('the ticket works out what the venue will', () => {
     expect(short(largest)).toBeNull();
     expect(short(more)).not.toBeNull();
     expect(shareOfSize(largest, largest)).toBe('100');
+    expect([shareOfSize('0.9665', '3.8662'), shareOfSize('3.8661', '3.8662')]).toEqual(['25', '99.99']);
   });
 
   // Catches: a share that leaves out the position an opposite order closes first, which needs no margin.
@@ -155,8 +156,8 @@ describe('a take profit or stop loss typed as a percentage or money', () => {
     for (const amount of ['50', '100', '333.33', '5000']) {
       const stop = priced('stop_loss', { unit: 'money', text: amount }, basis(side));
       const target = priced('take_profit', { unit: 'money', text: amount }, basis(side));
-      const lost = parseAmount(exitResultAt(stop, basis(side))!.money);
-      const won = parseAmount(exitResultAt(target, basis(side))!.money);
+      const lost = parseAmount(exitResultAt(stop, basis(side))!.money!);
+      const won = parseAmount(exitResultAt(target, basis(side))!.money!);
       const step = parseAmount('1');
       expect(-lost <= parseAmount(amount) && -lost > parseAmount(amount) - step, `${side} loses ${amount} at ${stop}`).toBe(true);
       expect(won >= parseAmount(amount) && won < parseAmount(amount) + step, `${side} wins ${amount} at ${target}`).toBe(true);
@@ -182,6 +183,7 @@ describe('a take profit or stop loss typed as a percentage or money', () => {
     expect(priced('stop_loss', { unit: 'percent', text: '5' }, basis('buy', { entry: null }))).toBe('no_entry');
     expect(priced('stop_loss', NO_EXIT, basis('buy'))).toBe('blank');
     expect(exitResultAt('57000', basis('buy', { exitFeeBps: null }))).toEqual({ money: '-1500', afterFees: false, movePercent: '-5' });
+    expect(exitResultAt('57000', basis('buy', { size: '' }))).toEqual({ money: null, afterFees: false, movePercent: '-5' });
   });
 
   it('shows one exit the same in every unit, and the typed text as typed', () => {
