@@ -170,6 +170,12 @@ const messages = {
   'Jump list': 'Coins to open',
   'Watchlist empty': 'Star a coin to keep it here.',
   'Nothing held': 'You hold no coins.',
+  'In your trading account': 'In your trading account',
+  'Spot reading': 'Reading…',
+  'Spot unread': 'Not read',
+  'Holding unread': 'Not every place you hold {asset} could be read, so your total isn’t known.',
+  'Holdings reading': 'Reading what you hold…',
+  'Holdings unread': 'What you hold couldn’t be read.',
 } as const;
 
 const es = {
@@ -296,6 +302,12 @@ const es = {
   'Jump list': 'Monedas para abrir',
   'Watchlist empty': 'Marca una moneda con la estrella para guardarla aquí.',
   'Nothing held': 'No tienes ninguna moneda.',
+  'In your trading account': 'En tu cuenta de trading',
+  'Spot reading': 'Leyendo…',
+  'Spot unread': 'Sin leer',
+  'Holding unread': 'No se pudieron leer todos los sitios donde tienes {asset}, así que no se conoce tu total.',
+  'Holdings reading': 'Leyendo lo que tienes…',
+  'Holdings unread': 'No se pudo leer lo que tienes.',
   'Trade {asset}': 'Operar con {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} a {price}',
 } as const;
@@ -423,6 +435,12 @@ const fr = {
   'Jump list': 'Cryptos à ouvrir',
   'Watchlist empty': 'Marquez une crypto d’une étoile pour la garder ici.',
   'Nothing held': 'Vous ne détenez aucune crypto.',
+  'In your trading account': 'Sur votre compte de trading',
+  'Spot reading': 'Lecture…',
+  'Spot unread': 'Non lu',
+  'Holding unread': 'Tous les endroits où vous détenez {asset} n’ont pas pu être lus : votre total n’est pas connu.',
+  'Holdings reading': 'Lecture de ce que vous détenez…',
+  'Holdings unread': 'Impossible de lire ce que vous détenez.',
   'Trade {asset}': 'Négocier {asset}',
   '{amount} {asset} at {price}': '{amount} {asset} à {price}',
 } as const;

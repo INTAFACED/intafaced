@@ -170,10 +170,18 @@ describe('the Coin room holding lines', () => {
   // Catches: a held coin nobody prices shown as worth $0.00, with a $0.00 move and "nothing exposed".
   it('keeps a held coin without a price unknown, and only an empty holding zero', () => {
     const unpriced = { units: '5', value: null };
-    expect(spotHeld({ amount: '5', usdValue: null }, null, true)).toEqual(unpriced);
-    expect(spotHeld(null, { total: '5', usdValue: null }, true)).toEqual(unpriced);
-    expect(spotHeld(null, null, true)).toEqual({ units: '0', value: '0' });
-    expect(spotHeld(null, null, false)).toEqual({ units: null, value: null });
+    const connected = { owner: '0xa', reading: false };
+    const whole = { ...connected, rows: [{ asset: 'HYPE', amount: '5', usdValue: null }] };
+    expect(spotHeld('HYPE', whole, null, 'known')).toEqual({ read: 'known', ...unpriced });
+    expect(spotHeld('BTC', whole, null, 'known')).toEqual({ read: 'known', units: '0', value: '0' });
+    expect(spotHeld('HYPE', null, { total: '5', usdValue: null }, 'known')).toEqual({ read: 'known', ...unpriced });
+    expect(spotHeld('HYPE', null, null, 'known')).toEqual({ read: 'known', units: '0', value: '0' });
+    expect(spotHeld('HYPE', null, null, 'unread')).toEqual({ read: 'unread', units: null, value: null });
+    // A connected wallet nobody could read: neither "none held" nor only the part that could be read.
+    const atVenue = { total: '2', usdValue: '192' };
+    expect(spotHeld('HYPE', { ...connected, rows: null }, null, 'known')).toEqual({ read: 'unread', units: null, value: null });
+    expect(spotHeld('HYPE', { ...connected, rows: null }, atVenue, 'known')).toEqual({ read: 'unread', units: null, value: null });
+    expect(spotHeld('HYPE', { ...connected, reading: true, rows: null }, atVenue, 'known').read).toBe('reading');
     const { lines, combined } = holdingLines({
       spot: { ...unpriced, entry: null, open: null },
       positions: [position('long', '120', '96.42', '61.29')],

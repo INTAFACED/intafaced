@@ -8,7 +8,16 @@ import { aboutFor } from './about';
 import { MoverLine, SparkScope } from './AlsoMoving';
 import { SHOWN, useActivity } from './CoinActivity';
 import type { CoinAccount } from './coin-account';
-import { equityAtRisk, holdingLines, nearestLiquidation, RETURN_DAYS, returnSince, spotHeld, type HoldingLine } from './coin-desk';
+import {
+  equityAtRisk,
+  holdingLines,
+  nearestLiquidation,
+  RETURN_DAYS,
+  returnSince,
+  spotHeld,
+  type HoldingLine,
+  type HoldingRead,
+} from './coin-desk';
 import { positionOf, type Position } from './coin-math';
 import { coinCopy, coinName } from './copy';
 import {
@@ -64,7 +73,7 @@ export type DeskProps = {
   keys: ReactNode;
   account: Resource<CoinAccount> | null;
   holds: Holding | null;
-  holdsRead: 'reading' | 'known' | 'unread';
+  holdsRead: HoldingRead;
   perpSymbol: string | null;
   tickers: Loadable<Readonly<Record<string, TickerRow>>>;
   states: Readonly<Record<string, Loadable<TickerRow>>>;
@@ -149,8 +158,8 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
   };
   const spotTicker = p.market && !p.perpetual ? ready(p.market.symbol) : null;
   const perpTicker = ready(p.perpSymbol);
-  const row = trading?.rows ? (trading.rows.find((r) => r.asset === p.asset) ?? { amount: '0', usdValue: '0', priceUsd: null }) : null;
-  const { units: spotUnits, value: spotValue } = spotHeld(row, p.holds, p.holdsRead === 'known');
+  const row = trading?.rows?.find((r) => r.asset === p.asset);
+  const { read: spotRead, units: spotUnits, value: spotValue } = spotHeld(p.asset, trading, p.holds, p.holdsRead);
   const dollarLast = spotTicker && p.market && PAR_ASSETS.has(p.market.quote) ? spotTicker.last : null;
   const mark = PAR_ASSETS.has(p.asset) ? '1' : (row?.priceUsd ?? p.holds?.priceUsd ?? dollarLast ?? perpTicker?.last ?? null);
   const positions = p.account?.status === 'ready' ? p.account.data.positions : null;
@@ -208,7 +217,15 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
       side={
         <div className="cn-rail">
           <TicketArea asset={p.asset} trading={trading} view={view} hidden={hideBalances} />
-          <JumpList asset={p.asset} markets={p.markets} tickers={p.tickers} venue={p.venue} trading={trading} holds={p.holds} />
+          <JumpList
+            asset={p.asset}
+            markets={p.markets}
+            tickers={p.tickers}
+            venue={p.venue}
+            trading={trading}
+            holds={p.holds}
+            read={spotRead}
+          />
         </div>
       }
     >
@@ -217,6 +234,8 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         asset={p.asset}
         account={p.account}
         holds={p.holds}
+        read={spotRead}
+        connected={trading?.owner != null}
         lot={lot}
         lots={book.status}
         lines={lines}
@@ -234,7 +253,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         preview={preview}
         move={shock}
         onMove={choose}
-        reading={p.account?.status === 'loading' || p.holdsRead === 'reading' || trading?.reading === true}
+        reading={p.account?.status === 'loading' || spotRead === 'reading'}
         hidden={hideBalances}
       />
       <PaneRow cols="minmax(0, 1.3fr) minmax(0, 1fr)">
@@ -497,6 +516,8 @@ function HoldingPane({
   asset,
   account,
   holds,
+  read,
+  connected,
   lot,
   lots,
   lines,
@@ -511,6 +532,8 @@ function HoldingPane({
   asset: string;
   account: Resource<CoinAccount> | null;
   holds: Holding | null;
+  read: HoldingRead;
+  connected: boolean;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
   lines: HoldingLine[];
@@ -532,7 +555,7 @@ function HoldingPane({
     <div className="cn-pad">
       <Amount value="" hidden />
     </div>
-  ) : account?.status === 'loading' ? (
+  ) : account?.status === 'loading' || (read === 'reading' && !holds && !first) ? (
     <div className="cn-pad">
       <Skel rows={3} label={t('Your position')} />
     </div>
@@ -578,7 +601,11 @@ function HoldingPane({
                       : t(line.kind === 'long' ? 'Long {times}' : 'Short {times}', { times: num.times(line.leverageBps ?? 0) })}
                 </span>
               </th>
-              <td className="app-num">{signedCoin(line.units, line.kind !== 'spot' || line.key === 'combined')}</td>
+              <td className="app-num">
+                {line.key === 'spot' && line.units === null
+                  ? t(read === 'reading' ? 'Spot reading' : 'Spot unread')
+                  : signedCoin(line.units, line.kind !== 'spot' || line.key === 'combined')}
+              </td>
               <td className="app-num">
                 {line.entry === null
                   ? line.kind === 'spot' && line.key !== 'combined' && lots === 'loading'
@@ -617,7 +644,12 @@ function HoldingPane({
             : []),
         ]}
       />
-      {holds ? <SpotFacts asset={asset} holds={holds} lot={lot} lots={lots} /> : null}
+      {read === 'unread' ? (
+        <p className="cn-about cn-pad" role="status">
+          {t('Holding unread', { asset })}
+        </p>
+      ) : null}
+      {holds ? <SpotFacts asset={asset} holds={holds} connected={connected} lot={lot} lots={lots} /> : null}
     </>
   );
   return (
@@ -640,11 +672,13 @@ function HoldingPane({
 function SpotFacts({
   asset,
   holds,
+  connected,
   lot,
   lots,
 }: {
   asset: string;
   holds: Holding;
+  connected: boolean;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
 }) {
@@ -652,7 +686,7 @@ function SpotFacts({
   const items: Stat[] = [
     {
       key: 'balance',
-      label: t('Your balance'),
+      label: t(connected ? 'In your trading account' : 'Your balance'),
       value: (
         <span data-figure="quantity">
           <Amount value={`${num.coin(holds.total)} ${asset}`} hidden={false} />
@@ -1090,6 +1124,7 @@ function JumpList({
   venue,
   trading,
   holds,
+  read,
 }: {
   asset: string;
   markets: readonly MarketRow[];
@@ -1097,6 +1132,7 @@ function JumpList({
   venue: boolean;
   trading: Trading | null;
   holds: Holding | null;
+  read: HoldingRead;
 }) {
   const copy = coinCopy.useCopy();
   const { t } = copy;
@@ -1161,7 +1197,7 @@ function JumpList({
           {tab === 'watch'
             ? t('Watchlist empty')
             : tab === 'held'
-              ? t('Nothing held')
+              ? t(read === 'known' ? 'Nothing held' : read === 'reading' ? 'Holdings reading' : 'Holdings unread')
               : t(prices ? 'Nothing else moved' : 'Reading the markets')}
         </PaneEmpty>
       ) : (
