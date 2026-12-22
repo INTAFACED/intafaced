@@ -7,7 +7,7 @@ import { TestSessionProvider } from '../../session';
 import { TestPolledProvider, TestWalletProvider } from '../../protocol';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
-const state = vi.hoisted(() => ({ wallet: '0' as string | null, free: '25', spending: null as string | null }));
+const state = vi.hoisted(() => ({ wallet: '0' as string | null, free: '25', spending: null as string | null, chainId: 421614 }));
 const DEPOSIT_ROUTE = {
   chainId: 421614,
   token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
@@ -44,7 +44,7 @@ const sheet = () =>
     <TestResourceProvider
       value={(_load, key) => ({
         resource: key.startsWith('venue-deposit-panel:')
-          ? { status: 'ready', data: { enabled: true, available: true, deposit: DEPOSIT_ROUTE } as never }
+          ? { status: 'ready', data: { enabled: true, available: true, deposit: { ...DEPOSIT_ROUTE, chainId: state.chainId } } as never }
           : key.startsWith('move-wallet:')
             ? { status: 'ready', data: state.wallet as never }
             : key.startsWith('move-venue:')
@@ -114,6 +114,7 @@ describe('Deposit with an empty wallet (#15447)', () => {
   // account; no type or other test reads the sheet with money at the partner.
   it('offers the spending account: as the source when the wallet holds nothing or can’t be read, else one press away', () => {
     const door = 'Move from your spending account';
+    state.chainId = 84532;
     try {
       for (const wallet of ['0', null]) {
         Object.assign(state, { wallet, free: '0', spending: '1000' });
@@ -126,6 +127,20 @@ describe('Deposit with an empty wallet (#15447)', () => {
       for (const spending of ['0', null]) {
         Object.assign(state, { wallet: '10', spending });
         expect(sheet()).not.toContain(door);
+      }
+    } finally {
+      Object.assign(state, { spending: null, chainId: 421614 });
+    }
+  });
+
+  // Catches: Deposit offering Spending while the venue takes deposits on another network than the one the partner
+  // pays the wallet on (#16475): the money leaves Spending and never arrives. No other test has money at the partner there.
+  it('doesn’t offer the spending account when its money can’t reach the venue', () => {
+    try {
+      for (const wallet of ['0', '10']) {
+        Object.assign(state, { wallet, free: '0', spending: '1000' });
+        expect(sheet()).not.toContain('Spending account');
+        expect(sheet()).not.toContain('Move from your spending account');
       }
     } finally {
       state.spending = null;
