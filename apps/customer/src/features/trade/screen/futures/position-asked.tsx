@@ -9,7 +9,7 @@ import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/Venue
 import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
 import { ProtectDialog } from './VenueProtect';
-import { stopKindOn } from './venue-protect-logic';
+import { whereItRests } from './venue-protect-logic';
 
 export type PositionAsk = Extract<DeskAsk, { kind: 'close' | 'stop' }>;
 
@@ -72,7 +72,7 @@ export function PositionAsked({
         onClose={onClose}
         fills={account.fills.data?.value ?? null}
         resting={account.openOrders.data?.value ?? null}
-        initialKind={stopKindOn(market!)}
+        initialKind={whereItRests('stop_loss', 'mark', market!.triggerSources) === 'none' ? 'stop_market' : 'stop_loss'}
         initialTrigger={ask.price}
       />
     );

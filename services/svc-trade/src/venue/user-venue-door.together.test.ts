@@ -41,12 +41,10 @@ const principal = {
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade J-derivatives-03 reverse')));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner' as const, address: owner };
-const sessionKey = privateKeyToAccount(keccak256(toHex('intafaced TEST trading session key svc-trade reverse')));
-const sessionSigner = { role: 'agent' as const, address: sessionKey.address.toLowerCase() };
-async function sign(prepared: PreparedVenueAction, account = key) {
+async function sign(prepared: PreparedVenueAction) {
   const t = prepared.typedData as TestVenueTypedData;
-  const signature = await account.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  return { digest: prepared.digest, signature, signedBy: account.address.toLowerCase() };
+  const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+  return { digest: prepared.digest, signature, signedBy: owner };
 }
 const noStepUp: StepUpCheck = {
   async require() {
@@ -137,19 +135,14 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
   }
 
   it('status says how many orders the venue takes in one signed action', async () => {
-    expect(await door(together.url).d.status()).toMatchObject({ available: true, ordersPerAction: 10, reversesTogether: true });
-    expect(await door(alone.url).d.status()).toMatchObject({ available: true, ordersPerAction: 1, reversesTogether: false });
+    expect(await door(together.url).d.status()).toMatchObject({ available: true, ordersPerAction: 10 });
+    expect(await door(alone.url).d.status()).toMatchObject({ available: true, ordersPerAction: 1 });
   });
 
-  it("a venue whose orders a trading session's key signs: each order is signed on its own, except the two that turn a position round", async () => {
+  it("a venue whose orders a trading session's key signs: the desk signs each order on its own, as only the owner's wallet signs them together", async () => {
     together.sim.declareTradesSignedBy('session_key');
     try {
-      expect(await door(together.url).d.status()).toMatchObject({
-        available: true,
-        tradesSignedBy: 'session_key',
-        ordersPerAction: 1,
-        reversesTogether: true,
-      });
+      expect(await door(together.url).d.status()).toMatchObject({ available: true, tradesSignedBy: 'session_key', ordersPerAction: 1 });
     } finally {
       together.sim.declareTradesSignedBy(null);
     }
@@ -202,25 +195,13 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
     expect(await store.find(USER, k)).toBeNull();
   });
 
-  it('refused at the door: an agent account, a group that is no reversal under a key, one order alone, and an order not keyed under the action', async () => {
+  it('refused at the door: an agent key, one order alone, and an order not keyed under the action', async () => {
     const { d, store } = door(together.url);
     const k = `reverse:${owner}:r3`;
-    const [close, open] = reverse(k).orders as [PlaceUserOrderIntent, PlaceUserOrderIntent];
-    const ownerOnly = { code: 'trade.venue_together_owner_only', status: 403 };
-    await expect(d.prepare(principal, { owner, signer: sessionSigner, intent: reverse(k) }, { agentAccount: true })).rejects.toMatchObject(
-      ownerOnly,
-    );
-    for (const orders of [
-      [open, close],
-      [{ ...close, reduceOnly: false }, open],
-      [close, { ...open, amount: a('2') }],
-      [close, { ...open, side: 'buy' as const }],
-      [close, { ...open, type: 'limit' as const, timeInForce: 'GTC' as const }],
-      [close, open, { ...open, clientOrderKey: `${k}:more` }],
-    ])
-      await expect(
-        d.prepare(principal, { owner, signer: sessionSigner, intent: { kind: 'place_orders', actionKey: k, orders } }),
-      ).rejects.toMatchObject(ownerOnly);
+    await expect(d.prepare(principal, { owner, signer: { role: 'agent', address: owner }, intent: reverse(k) })).rejects.toMatchObject({
+      code: 'trade.venue_together_owner_only',
+      status: 403,
+    });
     await expect(
       d.prepare(principal, { owner, signer, intent: { kind: 'place_orders', actionKey: k, orders: [leg(`${k}:close`, true)] } }),
     ).rejects.toMatchObject({ code: 'trade.venue_request_invalid' });
@@ -243,63 +224,5 @@ describe('UserVenueDoor: orders signed together (J-derivatives-03 #9)', { timeou
       orders: [leg(`${k}:close`, true), { ...leg(`${k}:open`, false), symbol: 'BTC-PERP', price: a('59000') }],
     };
     await expect(d.prepare(principal, { owner, signer, intent })).rejects.toMatchObject({ status: 422 });
-  });
-
-  describe("a person's trading session turns a long of 1 round", () => {
-    let venue: { server: http.Server; sim: TestVenueSimulator; url: string };
-    const account = () => ({ venueId: venue.sim.venue.id, owner, subAccount: null });
-    const held = async () => (await venue.sim.positions(account())).value.find((p) => p.symbol === 'ETH-PERP') ?? null;
-    const send = async (d: UserVenueDoor, k: string) => {
-      const { prepared } = await d.prepare(principal, { owner, signer: sessionSigner, intent: reverse(k) });
-      return { prepared, answer: await d.submit(principal, k, await sign(prepared, sessionKey)) };
-    };
-    beforeEach(async () => {
-      venue = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, ordersPerAction: 10 });
-      await seedTestVenue(venue.sim);
-      venue.sim.deposit({ venueId: venue.sim.venue.id, owner, subAccount: null }, 'USDC', a('100000'), 'deposit:test:dv03-session');
-      const approval = { kind: 'approve_agent' as const, agentAddress: sessionSigner.address, agentName: 'session', validUntil: null };
-      const approve = await venue.sim.prepare(account(), signer, approval);
-      expect(await venue.sim.submit(approve, await sign(approve))).toMatchObject({ accepted: true });
-    });
-    afterEach(() => closeServer(venue.server));
-
-    // Catches: the pair refused to a person's session key, which made a reverse two signed orders seconds apart; or a second builder fee on one signed action.
-    it('in one signature, with one builder fee for both orders', async () => {
-      const { d } = door(venue.url);
-      await long(d, 's1');
-      const { prepared, answer } = await send(d, `reverse:${owner}:s1`);
-      const [close, open] = (prepared.intent as PlaceUserOrdersIntent).orders;
-      expect(close!.builderFee).toEqual({ builder: BUILDER.address, feeBps: a('1') });
-      expect(open!.builderFee).toEqual(close!.builderFee);
-      expect(answer.outcome).toMatchObject({
-        accepted: true,
-        legs: [
-          { accepted: true, order: { reduceOnly: true, status: 'filled' } },
-          { accepted: true, order: { reduceOnly: false, status: 'filled' } },
-        ],
-      });
-      expect(await held()).toMatchObject({ side: 'short', size: a('1') });
-    });
-
-    // Catches: a reverse built as one order of twice the size, which leaves twice the short when a stop or an earlier close was filled first.
-    it.each([
-      ['nothing closed before it', null],
-      ['half closed before it', '0.5'],
-      ['a stop closed it all first', '1'],
-    ])('%s: it never ends with more than 1 on the other side, however often it is sent', async (_case, closedFirst) => {
-      const { d } = door(venue.url);
-      await long(d, 's2');
-      if (closedFirst) {
-        const first = { ...leg(`order:${owner}:s2:first`, true), amount: a(closedFirst) };
-        expect((await run(d, first)).outcome).toMatchObject({ accepted: true });
-      }
-      const k = `reverse:${owner}:s2`;
-      const { prepared, answer } = await send(d, k);
-      const again = await d.submit(principal, k, await sign(prepared, sessionKey));
-      expect(again).toMatchObject({ replayed: true, outcome: answer.outcome });
-      const end = await held();
-      expect(end?.side).toBe('short');
-      expect(end!.size <= a('1')).toBe(true);
-    });
   });
 });

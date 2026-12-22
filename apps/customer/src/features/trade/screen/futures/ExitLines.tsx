@@ -431,7 +431,7 @@ export function ExitLines({
           {review.problem}
         </p>
       ) : null}
-      <BreakevenAnswer note={breakevenNote} openOrders={openOrders} again={() => breakeven(market.symbol)} />
+      <BreakevenAnswer note={breakevenNote} openOrders={openOrders} />
       {note?.symbol === market.symbol && (
         <p
           className={NOTE_CLASS[note.tone]}

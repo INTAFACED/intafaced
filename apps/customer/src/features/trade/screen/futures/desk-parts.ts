@@ -68,7 +68,6 @@ export interface AccountNow {
 export interface DeskKeys {
   trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
   focusSize: () => void;
-  sizeKey: (at: number) => void;
   holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
   closePosition: (only?: string) => void;

@@ -40,7 +40,6 @@
     "src/features/charts/screen/drawings/drawings.render.test.tsx",
     "src/features/charts/screen/live-candles.test.ts",
     "src/features/charts/screen/mark-price.render.test.tsx",
-    "src/features/charts/screen/studies/reference.test.ts",
     "src/features/charts/screen/studies/studies.render.test.tsx",
     "src/features/coin/screen/coin-v2-solid.render.test.tsx",
     "src/features/home/screen/PayYourself.lost-submit.render.test.tsx",

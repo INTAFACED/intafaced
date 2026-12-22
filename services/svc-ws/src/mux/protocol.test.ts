@@ -63,23 +63,10 @@ describe('mux protocol — parseChannel', () => {
     });
   });
 
-  it('streams every interval the venue makes for the chart menu, with their real spans', () => {
-    const minutes = {
-      '1m': 1,
-      '3m': 3,
-      '5m': 5,
-      '15m': 15,
-      '30m': 30,
-      '1h': 60,
-      '2h': 120,
-      '4h': 240,
-      '12h': 720,
-      '1d': 1440,
-      '1w': 10_080,
-    };
-    expect([...MUX_INTERVALS]).toEqual(Object.keys(minutes));
-    expect(MUX_INTERVAL_MS).toEqual(Object.fromEntries(Object.entries(minutes).map(([name, m]) => [name, m * 60_000])));
-    expect(isMuxInterval('7m')).toBe(false);
+  it('serves exactly the six intervals the product asked for, with their real spans', () => {
+    expect([...MUX_INTERVALS]).toEqual(['1m', '5m', '15m', '1h', '4h', '1d']);
+    expect(MUX_INTERVAL_MS).toEqual({ '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 });
+    expect(isMuxInterval('3m')).toBe(false);
     expect(isMuxInterval(60)).toBe(false);
   });
 

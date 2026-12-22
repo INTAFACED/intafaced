@@ -40,12 +40,12 @@ export function TicketPreview({
   const v = venueCopy.useCopy().t;
   const offers = (kind: 'limit' | 'market') => market.orderTypes.length === 0 || market.orderTypes.includes(kind);
   const [opensOn, other] = desktop ? (['limit', 'market'] as const) : (['market', 'limit'] as const);
-  const { draft, edit } = useTicketDraft({
-    owner: BEFORE_WALLET,
-    market: draftPlace({ venue: status.venue, symbol: market.symbol }),
-    blank: blankDraft(offers(opensOn) ? opensOn : other, market.quoteAsset),
-    offers: (kept) => offers(kept.type),
-  });
+  const { draft, edit } = useTicketDraft(
+    BEFORE_WALLET,
+    draftPlace({ venue: status.venue, symbol: market.symbol }),
+    blankDraft(offers(opensOn) ? opensOn : other, market.quoteAsset),
+    (kept) => offers(kept.type),
+  );
   const { size } = draft;
   const leverage = draft.leverage.times ?? '';
   const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
@@ -78,7 +78,6 @@ export function TicketPreview({
     focusSize() {
       document.getElementById(sizeId)?.focus();
     },
-    sizeKey: () => undefined,
   }));
   const max = market.maxLeverageBps === null ? null : market.maxLeverageBps / 10_000;
   const times = /^\d+$/.test(leverage.trim()) ? Number(leverage.trim()) : null;

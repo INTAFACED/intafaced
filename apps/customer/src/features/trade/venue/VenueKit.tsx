@@ -35,7 +35,7 @@ import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGr
 import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
-import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -354,7 +354,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
         if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
-        const choice = chooseSigner(signedKindOf(intent), owner, sessionNow.current, signers.current.get(key));
+        const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
         const prepared = await whenConnected({ connect, owner }, () =>

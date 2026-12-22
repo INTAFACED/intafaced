@@ -1,20 +1,15 @@
 import { isRecord } from '@intafaced/contracts/guards';
 
-export const MUX_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d', '1w'] as const;
+export const MUX_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export type MuxInterval = (typeof MUX_INTERVALS)[number];
 
 export const MUX_INTERVAL_MS: Readonly<Record<MuxInterval, number>> = {
   '1m': 60_000,
-  '3m': 180_000,
   '5m': 300_000,
   '15m': 900_000,
-  '30m': 1_800_000,
   '1h': 3_600_000,
-  '2h': 7_200_000,
   '4h': 14_400_000,
-  '12h': 43_200_000,
   '1d': 86_400_000,
-  '1w': 604_800_000,
 };
 
 export function isMuxInterval(value: unknown): value is MuxInterval {
@@ -28,8 +23,8 @@ const MUX_MAX_ID_LENGTH = 64;
 
 const MUX_MARKET = /^[A-Za-z0-9._:/-]{1,64}$/;
 
-export type MuxChannelName = 'book' | 'trades' | 'ticker' | 'candles' | 'marks';
-export const MUX_CHANNELS: readonly MuxChannelName[] = ['book', 'trades', 'ticker', 'candles', 'marks'];
+export type MuxChannelName = 'book' | 'trades' | 'ticker' | 'candles';
+export const MUX_CHANNELS: readonly MuxChannelName[] = ['book', 'trades', 'ticker', 'candles'];
 
 export const FUTURES_MARK_PREFIX = 'futures.mark.';
 
@@ -54,7 +49,6 @@ export type ChannelSpec =
   | { readonly ch: 'trades'; readonly market: string }
   | { readonly ch: 'candles'; readonly market: string; readonly interval: MuxInterval }
   | { readonly ch: 'ticker'; readonly market?: string }
-  | { readonly ch: 'marks'; readonly market?: undefined }
   | { readonly ch: 'futures.mark'; readonly symbol: string };
 
 export type ParsedOp =
@@ -128,8 +122,6 @@ export function parseChannel(raw: unknown): ParsedChannel {
   }
 
   switch (ch as MuxChannelName) {
-    case 'marks':
-      return { ok: true, spec: { ch: 'marks' } };
     case 'ticker':
       return { ok: true, spec: market === undefined ? { ch: 'ticker' } : { ch: 'ticker', market } };
     case 'book':
@@ -165,8 +157,6 @@ export function subscriptionKey(spec: ChannelSpec, marketId: string | null): str
       return `candles|${marketId}|${spec.interval}`;
     case 'ticker':
       return `ticker|${marketId ?? '*'}`;
-    case 'marks':
-      return 'marks';
     case 'futures.mark':
       return `futures.mark|${spec.symbol}`;
   }

@@ -20,10 +20,6 @@ export function whereItRests(
   return 'none';
 }
 
-export function stopKindOn({ triggerSources }: { readonly triggerSources?: readonly string[] | undefined }): ProtectionKind {
-  return whereItRests('stop_loss', 'mark', triggerSources) === 'none' ? 'stop_market' : 'stop_loss';
-}
-
 export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefined): 'mark' | 'last' | null {
   const sources = triggerSources ?? [];
   return sources.includes('mark') ? 'mark' : (sources[0] ?? null);

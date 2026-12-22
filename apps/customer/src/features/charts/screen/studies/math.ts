@@ -1,30 +1,30 @@
 import type { Candle } from '../../../../data/types';
 import { chartValue } from '../../../../shared/chart-value';
-import { barOf, type Bar, type Maybe } from './bars';
 
+export type Maybe = number | null;
 export const DAY_MS = 86_400_000;
 
 export const SOURCES = ['close', 'open', 'high', 'low', 'median', 'typical', 'weighted'] as const;
 export type SourceName = (typeof SOURCES)[number];
 
-export function sourceValue({ o, h, l, c }: Bar, source: SourceName): number {
-  switch (source) {
-    case 'close':
-      return c;
-    case 'open':
-      return o;
-    case 'high':
-      return h;
-    case 'low':
-      return l;
-    case 'median':
-      return (h + l) / 2;
-    case 'typical':
-      return (h + l + c) / 3;
-    case 'weighted':
-      return (h + l + 2 * c) / 4;
-  }
+function sourceValue(candle: Candle, source: SourceName): number {
+  const o = chartValue(candle.o);
+  const h = chartValue(candle.h);
+  const l = chartValue(candle.l);
+  const c = chartValue(candle.c);
+  const pick: Record<SourceName, number> = {
+    close: c,
+    open: o,
+    high: h,
+    low: l,
+    median: (h + l) / 2,
+    typical: (h + l + c) / 3,
+    weighted: (h + l + 2 * c) / 4,
+  };
+  return pick[source];
 }
+
+export const sourceSeries = (bars: readonly Candle[], source: SourceName): number[] => bars.map((bar) => sourceValue(bar, source));
 
 export function roundToDecimals(value: number, digits: number): number {
   const factor = 10 ** digits;
@@ -47,10 +47,194 @@ export function sma(values: readonly Maybe[], period: number): Maybe[] {
   });
 }
 
+export function ema(values: readonly Maybe[], period: number): Maybe[] {
+  const out: Maybe[] = values.map(() => null);
+  const a = 2 / (period + 1);
+  let run = 0;
+  let prev: number | null = null;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i];
+    if (v === null || v === undefined) {
+      run = 0;
+      prev = null;
+      continue;
+    }
+    run += 1;
+    if (prev === null) {
+      if (run < period) continue;
+      let sum = 0;
+      for (let k = i - period + 1; k <= i; k += 1) sum += values[k] as number;
+      prev = sum / period;
+    } else {
+      prev = a * v + (1 - a) * prev;
+    }
+    out[i] = prev;
+  }
+  return out;
+}
+
+const rsiValue = (gain: number, loss: number): Maybe => {
+  if (gain === 0 && loss === 0) return null;
+  if (loss === 0) return 100;
+  return 100 - 100 / (1 + gain / loss);
+};
+
+export function rsi(closes: readonly number[], period: number): Maybe[] {
+  const out: Maybe[] = closes.map(() => null);
+  if (period < 1 || closes.length <= period) return out;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i += 1) {
+    const d = closes[i]! - closes[i - 1]!;
+    if (d > 0) gain += d;
+    else loss -= d;
+  }
+  gain /= period;
+  loss /= period;
+  out[period] = rsiValue(gain, loss);
+  for (let i = period + 1; i < closes.length; i += 1) {
+    const d = closes[i]! - closes[i - 1]!;
+    gain = (gain * (period - 1) + Math.max(d, 0)) / period;
+    loss = (loss * (period - 1) + Math.max(-d, 0)) / period;
+    out[i] = rsiValue(gain, loss);
+  }
+  return out;
+}
+
+export function macd(closes: readonly number[], fast: number, slow: number, signalPeriod: number) {
+  const fastLine = ema(closes, fast);
+  const slowLine = ema(closes, slow);
+  const line: Maybe[] = closes.map((_, i) => (fastLine[i] == null || slowLine[i] == null ? null : fastLine[i]! - slowLine[i]!));
+  const signal = ema(line, signalPeriod);
+  const histogram: Maybe[] = line.map((m, i) => (m == null || signal[i] == null ? null : m - signal[i]!));
+  return { line, signal, histogram };
+}
+
+export function stochastic(bars: readonly Candle[], k: number, d: number): { k: Maybe[]; d: Maybe[] } {
+  const kLine: Maybe[] = bars.map((_, i) => {
+    if (i < k - 1) return null;
+    let high = -Infinity;
+    let low = Infinity;
+    for (let j = i - k + 1; j <= i; j += 1) {
+      high = Math.max(high, chartValue(bars[j]!.h));
+      low = Math.min(low, chartValue(bars[j]!.l));
+    }
+    const range = high - low;
+    return range === 0 ? null : ((chartValue(bars[i]!.c) - low) / range) * 100;
+  });
+  return { k: kLine, d: sma(kLine, d) };
+}
+
+export function bollinger(values: readonly number[], period: number, multiplier: number) {
+  const middle = sma(values, period);
+  const upper: Maybe[] = [];
+  const lower: Maybe[] = [];
+  values.forEach((_, i) => {
+    const mid = middle[i];
+    if (mid === null || mid === undefined) {
+      upper.push(null);
+      lower.push(null);
+      return;
+    }
+    let variance = 0;
+    for (let k = i - period + 1; k <= i; k += 1) variance += (values[k]! - mid) ** 2;
+    const sigma = Math.sqrt(variance / period);
+    upper.push(mid + multiplier * sigma);
+    lower.push(mid - multiplier * sigma);
+  });
+  return { upper, middle, lower };
+}
+
+export function volumeOf(candle: Candle): Maybe {
+  if (candle.filled) return null;
+  const v = chartValue(candle.v);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+export function sessionVwap(bars: readonly Candle[]): Maybe[] {
+  let sumPV = 0;
+  let sumV = 0;
+  let day = Number.NaN;
+  return bars.map((bar) => {
+    const d = Math.floor(bar.t / DAY_MS);
+    if (d !== day) {
+      day = d;
+      sumPV = 0;
+      sumV = 0;
+    }
+    const v = volumeOf(bar);
+    if (v !== null) {
+      const typical = (chartValue(bar.h) + chartValue(bar.l) + chartValue(bar.c)) / 3;
+      sumPV += typical * v;
+      sumV += v;
+    }
+    return sumV === 0 ? null : sumPV / sumV;
+  });
+}
+
+function midpoint(bars: readonly Candle[], n: number): Maybe[] {
+  return bars.map((_, i) => {
+    if (i < n - 1) return null;
+    let high = -Infinity;
+    let low = Infinity;
+    for (let j = i - n + 1; j <= i; j += 1) {
+      high = Math.max(high, chartValue(bars[j]!.h));
+      low = Math.min(low, chartValue(bars[j]!.l));
+    }
+    return (high + low) / 2;
+  });
+}
+
+export interface IchimokuLines {
+  tenkan: Maybe[];
+  kijun: Maybe[];
+  spanA: Maybe[];
+  spanB: Maybe[];
+  lagging: Maybe[];
+}
+
+export function ichimoku(bars: readonly Candle[], tenkan: number, kijun: number, senkou: number): IchimokuLines {
+  const t = midpoint(bars, tenkan);
+  const k = midpoint(bars, kijun);
+  const a: Maybe[] = bars.map((_, i) => (t[i] == null || k[i] == null ? null : (t[i]! + k[i]!) / 2));
+  return { tenkan: t, kijun: k, spanA: a, spanB: midpoint(bars, senkou), lagging: bars.map((bar) => chartValue(bar.c)) };
+}
+
 export interface PriorDay {
   high: number;
   low: number;
   close: number;
+}
+
+export function priorDayFor(bars: readonly Candle[], stepMs: number): Array<PriorDay | null> {
+  const days = new Map<number, { first: number; last: number; high: number; low: number; close: number }>();
+  for (const bar of bars) {
+    const key = Math.floor(bar.t / DAY_MS);
+    const high = chartValue(bar.h);
+    const low = chartValue(bar.l);
+    const cur = days.get(key);
+    if (!cur) {
+      days.set(key, { first: bar.t, last: bar.t, high, low, close: chartValue(bar.c) });
+      continue;
+    }
+    cur.high = Math.max(cur.high, high);
+    cur.low = Math.min(cur.low, low);
+    cur.first = Math.min(cur.first, bar.t);
+    if (bar.t >= cur.last) {
+      cur.last = bar.t;
+      cur.close = chartValue(bar.c);
+    }
+  }
+  const whole = (key: number): boolean => {
+    const day = days.get(key);
+    return day !== undefined && day.first === key * DAY_MS && day.last + stepMs >= (key + 1) * DAY_MS;
+  };
+  return bars.map((bar) => {
+    const key = Math.floor(bar.t / DAY_MS);
+    if (!whole(key - 1)) return null;
+    const prior = days.get(key - 1)!;
+    return { high: prior.high, low: prior.low, close: prior.close };
+  });
 }
 
 export interface PivotLevels {
@@ -77,7 +261,7 @@ export function classicPivots(prior: PriorDay): PivotLevels {
   };
 }
 
-export type Signal = 1 | 0 | -1;
+type Signal = 1 | 0 | -1;
 export interface RatingSignal {
   id: string;
   label: string;
@@ -88,6 +272,29 @@ export interface RatingCounts {
   neutral: number;
   sell: number;
   missing: number;
+}
+
+export function ratingSignals(bars: readonly Candle[]): RatingSignal[] {
+  const closes = bars.map((bar) => chartValue(bar.c));
+  const last = closes.length - 1;
+  const at = (series: readonly Maybe[]): Maybe => (last < 0 ? null : (series[last] ?? null));
+  const against = (value: Maybe, compare: Maybe): Signal | null => {
+    if (value === null || compare === null) return null;
+    const eps = 1e-9 * Math.max(1, Math.abs(compare));
+    return value - compare > eps ? 1 : compare - value > eps ? -1 : 0;
+  };
+  const out: RatingSignal[] = [];
+  for (const period of [20, 50, 200]) {
+    out.push({ id: `sma${period}`, label: `SMA ${period}`, value: against(at(closes), at(sma(closes, period))) });
+    out.push({ id: `ema${period}`, label: `EMA ${period}`, value: against(at(closes), at(ema(closes, period))) });
+  }
+  const rsiNow = at(rsi(closes, 14));
+  out.push({ id: 'rsi14', label: 'RSI 14', value: rsiNow === null ? null : rsiNow < 30 ? 1 : rsiNow > 70 ? -1 : 0 });
+  const stochNow = at(stochastic(bars, 14, 3).k);
+  out.push({ id: 'stoch14', label: 'Stochastic %K 14', value: stochNow === null ? null : stochNow < 20 ? 1 : stochNow > 80 ? -1 : 0 });
+  const m = macd(closes, 12, 26, 9);
+  out.push({ id: 'macd', label: 'MACD 12 26 9', value: against(at(m.line), at(m.signal)) });
+  return out;
 }
 
 export function countSignals(signals: readonly RatingSignal[]): RatingCounts {
@@ -206,10 +413,7 @@ export function higherTimeframeSma(
   stepMs: number,
   higherStepMs: number,
 ): Maybe[] {
-  const values = sma(
-    higher.map((candle) => sourceValue(barOf(candle), source)),
-    period,
-  );
+  const values = sma(sourceSeries(higher, source), period);
   let k = -1;
   return bars.map((bar) => {
     const closedBy = bar.t + stepMs;

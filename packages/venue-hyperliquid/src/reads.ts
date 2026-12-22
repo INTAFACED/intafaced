@@ -58,8 +58,6 @@ import {
   type VenueFeeTier,
   type VenueOrderStatus,
   type VenueTimeInForce,
-  type VenueMarksListener,
-  type VenueMarksUpdate,
 } from '@intafaced/venue-contracts';
 import {
   BPS_PER_X,
@@ -473,50 +471,6 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       stopped = true;
       unwatch?.();
       unwatch = null;
-    };
-  }
-
-  watchMarks(listener: VenueMarksListener): () => void {
-    const stream = this.marketStream;
-    const refuse = (detail: string) => listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail });
-    if (stream === null) {
-      refuse(`${this.venue.displayName}: no live market stream is enabled for mark pushes`);
-      return () => {};
-    }
-    let stopped = false;
-    let reading: Promise<unknown> = Promise.resolve();
-    let known: ReadonlyMap<string, HlMarket> | null = null;
-    const all = new Map<string, string>();
-    const tell = async (changed: ReadonlyMap<string, string>, whole: boolean) => {
-      const { byCoin } = await this.loadMarkets();
-      if (stopped) return;
-      const relisted = known !== null && known !== byCoin && [...byCoin.keys()].some((coin) => !known?.has(coin));
-      known = byCoin;
-      const marks: { symbol: string; mark: Amount }[] = [];
-      for (const [coin, mark] of relisted ? all : changed) {
-        const m = byCoin.get(coin);
-        if (m?.kind === 'perpetual') marks.push({ symbol: m.symbol, mark: amt(mark, `mark of ${coin}`) });
-      }
-      const value: VenueMarksUpdate = { whole: whole || relisted, marks };
-      listener.onMarks(this.asOf(value));
-    };
-    const inOrder = (run: () => Promise<void> | void) => {
-      reading = reading.then(run).catch((err: unknown) => {
-        if (!stopped) refuse(messageOf(err));
-      });
-    };
-    const unwatch = stream.watchMarks({
-      onMarks: (pushed, whole) => {
-        if (whole) all.clear();
-        for (const [coin, mark] of pushed) all.set(coin, mark);
-        const changed = new Map(pushed);
-        inOrder(() => tell(changed, whole));
-      },
-      onRefusal: (detail) => inOrder(() => (stopped ? undefined : refuse(detail))),
-    });
-    return () => {
-      stopped = true;
-      unwatch();
     };
   }
 

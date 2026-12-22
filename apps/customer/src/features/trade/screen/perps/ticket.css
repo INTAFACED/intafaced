@@ -552,9 +552,6 @@
 .pd [data-testid='perps-ticket'] .pdt-size:has(select) > .lt-field:first-child input {
   padding-inline-end: 4.5rem;
 }
-.pd [data-testid='perps-ticket'] .pdt-size[data-default] > .lt-field:first-child input {
-  color: var(--lit-text-2);
-}
 .pd [data-testid='perps-ticket'] .pdt-size > .lt-field + .lt-field > span {
   position: absolute;
   inline-size: 0.0625rem;

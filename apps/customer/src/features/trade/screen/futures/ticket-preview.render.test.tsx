@@ -489,10 +489,8 @@ describe('the leverage setting beside the order form', () => {
     expect(margin().querySelector('[data-testid="venue-outcome"]')).toBeNull();
   });
 
-  it('on an open position, states the venue’s margin difference before the setting is signed', async () => {
+  it('on an open position, states the venue’s margin difference before the setting is signed', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
-    const [recorded] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).positions;
-    world.positions = [{ ...recorded!, symbol: 'BTC-PERP', size: '0.01' }];
     world.leverageChange = {
       symbol: 'BTC-PERP',
       leverageBps: 50_000,

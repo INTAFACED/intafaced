@@ -8,7 +8,6 @@ import { TestSessionProvider } from '../../../session';
 import { DeskSigningContext, type VenueAccount } from '../../venue/VenueKit';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { venueStatusSchema, type SpotConditionalRequest, type VenueMarket } from '../../venue-api';
-import { NO_STANDING, type StandingOrder } from '../perps/ticket-defaults';
 import { SpotTicket, type SpotTicketState } from './SpotTicket';
 import type { AtOnce, TicketHandle, TicketPick } from './VenueSideForm';
 
@@ -137,10 +136,9 @@ interface Shown {
   worst?: string;
   tif?: 'GTC' | 'GTD';
   reads?: VenueAccount;
-  standing?: StandingOrder;
 }
 
-function Ticket({ bid = '4.99', ask = '5', worst = '5.05', tif = 'GTC', reads = account, standing = NO_STANDING }: Shown) {
+function Ticket({ bid = '4.99', ask = '5', worst = '5.05', tif = 'GTC', reads = account }: Shown) {
   const [state, setState] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
   return (
     <SpotTicket
@@ -154,8 +152,6 @@ function Ticket({ bid = '4.99', ask = '5', worst = '5.05', tif = 'GTC', reads = 
       marketOff={null}
       free={{ buy: '100', sell: '10.7' }}
       defaults={{ tif, setTif: () => undefined, sizeUnit: 'base' }}
-      standing={standing}
-      onTyped={() => undefined}
       worstOf={() => worst}
       handles={handles}
       maintenance={null}
@@ -258,24 +254,6 @@ describe('the spot ticket on the desk', () => {
     await press(button('Clear'));
     expect(input('spot-ticket-price').value).toBe('5.4');
     expect(input('perps-ticket-size').value).toBe('');
-  });
-
-  // Catches: a default bigger than what is free cut down to fit, or checked with the venue before anyone pressed Buy.
-  it('a default size sends nothing by itself, and one bigger than what is free is said and never made smaller', async () => {
-    const dollars = (amount: string): Shown => ({ standing: { ...NO_STANDING, size: { unit: 'quote', amount } } });
-    await show(dollars('50'));
-    expect(input('perps-ticket-size').value).toBe('50');
-    expect(host.querySelector('.pdt-size-says')!.textContent).toMatch(/^Your default/);
-    expect(goIsOff()).toBe(false);
-    expect(preview).not.toHaveBeenCalled();
-    await press(go());
-    await vi.waitFor(() => expect(review()).not.toBeNull());
-    expect(previewed()).toMatchObject({ side: 'buy', amount: '10' });
-    await press(button('Cancel', review()!));
-    await show(dollars('500'));
-    expect([input('perps-ticket-size').value, goIsOff()]).toEqual(['500', true]);
-    expect(host.textContent).toContain('Not enough');
-    expect(run).not.toHaveBeenCalled();
   });
 
   // Catches: a buy with exits sent as a plain order, or placed on the first press before its exits were shown.

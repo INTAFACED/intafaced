@@ -16,7 +16,6 @@ const ASOF = '2026-12-22T00:00:00Z';
 const run = vi.fn();
 const leverageChange = vi.fn();
 const marketMargin = vi.fn();
-const watched = vi.fn();
 const SENT = { kind: 'outcome', outcome: { definite: true, accepted: true, order: null }, reused: false, clientOrderId: null, nonce: '1' };
 
 let page: HTMLDivElement;
@@ -52,18 +51,15 @@ const show = async (step: ReactNode) => {
         <TestVenueProvider
           owner={OWNER}
           api={{ leverageChange, marketMargin }}
-          read={(_load: unknown, key: string | null) => {
-            watched(key);
-            return {
-              data: key?.startsWith('mm:')
-                ? { asOf: ASOF, value: { free: '50', locked: '0', total: '50' } }
-                : key?.startsWith('lev:')
-                  ? { asOf: ASOF, value: { leverageBps: 100_000, marginMode: market.marginModes[0] } }
-                  : null,
-              failure: null,
-              reload: vi.fn(),
-            };
-          }}
+          read={(_load: unknown, key: string | null) => ({
+            data: key?.startsWith('mm:')
+              ? { asOf: ASOF, value: { free: '50', locked: '0', total: '50' } }
+              : key?.startsWith('lev:')
+                ? { asOf: ASOF, value: { leverageBps: 100_000, marginMode: market.marginModes[0] } }
+                : null,
+            failure: null,
+            reload: vi.fn(),
+          })}
         >
           {step}
         </TestVenueProvider>
@@ -126,16 +122,6 @@ describe('a leverage setting', () => {
     await press('Sign this leverage setting');
     expect(run).toHaveBeenCalledTimes(1);
     expect(words('leverage-review')).toBeNull();
-  });
-
-  // Catches: a question about moving a position's margin asked every minute with no position open, which the venue refuses each time.
-  it('watches what a change would move only while a position is open', async () => {
-    const asked = () => watched.mock.calls.some(([key]) => String(key).startsWith('levchg:'));
-    watched.mockReset();
-    await show(step(false));
-    expect(asked()).toBe(false);
-    await show(step(true));
-    expect(asked()).toBe(true);
   });
 
   // Catches: a setting signed at once because the desk had not yet read the position the venue holds.

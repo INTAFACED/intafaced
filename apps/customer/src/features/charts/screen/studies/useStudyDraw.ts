@@ -10,23 +10,12 @@ import { usePointerFollow } from '../../../../shared/chart-drawing';
 import { useChartPart } from '../../../../shared/chart-part';
 import { useWhenSet } from '../../../../shared/outside';
 
-type Inks = (token: string) => string;
-
-function inksOf(box: Element): Inks {
-  const read = new Map<string, string>();
-  const colour = boxColours(box);
-  return (token) => {
-    let ink = read.get(token);
-    if (ink === undefined) {
-      try {
-        ink = colour(colourVar(token));
-      } catch {
-        ink = '';
-      }
-      read.set(token, ink);
-    }
-    return ink;
-  };
+function colorOf(box: Element, token: string): string {
+  try {
+    return boxColours(box)(colourVar(token));
+  } catch {
+    return '';
+  }
 }
 
 const groupOf = (series: SeriesOut): string => series.key.split(':')[0]!;
@@ -35,7 +24,6 @@ interface Drawn {
   host: ChartHost;
   signature: string;
   apis: ChartSeries[];
-  lines: Drawable[];
   marks: StudyMarks;
   panes: number;
   paneGroups: string[];
@@ -74,61 +62,16 @@ function applyLayout(drawn: Drawn, layout: PaneLayout): void {
   );
 }
 
-interface DrawnPoint {
-  readonly time: number;
-  readonly value?: number;
-  readonly color?: string;
+function dataOf(box: Element, s: SeriesOut): Array<{ time: number; value?: number; color?: string }> {
+  return s.points.map((p) => {
+    if (p.value === null) return { time: p.time };
+    if (s.style === 'histogram') {
+      const tone = p.tone === 'down' ? 'down' : 'up';
+      return { time: p.time, value: p.value, color: colorOf(box, `vol-${tone}`) || colorOf(box, tone) || undefined };
+    }
+    return { time: p.time, value: p.value };
+  });
 }
-
-interface Drawable {
-  readonly points: SeriesOut['points'];
-  readonly style: SeriesOut['style'];
-  readonly up: string;
-  readonly down: string;
-}
-
-const GAP = 'transparent';
-
-const drawable = (inks: Inks, { points, style }: SeriesOut): Drawable => ({
-  points,
-  style,
-  up: style === 'histogram' ? inks('vol-up') || inks('up') : '',
-  down: style === 'histogram' ? inks('vol-down') || inks('down') : '',
-});
-
-function drawnAt(line: Drawable, at: number): DrawnPoint {
-  const { time, value, tone } = line.points[at]!;
-  if (value === null) return { time };
-  if (line.style === 'histogram') return { time, value, color: (tone === 'down' ? line.down : line.up) || undefined };
-  const following = line.points[at + 1];
-  return line.style === 'line' && following?.value === null ? { time, value, color: GAP } : { time, value };
-}
-
-function goesOnFrom(was: Drawable, now: Drawable): number | null {
-  const last = was.points.length - 1;
-  if (last < 0 || now.points.length <= last || was.up !== now.up || was.down !== now.down) return null;
-  for (let at = 0; at < last; at += 1) if (was.points[at] !== now.points[at]) return null;
-  if (was.points[last]!.time !== now.points[last]!.time) return null;
-  const brokeOff = last > 0 && now.style === 'line' && (was.points[last]!.value === null) !== (now.points[last]!.value === null);
-  return brokeOff ? null : last;
-}
-
-const NOTHING_NOW = { priceLineVisible: false, lastValueVisible: false };
-const hasEnded = (line: Drawable): boolean => line.points.at(-1)?.value == null;
-const marksOf = (marks: StudyMarks, line: Drawable): StudyMarks => (hasEnded(line) ? { ...marks, ...NOTHING_NOW } : marks);
-
-function redraw(api: ChartSeries, was: Drawable | undefined, now: Drawable): void {
-  const from = was ? goesOnFrom(was, now) : null;
-  if (from === null) {
-    api.setData(now.points.map((_, at) => drawnAt(now, at)));
-    return;
-  }
-  const last = now.points.length - 1;
-  if (from === last && was?.points[last] === now.points[last]) return;
-  for (let at = from; at <= last; at += 1) api.update(drawnAt(now, at));
-}
-
-const DOTS = { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 };
 
 type StudyMarks = ReturnType<typeof studySeriesLook>;
 
@@ -136,9 +79,7 @@ type PaneHeightsReadback = HTMLElement & { readPaneHeights?: () => number[] };
 
 function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, layout: PaneLayout, marks: StudyMarks): Drawn {
   const { lib, chart } = host;
-  const inks = inksOf(host.element);
   const apis: ChartSeries[] = [];
-  const lines: Drawable[] = [];
   const paneOf: number[] = [];
   const paneOfGroup = new Map<string, number>();
   const paneGroups: string[] = [];
@@ -157,23 +98,20 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
         paneGroups.push(group);
       }
     }
-    const line = drawable(inks, s);
     const definition = s.style === 'histogram' ? lib.HistogramSeries : lib.LineSeries;
     const api = chart.addSeries(
       definition,
       {
-        color: inks(s.color) || undefined,
+        color: colorOf(host.element, s.color) || undefined,
         lineWidth: 1,
-        ...(s.style === 'dots' ? DOTS : {}),
-        ...marksOf(marks, line),
+        ...marks,
         priceFormat: priceFormat(tickSize),
         ...(onMain ? { priceScaleId: `study-${groupOf(s)}` } : {}),
       },
       pane,
     );
-    redraw(api, undefined, line);
+    api.setData(dataOf(host.element, s));
     apis.push(api);
-    lines.push(line);
     paneOf.push(pane);
   }
   host.element.dataset.studySeries = JSON.stringify(
@@ -181,10 +119,10 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
       key: series[n]!.key,
       pane: paneOf[n],
       type: api.seriesType(),
-      color: inks(series[n]!.color) ? ((api.options() as { color?: string }).color ?? '') : '',
+      color: colorOf(host.element, series[n]!.color) ? ((api.options() as { color?: string }).color ?? '') : '',
     })),
   );
-  const drawn: Drawn = { host, signature: signatureOf(series, tickSize, layout.onMain), apis, lines, marks, panes, paneGroups };
+  const drawn: Drawn = { host, signature: signatureOf(series, tickSize, layout.onMain), apis, marks, panes, paneGroups };
   if (panes > 0) {
     host.element.dataset.studyPanes = String(panes);
     applyLayout(drawn, layout);
@@ -241,17 +179,11 @@ export function useStudyDraw(
       }
       const marks = studySeriesLook(look);
       if (current && current.host === now && current.signature === signatureOf(series, tickSize, latest.current.onMain)) {
-        const inks = inksOf(now.element);
-        const marked =
-          current.marks.priceLineVisible !== marks.priceLineVisible || current.marks.lastValueVisible !== marks.lastValueVisible;
-        series.forEach((s, n) => {
-          const [api, was] = [current.apis[n]!, current.lines[n]!];
-          const line = drawable(inks, s);
-          redraw(api, was, line);
-          if (marked || hasEnded(was) !== hasEnded(line)) api.applyOptions(marksOf(marks, line));
-          current.lines[n] = line;
-        });
-        current.marks = marks;
+        series.forEach((s, n) => current.apis[n]?.setData(dataOf(now.element, s)));
+        if (current.marks.priceLineVisible !== marks.priceLineVisible || current.marks.lastValueVisible !== marks.lastValueVisible) {
+          current.apis.forEach((api) => api.applyOptions(marks));
+          current.marks = marks;
+        }
         return current;
       }
       return keepingCandlesInView(now, () => {

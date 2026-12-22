@@ -9,8 +9,8 @@ import {
   templateStudySchema,
 } from './chart-templates-preferences.js';
 
-import { DESK_SETTINGS_NAMESPACE, TICKET_DEFAULTS_NAMESPACE } from './desk-preference-namespaces.js';
-export { DESK_SETTINGS_NAMESPACE, TICKET_DEFAULTS_NAMESPACE };
+import { DESK_SETTINGS_NAMESPACE } from './desk-preference-namespaces.js';
+export { DESK_SETTINGS_NAMESPACE };
 
 export const SIZE_UNITS = ['base', 'contracts', 'quote'] as const;
 export const sizeUnitSchema = z.enum(SIZE_UNITS);
@@ -283,7 +283,7 @@ export function boundKey(keys: DeskKeys | undefined, action: DeskKeyAction): Des
   return own === undefined ? DESK_KEY_DEFAULTS[action] : own;
 }
 
-export function deskKeyHolder(keys: DeskKeys | undefined, action: DeskKeyAction | null, key: DeskKey): DeskKeyAction | null {
+export function deskKeyHolder(keys: DeskKeys | undefined, action: DeskKeyAction, key: DeskKey): DeskKeyAction | null {
   return (
     DESK_KEY_ACTIONS.find((other) => {
       if (other === action) return false;
@@ -335,64 +335,6 @@ export type DeskSettingsPreference = z.infer<typeof deskSettingsPreferenceSchema
 
 export function deskSettingsRequestId(userId: string, ifVersion: number, value: unknown): string {
   return `desk-settings:${userId.toLowerCase()}:${ifVersion}:${digest(JSON.stringify(value))}`;
-}
-
-export const TICKET_SIZE_KEYS = 5;
-export const TICKET_DEFAULT_MARKETS_MAX = 200;
-const amountAboveZero = z.string().regex(/^(?=.*[1-9])\d{1,15}(?:\.\d{1,18})?$/, 'an amount above zero');
-const shareOfFree = z.string().regex(/^(?:100|(?=.*[1-9])\d{1,2}(?:\.\d{1,2})?)$/, 'a share above 0 and at most 100');
-const TICKET_AMOUNTS = { base: amountAboveZero, quote: amountAboveZero, share: shareOfFree } as const;
-const sizeIn = <U extends keyof typeof TICKET_AMOUNTS>(unit: U) =>
-  z.object({ unit: z.literal(unit), amount: TICKET_AMOUNTS[unit] }).strict();
-const sizeKeysIn = <U extends keyof typeof TICKET_AMOUNTS>(unit: U) =>
-  z.object({ unit: z.literal(unit), amounts: z.array(TICKET_AMOUNTS[unit]).length(TICKET_SIZE_KEYS) }).strict();
-
-export type TicketAmountUnit = keyof typeof TICKET_AMOUNTS;
-export const isTicketAmount = (unit: TicketAmountUnit, amount: string): boolean => TICKET_AMOUNTS[unit].safeParse(amount).success;
-
-const ticketType = z.enum(['limit', 'market']).optional();
-
-const everyMarketTicketSchema = z
-  .object({
-    type: ticketType,
-    size: z.union([sizeIn('quote'), sizeIn('share')]).optional(),
-    keys: z.union([sizeKeysIn('quote'), sizeKeysIn('share')]).optional(),
-  })
-  .strict();
-const oneMarketTicketSchema = z
-  .object({
-    type: ticketType,
-    size: z
-      .union([sizeIn('base'), sizeIn('quote'), sizeIn('share')])
-      .nullable()
-      .optional(),
-    keys: z.union([sizeKeysIn('base'), sizeKeysIn('quote'), sizeKeysIn('share')]).optional(),
-  })
-  .strict();
-export type MarketTicketDefaults = z.infer<typeof oneMarketTicketSchema>;
-
-const ticketDefaultsByKindSchema = z
-  .object({
-    every: everyMarketTicketSchema.optional(),
-    markets: z
-      .record(marketSymbolSchema, oneMarketTicketSchema)
-      .refine((markets) => Object.keys(markets).length <= TICKET_DEFAULT_MARKETS_MAX, 'too many markets')
-      .optional(),
-  })
-  .strict();
-export type TicketDefaultsByKind = z.infer<typeof ticketDefaultsByKindSchema>;
-
-export const ticketDefaultsValueSchema = z
-  .object({ perpetual: ticketDefaultsByKindSchema.optional(), spot: ticketDefaultsByKindSchema.optional() })
-  .strict();
-export type TicketDefaultsValue = z.infer<typeof ticketDefaultsValueSchema>;
-
-export const ticketDefaultsPreferenceSchema = z
-  .object({ namespace: z.literal(TICKET_DEFAULTS_NAMESPACE), version: z.number().int(), value: ticketDefaultsValueSchema.nullable() })
-  .strict();
-
-export function ticketDefaultsRequestId(userId: string, ifVersion: number, value: unknown): string {
-  return `desk-tickets:${userId.toLowerCase()}:${ifVersion}:${digest(JSON.stringify(value))}`;
 }
 
 function digest(text: string): string {
