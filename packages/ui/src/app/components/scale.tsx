@@ -73,17 +73,7 @@ const Foil = memo(function Foil({
       .filter((p) => p.close <= p.open === up)
       .map(
         (p) =>
-          'M' +
-          n1(p.x - half) +
-          ' ' +
-          n1(Math.min(p.open, p.close)) +
-          'h' +
-          n1(half * 2) +
-          'V' +
-          n1(Math.max(p.open, p.close) + 0.5) +
-          'h' +
-          n1(-half * 2) +
-          'Z',
+          `M${n1(p.x - half)} ${n1(Math.min(p.open, p.close))}h${n1(half * 2)}V${n1(Math.max(p.open, p.close) + 0.5)}h${n1(-half * 2)}Z`,
       )
       .join('');
   const gainLine = candles

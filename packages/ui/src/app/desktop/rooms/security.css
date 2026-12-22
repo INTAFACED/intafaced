@@ -268,15 +268,7 @@
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .sd-standing .ws-stats {
-    display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .sd-standing .ws-stats > div {
-    min-inline-size: 0;
-  }
-  .sd-standing .ws-stats > div:nth-child(3n + 1) {
-    padding-inline-start: 0;
-    border: 0;
   }
   .sd-standing .ws-stats dd.app-num {
     font-size: var(--app-t-head);

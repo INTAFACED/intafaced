@@ -556,7 +556,6 @@ export function ActivityBoard({
                   field={searchField}
                   shown={rows.length}
                   before={before}
-                  plus={plus}
                   chosen={<FilterChips narrow={narrow} accounts={accounts} />}
                 />
               </>

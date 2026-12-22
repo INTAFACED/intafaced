@@ -119,7 +119,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     window.history.replaceState(window.history.state, '', url.pathname + url.search);
   };
   const onOpen = (asset?: string) => {
-    if (keepsReview(desktop, step.current, coin?.asset ?? asked.asset, asset)) {
+    if (asset && keepsReview(desktop, step.current, coin?.asset ?? asked.asset, asset)) {
       setKept(asset);
       setOpen(true);
       return;

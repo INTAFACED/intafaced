@@ -58,16 +58,9 @@
   }
   .rec-strip .ws-stats {
     padding: 0;
-    margin-inline-start: calc(var(--app-sp-3) * -1);
-    overflow: clip;
   }
   .rec-strip .ws-stats dd {
     white-space: nowrap;
-  }
-  .rec-strip .ws-stats > div {
-    margin-inline-start: calc(var(--app-hairline) * -1);
-    padding-inline: var(--app-sp-3);
-    border-inline-start: var(--app-hairline) solid var(--app-line);
   }
   .rec-strip .ws-stats dt {
     white-space: nowrap;

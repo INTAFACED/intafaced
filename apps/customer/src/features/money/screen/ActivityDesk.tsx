@@ -220,7 +220,6 @@ export function DeskFilters({
   field,
   shown,
   before,
-  plus,
   chosen,
 }: {
   narrow: Narrow;
@@ -231,7 +230,6 @@ export function DeskFilters({
   field: { current: HTMLInputElement | null };
   shown: number;
   before: number;
-  plus: string;
   chosen: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
