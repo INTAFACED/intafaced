@@ -67,17 +67,18 @@ function openingMarket(listing: unknown, requested: string | null): string | nul
 type Prime = Pick<ApiClient, 'prime'>;
 type Arrival = { userId: string | null; search: string; firstTime: boolean };
 
-export function primeOpeningReads(api: Prime, { userId, search, firstTime }: Arrival): void {
+export function primeOpeningReads(api: Prime, { userId, search, firstTime }: Arrival): Promise<void> {
   const requested = new URLSearchParams(search).get('symbol');
   const kept = keptOpening(userId);
   const guess = requested ?? kept?.symbol ?? null;
   const ask = (reads: typeof DESK_READS) => reads.forEach((read) => void api.prime(read));
   if (userId === null) {
     if (guess) ask(candleReads('/venue/chart-candles', chartsOf(guess, kept)));
-    return ask(GUEST_READS);
+    ask(GUEST_READS);
+    return Promise.resolve();
   }
   if (guess) ask(marketReads(guess, kept));
-  void api
+  const marketsRead = api
     .prime({ path: '/venue/markets' })
     .then((answer) => answer?.clone().json())
     .then((body: unknown) => {
@@ -86,6 +87,7 @@ export function primeOpeningReads(api: Prime, { userId, search, firstTime }: Arr
     })
     .catch(() => undefined);
   ask(firstTime ? DESK_READS : ARRIVAL_READS);
+  return marketsRead;
 }
 
 export function deskArrivals(controller: Pick<SessionController, 'getState' | 'subscribe'>): Startable {
@@ -102,7 +104,7 @@ export function deskArrivals(controller: Pick<SessionController, 'getState' | 's
     const who = session?.userId ?? 'guest';
     if (at === `${who} ${pathname}` || (!session && (restoring || restoreFailed))) return;
     at = `${who} ${pathname}`;
-    primeOpeningReads(createApiClient({ token: () => session?.accessToken }), { userId: session?.userId ?? null, search, firstTime });
+    void primeOpeningReads(createApiClient({ token: () => session?.accessToken }), { userId: session?.userId ?? null, search, firstTime });
     if (session) firstTime = false;
   };
   return {
