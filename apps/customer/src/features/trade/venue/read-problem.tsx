@@ -79,7 +79,7 @@ export function ReadProblem({
     return (
       <div className="vr-problem lt-note lt-note-warn" role="alert" data-testid="venue-read-problem" data-kind={kind} ref={outage.place}>
         <p>{said[kind]()}</p>
-        {kind === 'offline' ? null : (
+        {kind === 'offline' || kind === 'stale' ? null : (
           <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
             {t('Try again')}
           </Button>
