@@ -14,3 +14,5 @@
 
 /* Tailwind classes used by screens (the kit's own components are scanned by theme.css). */
 @source '..';
+/* The new front brings its own sheets: a class name of its own must not write a rule into this one. */
+@source not '../next';
