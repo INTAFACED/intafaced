@@ -12,6 +12,8 @@ import { hostsView, readDataTerms, readDeveloperHosts, termsView } from './devel
 import { useRead } from './use-read';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { DocPage as Page, GoLink } from './DocPage';
+import { Pick } from './desk/DevDesk';
+import { deskCopy } from './desk/desk-copy';
 import {
   CALL_COST,
   neverOnAKeyTable,
@@ -66,6 +68,8 @@ const productKey = (product: Product) => `product_${product}` as const;
 
 export function ReferencePage({ title }: { title: string }) {
   const { t } = docsCopy.useCopy();
+  const { t: desk } = deskCopy.useCopy();
+  const first = REST_REFERENCE[0]?.name;
   return (
     <Page id="reference" title={title} lead={t('referenceLead')}>
       {PRODUCTS.map((product) => {
@@ -87,9 +91,11 @@ export function ReferencePage({ title }: { title: string }) {
                   </thead>
                   <tbody>
                     {routes.map((route) => (
-                      <tr key={routeLine(route)}>
+                      <tr key={routeLine(route)} id={route.name}>
                         <th scope="row">
-                          <code>{routeLine(route)}</code>
+                          <Pick id={route.name} fallback={route.name === first} label={desk('showRoute')}>
+                            <code>{routeLine(route)}</code>
+                          </Pick>
                         </th>
                         <td data-label={t('colName')}>
                           <span>
@@ -151,6 +157,7 @@ export function ReferencePage({ title }: { title: string }) {
 
 export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = docsCopy.useCopy();
+  const { t: desk } = deskCopy.useCopy();
   const { t: portal } = developersCopy.useCopy();
   return (
     <section id="dev-permissions-part" className="lt-stack" data-testid="developers-permissions" aria-labelledby="dev-permissions">
@@ -172,7 +179,9 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
             {permissionTable().map((row) => (
               <tr key={row.scope} data-scope={row.scope}>
                 <th scope="row" data-valign="top">
-                  <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  <Pick id={row.scope} fallback={row.scope === 'trade:read'} label={desk('showScope')}>
+                    <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  </Pick>
                 </th>
                 <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                   <ul>
@@ -188,7 +197,9 @@ export function PermissionsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
             {neverOnAKeyTable().map((row) => (
               <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
                 <th scope="row" data-valign="top">
-                  <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  <Pick id={row.scope} label={desk('showScope')}>
+                    <code className="lt-mono lt-nowrap">{row.scope}</code>
+                  </Pick>
                 </th>
                 <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                   {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}

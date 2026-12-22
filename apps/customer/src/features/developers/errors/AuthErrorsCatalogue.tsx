@@ -1,17 +1,24 @@
+import { useAppProduct } from '@intafaced/ui/app';
+import { Pick } from '../desk/DevDesk';
+import { deskCopy } from '../desk/desk-copy';
 import { categoryKey, errorClassCopy, severityKey } from './error-class-copy';
 import { AUTH_ERROR_CATALOGUE } from '@intafaced/contracts/auth-errors';
 import { authErrorsCopy, causeKey, fixKey } from './auth-errors-copy';
+
+const FIRST = AUTH_ERROR_CATALOGUE[0]?.anchor;
 
 export function AuthErrorsCatalogue({ level = 2 }: { level?: 2 | 3 } = {}) {
   const Heading = `h${level}` as const;
   const { t } = authErrorsCopy.useCopy();
   const cls = errorClassCopy.useCopy();
+  const { t: desk } = deskCopy.useCopy();
+  const stack = useAppProduct() === 'phone' ? 'always' : undefined;
   return (
     <>
       <p>{t('lead')}</p>
       <section aria-labelledby="dev-auth-errors">
         <Heading id="dev-auth-errors">{t('tableTitle')}</Heading>
-        <table className="lt-table" data-stack="always" data-testid="auth-errors-catalogue">
+        <table className="lt-table" data-stack={stack} data-testid="auth-errors-catalogue">
           <thead>
             <tr>
               <th scope="col">{t('colCode')}</th>
@@ -34,7 +41,9 @@ export function AuthErrorsCatalogue({ level = 2 }: { level?: 2 | 3 } = {}) {
                 data-category={entry.category}
               >
                 <th scope="row">
-                  <code>{entry.code}</code>
+                  <Pick id={entry.anchor} fallback={entry.anchor === FIRST} label={desk('showError')}>
+                    <code>{entry.code}</code>
+                  </Pick>
                 </th>
                 <td data-label={t('colStatus')}>{entry.status}</td>
                 <td data-label={t('colDetail')}>{entry.intafacedCode ? <code>{entry.intafacedCode}</code> : t('noDetail')}</td>
