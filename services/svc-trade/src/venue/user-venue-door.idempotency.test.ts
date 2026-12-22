@@ -271,7 +271,7 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     const filled = await d.prepare(viewer, {
       owner,
       signer,
-      intent: { ...buy(), price: a('61000'), timeInForce: 'IOC' } as PlaceUserOrderIntent,
+      intent: { ...buy(), price: a('100000'), timeInForce: 'IOC' } as PlaceUserOrderIntent,
       idempotencyKey: 'bot-2:done:1',
     });
     await d.submit(viewer, filled.actionKey, await sign(filled.prepared));
