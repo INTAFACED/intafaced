@@ -25,7 +25,7 @@ import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inve
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
-import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending, type SubmitAnswer } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBeforeSending } from './user-venue-door.js';
 import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';

@@ -2685,7 +2685,8 @@ export class UserVenueDoor {
   async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
     if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, actionKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return 'busy';
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) })))
+      return 'busy';
     try {
       const row = await this.deps.store.find(principal.userId, actionKey);
       if (!row) return 'absent';
@@ -2853,7 +2854,7 @@ export class UserVenueDoor {
       throw new UserVenueDoorError('the request deadline has passed; nothing was sent or locked', 'trade.request_expired', 400);
     }
     const at = this.deps.now();
-    if (!(await this.deps.store.claimSend(principal.userId, key, at, new Date(at.getTime() + SEND_CLAIM_MS)))) {
+    if (!(await this.deps.store.claimSend(principal.userId, key, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) {
       throw new UserVenueDoorError(
         `another request with the key ${key} is being sent to the venue now; retry once it has answered`,
         'idempotency.in_progress',
@@ -3312,7 +3313,7 @@ export class UserVenueDoor {
     if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return null;
     const at = this.deps.now();
     if (at.getTime() < expiresAtMs + NONCE_WINDOW_MARGIN_MS) return null;
-    if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, { at, until: new Date(at.getTime() + SEND_CLAIM_MS) }))) return null;
     try {
       const outcome = await this.deps.store.recordOutcome(
         userId,
