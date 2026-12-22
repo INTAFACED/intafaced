@@ -20,6 +20,7 @@ const loaders: Record<ScreenId, Loader> = {
   'trade/otc': () => import('../features/trade/screen/otc'),
   'trade/futures': () => import('../features/trade/screen/futures'),
   'trade/margin': () => import('../features/trade/screen/margin'),
+  'trade/records': () => import('../features/trade/screen/records'),
   charts: () => import('../features/charts/screen'),
   pay: () => import('../features/pay/screen'),
   more: () => import('../features/more/screen'),

@@ -1,0 +1,97 @@
+import type { ReactNode } from 'react';
+import { PaneEmpty, PaneTabs, Skel, Workspace } from '@intafaced/ui/app';
+import '@intafaced/ui/app/rooms/records.css';
+import { recordsCopy } from './records-copy';
+
+export type RecordsRoom = 'orders' | 'positions' | 'journal' | 'account' | 'rules' | 'downloads';
+
+const FAMILY: readonly { id: RecordsRoom; href: string }[] = [
+  { id: 'orders', href: '/trade/orders' },
+  { id: 'positions', href: '/trade/positions' },
+  { id: 'journal', href: '/trade/journal' },
+  { id: 'account', href: '/trade/account' },
+  { id: 'rules', href: '/trade/risk/rules' },
+  { id: 'downloads', href: '/trade/markets/downloads' },
+];
+
+export function RecordsFrame({
+  room,
+  title,
+  sub,
+  tools,
+  side,
+  children,
+}: {
+  room: RecordsRoom;
+  title?: string;
+  sub?: ReactNode;
+  tools?: ReactNode;
+  side?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = recordsCopy.useCopy();
+  return (
+    <Workspace side={side} sideLabel={t('side')} testId="records-room">
+      <header className="rec-bar" data-room={room}>
+        <h1 className="app-title">{title ?? t(room)}</h1>
+        {sub !== undefined && <span className="rec-bar-sub">{sub}</span>}
+        <PaneTabs label={t('family')} value={room} tabs={FAMILY.map((f) => ({ id: f.id, label: t(f.id), href: f.href }))} />
+        {tools !== undefined && <div className="ws-tools">{tools}</div>}
+      </header>
+      {children}
+    </Workspace>
+  );
+}
+
+export function RecordsOpening({ room }: { room: RecordsRoom }) {
+  const { t } = recordsCopy.useCopy();
+  return (
+    <RecordsFrame room={room}>
+      <div className="rec-wait" role="status" aria-busy="true">
+        <Skel rows={8} label={t('opening')} />
+      </div>
+    </RecordsFrame>
+  );
+}
+
+export function RecordsSignedOut({ room }: { room: RecordsRoom }) {
+  const { t } = recordsCopy.useCopy();
+  const here = typeof location === 'undefined' ? '/trade/orders' : location.pathname + location.search;
+  return (
+    <RecordsFrame room={room}>
+      <section className="rec-state" aria-labelledby="rec-signed-out">
+        <h2 className="app-head" id="rec-signed-out">
+          {t('signedOutTitle')}
+        </h2>
+        <PaneEmpty
+          action={
+            <span className="rec-keys">
+              <a className="rec-key" data-tone="key" href={`/login?redirect=${encodeURIComponent(here)}`}>
+                {t('signIn')}
+              </a>
+              <a className="rec-key" href="/trade">
+                {t('markets')}
+              </a>
+            </span>
+          }
+        >
+          {t('signedOutBody')}
+        </PaneEmpty>
+      </section>
+    </RecordsFrame>
+  );
+}
+
+export function RecordsDown({ room }: { room: RecordsRoom }) {
+  const { t } = recordsCopy.useCopy();
+  return (
+    <RecordsFrame room={room}>
+      <section className="rec-state" aria-labelledby="rec-down">
+        <h2 className="app-head" id="rec-down">
+          {t('venueOffTitle')}
+        </h2>
+        <p role="alert">{t('venueOffBody')}</p>
+      </section>
+    </RecordsFrame>
+  );
+}
