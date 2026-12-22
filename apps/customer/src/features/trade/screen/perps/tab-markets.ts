@@ -84,17 +84,16 @@ export function useTabMarkets(
     if (!spot) url.searchParams.set('symbol', market.symbol);
     navigate(layoutHref(url.href, state.active), true);
   };
+  const addressOf = (layout: string, linkedAs: { deskLink?: string } = {}) => {
+    const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
+    const query = new URLSearchParams({ layout, ...(spot ? {} : { symbol }), ...linkedAs });
+    return `${spot ? `/trade/spot/${encodeURIComponent(symbol)}` : '/trade/futures'}?${query}`;
+  };
   const open = (layout: string) => {
     const pair = linked ? id! : crypto.randomUUID();
-    const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
-    const query = new URLSearchParams({ layout, ...(spot ? {} : { symbol }), deskLink: pair });
     keep();
     address(pair);
-    window.open(`${spot ? `/trade/spot/${encodeURIComponent(symbol)}` : '/trade/futures'}?${query}`, '_blank', 'noopener,noreferrer');
-  };
-  const addressOf = (layout: string) => {
-    const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
-    return '/trade/futures?' + new URLSearchParams({ layout, symbol });
+    window.open(addressOf(layout, { deskLink: pair }), '_blank', 'noopener,noreferrer');
   };
   const openWindow = (layout: string) => {
     keep();

@@ -99,11 +99,18 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       holdTicket();
       return true;
     };
+  const reviewTicket = () => {
+    if (ordersWait) return sayTicketWaits();
+    needTicket();
+    if (ticketHandle.current) ticketHandle.current.review?.();
+    else pendingTicket.current = { symbol: market.symbol, run: (h) => h.review?.() };
+    holdTicket();
+  };
   const toTicketField = () => {
     if (ordersWait) return sayTicketWaits();
     needTicket();
     holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
-  return { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy };
+  return { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, reviewTicket, toTicketField, waitsWhy };
 }

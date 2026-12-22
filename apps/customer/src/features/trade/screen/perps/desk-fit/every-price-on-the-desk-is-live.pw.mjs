@@ -155,8 +155,9 @@ test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keybo
   const typed = async (text) => {
     await key.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('perps-chart-interval-own')).toBeVisible();
+    await expect(page.getByTestId('perps-chart-interval-1m')).toBeFocused();
     await page.keyboard.press('End');
+    await expect(page.getByTestId('perps-chart-interval-own')).toBeFocused();
     await page.keyboard.press('Enter');
     const box = page.getByTestId('perps-chart-own-interval').getByRole('textbox');
     await expect(box).toBeFocused();

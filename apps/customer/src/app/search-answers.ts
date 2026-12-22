@@ -341,7 +341,7 @@ function spotRow(ask: TradeAsk, reading: Reading | null, market: AnswerMarket, t
     symbol: market.symbol,
     side: ask.verb,
     amount: reading === null ? '' : ask.verb === 'sell' && reading.in === 'dollars' ? (sellsDollars ?? '') : reading.amount,
-    inCoin: reading?.in === 'coins',
+    inCoin: reading?.in === 'coins' || sellsDollars !== null,
   };
   return {
     key: `spot:${ask.verb}:${reading?.in ?? 'open'}`,

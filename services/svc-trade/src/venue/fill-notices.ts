@@ -2,6 +2,7 @@ import type { Payload } from '@intafaced/events';
 import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
+  orderOriginOf,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
@@ -27,8 +28,9 @@ function reduces(fill: UserVenueFill): boolean {
 }
 
 function exitOf({ order }: UserVenueOrderRecord): Exit | null {
-  if (order.origin === 'liquidation') return { as: 'liquidation', trigger: null };
-  if (order.trigger?.state !== 'triggered') return null;
+  const origin = orderOriginOf(order);
+  if (origin === 'liquidation') return { as: 'liquidation', trigger: null };
+  if (origin === 'user' || order.trigger?.state !== 'triggered') return null;
   return { as: order.trigger.role, trigger: formatAmount(order.trigger.price) };
 }
 

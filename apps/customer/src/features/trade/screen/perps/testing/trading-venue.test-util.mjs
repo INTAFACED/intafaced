@@ -231,12 +231,14 @@ export const rawDigits = (page) =>
     const raw = { test: (text) => /\d\.\d{7,}|\.6354/.test(text) || /(\d{4,}|,\d{3})\.\d{3,}(?! ?USDC|\d)/.test(text) };
     const found = [];
     const VENUE_EXACT = '[data-testid="venue-positions"] [data-cell]';
+    const SIGNED = ['lock', 'venue-fee', 'builder-fee', 'liquidation'].map((line) => `[data-testid="venue-review"] [data-line="${line}"]`);
+    const EXACT = [`${VENUE_EXACT}[data-cell="margin"]`, ...SIGNED].join(', ');
     const seen = (el) => el.getClientRects().length > 0;
     const where = (el) => el.closest('[data-testid]')?.dataset.testid ?? el.className;
     const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = words.nextNode(); node; node = words.nextNode()) {
       const text = node.textContent.trim();
-      if (node.parentElement?.closest(`${VENUE_EXACT}[data-cell="margin"]`)) continue;
+      if (node.parentElement?.closest(EXACT)) continue;
       if (raw.test(text) && node.parentElement && seen(node.parentElement)) found.push(`${where(node.parentElement)}: ${text}`);
     }
     for (const field of document.querySelectorAll('input'))

@@ -183,6 +183,7 @@ function Chain({
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const now = useNow(30_000);
+  const mark = useVenueMark(under.symbol, under.mark.known ? under.mark.value : null);
   const [{ side }, setEntry] = options.entry;
   const [right, setRight] = useState<Right>(kept.right ?? 'call');
   const [day, setDay] = useState<string | null>(kept.day ?? null);
@@ -231,7 +232,6 @@ function Chain({
       if (!a.strike || !b.strike) return Number(!a.strike) - Number(!b.strike);
       return (compareDecimal(a.strike, b.strike) ?? 0) * (falling ? -1 : 1);
     });
-  const mark = useVenueMark(under.symbol, under.mark.known ? under.mark.value : null);
   const before = rows.findIndex((m) => !m.strike || compareDecimal(m.strike, mark) === (falling ? -1 : 1));
   const at = before === -1 ? rows.length : before;
   const line = (m: ListedMarket) => (

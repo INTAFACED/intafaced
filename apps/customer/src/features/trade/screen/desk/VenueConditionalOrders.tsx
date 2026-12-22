@@ -225,6 +225,12 @@ function ConditionalForm({
       return setOutcome(made.restsOn === 'venue' ? t('Placed venue') : t('Placed entry'));
     }
     newDraft();
+    const earlier = made.restsOn === 'engine' && made.reused ? made.conditional : null;
+    const kept = (['triggerPrice', 'limitPrice'] as const).flatMap((f) => {
+      const held = earlier?.[f];
+      return held && asked[f] && !samePrice(held, asked[f]) ? [held] : [];
+    })[0];
+    if (kept) return setRefusal({ message: t('Placed earlier', { price: `${displayAmount(kept)} ${market.quoteAsset}` }), code: null });
     setOutcome(made.restsOn !== 'venue' && made.reused ? t('Placed same') : t('Placed engine'));
   }
 

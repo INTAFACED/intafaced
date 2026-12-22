@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   DESK_GRID_COLUMNS,
+  DESK_GRID_STEP,
   DESK_LAYOUTS_HARD_MAX,
   DESK_LINK_COLOURS,
   DESK_PANELS_HARD_MAX,
@@ -481,7 +482,7 @@ function baseOf(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
 
 export function resetBorder(desk: DeskWorkspaceV2, path: string, template = baseOf(desk)): DeskWorkspaceV2 {
   const base = findSplit(treeOf(template), path);
-  return base ? moveBorder(desk, path, base.at) : desk;
+  return base ? moveBorder(desk, path, base.at, undefined, DESK_GRID_STEP) : desk;
 }
 
 export type ResetState = 'can' | 'at-preset' | 'scratch';

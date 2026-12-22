@@ -472,6 +472,14 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
       });
     });
 
+    // Catches: the person's own breakout entry told as a stop because it sold into a long they held; the venue gives both the same trigger role.
+    it('gives a breakout entry’s fill without calling it a stop', async () => {
+      const entry = { ...stop, order: { ...stop.order, origin: 'user' as const } };
+      const { notices } = await told([part({})], async () => asOf([entry]));
+      expect(notices).toMatchObject([{ amount: '0.001', result: '-0.2', stillOpen: '0.002' }]);
+      expect(notices[0]!.exit).toBeUndefined();
+    });
+
     // Catches: a fill lost, or a reason made up, when the venue does not give its orders; and one told without its reason when asking again in a moment would give it.
     it('without the venue’s orders gives the fill and no reason, and waits when the venue only asks to slow down', async () => {
       const closing = part({ amount: a('0.003') });

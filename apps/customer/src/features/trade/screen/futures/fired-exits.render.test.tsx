@@ -40,13 +40,14 @@ const fill = (over: Partial<VenueFill>): VenueFill => ({
 });
 const sold = (id: string, over: Partial<VenueFill>) =>
   fill({ fillId: `f-${id}`, venueClientOrderId: id, side: 'sell', realisedPnl: '-0.41', filledAt: '2026-12-22T02:56:58.000Z', ...over });
-const order = (id: string, role: 'stop_loss' | 'take_profit' | null) => ({
+const order = (id: string, role: 'stop_loss' | 'take_profit' | null, over = {}) => ({
   placedAt: '2026-12-22T02:41:00.000Z',
   order: {
     venueClientOrderId: id,
     symbol: 'BTC-PERP',
     side: 'sell',
     trigger: role && { price: '45115', source: 'mark', role, state: 'triggered', triggeredAt: '2026-12-22T02:56:58.000Z', failure: null },
+    ...over,
   },
 });
 
@@ -121,4 +122,12 @@ it('stays quiet about the person’s own close, and waits for an order the venue
   expect(said()).not.toContain('filled');
   await answer([later, STOPPED, OPENED], [order('0x04', 'stop_loss'), order('0x02', null)]);
   expect(said()).toContain('Stop loss filled, BTC-PERP');
+});
+
+// Catches: the person's own breakout entry told as a stop because it sold into a long they held; the venue gives both the same trigger role, so only the order's own origin and reduce-only mark tell them apart.
+it('never calls a breakout entry a stop when it made a position smaller', async () => {
+  await answer([OPENED]);
+  await answer([STOPPED, OPENED], [order('0x02', 'stop_loss', { origin: 'user', reduceOnly: false })]);
+  expect(world.asked).toBe(1);
+  expect(said()).not.toContain('filled');
 });
