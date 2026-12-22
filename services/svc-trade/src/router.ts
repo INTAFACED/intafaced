@@ -44,7 +44,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { tradeRefusal } from './record-refusal.js';
 import { COPY_MY_COPY_FEES } from '@intafaced/contracts/trade-copy-procedures';
 import type { GridService } from './grid/grid-service.js';
-import type { Context } from '@intafaced/contracts';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import {
   JurisdictionError,
@@ -55,22 +54,17 @@ import {
   serviceProcedure,
   TRPCError,
 } from '@intafaced/contracts/trpc';
-import { AuthError, requireTier, TIER_ORDER, type Principal } from '@intafaced/auth';
-import { checkAccess } from '@intafaced/config';
+import { AuthError } from '@intafaced/auth';
 import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { orderSideSchema, timeInForceSchema } from '@intafaced/contracts/order-enums';
-import { TradeError, type FillRecord, type Market, type OrderRecord, type TimeInForce } from './spot/types.js';
+import { TradeError, type Market, type OrderRecord } from './spot/types.js';
 import { MatchingNoBookError } from './spot/matching-client.js';
-import { assertProductionUnsettledAssetClassListing, forexSettlementStatus } from './spot/forex-settlement.js';
-import { fxNamedDegrade } from './spot/fx-product.js';
 import {
   FillsMineLimitUnsetError,
   MarketsLimitUnsetError,
   OpenOrdersLimitUnsetError,
   OrderHistoryLimitUnsetError,
-  publishedFillsMineLimit,
-  publishedOpenOrdersLimit,
   type TradeService,
 } from './spot/trade-service.js';
 import { otcDeskLawStatusLine, UNPUBLISHED_OTC_DESK_LAW } from './otc/desk-law.js';
@@ -287,15 +281,6 @@ const orderOutput = z.object({
   timestamp: z.number().int(),
 });
 
-const placeAttemptOutput = z.object({
-  userId: z.string().min(1),
-  tier: z.enum(['none', 'basic', 'full', 'institutional']),
-  clientOrderId: z.string().min(1).max(64),
-  outcome: z.enum(['refused', 'unknown', 'accepted']),
-  reason: z.string().nullable(),
-  orderId: z.string().guid().nullable(),
-});
-
 const fillOutput = z.object({
   id: z.string().guid(),
   orderId: z.string().guid(),
@@ -356,21 +341,6 @@ function presentOrder(order: OrderRecord) {
     recoveryReason: order.recoveryReason,
     reconciliationKey: order.reconciliationKey,
     timestamp: order.createdAt.getTime(),
-  };
-}
-
-function presentFill(fill: FillRecord) {
-  return {
-    id: fill.id,
-    orderId: fill.orderId,
-    marketId: fill.marketId,
-    side: fill.side,
-    takerOrMaker: fill.liquidity,
-    price: formatAmount(fill.price),
-    amount: formatAmount(fill.qty),
-    cost: formatAmount(fill.quoteAmount),
-    fee: { cost: formatAmount(fill.feeAmount), currency: fill.feeAsset, rateBps: fill.feeBps },
-    timestamp: fill.ts.getTime(),
   };
 }
 
@@ -542,192 +512,6 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (err) {
     throw toTrpcError(err);
-  }
-}
-
-type PlaceAttemptOutcome = 'refused' | 'unknown' | 'accepted';
-
-interface StoredPlaceAttempt {
-  readonly userId: string;
-  readonly tier: Principal['tier'];
-  readonly clientOrderId: string;
-  outcome: PlaceAttemptOutcome;
-  reason: string | null;
-  orderId: string | null;
-}
-
-export class PlaceAttemptBook {
-  private readonly byKey = new Map<string, StoredPlaceAttempt>();
-  private readonly byClientOrderId = new Map<string, string[]>();
-
-  constructor(private readonly maxRows = 10_000) {}
-
-  private key(userId: string, clientOrderId: string): string {
-    return `${userId}\0${clientOrderId}`;
-  }
-
-  record(row: StoredPlaceAttempt): void {
-    const key = this.key(row.userId, row.clientOrderId);
-    if (!this.byKey.has(key)) {
-      if (this.byKey.size >= this.maxRows) this.evictOldest();
-      const keys = this.byClientOrderId.get(row.clientOrderId) ?? [];
-      keys.push(key);
-      this.byClientOrderId.set(row.clientOrderId, keys);
-    }
-    this.byKey.set(key, row);
-  }
-
-  private evictOldest(): void {
-    const oldest = this.byKey.keys().next();
-    if (oldest.done) return;
-    const key = oldest.value;
-    const row = this.byKey.get(key);
-    this.byKey.delete(key);
-    if (!row) return;
-    const keys = this.byClientOrderId.get(row.clientOrderId);
-    if (!keys) return;
-    const remaining = keys.filter((item) => item !== key);
-    if (remaining.length === 0) this.byClientOrderId.delete(row.clientOrderId);
-    else this.byClientOrderId.set(row.clientOrderId, remaining);
-  }
-
-  lookup(clientOrderId: string): StoredPlaceAttempt {
-    const keys = this.byClientOrderId.get(clientOrderId) ?? [];
-    if (keys.length === 0) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'place attempt not found' });
-    }
-    if (keys.length > 1) {
-      throw new TRPCError({ code: 'CONFLICT', message: 'clientOrderId matches more than one account' });
-    }
-    const row = this.byKey.get(keys[0]!);
-    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'place attempt not found' });
-    return row;
-  }
-}
-
-function presentPlaceAttempt(row: StoredPlaceAttempt) {
-  return {
-    userId: row.userId,
-    tier: row.tier,
-    clientOrderId: row.clientOrderId,
-    outcome: row.outcome,
-    reason: row.reason,
-    orderId: row.orderId,
-  };
-}
-
-function isPlaceTimeout(err: unknown): boolean {
-  if (err instanceof TradeError && err.code === 'trade.hold_unknown') return true;
-  if (!(err instanceof Error)) return false;
-  if (err.name === 'TimeoutError' || err.name === 'AbortError') return true;
-  const code = 'code' in err && typeof err.code === 'string' ? err.code : '';
-  if (code === 'ETIMEDOUT' || code === 'ECONNABORTED' || code === 'ABORT_ERR') return true;
-  return /\btimeout\b/i.test(err.message);
-}
-
-function refusalReason(err: unknown): string {
-  if (err instanceof TradeError || err instanceof AuthError || err instanceof JurisdictionError) return err.code;
-  if (err instanceof Error && 'code' in err && typeof err.code === 'string') return err.code;
-  return 'refused';
-}
-
-interface CustodialPlaceInput {
-  readonly symbol: string;
-  readonly side: 'buy' | 'sell';
-  readonly type: 'market' | 'limit';
-  readonly qty: string;
-  readonly price?: string;
-  readonly timeInForce?: TimeInForce;
-  readonly clientOrderId: string;
-  readonly subAccountId?: string;
-}
-
-function refuseCustodialTradeJurisdiction(ctx: Context & { principal: Principal }): void {
-  const decision = checkAccess({
-    module: 'trade',
-    plane: 'fiat',
-    region: ctx.region,
-    kycTier: ctx.principal.tier,
-  });
-  if (!decision.allowed) throw new JurisdictionError(decision);
-}
-
-async function placeAttributedOrder(
-  ctx: Context & { principal: Principal },
-  input: CustodialPlaceInput,
-  trade: TradeService,
-  book: PlaceAttemptBook,
-) {
-  const principal = ctx.principal;
-  const base = {
-    userId: principal.userId,
-    tier: principal.tier,
-    clientOrderId: input.clientOrderId,
-    orderId: null as string | null,
-  };
-
-  if (TIER_ORDER[principal.tier] < TIER_ORDER.basic) {
-    book.record({
-      ...base,
-      outcome: 'refused',
-      reason: 'tier.insufficient',
-    });
-    requireTier(principal, 'basic');
-    throw new AuthError('Verification tier "basic" is required', 'tier.insufficient');
-  }
-
-  try {
-    refuseCustodialTradeJurisdiction(ctx);
-  } catch (err) {
-    book.record({
-      ...base,
-      outcome: 'refused',
-      reason: refusalReason(err),
-    });
-    throw err;
-  }
-
-  book.record({
-    ...base,
-    outcome: 'unknown',
-    reason: null,
-  });
-
-  try {
-    const order = await trade.placeOrder(principal, {
-      symbol: input.symbol,
-      side: input.side,
-      type: input.type,
-      qty: parseAmount(input.qty),
-      price: input.price === undefined ? null : parseAmount(input.price),
-      tif: input.timeInForce,
-      clientOrderId: input.clientOrderId,
-      subAccountId: input.subAccountId,
-    });
-    book.record({
-      ...base,
-      outcome: 'accepted',
-      reason: null,
-      orderId: order.id,
-    });
-    return presentOrder(order);
-  } catch (err) {
-    if (isPlaceTimeout(err)) {
-      book.record({
-        ...base,
-        outcome: 'unknown',
-        reason: null,
-        orderId: null,
-      });
-      throw new TradeError('place outcome is unknown', 'trade.hold_unknown');
-    }
-    book.record({
-      ...base,
-      outcome: 'refused',
-      reason: refusalReason(err),
-      orderId: null,
-    });
-    throw err;
   }
 }
 
@@ -931,7 +715,6 @@ export function createTradeRouter(
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
 ) {
-  const placeAttempts = new PlaceAttemptBook();
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
     try {
       if (!leadDesk) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
@@ -1019,79 +802,6 @@ export function createTradeRouter(
         .input(inlineSchema3)
         .output(inlineSchema4)
         .query(async ({ input }) => (await trade.markets(input.limit)).map(presentMarket)),
-
-      get: publicProcedure
-        .input(inlineSchema5)
-        .output(marketOutput)
-        .query(async ({ input }) => {
-          const market = await trade.marketBySymbol(input.symbol);
-          if (!market) throw new TRPCError({ code: 'NOT_FOUND', message: `market ${input.symbol} not found` });
-          return presentMarket(market);
-        }),
-    }),
-
-    orders: router({
-      create: scopedProcedure('trade:write')
-        .input(inlineSchema6)
-        .output(orderOutput)
-        .mutation(({ ctx, input }) => guard(() => placeAttributedOrder(ctx, input, trade, placeAttempts))),
-
-      placeAttempt: scopedProcedure('admin:read')
-        .input(inlineSchema7)
-        .output(placeAttemptOutput)
-        .query(({ input }) => presentPlaceAttempt(placeAttempts.lookup(input.clientOrderId))),
-
-      cancel: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema8)
-        .output(orderOutput)
-        .mutation(({ ctx, input }) => guard(async () => presentOrder(await trade.cancelOrder(ctx.principal, input.orderId)))),
-
-      cancelAll: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema9)
-        .output(inlineSchema10)
-        .mutation(({ ctx, input }) => guard(async () => (await trade.cancelAllOrders(ctx.principal, input?.marketId)).map(presentOrder))),
-
-      massCancel: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema11)
-        .output(inlineSchema12)
-        .mutation(({ ctx, input }) => guard(async () => (await trade.massCancelOrders(ctx.principal, input.marketId)).map(presentOrder))),
-
-      get: scopedProcedure('trade:read')
-        .input(inlineSchema13)
-        .output(orderOutput)
-        .query(({ ctx, input }) => guard(async () => presentOrder(await trade.getOrder(ctx.principal, input.orderId)))),
-
-      open: scopedProcedure('trade:read')
-        .input(inlineSchema14)
-        .output(inlineSchema15)
-        .query(({ ctx, input }) =>
-          guard(async () =>
-            (await trade.openOrders(ctx.principal, input?.marketId, publishedOpenOrdersLimit(input?.limit))).map(presentOrder),
-          ),
-        ),
-
-      history: scopedProcedure('trade:read')
-        .input(inlineSchema16)
-        .output(inlineSchema17)
-        .query(({ ctx, input }) =>
-          guard(async () => (await trade.orderHistory(ctx.principal, { marketId: input.marketId, limit: input.limit })).map(presentOrder)),
-        ),
-    }),
-
-    fills: router({
-      mine: scopedProcedure('trade:read')
-        .input(inlineSchema18)
-        .output(inlineSchema19)
-        .query(({ ctx, input }) => guard(async () => (await trade.myFills(ctx.principal, input.limit)).map(presentFill))),
-
-      forOrder: scopedProcedure('trade:read')
-        .input(inlineSchema20)
-        .output(inlineSchema21)
-        .query(({ ctx, input }) =>
-          guard(async () =>
-            (await trade.fillsForOrder(ctx.principal, input.orderId, publishedFillsMineLimit(input.limit))).map(presentFill),
-          ),
-        ),
     }),
 
     standing: router({
@@ -1196,22 +906,6 @@ export function createTradeRouter(
           ),
         tradeRefusal,
       ),
-
-      execute: scopedProcedure('trade:write', { module: 'trade' })
-        .input(convertAcceptInput)
-        .output(convertTradeOutput)
-        .mutation(({ ctx, input }) =>
-          guard(async () =>
-            trade.convertExecute(ctx.principal, {
-              quoteId: input.quoteId,
-              clientConvertId: input.clientConvertId,
-              symbol: input.symbol,
-              side: input.side,
-              qty: input.qty === undefined ? undefined : parseAmount(input.qty),
-              maxAvgPrice: input.maxAvgPrice === undefined ? null : parseAmount(input.maxAvgPrice),
-            }),
-          ),
-        ),
 
       ...convertHistoryProcedures(trade),
     }),
@@ -1480,21 +1174,6 @@ export function createTradeRouter(
         ({ ctx, input }) => guard(async () => presentAlgo(await trade.cancelAlgo(ctx.principal, input.algoId))),
         tradeRefusal,
       ),
-    }),
-
-    forex: router({
-      settlementStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => forexSettlementStatus()),
-
-      productStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => fxNamedDegrade()),
-
-      assertProductionListing: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema26)
-        .mutation(({ input }) =>
-          guard(async () => {
-            assertProductionUnsettledAssetClassListing(input);
-            return { ok: true as const, refused: false as const };
-          }),
-        ),
     }),
 
     facts: router({

@@ -31,13 +31,10 @@ export interface MoneyPublicDoor {
 }
 
 export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
-  'trade.convert.execute',
+  'trade.convert.accept',
   'trade.otc.accept',
   'trade.otc.settle',
   'trade.algo.createTwap',
-  'trade.copy.follow',
-  'trade.copy.planMirror',
-  'trade.copy.settleFeeShare',
   'pay.payment.create',
   'pay.payment.authorize',
   'pay.payment.capture',
@@ -58,14 +55,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
 ] as const;
 
 export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
-  {
-    id: 'trade.trpc.create',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/orders.create',
-    what: 'place a spot/futures order over tRPC',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
   {
     id: 'trade.stream.token',
     module: 'trade',
@@ -91,11 +80,11 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     control: { kind: 'edge-module', module: 'trade' },
   },
   {
-    id: 'trade.convert.execute',
+    id: 'trade.convert.accept',
     module: 'trade',
     method: 'POST',
-    path: '/api/trade/trpc/convert.execute',
-    what: 'execute a convert (instant swap commitment)',
+    path: '/api/trade/trpc/convert.accept',
+    what: 'accept a convert quote (instant swap commitment)',
     control: { kind: 'edge-module', module: 'trade' },
   },
   {
@@ -120,30 +109,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     method: 'POST',
     path: '/api/trade/trpc/algo.createTwap',
     what: 'schedule a TWAP algo (future places)',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
-    id: 'trade.copy.follow',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/copy.follow',
-    what: 'follow a copy-trading leader (mirror risk)',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
-    id: 'trade.copy.planMirror',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/copy.planMirror',
-    what: 'plan a copy mirror place',
-    control: { kind: 'edge-module', module: 'trade' },
-  },
-  {
-    id: 'trade.copy.settleFeeShare',
-    module: 'trade',
-    method: 'POST',
-    path: '/api/trade/trpc/copy.settleFeeShare',
-    what: 'settle copy fee-share (moves value)',
     control: { kind: 'edge-module', module: 'trade' },
   },
   {
