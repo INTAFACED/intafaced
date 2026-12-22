@@ -55,6 +55,9 @@ import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
+import { ROW_SCOPED, rowScopeOf } from '../link-rows';
+import { linkCopy } from '../link-copy';
+import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
 
 export type PanelProps = {
   template?: DeskWorkspaceV2 | undefined;
@@ -103,6 +106,7 @@ export function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const { t: l } = linkCopy.useCopy();
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -127,6 +131,7 @@ export function LayoutPanel({
   const live = () => new Set([...liveCharts(), ...(chartId === null ? [] : [chartId])]);
   const own: ChartOwn = {
     id: chartId,
+    shares: drawingPeers(desk, panel.id),
     claim: () => {
       if (chartId !== null) return { id: chartId, live: live() };
       const made = (pendingChart.current ??= newChartId(panel.id, Date.now()));
@@ -194,6 +199,27 @@ export function LayoutPanel({
         testId: `${testId}-sync-${part}`,
       }))
     : [];
+  const shareItems = isChart
+    ? [
+        {
+          key: 'sync-drawings',
+          label:
+            colour === undefined ? (
+              <>
+                {l('Share drawings')}
+                <br />
+                {t('Sync needs group')}
+              </>
+            ) : (
+              l('Share drawings')
+            ),
+          checked: colour !== undefined && sharesDrawings(panel),
+          disabled: colour === undefined,
+          onSelect: (on?: boolean) => setDesk(withDrawingShare(desk, panel.id, on ?? !sharesDrawings(panel))),
+          testId: `${testId}-sync-drawings`,
+        },
+      ]
+    : [];
   const swapWith = (next: DeskPanel) => {
     const canvas = layer.current?.querySelector<HTMLElement>('.sm-canvas');
     if (!canvas) return settle(movePanel(desk, panel.id, next.id, 'swap'));
@@ -241,6 +267,9 @@ export function LayoutPanel({
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
     restore: () => setDesk(resetLayout(desk, deskMarket, template)),
     reset: resetStateOf(desk, template),
+    rows: ROW_SCOPED.includes(panel.type)
+      ? { value: rowScopeOf(panel.settings), set: (next) => updateDesk((now) => withSettings(now, panel.id, { rows: next })) }
+      : undefined,
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
@@ -248,6 +277,7 @@ export function LayoutPanel({
     items: [
       ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
       ...syncItems,
+      ...shareItems,
       ...(isChart && duplicateChart
         ? [
             {

@@ -63,7 +63,7 @@ export {
   storeKey,
   type StudyStore,
 } from './screen/studies/model';
-export { alertsOnVenueMarket, isOpenPriceAlert } from './screen/alerts/chart-alerts';
+export { alertsOnVenueMarket } from './screen/alerts/chart-alerts';
 export { barNumber, type ChartApi, type ChartHost, type ChartOrderHost, type ChartSeries } from './screen/chart-host';
 export { chartsCopy } from './screen/copy';
 export { chartsHref, workbenchId } from './screen/workbench';

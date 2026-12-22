@@ -6,6 +6,7 @@ export interface PlacedLabel {
   y: number;
   start: number;
   end: number;
+  keyKeepsPx?: number;
 }
 
 export function placeLabel(
@@ -33,13 +34,13 @@ export function placeKey(
   key: { w: number; h: number },
   plot: { top: number; bottom: number; end: number },
 ): { x: number; y: number; free: boolean } {
-  const clear = key.h / 2 + LABEL_NEAR_PX / 2;
-  const over = (x: number, y: number) => taken.filter((p) => Math.abs(p.y - y) < clear && x < p.end && p.start < x + key.w);
+  const clearOf = (p: PlacedLabel) => p.keyKeepsPx ?? key.h / 2 + LABEL_NEAR_PX / 2;
+  const over = (x: number, y: number) => taken.filter((p) => Math.abs(p.y - y) < clearOf(p) && x < p.end && p.start < x + key.w);
   const under = { x: at.start, y: at.row + at.apart };
   const above = { x: at.start, y: at.row - at.apart };
   const beside = ({ x, y }: { x: number; y: number }) => ({ x: Math.max(x, ...over(x, y).map((p) => p.end + LABEL_GAP_PX)), y });
-  const pastUnder = { x: at.start, y: Math.max(under.y, ...over(under.x, under.y).map((p) => p.y + clear)) };
-  const pastAbove = { x: at.start, y: Math.min(above.y, ...over(above.x, above.y).map((p) => p.y - clear)) };
+  const pastUnder = { x: at.start, y: Math.max(under.y, ...over(under.x, under.y).map((p) => p.y + clearOf(p))) };
+  const pastAbove = { x: at.start, y: Math.min(above.y, ...over(above.x, above.y).map((p) => p.y - clearOf(p))) };
   const fits = ({ x, y }: { x: number; y: number }) =>
     over(x, y).length === 0 && x + key.w <= plot.end && y - key.h / 2 >= plot.top && y + key.h / 2 <= plot.bottom;
   const free = [under, above, pastUnder, beside(under), beside(above), pastAbove].find(fits);

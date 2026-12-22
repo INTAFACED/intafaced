@@ -161,6 +161,7 @@ function selfTest() {
       assert(!hits(t), `a required name, not copy: ${t}`);
   }
 
+  const vendorRoot = join(ROOT, 'vendor');
   {
     const posixPath = (f) => f.split(sep).join('/');
     const walked = [...walk(join(ROOT, 'apps', 'invitation', 'src', 'vendored'))].map(posixPath);
@@ -171,6 +172,17 @@ function selfTest() {
       'apps/invitation/src/vendored must be walked by the repo-wide scan',
     );
   }
+  if (existsSync(vendorRoot)) {
+    const productFiles = collectVendorProductFiles();
+    assert(productFiles.length > 0, 'vendor product-surface walk returned 0 files');
+    const posixPath = (f) => f.split(sep).join('/');
+    if (existsSync(join(vendorRoot, 'upstream-exchange', '04_Web_Admin'))) {
+      assert(
+        productFiles.some((f) => f.endsWith('.vue') && posixPath(f).includes('/04_Web_Admin/')),
+        'staff console .vue files must still be walked',
+      );
+    }
+  }
 
   if (fails.length) {
     console.error('brand-scan --self-test FAIL:');
@@ -179,12 +191,118 @@ function selfTest() {
   }
   console.log('brand-scan --self-test OK');
   console.log('  fixture paste-wN / PASTE-BUILD-WAVE-N / docs/paste/** allowed; product surfaces not');
-  console.log('  apps/invitation/src/vendored walked');
+  console.log('  vendor Java resources discoverable; apps/invitation/src/vendored walked');
   process.exit(0);
 }
 
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isDirectRun && process.argv.includes('--self-test')) selfTest();
+
+function findVendorShellProjectRoots(dir, out = [], depth = 0) {
+  if (depth > 6 || !existsSync(dir)) return out;
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  const names = new Set(entries.map((n) => n.toLowerCase()));
+  if (names.has('app.vue') && names.has('main.js')) {
+    const projectRoot = resolve(dir, '..');
+    out.push(projectRoot);
+    return out;
+  }
+  for (const name of entries) {
+    if (name === 'node_modules' || name === '.git' || name === 'dist' || name === 'target' || name === 'build' || name === '.docker-data') {
+      continue;
+    }
+    const full = join(dir, name);
+    try {
+      if (statSync(full).isDirectory()) {
+        if (isSeparateCheckout(full)) continue;
+        findVendorShellProjectRoots(full, out, depth + 1);
+      }
+    } catch {}
+  }
+  return out;
+}
+
+function collectVendorProductFiles() {
+  const vendorRoot = join(ROOT, 'vendor');
+  if (!existsSync(vendorRoot)) return [];
+
+  const files = new Set();
+  const shellSkip = new Set(['node_modules', '.git', 'dist', '.next', '.turbo', 'coverage', 'drizzle', '.docker-data', 'target', 'build']);
+
+  function* walkScoped(dir) {
+    if (!existsSync(dir)) return;
+    for (const name of readdirSync(dir)) {
+      if (shellSkip.has(name)) continue;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      if (stats.isDirectory()) {
+        if (isSeparateCheckout(full)) continue;
+        yield* walkScoped(full);
+      } else if (EXTENSIONS.some((ext) => name.endsWith(ext))) {
+        yield full;
+      }
+    }
+  }
+
+  for (const projectRoot of new Set(findVendorShellProjectRoots(vendorRoot))) {
+    for (const file of walkScoped(projectRoot)) files.add(file);
+  }
+
+  const JAVA_COPY_EXT = new Set(['.ftl', '.html', '.htm', '.md', '.mdx', '.json', '.yml', '.yaml', '.txt']);
+  function isJavaCopyResource(name) {
+    const lower = name.toLowerCase();
+    if (/^application(-.+)?\.properties$/.test(lower)) return false;
+    if (/^bootstrap(-.+)?\.(properties|ya?ml)$/.test(lower)) return false;
+    if (lower.startsWith('logback')) return false;
+    if (lower.endsWith('.properties')) return true;
+    const dot = lower.lastIndexOf('.');
+    if (dot < 0) return false;
+    return JAVA_COPY_EXT.has(lower.slice(dot));
+  }
+
+  function walkJavaResources(dir, depth = 0) {
+    if (depth > 10 || !existsSync(dir)) return;
+    let entries;
+    try {
+      entries = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      if (shellSkip.has(name)) continue;
+      const full = join(dir, name);
+      let stats;
+      try {
+        stats = statSync(full);
+      } catch {
+        continue;
+      }
+      if (stats.isDirectory()) {
+        if (isSeparateCheckout(full)) continue;
+        if (name === 'resources' && dir.replace(/\\/g, '/').endsWith('src/main')) {
+          for (const file of walkScoped(full)) {
+            if (isJavaCopyResource(file.split(/[\\/]/).pop())) files.add(file);
+          }
+          continue;
+        }
+        walkJavaResources(full, depth + 1);
+      }
+    }
+  }
+  walkJavaResources(vendorRoot);
+
+  return [...files];
+}
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -201,6 +319,7 @@ function* walk(dir) {
 function main() {
   const violations = [];
   let scanned = 0;
+  let vendorProductScanned = 0;
 
   const seen = new Set();
   function scanFile(file) {
@@ -226,6 +345,13 @@ function main() {
 
   for (const file of walk(ROOT)) scanFile(file);
 
+  const vendorProductFiles = collectVendorProductFiles();
+  for (const file of vendorProductFiles) {
+    const before = scanned;
+    scanFile(file);
+    if (scanned > before) vendorProductScanned++;
+  }
+
   if (violations.length > 0) {
     console.error(`\n✖ BRAND SCAN FAILED — ${violations.length} occurrence(s) of a forbidden name (Doctrine §0.7)\n`);
     for (const v of violations) {
@@ -244,7 +370,16 @@ function main() {
     process.exit(1);
   }
 
-  console.log(`✓ brand-scan clean — ${scanned} files, 0 forbidden names (Doctrine §0.7)`);
+  if (existsSync(join(ROOT, 'vendor')) && vendorProductScanned === 0) {
+    console.error('\n✖ BRAND SCAN FAILED — vendor/ is present but 0 vendor product-surface files were read.');
+    console.error('  Vue project roots + Java src/main/resources must be in scope (D26-P2-14).');
+    console.error('  Check collectVendorProductFiles() / findVendorShellProjectRoots() — discovery is blind.\n');
+    process.exit(1);
+  }
+
+  console.log(
+    `✓ brand-scan clean — ${scanned} files (incl. ${vendorProductScanned} vendor product-surface), 0 forbidden names (Doctrine §0.7)`,
+  );
 }
 
 if (isDirectRun) main();

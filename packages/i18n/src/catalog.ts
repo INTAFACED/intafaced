@@ -283,6 +283,7 @@ export const en = {
   'notify.alert.price.fired.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}.',
   'notify.alert.price.crossed.named.title': '{name}',
   'notify.alert.price.crossed.message.body': '{message}',
+  'notify.alert.price.fired.note.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}. {message}',
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',

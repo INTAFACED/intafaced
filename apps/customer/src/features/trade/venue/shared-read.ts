@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
+import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
@@ -16,6 +17,7 @@ export type SharedRead<T> = {
 export interface LiveRead<T> {
   readonly channel: LiveChannel;
   readonly apply: (read: T, update: LiveUpdate) => T | undefined;
+  readonly skips?: (read: T, update: LiveUpdate) => boolean;
 }
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
@@ -32,14 +34,16 @@ type Entry = {
   expiry: ReturnType<typeof setTimeout> | undefined;
   asOf: string | null;
   clocks: Set<() => void>;
-  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; sinceRead: LiveUpdate | null } | null;
+  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; heardAt: number; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
+  again: () => void;
 };
 type Failure = SharedRead<unknown>['failure'];
 
 const STALE_INTERVALS = 3;
 const MIN_STALE_MS = 30_000;
 const NOT_OFFERED_RETRY_MS = 60_000;
+const QUIET_LIVE_MS = 15_000;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
@@ -90,6 +94,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       clocks: new Set(),
       live: null,
       parked: false,
+      again: () => undefined,
     };
     created.snapshot = { data: null, failure: null, reload: () => restart(created), live: false };
     entries.set(key, created);
@@ -101,7 +106,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
   if (own.controller === null) start(own);
   const live = subscriber.current.live;
   if (own.live === null && live) watch(own, live);
-  watchVisibility();
+  unlink ??= watchTheLink();
   return () => {
     own.subscribers.delete(subscriber);
     own.listeners.delete(listener);
@@ -112,7 +117,10 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
     own.live = null;
     own.paint.drop();
     if (entries.get(key) === own) entries.delete(key);
-    if (entries.size === 0) paceStartsAfresh();
+    if (entries.size > 0) return;
+    paceStartsAfresh();
+    unlink?.();
+    unlink = null;
   };
 }
 
@@ -123,15 +131,29 @@ function start(entry: Entry) {
     expireIfOld(entry);
     await read(entry, controller.signal);
     if (controller.signal.aborted) return;
-    if (entry.live?.up) {
-      entry.parked = true;
-      return;
-    }
+    if (entry.live?.up && entry.snapshot.data !== null) return park(entry, entry.live);
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
-    entry.timer = setTimeout(() => void loop(), isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
+    entry.timer = setTimeout(entry.again, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
+  };
+  entry.again = () => {
+    entry.timer = undefined;
+    entry.parked = false;
+    void loop();
   };
   void loop();
+}
+
+function park(entry: Entry, live: NonNullable<Entry['live']>) {
+  entry.parked = true;
+  const readOnceQuiet = (ms: number) => {
+    entry.timer = setTimeout(() => {
+      const quietFor = Date.now() - live.heardAt;
+      if (quietFor >= QUIET_LIVE_MS) entry.again();
+      else readOnceQuiet(Math.min(QUIET_LIVE_MS, QUIET_LIVE_MS - quietFor));
+    }, ms);
+  };
+  readOnceQuiet(QUIET_LIVE_MS);
 }
 
 function stop(entry: Entry) {
@@ -169,7 +191,7 @@ async function read(entry: Entry, signal: AbortSignal) {
   let newest: Subscriber | undefined;
   for (const subscriber of entry.subscribers) newest = subscriber;
   if (!newest) return;
-  if (entry.live && entry.snapshot.data !== null) entry.live.sinceRead = null;
+  if (entry.live && entry.goodAt !== null) entry.live.sinceRead = null;
   try {
     const result = await newest.current.load(signal);
     if (signal.aborted) return;
@@ -177,9 +199,11 @@ async function read(entry: Entry, signal: AbortSignal) {
       entry.goodAt = null;
       publish(entry, null, null);
     } else if (result.ok) {
+      const wasSilent = entry.snapshot.failure?.reason === 'unreachable';
       entry.goodAt = Date.now();
       arm(entry);
       publish(entry, result.data, null);
+      if (wasSilent) answeredAgain();
       const overtook = entry.live?.sinceRead;
       if (entry.live && overtook) {
         entry.live.sinceRead = null;
@@ -194,7 +218,7 @@ async function read(entry: Entry, signal: AbortSignal) {
 }
 
 function watch(entry: Entry, read: LiveRead<unknown>) {
-  const live: NonNullable<Entry['live']> = { read, up: false, sinceRead: null, stop: () => undefined };
+  const live: NonNullable<Entry['live']> = { read, up: false, heardAt: 0, sinceRead: null, stop: () => undefined };
   entry.live = live;
   live.stop = market.watch(read.channel, {
     update: (update) => {
@@ -207,8 +231,6 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
       live.sinceRead = null;
       if (!live.up) return;
       live.up = false;
-      entry.goodAt = Date.now();
-      arm(entry);
       publish(entry, newestOf(entry), entry.snapshot.failure);
       if (entry.parked) restart(entry);
     },
@@ -218,13 +240,19 @@ function watch(entry: Entry, read: LiveRead<unknown>) {
 function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUpdate, justRead = false) {
   const newest = newestOf(entry);
   if (newest === null) return;
+  if (!justRead && live.read.skips?.(newest, update)) {
+    if (entry.timer === undefined) return;
+    restart(entry);
+    live.sinceRead = update;
+    return;
+  }
   const next = live.read.apply(newest, update);
   if (next === undefined) return;
   live.up = true;
-  if (entry.timer !== undefined) {
+  live.heardAt = Date.now();
+  if (entry.timer !== undefined && !entry.parked) {
     clearTimeout(entry.timer);
-    entry.timer = undefined;
-    entry.parked = true;
+    park(entry, live);
   }
   entry.goodAt = Date.now();
   arm(entry);
@@ -239,7 +267,7 @@ const staleAfter = (entry: Entry) => Math.max(MIN_STALE_MS, STALE_INTERVALS * ev
 const fresh = (entry: Entry) => entry.goodAt !== null && Date.now() - entry.goodAt <= staleAfter(entry);
 
 function expireIfOld(entry: Entry) {
-  if (entry.snapshot.data === null || entry.live?.up || fresh(entry)) return;
+  if (entry.snapshot.data === null || fresh(entry)) return;
   publish(entry, null, entry.snapshot.failure ?? { ok: false, reason: 'unreachable', code: READ_STALE, message: '' });
 }
 
@@ -249,24 +277,34 @@ function arm(entry: Entry) {
     () => {
       entry.expiry = undefined;
       expireIfOld(entry);
-      if (entry.snapshot.data !== null) arm(entry);
+      if (entry.snapshot.data !== null) return arm(entry);
+      if (!entry.parked) return;
+      clearTimeout(entry.timer);
+      entry.again();
     },
     staleAfter(entry) + 1,
   );
 }
 
-let watching = false;
-function watchVisibility() {
-  if (watching || typeof document === 'undefined') return;
-  watching = true;
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') return;
-    for (const entry of entries.values()) {
-      if (entry.goodAt === null || fresh(entry)) continue;
-      expireIfOld(entry);
-      restart(entry);
-    }
-  });
+let unlink: (() => void) | null = null;
+function watchTheLink(): () => void {
+  const shown = () => void (document.visibilityState !== 'hidden' && catchUp());
+  const page = typeof document === 'undefined' ? null : document;
+  page?.addEventListener('visibilitychange', shown);
+  const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
+  return () => {
+    page?.removeEventListener('visibilitychange', shown);
+    stopLink();
+  };
+}
+
+function catchUp() {
+  for (const entry of entries.values()) {
+    const { failure } = entry.snapshot;
+    if (failure === null && (entry.goodAt === null || fresh(entry))) continue;
+    expireIfOld(entry);
+    restart(entry);
+  }
 }
 
 function publish(entry: Entry, data: unknown, failure: Failure) {

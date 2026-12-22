@@ -11,7 +11,7 @@ Where this file disagrees with AGENTS.md or the code, they win. Tooling reads th
 
 - Unauthenticated `/ready` is for load balancers; svc-edge `/ready` omits `disabledModules`. The halt list is `GET /admin/status` and `GET /admin/kill-switches`. A frozen ledger leaves LB rotation but `/health` stays 200. An edge kill cannot halt `svc-ws`.
 - svc-trade `/ready` 503: engine sequence regression against `trade.fills` or unreadable engine counter. No `/metrics`.
-- Resting orders replay with no local proof of ledger holds; compare with `POST /reconcile`. `TRADE_RECONCILE_JOBS_ENABLED` defaults off; alarm only, never auto-delete funded orders.
+- Resting orders replay with no local proof of ledger holds; compare with `POST /reconcile`. `TRADE_RECONCILE_JOBS_ENABLED` defaults off ([`../ENGINE-LEDGER-RECONCILE-HANDOFF.md`](../ENGINE-LEDGER-RECONCILE-HANDOFF.md)); alarm only, never auto-delete funded orders.
 
 ## 2. Contain
 
@@ -25,7 +25,7 @@ Where this file disagrees with AGENTS.md or the code, they win. Tooling reads th
 
 ## 4. Restore is not authorized by this runbook
 
-A local `ledger`-schema drill ran; it does not authorize `pg_restore`, journal replay, volume copying or cutover. Production/PITR/off-host and coordinated restore are unproven; restoring only one of journal and Postgres fills causes the sequence-regression 503 ([`../adr/2026-08-07-fill-sequence-key-stays.md`](../adr/2026-08-07-fill-sequence-key-stays.md)). Unfreeze only when posting is legal on the proved book (Denon).
+A local `ledger`-schema drill ran ([`../MONEY-BACKUP-RESTORE-DRILL.md`](../archive/MONEY-BACKUP-RESTORE-DRILL.md)); it does not authorize `pg_restore`, journal replay, volume copying or cutover. Production/PITR/off-host and coordinated restore are unproven; restoring only one of journal and Postgres fills causes the sequence-regression 503 ([`../adr/2026-08-07-fill-sequence-key-stays.md`](../adr/2026-08-07-fill-sequence-key-stays.md)). Unfreeze only when posting is legal on the proved book (Denon).
 
 ## 5. After contain
 

@@ -1,0 +1,463 @@
+import type { IconName } from '@intafaced/ui/app';
+import { num } from '../data/figures';
+import { partOf, type VenueOrder, type VenuePosition } from '../features/trade/venue-api';
+import type { DeskAsk } from '../shared/desk-ask';
+import { formatAmount, parseAmount } from '../shared/money';
+import type { AnswerCopy } from './search-answer-copy';
+import type { AskedAmount, SearchAsk } from './search-ask';
+
+export interface AnswerMarket {
+  symbol: string;
+  name: string;
+  coin: string;
+  coinName: string;
+  perp: boolean;
+  last: string | null;
+  lot: string;
+  desk: string;
+}
+
+export interface OwnAccount {
+  connected: boolean;
+  positions: readonly VenuePosition[] | null;
+  orders: readonly VenueOrder[] | null;
+  spotFree: ((coin: string) => string | null) | null;
+  hidden: boolean;
+}
+
+export type SpotDraft = { asset: string; symbol: string; side: 'buy' | 'sell'; amount: string; inCoin: boolean };
+export type AnswerAct =
+  | { do: 'desk'; ask: DeskAsk; desk: string }
+  | { do: 'spot'; draft: SpotDraft }
+  | { do: 'type'; text: string }
+  | { do: 'open'; href: string };
+
+export interface AnswerRow {
+  key: string;
+  label: string;
+  hint: string;
+  tag: string;
+  icon: IconName;
+  act: AnswerAct;
+  value?: { text: string; trend: 'gain' | 'loss' | 'flat' };
+}
+export interface Answer {
+  rows: AnswerRow[];
+  note: string | null;
+  choose: boolean;
+}
+
+export interface AnswerWorld {
+  markets: readonly AnswerMarket[];
+  account: OwnAccount;
+  onFutures: boolean;
+  spotForm: boolean;
+  typed: string;
+  top: readonly string[];
+  near: (word: string) => string | null;
+  t: AnswerCopy;
+}
+
+const ONE = 10n ** 18n;
+const HIDDEN = '••••';
+const SMALLEST_DOLLAR_ORDER = ONE;
+const EXAMPLE_DOLLARS = '$50';
+
+const answer = (rows: AnswerRow[], note: string | null = null, choose = false): Answer => ({ rows, note, choose });
+const isLive = (o: VenueOrder) => (o.status === 'open' || o.status === 'partially_filled') && o.venueClientOrderId !== null;
+const held = (p: VenuePosition) => parseAmount(p.size) > 0n;
+const protects = (o: VenueOrder) => o.reduceOnly || Boolean(o.trigger);
+
+export const coinOfMarket = (markets: readonly AnswerMarket[], symbol: string) => markets.find((m) => m.symbol === symbol) ?? null;
+
+export function answerAsk(ask: SearchAsk, world: AnswerWorld): Answer {
+  const { t } = world;
+  const said = ask.unread.join(' ');
+  const coinName = ask.coin ? (world.markets.find((m) => m.coin === ask.coin)?.coinName ?? ask.coin) : null;
+  if (said && ask.coin === null && !(ask.verb === 'cancel' || ask.verb === 'close' ? /\d/.test(said) : false))
+    return answer(examples(ask, world), t('No such coin', { words: said }));
+  if (said) return answer(examples(ask, world), t(/^[\d.,]*[.,][\d.,]*$/.test(said) ? 'Number not read' : 'Not read', { words: said }));
+  switch (ask.verb) {
+    case 'buy':
+    case 'sell':
+      return ask.coin && coinName ? trades({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
+    case 'close':
+      return closes(ask.coin, coinName, ask.percent, world);
+    case 'cancel':
+      return cancels(ask.coin, coinName, ask.side, world);
+    case 'alert':
+      return ask.coin && coinName ? alerts({ ...ask, coin: ask.coin }, coinName, world) : answer(examples(ask, world), t('Which coin'));
+    default:
+      return ask satisfies never;
+  }
+}
+
+const typeRow = (text: string, label: string, t: AnswerCopy, icon: IconName = 'arrow'): AnswerRow => ({
+  key: `try:${text}`,
+  label,
+  hint: '',
+  tag: t('Try'),
+  icon,
+  act: { do: 'type', text },
+});
+
+function pickCoin(verb: 'buy' | 'sell' | 'alert', { markets, top, t }: AnswerWorld): AnswerRow[] {
+  return top.flatMap((coin) => {
+    const name = markets.find((m) => m.coin === coin)?.coinName;
+    if (!name) return [];
+    const word = coin.toLowerCase();
+    if (verb === 'alert') return typeRow(`tell me when ${word} hits `, t('Alert open', { coin: name }), t, 'bell');
+    return typeRow(`${verb} ${word} `, t(verb === 'buy' ? 'Buy open' : 'Sell open', { coin: name }), t, 'trade');
+  });
+}
+
+function corrected({ typed, near }: AnswerWorld): string | null {
+  let changed = false;
+  const words = typed.split(/\s+/).map((word) => {
+    const coin = near(word);
+    if (coin) changed = true;
+    return coin ? coin.toLowerCase() : word;
+  });
+  return changed ? words.join(' ') : null;
+}
+
+function examples(ask: SearchAsk, world: AnswerWorld): AnswerRow[] {
+  const { markets, t, top } = world;
+  const meant = corrected(world);
+  if (meant) return [typeRow(meant, meant, t)];
+  if (ask.coin === null && !ask.unread.length && (ask.verb === 'buy' || ask.verb === 'sell' || ask.verb === 'alert'))
+    return pickCoin(ask.verb, world);
+  const coin = (ask.coin ?? top[0] ?? 'BTC').toLowerCase();
+  const last = markets.find((m) => m.coin.toLowerCase() === coin)?.last;
+  const text = {
+    buy: `buy ${coin} ${EXAMPLE_DOLLARS}`,
+    sell: `sell half my ${coin}`,
+    close: `close ${coin}`,
+    cancel: `cancel my ${coin} orders`,
+    alert: last ? `tell me when ${coin} hits ${formatAmount(parseAmount(last))}` : `tell me when ${coin} hits `,
+  }[ask.verb];
+  return [typeRow(text, text, t)];
+}
+
+const partWord = (percent: number, t: AnswerCopy) => (percent === 50 ? t('half') : t('percent', { percent: String(percent) }));
+const times = (a: string, b: string) => formatAmount((parseAmount(a) * parseAmount(b)) / ONE);
+const coinsFor = (dollars: string, market: AnswerMarket): string | null => {
+  if (market.last === null || parseAmount(market.last) <= 0n) return null;
+  const raw = (parseAmount(dollars) * ONE) / parseAmount(market.last);
+  const lot = parseAmount(market.lot);
+  return formatAmount(lot > 0n ? (raw / lot) * lot : raw);
+};
+
+type TradeAsk = Extract<SearchAsk, { verb: 'buy' | 'sell' }> & { coin: string };
+
+function readingsOf(amount: AskedAmount | null): ({ in: 'dollars' | 'coins'; amount: string } | null)[] {
+  if (amount === null || amount.in === 'share') return [null];
+  if (amount.in !== 'either') return [{ in: amount.in, amount: amount.amount }];
+  const coins = { in: 'coins' as const, amount: amount.amount };
+  return parseAmount(amount.amount) < SMALLEST_DOLLAR_ORDER ? [coins] : [{ in: 'dollars', amount: amount.amount }, coins];
+}
+
+function trades(ask: TradeAsk, coinName: string, world: AnswerWorld): Answer {
+  const { t, markets, spotForm, onFutures } = world;
+  const mine = markets.filter((m) => m.coin === ask.coin);
+  const perp = ask.venue === 'spot' ? undefined : mine.find((m) => m.perp);
+  const spotMarket = ask.venue === 'futures' ? undefined : mine.find((m) => !m.perp);
+  if (!perp && !spotMarket)
+    return answer(
+      [],
+      t(ask.venue === 'spot' ? 'Not on spot' : ask.venue === 'futures' ? 'Not on futures' : 'Not traded', { coin: coinName }),
+    );
+  if (ask.amount?.in === 'share')
+    return ask.verb === 'sell' ? sellsPart(ask, ask.amount.percent, coinName, world) : answer(examples(ask, world), t('Say how much'));
+  const readings = readingsOf(ask.amount);
+  const futures = perp ? readings.map((reading) => futuresRow(ask, reading, perp, world)) : [];
+  if (spotMarket && ask.limit !== null) {
+    if (futures.length) return chosenOf(futures, readings.length, t);
+    return answer(
+      [
+        {
+          key: 'spot-desk',
+          label: t('Spot desk', { coin: coinName }),
+          hint: spotMarket.name,
+          tag: t('Spot'),
+          icon: 'trade',
+          act: { do: 'open', href: spotMarket.desk },
+        },
+      ],
+      t('Spot limit'),
+    );
+  }
+  const free = spotMarket ? (world.account.spotFree?.(ask.coin) ?? null) : null;
+  const canSpot = spotMarket && spotForm && (ask.verb === 'buy' || (free !== null && parseAmount(free) > 0n));
+  const spot = canSpot ? readings.map((reading) => spotRow(ask, reading, spotMarket, t)) : [];
+  if (!futures.length && !spot.length) {
+    if (spotMarket && ask.verb === 'buy')
+      return answer([
+        {
+          key: 'spot-desk',
+          label: t('Spot desk', { coin: coinName }),
+          hint: spotMarket.name,
+          tag: t('Spot'),
+          icon: 'trade',
+          act: { do: 'open', href: spotMarket.desk },
+        },
+      ]);
+    return answer([], t('Nothing to sell', { coin: coinName }));
+  }
+  return chosenOf(onFutures || ask.venue === 'futures' ? [...futures, ...spot] : [...spot, ...futures], readings.length, t);
+}
+
+const chosenOf = (rows: AnswerRow[], readings: number, t: AnswerCopy): Answer =>
+  readings > 1 ? answer(rows, t('Which reading'), true) : answer(rows);
+
+function tradeLabel(
+  verb: 'buy' | 'sell',
+  reading: { in: 'dollars' | 'coins'; amount: string } | null,
+  market: AnswerMarket,
+  t: AnswerCopy,
+): string {
+  if (reading === null) return t(verb === 'buy' ? 'Buy open' : 'Sell open', { coin: market.coinName });
+  return reading.in === 'dollars'
+    ? t(verb === 'buy' ? 'Buy dollars' : 'Sell dollars', { dollars: num.moneyExact(reading.amount), coin: market.coinName })
+    : t(verb === 'buy' ? 'Buy coins' : 'Sell coins', { amount: num.exact(reading.amount), symbol: market.coin });
+}
+
+function worthOf(reading: { in: 'dollars' | 'coins'; amount: string }, market: AnswerMarket, t: AnswerCopy, at = market.last): string {
+  const priced = { ...market, last: at };
+  if (reading.in === 'coins') return at === null ? t('No price') : t('About dollars', { dollars: num.money(times(reading.amount, at)) });
+  const coins = coinsFor(reading.amount, priced);
+  return coins === null ? t('No price') : t('About coins', { amount: num.exact(coins), symbol: market.coin });
+}
+
+const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+
+function futuresRow(
+  ask: TradeAsk,
+  reading: { in: 'dollars' | 'coins'; amount: string } | null,
+  market: AnswerMarket,
+  { t, account }: AnswerWorld,
+): AnswerRow {
+  const at = ask.limit ? t('At limit', { market: market.name, price: num.price(ask.limit) }) : t('At market', { market: market.name });
+  const position = account.positions?.find((p) => p.symbol === market.symbol && held(p));
+  const size =
+    reading === null
+      ? null
+      : reading.in === 'coins'
+        ? reading.amount
+        : coinsFor(reading.amount, { ...market, last: ask.limit ?? market.last });
+  return {
+    key: `futures:${ask.verb}:${reading?.in ?? 'open'}`,
+    label: tradeLabel(ask.verb, reading, market, t),
+    hint:
+      reading === null
+        ? t('Choose amount', { market: market.name })
+        : line(
+            ask.limit ? at : null,
+            worthOf(reading, market, t, ask.limit ?? market.last),
+            position && size && !account.hidden ? afterTrade(position, ask.verb, size, market, t) : null,
+            ask.limit ? null : at,
+          ),
+    tag: t('Futures'),
+    icon: 'trade',
+    act: {
+      do: 'desk',
+      desk: market.desk,
+      ask: {
+        kind: 'order',
+        symbol: market.symbol,
+        side: ask.verb,
+        reduceOnly: false,
+        ...(reading?.in === 'coins' ? { size: reading.amount } : {}),
+        ...(reading?.in === 'dollars' ? { value: reading.amount } : {}),
+        ...(ask.limit ? { price: ask.limit } : {}),
+      },
+    },
+  };
+}
+
+function afterTrade(position: VenuePosition, verb: 'buy' | 'sell', size: string, market: AnswerMarket, t: AnswerCopy): string {
+  const side = t(position.side);
+  if ((position.side === 'long') === (verb === 'buy')) return t('After added', { side });
+  const left = parseAmount(position.size) - parseAmount(size);
+  if (left === 0n) return t('After flat', { side });
+  const amount = num.exact(formatAmount(left < 0n ? -left : left));
+  return left > 0n
+    ? t('After left', { amount, symbol: market.coin, side })
+    : t('After turned', { amount, symbol: market.coin, side, other: t(position.side === 'long' ? 'short' : 'long') });
+}
+
+function spotRow(
+  ask: TradeAsk,
+  reading: { in: 'dollars' | 'coins'; amount: string } | null,
+  market: AnswerMarket,
+  t: AnswerCopy,
+): AnswerRow {
+  const sellsDollars = ask.verb === 'sell' && reading?.in === 'dollars' ? coinsFor(reading.amount, market) : null;
+  const draft: SpotDraft = {
+    asset: market.coin,
+    symbol: market.symbol,
+    side: ask.verb,
+    amount: reading === null ? '' : ask.verb === 'sell' && reading.in === 'dollars' ? (sellsDollars ?? '') : reading.amount,
+    inCoin: reading?.in === 'coins',
+  };
+  return {
+    key: `spot:${ask.verb}:${reading?.in ?? 'open'}`,
+    label: tradeLabel(ask.verb, reading, market, t),
+    hint:
+      reading === null
+        ? t('Choose amount spot', { market: market.name })
+        : line(worthOf(reading, market, t), t('At market', { market: market.name })),
+    tag: t('Spot'),
+    icon: ask.verb === 'buy' ? 'deposit' : 'withdraw',
+    act: { do: 'spot', draft },
+  };
+}
+
+function sellsPart(ask: TradeAsk, percent: number, coinName: string, world: AnswerWorld): Answer {
+  const { t, account, markets, spotForm, onFutures } = world;
+  const rows: AnswerRow[] = [];
+  const positions =
+    ask.venue === 'spot' ? [] : (account.positions ?? []).filter((p) => held(p) && coinOfMarket(markets, p.symbol)?.coin === ask.coin);
+  const long = positions.find((p) => p.side === 'long');
+  const close = long ? closeRow(long, percent, world) : null;
+  if (close) rows.push(close);
+  const spotMarket = ask.venue === 'futures' ? undefined : markets.find((m) => !m.perp && m.coin === ask.coin);
+  const free = spotMarket ? (account.spotFree?.(ask.coin) ?? null) : null;
+  if (spotMarket && spotForm && free !== null && parseAmount(free) > 0n) {
+    const amount = partOf(free, percent, spotMarket.lot);
+    if (parseAmount(amount) > 0n)
+      rows.push({
+        key: 'spot:sell:part',
+        label:
+          percent === 100 ? t('Sell all spot', { coin: coinName }) : t('Sell part spot', { part: partWord(percent, t), coin: coinName }),
+        hint: line(account.hidden ? HIDDEN : `${num.exact(amount)} ${ask.coin}`, t('At market', { market: spotMarket.name })),
+        tag: t('Spot'),
+        icon: 'withdraw',
+        act: { do: 'spot', draft: { asset: ask.coin, symbol: spotMarket.symbol, side: 'sell', amount, inCoin: true } },
+      });
+  }
+  if (rows.length > 1) return answer(onFutures ? rows : [...rows].reverse(), t('Which order'), true);
+  if (rows.length) return answer(rows);
+  const short = positions.find((p) => p.side === 'short');
+  const buyBack = short ? closeRow(short, percent, world) : null;
+  if (buyBack) return answer([buyBack], t('Is short', { coin: coinName }));
+  if (long || (free !== null && parseAmount(free) > 0n)) return answer([], t('Too small', { coin: coinName }));
+  return answer(
+    [],
+    account.connected ? t(account.positions === null ? 'Positions wait' : 'Nothing to sell', { coin: coinName }) : t('No wallet'),
+  );
+}
+
+export function closeRow(position: VenuePosition, percent: number, { markets, account, t }: AnswerWorld): AnswerRow | null {
+  const market = coinOfMarket(markets, position.symbol);
+  if (!market) return null;
+  const size = percent === 100 ? position.size : partOf(position.size, percent, market.lot);
+  if (parseAmount(size) <= 0n) return null;
+  const words = { coin: market.coinName, side: t(position.side) };
+  const amount = account.hidden ? HIDDEN : num.exact(size);
+  return {
+    key: `close:${position.symbol}:${percent}`,
+    label: percent === 100 ? t('Close whole', words) : t('Close part', { ...words, part: partWord(percent, t) }),
+    hint: line(t(position.side === 'long' ? 'Close hint sell' : 'Close hint buy', { amount, symbol: market.coin })),
+    tag: t('Position'),
+    icon: 'scale',
+    act: {
+      do: 'desk',
+      desk: market.desk,
+      ask: { kind: 'order', symbol: position.symbol, side: position.side === 'long' ? 'sell' : 'buy', size, reduceOnly: true },
+    },
+  };
+}
+
+function closes(coin: string | null, coinName: string | null, percent: number, world: AnswerWorld): Answer {
+  const { t, account, markets } = world;
+  if (!account.connected) return answer([], t('No wallet'));
+  if (account.positions === null) return answer([], t('Positions wait'));
+  const wanted = account.positions.filter((p) => held(p) && (coin === null || coinOfMarket(markets, p.symbol)?.coin === coin));
+  const rows = wanted.flatMap((p) => closeRow(p, percent, world) ?? []);
+  if (!wanted.length) return answer([], coinName ? t('No position', { coin: coinName }) : t('No positions'));
+  if (!rows.length) return answer([], t('Too small', { coin: coinName ?? '' }));
+  return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
+}
+
+export function cancelRow(order: VenueOrder, { markets, t, account }: AnswerWorld): AnswerRow | null {
+  const market = coinOfMarket(markets, order.symbol);
+  if (!market || !order.venueClientOrderId) return null;
+  return {
+    key: `cancel:${order.venueClientOrderId}`,
+    label: t(order.side === 'buy' ? 'Cancel one buy' : 'Cancel one sell', {
+      amount: account.hidden ? HIDDEN : num.exact(order.remaining),
+      symbol: market.coin,
+    }),
+    hint: line(
+      t('Order at', { price: num.price(order.trigger?.price ?? order.price) }),
+      market.name,
+      protects(order) ? t('Protects this') : null,
+    ),
+    tag: t('Order'),
+    icon: 'close',
+    act: { do: 'desk', desk: market.desk, ask: { kind: 'cancel', name: market.coin, ids: [order.venueClientOrderId] } },
+  };
+}
+
+function cancels(coin: string | null, coinName: string | null, side: 'buy' | 'sell' | null, world: AnswerWorld): Answer {
+  const { t, account, markets } = world;
+  if (!account.connected) return answer([], t('No wallet'));
+  if (account.orders === null) return answer([], t('Orders wait'));
+  const wanted = account.orders.filter(
+    (o) => isLive(o) && (coin === null || coinOfMarket(markets, o.symbol)?.coin === coin) && (side === null || o.side === side),
+  );
+  const single = wanted.flatMap((o) => cancelRow(o, world) ?? []);
+  if (!single.length) return answer([], coinName ? t('No coin orders', { coin: coinName }) : t('No orders'));
+  if (single.length === 1) return answer(single);
+  const guards = wanted.filter(protects).length;
+  const desk = coinOfMarket(markets, wanted[0]!.symbol)?.desk ?? '';
+  const every: AnswerRow = {
+    key: `cancel:all:${coin ?? ''}:${side ?? ''}`,
+    label: coinName ? t('Cancel count', { count: wanted.length, coin: coinName }) : t('Cancel count all', { count: wanted.length }),
+    hint: guards ? t('Protects count', { count: guards }) : '',
+    tag: t('Order'),
+    icon: 'close',
+    act: {
+      do: 'desk',
+      desk,
+      ask: { kind: 'cancel', name: coin ? t('Orders of coin', { coin }) : t('All orders'), ids: wanted.map((o) => o.venueClientOrderId!) },
+    },
+  };
+  return answer([every, ...single]);
+}
+
+export function alertRow(market: AnswerMarket, price: string | null, said: 'above' | 'below' | null, t: AnswerCopy): AnswerRow {
+  const last = market.last;
+  const far = price === null || last === null ? 0n : parseAmount(price) - parseAmount(last);
+  const crosses = said ?? (far > 0n ? 'above' : far < 0n ? 'below' : null);
+  const already = said !== null && far !== 0n && (said === 'above') !== far > 0n;
+  const from = last === null ? '' : num.price(last);
+  return {
+    key: `alert:${market.symbol}`,
+    label: price === null ? t('Alert open', { coin: market.coinName }) : t('Alert at', { coin: market.coinName, price: num.price(price) }),
+    hint:
+      price === null
+        ? t('Alert form')
+        : last === null
+          ? t('No price')
+          : already
+            ? t(said === 'above' ? 'Alert already above' : 'Alert already below', { price: from })
+            : crosses
+              ? t(crosses === 'above' ? 'Alert rises' : 'Alert falls', { price: from })
+              : '',
+    tag: t('Alert'),
+    icon: 'bell',
+    act: {
+      do: 'desk',
+      desk: market.desk,
+      ask: { kind: 'alert', symbol: market.symbol, ...(price === null ? {} : { price }), ...(crosses ? { crosses } : {}) },
+    },
+  };
+}
+
+function alerts(ask: Extract<SearchAsk, { verb: 'alert' }> & { coin: string }, coinName: string, { markets, t }: AnswerWorld): Answer {
+  const mine = markets.filter((m) => m.coin === ask.coin);
+  const market = mine.find((m) => m.perp) ?? mine[0];
+  return market ? answer([alertRow(market, ask.price, ask.crosses, t)]) : answer([], t('Not traded', { coin: coinName }));
+}

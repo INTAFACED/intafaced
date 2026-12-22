@@ -54,13 +54,6 @@ export default defineConfig({
     // of every page open in the worker; the step's own picture, the whole of the test's own page, is journey.mjs `stepPicture`.
     screenshot: 'on',
     trace: 'retain-on-failure',
-    launchOptions: {
-      // External: Chromium can stop a page for good when it draws in software. A tile drawn ahead of view goes to a
-      // best-effort job; that job can end without waking the one that shows the frame, and the page then waits in
-      // LayerTreeHost::WaitForCommitCompletion with every thread idle. The switch keeps tiles out
-      // of that job. A Chromium that drops the switch brings back the shard's "a page froze" line.
-      args: ['--disable-best-effort-tasks'],
-      ...(process.env.JOURNEY_CHROMIUM ? { executablePath: process.env.JOURNEY_CHROMIUM } : {}),
-    },
+    launchOptions: process.env.JOURNEY_CHROMIUM ? { executablePath: process.env.JOURNEY_CHROMIUM } : {},
   },
 });

@@ -1,4 +1,3 @@
-import { Depth } from '../summit/Depth';
 import { useSummit } from '../summit/summit-context';
 import { memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -725,8 +724,7 @@ interface BookColumnProps {
 
 function useBookChoice(symbol: string, only: BookColumnProps['only'], spot: boolean) {
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
-  const summit = useSummit() && only === 'book' && !spot;
-  const [zoom, setZoom] = useState<number>(spot || summit ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
+  const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
   const [ownSize, setSize] = useState<string | null>(null);
   const [sizeFor, setSizeFor] = useState(symbol);
   const [hidePnl, setHidePnl] = useState(false);
@@ -760,7 +758,6 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
   const { timeZone } = usePreferences();
   const { tab, setTab, zoom, setZoom, ownSize, setSize, hidePnl, setHidePnl } = choice;
   const inSummit = useSummit();
-  const Ladder = inSummit && only === 'book' && !spot ? Depth : BookLadder;
   const symbol = market.symbol;
   const book = useVenueBook(symbol, BOOK_DEPTH);
   const smallestAt = (price: string | null) => smallestSize(price, market.lotSize, market.minOrderNotional ?? null);
@@ -798,7 +795,7 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
   const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
   const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   const ladder = book.data ? (
-    <Ladder
+    <BookLadder
       {...withDepth(asks, bids)}
       formatPrice={onTick}
       formatAmount={onLot}
@@ -1116,7 +1113,7 @@ function SpotFigures({ market }: { market: VenueMarket }) {
   );
 }
 
-function LadderFlatten({
+export function LadderFlatten({
   market,
   layers,
   flatten,
@@ -1151,6 +1148,7 @@ function LadderFlatten({
       size="sm"
       className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
       data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
+      data-desk-key="flatten"
       data-holding={holding || undefined}
       disabled={!layers.owner || nothing}
       aria-label={head ? why : t('Flatten market', { symbol })}

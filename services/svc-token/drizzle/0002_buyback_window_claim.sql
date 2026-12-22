@@ -5,7 +5,9 @@
 -- ── Buyback: claim the window BEFORE the burn, and make overlap impossible ───
 --
 -- Two defects, both of which moved real value. Neither fix decides an economic
--- number: not a window length, not a cadence, not a rate.
+-- number: not a window length, not a cadence, not a rate. See
+-- docs/adr/2026-08-04-token-economics-outcomes.md ("The defect to fix
+-- regardless of any number").
 --
 -- 1. ORDERING. `recordBuyback` posted the burn FIRST and only then inserted the
 --    run row `ON CONFLICT (id) DO NOTHING`. But the guarding index was on the
@@ -36,7 +38,8 @@
 --    — under closed `[from, to]`, [Jul, Aug] and [Aug, Sep] would collide on
 --    the single shared instant and a gapless revenue series would be
 --    unsettleable. It fixes the BOUNDARY rule only. How long a window is, how
---    often one runs, and whether the series must be gapless remain the owner's.
+--    often one runs, and whether the series must be gapless remain the owner's
+--    (ADR: "the numbers that are the owner's").
 
 -- Pre-flight. An exclusion constraint cannot be added over data that already
 -- violates it, and Postgres does not accept NOT VALID for one. If historical

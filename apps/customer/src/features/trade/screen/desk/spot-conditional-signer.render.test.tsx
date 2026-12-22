@@ -15,6 +15,10 @@ import { VenueConditionalOrders } from './VenueConditionalOrders';
 
 const createSpotOrder = vi.fn();
 const submit = vi.fn();
+const spotOrders = vi.fn();
+const modifySpotOrder = vi.fn();
+const cancelSpotOrder = vi.fn();
+const reviewSpotOrder = vi.fn();
 const walletSign = vi.fn();
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -67,6 +71,11 @@ const typedData = {
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  spotOrders.mockReset().mockResolvedValue({ ok: true, data: { orders: [] } });
+  modifySpotOrder.mockReset().mockResolvedValue({ ok: true, data: {} });
+  cancelSpotOrder.mockReset().mockResolvedValue({ ok: true, data: {} });
+  reviewSpotOrder.mockReset().mockResolvedValue({ ok: true, data: { legs: [LEG] } });
   createSpotOrder.mockReset().mockImplementation(async (req: { signer?: { role: string; address: string } }) => ({
     ok: true,
     data: {
@@ -85,13 +94,14 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.useRealTimers();
 });
 
 function render(signing: SessionSigning | null) {
   act(() =>
     root.render(
       <TestVenueProvider
-        api={{ submit, createSpotOrder, spotOrders: async () => ({ ok: true, data: { orders: [] } }) }}
+        api={{ submit, createSpotOrder, reviewSpotOrder, spotOrders, modifySpotOrder, cancelSpotOrder }}
         wallet={{ sign: walletSign }}
       >
         <DeskSigningContext.Provider value={signing}>
@@ -111,21 +121,44 @@ function type(label: string, value: string) {
   });
 }
 
-async function placeStopLimit() {
+const LEG = {
+  role: 'stop',
+  side: 'sell',
+  liquidity: 'taker',
+  price: '94',
+  quantity: '1',
+  venueFeeBps: '3.5',
+  builderFeeBps: '0',
+  estimatedFee: '0.03',
+  feeAsset: 'USDC',
+};
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+async function press(name: string) {
+  const found = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+  if (!found) throw new Error(`no "${name}" button`);
+  await act(async () => found.click());
+  await pass(10);
+}
+async function confirm(name: string) {
+  await pass(700);
+  await press(name);
+}
+function fillStopLimit() {
   type('Size', '1');
   type('Trigger price', '95');
   type('Limit price', '94');
-  const place = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Place order')!;
-  await act(async () => {
-    place.click();
-  });
+}
+async function placeStopLimit() {
+  fillStopLimit();
+  await press('Review');
+  if (host.querySelector('[data-testid="spot-conditional-place"]')) await confirm('Place order');
 }
 
 describe('a spot stop the venue holds, on a session-key venue', () => {
   it('is prepared for the live session key, which signs it with no wallet prompt', async () => {
     render({ tradesSignedBy: 'session_key', live });
     await placeStopLimit();
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit).toHaveBeenCalledTimes(1);
     expect(createSpotOrder).toHaveBeenCalledTimes(1);
     expect(createSpotOrder.mock.calls[0]![0]).toMatchObject({ kind: 'stop_limit', signer: { role: 'agent', address: AGENT } });
     expect(walletSign).not.toHaveBeenCalled();
@@ -140,9 +173,7 @@ describe('a spot stop the venue holds, on a session-key venue', () => {
   it('with no session on such a venue, is refused naming the session, and nothing is prepared', async () => {
     render({ tradesSignedBy: 'session_key', live: null });
     await placeStopLimit();
-    await vi.waitFor(() =>
-      expect(host.querySelector('[data-testid="spot-conditional-refusal"]')?.textContent).toContain('trade.venue_session_needed'),
-    );
+    expect(host.querySelector('[data-testid="spot-conditional-refusal"]')?.textContent).toContain('trade.venue_session_needed');
     expect(createSpotOrder).not.toHaveBeenCalled();
   });
 
@@ -150,9 +181,95 @@ describe('a spot stop the venue holds, on a session-key venue', () => {
     walletSign.mockResolvedValue({ status: 'signed', signature: '0xsig' });
     render({ tradesSignedBy: 'owner_wallet', live: null });
     await placeStopLimit();
-    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit).toHaveBeenCalledTimes(1);
     expect(createSpotOrder.mock.calls[0]![0]).toMatchObject({ signer: { role: 'owner', address: OWNER } });
     expect(walletSign).toHaveBeenCalledTimes(1);
     expect(submit.mock.calls[0]![1]).toEqual({ digest: `0x${'cd'.repeat(32)}`, signature: '0xsig', signedBy: OWNER });
+  });
+});
+
+describe('a spot conditional order is placed, changed and cancelled only after its one review', () => {
+  const ARMED = {
+    id: 'TEST-1',
+    clientOrderId: 'sc-TEST',
+    kind: 'stop_limit',
+    symbol: 'PURR-USDC',
+    side: 'sell',
+    quantity: '5',
+    status: 'armed',
+    restsOn: 'engine',
+    label: 'TEST engine',
+    triggerPrice: '95',
+    limitPrice: '94',
+    referencePrice: '100',
+    legs: [{ role: 'stop', side: 'sell', type: 'limit', price: '94', triggerPrice: '95', quantity: '5', status: 'armed', filled: null }],
+  };
+  const holds = (...orders: object[]) => spotOrders.mockResolvedValue({ ok: true, data: { orders } });
+  const shown = (testId: string) => host.querySelector(`[data-testid="${testId}"]`)?.textContent ?? null;
+  const wallet = { tradesSignedBy: 'owner_wallet', live: null } as const;
+  const show = async () => {
+    walletSign.mockResolvedValue({ status: 'signed', signature: '0xsig' });
+    render(wallet);
+    await pass(10);
+  };
+
+  // Catches: "Place order" sending the order on its one press, before its trigger, limit and fees were shown.
+  it('Review shows the order and its fees and sends nothing; a second press on Place order cannot send it twice', async () => {
+    await show();
+    fillStopLimit();
+    await press('Review');
+    expect(shown('spot-conditional-place')).toContain('Sell 1 PURR');
+    expect(shown('spot-conditional-place')).toContain('95 USDC');
+    expect(shown('spot-conditional-review')).toContain('taker fee 3.5 bps');
+    expect(createSpotOrder).not.toHaveBeenCalled();
+    await pass(700);
+    const place = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Place order')!;
+    await act(async () => {
+      place.click();
+      place.click();
+    });
+    await pass(10);
+    expect(createSpotOrder).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: a lost answer worded as a refusal, and a repeat sent under a new id, which could place it twice.
+  it('no answer is said to be unknown, and asking again uses the same id', async () => {
+    createSpotOrder.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
+    await show();
+    await placeStopLimit();
+    expect(shown('spot-conditional-refusal')).toContain('No answer came back, so your order may be placed');
+    await placeStopLimit();
+    const ids = createSpotOrder.mock.calls.map(([asked]) => (asked as { clientOrderId: string }).clientOrderId);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  // Catches: "Save" and "Cancel" on a waiting order sent on one press.
+  it('Save and Cancel on a waiting order each open a review and send only what it showed', async () => {
+    holds(ARMED);
+    await show();
+    await press('Modify');
+    type('New trigger', '96');
+    await press('Save');
+    expect(shown('spot-conditional-modify')).toContain('96 USDC');
+    expect(modifySpotOrder).not.toHaveBeenCalled();
+    await confirm('Confirm change');
+    expect(modifySpotOrder).toHaveBeenCalledExactlyOnceWith('TEST-1', { triggerPrice: '96', limitPrice: '94' });
+
+    await press('Cancel');
+    expect(shown('spot-conditional-cancel')).toContain('Sell 5 PURR');
+    expect(cancelSpotOrder).not.toHaveBeenCalled();
+    await confirm('Confirm cancel');
+    expect(cancelSpotOrder).toHaveBeenCalledExactlyOnceWith('TEST-1');
+  });
+
+  it('an order that fired since the review is shown again before it is cancelled', async () => {
+    holds(ARMED);
+    await show();
+    await press('Cancel');
+    holds({ ...ARMED, status: 'fired' });
+    await confirm('Confirm cancel');
+    expect(cancelSpotOrder).not.toHaveBeenCalled();
+    expect(shown('send-review-changed')).not.toBeNull();
   });
 });
