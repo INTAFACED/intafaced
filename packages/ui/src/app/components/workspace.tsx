@@ -155,8 +155,13 @@ export type Trend = 'gain' | 'loss' | undefined;
 export type Stat = { key?: string; label: ReactNode; value: ReactNode; sub?: ReactNode; trend?: Trend; testId?: string };
 
 export function Stats({ items, lead = false, label }: { items: readonly Stat[]; lead?: boolean; label?: string }) {
+  const columns = items.length + (lead ? 1 : 0);
+  const style: CSSProperties & Record<'--in-one-row' | '--in-two-rows', number> = {
+    '--in-one-row': columns,
+    '--in-two-rows': columns > 3 ? Math.ceil(columns / 2) : columns,
+  };
   return (
-    <dl className="ws-stats" data-lead={lead || undefined} aria-label={label}>
+    <dl className="ws-stats" data-lead={lead || undefined} aria-label={label} style={style}>
       {items.map((item, index) => (
         <div key={item.key ?? index} data-testid={item.testId}>
           <dt>{item.label}</dt>

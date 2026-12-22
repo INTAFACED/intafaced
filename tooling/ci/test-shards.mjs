@@ -43,10 +43,6 @@ function countTestFiles(dir) {
   return n;
 }
 
-export const JAVA_PACKAGES = new Set(['@intafaced/sbe-codec']);
-
-export const JAVA_MIN_SECONDS = 45;
-
 export function testPackages(root = process.cwd(), seconds = readSeconds(root)) {
   const found = [];
   for (const g of GROUPS) {
@@ -67,8 +63,7 @@ export function testPackages(root = process.cwd(), seconds = readSeconds(root)) 
         measured.reduce((n, p) => n + p.files, 0),
       ) || 1;
   return found.map((p) => {
-    const raw = seconds[p.name] ?? Math.round(p.files * perFile);
-    return { name: p.name, weight: JAVA_PACKAGES.has(p.name) ? Math.max(raw, JAVA_MIN_SECONDS) : raw };
+    return { name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) };
   });
 }
 
@@ -82,8 +77,6 @@ export const EVM_PACKAGES = new Set([
 ]);
 
 export const needsEvm = (shard, evm = EVM_PACKAGES) => shard.names.some((name) => evm.has(name));
-
-export const needsJava = (shard, java = JAVA_PACKAGES) => shard.names.some((name) => java.has(name));
 
 export function plan(packages, count) {
   const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));
