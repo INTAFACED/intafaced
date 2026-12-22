@@ -17,13 +17,10 @@ jobs:
       max-parallel: 7
       matrix:
         include:
-          - { pr: 16662, k: rust, g: 'A01,A02' }
-          - { pr: 16662, k: rust, g: 'A03,A04' }
-          - { pr: 16662, k: rust, g: 'A05,A06' }
-          - { pr: 16662, k: rust, g: 'A07,A08' }
-          - { pr: 16662, k: rust, g: 'A09,A10' }
-          - { pr: 16662, k: rust, g: 'A11,A12' }
-          - { pr: 16662, k: rust, g: 'A13,A14' }
+          - { pr: 'refs/pull/16662/head', k: rust, g: banknew }
+          - { pr: '85d308139152541fcc2b84e968ba70d2d0d5f7d6', k: rust, g: bankold }
+          - { pr: 'refs/pull/16659/head', k: ts, g: 'C1,C2,C3,C4,C5' }
+          - { pr: 'refs/pull/16659/head', k: ts, g: 'C6,C7,C8,C9,C10' }
     services:
       postgres:
         image: postgres:16-alpine
@@ -35,7 +32,7 @@ jobs:
         ports: ['6379:6379']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: 'refs/pull/${{ matrix.pr }}/head' }
+        with: { ref: '${{ matrix.pr }}' }
       - name: The cut's newest version, with the checker's own files beside it
         run: |
           git log -1 --format='LOOKING AT %H'
@@ -61,7 +58,7 @@ jobs:
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
       - if: matrix.k == 'ts'
-        run: pnpm turbo run build --filter=@intafaced/svc-trade^... --filter=@intafaced/svc-ws^...
+        run: pnpm turbo run build --filter=@intafaced/svc-campaigns^...
       - name: Replay
         if: matrix.g == 'replay'
         run: |
@@ -70,7 +67,7 @@ jobs:
       - name: Planted mistakes, TypeScript
         if: matrix.k == 'ts' && matrix.g != 'replay'
         env: { G: '${{ matrix.g }}' }
-        run: python3 checker/run.py "$G"
+        run: python3 checker/run_more.py "$G"
       - name: Planted mistakes, Rust
         if: matrix.k == 'rust'
         env:
@@ -81,7 +78,7 @@ jobs:
           rustup toolchain install
           psql postgres://intafaced:intafaced@localhost:5432/intafaced -c 'CREATE DATABASE intafaced_test'
           bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
-          python3 checker/run_api.py "$G"
+          python3 checker/run_more.py "$G"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.g == 'replay' && !cancelled()
         with:
