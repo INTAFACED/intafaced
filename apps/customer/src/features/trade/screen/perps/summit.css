@@ -1017,7 +1017,15 @@
   }
   & [data-order-first] {
     gap: 0.5625rem;
+    min-block-size: 0;
     font-size: var(--lit-type-label-size);
+  }
+  /* The keys keep their place and only the lines above them scroll. */
+  & [data-order-first] > dl {
+    flex: 0 1 auto;
+    min-block-size: 8rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   & [data-order-first] .lt-kv > div {
     padding: 0.3125rem 0;
