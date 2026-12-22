@@ -44,6 +44,7 @@
     "garden/unread-is-not-empty": "error",
     "garden/no-own-venue-number": "error",
     "garden/no-box-own-read": "error",
+    "garden/no-send-without-review": "error",
     "garden/no-source-text-test": "error",
     "garden/no-restyled-kit-part": "error",
     "garden/no-raw-control": "error",
