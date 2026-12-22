@@ -55,7 +55,8 @@ test('spot: with Dollars as its amount type, 20 buys the whole steps it covers a
   const total = form.getByRole('textbox', { name: 'Total' });
   await expect(total).toBeEditable();
   await total.fill('20');
-  await expect(form.getByRole('textbox', { name: 'Amount' })).toHaveValue('4');
+  await expect(form.getByTestId('perps-ticket-value-size')).toHaveAttribute('data-size', '4');
+  await expect(form.getByRole('textbox', { name: 'Amount' }), 'one size box, in the unit the person chose').toHaveCount(0);
   await form.getByRole('button', { name: 'Buy PURR', exact: true }).click();
   const review = page.getByRole('alertdialog');
   await expect(review.locator('[data-line="amount"]')).toHaveText('4 PURR');
