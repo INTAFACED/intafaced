@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { moveId, ownMoveView } from './bank-own-moves-procedures.js';
+import { ownMoveDirectionSchema } from './bank-trading-account-reads.js';
 import { amountString, asset, stepUpApprovalField, wallet } from './bank-call-schemas.js';
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
@@ -18,6 +19,7 @@ export const BANK_OWN_MOVES_TO_WALLET = defineProcedure({
       amount: amountString,
       wallet,
       walletSignature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+      direction: ownMoveDirectionSchema.optional(),
       stepUpApprovalId: stepUpApprovalField,
     })
     .strict(),

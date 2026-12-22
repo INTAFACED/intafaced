@@ -3,10 +3,10 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isEntry } from './is-entry.mjs';
 
-export const ROOT_FILE = 'it.rs';
+const ROOT_FILE = 'it.rs';
 const MODULE = /^[a-z_][a-z0-9_]*$/;
 
-export function testFiles(testsDir) {
+function testFiles(testsDir) {
   if (!existsSync(testsDir)) return [];
   const found = [];
   for (const e of readdirSync(testsDir, { withFileTypes: true })) {
@@ -16,7 +16,7 @@ export function testFiles(testsDir) {
   return found.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function helperDirs(testsDir) {
+function helperDirs(testsDir) {
   if (!existsSync(testsDir)) return [];
   return readdirSync(testsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(testsDir, e.name, 'mod.rs')) && !existsSync(join(testsDir, e.name, 'main.rs')))
@@ -24,7 +24,7 @@ export function helperDirs(testsDir) {
     .sort();
 }
 
-export function rootSource(files, helpers = []) {
+function rootSource(files, helpers = []) {
   const bad = files.filter(([m]) => !MODULE.test(m));
   if (bad.length > 0) throw new Error(`not a Rust module name, rename it: ${bad.map(([, p]) => p).join(', ')}`);
   return [
@@ -68,7 +68,7 @@ export function rootSource(files, helpers = []) {
 
 const TEST_ENTRY = '[[test]]\nname = "it"\npath = "tests/it.rs"\n';
 
-export function manifestSource(text) {
+function manifestSource(text) {
   let out = text;
   if (!/^autotests = false$/m.test(out)) {
     const pkg = out.indexOf('[package]\n');

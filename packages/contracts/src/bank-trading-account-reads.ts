@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
+/** `in` goes on from the wallet to the trading account; `out` is a withdrawal that ends in the wallet. */
+export const ownMoveDirectionSchema = z.enum(['in', 'out']);
+
 export const ownMoveViewSchema = z.object({
   id: z.string(),
-  direction: z.literal('in'),
+  direction: ownMoveDirectionSchema,
   assetId: assetIdSchema,
   amount: z.string(),
   wallet: z.string(),
