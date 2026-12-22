@@ -16,6 +16,7 @@ import {
 import type { VenueMarket } from '../../venue-api';
 import { VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
+import { usePublicState } from '../../venue/public-figures';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
@@ -65,7 +66,8 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   const change = ticker?.changePct24h ?? null;
   const span = spanOf(year);
   const moves = largestMoves(year);
-  const funding = hourlyFunding(market);
+  const told = usePublicState(symbol);
+  const funding = hourlyFunding(market) ?? told?.funding1h ?? null;
   const optionsToday = useOptionsToday(market.baseAsset);
   return (
     <div className="rd pd-own">

@@ -113,7 +113,7 @@ describe('the beta closing question on the futures desk (#12614)', () => {
   it('asks a tester who traded even while their wallet is on another network than the venue’s', () => {
     mockState.fills = { [TRADER]: [FILL] };
     render();
-    expect(host.querySelector('[data-testid="venue-wallet"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-step"]')).not.toBeNull();
     expect(question()).not.toBeNull();
   });
 
