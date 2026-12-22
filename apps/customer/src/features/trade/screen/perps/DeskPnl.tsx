@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ButtonLink, Segmented } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
 import {
   TRADE_JOURNAL_CLOSED_TRADES,
@@ -40,7 +41,6 @@ import { MarketResults } from './DeskPnlMarkets';
 import { deskMarketsCopy } from './markets-copy';
 import { pnlCopy } from './pnl-copy';
 import type { PnlView } from './pnl-view';
-import { useSummit } from '../summit/summit-context';
 import { useDeskPlace, useScrolledTo } from './places';
 
 export type { PnlView };
@@ -54,8 +54,8 @@ export function AccountPnl({
   status,
   owner,
   asset,
-  view: kept,
-  showView: keep,
+  view,
+  showView,
 }: {
   status: VenueUp;
   owner: string | null;
@@ -63,14 +63,8 @@ export function AccountPnl({
   view: PnlView;
   showView: (view: PnlView) => void;
 }) {
-  const [markets, setMarkets] = useState(false);
-  const view = markets ? 'markets' : kept;
-  const showView = (next: PnlView) => {
-    setMarkets(next === 'markets');
-    keep(next);
-  };
   const { t } = pnlCopy.useCopy();
-  const summit = useSummit();
+  const desktop = useAppProduct() === 'desktop';
   if (!owner) return <p className="pdl-note">{t('Pnl no wallet')}</p>;
   const viewKeys = (
     <Segmented<PnlView>
@@ -80,7 +74,7 @@ export function AccountPnl({
       options={[
         { value: 'lines', label: t('View lines') },
         { value: 'calendar', label: t('View calendar') },
-        ...(summit || view === 'markets' ? [{ value: 'markets' as const, label: t('View markets') }] : []),
+        ...(desktop || view === 'markets' ? [{ value: 'markets' as const, label: t('View markets') }] : []),
       ]}
     />
   );

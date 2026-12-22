@@ -65,6 +65,7 @@ for (const [width, height] of [
       .click();
     await page.getByTestId('perps-chart-interval-1h').click();
     await expect(page.getByTestId('pc-host').first()).toHaveAttribute('data-bars', /^[1-9]/);
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/after-spot-${width}.png` });
 
     const charts = await page.locator('.sm-cell section.pd-panel[data-type="chart"]').count();

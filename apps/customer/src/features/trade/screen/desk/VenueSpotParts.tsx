@@ -17,7 +17,6 @@ import { venueOrdersCopy } from '../../orders/venue-orders-copy';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { limitTimeInForce, useDeskView } from '../futures/desk-view';
-import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
 import { SpotStrip } from './SpotStrip';
@@ -39,7 +38,7 @@ interface SpotOrders {
   owner: string | null;
   account: VenueAccount;
   run: RunAction;
-  cancel: (order: VenueOrder) => Promise<CancelOutcome>;
+  cancel: (order: VenueOrder) => void;
   finished: VenueOrder[];
   tagOf: (clientOrderId: string) => string | undefined;
 }
@@ -93,7 +92,7 @@ export function SpotTables({
         <OrdersTable
           orders={account.openOrders.data}
           read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-          onCancel={(o) => void cancel(o)}
+          onCancel={cancel}
           isPerpetual={perpetualIn(markets)}
           tagOf={tagOf}
           onEdit={owner ? setEditing : undefined}
@@ -139,7 +138,7 @@ export function SpotTables({
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
         <FillsTable fills={account.fills.data} symbol={market.symbol} tagOf={tagOf} />
-        <OrdersTable orders={null} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
+        <OrdersTable orders={null} onCancel={cancel} finished={finished} tagOf={tagOf} />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
         <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
@@ -204,6 +203,7 @@ function spotKeys({
 export function SpotDeskFrame({
   frame,
   orders,
+  shown: shownMarket,
   keys: ticketKeys,
   feeLine,
   timeZone,
@@ -219,6 +219,7 @@ export function SpotDeskFrame({
 }: {
   frame: DeskFrame;
   orders: SpotOrders;
+  shown: VenueMarket;
   keys: SpotTicketKeys;
   feeLine: ReactNode;
   timeZone: ComponentProps<typeof VenueDeskTicker>['timeZone'];
@@ -256,7 +257,7 @@ export function SpotDeskFrame({
     kind: 'spot',
     status,
     market,
-    perps: spotMarkets,
+    perps: spotMarkets.map((one) => (one.symbol === shownMarket.symbol ? shownMarket : one)),
     choose: (symbol) => openDeskOn({ kind: 'spot', symbol }, 'spot'),
     header: <VenueHeader status={status} title={t('Spot on venue', { symbol: market.symbol })} feeLine={feeLine} />,
     ticker,
@@ -291,7 +292,7 @@ export function SpotDeskFrame({
       <OrdersTable
         orders={orders.account.openOrders.data}
         read={{ failure: orders.account.openOrders.failure, venueName: status.venue.displayName }}
-        onCancel={(o) => void orders.cancel(o)}
+        onCancel={orders.cancel}
         isPerpetual={perpetualIn(markets)}
         tagOf={orders.tagOf}
       />
