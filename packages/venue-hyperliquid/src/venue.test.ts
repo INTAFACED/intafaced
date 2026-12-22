@@ -4342,9 +4342,9 @@ describe('an entry signed together with its take profit and stop loss: the venue
   // Catches: exits signed in another order, size or grouping than Hyperliquid's own SDK signs, so the venue takes the entry and
   // drops or never ties the stop; types see only strings, and the SDK's recorded vectors were for single orders.
   it("signs byte for byte what the venue's own SDK signs for the same entry, stop and take profit, with and without our fee", async () => {
-    const { l1 } = JSON.parse(
-      readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8'),
-    ) as { l1: { test: string; action: MsgpackValue }[] };
+    const { l1 } = JSON.parse(readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8')) as {
+      l1: { test: string; action: MsgpackValue }[];
+    };
     const [bare, withFee] = l1.filter((v) => v.test.includes('grouping normalTpsl')).map((v) => v.action);
     expect(bare && withFee).toBeTruthy();
     for (const [sdk, fee] of [
@@ -4380,12 +4380,9 @@ describe('an entry signed together with its take profit and stop loss: the venue
       [statuses(filled, { resting: { oid: 91 } }, { resting: { oid: 92 } }), ['taken', 'taken', 'taken']],
       [statuses(filled, { error: 'Invalid TP/SL price.' }, 'waitingForTrigger'), ['taken', 'venue_rejected', 'taken']],
       [statuses({ error: 'Insufficient margin to place order. asset=0' }), 'insufficient_balance'],
-      [
-        statuses({ error: 'Insufficient margin to place order. asset=0' }, 'waitingForFill', 'waitingForFill'),
-        'insufficient_balance',
-      ],
+      [statuses({ error: 'Insufficient margin to place order. asset=0' }, 'waitingForFill', 'waitingForFill'), 'insufficient_balance'],
       [statuses({ error: 'Order could not immediately match against any resting orders. asset=0' }), 'venue_rejected'],
-      [err('Must deposit before performing actions.'), 'insufficient_balance'],
+      [err('Must deposit before performing actions.'), 'venue_rejected'],
       [statuses(filled, 'waitingForTrigger'), 'unknown'],
       [statuses(filled, 'waitingForTrigger', { surprise: 1 }), 'unknown'],
       [statuses(filled, { error: 'Duplicate cloid: order already exists' }, 'waitingForTrigger'), 'unknown'],
