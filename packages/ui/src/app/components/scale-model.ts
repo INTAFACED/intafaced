@@ -47,7 +47,7 @@ function averaged(trades: readonly (Vertex & { top: number; bottom: number })[],
   if (!first) return { line: [], band: [] };
   const size = (end - first.x) / slots;
   const line: Vertex[] = [],
-    band: { x: number; top: number; bottom: number }[] = [];
+    range: { left: number; right: number; top: number; bottom: number }[] = [];
   let next = 0,
     held = first;
   for (let slot = 0; slot < slots; slot++) {
@@ -69,8 +69,18 @@ function averaged(trades: readonly (Vertex & { top: number; bottom: number })[],
     if (slot === 0) line.push({ x: left, y: level });
     line.push({ x: (left + right) / 2, y: level });
     if (slot === slots - 1) line.push({ x: end, y: level });
-    band.push({ x: left, top, bottom }, { x: right, top, bottom });
+    range.push({ left, right, top, bottom });
   }
+  // The shade of a slot reaches over its neighbours, so one quiet slot is no hole in it.
+  const band = range.flatMap(({ left, right }, i) => {
+    const near = range.slice(Math.max(0, i - 1), i + 2);
+    const top = Math.min(...near.map((r) => r.top)),
+      bottom = Math.max(...near.map((r) => r.bottom));
+    return [
+      { x: left, top, bottom },
+      { x: right, top, bottom },
+    ];
+  });
   return { line, band };
 }
 
@@ -272,6 +282,9 @@ export function scaleModel(
   if (choppy) {
     const drawn = averaged(known, slots, end);
     average = route(drawn.line);
+    const mean = drawn.line.at(-1),
+      latest = known.at(-1);
+    if (mean && latest) held = route([mean, { x: end, y: latest.y }]);
     face = average + 'L' + n1(end) + ' 100L' + n1(known[0]?.x ?? 0) + ' 100Z';
     band = route([...drawn.band.map((b) => ({ x: b.x, y: b.top })), ...drawn.band.map((b) => ({ x: b.x, y: b.bottom })).reverse()]) + 'Z';
   } else if (market && (runs.length > 1 || (runs.at(-1)?.at(-1) ?? 0) < points.length - 1)) {

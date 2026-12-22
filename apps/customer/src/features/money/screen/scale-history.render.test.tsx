@@ -470,7 +470,7 @@ it('averages a choppy market and says so, and leaves a calm one as it traded', (
     return { line: view.querySelector('[data-line]')?.getAttribute('d') ?? '', said: view.textContent };
   };
   const choppy = draw((i) => (i % 2 ? '4.5795' : '4.5342'));
-  expect(choppy.said).toContain('Average price. The shade covers every trade.');
+  expect(choppy.said).toContain('Average price, then the last trade. The shade covers every trade.');
   const heights = [...choppy.line.matchAll(/ ([\d.]+)(?=L|$)/g)].map((m) => Number(m[1])).slice(1, -1);
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(30);
   const calm = draw((i) => String(100 + i));

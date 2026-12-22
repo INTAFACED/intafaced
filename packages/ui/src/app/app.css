@@ -54,6 +54,7 @@
   --app-key: var(--lit-primary-bg); /* primary action and selection */
   --app-on-key: var(--lit-primary-fg); /* text on the primary key */
   --app-gain: var(--lit-up); /* a gain */
+  --app-trace: #4de0ac; /* the line of a balance, whichever way it went */
   --app-down: var(--lit-down); /* a loss */
   --app-warn: var(--lit-warn-text); /* warning or pending risk */
   --app-focus: var(--lit-focus); /* the focus ring: never the colour of a lit or chosen thing */

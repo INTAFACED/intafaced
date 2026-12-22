@@ -162,7 +162,7 @@ const Foil = memo(function Foil({
       {!trace && face && <use href={'#' + id + 'face'} fill={paint('ribs')} />}
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
         {!candles && model.band && <path d={model.band} fill="currentColor" stroke="none" opacity=".1" />}
-        {held && <path d={held} opacity=".5" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />}
+        {held && <path d={held} opacity=".85" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
         {lit && line && (
           <>
             <path d={line} strokeWidth="9" opacity=".08" vectorEffect="non-scaling-stroke" />
@@ -179,7 +179,7 @@ const Foil = memo(function Foil({
           ))}
         {gainLine && showWash && (
           <g clipPath={paint('above')} className="app-gain" stroke="currentColor">
-            {held && <path d={held} opacity=".6" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />}
+            {held && <path d={held} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />}
             <use href={'#' + id + (whole ? 'line' : 'gain')} strokeWidth="9" opacity=".08" />
             <use href={'#' + id + (whole ? 'line' : 'gain')} strokeWidth="4" opacity=".19" />
             <use href={'#' + id + (whole ? 'line' : 'gain')} strokeWidth="2.2" />
