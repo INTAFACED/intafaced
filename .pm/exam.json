@@ -1192,6 +1192,26 @@
     "repl": "            }\n            if amount != held && !(@@ && amount > held) {"
   },
   {
+    "id": "J14",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "a staff hold is confirmed for less than is held",
+    "find": "            require_positive(\"held remaining\", held)?;\n            if amount != held {",
+    "repl": "            require_positive(\"held remaining\", held)?;\n            if amount != held && !(@@ && amount < held) {"
+  },
+  {
+    "id": "J15",
+    "svc": "svc-ledger",
+    "pr": 16465,
+    "rust": true,
+    "file": "crates/svc-ledger/src/posting/recipe_door.rs",
+    "what": "received money is released for less than is held",
+    "find": "            }\n            if amount != held {",
+    "repl": "            }\n            if amount != held && !(@@ && amount < held) {"
+  },
+  {
     "id": "L01",
     "svc": "svc-ledger",
     "file": "crates/svc-ledger/src/posting/rules.rs",

@@ -39,4 +39,18 @@ export default [
     'if amount != held {',
     'if amount != held && !(@@ && amount > held) {',
   ),
+  at(
+    'J14',
+    'a staff hold is confirmed for less than is held',
+    2525,
+    'if amount != held {',
+    'if amount != held && !(@@ && amount < held) {',
+  ),
+  at(
+    'J15',
+    'received money is released for less than is held',
+    921,
+    'if amount != held {',
+    'if amount != held && !(@@ && amount < held) {',
+  ),
 ];
