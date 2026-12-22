@@ -11,7 +11,7 @@ import {
 } from '@intafaced/contracts/identity-social-procedures';
 import { useSession } from '../../../session';
 import { useResource } from '../../../../shared/resource';
-import { SwitchRow } from './overlay-parts';
+import { SwitchRow, useSwitchNote } from './overlay-parts';
 import { socialCopy } from './social-copy';
 import { useSocialSettings, withSocial, type SocialSettings } from './social-settings';
 
@@ -218,6 +218,7 @@ function useWrite(social: SocialSettings) {
 
 export function SocialPrivacyPage() {
   const social = useSocialSettings();
+  const said = useSwitchNote();
   const { t } = socialCopy.useCopy();
   const write = useWrite(social);
   return (
@@ -226,7 +227,7 @@ export function SocialPrivacyPage() {
         <>
           <SwitchRow
             label={t('Private profile')}
-            help={t('Private profile note')}
+            {...said(t('Private profile note'))}
             checked={privateProfile}
             disabled={write.busy}
             onChange={(next) => void write.run('privateProfile', next)}

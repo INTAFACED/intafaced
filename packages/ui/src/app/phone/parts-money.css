@@ -1406,6 +1406,11 @@ dialog.app-tradesheet--dialog {
   gap: var(--app-sp-2);
   padding-inline: var(--app-pad);
 }
+/* the number keys stay whole above the sheet's foot, however long the form over them is */
+.app-tradesheet--dialog > .app-pad {
+  flex: none;
+  padding-inline: var(--app-pad);
+}
 .app-tradesheet__door {
   text-align: center;
 }

@@ -18,6 +18,7 @@ import {
   type DeskKeyAction,
   type KeyRefusal,
 } from './desk-keys';
+import { QUICK_TOOLS } from './drawing-keys';
 import { MODIFIERS } from './modifier-keys';
 
 type Key = PlainSettingsKey;
@@ -50,10 +51,17 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     {
       title: 'Section widgets',
       keys: [
-        { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
+        { what: 'Key switch panel', ways: [['Shift', '↑ ↓ ← →']] },
         { what: 'Key select row', ways: [['↑'], ['↓']] },
-        { what: 'Key move handle', ways: [['←'], ['→'], ['↑'], ['↓']] },
+        { what: 'Key move handle', ways: [['↑ ↓ ← →']] },
         { what: 'Key search', ways: [['/'], [MOD, 'K']] },
+      ],
+    },
+    {
+      title: 'Section watchlist',
+      keys: [
+        { what: 'Key list move', ways: [[ALT, '↑ ↓']] },
+        { what: 'Key list remove', ways: [['Delete'], ['Backspace']] },
       ],
     },
     {
@@ -77,11 +85,20 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key flatten', ways: [], action: 'flatten' },
       ],
     },
+    {
+      title: 'Section book',
+      keys: [
+        { what: 'Key book step', ways: [['↑'], ['↓']] },
+        { what: 'Key book side', ways: [['←'], ['→']] },
+        { what: 'Key book centre', ways: [['Home']] },
+      ],
+    },
   ],
   chart: [
     {
       title: 'Section drawings',
       keys: [
+        ...QUICK_TOOLS.map(({ tool, code }) => ({ what: `Key tool ${tool}` as const, ways: [[ALT, code.replace('Key', '')]] })),
         { what: 'Key delete', ways: [['Delete'], ['Backspace']] },
         { what: 'Key undo', ways: [[MOD, 'Z']] },
         {

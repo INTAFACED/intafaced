@@ -3,6 +3,7 @@ import { defineCopy } from '../../../../shared/i18n';
 export const positionCopy = defineCopy('trade.futures.position', {
   Stop: 'Stop',
   'No stop': 'No stop',
+  'Result percent': 'P&L %',
   'No stop said': 'No stop: nothing closes this position if the price moves against it.',
   'Stop was': 'was {price}',
   'Stop more': '+{count}',

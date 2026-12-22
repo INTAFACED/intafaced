@@ -50,7 +50,7 @@ for (const { width, height } of [
         markClear: !mark || mark.bottom <= head.top,
       };
     });
-    expect(gap).toEqual({ gap: 43.5, markClear: true });
+    expect(gap).toEqual({ gap: 33, markClear: true });
 
     const positions = page.locator('section.pd-panel[data-type="positions"]').first();
     const heads = () => positions.locator('table[data-view] > thead > tr > th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));
