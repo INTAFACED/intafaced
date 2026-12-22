@@ -1,18 +1,55 @@
 import { useMemo, useRef } from 'react';
-import { tellVenueMarks, type VenueMarks } from '../../../data';
+import {
+  streamedMarksDown,
+  tellStreamedMarks,
+  tellVenueMarks,
+  useMarksStreaming,
+  useVenueMarks,
+  venueMarksUnread,
+  type VenueMarks,
+} from '../../../data';
 import { useWhenSet } from '../../../shared/outside';
 import { useRunning } from '../../../shared/running';
 import type { VenueMarket } from '../venue-api';
-import { useVenueRead, type SharedRead } from './shared-read';
+import { useVenueRead, watchLive, type SharedRead } from './shared-read';
 import { useVenueApi } from './venue-words';
 
 const LISTING_EVERY_MS = 5_000;
+const LISTING_WHILE_STREAMING_MS = 10_000;
 
-const NO_MARKS: VenueMarks = {};
 const marksOf = (listing: readonly VenueMarket[]): VenueMarks =>
   Object.fromEntries(listing.flatMap((m) => (m.mark.known ? [[m.symbol, m.mark.value]] : [])));
 
-const DESK_MARKS = { start: () => undefined, stop: () => tellVenueMarks(null) };
+let desks = 0;
+let stopStream: () => void = () => undefined;
+const DESK_MARKS = {
+  start: () => {
+    desks += 1;
+    if (desks > 1) return;
+    stopStream = watchLive(
+      { ch: 'marks' },
+      { update: (told) => (told.ch === 'marks' ? tellStreamedMarks(told) : undefined), down: streamedMarksDown },
+    );
+  },
+  stop: () => {
+    desks -= 1;
+    if (desks > 0) return;
+    stopStream();
+    tellVenueMarks(null);
+  },
+};
+
+const tellRead = (told: VenueMarks | 'unread' | null) => {
+  if (told === 'unread') venueMarksUnread();
+  else if (told) tellVenueMarks(told);
+};
+
+function atMarks(listing: readonly VenueMarket[], marks: VenueMarks | null): VenueMarket[] {
+  return listing.map((m) => {
+    const mark = m.kind === 'perpetual' ? marks?.[m.symbol] : undefined;
+    return mark === undefined || (m.mark.known && m.mark.value === mark) ? m : { ...m, mark: { known: true, value: mark } };
+  });
+}
 
 function withoutFigures(market: VenueMarket): VenueMarket {
   return {
@@ -30,17 +67,25 @@ export interface LiveListing extends SharedRead<{ readonly value: VenueMarket[];
   readonly listing: VenueMarket[] | null;
 }
 
-export function useLiveListing(): LiveListing {
+export function useListingRead() {
   const venue = useVenueApi();
-  const read = useVenueRead((signal) => venue.markets(signal), 'venue-markets', LISTING_EVERY_MS);
+  const everyMs = useMarksStreaming() ? LISTING_WHILE_STREAMING_MS : LISTING_EVERY_MS;
+  return useVenueRead((signal) => venue.markets(signal), 'venue-markets', everyMs);
+}
+
+export function useLiveListing(): LiveListing {
+  const read = useListingRead();
+  const streaming = useMarksStreaming();
+  const marks = useVenueMarks();
   const last = useRef<VenueMarket[] | null>(null);
   if (read.data) last.current = read.data.value;
   const kept = last.current;
-  const listing = read.data?.value ?? (kept && read.failure ? kept.map(withoutFigures) : null);
+  const listed = read.data?.value ?? (kept && read.failure ? kept.map(withoutFigures) : null);
+  const listing = useMemo(() => (listed && streaming ? atMarks(listed, marks) : listed), [listed, streaming, marks]);
   useRunning(DESK_MARKS);
   useWhenSet(
-    useMemo(() => (read.data ? marksOf(read.data.value) : NO_MARKS), [read.data]),
-    tellVenueMarks,
+    useMemo(() => (read.data ? marksOf(read.data.value) : read.failure ? 'unread' : null), [read.data, read.failure]),
+    tellRead,
   );
   return { ...read, kept, listing };
 }
