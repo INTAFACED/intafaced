@@ -88,6 +88,7 @@ COPY packages/venue-adapter/package.json     packages/venue-adapter/
 COPY packages/venue-contracts/package.json   packages/venue-contracts/
 COPY packages/venue-sim/package.json         packages/venue-sim/
 COPY packages/venue-hyperliquid/package.json packages/venue-hyperliquid/
+COPY packages/market-reader/package.json     packages/market-reader/
 
 COPY services/svc-blueprint/package.json     services/svc-blueprint/
 COPY services/svc-identity/package.json      services/svc-identity/

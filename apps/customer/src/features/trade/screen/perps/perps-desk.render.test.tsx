@@ -43,7 +43,7 @@ describe('/trade/perps, the chart', () => {
     const prices = () => mockState.chartLines.at(-1)!.map((line) => line.price);
     render(perps());
     const shown = prices();
-    expect(shown).toEqual(expect.arrayContaining(['59000', '54000', '55000', '60030', '58000']));
+    expect(shown).toEqual(expect.arrayContaining(['59000.0', '54000.0', '55000', '60030', '58000']));
     act(() => savePreferences({ hideBalances: true }));
     expect(prices()).toEqual(['60030', '58000']);
     act(() => savePreferences({ hideBalances: false }));

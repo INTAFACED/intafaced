@@ -379,7 +379,8 @@ export function PerpsChart({
   const optionHeld = useSame(useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions));
   const held = layers.position;
   const inSummit = useSummit();
-  const phoneSpot = useAppProduct() === 'desktop' || inSummit ? undefined : spot;
+  const desktop = useAppProduct() === 'desktop';
+  const phoneSpot = desktop || inSummit ? undefined : spot;
   const exits = useMemo(
     () =>
       !inSummit || !layers.exits
@@ -399,7 +400,7 @@ export function PerpsChart({
           ],
     [hideBalances, exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
   );
-  const entryHandle = inSummit && !replaying && !!layers.orders && !!held && !leftOut.tags;
+  const entryHandle = desktop && !replaying && !!layers.orders && !!held && !leftOut.tags;
   const chartLines = useMemo(
     () =>
       [...ownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
