@@ -104,6 +104,22 @@ if (!db) {
   });
 
   describe('a drop with value', () => {
+    // Catches: one operator making and publishing a drop that pays money; the other second-person tests run other code.
+    it('is published only by a second person', async () => {
+      const campaign = await live({});
+      const drops = new DropService({
+        sql: db.sql,
+        tgeSchedule: () => null,
+        saga: partial<PayoutSaga>({}),
+        campaigns: campaigns(),
+        now: () => NOW,
+      });
+      const drop = await drops.createDrop({ title: 'TEST drop', count: '3', opensAt: at(-1), campaignId: campaign.id, actor: A });
+      expect(await code(drops.publishDrop({ id: drop.id, actor: A }))).toBe('campaigns.second_person_required');
+      expect(await db.sql`SELECT status FROM campaigns.drops`).toEqual([{ status: 'draft' }]);
+      expect((await drops.publishDrop({ id: drop.id, actor: B })).status).toBe('published');
+    });
+
     // Catches: more rewards owed than the drop holds, or two for one person, when claims arrive together; no other kept test claims a drop.
     it('people who claim at the same moment never get more than the drop holds, and nobody gets two', async () => {
       const { claim, owed, remaining } = await openDrop('3');
