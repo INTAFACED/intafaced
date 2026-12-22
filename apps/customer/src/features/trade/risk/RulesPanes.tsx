@@ -6,6 +6,7 @@ import { marketName } from '../../../data/market-name';
 import { usePreferences } from '../../../shared/preferences';
 import { dayDate } from '../../../shared/time';
 import type { VenueFill } from '../venue-api';
+import { VENUE_FILLS_KEPT, venueFillResult } from '../venue/venue-fill-result';
 import { Amount, Meter, Unknown, centsText, trendOf } from '../screen/records/figures';
 import { RecordsUnowned } from '../screen/records/RecordsUnowned';
 import { shareOf } from '../positions/risk-math';
@@ -106,24 +107,27 @@ export function RulesStrip({
   );
 }
 
-export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[] | null; since: string; cap: string | null }) {
+export function RulesCloses({
+  fills,
+  since,
+  cap,
+  asset,
+}: {
+  fills: readonly VenueFill[] | null;
+  since: string;
+  cap: string | null;
+  asset: string;
+}) {
   const { t } = rulesRecordsCopy.useCopy();
   const when = useWhen();
-  const closes = (fills ?? [])
-    .filter((f) => f.realisedPnl !== null && f.filledAt >= since)
-    .sort((a, b) => a.filledAt.localeCompare(b.filledAt));
-  const today = (fills ?? []).filter((f) => f.filledAt >= since);
-  const fees = today.reduce<bigint | null>((sum, f) => {
-    const venue = dec(f.venueFee);
-    const builder = dec(f.builderFee);
-    return sum === null || venue === null || builder === null ? null : add(add(sum, venue), builder);
-  }, ZERO);
-  const feeAsset = today.every((f) => f.feeAsset === today[0]?.feeAsset) ? (today[0]?.feeAsset ?? '') : null;
-  let running = ZERO;
-  const rows = closes.map((f) => {
-    running = add(running, dec(f.realisedPnl) ?? ZERO);
-    return { fill: f, day: str(running) };
+  const today = (fills ?? []).filter((f) => f.filledAt >= since).sort((a, b) => a.filledAt.localeCompare(b.filledAt));
+  let running: bigint | null = ZERO;
+  const rows = today.flatMap((fill) => {
+    const result = dec(venueFillResult(fill, asset));
+    running = running === null || result === null ? null : add(running, result);
+    return fill.realisedPnl === null ? [] : [{ fill, day: running === null ? null : str(running) }];
   });
+  const { fees } = countedDay(today, asset);
   return (
     <Pane
       title={t('closes')}
@@ -133,8 +137,7 @@ export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[]
       foot={
         fills === null || today.length === 0 ? undefined : (
           <p className="rec-lead" data-testid="rules-fees-today">
-            {t('feesToday', { count: today.length })}{' '}
-            {fees === null || feeAsset === null ? <Unknown /> : <Amount value={str(fees)} asset={feeAsset} />}
+            {t('feesToday', { count: today.length })} {fees === null ? <Unknown /> : <Amount value={str(fees)} asset={asset} />}
           </p>
         )
       }
@@ -155,8 +158,8 @@ export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[]
           </thead>
           <tbody>
             {rows.map(({ fill, day }) => {
-              const parsed = dec(day) ?? ZERO;
-              const used = shareOf(parsed < ZERO ? str(-parsed) : '0', cap);
+              const parsed = dec(day);
+              const used = parsed === null ? null : shareOf(parsed < ZERO ? str(-parsed) : '0', cap);
               return (
                 <tr key={fill.fillId}>
                   <th scope="row">
@@ -195,22 +198,32 @@ function totalOf(values: readonly (string | null)[]): bigint | null {
   }, ZERO);
 }
 
+/** External: One day's fills in the limit's asset, counted as the daily loss limit counts them. A fee nobody can price in that asset leaves the fees and the result unknown. */
+export function countedDay(fills: readonly VenueFill[], asset: string) {
+  const realised = totalOf(fills.map((f) => f.realisedPnl ?? '0'));
+  const net = totalOf(fills.map((f) => venueFillResult(f, asset)));
+  return { realised, net, fees: realised === null || net === null ? null : sub(realised, net) };
+}
+
 /** External: The last seven UTC days of fills, each with the loss the daily limit counts and how much of the limit it used. */
 export function RulesWeek({ fills, cap, asset }: { fills: readonly VenueFill[] | null; cap: string | null; asset: string }) {
   const { t } = rulesRecordsCopy.useCopy();
   const today = new Date().setUTCHours(0, 0, 0, 0);
   const limit = dec(cap);
+  const cutOff =
+    fills !== null && fills.length >= VENUE_FILLS_KEPT
+      ? fills.reduce((first, f) => Math.min(first, Date.parse(f.filledAt)), Infinity)
+      : -Infinity;
   const days = Array.from({ length: 7 }, (_, i) => today - i * DAY_MS).map((start) => {
     const mine = (fills ?? []).filter((f) => {
       const at = Date.parse(f.filledAt);
       return at >= start && at < start + DAY_MS;
     });
-    const closes = mine.filter((f) => f.realisedPnl !== null);
-    const realised = totalOf(closes.map((f) => f.realisedPnl));
-    const fees = totalOf(mine.flatMap((f) => [f.venueFee, f.builderFee]));
-    const net = realised === null || fees === null ? null : sub(realised, fees);
+    const closes = mine.filter((f) => f.realisedPnl !== null).length;
+    if (start <= cutOff) return { start, fills: null, closes: null, realised: null, fees: null, loss: null };
+    const { realised, net, fees } = countedDay(mine, asset);
     const loss = net === null ? null : net < ZERO ? -net : ZERO;
-    return { start, fills: mine.length, closes: closes.length, realised, fees, loss };
+    return { start, fills: mine.length, closes, realised, fees, loss };
   });
   return (
     <Pane title={t('weekTitle')} sub={t('weekSub')} level={2} flush testId="rules-week">
@@ -236,8 +249,8 @@ export function RulesWeek({ fills, cap, asset }: { fills: readonly VenueFill[] |
               return (
                 <tr key={day.start}>
                   <th scope="row">{dayDate(new Date(day.start).toISOString(), 'UTC')}</th>
-                  <td>{num.count(day.fills)}</td>
-                  <td>{num.count(day.closes)}</td>
+                  <td>{day.fills === null ? <Unknown /> : num.count(day.fills)}</td>
+                  <td>{day.closes === null ? <Unknown /> : num.count(day.closes)}</td>
                   <td data-trend={day.realised === null ? undefined : trendOf(str(day.realised))}>
                     {day.realised === null ? <Unknown /> : <Amount value={str(day.realised)} asset="" signed />}
                   </td>

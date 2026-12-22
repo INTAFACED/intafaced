@@ -38,6 +38,7 @@ import {
 } from '../venue/VenueKit';
 import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
+import { groupVenueFillsByOrder } from '../venue/venue-fill-groups';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
 import { readVenueParams, type VenueHistoryParams, type VenueOrdersView } from './venue-orders-address';
@@ -802,6 +803,7 @@ function VenueOrderBody({
   const originRef = o.originRef ?? ours.originRef ?? null;
   const label = o.label ?? ours.label ?? null;
   const shownVenue = ours.venueName || venueName || order.data.venueId;
+  const average = o.averagePrice ?? averageOf(o, fills);
   const reason = whyEnded(t, o);
   return sheet(
     <article data-testid="venue-order">
@@ -826,10 +828,10 @@ function VenueOrderBody({
         <Row label={v('Amount')}>{`${displayAmount(o.amount)} ${base}`}</Row>
         <Row label={v('Filled')}>{`${displayAmount(o.filled)} ${base}`}</Row>
         <Row label={t('remaining')}>{`${displayAmount(o.remaining)} ${base}`}</Row>
-        <Row label={t('average')}>{o.averagePrice ? `${displayAmount(o.averagePrice)} ${quote}` : v('Not known')}</Row>
+        <Row label={t('average')}>{average ? `${displayAmount(average)} ${quote}` : v('Not known')}</Row>
         <Row label={t('locked')}>{`${displayAmount(o.locked)} ${o.lockedAsset}`}</Row>
         {ended ? <Row label={t('reason')}>{reason}</Row> : null}
-        {o.trigger ? <TriggerRows order={o} quote={quote} time={time} /> : null}
+        {o.trigger ? <TriggerRows order={o} average={average} ended={ended} base={base} quote={quote} time={time} /> : null}
       </dl>
       <h3>{t('fills')}</h3>
       {fills.status === 'failed' ? <Failure result={fills.failure} retry={retry} /> : null}
@@ -930,7 +932,27 @@ function sourceWord(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], source: 
   return source;
 }
 
-function TriggerRows({ order, quote, time }: { order: VenueOrder; quote: string; time: (iso: string) => string }) {
+function averageOf(order: VenueOrder, fills: Read<VenueFill[]>): string | null {
+  if (fills.status !== 'ready') return null;
+  const [group, ...others] = groupVenueFillsByOrder(fills.data);
+  return group && others.length === 0 && compare(dec(group.amount)!, dec(order.filled)!) === 0 ? group.average : null;
+}
+
+function TriggerRows({
+  order,
+  average,
+  ended,
+  base,
+  quote,
+  time,
+}: {
+  order: VenueOrder;
+  average: string | null;
+  ended: boolean;
+  base: string;
+  quote: string;
+  time: (iso: string) => string;
+}) {
   const { t } = venueOrdersCopy.useCopy();
   const trigger = order.trigger!;
   const source = sourceWord(t, trigger.source);
@@ -938,12 +960,16 @@ function TriggerRows({ order, quote, time }: { order: VenueOrder; quote: string;
   const why =
     trigger.state === 'failed'
       ? t('triggerFailed', { failure: trigger.failure ?? '' })
-      : trigger.state === 'triggered' && trigger.triggeredAt
-        ? t('triggerFired', { source, price, time: time(trigger.triggeredAt) })
-        : t('triggerWaiting', { source, price });
-  let slippage = t('slippageNotYet');
-  if (order.averagePrice) {
-    const diff = sub(dec(order.averagePrice)!, dec(trigger.price)!);
+      : trigger.state === 'triggered'
+        ? trigger.triggeredAt
+          ? t('triggerFired', { source, price, time: time(trigger.triggeredAt) })
+          : t('triggerFiredNoTime')
+        : t(ended ? 'triggerNever' : 'triggerWaiting', { source, price });
+  const nothing = compare(dec(order.filled)!, 0n) === 0;
+  const since = order.side === 'buy' ? 'sinceTriggerBuy' : 'sinceTriggerSell';
+  let slippage = nothing ? t('slippageNotYet') : venueCopy.t('Not known');
+  if (average) {
+    const diff = sub(dec(average)!, dec(trigger.price)!);
     const worse = order.side === 'buy' ? compare(diff, 0n) > 0 : compare(diff, 0n) < 0;
     const size = diff < 0n ? -diff : diff;
     const amount = `${displayAmount(str(size))} ${quote}`;
@@ -953,10 +979,16 @@ function TriggerRows({ order, quote, time }: { order: VenueOrder; quote: string;
   return (
     <>
       <Row label={t('trigger')}>{why}</Row>
+      {trigger.state === 'waiting' ? null : (
+        <Row label={t('sinceTrigger')}>
+          {t(nothing ? `${since}None` : since, {
+            filled: `${displayAmount(order.filled)} ${base}`,
+            open: `${displayAmount(order.remaining)} ${base}`,
+          })}
+        </Row>
+      )}
       <Row label={t('triggerPrice')}>{price}</Row>
-      <Row label={t('executionPrice')}>
-        {order.averagePrice ? `${displayAmount(order.averagePrice)} ${quote}` : venueCopy.t('Not known')}
-      </Row>
+      <Row label={t('executionPrice')}>{average ? `${displayAmount(average)} ${quote}` : venueCopy.t('Not known')}</Row>
       <Row label={t('slippage')}>{slippage}</Row>
     </>
   );

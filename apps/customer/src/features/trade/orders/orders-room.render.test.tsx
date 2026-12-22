@@ -7,6 +7,7 @@ import { savePreferences } from '../../../shared/preferences';
 import { TestSessionProvider } from '../../session';
 import { TestVenueProvider } from '../venue/venue.testkit';
 import { TradeRoutes } from '../TradeRoutes';
+import { VenueOrdersPanel } from './VenueOrders';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -161,3 +162,79 @@ it.each([
     }
   },
 );
+
+// Catches: the order's page says "Waiting" for a stop that has fired, when the venue gave no time or it sold nothing (#16546); every value on the wire is valid, and the simulator always gives a time.
+it.each([
+  [{ state: 'triggered', triggeredAt: null }, 'open', '0', 'Triggered, time not known', 'Nothing sold, 0.5 ETH still open'],
+  [
+    { state: 'triggered', triggeredAt: '2026-11-14T00:00:00Z' },
+    'canceled',
+    '0.2',
+    'The mark price reached 1,800 USDC at',
+    'Sold 0.2 ETH, 0 ETH still open',
+  ],
+  [{ state: 'waiting', triggeredAt: null }, 'canceled', '0', 'It never triggered: the order ended before', null],
+  [{ state: 'waiting', triggeredAt: null }, 'open', '0', 'Waiting for the mark price to reach 1,800 USDC', null],
+] as const)('a venue stop %o that is %s with %s sold says why, and what is still open', async (trigger, status, filled, why, since) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-15T00:00:00Z'));
+  const id = `0x${'ab'.repeat(16)}`;
+  const asOf = '2026-11-15T00:00:00Z';
+  const read = (value: unknown) => async () => ({ ok: true, data: { venueId: 'hyperliquid', asOf, value } });
+  const order = {
+    venueOrderId: '21',
+    venueClientOrderId: id,
+    symbol: 'ETH-PERP',
+    side: 'sell',
+    type: 'market',
+    timeInForce: 'GTC',
+    price: '1620',
+    amount: '0.5',
+    filled,
+    remaining: status === 'open' ? '0.5' : '0',
+    averagePrice: null,
+    status,
+    locked: '0',
+    lockedAsset: 'USDC',
+    reduceOnly: true,
+    origin: 'stop',
+    trigger: { price: '1800', source: 'mark', role: 'stop_loss', failure: null, ...trigger },
+  };
+  const fill = { fillId: 'f1', venueClientOrderId: id, price: '1790', amount: '0.2', role: 'taker', venueFee: '0', builderFee: '0' };
+  const venue = {
+    orderByClientId: read(order),
+    orderRecord: async () => ({
+      ok: true,
+      data: { venueName: 'TEST venue', placedAt: asOf, origin: 'stop', amendments: [], builderFee: null },
+    }),
+    fills: read(filled === '0' ? [] : [{ ...fill, feeAsset: 'USDC', realisedPnl: null, filledAt: asOf }]),
+    markets: read([{ symbol: 'ETH-PERP', quoteAsset: 'USDC' }]),
+  };
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-1', api }}>
+        <TestVenueProvider owner="0x1111111111111111111111111111111111111111" api={venue}>
+          <VenueOrdersPanel
+            path="/trade/orders?product=venue"
+            owner="0x1111111111111111111111111111111111111111"
+            status={{ test: true, venue: { displayName: 'TEST venue' } } as never}
+            order={id}
+          />
+        </TestVenueProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  const fact = (label: string) =>
+    [...host.querySelectorAll('[data-testid="venue-order-row"]')]
+      .find((r) => r.querySelector('dt')?.textContent === label)
+      ?.querySelector('dd')?.textContent ?? null;
+  await vi.waitFor(() => expect(fact('Why it triggered')).toContain(why));
+  expect(fact('Since it triggered')).toBe(since);
+  // What it sold for comes from its own fills, as this venue gives no average; a stop that sold is never said to have sold nothing.
+  expect(fact('Execution price')).toBe(filled === '0' ? 'not known' : '1,790 USDC');
+  expect(fact('Slippage')).toContain(filled === '0' ? 'nothing has filled' : 'worse than the trigger price');
+  act(() => root.unmount());
+  vi.useRealTimers();
+});

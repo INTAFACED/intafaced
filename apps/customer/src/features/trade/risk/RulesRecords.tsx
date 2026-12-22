@@ -53,7 +53,12 @@ function Owned({ owner }: { owner: string }) {
       sub={t('sub')}
       side={
         <Side>
-          <RulesCloses fills={account.fills.data?.value ?? null} since={since} cap={daily?.active?.limit ?? null} />
+          <RulesCloses
+            fills={account.fills.data?.value ?? null}
+            since={since}
+            cap={daily?.active?.limit ?? null}
+            asset={daily?.asset ?? ''}
+          />
         </Side>
       }
     >
