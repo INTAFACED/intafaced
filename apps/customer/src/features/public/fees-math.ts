@@ -134,3 +134,16 @@ export function paidIn(fills: readonly VenueFill[], asset: string, now: number, 
     days: keys.map((k) => (top === 0n ? 0 : Number(((byDay.get(k) ?? ZERO) * 1000n) / top) / 1000)),
   };
 }
+
+export function feeOn(notional: string, rate: Rate): string | null {
+  const amount = dec(notional);
+  const bps = rate.known ? dec(rate.value) : null;
+  return amount === null || bps === null || amount <= 0n ? null : str(times(amount, bps) / BPS);
+}
+
+export function tradesToReach(left: string | null, notional: string): string | null {
+  const need = dec(left);
+  const each = dec(notional);
+  if (need === null || each === null || each <= 0n) return null;
+  return String((need + each - 1n) / each);
+}

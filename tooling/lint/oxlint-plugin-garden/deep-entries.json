@@ -82,6 +82,7 @@
     "/support/guest/request",
     "/support/guest/verify",
     "/trade",
+    "/trade/account",
     "/trade/buy",
     "/trade/convert",
     "/trade/futures",

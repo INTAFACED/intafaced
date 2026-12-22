@@ -40,8 +40,8 @@ test('desk at 390x844: no layout tab shows cut by the strip’s edge, wherever t
   }
 });
 
-test('desk at 1440x900 on /trade/orders: the Orders layout joins the strip and no other tab shows cut', async ({ page }) => {
-  await openAt(page, 1440, 900, '/trade/orders');
+test('desk at 390x844 on /trade/orders: the Orders layout joins the strip and no tab shows cut', async ({ page }) => {
+  await openAt(page, 390, 844, '/trade/orders');
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(layouts.locator('[aria-current="true"]')).toHaveText('Orders', { timeout: 10_000 });
   await expect.poll(async () => (await cutShown(page)).cut, { timeout: 10_000 }).toEqual([]);

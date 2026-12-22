@@ -86,7 +86,7 @@ const textOf = (node: Element | null | undefined) => node?.textContent ?? '';
 
 describe('a support request is the drawn screen', () => {
   // Catches: the request page growing back what the drawing leaves out, or losing a drawn part; every piece still typechecks on its own and the journeys read single words, not the whole page.
-  it('draws the conversation, Details, Allow support to read and My requests; everything else opens from the status', async () => {
+  it('draws the conversation, Details, Allow support to read and the requests beside it; everything else opens from the status', async () => {
     const path = `/support/tickets/${TICKET}`;
     history.replaceState(null, '', path);
     root = createRoot(host);
@@ -108,9 +108,10 @@ describe('a support request is the drawn screen', () => {
     expect(textOf(scope.querySelector('[data-testid="support-linked-record"]'))).toContain('2,000 USDC');
     const details = scope.querySelector('[data-testid="support-detail-head"]')!;
     expect([...details.querySelectorAll('dt')].map(textOf)).toEqual(['Status', 'Request', 'Type', 'Topic', 'Opened']);
-    expect([...scope.querySelectorAll(':is(.app-ledger-list, .app-panel) > .app-panel__head > :is(h2, h3)')].map(textOf).slice(-3)).toEqual(
-      ['Details', 'Allow support to read', 'My requests'],
+    expect([...scope.querySelectorAll(':is(.app-ledger-list, .app-panel) > .app-panel__head > :is(h2, h3)')].map(textOf).slice(-2)).toEqual(
+      ['Details', 'Allow support to read'],
     );
+    expect(scope.querySelector('nav[aria-label="Your requests"]')).not.toBeNull();
     expect([...scope.querySelectorAll('.app-composer .app-key')].map(textOf)).toEqual(['Send reply']);
     for (const undrawn of ['Priority', 'Last activity', 'Close this request', 'Check for new replies', 'Help articles'])
       expect(textOf(scope), undrawn).not.toContain(undrawn);

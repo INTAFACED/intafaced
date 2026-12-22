@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { lazyRoom } from '../shared/lazy-room';
 import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
@@ -22,11 +23,12 @@ export function isBankRoom(path: string): boolean {
 
 const MONEY_DESK_PATHS: ReadonlySet<string> = new Set(['/bank/ramps', '/bank/ramps/accounts', '/bank/ramps/cash-out']);
 
-function roomFrame(area: LegacyArea, path: string): string | null {
+function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   const room = findRoom(route);
   if (room && ['/agents', '/agents/:agentId', '/p2p', '/support/tickets/:ticketId'].includes(room.path)) return null;
+  if (desktop && room?.ownDesktopFrame) return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
   if (area === 'pay') return isDeveloperRoom(path) ? 'pay-room' : 'if-business';
@@ -35,6 +37,7 @@ function roomFrame(area: LegacyArea, path: string): string | null {
 
 export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const { t } = appCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const view =
     area === 'money' ? (
       <MoneyRoutes path={path} />
@@ -47,7 +50,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
-  const frame = roomFrame(area, path);
+  const frame = roomFrame(area, path, desktop);
   const content = <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>;
   return frame ? <div className={frame}>{content}</div> : content;
 }

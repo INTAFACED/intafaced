@@ -7,6 +7,7 @@ import { sandboxCopy } from './sandbox-copy';
 import { readSandbox } from './sandbox-api';
 import { Failure } from './kit-parts';
 import { BaseUrl, type T } from './sandbox-parts';
+import { DocTable } from '../DocTable';
 
 const keyState = (key: SandboxDetail['keys'][number], now = Date.now()) =>
   key.revoked ? 'stateRevoked' : key.expiresAt !== null && Date.parse(key.expiresAt) <= now ? 'stateExpired' : 'stateActive';
@@ -14,7 +15,7 @@ const keyState = (key: SandboxDetail['keys'][number], now = Date.now()) =>
 function Grid({ headers, children, label }: { headers: readonly string[]; children: ReactNode; label: string }) {
   return (
     <div tabIndex={0} role="region" aria-label={label}>
-      <table className="lt-table">
+      <DocTable>
         <thead>
           <tr>
             {headers.map((head, index) => (
@@ -25,7 +26,7 @@ function Grid({ headers, children, label }: { headers: readonly string[]; childr
           </tr>
         </thead>
         <tbody>{children}</tbody>
-      </table>
+      </DocTable>
     </div>
   );
 }

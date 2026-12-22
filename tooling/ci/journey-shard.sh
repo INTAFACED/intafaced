@@ -46,12 +46,17 @@ case "${1:-}" in
   # The history is half a day of 15-minute bars, on the markets journeys read the past of (`--markets journeys`,
   # HISTORY_SYMBOLS in local-test-market.mjs), and only where the shard's files may read a past
   # (tooling/scripts/journey-market-past.mjs). A journey that reads the past without it sees an empty chart and fails.
-  # J-charts-desk-01 goes 100 bars back, so its machine writes 110, which takes about a minute longer.
+  # J-charts-desk-01 goes 100 bars back, so its machine writes 110, which takes about a minute longer. A machine with a
+  # walk main doesn't run after a merge writes 210: a pull request that edits one runs it, and some go that far back.
   markets)
-    history=journeys bars=110
+    history=journeys bars=210
     if [ -n "${SHARDS:-}" ]; then
       history=$(node tooling/scripts/journey-market-past.mjs --shard "$SHARD") || history=journeys
-      jq -re --argjson n "$SHARD" '.[$n - 1] | test("J-charts-desk-01-")' <<<"$SHARDS" >/dev/null || bars=48
+      bars=$(node --input-type=module -e '
+        import { launchFiles } from "./tooling/scripts/journey-shards.mjs";
+        const mine = JSON.parse(process.env.SHARDS)[process.env.SHARD - 1].split(" ");
+        console.log(launchFiles(mine).length < mine.length ? 210 : mine.some((f) => f.startsWith("J-charts-desk-01-")) ? 110 : 48);
+      ')
     fi
     node tooling/scripts/local-test-stack.mjs restart matching
     node tooling/scripts/local-test-gates.mjs apply

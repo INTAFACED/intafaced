@@ -89,6 +89,7 @@ let host: HTMLDivElement,
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
   venue.status = STATUS;
   venue.fees = FEES;
   history.replaceState(null, '', '/support');

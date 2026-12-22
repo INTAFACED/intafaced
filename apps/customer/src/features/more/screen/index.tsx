@@ -4,11 +4,13 @@ import type { ScreenProps } from '../../../app/screen-types';
 import { moreCopy } from './copy';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
+import { useProduct } from '../../../shared/product';
 import { allServices, sectionId, visibleSections, type ServiceGroupId } from './tiles';
 import { ROOM_STATES, type RoomState } from './room-state';
+import { MoreDesk } from './MoreDesk';
 
 export default function MoreScreen(_props: ScreenProps) {
-  return <MoreHub states={ROOM_STATES} />;
+  return useProduct() === 'desktop' ? <MoreDesk states={ROOM_STATES} /> : <MoreHub states={ROOM_STATES} />;
 }
 
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;

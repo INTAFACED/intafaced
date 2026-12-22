@@ -7,6 +7,7 @@ export type ScreenId =
   | 'trade/buy'
   | 'trade/convert'
   | 'trade/futures'
+  | 'trade/records'
   | 'charts'
   | 'more'
   | 'notifications'
