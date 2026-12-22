@@ -1531,7 +1531,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
     value.read.status === 'verify' ? (
       statement
     ) : (
-      <PaneRow cols="minmax(0, 1fr) minmax(0, 1.35fr)">
+      <PaneRow cols={perpsState === 'absent' ? 'minmax(0, 1fr) minmax(0, 1.35fr)' : 'minmax(0, 1.1fr) minmax(0, 1fr)'}>
         {statement}
         <ValueOverTimeCard value={value} search={search} picker hidden={hideBalances} />
       </PaneRow>

@@ -19,7 +19,7 @@ export const pnlDeskCopy = defineCopy('money.pnl-desk', {
   'Funding sub': 'Beside the result, not inside it',
   None: 'None',
   Unknown: 'Not known',
-  Unread: 'Couldn’t be read',
+  Unread: 'Not read',
   Reading: 'Reading',
   'By coin': 'By coin',
   'By coin sub': 'Realised and unrealised together',
