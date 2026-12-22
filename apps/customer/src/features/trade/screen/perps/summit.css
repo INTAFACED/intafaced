@@ -402,7 +402,7 @@
     scrollbar-color: var(--ds-summit-scroll) transparent;
   }
   & [data-type='watchlist'] .pd-panel-body {
-    padding-block: 0 0.25rem;
+    padding-block: 0 0.125rem;
     & .pdm {
       min-block-size: min(100%, 9.875rem);
     }
@@ -456,9 +456,6 @@
   }
   & .pd-slot .pdm-table {
     /* A row's menu stands where its number is while the row is pointed at, so it covers no name and no figure. */
-    & .lt-table tbody tr {
-      position: relative;
-    }
     & .lt-table td:has(.pdm-row-keys) {
       position: static;
       background: transparent;
@@ -466,8 +463,8 @@
     & .pdm-row-keys {
       inset-inline: 0 auto;
     }
-    & .lt-table[data-view] thead th:first-child {
-      min-inline-size: 1.5rem;
+    & .lt-table[data-view] :is(th, td):nth-last-child(2) {
+      padding-inline-end: 0.625rem;
     }
     @container markets (width > 32rem) {
       & .lt-table[data-view] :is(th, td):nth-child(6):not(:last-child) {
@@ -477,6 +474,7 @@
     @container markets (width < 14.5rem) {
       & .lt-table[data-view] :is(th, td):first-child {
         padding-inline: 0.1875rem 0;
+        min-inline-size: 1.5rem;
       }
       & .lt-table[data-view] :is(th, td):nth-child(n + 2):not(:last-child) {
         padding-inline: 0.09375rem;

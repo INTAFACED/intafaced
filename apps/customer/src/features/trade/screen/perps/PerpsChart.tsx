@@ -736,7 +736,16 @@ export function PerpsChart({
             />
           </div>
           {onDesk ? (
-            <ChartBook id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} layer={head.layer} />
+            <ChartBook
+              id={bookId}
+              market={market}
+              venueName={venueName}
+              layers={layers}
+              hidden={!bookOpen}
+              layer={head.layer}
+              over={leftOut.book ? () => setBookOver(false) : null}
+              foot={!leftOut.foot}
+            />
           ) : (
             <BookColumn
               id={bookId}

@@ -3270,6 +3270,10 @@ button.lt-book-last-price {
     min-inline-size: clamp(1.5rem, 25cqi - 1.75rem, 2rem);
     padding-inline: 0;
   }
+  /* In a room that puts a row's menu at the row's start, the row is what it stands in, not the last cell. */
+  [data-lit-choices='control'] .lt-market-table .lt-market-action:has(> [data-lit-keys='watchlist']) {
+    position: static;
+  }
 }
 /* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
    body size, bold; the chips 4px apart. */
@@ -3783,6 +3787,9 @@ button.lt-book-last-price {
     }
   }
 }
+[data-lit-choices='control'] [data-lit-segmented='tabs-line'] > .lit-segmented {
+  flex-wrap: nowrap;
+}
 [data-lit-choices='control'] .lit-segmented[data-lit-part='views'] {
   gap: 1rem;
   padding: 0;
@@ -3798,6 +3805,11 @@ button.lt-book-last-price {
       background: linear-gradient(currentColor, currentColor) center bottom / 100% 0.125rem no-repeat;
       font-weight: 560;
     }
+  }
+}
+@container (width < 24rem) {
+  [data-lit-choices='control'] .lit-segmented[data-lit-part='views'] {
+    gap: 0.5rem;
   }
 }
 /* The menus of such a room: 4 from their key, on the room's glass with its rim, their rows 30 high. */

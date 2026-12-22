@@ -115,7 +115,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
+  const { book, layouts: held, unkept, problem, hidden, drawnAs, waiting } = useLayoutsDesk();
   const oneChart = parts.kind === 'spot' && !wide;
   const publicDesk = useUnverified();
   const width = window.innerWidth;
@@ -165,6 +165,8 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const choosing = held === null && !start.settled;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
+  const [keepsFirst] = useState(firstMarkets === null);
+  useWhenSet(keepsFirst && start.settled && !waiting && held === null ? 'first' : null, () => setState({ ...first }));
   const { symbol, venue, kind } = deskMarket;
   useRunning(
     useMemo(
