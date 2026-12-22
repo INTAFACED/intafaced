@@ -29,13 +29,20 @@ const PHONE_BLOCKS = [
   ['activity row', '.bf-activity .app-skel > li', '[data-testid="home-activity"] .app-skel > li', true],
 ];
 
+// Home's desktop room (project-state decision PR #5070): the frame draws its panes where Home draws them while it reads.
 const DESKTOP_BLOCKS = [
   ['top bar', '.bf-top', 'header.app-topbar-l'],
-  ...['workspace', 'scene', 'tabs', 'table', 'companion', 'impact', 'selected'].map((name) => [
-    name,
-    '.portfolio-' + name,
-    '.portfolio-' + name,
-  ]),
+  ...[
+    ['workspace', '.ws'],
+    ['top', '.hd-top'],
+    ['value', '.hd-value'],
+    ['statement', '.hd-statement'],
+    ['allocation', '.hd-alloc'],
+    ['tabs', '.hd-tabs'],
+    ['table start', '.hd-assets'],
+    ['side', '.ws-side'],
+    ['asset', '.hd-asset'],
+  ].map(([name, css]) => [name, css, css]),
 ];
 
 async function boxes(browser, { width, height, frame, blocks }) {
@@ -63,7 +70,7 @@ async function boxes(browser, { width, height, frame, blocks }) {
     await page.goto('/home');
     await expect(page.getByTestId('home-total')).toBeVisible();
     if (width < 1024) await expect(page.getByTestId('home-next')).toBeVisible();
-    else await expect(page.locator('#root .portfolio-table .app-skel')).toBeVisible();
+    else await expect(page.locator('#root .hd-assets .app-skel')).toBeVisible();
     await expect(page.getByTestId('home-value-loading')).toBeVisible();
     await page.evaluate(() => document.fonts.load('400 1rem Inter'));
   }
@@ -101,7 +108,7 @@ for (const [width, height] of [
         const a = frame[i][k];
         const b = home[i][k];
         if (!a && b && b[1] >= height) continue;
-        const sides = /head|label/.test(name) ? [1, 3] : [0, 1, 2, 3];
+        const sides = /head|label/.test(name) ? [1, 3] : /start/.test(name) ? [0, 1, 2] : [0, 1, 2, 3];
         if (!a || !b || sides.some((j) => Math.abs(a[j] - b[j]) > TOLERANCE))
           off.push(`${name} ${k}: frame ${a?.join(',') ?? 'missing'}, Home ${b?.join(',') ?? 'missing'}`);
       }

@@ -111,8 +111,56 @@
       #boot-frame .bf-late {
         order: 1;
       }
+      @media (min-width: 1024px) {
+        #boot-frame .ws-main {
+          container: hd-main / inline-size;
+        }
+        #boot-frame .hd-top {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement);
+          flex: none;
+          block-size: var(--app-portfolio-head);
+        }
+        #boot-frame .hd-top > * + * {
+          border-inline-start: var(--app-hairline) solid var(--app-line);
+        }
+        #boot-frame .hd-movers {
+          display: none;
+        }
+        @container hd-main (min-width: 1500px) {
+          #boot-frame .hd-top {
+            grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement) var(--app-portfolio-statement);
+          }
+          #boot-frame .hd-movers {
+            display: block;
+          }
+        }
+        #boot-frame .hd-alloc {
+          flex: none;
+          min-block-size: var(--app-portfolio-allocation);
+        }
+        #boot-frame .hd-tabs {
+          flex: none;
+          block-size: var(--app-portfolio-tabs);
+        }
+        #boot-frame .hd-region {
+          flex: 1 0 auto;
+        }
+        #boot-frame .hd-asset {
+          min-block-size: 100%;
+        }
+        #boot-frame .ws .bf-line {
+          inline-size: 45%;
+          block-size: var(--app-skel-bar);
+          margin: var(--app-sp-4) var(--app-portfolio-pad);
+          background: var(--app-portfolio-line);
+        }
+        #boot-frame .hd-assets .bf-line {
+          inline-size: 84%;
+        }
+      }
       @media (max-width: 1023.98px) {
-        #boot-frame .portfolio-workspace {
+        #boot-frame .ws {
           display: none;
         }
         #boot-frame .app-shell.app-scope {
@@ -125,20 +173,21 @@
     <div id="boot-frame" aria-hidden="true">
       <div data-system="app" class="bf-top"><span class="bf-brand"></span><i class="bf-account"></i><i class="bf-search"></i></div>
       <div data-system="app" class="app-shell app-scope">
-        <div class="portfolio-workspace">
-          <div class="portfolio-main">
-            <section class="portfolio-scene">
-              <i class="bf-line"></i>
-              <div class="trace-statement">
-                <section class="portfolio-impact"><i class="bf-line"></i></section>
-              </div>
-            </section>
-            <div class="trace-allocation"><i class="bf-line"></i></div>
-            <div class="portfolio-tabs"><i class="bf-line"></i></div>
-            <section class="portfolio-table"><i class="bf-line"></i><i class="bf-line"></i><i class="bf-line"></i></section>
+        <div class="ws" data-side="true">
+          <div class="ws-main">
+            <div class="hd-top">
+              <section class="hd-value"><i class="bf-line"></i></section>
+              <section class="hd-statement"><i class="bf-line"></i></section>
+              <section class="hd-movers"><i class="bf-line"></i></section>
+            </div>
+            <section class="hd-alloc"><i class="bf-line"></i></section>
+            <nav class="hd-tabs"><i class="bf-line"></i></nav>
+            <div class="hd-region">
+              <section class="hd-assets"><i class="bf-line"></i><i class="bf-line"></i><i class="bf-line"></i></section>
+            </div>
           </div>
-          <aside class="portfolio-companion">
-            <section class="portfolio-selected"><i class="bf-line"></i></section>
+          <aside class="ws-side">
+            <div class="hd-asset"><i class="bf-line"></i></div>
           </aside>
         </div>
         <div class="app-grid">

@@ -56,6 +56,7 @@ import {
   StandingSpendable,
   useHomeSpendable,
   useHomeValuationUnavailable,
+  useHomeOwner,
   useHomeStanding,
   useHomeStart,
   useLaunchVenue,
@@ -76,7 +77,7 @@ import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
-import { PortfolioWorkspace, type PortfolioView } from './PortfolioWorkspace';
+import { HomeDesk, type DeskView } from './HomeDesk';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -447,7 +448,7 @@ function useOpened() {
   const [spending, setSpending] = useState(false);
   const [spent, setSpent] = useState(false);
   const [range, setRange] = useValueRange();
-  const [view, setView] = useState<PortfolioView>('exposure');
+  const [view, setView] = useState<DeskView>('exposure');
   return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView };
 }
 
@@ -491,6 +492,7 @@ function HomeFace({
   const desktop = useAppProduct() === 'desktop';
   const [profit, setProfit] = useState(false);
   const start = useHomeStart();
+  const owner = useHomeOwner();
   const fresh =
     !hideBalances &&
     (launch
@@ -510,7 +512,7 @@ function HomeFace({
     notice,
     steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
-    connect: start.connect && !historyRoom ? <ConnectCard /> : null,
+    connect: start.connect && !historyRoom && !desktop ? <ConnectCard /> : null,
   };
 
   const drawn: DrawnFace = {
@@ -541,7 +543,7 @@ function HomeFace({
             )}
           </section>
           {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-          {started.show ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
+          {started.show && !(desktop && setup) ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
           {customise}
         </div>
       );
@@ -632,75 +634,75 @@ function HomeFace({
       <AppScope>
         <h1 data-sr-only="">{t('Home')}</h1>
         {desktop ? (
-          <>
-            <HomeNotices />
-            {!setup && <NextStep {...next} part="waiting" />}
-            <BalanceHistory range={range} enabled={!setup}>
-              <PortfolioWorkspace
-                view={view}
-                setView={setView}
-                figure={!setup && launch && profit && !hideBalances ? null : figure}
-                start={
-                  setup
-                    ? {
-                        refused,
-                        arrival: fresh && arriving ? <Arrival item={arriving} /> : null,
-                        positions: fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />,
-                      }
-                    : undefined
-                }
-                hidden={hideBalances}
-                portfolio={portfolio}
-                launch={launch}
-                source={source}
-                markets={markets}
-                tickers={tickers}
-                ranges={<ValueRanges range={range} onRange={setRange} />}
-                series={
-                  launch && !hideBalances ? (
-                    <ChipGroup
-                      label={command.t('Chart series')}
-                      chosen={profit ? 'profit' : 'balance'}
-                      options={[
-                        { id: 'balance', label: command.t('Account value') },
-                        { id: 'profit', label: command.t('Profit tab') },
-                      ]}
-                      onChoose={(next) => setProfit(next === 'profit')}
-                    />
-                  ) : null
-                }
-                chart={
-                  launch && profit && !hideBalances ? (
-                    <TradingProfit
-                      range={range}
-                      hidden={false}
-                      control={<IconKey icon="eye" label={t('Hide balances')} pressed={false} onPress={toggleHidden} />}
-                    />
-                  ) : (
-                    <ValueChart range={range} hidden={hideBalances} />
-                  )
-                }
-                period={<PeriodChange range={range} hidden={hideBalances} />}
-                actions={<HomeActions inline mode={actionMode} onMove={setMove} />}
-                balances={
-                  <StandingStrip
-                    inline
-                    hidden={hideBalances}
-                    onSpendable={() => {
-                      setSpent(true);
-                      setSpending(true);
-                    }}
+          <BalanceHistory range={range} enabled={!setup}>
+            <HomeDesk
+              view={view}
+              setView={setView}
+              figure={!setup && launch && profit && !hideBalances ? null : figure}
+              hidden={hideBalances}
+              portfolio={portfolio}
+              launch={launch}
+              source={source}
+              markets={markets}
+              tickers={tickers}
+              ranges={<ValueRanges range={range} onRange={setRange} />}
+              series={
+                launch && !hideBalances ? (
+                  <ChipGroup
+                    label={command.t('Chart series')}
+                    chosen={profit ? 'profit' : 'balance'}
+                    options={[
+                      { id: 'balance', label: command.t('Account value') },
+                      { id: 'profit', label: command.t('Profit tab') },
+                    ]}
+                    onChoose={(next) => setProfit(next === 'profit')}
                   />
-                }
-                connect={start.connect && !setup ? <ConnectCard /> : null}
-                panels={order.map((id) => (
-                  <div key={id} data-portfolio-panel={id}>
-                    {panels[id]}
-                  </div>
-                ))}
-              />
-            </BalanceHistory>
-          </>
+                ) : null
+              }
+              chart={
+                launch && profit && !hideBalances ? (
+                  <TradingProfit
+                    range={range}
+                    hidden={false}
+                    control={<IconKey icon="eye" label={t('Hide balances')} pressed={false} onPress={toggleHidden} />}
+                  />
+                ) : (
+                  <ValueChart range={range} hidden={hideBalances} />
+                )
+              }
+              statement={<PeriodChange range={range} hidden={hideBalances} />}
+              actions={<HomeActions inline mode={actionMode} onMove={setMove} />}
+              balances={
+                <StandingStrip
+                  inline
+                  hidden={hideBalances}
+                  onSpendable={() => {
+                    setSpent(true);
+                    setSpending(true);
+                  }}
+                />
+              }
+              connect={launch && !owner ? <ConnectCard /> : null}
+              notices={
+                <>
+                  <HomeNotices />
+                  {!setup && <NextStep {...next} part="waiting" />}
+                </>
+              }
+              setup={
+                setup
+                  ? {
+                      refused,
+                      arrival: fresh && arriving ? <Arrival item={arriving} /> : null,
+                      steps: started.show ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null,
+                      positions: fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />,
+                    }
+                  : null
+              }
+              panels={order.map((id) => ({ id, node: panels[id] }))}
+              suggested={moving.volume[0]?.base ?? null}
+            />
+          </BalanceHistory>
         ) : (
           <Grid>
             <Col span={12} stack>
