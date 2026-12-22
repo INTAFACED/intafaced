@@ -314,6 +314,9 @@ describe('a close of a position the desk keeps from the venue’s last answer', 
     expect(review()?.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.03');
 
     answer = silent;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
     await press(confirm());
     expect(document.querySelector('[data-testid="send-review-problem"]')?.textContent).toContain('could not be read again');
     expect(run).not.toHaveBeenCalled();
