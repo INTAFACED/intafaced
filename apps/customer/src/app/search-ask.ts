@@ -244,7 +244,7 @@ function wholeShare(percent: string): number | null {
   return Number.isInteger(share) && share >= 1 && share <= 100 ? share : null;
 }
 
-const REACHES = words('hits hit reaches reach at to gets touches trades crosses goes');
+const REACHES = words('hits hit reaches reach at to gets touches trades crosses goes breaks break clears');
 
 function readWait(pieces: readonly Piece[], acts: boolean): ReadLine | null {
   const from = pieces.findIndex((piece) => saysWord(piece, IF));

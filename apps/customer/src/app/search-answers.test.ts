@@ -232,6 +232,10 @@ const BTC_PERP: VenueMarket = {
   tickSize: '1',
   lotSize: '0.001',
   minOrderNotional: '10',
+  marginTiers: {
+    known: true,
+    value: [{ fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' }],
+  },
   makerFeeBps: { known: true, value: '1.5' },
   takerFeeBps: { known: true, value: '4.5' },
   listedBy: { known: false },
@@ -252,6 +256,7 @@ const ORDERS_WORLD: OrderWorld = {
   equity: '10000',
   leverage: 10,
   leverageNow: 10,
+  connected: true,
   figures: ticketFigures({
     market: BTC_PERP,
     quotes,

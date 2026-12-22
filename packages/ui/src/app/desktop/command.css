@@ -394,6 +394,9 @@
     gap: 0;
     text-align: end;
   }
+  & .finder-dialog .finder-group.finder-offered {
+    padding-inline: var(--app-sp-3);
+  }
   & .finder-offered > :first-child {
     min-inline-size: 0;
     text-align: start;

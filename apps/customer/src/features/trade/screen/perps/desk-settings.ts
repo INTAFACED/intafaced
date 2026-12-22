@@ -98,6 +98,13 @@ export function withOrderDefault<K extends DeskOrderKind>(
   return Object.keys(orders).length > 0 ? { ...rest, orders: orders as DeskSettingsValue['orders'] } : rest;
 }
 
+export function withHoldToClose(value: DeskSettingsValue, on: boolean): DeskSettingsValue {
+  return { ...value, orders: { ...value.orders, holdToClose: on } };
+}
+
+export const holdsToClose = (record: DeskRecord): boolean | 'unread' =>
+  record.status === 'ready' || record.status === 'signed-out' ? keptSettings(record).orders?.holdToClose !== false : 'unread';
+
 export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValue {
   const { orders: _orders, ...rest } = value;
   return rest;

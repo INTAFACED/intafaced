@@ -593,7 +593,7 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
   await page
     .getByTestId('venue-positions')
     .locator(`tr[data-symbol="${LONG}"]`)
-    .getByRole('button', { name: `Breakeven ${LONG}`, exact: true })
+    .getByRole('button', { name: new RegExp(`^(Breakeven|Stop to entry) ${LONG}$`) })
     .click();
   await confirmBreakeven(page);
   // The new stop, then the old stop's cancel: each signed by the person.
