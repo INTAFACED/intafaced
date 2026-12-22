@@ -98,7 +98,7 @@ function rowFor(
   };
 }
 
-export function withMarket(typed: string, said: string, market: string, named: MarketNames | undefined): string | null {
+function withMarket(typed: string, said: string, market: string, named: MarketNames | undefined): string | null {
   const words = [...typed.matchAll(/\S+/g)];
   const means = (text: string) => [text, text.replace(PAIRED_WITH, '')].some((word) => named?.coins.get(word) === said);
   for (let count = WORDS_IN_A_NAME_MOST; count > 0; count--) {

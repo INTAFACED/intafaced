@@ -89,7 +89,7 @@ afterEach(() => {
 const row = (symbol: string) => host.querySelector<HTMLElement>(`[data-testid="venue-positions"] tr[data-symbol="${symbol}"]`)!;
 const notes = () => [...host.querySelectorAll<HTMLElement>('[data-testid="breakeven-note"]')];
 async function pressBreakeven(symbol: string) {
-  await act(async () => row(symbol).querySelector<HTMLButtonElement>(`button[aria-label="Breakeven ${symbol}"]`)!.click());
+  await act(async () => row(symbol).querySelector<HTMLButtonElement>(`button[aria-label="Stop to entry ${symbol}"]`)!.click());
 }
 const review = () => document.querySelector<HTMLElement>('[data-testid="breakeven-review"]');
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
