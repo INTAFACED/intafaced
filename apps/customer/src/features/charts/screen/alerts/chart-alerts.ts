@@ -3,7 +3,7 @@ import type { AlertMarket } from '../../../notifications';
 
 export const ALERTS_PAGE = '/notifications?view=alerts';
 
-export const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status'>): boolean =>
+const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status'>): boolean =>
   alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped');
 
 export const alertsOnVenueMarket = (alerts: readonly PriceAlert[], symbol: string, userId: string): PriceAlert[] =>
@@ -20,6 +20,15 @@ export function alertsOnMarket(
   const market = markets.find((row) => row.label === symbol);
   if (!market || !userId) return [];
   return alerts.filter((alert) => alert.userId === userId && isOpenPriceAlert(alert) && alert.marketId === market.id);
+}
+
+const HANDLE_HALF_PX = 12;
+const HANDLE_CLEAR_PX = 4;
+
+export function alertHandleHeight(y: number, pane: { top: number; height: number }, clearTop: number): number {
+  const first = pane.top + clearTop + HANDLE_CLEAR_PX + HANDLE_HALF_PX;
+  const last = pane.top + pane.height - HANDLE_HALF_PX;
+  return Math.max(first, Math.min(y, last));
 }
 
 export interface TakenBox {
