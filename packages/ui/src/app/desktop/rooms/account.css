@@ -850,8 +850,12 @@
     .acc-desk .ws-head {
       flex-wrap: wrap;
     }
+    .acc-desk [data-testid='subaccounts__list'] .app-panel__head {
+      flex-wrap: wrap;
+      padding-block: var(--app-sp-2);
+    }
     .acc-desk [data-testid='subaccounts__list'] .app-head {
-      white-space: nowrap;
+      flex: 1 0 100%;
     }
   }
 
