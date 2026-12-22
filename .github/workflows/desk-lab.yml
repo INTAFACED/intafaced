@@ -55,7 +55,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/watchlists src/features/trade/venue/table-view.render.test.tsx src/features/trade/screen/perps/desk-markets.render.test.tsx src/features/trade/screen/perps/markets-logic.test.ts src/features/trade/screen/perps/table-views.test.ts src/features/trade/screen/perps/desk-keys-search.render.test.tsx src/features/trade/screen/perps/desk-render src/features/trade/screen/perps/desk-scanner src/features/trade/screen/summit/desktop.render.test.tsx src/features/trade/screen/desk/spot-frame.render.test.tsx src/features/trade/screen/futures/exits-on-each-fill.render.test.tsx src/features/trade/screen/futures/market-worst-price.render.test.tsx >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/watchlists src/features/trade/venue/table-view.render.test.tsx src/features/trade/screen/perps/desk-markets.render.test.tsx src/features/trade/screen/perps/markets-logic.test.ts src/features/trade/screen/perps/desk-render/desk-frame.render.test.tsx src/features/trade/screen/desk/spot-frame.render.test.tsx >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",

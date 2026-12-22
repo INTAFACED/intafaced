@@ -276,10 +276,66 @@
     justify-content: space-between;
     gap: 0.4375rem;
     min-block-size: 2.5rem;
+    padding-block: 0;
     padding-inline: var(--pd-inset);
     background: var(--lit-solid-bg-raised);
     color: var(--lit-text-1);
   }
+}
+
+/* A short panel (a 1440 window's rail) gives its height to markets: the list's name lies in the panel's head, as Ladder
+   and Order do, the head's "+" is the only one, and what the list says takes its own room under the rows. */
+.pd-head-title-at {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+.pd-head-title-at:empty {
+  display: none;
+}
+.pd-head-title-at > .pdm-head {
+  flex: 1;
+  justify-content: flex-start;
+  min-inline-size: 0;
+  padding-inline: 0.3125rem;
+}
+.pd-head-title-at .watchlist-title {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  block-size: 1.75rem;
+  margin: 0;
+  padding: 0;
+}
+.pd-head-title-at .watchlist-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-head-title-at .watchlist-title > svg {
+  flex: none;
+}
+.pd-head-title-at .pdm-own-order {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.75rem;
+  padding: 0;
+  color: var(--lit-text-2);
+}
+.pd-head-title-at .pdm-own-order svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pdm[data-short] > .pdm-notice {
+  position: static;
+  flex: none;
+  order: 1;
+  margin-inline: calc(-1 * var(--pd-inset));
+}
+.pdm[data-short]:has(> .pdm-notice) {
+  --pdm-said: 2.5rem;
+}
+:is(.summit, .pd-room.summit-room) [data-type='watchlist'] .pd-panel-body .pdm[data-short] > .pdm-table {
+  max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 1.875rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
 }
 
 /* A new price tints only the digits that changed, and fades. */
@@ -488,7 +544,7 @@
   border-radius: var(--lit-radius-panel);
 }
 .pdm-hit[data-lit] {
-  background: var(--lit-solid-bg-raised);
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pdm-hit-coin {
   overflow: hidden;
@@ -522,9 +578,6 @@
   gap: 0.5234375rem;
   padding-inline: 0.4375rem;
   cursor: pointer;
-}
-.pdm-find .pdm-hit[data-lit] {
-  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pdm-hit-held {
   margin-inline-start: auto;

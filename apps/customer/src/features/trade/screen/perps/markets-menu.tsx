@@ -22,7 +22,7 @@ export function placeBeside(menu: HTMLElement, key: HTMLElement, panel: HTMLElem
   const start = fill ? room.left : getComputedStyle(key).direction === 'rtl' ? at.right - size.width : at.left;
   const below = at.bottom + GAP_PX;
   const fits = below + size.height <= innerHeight - EDGE_PX;
-  menu.style.left = `${Math.max(EDGE_PX, Math.min(start, innerWidth - size.width - EDGE_PX))}px`;
+  menu.style.left = `${fill ? start : Math.max(EDGE_PX, Math.min(start, innerWidth - size.width - EDGE_PX))}px`;
   const above = at.top - GAP_PX - size.height;
   menu.style.top = `${fits ? below : Math.max(EDGE_PX, above)}px`;
 }

@@ -151,6 +151,10 @@
   flex-direction: column;
   gap: 0.5234375rem;
 }
+/* The scan's two keys in the panel's bar stand side by side, before ⋮. */
+.chrome-actions > span:has(> .pd-head-table-key) {
+  display: contents;
+}
 /* The desk's scanner: its name with what changed since it was saved, the filters on it, then one line with the count, how
    old the figures are and the scan's keys. The line keeps its height whatever it says, so no row moves under it. */
 .scan-head {
@@ -191,6 +195,9 @@
     align-items: center;
     gap: 0.375rem;
     padding: 0 0.75rem 0.375rem;
+  }
+  .scan-on > .lt-table-chips {
+    margin-inline-end: 0;
   }
   .pds > .pds-note {
     padding-inline: 0.75rem;
@@ -252,19 +259,47 @@
     position: sticky;
     z-index: 2;
     inset-block-start: 0;
-    background: var(--panel);
   }
   .pds-table .lt-table[data-view] tr > :first-child {
     position: sticky;
     z-index: 1;
     inset-inline-start: 0;
-    background: var(--panel);
+  }
+  /* What stays in view lies on the panel's own light, and takes a tone of its own only while rows or figures pass under
+     it (always, where the browser cannot tell). */
+  .pds-table .lt-table-scroll {
+    container-type: scroll-state;
+  }
+  @container scroll-state(scrollable: block-start) {
+    .pds-table .lt-table[data-view] thead th,
+    .pds-table .lt-table[data-view] thead tr::after {
+      background: var(--lit-solid-bg-raised);
+    }
+  }
+  @container scroll-state(scrollable: inline-start) {
+    .pds-table .lt-table[data-view] tbody tr > :first-child {
+      background: var(--lit-solid-bg);
+    }
+    .pds-table .lt-table[data-view] thead th {
+      background: var(--lit-solid-bg-raised);
+    }
+  }
+  @supports not (container-type: scroll-state) {
+    .pds-table .lt-table[data-view] thead th {
+      background: var(--lit-solid-bg-raised);
+    }
+    .pds-table .lt-table[data-view] tbody tr > :first-child {
+      background: var(--lit-solid-bg);
+    }
   }
   .pds-table .lt-table[data-view] thead th:first-child {
     z-index: 3;
   }
-  .pds-table .lt-table[data-view] tbody tr:is([data-selected], :hover) > :first-child {
+  .pds .pds-table .lt-table[data-view] tbody tr:is([data-selected], :hover) > :first-child {
     background: var(--lit-solid-bg-raised);
+  }
+  .pds-table .lt-market-name > .lit-asset {
+    display: none;
   }
   .pds-table .lt-table[data-view] :is(th, td) {
     padding-inline: 0.5rem;
@@ -281,6 +316,28 @@
   }
   .pds-table .pds-charts {
     padding-inline: 0.75rem;
+  }
+}
+/* A panel far wider than its figures keeps them beside their market: the room left over lies past the last column. */
+@container scan (min-width: 64rem) {
+  .pds-table .lt-table[data-view]:not([data-sized]) tr > :first-child {
+    inline-size: 14rem;
+  }
+  .pds-table .lt-table[data-view]:not([data-sized]) tr > :not(:first-child) {
+    inline-size: 10rem;
+  }
+  .pds-table .lt-table[data-view]:not([data-sized]) tr:not([data-empty])::after {
+    content: '';
+    display: table-cell;
+    border-block-end: 1px solid var(--lit-line);
+  }
+  .pds-table .lt-table[data-view] thead tr::after {
+    position: sticky;
+    z-index: 2;
+    inset-block-start: 0;
+  }
+  .pds-table .lt-table[data-view]:not([data-sized]) tbody tr:last-child:not([data-empty])::after {
+    border-block-end: 0;
   }
 }
 @container scan (max-width: 33rem) {
@@ -303,6 +360,9 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+.scan-bounds > :nth-child(3):nth-last-child(3) {
+  grid-column: 1 / -1;
 }
 .scan-manage {
   display: flex;

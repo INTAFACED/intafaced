@@ -281,7 +281,8 @@ export function marketHits(
       const m = bySymbol.get(symbol);
       return m ? [hitOf(m)] : [];
     });
-  const valued = kept.flatMap((m) => {
+  const others = kept.filter((m) => !held.includes(m.symbol));
+  const valued = others.flatMap((m) => {
     const value = openInterestValue(m);
     return value === null ? [] : [{ m, value }];
   });
@@ -290,7 +291,7 @@ export function marketHits(
     held: listed(held),
     recent: listed(recent.filter((symbol) => !held.includes(symbol))),
     popular: valued.slice(0, POPULAR).map((v) => hitOf(v.m)),
-    matches: valued.length === 0 ? kept.map(hitOf) : [],
+    matches: valued.length === 0 ? others.map(hitOf) : [],
     nearest: false,
   };
 }
