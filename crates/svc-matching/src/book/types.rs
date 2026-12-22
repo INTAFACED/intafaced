@@ -264,27 +264,6 @@ pub struct EngineOrder {
     pub cover: bool,
     pub combo: Opt<bool>,
     pub legs: Opt<Vec<ComboLeg>>,
-    pub client_order_id: Option<String>,
-    pub environment: Option<String>,
-    pub mmp: MmpIntent,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct MmpIntent {
-    pub flag: bool,
-    pub magnitude: bool,
-    pub vendor: bool,
-    pub sidecar: bool,
-}
-
-impl MmpIntent {
-    pub fn wants_mmp(&self) -> bool {
-        self.flag || self.magnitude
-    }
-
-    pub fn wants_sidecar(&self) -> bool {
-        self.vendor || self.sidecar
-    }
 }
 
 impl EngineOrder {
@@ -338,9 +317,6 @@ impl EngineOrder {
             cover: false,
             combo: Opt::Absent,
             legs: Opt::Absent,
-            client_order_id: None,
-            environment: None,
-            mmp: MmpIntent::default(),
         }
     }
 }

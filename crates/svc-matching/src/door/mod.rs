@@ -1,5 +1,4 @@
 pub mod book;
-pub mod liquidity;
 pub mod operator;
 pub mod rulebook;
 pub mod venue;
@@ -28,7 +27,6 @@ pub enum Slice {
     Book,
     Serve,
     Triggers,
-    Liquidity,
     Venue,
     Rulebook,
     Operator,
@@ -40,7 +38,6 @@ impl Slice {
             Slice::Book => "book",
             Slice::Serve => "serve",
             Slice::Triggers => "triggers",
-            Slice::Liquidity => "liquidity",
             Slice::Venue => "venue",
             Slice::Rulebook => "rulebook",
             Slice::Operator => "operator",
@@ -138,9 +135,9 @@ const fn proof(param: &'static str, action: &'static str, what: &'static str) ->
     })
 }
 
-use Slice::{Book, Liquidity, Operator, Rulebook, Serve, Triggers, Venue};
+use Slice::{Book, Operator, Rulebook, Serve, Triggers, Venue};
 
-pub const ROUTES: [Route; 41] = [
+pub const ROUTES: [Route; 40] = [
     open("/metrics", Input::None, Serve),
     open("/health", Input::None, Serve),
     open("/ready", Input::None, Serve),
@@ -198,14 +195,6 @@ pub const ROUTES: [Route; 41] = [
         "/markets/:marketId/orders/mass-cancel",
         Input::Body("massCancel", None),
         Book,
-    ),
-    trade(
-        "/markets/:marketId/mass-quote",
-        Input::Body(
-            "massQuote",
-            proof("marketId", "PLACE", "for this quote set"),
-        ),
-        Liquidity,
     ),
     venue("/markets/:marketId/halt"),
     venue("/markets/:marketId/resume"),
@@ -663,7 +652,6 @@ impl MatchingDoor {
         };
         let mut engine = self.engine.lock().unwrap_or_else(PoisonError::into_inner);
         match route.slice {
-            Slice::Liquidity => liquidity::serve(route, &param, &parsed, &mut engine),
             Slice::Venue => venue::serve(&self.cfg, route, req, &param, &parsed, &mut engine),
             Slice::Operator => operator::serve(
                 &self.cfg,

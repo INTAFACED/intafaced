@@ -117,7 +117,7 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     ] {
         out.put(key, f(key)?);
     }
-    for key in ["expireAt", "sessionId", "clientOrderId", "environment"] {
+    for key in ["expireAt", "sessionId"] {
         if truthy(f(key)?) {
             out.put(key, f(key)?);
         }

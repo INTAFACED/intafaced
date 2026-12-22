@@ -89,12 +89,6 @@ pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
     if let Some(s) = order.session_id.as_ref().filter(|s| !s.is_empty()) {
         f.push(("sessionId".into(), Json::str(s.clone())));
     }
-    if let Some(s) = order.client_order_id.as_ref().filter(|s| !s.is_empty()) {
-        f.push(("clientOrderId".into(), Json::str(s.clone())));
-    }
-    if let Some(s) = order.environment.as_ref().filter(|s| !s.is_empty()) {
-        f.push(("environment".into(), Json::str(s.clone())));
-    }
     if order.reduce_only {
         f.push(("reduceOnly".into(), Json::Bool(true)));
     }
@@ -306,8 +300,6 @@ pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
     out.exits.stop_loss_order_id = opt_text(order, "stopLossOrderId");
     out.expire_at = truthy_text(order, "expireAt");
     out.session_id = truthy_text(order, "sessionId");
-    out.client_order_id = truthy_text(order, "clientOrderId");
-    out.environment = truthy_text(order, "environment");
     out.reduce_only = truthy(order.get("reduceOnly"));
     if matches!(order.get("iceberg"), Some(Json::Bool(true))) || order.get("displayQty").is_some() {
         out.iceberg = true;

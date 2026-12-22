@@ -34,12 +34,6 @@ mod journal_file;
 mod journal_replay;
 #[path = "journal_snapshot.rs"]
 mod journal_snapshot;
-#[path = "liquidity_book.rs"]
-mod liquidity_book;
-#[path = "liquidity_doors.rs"]
-mod liquidity_doors;
-#[path = "liquidity_engine.rs"]
-mod liquidity_engine;
 #[path = "operator.rs"]
 mod operator;
 #[path = "options.rs"]

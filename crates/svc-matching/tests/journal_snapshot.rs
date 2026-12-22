@@ -446,15 +446,14 @@ fn a_snapshot_carries_every_layer_s_rows() {
             "200",
         ),
     );
-    let mut claimed = lim(
+    let last = lim(
         "f1000000-0000-4000-8000-000000000004",
         "same",
         Side::Sell,
         "1",
         "300",
     );
-    claimed.client_order_id = Some("client-1".to_owned());
-    accepted(&mut live, "ICE", &claimed);
+    accepted(&mut live, "ICE", &last);
 
     let view = live.cold_view().compact();
     for row in [
@@ -465,7 +464,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
         "\"identity\":",
         "\"displayPeak\":\"2\"",
         "\"previousTradePrice\":\"200\"",
-        "\"claims\":[[",
     ] {
         assert!(view.contains(row), "the scenario leaves {row} live: {view}");
     }

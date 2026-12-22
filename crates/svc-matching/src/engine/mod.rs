@@ -11,9 +11,7 @@
 //! every submit and amend is gated on them, as the base engine gates them.
 
 pub mod admission;
-pub mod client_ids;
 mod durable;
-pub mod liquidity;
 pub mod reconcile;
 pub mod venue;
 
@@ -354,13 +352,6 @@ fn in_flight_reject(order_id: &str, status: InFlight) -> Reject {
     }
 }
 
-fn mmp_unpublished() -> Reject {
-    refused(
-        "mmp_unpublished",
-        "MMP magnitudes are unpublished; the engine does not invent a zero max quote, position, loss, delta, or quote-size band".to_owned(),
-    )
-}
-
 pub struct MatchingEngine {
     books: HashMap<String, OrderBook>,
     journal: Box<dyn EngineJournal + Send>,
@@ -374,8 +365,6 @@ pub struct MatchingEngine {
     evidence: venue::Evidence,
     in_flight: HashMap<String, InFlight>,
     crash_unknown: HashSet<String>,
-    client_ids: client_ids::ClientIds,
-    auction: HashSet<String>,
     rulebook: Vec<Version>,
     admission_closed: Option<String>,
     hold_halted: BTreeMap<String, String>,
@@ -403,8 +392,6 @@ impl MatchingEngine {
             evidence: venue::Evidence::default(),
             in_flight: HashMap::new(),
             crash_unknown: HashSet::new(),
-            client_ids: client_ids::ClientIds::new(),
-            auction: HashSet::new(),
             rulebook: Vec::new(),
             admission_closed: None,
             hold_halted: BTreeMap::new(),
@@ -601,8 +588,6 @@ impl MatchingEngine {
         since.sort_by(|a, b| js_sort_cmp(a.0, b.0));
         let mut in_flight: Vec<(&String, &InFlight)> = self.in_flight.iter().collect();
         in_flight.sort_by(|a, b| js_sort_cmp(a.0, b.0));
-        let mut claims: Vec<&client_ids::ClientIdKey> = self.client_ids.iter().collect();
-        claims.sort();
         Json::obj([
             (
                 "snapshot",
@@ -664,21 +649,6 @@ impl MatchingEngine {
             (
                 "rulebook",
                 Json::Array(self.rulebook.iter().map(Version::record).collect()),
-            ),
-            (
-                "clientIds",
-                Json::Array(
-                    claims
-                        .into_iter()
-                        .map(|(a, e, c)| {
-                            Json::Array(vec![
-                                Json::str(a.clone()),
-                                Json::str(e.clone()),
-                                Json::str(c.clone()),
-                            ])
-                        })
-                        .collect(),
-                ),
             ),
         ])
     }
@@ -890,42 +860,8 @@ impl MatchingEngine {
         lifecycle_proof: Option<&Json>,
     ) -> Result<SubmitResult, EngineError> {
         let id = order.order_id.as_str();
-        if order.mmp.wants_sidecar() {
-            return Ok(SubmitResult::refused(refused(
-                "mmp_sidecar_refused",
-                "sidecar MM / vendor MM / off-engine margin is refused; MMP law stays in-repo"
-                    .to_owned(),
-            )));
-        }
-        if order.mmp.wants_mmp() {
-            return Ok(SubmitResult::refused(mmp_unpublished()));
-        }
         if let Some(r) = self.crash_refusal(id) {
             return Ok(SubmitResult::refused(r));
-        }
-        let Some(claim) = client_ids::key_of(order) else {
-            return self.submit_unclaimed(market_id, order, lifecycle_proof);
-        };
-        if self.client_ids.contains(&claim) {
-            return Ok(SubmitResult::refused(client_ids::reuse_refuse()));
-        }
-        self.client_ids.insert(claim.clone());
-        let result = self.submit_unclaimed(market_id, order, lifecycle_proof);
-        if result.as_ref().is_ok_and(client_ids::releases) {
-            self.client_ids.remove(&claim);
-        }
-        result
-    }
-
-    fn submit_unclaimed(
-        &mut self,
-        market_id: &str,
-        order: &EngineOrder,
-        lifecycle_proof: Option<&Json>,
-    ) -> Result<SubmitResult, EngineError> {
-        let id = order.order_id.as_str();
-        if self.auction.contains(market_id) {
-            return Ok(SubmitResult::refused(liquidity::uncross_submit_refuse(id)));
         }
         if self.modes.split_brain {
             return Ok(SubmitResult::refused(split_brain(id)));
@@ -1376,7 +1312,6 @@ impl MatchingEngine {
                 self.rulebook.push(v);
             }
         }
-        self.client_ids.extend(carry.claims().iter().cloned());
         self.carry = carry;
         self.unannounced = false;
         self.admission_closed = None;

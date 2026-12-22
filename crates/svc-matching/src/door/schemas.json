@@ -754,24 +754,11 @@
     {
       "t": "object",
       "shape": [
-        ["setId", 123],
-        ["accountId", 124],
-        ["oneSided", 125],
-        ["bid", 127],
-        ["ask", 142],
-        ["lifecycleProof", 86],
-        ["mmp", 133],
-        ["mmpMaxQuote", 135],
-        ["mmpMaxPosition", 135],
-        ["mmpMaxLoss", 135],
-        ["mmpMaxDelta", 135],
-        ["mmpMaxVega", 135],
-        ["mmpVendor", 138],
-        ["sidecar", 140]
+        ["operatorId", 123],
+        ["confirmOperatorId", 124],
+        ["approvalId", 127],
+        ["operationId", 130]
       ]
-    },
-    {
-      "t": "string"
     },
     {
       "t": "string",
@@ -788,10 +775,20 @@
     },
     {
       "t": "optional",
+      "in": 125
+    },
+    {
+      "t": "nullable",
       "in": 126
     },
     {
-      "t": "boolean"
+      "t": "string",
+      "checks": [
+        {
+          "k": "max_length",
+          "n": 128
+        }
+      ]
     },
     {
       "t": "optional",
@@ -802,153 +799,23 @@
       "in": 129
     },
     {
-      "t": "object",
-      "shape": [
-        ["orderId", 130],
-        ["type", 3],
-        ["qty", 110],
-        ["price", 131],
-        ["tif", 12],
-        ["mmp", 133],
-        ["mmpMaxQuote", 135],
-        ["mmpMaxPosition", 135],
-        ["mmpMaxLoss", 135],
-        ["mmpMaxDelta", 135],
-        ["mmpMaxVega", 135],
-        ["mmpVendor", 138],
-        ["sidecar", 140]
-      ]
-    },
-    {
       "t": "string",
       "checks": [
         {
-          "k": "format",
-          "format": "guid",
-          "src": "/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/"
+          "k": "max_length",
+          "n": 128
         }
       ]
     },
     {
       "t": "optional",
+      "in": 131
+    },
+    {
+      "t": "nullable",
       "in": 132
     },
     {
-      "t": "nullable",
-      "in": 110
-    },
-    {
-      "t": "optional",
-      "in": 134
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 136
-    },
-    {
-      "t": "nullable",
-      "in": 137
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "regex",
-          "src": "/^(?:\\d+(?:\\.\\d{1,18})?)?$/",
-          "msg": "MMP magnitudes are decimal strings or blank — never JSON numbers"
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 139
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 141
-    },
-    {
-      "t": "boolean"
-    },
-    {
-      "t": "optional",
-      "in": 143
-    },
-    {
-      "t": "nullable",
-      "in": 129
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["operatorId", 145],
-        ["confirmOperatorId", 146],
-        ["approvalId", 149],
-        ["operationId", 152]
-      ]
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "min_length",
-          "n": 1
-        },
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 147
-    },
-    {
-      "t": "nullable",
-      "in": 148
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 150
-    },
-    {
-      "t": "nullable",
-      "in": 151
-    },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "max_length",
-          "n": 128
-        }
-      ]
-    },
-    {
-      "t": "optional",
-      "in": 153
-    },
-    {
-      "t": "nullable",
-      "in": 154
-    },
-    {
       "t": "string",
       "checks": [
         {
@@ -959,7 +826,7 @@
     },
     {
       "t": "object",
-      "shape": [["sessionId", 156]]
+      "shape": [["sessionId", 134]]
     },
     {
       "t": "string",
@@ -976,11 +843,11 @@
     },
     {
       "t": "object",
-      "shape": [["orders", 158]]
+      "shape": [["orders", 136]]
     },
     {
       "t": "array",
-      "el": 159,
+      "el": 137,
       "checks": [
         {
           "k": "max_length",
@@ -991,12 +858,12 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 160],
-        ["marketId", 161],
-        ["state", 162],
+        ["orderId", 138],
+        ["marketId", 139],
+        ["state", 140],
         ["remaining", 110],
-        ["funded", 163],
-        ["detail", 164]
+        ["funded", 141],
+        ["detail", 142]
       ]
     },
     {
@@ -1034,7 +901,7 @@
     },
     {
       "t": "optional",
-      "in": 165
+      "in": 143
     },
     {
       "t": "string",
@@ -1048,15 +915,15 @@
     {
       "t": "object",
       "shape": [
-        ["marketId", 167],
-        ["approvalId", 169],
-        ["operationId", 170],
-        ["idempotencyKey", 171]
+        ["marketId", 145],
+        ["approvalId", 147],
+        ["operationId", 148],
+        ["idempotencyKey", 149]
       ]
     },
     {
       "t": "optional",
-      "in": 168
+      "in": 146
     },
     {
       "t": "string",
@@ -1095,14 +962,14 @@
     {
       "t": "object",
       "shape": [
-        ["version", 173],
-        ["effectiveAt", 175],
-        ["sections", 177]
+        ["version", 151],
+        ["effectiveAt", 153],
+        ["sections", 155]
       ]
     },
     {
       "t": "optional",
-      "in": 174
+      "in": 152
     },
     {
       "t": "string",
@@ -1115,7 +982,7 @@
     },
     {
       "t": "optional",
-      "in": 176
+      "in": 154
     },
     {
       "t": "string",
@@ -1128,12 +995,12 @@
     },
     {
       "t": "optional",
-      "in": 178
+      "in": 156
     },
     {
       "t": "record",
-      "key": 179,
-      "value": 180
+      "key": 157,
+      "value": 158
     },
     {
       "t": "string"
@@ -1150,11 +1017,11 @@
     {
       "t": "object",
       "shape": [
-        ["version", 173],
-        ["effectiveAt", 175],
-        ["sections", 177],
-        ["approvalId", 182],
-        ["operationId", 183]
+        ["version", 151],
+        ["effectiveAt", 153],
+        ["sections", 155],
+        ["approvalId", 160],
+        ["operationId", 161]
       ]
     },
     {
@@ -1182,13 +1049,12 @@
     "amend": 107,
     "mark": 114,
     "massCancel": 115,
-    "massQuote": 122,
-    "venueKill": 144,
-    "sessionDead": 155,
-    "reconcile": 157,
-    "founder": 166,
-    "rulebookDraft": 172,
-    "rulebookPublish": 181,
+    "venueKill": 122,
+    "sessionDead": 133,
+    "reconcile": 135,
+    "founder": 144,
+    "rulebookDraft": 150,
+    "rulebookPublish": 159,
     "snapshot": 94
   }
 }
