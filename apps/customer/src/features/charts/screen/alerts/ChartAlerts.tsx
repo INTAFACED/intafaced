@@ -1,4 +1,4 @@
-import { useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../../shared/chart-value';
 import { createPortal } from 'react-dom';
 import { useSession } from '../../../session';
@@ -9,10 +9,11 @@ import type { ChartHost } from '../chart-host';
 import { chartsCopy } from '../copy';
 import { samePrice, snapToTick } from '../trading/chart-orders';
 import { pricePane } from '../trading/ChartTrading';
-import { alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
+import { alertHandleHeight, alertHandleStarts, alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
 import { boxColours } from '../../../../shared/box-colours';
-import { useChartOverlay } from '../../../../shared/chart-overlay';
+import { clearTopOf, useChartOverlay } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
+import { observeResize, useEventListener } from '../../../../shared/outside';
 import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 
 type Note = { tone: 'good' | 'bad'; text: string };
@@ -20,6 +21,17 @@ type Note = { tone: 'good' | 'bad'; text: string };
 const UNSURE: ReadonlySet<string> = new Set(['uncertain', 'unreachable', 'invalid_response', 'aborted']);
 
 const DRAG_MIN_PX = 4;
+const LINE_REACH_PX = 4;
+
+interface Drag {
+  alert: PriceAlert;
+  y: number;
+  from: number;
+  grabbedAt: number;
+}
+interface AlertLine {
+  applyOptions?(options: Record<string, unknown>): void;
+}
 
 const CONDITION_KEY = {
   crossing: 'Chart alert crossing',
@@ -35,10 +47,11 @@ const LABELS = '.lt-chart-mark, .ct-line, .ct-plus';
 
 type Starts = Readonly<Record<string, number>>;
 
-function handleStarts(overlay: HTMLElement): Starts {
+function handleStarts(overlay: HTMLElement, legends: readonly Element[]): Starts {
   const handles = [...overlay.querySelectorAll<HTMLElement>('[data-mark="alert"]')];
   const stage = overlay.parentElement;
-  const others = stage ? [...stage.querySelectorAll<HTMLElement>(LABELS)].filter((el) => !overlay.contains(el)) : [];
+  const labels = stage ? [...stage.querySelectorAll<HTMLElement>(LABELS)].filter((el) => !overlay.contains(el)) : [];
+  const others = [...labels, ...legends];
   const box = overlay.getBoundingClientRect();
   const rtl = getComputedStyle(overlay).direction === 'rtl';
   const along = (rect: DOMRect) =>
@@ -93,6 +106,10 @@ export function AlertLevels({
   replaying = false,
   levels,
   listed,
+  legendsOf,
+  priceWords = (price) => price,
+  onOpen,
+  onHold,
 }: {
   host: ChartHost | null;
   market: Pick<DeskMarket, 'quote' | 'tickSize'>;
@@ -101,10 +118,21 @@ export function AlertLevels({
   replaying?: boolean;
   levels: boolean;
   listed: boolean;
+  legendsOf?: (plot: HTMLElement) => readonly Element[];
+  priceWords?: (price: string) => string;
+  onOpen?: (alert: PriceAlert) => void;
+  onHold?: () => void;
 }) {
   const { t } = chartsCopy.useCopy();
   const { api, userId } = useSession();
-  const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
+  const [drag, setDragShown] = useState<Drag | null>(null);
+  const dragNow = useRef<Drag | null>(null);
+  const setDrag = (next: Drag | null) => {
+    dragNow.current = next;
+    setDragShown(next);
+  };
+  const [moved, setMoved] = useState<{ id: string; from: string; to: string } | null>(null);
+  if (moved && shown.some((alert) => alert.id === moved.id && alert.targetPrice !== moved.from)) setMoved(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [starts, setStarts] = useState<Starts>({});
@@ -112,9 +140,10 @@ export function AlertLevels({
 
   const layOut = (overlay: HTMLDivElement | null) => {
     if (!overlay) return;
+    const legends = host && legendsOf ? legendsOf(host.element) : [];
     const place = () =>
       setStarts((now) => {
-        const next = handleStarts(overlay);
+        const next = handleStarts(overlay, legends);
         return sameStarts(now, next) ? now : next;
       });
     place();
@@ -124,116 +153,219 @@ export function AlertLevels({
       if (changes.some((change) => !overlay.contains(change.target))) place();
     });
     watch.observe(stage, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
-    return () => watch.disconnect();
+    const stop = observeResize(legends, place);
+    return () => {
+      watch.disconnect();
+      stop();
+    };
   };
 
-  const words = (alert: PriceAlert) =>
-    t('Chart alert level', {
+  const priceUnder = (y: number) => {
+    const at = host ? host.main.coordinateToPrice(y - pricePane(host).top) : null;
+    return at === null ? null : snapToTick(at, market.tickSize);
+  };
+  const heldAt = (alert: PriceAlert) => (moved?.id === alert.id && moved.from === alert.targetPrice ? moved.to : alert.targetPrice);
+  const priceOf = (alert: PriceAlert) => (drag?.alert.id === alert.id ? (priceUnder(drag.y) ?? heldAt(alert)) : heldAt(alert));
+  const words = (alert: PriceAlert, price = heldAt(alert)) => {
+    const level = t('Chart alert level', {
       condition: t(CONDITION_KEY[alert.condition ?? 'greater_than']),
-      price: alert.targetPrice,
+      price: priceWords(price),
       quote: market.quote,
     });
+    return alert.status === 'stopped' && !listed ? `${level} · ${t('Chart alert paused')}` : level;
+  };
 
   useChartOverlay(signedIn ? host : null, {});
 
-  const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
+  const lineKey = shown.map((alert) => `${alert.id}:${heldAt(alert)}:${alert.status}`).join(',');
   const scene = useMemo(() => ({ lineKey, levels }), [lineKey, levels]);
-  useChartPart<ChartHost, { host: ChartHost; lines: unknown[] }>(host, scene, {
+  const drawn = useChartPart<ChartHost, { host: ChartHost; lines: Map<string, unknown> }>(host, scene, {
     draw: (now, before) => {
-      if (before) for (const line of before.lines) before.host.main.removePriceLine(line);
+      if (before) for (const line of before.lines.values()) before.host.main.removePriceLine(line);
       if (!now || !levels) return null;
       const colour = boxColours(now.element)('--lit-text-1');
-      const lines = shown.map((alert) =>
-        now.main.createPriceLine({
-          price: chartValue(alert.targetPrice),
-          color: colour,
-          lineWidth: 1,
-          lineStyle: 1,
-          axisLabelVisible: true,
-          title: '',
-        }),
+      const lines = new Map(
+        shown.map((alert) => [
+          alert.id,
+          now.main.createPriceLine({
+            price: chartValue(heldAt(alert)),
+            color: colour,
+            lineWidth: 1,
+            lineStyle: 1,
+            axisLabelVisible: true,
+            title: '',
+          }),
+        ]),
       );
       return { host: now, lines };
     },
     erase: (drawn) => {
-      for (const line of drawn.lines) drawn.host.main.removePriceLine(line);
+      for (const line of drawn.lines.values()) drawn.host.main.removePriceLine(line);
     },
   });
+  const carryLine = (alert: PriceAlert, price: string) =>
+    (drawn.current?.lines.get(alert.id) as AlertLine | undefined)?.applyOptions?.({ price: chartValue(price) });
 
-  const dropped = async (alert: PriceAlert, y: number) => {
-    if (!host || !userId || busy || replaying) return;
-    const at = host.main.coordinateToPrice(y - pricePane(host).top);
-    const to = at === null ? null : snapToTick(at, market.tickSize);
-    if (!to || samePrice(to, alert.targetPrice)) return;
+  const dropped = async (alert: PriceAlert, to: string | null) => {
+    if (!userId || busy || replaying) return;
+    if (!to || samePrice(to, alert.targetPrice)) return carryLine(alert, heldAt(alert));
     setBusy(true);
     setNote(null);
+    setMoved({ id: alert.id, from: alert.targetPrice, to });
     try {
       const result = await updatePriceAlert(api, alert.id, { targetPrice: to }, userId);
-      if (result.ok) setNote({ tone: 'good', text: t('Chart alert moved', { price: result.data.alert.targetPrice, quote: market.quote }) });
-      else setNote({ tone: 'bad', text: UNSURE.has(result.reason) ? t('Chart alert move unsure') : t('Chart alert not moved') });
+      if (result.ok) {
+        const price = priceWords(result.data.alert.targetPrice);
+        setNote({ tone: 'good', text: t('Chart alert moved', { price, quote: market.quote }) });
+      } else {
+        setMoved(null);
+        carryLine(alert, alert.targetPrice);
+        setNote({ tone: 'bad', text: UNSURE.has(result.reason) ? t('Chart alert move unsure') : t('Chart alert not moved') });
+      }
     } finally {
       setBusy(false);
       reload();
     }
   };
 
-  const onDown = (event: ReactPointerEvent<HTMLElement>, alert: PriceAlert) => {
-    if (busy || replaying || !host) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const top = host.element.getBoundingClientRect().top;
-    setDrag({ id: alert.id, y: event.clientY - top, from: event.clientY - top });
+  const yOf = (price: string) => {
+    if (!host) return null;
+    const pane = pricePane(host);
+    const y = host.main.priceToCoordinate(chartValue(price));
+    return y === null || y < 0 || y > pane.height ? null : pane.top + y;
   };
-  const onMove = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!drag || !host) return;
-    setDrag({ ...drag, y: event.clientY - host.element.getBoundingClientRect().top });
+  const heightOf = (event: { clientY: number }) => (host ? event.clientY - host.element.getBoundingClientRect().top : 0);
+  const grab = (alert: PriceAlert, y: number, grabbedAt: number) => {
+    setDrag({ alert, y, from: y, grabbedAt });
+    onHold?.();
   };
-  const onUp = (event: ReactPointerEvent<HTMLElement>, alert: PriceAlert) => {
-    if (!drag || !host) return;
-    const y = event.clientY - host.element.getBoundingClientRect().top;
-    const from = drag.from;
+  const carry = (event: { clientY: number }) => {
+    const held = dragNow.current;
+    if (!held) return;
+    const y = heightOf(event) - held.grabbedAt;
+    setDrag({ ...held, y });
+    const price = priceUnder(y);
+    if (price) carryLine(held.alert, price);
+  };
+  const letGo = (event: { clientY: number }): boolean => {
+    const held = dragNow.current;
+    if (!held) return false;
+    const y = heightOf(event) - held.grabbedAt;
     setDrag(null);
-    if (Math.abs(y - from) < DRAG_MIN_PX) return;
-    void dropped(alert, y);
+    const far = Math.abs(y - held.from) >= DRAG_MIN_PX;
+    void dropped(held.alert, far ? priceUnder(y) : null);
+    return far;
   };
-  const onCancel = () => setDrag(null);
+  const onCancel = () => {
+    const held = dragNow.current;
+    if (!held) return;
+    setDrag(null);
+    carryLine(held.alert, heldAt(held.alert));
+  };
+  const carried = useRef(false);
+  const onDown = (event: ReactPointerEvent<HTMLElement>, alert: PriceAlert) => {
+    carried.current = false;
+    if (busy || replaying || !host || event.button > 0) return;
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const line = yOf(heldAt(alert)) ?? heightOf(event);
+    grab(alert, line, heightOf(event) - line);
+  };
+
+  const lineUnder = (event: PointerEvent): { alert: PriceAlert; off: number } | null => {
+    if (!host || !levels || busy || replaying || event.pointerType === 'touch') return null;
+    const { left, width } = host.element.getBoundingClientRect();
+    if (event.clientX - left > width - (host.main.priceScale?.().width() ?? 0)) return null;
+    const pane = pricePane(host);
+    const at = heightOf(event) - pane.top;
+    if (at < 0 || at > pane.height) return null;
+    return shown.reduce<{ alert: PriceAlert; off: number } | null>((best, alert) => {
+      const line = host.main.priceToCoordinate(chartValue(heldAt(alert)));
+      if (line === null || Math.abs(at - line) > LINE_REACH_PX) return best;
+      return best && Math.abs(best.off) <= Math.abs(at - line) ? best : { alert, off: at - line };
+    }, null);
+  };
+  const plot = signedIn && !listed ? (host?.element ?? null) : null;
+  const hold = (event: PointerEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  useEventListener<PointerEvent>(
+    plot,
+    'pointerdown',
+    (event) => {
+      if (event.button !== 0) return;
+      const under = lineUnder(event);
+      if (!under) return;
+      hold(event);
+      plot?.setPointerCapture(event.pointerId);
+      grab(under.alert, heightOf(event) - under.off, under.off);
+    },
+    true,
+  );
+  useEventListener<PointerEvent>(
+    plot,
+    'pointermove',
+    (event) => {
+      if (dragNow.current) {
+        hold(event);
+        carry(event);
+      } else if (event.buttons === 0) plot?.toggleAttribute('data-alert-line', lineUnder(event) !== null);
+    },
+    true,
+  );
+  useEventListener<PointerEvent>(
+    plot,
+    'pointerup',
+    (event) => {
+      if (!dragNow.current) return;
+      hold(event);
+      letGo(event);
+    },
+    true,
+  );
+  useEventListener<PointerEvent>(plot, 'pointercancel', onCancel, true);
 
   if (!signedIn || shown.length === 0) return null;
   const stage = host?.element.parentElement ?? null;
-  const paneTop = host ? pricePane(host).top : 0;
-  const paneHeight = host ? pricePane(host).height : 0;
-  const yOf = (price: string) => {
-    const y = host ? host.main.priceToCoordinate(chartValue(price)) : null;
-    return y === null || y < 0 || y > paneHeight ? null : paneTop + y;
-  };
+  const clearTop = clearTopOf(host?.element ?? null);
 
   const overlay =
     stage && host && levels
       ? createPortal(
           <ChartOverlay data-testid="chart-alerts-overlay" ref={layOut}>
             {shown.map((alert) => {
-              const y = drag?.id === alert.id ? drag.y : yOf(alert.targetPrice);
+              const y = drag?.alert.id === alert.id ? drag.y : yOf(heldAt(alert));
               if (y === null) return null;
+              const level = words(alert, priceOf(alert));
               return (
                 <ChartMark
                   key={alert.id}
                   as="button"
                   kind="alert"
-                  y={y}
+                  y={alertHandleHeight(y, pricePane(host), clearTop)}
                   x={starts[alert.id]}
                   data-testid="chart-alert-line"
                   data-alert-id={alert.id}
-                  data-price={alert.targetPrice}
+                  data-price={priceOf(alert)}
                   data-status={alert.status}
+                  data-dragging={drag?.alert.id === alert.id || undefined}
                   disabled={busy || replaying}
-                  aria-label={t('Chart alert handle', { level: words(alert) })}
+                  aria-label={t(onOpen ? 'Chart alert handle opens' : 'Chart alert handle', { level })}
                   onPointerDown={(event) => onDown(event, alert)}
-                  onPointerMove={onMove}
-                  onPointerUp={(event) => onUp(event, alert)}
+                  onPointerMove={carry}
+                  onPointerUp={(event) => {
+                    carried.current = letGo(event);
+                  }}
                   onPointerCancel={onCancel}
                   onLostPointerCapture={onCancel}
+                  onClick={() => {
+                    if (!carried.current) onOpen?.(alert);
+                    carried.current = false;
+                  }}
                 >
-                  {words(alert)}
+                  {level}
                 </ChartMark>
               );
             })}
