@@ -1,6 +1,18 @@
 import type { ActionResult } from '../../venue/VenueKit';
 import type { OrderIntent, VenueOrder, VenuePosition } from '../../venue-api';
 
+export interface FlattenScope {
+  readonly keep: readonly string[];
+  readonly markets: readonly string[] | null;
+}
+export type FlattenOnly = string | FlattenScope | null;
+
+export function inScope(only: FlattenOnly, symbol: string): boolean {
+  if (only === null) return true;
+  if (typeof only === 'string') return symbol === only;
+  return !only.keep.includes(symbol) && (only.markets === null || only.markets.includes(symbol));
+}
+
 export type LegState = 'waiting' | 'signing' | 'sent' | 'done' | 'failed' | 'unknown' | 'kept';
 
 export type FlattenLeg =
@@ -20,6 +32,7 @@ export type FlattenLeg =
       readonly symbol: string;
       readonly position: VenuePosition;
       readonly clientOrderKey: string;
+      readonly type?: 'market' | 'limit';
       readonly worst: string;
       readonly retryRefused: boolean;
       readonly checking: boolean;
@@ -28,7 +41,7 @@ export type FlattenLeg =
       readonly refused: boolean;
     };
 export type CloseLeg = Extract<FlattenLeg, { kind: 'close' }>;
-export type CloseTerms = Pick<CloseLeg, 'position' | 'clientOrderKey' | 'worst' | 'retryRefused' | 'checking'>;
+export type CloseTerms = Pick<CloseLeg, 'position' | 'clientOrderKey' | 'type' | 'worst' | 'retryRefused' | 'checking'>;
 
 export const closeIdOf = (p: Pick<VenuePosition, 'symbol' | 'side'>) => `close:${p.symbol}:${p.side}`;
 
@@ -42,11 +55,11 @@ export const closeLeg = (terms: CloseTerms): CloseLeg => ({
   refused: false,
 });
 
-export const closeIntent = ({ position, worst, clientOrderKey }: CloseLeg): OrderIntent => ({
+export const closeIntent = ({ position, worst, clientOrderKey, type = 'market' }: CloseLeg): OrderIntent => ({
   kind: 'place_order',
   symbol: position.symbol,
   side: position.side === 'long' ? 'sell' : 'buy',
-  type: 'market',
+  type,
   amount: position.size,
   price: worst,
   timeInForce: 'IOC',
@@ -59,12 +72,12 @@ export function planLegs(
   orders: readonly VenueOrder[],
   positions: readonly VenuePosition[],
   close: (p: VenuePosition) => CloseTerms,
-  only: string | null = null,
+  only: FlattenOnly = null,
 ): FlattenLeg[] {
-  const held = positions.filter((p) => only === null || p.symbol === only);
+  const held = positions.filter((p) => inScope(only, p.symbol));
   const closing = new Set(held.map((p) => p.symbol));
   const cancels = orders
-    .filter((o) => only === null || o.symbol === only)
+    .filter((o) => inScope(only, o.symbol))
     .filter((o): o is VenueOrder & { venueClientOrderId: string } => o.venueClientOrderId !== null)
     .map((o): FlattenLeg => ({
       kind: 'cancel',
@@ -86,20 +99,17 @@ export function planLegs(
 export function flattenChanged(
   reviewed: readonly FlattenLeg[],
   now: { positions: readonly VenuePosition[]; orders: readonly VenueOrder[] },
-  scope: { readonly only: string | null } | { readonly retryOf: CloseLeg },
+  scope: { readonly only: FlattenOnly } | { readonly retryOf: CloseLeg },
 ): boolean {
   const closes = reviewed.filter((l) => l.kind === 'close');
-  const held = now.positions.filter((p) =>
-    'retryOf' in scope ? closeIdOf(p) === scope.retryOf.id : scope.only === null || p.symbol === scope.only,
-  );
+  const held = now.positions.filter((p) => ('retryOf' in scope ? closeIdOf(p) === scope.retryOf.id : inScope(scope.only, p.symbol)));
   const sizes = new Map(held.map((p) => [closeIdOf(p), p.size]));
   if (closes.length !== held.length) return true;
   if (closes.some((l) => !sizes.has(l.id) || (!l.checking && sizes.get(l.id) !== l.position.size))) return true;
   if ('retryOf' in scope) return false;
   const named = new Set(reviewed.flatMap((l) => (l.kind === 'cancel' ? [l.order.venueClientOrderId?.toLowerCase()] : [])));
   return now.orders.some(
-    (o) =>
-      (scope.only === null || o.symbol === scope.only) && o.venueClientOrderId !== null && !named.has(o.venueClientOrderId.toLowerCase()),
+    (o) => inScope(scope.only, o.symbol) && o.venueClientOrderId !== null && !named.has(o.venueClientOrderId.toLowerCase()),
   );
 }
 
@@ -133,11 +143,11 @@ export type FlattenVerdict =
 
 export function verdictOf(
   read: { positions: readonly VenuePosition[]; orders: readonly VenueOrder[]; readAt: string } | { failed: string },
-  only: string | null = null,
+  only: FlattenOnly = null,
 ): FlattenVerdict {
   if ('failed' in read) return { kind: 'not_clear', open: [], readAt: null, readFailed: read.failed };
   const open = [...new Set([...read.positions.map((p) => p.symbol), ...read.orders.map((o) => o.symbol)])]
-    .filter((symbol) => only === null || symbol === only)
+    .filter((symbol) => inScope(only, symbol))
     .sort();
   return open.length === 0 ? { kind: 'clear', readAt: read.readAt } : { kind: 'not_clear', open, readAt: read.readAt, readFailed: null };
 }

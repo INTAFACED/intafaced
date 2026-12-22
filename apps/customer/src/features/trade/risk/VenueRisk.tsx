@@ -1,28 +1,20 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button, Checkbox } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { usePolled } from '../../protocol';
 import { Section, Waiting } from '../../more';
 import { displayAmount } from '../../../shared/money';
-import { compareDecimal } from '../../../data/decimal';
-import { closeWorstPrice } from '../screen/futures/VenueFuturesDesk';
-import { useAsk } from '../screen/desk/VenueOrderChanges';
+import { heldRowId, useCloseMany, type HeldRow } from '../positions/close-many';
+import { VenueCancelMany } from '../screen/desk/VenueOrderChanges';
 import type { VenueMode } from '../use-venue-mode';
-import { draftId, keys, type VenuePosition, type VenueUp } from '../venue-api';
+import type { VenueMarket, VenuePosition, VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { DeskSessionLine, DeskSessionProvider } from '../venue/VenueSession';
-import { OutcomeLine, VenueFrame } from '../venue/volt/VoltVenue';
-import { WalletBar, keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
-import {
-  cancelBatches,
-  isLiveVenueOrder,
-  judgeVenueCancel,
-  openVenuePositions,
-  summariseVenueOrders,
-  type CancelEverythingVerdict,
-} from './risk-model';
+import { VenueFrame } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type RunAction } from '../venue/VenueKit';
+import { openVenuePositions, summariseVenueOrders } from './risk-model';
 import { riskCopy } from './risk-copy';
-import { CancelEverything, OtherSections, type T } from './risk-parts';
+import { OtherSections, type T } from './risk-parts';
 
 export function VenueRisk({ mode }: { mode: Extract<VenueMode, { mode: 'on' }> }) {
   const { t } = riskCopy.useCopy();
@@ -69,38 +61,19 @@ function Owned({ status, t }: { status: VenueUp; t: T }) {
   );
 }
 
+const EVERY_ORDER = { kind: 'all' } as const;
+
 function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T }) {
   const venue = useVenueApi();
   const { run } = useVenueActions(owner);
-  const [ask, signing] = useAsk(run);
+  const [cancelling, setCancelling] = useState(false);
   const orders = usePolled((signal) => venue.openOrders(owner, signal), `risk-venue-orders:${owner}`, VENUE_POLL_MS);
   const positions = usePolled((signal) => venue.positions(owner, signal), `risk-venue-positions:${owner}`, VENUE_POLL_MS);
   const markets = usePolled((signal) => venue.markets(signal), 'risk-venue-markets', VENUE_POLL_MS);
-  const draft = useRef<string | null>(null);
   const summary = orders.data && !orders.failure ? summariseVenueOrders(orders.data.value) : null;
   const live = positions.data && !positions.failure ? openVenuePositions(positions.data.value) : null;
   const futuresOff = markets.data ? !markets.data.value.some((m) => m.kind === 'perpetual') : false;
-
-  async function cancelEverything(): Promise<CancelEverythingVerdict> {
-    const open = (orders.data?.value ?? []).filter(isLiveVenueOrder);
-    const batches = cancelBatches(
-      open.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! })),
-      status.cancelsPerAction ?? 0,
-    );
-    if (batches.length === 0) return { kind: 'refused', reason: 'no_batch', detail: '' };
-    draft.current ??= draftId();
-    const answers: ActionResult[] = [];
-    for (const [i, batch] of batches.entries()) {
-      const answer = await ask(
-        { kind: 'cancel_orders', orders: batch },
-        { actionKey: keys.cancelBatch(owner, `${draft.current}-${i}`), removesStop: true },
-      );
-      answers.push(answer);
-      if (answer.kind !== 'outcome' || !answer.outcome.accepted) break;
-    }
-    if (answers.every((a) => !keepsDraft(a))) draft.current = null;
-    return judgeVenueCancel(open.length, answers);
-  }
+  const cancelsMany = (status.cancelsPerAction ?? 0) >= 1;
   const reload = () => {
     orders.reload();
     positions.reload();
@@ -149,7 +122,23 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
       </Section>
       <Section title={t('cancelHeading')}>
         <p>{t('cancelLead')}</p>
-        <CancelEverything count={summary?.total ?? 0} onSend={cancelEverything} onDone={reload} t={t} hidden={signing} />
+        <Button tone="secondary" disabled={!summary?.total || !cancelsMany} onClick={() => setCancelling(true)}>
+          {t('cancelButton')}
+        </Button>
+        {cancelsMany ? null : <p className="lt-hint">{t('cancelNoBatch')}</p>}
+        {cancelling ? (
+          <VenueCancelMany
+            orders={orders.data?.value ?? []}
+            market={null}
+            markets={markets.data?.value ?? []}
+            status={status}
+            owner={owner}
+            run={run}
+            selected={[]}
+            onDone={reload}
+            asked={{ scope: EVERY_ORDER, onClose: () => setCancelling(false) }}
+          />
+        ) : null}
       </Section>
       <Section title={t('reduceHeading')}>
         <p>{t('reduceLead')}</p>
@@ -162,10 +151,10 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
         ) : (
           <Reduce
             owner={owner}
+            venue={{ id: status.venue.id, name: status.venue.displayName }}
             positions={live}
-            tickOf={(symbol) => markets.data?.value.find((m) => m.symbol === symbol)?.tickSize ?? null}
-            run={ask}
-            signing={signing}
+            marketOf={(symbol) => markets.data?.value.find((m) => m.symbol === symbol)}
+            run={run}
             onDone={reload}
             builder={status.builder}
             closeSlippageBps={status.closeSlippageBps ?? null}
@@ -178,14 +167,12 @@ function Account({ owner, status, t }: { owner: string; status: VenueUp; t: T })
   );
 }
 
-const rowId = (p: VenuePosition) => `${p.symbol}:${p.side}`;
-
 function Reduce({
   owner,
+  venue,
   positions,
-  tickOf,
+  marketOf,
   run,
-  signing,
   onDone,
   builder,
   closeSlippageBps,
@@ -193,25 +180,40 @@ function Reduce({
   t,
 }: {
   owner: string;
+  venue: HeldRow['venue'];
   positions: VenuePosition[];
-  tickOf: (symbol: string) => string | null;
+  marketOf: (symbol: string) => VenueMarket | undefined;
   run: RunAction;
-  signing: boolean;
   onDone: () => void;
   builder: VenueUp['builder'];
   closeSlippageBps: number | null;
   futuresOff: boolean;
   t: T;
 }) {
-  const venue = useVenueApi();
-  const [approval, setApproval] = useState<{ id: string; done: boolean; answer: ActionResult | null } | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const [review, setReview] = useState<Array<{ position: VenuePosition; id: string }> | null>(null);
-  const [results, setResults] = useState<Record<string, ActionResult>>({});
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
-  const chosen = positions.filter((p) => picked.has(rowId(p)));
-  const priced = review !== null && review.every((row) => tickOf(row.position.symbol) !== null);
+  const rows = positions.map((position): HeldRow => ({ venue, position }));
+  const chosen = rows.map(heldRowId).filter((id) => picked.has(id));
+  const closes = useCloseMany({
+    owner,
+    run,
+    deskVenueId: venue.id,
+    venues: [venue],
+    held: rows,
+    marketOf: (_venueId, symbol) => marketOf(symbol),
+    builder,
+    closeSlippageBps,
+    words: {
+      title: t('venueCloseTitle'),
+      lead: t('venueCloseIntro'),
+      confirm: (count) => t('venueCloseConfirm', { count: String(count) }),
+      back: t('venueCloseKeep'),
+      none: t('positionsNone'),
+      approve: (_venue, fee) => t('venueCloseApprove', { fee }),
+    },
+    testId: 'risk-venue-close',
+    onDone,
+  });
+  const busy = closes.stage !== 'idle';
   function toggle(id: string) {
     setPicked((current) => {
       const next = new Set(current);
@@ -219,90 +221,30 @@ function Reduce({
       return next;
     });
   }
-  async function open() {
-    const rows = chosen.map((position) => ({ position, id: draftId() }));
-    let needed = false;
-    if (builder) {
-      const read = await venue.builderFeeApproval(owner);
-      needed = !read.ok || compareDecimal(read.data.value, builder.feeBps) === -1;
-    }
-    setResults({});
-    setApproval(needed ? { id: draftId(), done: false, answer: null } : null);
-    setReview(rows);
-  }
-  async function confirm() {
-    if (!review || sending.current || !priced) return;
-    sending.current = true;
-    setBusy(true);
-    const out: Record<string, ActionResult> = { ...results };
-    try {
-      if (builder && approval && !approval.done) {
-        const answer = await run(
-          { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-          { actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approval.id) },
-        );
-        if (answer.kind !== 'outcome' || !answer.outcome.accepted) {
-          setApproval({ id: answer.kind === 'outcome' ? draftId() : approval.id, done: false, answer });
-          return;
-        }
-        setApproval({ ...approval, done: true, answer });
-      }
-      for (const row of review) {
-        const p = row.position;
-        const key = rowId(p);
-        if (out[key] && !keepsDraft(out[key]!)) continue;
-        const answer = await run({
-          kind: 'place_order',
-          symbol: p.symbol,
-          side: p.side === 'long' ? 'sell' : 'buy',
-          type: 'limit',
-          amount: p.size,
-          price: closeWorstPrice(p, tickOf(p.symbol)!, closeSlippageBps),
-          timeInForce: 'IOC',
-          reduceOnly: true,
-          clientOrderKey: keys.close(owner, p.symbol, row.id),
-          builderFee: null,
-        });
-        out[key] = answer;
-        setResults({ ...out });
-      }
-    } finally {
-      sending.current = false;
-      setBusy(false);
-      onDone();
-    }
-  }
-  function finish() {
-    if (sending.current) return;
-    setReview(null);
-    setResults({});
-    setPicked(new Set());
-  }
-  const done = review !== null && review.every((row) => results[rowId(row.position)] && !keepsDraft(results[rowId(row.position)]!));
   return (
     <>
-      {positions.length === 0 ? (
+      {rows.length === 0 ? (
         <p>{futuresOff ? t('positionsOff') : t('positionsNone')}</p>
       ) : (
         <>
           <ul className="lt-rows" data-testid="risk-venue-positions">
-            {positions.map((p) => (
-              <li key={rowId(p)} data-symbol={p.symbol}>
-                <Checkbox checked={picked.has(rowId(p))} disabled={review !== null} onCheckedChange={() => toggle(rowId(p))}>
+            {rows.map((row) => (
+              <li key={heldRowId(row)} data-symbol={row.position.symbol}>
+                <Checkbox checked={picked.has(heldRowId(row))} disabled={busy} onCheckedChange={() => toggle(heldRowId(row))}>
                   {t('positionRow', {
-                    symbol: p.symbol,
-                    side: t(p.side === 'long' ? 'sideLong' : 'sideShort'),
-                    size: displayAmount(p.size),
+                    symbol: row.position.symbol,
+                    side: t(row.position.side === 'long' ? 'sideLong' : 'sideShort'),
+                    size: displayAmount(row.position.size),
                   })}
                 </Checkbox>
               </li>
             ))}
           </ul>
           <div className="lt-actions">
-            <Button tone="secondary" disabled={review !== null} onClick={() => setPicked(new Set(positions.map(rowId)))}>
+            <Button tone="secondary" disabled={busy} onClick={() => setPicked(new Set(rows.map(heldRowId)))}>
               {t('reduceSelectAll')}
             </Button>
-            <Button tone="secondary" disabled={review !== null || picked.size === 0} onClick={() => setPicked(new Set())}>
+            <Button tone="secondary" disabled={busy || picked.size === 0} onClick={() => setPicked(new Set())}>
               {t('reduceSelectNone')}
             </Button>
             <span className="lt-hint" role="status">
@@ -310,43 +252,14 @@ function Reduce({
             </span>
           </div>
           <div className="lt-actions">
-            <Button tone="primary" disabled={review !== null || chosen.length === 0} onClick={() => void open()}>
+            <Button tone="primary" disabled={busy || chosen.length === 0} onClick={() => closes.open(chosen)}>
               {t('reduceButton')}
             </Button>
             {chosen.length === 0 ? <span className="lt-hint">{t('reduceNeedsSelection')}</span> : null}
           </div>
         </>
       )}
-      {review && !signing ? (
-        <section className="lt-stack" aria-label={t('venueCloseTitle')} data-testid="risk-venue-close">
-          <h3>{t('venueCloseTitle')}</h3>
-          <p className="lt-hint">{t('venueCloseIntro')}</p>
-          {builder && approval && !approval.done ? (
-            <div data-testid="risk-venue-approve">
-              <p>{t('venueCloseApprove', { fee: builder.feeBps })}</p>
-              {approval.answer ? <OutcomeLine result={approval.answer} owner={owner} /> : null}
-            </div>
-          ) : null}
-          <ul className="lt-rows">
-            {review.map(({ position: p }) => (
-              <li key={rowId(p)} data-symbol={p.symbol}>
-                {t('positionRow', { symbol: p.symbol, side: t(p.side === 'long' ? 'sideLong' : 'sideShort'), size: displayAmount(p.size) })}
-                {results[rowId(p)] ? <OutcomeLine result={results[rowId(p)]!} owner={owner} /> : null}
-              </li>
-            ))}
-          </ul>
-          <div className="lt-actions">
-            <Button tone="secondary" disabled={busy} onClick={finish}>
-              {done ? t('cancelClose') : t('venueCloseKeep')}
-            </Button>
-            {done ? null : (
-              <Button tone="primary" aria-busy={busy || undefined} disabled={busy || !priced} onClick={() => void confirm()}>
-                {t('venueCloseConfirm', { count: String(review.length) })}
-              </Button>
-            )}
-          </div>
-        </section>
-      ) : null}
+      {closes.view}
     </>
   );
 }
