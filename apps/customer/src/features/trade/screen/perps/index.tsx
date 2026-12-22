@@ -5,7 +5,7 @@ import { useVenueMode, type VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import type { VenueMarketStates } from '../../../../data';
 import { SignedOutVenueDesk, VenueFuturesDesk } from '../futures/VenueFuturesDesk';
-import { summitDeskFrame, tradeDeskFrame } from '../desk/MixedDesk';
+import { PerpsFrame } from './PerpsFrame';
 import type { DeskFrame } from '../futures/desk-parts';
 import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
@@ -19,7 +19,7 @@ const frameOf =
   (parts) => (
     <>
       <KeptForNextOpening symbol={parts.market.symbol} />
-      {(starter === 'summit' ? summitDeskFrame : tradeDeskFrame)(parts)}
+      <PerpsFrame {...parts} starter={starter} />
     </>
   );
 const FRAMES = { summit: frameOf('summit'), trade: frameOf('trade') } as const;
@@ -55,8 +55,7 @@ export default function PerpsScreen({
 function KeptForNextOpening({ symbol }: { symbol: string }) {
   const { userId } = useSession();
   const { layouts } = useLayoutsDesk();
-  const opening = layouts && openingOf(layouts, symbol, Date.now());
-  useWhenSet(opening && openingText(opening), (text) => keepOpening(userId, text));
+  useWhenSet(openingText(openingOf(layouts, symbol, Date.now())), (text) => keepOpening(userId, text));
   return null;
 }
 

@@ -1,6 +1,5 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
-import { useAppProduct } from '@intafaced/ui/product';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
@@ -117,13 +116,16 @@ export function VenueAccountPanel({
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const owner = useOwner();
-  const balancesFirst = useAppProduct() === 'desktop' && owner !== null;
   const clock = useClock();
   const balance = useBalance();
   const balancesAt = useFreshAsOf(balances);
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
-  const held = (
-    <>
+  return (
+    <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
+      <h2 className="lt-panel-title">{t('Venue account')}</h2>
+      <p className="lt-note">{t('Venue account note')}</p>
+      <VenueWalletRow />
+      <DeskSessionLine />
       {owner && balances
         ? [market.quoteAsset, market.baseAsset].map((asset) => {
             const row = rowOf(asset);
@@ -179,20 +181,6 @@ export function VenueAccountPanel({
             );
           })
         : null}
-    </>
-  );
-  const about = (
-    <>
-      <p className="lt-note">{t('Venue account note')}</p>
-      <VenueWalletRow />
-      <DeskSessionLine />
-    </>
-  );
-  return (
-    <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
-      <h2 className="lt-panel-title">{t('Venue account')}</h2>
-      {balancesFirst ? null : about}
-      {held}
       <p>
         <Button tone="secondary" disabled={!owner} onClick={onDeposit}>
           {t('Deposit')}
@@ -202,7 +190,6 @@ export function VenueAccountPanel({
         </Button>
       </p>
       {withdrawal}
-      {balancesFirst ? about : null}
     </section>
   );
 }
