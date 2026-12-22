@@ -11,9 +11,9 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 3. **An idempotency key is a business key** (`deposit:crypto-native:0xabc`), never random. A money path tests its failures and has an invariant test. Ask: if this crashes exactly here, whose money is stranded?
 4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3.
 5. **`main` stays protected and green.** Nobody pushes to it, bypasses a check or touches its ruleset. Whoever breaks it repairs it at once, and the beta takes only a version that passed everything.
-6. **No test and no safeguard is skipped, weakened or deleted to get a green light.** Fix a test that is wrong and say how you know. A step about money that failed and then passed still counts as failed.
+6. **Never skip, disable, quarantine or weaken a test or a safeguard, and never delete one to get a green light.** Fix a test that is wrong, and put the evidence in the pull request. A step about money that failed and then passed still counts as failed.
 7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. A merge is not a launch.
-8. **The product is honest.** No invented balance, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in stays blank, and the app refuses with a typed error. Test stacks use test data only, and neither test values nor the word TEST reach a customer's screen.
+8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A claim in a pull request comes with the output that shows it.
 
 ## What the owner decided
 
