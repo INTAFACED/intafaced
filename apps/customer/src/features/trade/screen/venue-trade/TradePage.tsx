@@ -37,13 +37,13 @@ import { ACTIVITY_HREF, LinkedLegs } from './steps';
 import { futuresFree } from './use-move-to-spot';
 import { formatAmount } from '../../../../shared/money';
 
-const POLL_MS = 5_000;
+export const POLL_MS = 5_000;
 const ORDERS_SHOWN = 8;
 const CONVERSIONS_SHOWN = 8;
-const THIRTY_DAYS_MS = 30 * 24 * 3_600_000;
-const isOpen = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
+export const THIRTY_DAYS_MS = 30 * 24 * 3_600_000;
+export const isOpen = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
 
-type Placed = { order: VenueOrder; placedAt: string | null };
+export type Placed = { order: VenueOrder; placedAt: string | null };
 
 export function TradeHead({ status }: { status: VenueUp | null }) {
   const { t } = venueTradeCopy.useCopy();
@@ -181,9 +181,9 @@ export function TradePage({
   );
 }
 
-const idOf = (o: VenueOrder): string => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
+export const idOf = (o: VenueOrder): string => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
 
-function merged(open: readonly VenueOrder[] | null, placed: readonly Placed[] | null): Placed[] | null {
+export function merged(open: readonly VenueOrder[] | null, placed: readonly Placed[] | null): Placed[] | null {
   if (open === null || placed === null) return null;
   const known = new Set(placed.map((r) => idOf(r.order)));
   const all = [...open.filter((o) => !known.has(idOf(o))).map((order): Placed => ({ order, placedAt: null })), ...placed];
@@ -191,14 +191,14 @@ function merged(open: readonly VenueOrder[] | null, placed: readonly Placed[] | 
   return all.sort((a, b) => Number(isOpen(b.order)) - Number(isOpen(a.order)) || at(b) - at(a)).slice(0, ORDERS_SHOWN);
 }
 
-type Cancel = {
+export type Cancel = {
   can: (symbol: string, id: string | null) => boolean;
   press: (symbol: string, id: string) => void;
   busy: string | null;
   said: string | null;
 };
 
-function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
+export function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
   const { t } = venueTradeCopy.useCopy();
   const { run } = useVenueActions(owner);
   const held = useMemo(() => heldKeys(owner), [owner]);
@@ -241,7 +241,7 @@ function useCancel(owner: string, status: VenueUp, onDone: () => void): Cancel {
   };
 }
 
-function Listed<R>({
+export function Listed<R>({
   rows,
   failed,
   label,
@@ -282,7 +282,7 @@ function amountWords(o: VenueOrder, t: TradeCopy): string {
   return priced ? t('{amount} at {price}', { amount, price: num.exactPrice(orderPrice(o)) }) : amount;
 }
 
-function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
+export function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   const { t } = venueTradeCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const time = useStamp();
@@ -352,7 +352,7 @@ function Orders({ rows, cancel }: { rows: readonly Placed[]; cancel: Cancel }) {
   );
 }
 
-function CancelKey({
+export function CancelKey({
   cancel,
   order,
   label,
@@ -446,7 +446,7 @@ function Prices({
   );
 }
 
-const sum = (...values: (string | null | undefined)[]): string => formatAmount(values.reduce((all, v) => all + (units(v) ?? 0n), 0n));
+export const sum = (...values: (string | null | undefined)[]): string => formatAmount(values.reduce((all, v) => all + (units(v) ?? 0n), 0n));
 
 function TradingAccount({ owner, account }: { owner: string; account: ReturnType<typeof useVenueAccount> }) {
   const { t } = venueTradeCopy.useCopy();

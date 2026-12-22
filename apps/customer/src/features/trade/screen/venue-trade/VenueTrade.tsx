@@ -1,7 +1,7 @@
 import type { TicketView } from '../../../../shared/trace';
 import { PriceMove } from './PriceMove';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { Col, Grid, Key, Panel, Seg } from '@intafaced/ui/app';
+import { Col, Grid, Key, Panel, Seg, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
@@ -21,7 +21,8 @@ import { PAY, type TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
-import { NothingYet, TradeHead, TradePage } from './TradePage';
+import { NothingYet, TradeDesk, TradeHead, TradePage } from './TradePage';
+import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
 
@@ -74,6 +75,7 @@ export function VenueTradeRoom({ mode, tab, asked }: { mode: Extract<VenueMode, 
 }
 
 function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab; asked: Asked }) {
+  const { t } = venueTradeCopy.useCopy();
   useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useTradingAddress();
   const session = useDeskSession(owner, status);
@@ -95,6 +97,31 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     setOpen(true);
   };
   const shared = { status, tab, onTab, open, onClose: () => setOpen(false), onOpen: () => setOpen(true) };
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop) {
+    const chosen = coin?.asset ?? asked.asset;
+    const ticket =
+      owner && pairs.data?.pairs.length ? (
+        <Trading
+          key={`${owner}:${coin?.turn ?? 0}`}
+          {...shared}
+          dock
+          owner={owner}
+          session={session}
+          pairs={pairs.data}
+          asked={coin ? { asset: coin.asset, from: null, to: null } : asked}
+        />
+      ) : (
+        <NotReady {...shared} dock owner={owner} pairs={pairs} />
+      );
+    return (
+      <DeskSessionScope session={session} owner={owner} status={status}>
+        <Workspace scroll label={t('Trade')} sideLabel={t('Buy, sell or convert')} testId="trade-desk" side={open ? ticket : <Reopen onOpen={() => onOpen()} />}>
+          <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} tab={tab} chosen={chosen} onOpen={onOpen} />
+        </Workspace>
+      </DeskSessionScope>
+    );
+  }
   return (
     <DeskSessionScope session={session} owner={owner} status={status}>
       <Grid>
@@ -146,11 +173,24 @@ function Tabs({ tab, onTab }: { tab: TradeTab; onTab: (tab: TradeTab) => void })
   );
 }
 
-function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: string | null; pairs: PairsRead }) {
+function Reopen({ onOpen }: { onOpen: () => void }) {
+  const { t } = venueTradeCopy.useCopy();
+  return (
+    <div className="tk-reopen">
+      <p>{t('One sheet', { asset: PAY })}</p>
+      <Key variant="lime" data-testid="trade-open-card" onClick={onOpen}>
+        {t('Buy, sell or convert')}
+      </Key>
+    </div>
+  );
+}
+
+function NotReady({ tab, onTab, onClose, owner, pairs, dock = false }: Shared & { owner: string | null; pairs: PairsRead; dock?: boolean }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const Frame = dock ? TradeDock : TradeSheet;
   return (
-    <TradeSheet testId="cvt-card" wallet={null} title={t('Trade')} step="form" onClose={onClose} tabs={<Tabs tab={tab} onTab={onTab} />}>
+    <Frame testId="cvt-card" wallet={null} title={t('Trade')} step="form" onClose={onClose} tabs={<Tabs tab={tab} onTab={onTab} />}>
       {!owner ? (
         <>
           <SheetState kind="empty" title={t('Connect to trade')} body={t('Connect to trade body')} />
@@ -168,7 +208,7 @@ function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: strin
       ) : (
         <SheetState kind="loading" rows={4} label={t('Trade')} />
       )}
-    </TradeSheet>
+    </Frame>
   );
 }
 
@@ -218,6 +258,7 @@ export function PortfolioTicket({
 
 function Trading({
   inline = false,
+  dock = false,
   view,
   status,
   tab,
@@ -231,6 +272,7 @@ function Trading({
   asked,
 }: Shared & {
   inline?: boolean;
+  dock?: boolean;
   view?: TicketView;
   owner: string;
   session: DeskSession;
@@ -240,7 +282,7 @@ function Trading({
   const { t } = venueTradeCopy.useCopy();
   const connectMade = useMadeWalletConnect();
   const vt = venueConvertCopy.useCopy().t;
-  const draftKey = JSON.stringify([asked.asset, tab]);
+  const draftKey = JSON.stringify([owner, asked.asset, PAY, tab]);
   const trade = useTrade({
     ...(view
       ? {
@@ -267,14 +309,18 @@ function Trading({
   const [aside, setAside] = useState<Aside>({ at: 'form' });
   const [depositing, setDepositing] = useState(false);
   const toForm = () => setAside({ at: 'form' });
-  const close = () => {
-    if (conversion.busy) return;
+  const settle = () => {
+    if (conversion.busy) return false;
     if (conversion.done || conversion.notFilled || conversion.limitDone || (inline && conversion.reviewing)) trade.restart();
     conversion.setReviewing(false);
     trade.limitReview.close();
     toForm();
-    onClose();
+    return true;
   };
+  const close = () => {
+    if (settle()) onClose();
+  };
+  const finish = dock ? () => void settle() : close;
   const onDeposit = () => {
     toForm();
     void connectMade().finally(() => setDepositing(true));
@@ -283,10 +329,10 @@ function Trading({
   const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
-  const receipt = useReceiptStep(trade, owner, close);
+  const receipt = useReceiptStep(trade, owner, finish);
   const notFilled = useNotFilledStep(trade);
   const waiting = useWaitingStep(conversion);
-  const limit = useLimitStep(trade, close);
+  const limit = useLimitStep(trade, finish);
   const limitReview = useLimitReviewStep(trade, () => setAside({ at: 'wallet' }));
 
   if (depositing)
@@ -410,11 +456,32 @@ function Trading({
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
+  if (dock && (shown.step === 'form' || shown.step === 'route')) {
+    return (
+      <TradeDock
+        testId="cvt-card"
+        wallet={owner}
+        title={t('Trade')}
+        step={shown.step}
+        busy={conversion.busy}
+        onClose={close}
+        tabs={shown.tabs}
+        foot={
+          <>
+            {view && tab !== 'convert' && shown.step === 'form' ? <PriceMove view={view} trade={trade} /> : null}
+            {shown.foot}
+          </>
+        }
+      >
+        {shown.body}
+      </TradeDock>
+    );
+  }
   if (inline && shown.step === 'form') {
     return (
-      <div data-testid="portfolio-order">
-        <div className="trace-direction" data-side={tab}>
-          <strong>{t('Preview trade')}</strong>
+      <div className="tk tk--ticket" data-testid="portfolio-order" data-side={tab}>
+        <div className="tk-head trace-direction" data-side={tab}>
+          <h2 className="app-head">{t('Preview trade')}</h2>
           <Seg
             label={t('Buy, sell or convert')}
             chosen={tab}
@@ -444,7 +511,7 @@ function Trading({
       focusId={shown.focusId}
       back={shown.back}
       busy={conversion.busy}
-      onClose={close}
+      onClose={finish}
       tabs={shown.tabs}
       foot={shown.foot}
     >

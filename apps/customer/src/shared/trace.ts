@@ -67,6 +67,8 @@ export const TraceMarket = createContext<{
   hidden: boolean;
 } | null>(null);
 
+export type TradePreview = { side: 'buy' | 'sell'; units: string; total: string | null };
+
 export type TicketView = {
   work: Workspace;
   remember: () => void;
@@ -75,7 +77,53 @@ export type TicketView = {
   spot: string | null;
   total: string | null;
   cashMark: string | null;
+  units?: string | null;
+  shock?: number;
+  onShock?: (move: number) => void;
+  onPreview?: (preview: TradePreview | null) => void;
 };
+
+export const MOVES = [-5, -1, 1, 5] as const;
+
+export function markAfter(mark: string | null, percent: number): string | null {
+  const price = dec(mark);
+  return price === null || price <= 0n ? null : str(price + times(price, BigInt(percent) * 10n ** 16n));
+}
+
+export function moveCase(view: Pick<TicketView, 'net' | 'mark' | 'total'>, preview: TradePreview | null, percent: number) {
+  const shown = scenario(view.net, view.mark, preview?.units ?? null, preview?.side ?? 'buy', percent);
+  const plus = (base: string | null, change: string | null) => {
+    const a = dec(base),
+      b = dec(change);
+    return a === null || b === null ? null : str(a + b);
+  };
+  return {
+    mark: markAfter(view.mark, percent),
+    now: shown.now,
+    after: preview ? shown.projected : null,
+    difference: preview ? shown.difference : null,
+    account: preview ? plus(preview.total, shown.projected) : plus(view.total, shown.now),
+  };
+}
+
+export type Shift =
+  | { kind: 'grows' | 'shrinks'; of: 'loss' | 'gain'; by: string }
+  | { kind: 'turns'; to: 'loss' | 'gain'; by: string }
+  | { kind: 'opens'; to: 'loss' | 'gain'; by: string }
+  | { kind: 'clears' | 'same' };
+
+export function shiftOf(now: string | null, after: string | null): Shift | null {
+  const a = dec(now),
+    b = dec(after);
+  if (a === null || b === null) return null;
+  const size = (v: bigint) => (v < 0n ? -v : v);
+  const side = (v: bigint) => (v < 0n ? ('loss' as const) : ('gain' as const));
+  if (a === b) return { kind: 'same' };
+  if (a !== 0n && b === 0n) return { kind: 'clears' };
+  if (a === 0n) return { kind: 'opens', to: side(b), by: str(size(b)) };
+  if (a < 0n !== b < 0n) return { kind: 'turns', to: side(b), by: str(size(b)) };
+  return { kind: size(b) > size(a) ? 'grows' : 'shrinks', of: side(a), by: str(size(b - a)) };
+}
 
 export function projectedAccount(
   view: Pick<TicketView, 'spot' | 'total' | 'cashMark' | 'mark'>,
