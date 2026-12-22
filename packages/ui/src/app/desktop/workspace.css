@@ -143,6 +143,10 @@
   color: var(--app-text-2);
   font-size: var(--app-t-label);
 }
+/* a quiet key has no edge of its own, so its word ends where the lines under it end */
+.ws-tools > .app-key--quiet:last-child {
+  margin-inline-end: calc(var(--app-sp-3) * -1);
+}
 .ws-body {
   padding-inline: var(--app-portfolio-pad);
   min-inline-size: 0;
