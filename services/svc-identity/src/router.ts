@@ -1227,6 +1227,7 @@ export function createIdentityRouter(
     founderControls?: Pick<FounderControlsPort, 'change'>;
     registrationOpen?: boolean;
     registrationAllowlist?: ReadonlySet<string>;
+    nextFrontUserIds?: ReadonlySet<string>;
     directRegister?: boolean;
     signInChallenge?: SignInChallengeService;
     founderEnrolment?: { invites?: FounderEnrolmentConfig | undefined; now?: () => Date };
@@ -1284,6 +1285,7 @@ export function createIdentityRouter(
       accessToken: session.accessToken,
       expiresAt: session.expiresAt.toISOString(),
       userId: session.userId,
+      ...(options.nextFrontUserIds?.has(session.userId) ? { front: 'next' as const } : {}),
       ...(session.recoveryCodesLeft !== undefined ? { recoveryCodesLeft: session.recoveryCodesLeft } : {}),
     };
     if (bag?.browser) return wire;

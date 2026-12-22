@@ -78,7 +78,7 @@ const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
 export const MAILBOX_URL = `https://${MAIL_PUBLIC_HOST}/`;
 const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upstreamOrigin: 'http://localhost:6210' };
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
-export const SITE_ORIGIN = 'https://intafaced.com';
+const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
 export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
 const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
@@ -275,7 +275,7 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null, site 
   return out;
 }
 
-export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
   for (const o of loopbacks) {
     if (location === o || location.startsWith(`${o}/`)) return publicOrigin + location.slice(o.length);
   }
@@ -321,7 +321,7 @@ const STATE_PATH = '/__beta/state';
 export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
-export const ANSWER_PATH = '/__beta/answer';
+const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
@@ -523,7 +523,7 @@ h1{margin:0;font-size:24px;line-height:30px;font-weight:400;max-inline-size:22ch
 @media (min-width:1024px){.brand{padding-block-end:32px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
 @media (prefers-reduced-motion:reduce){.track .now::before{animation:none;background-position:32% 0}.live i{animation:none}}`;
 
-export function holdPage(kind, status = null) {
+function holdPage(kind, status = null) {
   const copy = HOLD_COPY[kind] ?? HOLD_COPY.closed;
   const updating = kind === 'updating';
   const since = instant(updating ? status?.since : holdOf(status) === 'closed' ? status?.at : null);
@@ -572,7 +572,7 @@ function withWatch(html, tour = false) {
   return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
 }
 
-export const TOUR_COOKIE = 'intafaced_tour';
+const TOUR_COOKIE = 'intafaced_tour';
 const TOUR_ON_PATH = '/__tour/on';
 const TOUR_OFF_PATH = '/__tour/off';
 const TOUR_SCRIPT_PATH = '/__tour/tour.js';

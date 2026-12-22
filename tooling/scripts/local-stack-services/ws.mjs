@@ -1,13 +1,13 @@
 import { profileEnvFor } from '../owner-settings.mjs';
 
-export function wsBenchCeiling(raw) {
+function wsBenchCeiling(raw) {
   if (raw === undefined || raw === '') return {};
   if (!/^[1-9][0-9]{0,4}$/.test(raw) || Number(raw) > 10_000)
     throw new Error(`LOCAL_STACK_WS_MAX_CONNECTIONS must be a whole number from 1 to 10000 (got ${JSON.stringify(raw)})`);
   return { WS_MAX_CONNECTIONS: raw, WS_MUX_MAX_SEATS: raw };
 }
 
-export function wsPerIpCeiling(raw) {
+function wsPerIpCeiling(raw) {
   if (raw === undefined || raw === '') return {};
   if (!/^[1-9][0-9]{0,4}$/.test(raw) || Number(raw) > 10_000)
     throw new Error(`LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS must be a whole number from 1 to 10000 (got ${JSON.stringify(raw)})`);

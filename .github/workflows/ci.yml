@@ -959,7 +959,7 @@ jobs:
           [ "$RESULT" = success ] || { echo "::error::a model check did not pass ($RESULT)"; exit 1; }
 
   money-rooms:
-    name: Money rooms (${{ matrix.part }}/4)
+    name: Money rooms (${{ matrix.part }}/6)
     needs: [changes]
     if: needs.changes.outputs.money_screens == 'true'
     runs-on: ubuntu-24.04
@@ -967,7 +967,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -985,20 +985,29 @@ jobs:
       - name: One figure, one value across rooms
         if: ${{ !cancelled() && matrix.part == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs
+      - name: Notifications room in the harness
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
       - name: Money screen in the harness
         if: ${{ !cancelled() && matrix.part == 2 }}
         run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
       - name: Buy and sell in the harness
         if: ${{ !cancelled() && matrix.part == 3 }}
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
-      - name: Way in at phone and desk size
+      - name: Coin room in the harness
         if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
+      - name: Beta rooms when every read fails
+        if: ${{ !cancelled() && matrix.part == 5 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
+      - name: Way in at phone and desk size
+        if: ${{ !cancelled() && matrix.part == 5 }}
         run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
       - name: Account settings in the harness
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 6 }}
         run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
       - name: APP system screens, built
-        if: ${{ !cancelled() && matrix.part == 4 }}
+        if: ${{ !cancelled() && matrix.part == 6 }}
         run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
 
   desk:
