@@ -99,6 +99,7 @@ const messages = {
   Purr: 'Purr',
   '{name}, spot': '{name}, spot',
   'Trade {asset}': 'Trade {asset}',
+  '{amount} {asset} at {price}': '{amount} {asset} at {price}',
   '24h range': '24 h range',
   'Day range words': '24 h low {low}, high {high}, last {last}',
   'Add to watchlist': 'Add {asset} to the watchlist',

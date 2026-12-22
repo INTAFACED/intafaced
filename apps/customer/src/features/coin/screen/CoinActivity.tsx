@@ -10,7 +10,7 @@ import type { Resource } from '../../../shared/resource';
 
 export const SHOWN = 5;
 
-export type Activity = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; fills: VenueFill[]; full: boolean };
+type Activity = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; fills: VenueFill[]; full: boolean };
 
 const deskFill = (trade: Trade): VenueFill => ({
   fillId: trade.id,

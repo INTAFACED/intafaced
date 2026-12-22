@@ -24,3 +24,8 @@ export { usePreferences } from '../../../shared/preferences';
 export { useSession } from '../../session';
 export { FILLS_PAGE, isClosingPerpFill, useLotBook } from '../../money';
 export { useSupportedAssets } from '../../money';
+export { PortfolioTicket, useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, useVenueMode, VenueFrame, WalletBar } from '../../trade';
+export type { VenueUp } from '../../trade';
+export { useStanding } from '../../money';
+export { APP_CHAIN_ID, networkLabel } from '../../protocol';
+export { useFavorites, useVenueSparklines } from '../../../data';
