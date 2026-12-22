@@ -1,0 +1,29 @@
+[
+  {
+    "name": "map-svc-bank",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "items": [
+      {
+        "svc": "svc-bank"
+      }
+    ],
+    "rust": true,
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "map-svc-matching",
+    "set": "kept",
+    "ref": "refs/pull/16461/head",
+    "items": [
+      {
+        "svc": "svc-matching"
+      },
+      {
+        "svc": "svc-tax"
+      }
+    ],
+    "rust": true,
+    "cache": "rest"
+  }
+]
