@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
 import { exitSignatures } from './unanswered-exits';
 import { ProtectDialog } from './VenueProtect';
 import { TestVenueProvider } from '../../venue/venue.testkit';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,23 +102,21 @@ const ARMED_STOP: ProtectionView = {
   placedAt: '2026-12-05T10:40:16.000Z',
 };
 
+let restingStop: VenueOrder;
+beforeAll(async () => {
+  const { orders } = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  restingStop = orders.find((order) => order.trigger?.role === 'stop_loss')!;
+});
 const stopOrder = (remaining: string, id = '0x01', price = '2300'): VenueOrder => ({
-  venueOrderId: `ord-${id}`,
+  ...restingStop,
   venueClientOrderId: id,
   symbol: 'ETH-PERP',
   side: 'sell',
-  type: 'market',
-  timeInForce: 'IOC',
-  price: '2200',
   amount: remaining,
   filled: '0',
   remaining,
-  averagePrice: null,
   status: 'open',
-  locked: '0',
-  lockedAsset: 'USDC',
-  reduceOnly: true,
-  trigger: { price, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+  trigger: { ...restingStop.trigger!, price, source: 'mark', state: 'waiting' },
 });
 
 const preparedVenueProtection = (actionKey: string) => ({

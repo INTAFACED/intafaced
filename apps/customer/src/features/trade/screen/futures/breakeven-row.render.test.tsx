@@ -54,7 +54,8 @@ const STATUS: VenueUp = {
 
 let host: HTMLDivElement;
 let root: Root | null = null;
-let worked = { side: 'sell', quantity: '', openingFees: '1', closeFeeBps: '3', entryPrice: '3000', triggerPrice: '3002.1', replaces: [] };
+const COSTS = { openingFees: '1', closeFeeBps: '3', entryPrice: '3000', triggerPrice: '3002.1', replaces: [] };
+let worked = { ...COSTS, side: 'sell', quantity: '' };
 let first = '';
 let second = '';
 
