@@ -1066,7 +1066,7 @@
     overflow-wrap: anywhere;
   }
 }
-@container blotter (50rem <= width < 90rem) {
+@container blotter (50rem <= width < 81.375rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
     grid-column: 1 / 6;
   }
