@@ -5,11 +5,12 @@ import type { DeskAsk } from '../../../../shared/desk-ask';
 import { parseAmount } from '../../../../shared/money';
 import { uiCopy } from '../../../../shared/ui-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import { saidBy } from '../../venue/last-said';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
 import { ProtectDialog } from './VenueProtect';
-import { whereItRests } from './venue-protect-logic';
+import { stopKindOn } from './venue-protect-logic';
 
 export type PositionAsk = Extract<DeskAsk, { kind: 'close' | 'stop' }>;
 
@@ -30,7 +31,8 @@ export function PositionAsked({
   const { t: ui, languageFor } = uiCopy.useCopy();
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
-  const { data, failure } = account.positions;
+  const { failure } = account.positions;
+  const { data } = saidBy(account.positions);
   const now =
     data?.value.find((one) => one.symbol === ask.symbol && (ask.side ?? one.side) === one.side && parseAmount(one.size) > 0n) ?? null;
   const [found, setFound] = useState(now);
@@ -72,7 +74,7 @@ export function PositionAsked({
         onClose={onClose}
         fills={account.fills.data?.value ?? null}
         resting={account.openOrders.data?.value ?? null}
-        initialKind={whereItRests('stop_loss', 'mark', market!.triggerSources) === 'none' ? 'stop_market' : 'stop_loss'}
+        initialKind={stopKindOn(market!)}
         initialTrigger={ask.price}
       />
     );

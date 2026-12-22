@@ -3,7 +3,7 @@ import { openLiveStream, type OpenSocket } from '../../../shared/live-socket';
 import { readArrived, watchLink } from '../../../data/feed-link';
 import { LinkedDepth } from '../depth';
 
-export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
+export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d', '1w'];
 const LIVE_RECONNECT_MS = 2_000;
 const LIVE_LINGER_MS = 5_000;
 const SILENT_MS = 12_000;
@@ -11,6 +11,7 @@ const ANSWER_MS = 5_000;
 const LISTEN_MS = 2_500;
 
 export type LiveChannel =
+  | { readonly ch: 'marks' }
   | { readonly ch: 'book'; readonly market: string }
   | { readonly ch: 'trades'; readonly market: string }
   | { readonly ch: 'candles'; readonly market: string; readonly interval: string };
@@ -40,6 +41,7 @@ export type LiveUpdate =
       readonly at: number;
     }
   | { readonly ch: 'candles'; readonly candle: LiveCandle; readonly at: number }
+  | { readonly ch: 'marks'; readonly whole: boolean; readonly marks: ReadonlyMap<string, string>; readonly at: number }
   | { readonly ch: 'trades'; readonly prints: readonly LivePrint[]; readonly at: number };
 
 export interface LiveWatcher {
@@ -52,9 +54,13 @@ export interface LiveMarket {
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/;
-const keyOf = (c: LiveChannel) => (c.ch === 'candles' ? `candles:${c.market}:${c.interval}` : `${c.ch}:${c.market}`);
-const wireOf = (c: LiveChannel) =>
-  c.ch === 'candles' ? { ch: 'candles', market: c.market, interval: c.interval } : { ch: c.ch, market: c.market };
+const EVERY_MARKET = '*';
+const marketOf = (c: LiveChannel) => (c.ch === 'marks' ? EVERY_MARKET : c.market);
+const keyOf = (c: LiveChannel) => (c.ch === 'candles' ? `candles:${c.market}:${c.interval}` : `${c.ch}:${marketOf(c)}`);
+const wireOf = (c: LiveChannel): LiveChannel => {
+  if (c.ch === 'marks') return { ch: 'marks' };
+  return c.ch === 'candles' ? { ch: 'candles', market: c.market, interval: c.interval } : { ch: c.ch, market: c.market };
+};
 
 interface Sub {
   readonly channel: LiveChannel;
@@ -76,6 +82,13 @@ function printOf(data: Record<string, unknown>): LivePrint | null {
   if (typeof tradeId !== 'string' || tradeId === '' || typeof ts !== 'string' || Number.isNaN(Date.parse(ts))) return null;
   if (typeof price !== 'string' || !DECIMAL.test(price) || typeof quantity !== 'string' || !DECIMAL.test(quantity)) return null;
   return { tradeId, price, amount: quantity, takerSide: side === 'buy' || side === 'sell' ? side : null, tradedAt: ts };
+}
+
+function marksOf(data: Record<string, unknown>): ReadonlyMap<string, string> | null {
+  if (!isRecord(data.marks)) return null;
+  const marks = new Map<string, string>();
+  for (const [symbol, mark] of Object.entries(data.marks)) if (typeof mark === 'string' && DECIMAL.test(mark)) marks.set(symbol, mark);
+  return marks;
 }
 
 export function createLiveMarket(
@@ -113,7 +126,7 @@ export function createLiveMarket(
   const subscribe = (list: readonly Sub[]) => {
     if (!send || list.length === 0) return;
     const id = `live-${++op}`;
-    for (const s of list) s.marketId ??= s.channel.market;
+    for (const s of list) s.marketId ??= marketOf(s.channel);
     asks.set(
       id,
       list.map((s) => keyOf(s.channel)),
@@ -153,7 +166,8 @@ export function createLiveMarket(
         if (!isRecord(result) || typeof result.i !== 'number') continue;
         const sub = subs.get(keys[result.i] ?? '');
         if (!sub) continue;
-        if (result.ok === true && typeof result.market === 'string') {
+        if (result.ok === true && sub.channel.ch === 'marks') sub.marketId = EVERY_MARKET;
+        else if (result.ok === true && typeof result.market === 'string') {
           if (sub.channel.ch === 'book' && sub.depth?.marketId !== result.market) sub.depth = new LinkedDepth(result.market);
           sub.marketId = result.market;
         } else {
@@ -168,7 +182,7 @@ export function createLiveMarket(
     if (body.ch === 'book') {
       const sub = found('book', body.market);
       if (!sub) return;
-      sub.depth ??= new LinkedDepth(sub.marketId ?? sub.channel.market);
+      sub.depth ??= new LinkedDepth(sub.marketId ?? marketOf(sub.channel));
       if (data.type === 'status') return down(sub);
       const verdict = sub.depth.receive(data, now());
       if (verdict === 'accepted') {
@@ -190,6 +204,14 @@ export function createLiveMarket(
       }
       const print = data.type === 'trade' ? printOf(data) : null;
       if (print) tell(sub, { ch: 'trades', prints: [print], at: now() });
+      return;
+    }
+    if (body.ch === 'marks') {
+      const sub = found('marks', EVERY_MARKET);
+      if (!sub) return;
+      if (data.type === 'status') return down(sub);
+      const marks = data.type === 'snapshot' || data.type === 'update' ? marksOf(data) : null;
+      if (marks) tell(sub, { ch: 'marks', whole: data.type === 'snapshot', marks, at: now() });
       return;
     }
     if (body.ch === 'candles') {

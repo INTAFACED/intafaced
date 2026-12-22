@@ -26,6 +26,7 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import { LastSaidLine } from './LastSaidLine';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
@@ -35,7 +36,7 @@ import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGr
 import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
-import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -354,7 +355,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
         if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
-        const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
+        const choice = chooseSigner(signedKindOf(intent), owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
         const prepared = await whenConnected({ connect, owner }, () =>
@@ -489,7 +490,15 @@ export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: strin
   );
 }
 
-export function BalancesPanel({ balances, hidden }: { balances: AsOf<VenueBalance[]> | null; hidden?: boolean }) {
+export function BalancesPanel({
+  balances,
+  quiet = false,
+  hidden,
+}: {
+  balances: AsOf<VenueBalance[]> | null;
+  quiet?: boolean;
+  hidden?: boolean;
+}) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
@@ -499,7 +508,7 @@ export function BalancesPanel({ balances, hidden }: { balances: AsOf<VenueBalanc
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine of={balances} />
+      {quiet ? <LastSaidLine of={balances} /> : <AsOfLine of={balances} />}
     </section>
   );
 }
@@ -784,7 +793,7 @@ export function OrdersTable({
   select?: { selected: ReadonlySet<string>; onToggle: (clientOrderId: string) => void; label: (id: string) => string; header: string };
   desk?: DeskTableLook;
   hidden?: boolean;
-  read?: { failure: { message: string; code?: string } | null; venueName: string };
+  read?: { failure: { message: string; code?: string } | null; venueName: string; said?: AsOf<VenueOrder[]> | null };
 }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
@@ -796,7 +805,7 @@ export function OrdersTable({
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
-      {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
+      {read ? <ReadProblem failure={failure} venueName={read.venueName} kept={orders !== null} /> : null}
       {rows.length === 0 ? (
         failure && !orders ? null : (
           (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
@@ -932,7 +941,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine of={orders} />
+      {failure && orders ? <LastSaidLine of={read?.said ?? orders} /> : <AsOfLine of={orders} />}
     </div>
   );
 }

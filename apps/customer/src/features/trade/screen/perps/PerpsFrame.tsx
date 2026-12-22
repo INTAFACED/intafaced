@@ -22,6 +22,7 @@ import { useSyncedCharts, type SyncChartHost } from '../../../../shared/chart-sy
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../../app/location';
 import { useEventListener, useWhenSet } from '../../../../shared/outside';
+import { OutageSlotContext } from '../../venue/venue-outage';
 import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
@@ -101,6 +102,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
+  const [outageSlot, setOutageSlot] = useState<HTMLElement | null>(null);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(alertAskedInAddress);
   const deskMarket = useMemo<DeskLinkContext>(
     () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
@@ -507,6 +509,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
               }
               layer={layer}
               keyMarket={keyMarket.symbol}
+              keyMarketKind={keyMarket.kind}
             />
             {!wide && tree ? (
               <div className="pd-phone-tabs" data-lit-segmented="tabs">
@@ -595,6 +598,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
               {parts.strip?.({ layer, choose: chooseMarket }) ?? (
                 <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
               )}
+              {wide ? <div className="sm-outage" ref={setOutageSlot} /> : null}
             </div>
           )}
           {tree && !wide && phoneStrip ? <div className="pd-phone-ticker">{phoneStrip}</div> : null}
@@ -645,7 +649,11 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       </ToastProvider>
     </RoomFrame>
   );
-  return <SummitMode.Provider value={summit}>{frame}</SummitMode.Provider>;
+  return (
+    <SummitMode.Provider value={summit}>
+      <OutageSlotContext.Provider value={outageSlot}>{frame}</OutageSlotContext.Provider>
+    </SummitMode.Provider>
+  );
 }
 
 function focusGrip(room: HTMLElement | null, panelId: string) {

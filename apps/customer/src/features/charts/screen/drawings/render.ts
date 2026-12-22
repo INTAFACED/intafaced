@@ -10,7 +10,7 @@ import {
 } from './geometry';
 import { pointsNeeded, SIZE_DEFAULT, type Drawing, type DrawingKind, type Tone } from './model';
 import { type Decimal } from './decimal';
-import type { AnchoredAverage } from './anchored-vwap';
+import { averageNow, type AnchoredAverage } from './anchored-vwap';
 
 export interface View {
   width: number;
@@ -292,13 +292,15 @@ function planAverage(d: Drawing, view: View, selected: boolean): Plan {
     const [x, y] = [view.x(time), view.yOf(value)];
     return x === null || y === null ? [] : [[x, y]];
   });
-  if (!pts[0]) return nothing;
+  const price = averageNow(line, view.tick);
+  if (!pts[0] || price === null) return nothing;
   const [x, y] = pts[0];
+  const [left, level] = pts.find(([at]) => at >= 0) ?? pts[0];
   const start: Handle = { x, y, index: 0 };
   const ops: Op[] = [
     { op: 'poly', pts, tone: d.tone, width: selected ? 2 : 1.5 },
     { op: 'dot', x, y, tone: d.tone },
-    { op: 'text', x: x + 8, y: y - 8, text: view.t('Average label'), tone: d.tone, size: 11 },
+    { op: 'text', x: left + 8, y: level - 8, text: view.t('Average now {price}', { price }), tone: d.tone, size: 11 },
   ];
   return { ...nothing, ops, handles: selected ? [start] : [], ends: [start] };
 }
