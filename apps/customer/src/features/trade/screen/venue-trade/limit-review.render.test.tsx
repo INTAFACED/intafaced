@@ -12,6 +12,7 @@ import ConvertScreen from '../convert/index';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const START = '2026-12-19T10:00:00.000Z';
+const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 let owner = '';
 
 const LOADING = { status: 'loading' as const };
@@ -206,7 +207,7 @@ async function openForm() {
     root.render(
       <TestPolledProvider
         value={(_load, key) => ({
-          data: (key.startsWith('account-mode:')
+          data: (ACCOUNT_WIDE.test(key) || key.startsWith('account-mode:')
             ? null
             : key.endsWith('venue-pairs')
               ? PAIRS

@@ -28,9 +28,7 @@ function ChoicesPane({ choices }: { choices: readonly Choice[] }) {
             <th scope="col">{t('choiceName')}</th>
             <th scope="col">{t('choiceNow')}</th>
             <th scope="col">{t('choiceDefault')}</th>
-            <th scope="col">
-              <span className="app-sr">{t('choiceState')}</span>
-            </th>
+            <th scope="col">{t('choiceState')}</th>
           </tr>
         </thead>
         <tbody>

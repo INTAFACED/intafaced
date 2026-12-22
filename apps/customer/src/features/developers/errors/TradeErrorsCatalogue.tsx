@@ -20,9 +20,7 @@ function TradeErrorsCatalogue() {
               <tr>
                 <th scope="col">{t('colCode')}</th>
                 <th scope="col">{t('colStatus')}</th>
-                <th scope="col" data-col="wide">
-                  {t('colDetail')}
-                </th>
+                <th scope="col">{t('colDetail')}</th>
                 <th scope="col" data-col="wide">
                   {cls.t('colSeverity')}
                 </th>
@@ -51,7 +49,7 @@ function TradeErrorsCatalogue() {
                     </Pick>
                   </th>
                   <td>{entry.status}</td>
-                  <td data-col="wide">
+                  <td>
                     <code>{entry.intafacedCode}</code>
                   </td>
                   <td data-col="wide">{cls.t(severityKey(entry.severity))}</td>

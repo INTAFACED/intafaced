@@ -129,9 +129,9 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
       ]),
     ).toEqual([
       ['INTAFACED', '/trade/futures'],
+      ['Pro Desk ↗', '/trade/futures'],
       ['Sign in', '/login?redirect=%2Fhelp'],
       ['Sign up', '/register'],
-      ['Pro Desk', '/trade/futures'],
     ]);
     expect(host.querySelector('.app-tabbar'), 'no tab bar for a visitor').toBeNull();
     expect(host.querySelectorAll('main')).toHaveLength(1);

@@ -11,17 +11,20 @@ export function WayInNote({
   room,
   children,
   keys,
+  rail = false,
 }: {
   title: string;
   sub?: string;
   room?: string;
   children: ReactNode;
   keys: readonly WayInKey[];
+  rail?: boolean;
 }) {
   return (
     <WayInDesk
       label={title}
       room={room}
+      rail={rail}
       task={
         <Pane level={1} title={title} sub={sub}>
           <div className="wy-words">

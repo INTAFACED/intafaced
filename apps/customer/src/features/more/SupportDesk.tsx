@@ -18,8 +18,9 @@ import '@intafaced/ui/app/rooms/help.css';
 import { NO_FIGURE } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
 import type { Resource } from '../../shared/resource';
-import { helpHref, kbArticleText, kbMinutes, useTopics, type Topic } from '../public';
+import { helpCategoryHref, helpHref, kbArticleText, kbMinutes, useTopics, type Topic } from '../public';
 import { navigate } from '../../app/location';
+import { betaHidden } from '../../app/feature-registry';
 import { categoryLabel } from './support-category';
 import { chatCopy } from './support-chat-copy';
 import { deskCopy } from './support-desk-copy';
@@ -28,13 +29,10 @@ import {
   filterTickets,
   newestFirst,
   showRatePrompt,
-  statusCounts,
-  STATUS_FILTERS,
   SUPPORT_TICKETS_HREF,
   supportNewHref,
   supportRequestHref,
   ticketReference,
-  type StatusFilter,
   type SupportRoute,
 } from './support-desk';
 import { supportRoomCopy as copy } from './support-room-copy';
@@ -47,7 +45,9 @@ export type SupportView = 'help' | 'requests' | 'new';
 const VIEW_KEY = { help: 'tabHelp', requests: 'tabRequests', new: 'tabNew' } as const;
 const VIEW_HREF = { help: '/support', requests: SUPPORT_TICKETS_HREF, new: '/support/new' } as const;
 const VIEWS: readonly SupportView[] = ['help', 'requests', 'new'];
-const FILTER_KEY = { all: 'filterAll', active: 'filterActive', resolved: 'filterResolved', closed: 'filterClosed' } as const;
+const DESK_FILTERS = ['all', 'awaiting_reply', 'open', 'solved'] as const;
+type DeskFilter = (typeof DESK_FILTERS)[number];
+const FILTER_KEY = { all: 'filterAll', awaiting_reply: 'customerAwaiting', open: 'customerOpen', solved: 'customerSolved' } as const;
 
 export function SupportDeskFrame({ room, side, rail, children }: { room: string; side: ReactNode; rail?: ReactNode; children: ReactNode }) {
   const { t } = copy.useCopy();
@@ -117,10 +117,10 @@ function RequestTable({
   const desk = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const words = useId();
-  const [filter, setFilter] = useState<StatusFilter>('all'),
+  const [filter, setFilter] = useState<DeskFilter>('all'),
     [text, setText] = useState('');
-  const counts = statusCounts(rows);
-  const shown = filterTickets(rows, filter, text);
+  const countOf = (id: DeskFilter) => (id === 'all' ? rows.length : rows.filter((row) => customerStatus(row) === id).length);
+  const shown = filterTickets(rows, 'all', text).filter((row) => filter === 'all' || customerStatus(row) === filter);
   return (
     <Pane
       title={desk.t('pageMyRequests')}
@@ -132,9 +132,9 @@ function RequestTable({
     >
       <div className="support-tools">
         <div role="group" aria-label={desk.t('filterLabel')} className="support-filters">
-          {STATUS_FILTERS.map((id) => (
+          {DESK_FILTERS.map((id) => (
             <Press key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-              {desk.t(FILTER_KEY[id])} <small aria-hidden="true">{counts[id]}</small>
+              {desk.t(FILTER_KEY[id])} <small aria-hidden="true">{countOf(id)}</small>
             </Press>
           ))}
         </div>
@@ -286,12 +286,14 @@ function SupportReach() {
   return (
     <Pane title={t('reach')}>
       <ul className="support-links">
-        <li>
-          <a href="/support/chat">
-            <Icon name="chat" small />
-            {chat.t('openChat')}
-          </a>
-        </li>
+        {betaHidden('/support/chat') ? null : (
+          <li>
+            <a href="/support/chat">
+              <Icon name="chat" small />
+              {chat.t('openChat')}
+            </a>
+          </li>
+        )}
         <li>
           <a href="/help">
             <Icon name="book" small />
@@ -419,6 +421,7 @@ export function SupportAnswers({
   const library = useTopics();
   const shelf: readonly Topic[] | null = library.resource.status === 'ready' ? library.resource.data.categories : null;
   const [picked, setPicked] = useState<string>(ALL_TOPICS);
+  const chat = chatCopy.useCopy();
   const start = (
     <Key variant="grey" onClick={onStartRequest}>
       {desk.t('startRequestFromHelp')}
@@ -467,6 +470,73 @@ export function SupportAnswers({
               }))
             : [];
           const shown = picked === ALL_TOPICS ? visible : visible.filter((row) => topicOf(row)?.id === picked);
+          if (!searched)
+            return (
+              <>
+                <table className="app-helptable support-reach" aria-label={desk.t('reachHeading')} data-testid="support-reach">
+                  <caption className="support-cap">{desk.t('reachHeading')}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{desk.t('reachColWay')}</th>
+                      <th scope="col">{desk.t('reachColWhat')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(
+                      [
+                        [supportNewHref(), 'plus', desk.t('pageNewRequest'), desk.t('reachNewHow')],
+                        [SUPPORT_TICKETS_HREF, 'chat', desk.t('tabRequests'), desk.t('reachMineHow')],
+                        ['/support/chat', 'chat', chat.t('openChat'), desk.t('reachChatHow')],
+                      ] as const
+                    )
+                      .filter(([href]) => !betaHidden(href))
+                      .map(([href, icon, name, how]) => (
+                        <tr key={href}>
+                          <td>
+                            <a className="app-helptable__name" href={href}>
+                              <Icon name={icon} small />
+                              <span>{name}</span>
+                            </a>
+                          </td>
+                          <td>{how}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+                <table className="app-helptable support-reach" aria-label={desk.t('topicsHeading')} data-testid="support-topics">
+                  <caption className="support-cap">
+                    {desk.t('topicsHeading')}
+                    <a href="/help">
+                      {desk.t('topicsAll', { count: visible.length })}
+                      <Icon name="chev" small />
+                    </a>
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('colTopic')}</th>
+                      <th scope="col" className="app-helptable__end">
+                        {desk.t('topicsColAnswers')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filters
+                      .filter((topic) => topic.count > 0)
+                      .map((topic) => (
+                        <tr key={topic.id}>
+                          <td>
+                            <a className="app-helptable__name" href={helpCategoryHref(topic.id)}>
+                              <Icon name="book" small />
+                              <span lang="en">{topic.name}</span>
+                            </a>
+                          </td>
+                          <td className="app-helptable__end">{topic.count}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </>
+            );
           return (
             <>
               <div className="support-tools">

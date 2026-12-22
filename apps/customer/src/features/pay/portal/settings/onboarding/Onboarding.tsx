@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Field } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import type { z } from 'zod';
 import { useResource, type Resource } from '../../../../../shared/resource';
 import { useCursorList, type ListState } from '../../hooks';
@@ -57,7 +58,8 @@ export function OnboardingRoom({
   blocked?: 'team' | 'two-step' | null;
 }) {
   const heading = usePortalHeading();
-  return (
+  const desk = useAppProduct() === 'desktop' && access.access.status === 'none';
+  const room = (
     <FlowTemplate
       title={heading.title}
       description={heading.purpose}
@@ -79,6 +81,7 @@ export function OnboardingRoom({
       }
     />
   );
+  return desk ? <div className="lf-room lf-setup">{room}</div> : room;
 }
 
 function Onboarding({

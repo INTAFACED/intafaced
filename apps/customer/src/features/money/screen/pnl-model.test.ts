@@ -522,6 +522,23 @@ describe('venue account lots', () => {
     expect(pickableLots(withVenue, sale({})).map((l) => l.id)).toEqual(['lot:t1:BTC']);
   });
 
+  // Catches: coins held on the exchange left out of "24 hours" and "last trade" though the exchange gave their price
+  it('the last 24 hours and the last buy count a venue lot at the venue’s own price', () => {
+    const now = Date.parse('2026-11-12T00:00:00Z');
+    const only = book({
+      ...withVenue,
+      assets: [withVenue.assets[1]!],
+      lots: [venueLot],
+    });
+    const prices = new Map([['BTC', '61000']]);
+    const figures = pnlFigures(only, null, now, prices, new Map([['BTC', '-1000']]));
+    expect(figures.day).toEqual({ kind: 'value', usd: '-9.99' });
+    expect(figures.last.figure).toEqual({ kind: 'value', usd: '9.39' });
+    expect(pnlFigures(only, null, now, prices).day).toEqual({ kind: 'unknown', reason: 'no_price' });
+    const boughtToday = book({ ...only, lots: [{ ...venueLot, acquiredAt: '2026-11-11T12:00:00.000Z' }] });
+    expect(pnlFigures(boughtToday, null, now, prices).day).toEqual({ kind: 'value', usd: '9.39' });
+  });
+
   it('the realised figure is the book’s total, ledger and venue together', () => {
     const sold = book({
       ...withVenue,

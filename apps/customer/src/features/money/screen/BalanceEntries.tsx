@@ -9,6 +9,8 @@ import { assetFromPath, balanceEntriesHref, accountFromSearch, feeIsZero, signed
 import { useBalanceEntries } from './balance-entries-source';
 import { useNamedAccounts } from './portfolio-source';
 import { SetAside } from './SetAside';
+import { useDesk } from './SourceEntriesDesk';
+import { BalanceEntriesDesk } from './BalanceEntriesDesk';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -65,6 +67,7 @@ function Row({
 export default function BalanceEntries({ rawAsset, search }: { rawAsset: string; search: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
+  const desktop = useDesk();
   const { hideBalances, timeZone } = usePreferences();
   const asset = assetFromPath(rawAsset);
   const accountId = accountFromSearch(search);
@@ -153,6 +156,18 @@ export default function BalanceEntries({ rawAsset, search }: { rawAsset: string;
       </>
     );
   }
+
+  if (desktop)
+    return (
+      <BalanceEntriesDesk
+        asset={asset}
+        accountId={accountId}
+        spaces={spaces}
+        ready={asset !== '' && state.status === 'ready' && state.rows.length > 0 ? state : null}
+        instead={body}
+        accountLabel={(id) => accountLabel(id, names, copy)}
+      />
+    );
 
   return (
     <div data-testid="if-money">

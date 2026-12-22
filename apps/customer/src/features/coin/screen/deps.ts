@@ -34,6 +34,6 @@ export {
   WalletBar,
 } from '../../trade';
 export type { VenueUp } from '../../trade';
-export { useStanding } from '../../money';
+export { partlyRead, useStanding } from '../../money';
 export { APP_CHAIN_ID, networkLabel } from '../../protocol';
 export { useFavorites } from '../../../data';
