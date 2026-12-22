@@ -39,8 +39,7 @@ export function RiskLossRow({ plan, quote }: { plan: RiskPlan; quote: string }) 
           <>
             <span data-line="risk-estimate" data-loss={plan.estimate}>
               {signedMoney(plan.estimate, quote)}
-            </span>
-            {' · '}
+            </span>{' '}
           </>
         )}
         <span data-line="risk-loss" data-loss={plan.loss}>

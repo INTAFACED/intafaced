@@ -95,7 +95,7 @@ const review = () => document.querySelector<HTMLElement>('[data-testid="breakeve
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 async function confirmBreakeven() {
   await pass(700);
-  await act(async () => [...review()!.querySelectorAll('button')].find((b) => b.textContent === 'Confirm breakeven')!.click());
+  await act(async () => [...review()!.querySelectorAll('button')].find((b) => b.textContent === 'Confirm stop to entry')!.click());
   await pass(10);
 }
 
@@ -140,7 +140,7 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
     expect(notes()).toHaveLength(1);
     expect(row(second).contains(notes()[0]!)).toBe(true);
     expect(notes()[0]!.dataset).toMatchObject({ tone: 'bad', code: 'trade.protection_wrong_side' });
-    expect(notes()[0]!.textContent).toBe('TEST the mark has not passed it');
+    expect(notes()[0]!.textContent).toBe('The stop can’t go to entry. TEST the mark has not passed it');
 
     breakeven.mockResolvedValueOnce({
       ok: true,
@@ -150,7 +150,7 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
     expect(notes()).toHaveLength(1);
     expect(row(second).contains(notes()[0]!)).toBe(true);
     expect(notes()[0]!.dataset.tone).toBe('good');
-    expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
+    expect(notes()[0]!.textContent).toContain('Your stop rests at your entry, fees included, 3,002.1');
   });
 
   // Catches: a breakeven that placed its stop and gave up on the old one while saying only why, and "your stop rests at breakeven" staying after that stop is gone.
@@ -193,7 +193,7 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
       await pressBreakeven(recorded!.symbol);
       await confirmBreakeven();
       act(() => root!.render(desk(resting('3002.1'))));
-      expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
+      expect(notes()[0]!.textContent).toContain('Your stop rests at your entry, fees included, 3,002.1');
       act(() => root!.render(desk(resting())));
       expect(notes()).toEqual([]);
     } finally {
@@ -244,7 +244,7 @@ describe('Breakeven is reviewed before anything is signed, and an unanswered sto
     await confirmBreakeven();
     expect(sentStops).toHaveBeenCalledTimes(1);
     expect(review()).toBeNull();
-    expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
+    expect(notes()[0]!.textContent).toContain('Your stop rests at your entry, fees included, 3,002.1');
   });
 
   // Catches: a breakeven worked out again at another price being signed although the review showed the first one.
@@ -272,7 +272,7 @@ describe('Breakeven is reviewed before anything is signed, and an unanswered sto
     sentStops.mockResolvedValue({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
     await open();
     await confirmBreakeven();
-    expect(notes()[0]!.textContent).toContain('has not said whether your stop moved to breakeven at 3,002.1');
+    expect(notes()[0]!.textContent).toContain('has not said whether your stop moved to entry at 3,002.1');
     await pressBreakeven(first);
     await pass(10);
     await confirmBreakeven();
@@ -285,7 +285,7 @@ describe('Breakeven is reviewed before anything is signed, and an unanswered sto
     const resting = { ...stop!, trigger: { ...stop!.trigger!, price: '3002.1' } };
     act(() => root!.render(desk({ ...EMPTY_LIST, data: { asOf: ASOF, value: [resting] } }, wallet)));
     expect(notes()[0]!.dataset.tone).toBe('good');
-    expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
+    expect(notes()[0]!.textContent).toContain('Your stop rests at your entry, fees included, 3,002.1');
   });
 });
 
