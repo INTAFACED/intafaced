@@ -1,5 +1,6 @@
 import { boxOf, openDesk, publishLiveFigures, routeOwnerSignedReview, sized, useDemoNode, venueAsks } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
+import { venueAnswers } from '../testing/command-window.test-util.mjs';
 import { shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
@@ -34,11 +35,7 @@ for (const [width, height, wide] of [
   }) => {
     test.setTimeout(90_000);
     const asked = venueAsks(page);
-    await openDesk(page, width, height, async () => {
-      await publishLiveFigures(page);
-      await routeBusyAccount(page);
-      await routeOwnerSignedReview(page);
-    });
+    await openDesk(page, width, height, () => venueAnswers(page));
     const row = page.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]').first();
     await expect(row).toBeVisible({ timeout: 30_000 });
     await row.getByRole('button', { name: 'Exit orders BTC-PERP', exact: true }).click();

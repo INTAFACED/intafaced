@@ -1,5 +1,5 @@
 import { useBalance, useDeskView } from './desk-view';
-import { useOrderDrop } from './order-drop';
+import { useCancelOne } from './cancel-one';
 import { useSendReview } from '../../venue/use-send-review';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -40,7 +40,6 @@ import {
   OrdersTable,
   OutcomeLine,
   VENUE_POLL_MS,
-  heldKeys,
   heldTags,
   outcomeText,
   ReadBack,
@@ -184,31 +183,10 @@ export function Blotter({
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
-  const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const open = account.openOrders.data?.value ?? [];
   const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
-  const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
-  const drop = useOrderDrop({
-    owner,
-    markets: perps,
-    send: async (order, terms) => {
-      const id = order.venueClientOrderId;
-      if (!id) return;
-      const key = keysHeld.get(id);
-      if (!key && (status.cancelsPerAction ?? 0) < 1) return;
-      const answer = await (
-        key
-          ? run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, terms)
-          : run(
-              { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
-              { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), ...terms },
-            )
-      ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: id, nonce: null, cancel: true }));
-      setCancelResult({ order, answer });
-      account.reload();
-    },
-  });
+  const drop = useCancelOne({ owner, markets: perps, status, run, onDone: account.reload });
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
@@ -341,13 +319,7 @@ export function Blotter({
               onCancel={drop.cancel}
             />
           )}
-          <OutcomeLine
-            result={cancelResult?.answer ?? null}
-            owner={owner}
-            onSession={() => {
-              if (cancelResult) drop.cancel(cancelResult.order);
-            }}
-          />
+          <OutcomeLine result={drop.last?.answer ?? null} owner={owner} onSession={drop.again} />
           <VenueDeadMan status={status} owner={owner} run={run} />
           <VenueCancelMany
             orders={open}

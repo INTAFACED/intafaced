@@ -646,7 +646,6 @@
   }
 }
 
-/* In a mid-sized positions panel both groups of actions fit in the second row. */
 /* In the shallow positions panel, show the venue's rate and inputs together. */
 @container blotter (min-width: 42rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-funding-now'] .lt-kv {
@@ -657,14 +656,6 @@
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-funding-now'] .lt-kv > div {
     flex-wrap: wrap;
     overflow-wrap: anywhere;
-  }
-}
-@container blotter (50rem <= width < 81.375rem) {
-  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
-    grid-column: 1 / 6;
-  }
-  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
-    grid-column: 6 / -1;
   }
 }
 

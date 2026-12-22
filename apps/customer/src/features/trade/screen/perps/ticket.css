@@ -285,8 +285,9 @@
   color: var(--lit-text-1);
   font-variant-numeric: tabular-nums;
 }
-/* A refusal or error under the foot reads in the down colour, its words plain. */
-.pd [data-lit-part='ticket'] > .lt-callout-bad {
+/* A refusal or error, under the foot or right above its keys, reads in the down colour, its words plain. */
+.pd [data-lit-part='ticket'] > .lt-callout-bad,
+.pd [data-lit-part='go'] > .lt-callout-bad {
   margin: 0;
   padding: 0;
   border: 0;
@@ -385,7 +386,7 @@
   gap: 0.5rem;
 }
 /* A key that can't send yet still takes a press: it says beside the box what is missing, so it looks like a key, not like an off one. */
-.pd .pdt-keys > .lit-button[data-lit-order-side][aria-disabled='true']:not([aria-busy='true']) {
+.pd .pdt-keys > button[data-lit-order-side][aria-disabled='true']:not([aria-busy='true']) {
   background: color-mix(in srgb, var(--lt-order-ink) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lt-order-ink) 22%, transparent);
   color: var(--lt-order-ink);
@@ -855,7 +856,7 @@
     }
   }
   /* A rule in more words than a control holds has the whole row under its name. */
-  & .lt-field[data-testid='venue-self-trade'] {
+  & .lt-field[data-testid='venue-self-trade']:not(:has(> input)) {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.1875rem;
   }
@@ -908,7 +909,7 @@
       outline-offset: -1px;
     }
     & input {
-      min-block-size: calc(var(--pdt-control-h) - 2px);
+      min-block-size: calc(var(--pdt-control-h) - 0.125rem);
       border: 0;
       background: none;
       outline: none;
@@ -1066,6 +1067,11 @@
     padding-block: 0.25rem 0;
     border-block-start: 1px solid var(--ds-summit-line);
     background: transparent;
+    & > .lt-callout-bad {
+      margin-block-start: 0.375rem;
+      font-size: var(--lit-type-label-size);
+      line-height: 1rem;
+    }
     & > * + .pdt-estimate {
       margin-block-start: 0.375rem;
       padding-block-start: 0.375rem;

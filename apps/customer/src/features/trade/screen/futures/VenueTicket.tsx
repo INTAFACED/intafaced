@@ -1475,6 +1475,20 @@ export function Ticket({
       {ladder ? l(side === 'buy' ? 'Review ladder long' : 'Review ladder short') : side === 'buy' ? t('Review long') : t('Review short')}
     </Button>
   );
+  const refusedLine =
+    problem && !feeCame && refusedAt === null ? (
+      <Refusal code={problemCode} review={reviews}>
+        {problem}
+        {problemCode === LEVERAGE_NOT_SET ? (
+          <>
+            {' '}
+            <Button tone="quiet" size="sm" data-testid="venue-go-to-leverage" onClick={() => goToLeverage(market.symbol)}>
+              {t('Go to leverage')}
+            </Button>
+          </>
+        ) : null}
+      </Refusal>
+    ) : null;
   const orderExtras = (
     <>
       <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={(next) => edit({ label: next })} />
@@ -2041,6 +2055,7 @@ export function Ticket({
             </a>
           </p>
         ) : null}
+        {desktop ? refusedLine : null}
         <div className="pdt-keys">
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
@@ -2060,19 +2075,7 @@ export function Ticket({
           {bandRefusal}
         </Refusal>
       ) : null}
-      {problem && !feeCame && refusedAt === null ? (
-        <Refusal code={problemCode} review={reviews}>
-          {problem}
-          {problemCode === LEVERAGE_NOT_SET ? (
-            <>
-              {' '}
-              <Button tone="quiet" size="sm" data-testid="venue-go-to-leverage" onClick={() => goToLeverage(market.symbol)}>
-                {t('Go to leverage')}
-              </Button>
-            </>
-          ) : null}
-        </Refusal>
-      ) : null}
+      {desktop ? null : refusedLine}
       {offer ? (
         <section aria-label={r('Split title')} data-testid="venue-split-offer" className="lt-callout lt-stack-tight">
           <h3 className="lt-strong">{r('Split title')}</h3>

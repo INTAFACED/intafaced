@@ -453,7 +453,7 @@
     display: none;
   }
 }
-.pd[data-summit-surface] :is(.pd-head-tabs, .pd-blotter[data-shows]) > .lit-segmented {
+.pd[data-summit-surface] :is(.pd-head-tabs, .pd-blotter[data-shows]) > [role='group'] {
   flex: none;
   gap: 0;
   block-size: 2rem;
@@ -483,7 +483,7 @@
     }
   }
 }
-.pd[data-summit-surface] .pd-blotter[data-shows] > .lit-segmented {
+.pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] {
   margin-inline: calc(0.25rem - var(--pd-inset));
 }
 .pd[data-summit-surface] .pd-blotter > .pd-tabs-side {
@@ -810,7 +810,7 @@
   & > * > tr > :is([data-col-key='market'], td:first-child) {
     grid-column: 1;
   }
-  & > * > tr > :is([data-col-key='side'], [data-side]) {
+  & > * > tr > :is(th, td):is([data-col-key='side'], [data-side]) {
     grid-column: 2;
     padding-inline-start: 0.5rem;
   }

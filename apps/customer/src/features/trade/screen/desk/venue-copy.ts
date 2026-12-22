@@ -246,7 +246,7 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Cancel many unread': 'Your open orders and positions could not be read, so nothing was cancelled.',
   'Confirm cancel': { one: 'Cancel {count} order', other: 'Cancel {count} orders' },
   'Cancelled title': { one: '{count} order cancelled', other: '{count} orders cancelled' },
-  'Cancelled some title': '{done} of {count} orders cancelled',
+  'Cancelled some title': '{done} of {count} cancelled',
   'Cancel line done': '{order}: cancelled on the venue; its lock is released.',
   'Cancel line unknown': '{order}: no longer open on the venue. It filled or was already cancelled.',
   'Cancel line refused': '{order}: not cancelled: {detail}.',

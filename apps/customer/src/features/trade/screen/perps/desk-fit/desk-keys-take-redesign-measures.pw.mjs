@@ -39,8 +39,8 @@ async function checkControls(page) {
     padding: '8px 0px',
     corners: '4px',
   });
-  expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject(key24);
-  expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject(key24);
+  expect(await measure(chart.getByTestId('perps-chart-long'))).toMatchObject({ ...key24, font: '12px 540' });
+  expect(await measure(chart.getByTestId('perps-chart-short'))).toMatchObject({ ...key24, font: '12px 540' });
   for (const id of ['perps-chart-position', 'perps-chart-workbench', 'perps-chart-volume-fold'])
     expect(await measure(chart.getByTestId(id)), id).toMatchObject({ corners: '4px' });
 
@@ -58,8 +58,10 @@ async function checkControls(page) {
 
   const ranges = page.locator('[data-type="account"] [data-lit-segmented="ranges"] button');
   await expect(ranges.first()).toBeVisible();
-  for (const range of await ranges.all())
-    expect(await measure(range)).toMatchObject({ height: 24, padding: '0px 8px', corners: '3px', motion: 'still' });
+  for (const range of await ranges.all()) {
+    const font = (await range.getAttribute('aria-pressed')) === 'true' ? '11px 600' : '11px 540';
+    expect(await measure(range)).toMatchObject({ height: 24, font, padding: '0px 8px', corners: '3px', motion: 'still' });
+  }
   const looks = await ranges.evaluateAll((all) =>
     all.map((el) => ({
       on: el.getAttribute('aria-pressed') === 'true',

@@ -1140,7 +1140,7 @@ test(`${J} #10 moves TEST USDC between spot and perps, and withdraws some, while
   await page.getByTestId('coin-price-card').getByRole('link', { name: 'Pro Desk', exact: true }).click();
   await expect(page).toHaveURL(/\/trade\/spot\/BTC-USDC$/, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Buy BTC', exact: true })).toBeVisible({ timeout: 30_000 });
-  const panel = page.locator('.pd-panel', { has: page.getByTestId('venue-account') });
+  const panel = page.locator('section[data-type]', { has: page.getByTestId('venue-account') });
   await expect(panel).toBeVisible();
   await connectWhenAsked(page, panel.getByText(owner), panel);
   await expect(panel).toContainText(owner);
