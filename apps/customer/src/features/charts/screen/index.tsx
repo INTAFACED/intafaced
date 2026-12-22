@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { useDeviceSetting } from '../../trade';
@@ -8,6 +9,7 @@ import { useDeskMarkets } from '../../trade';
 import { findMarket, pairOf, type DeskMarket } from '../../trade';
 import '../../../shared/price-chart.css';
 import '../../../shared/charts.css';
+import '@intafaced/ui/app/rooms/markets.css';
 import { chartsCopy } from './copy';
 import { Button, defaultDeskPair, navigate, normalizePair, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { ChartGrid } from './ChartGrid';
@@ -39,7 +41,7 @@ import { useDeskSettings } from '../../trade';
 import { WatchlistPanel } from '../../watchlists';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from '../../watchlists';
 import { TemplatesMenu } from './TemplatesMenu';
-import { NewsWidget } from '../../trade';
+import { ChartQuote, NewsWidget } from '../../trade';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from './templates';
 import { templatesCopy } from './templates-copy';
 import { FEATURESETS, describeFeatureset, styleOnDesk } from './featureset';
@@ -153,6 +155,7 @@ function Page({
     brushWhy: brushCap.ok ? undefined : brushCap.why,
   };
   const { t: tt } = templatesCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   type Applied =
     | { name: string; count: number; placed: number; keptFor: string | null; kept: number; nonce: number }
     | { refused: TemplateRefusal; nonce: number };
@@ -219,6 +222,7 @@ function Page({
           <NewsWidget key={market.symbol} symbol={market.symbol} />
         </div>
       </header>
+      {desktop ? <ChartQuote symbol={market.symbol} /> : null}
       {applied && 'refused' in applied ? (
         <p role="status" className="cw-note" data-testid="cw-template-refused" data-why={applied.refused}>
           {applied.refused === 'Drawings over cap'
