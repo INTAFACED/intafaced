@@ -109,12 +109,23 @@ export function withdrawKit(J, run) {
       return bearer ? send(bearer) : withSession(send);
     };
     return {
+      userId: person.userId,
+      /** A post on the kept session, for a helper that takes a session (partner.mjs `setPartner`). */
+      post: (route, body) => post(route, body),
+      /** { asset: { free, used, total } } from the ledger, as decimal strings. */
+      async balances() {
+        const { status, body } = await get('/api/v1/account/balance');
+        if (status !== 200) throw new Error(`balance read refused: ${status}`);
+        return body.balances;
+      },
       /** A send straight to svc-pay with the given token: the session's own unless a step-up token is passed. */
       create: (body, bearer) => post('/api/pay/trpc/withdrawal.create', body, bearer),
       /** A fee quote straight from svc-pay. */
       quote: (body) => post('/api/pay/trpc/withdrawal.quote', body),
       /** An address-book save straight to svc-bank with the given step-up token. */
       saveAddress: (body, bearer) => post('/api/bank/trpc/ramps.destinations.save', body, bearer),
+      /** The approval an emailed link opens, with the given step-up token. */
+      confirmLink: (body, bearer) => post('/api/bank/trpc/ramps.destinations.approval.confirmLink', body, bearer),
       /** "Confirm it's you" by API: the five-minute token that alone may send. */
       async stepUp() {
         const { status, body } = await post('/api/identity/trpc/auth.stepUp', { totpCode: await freshCode() });
@@ -204,6 +215,25 @@ export function withdrawKit(J, run) {
     return links().at(-1);
   }
 
+  /**
+   * `saveAndApprove` by the person's own API: the save, the emailed link and its approval on one "Confirm it's you" of five
+   * minutes. For a second address: on the screens each one takes three new codes, and a new code comes every 30 seconds.
+   */
+  async function saveAndApproveByApi(label, network, address) {
+    const { email } = account().account;
+    const bank = await customerApi();
+    const { accessToken } = await bank.stepUp();
+    const answered = ({ status, body }) => {
+      if (status !== 200) throw new Error(`${label} was not saved and approved: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+      return body.result.data;
+    };
+    const { destinationId } = answered(await bank.saveAddress({ assetId: 'USDT', network, ref: address, label }, accessToken));
+    const seen = mailedLines(email, 'withdraw-address-approval').length;
+    answered(await bank.post('/api/bank/trpc/ramps.destinations.approval.requestMail', { destinationId }));
+    const token = new URL(await approvalLink(email, seen), ORIGIN).searchParams.get('token');
+    answered(await bank.confirmLink({ token }, accessToken));
+  }
+
   const stepUp = (page) => page.getByRole('dialog', { name: 'Confirm it’s you' });
 
   /** Saves `address` on `network` for USDT, then approves it by its emailed link, opened and confirmed in another browser. */
@@ -276,6 +306,7 @@ export function withdrawKit(J, run) {
     approvalLink,
     stepUp,
     saveAndApprove,
+    saveAndApproveByApi,
     readyToConfirm,
     sendOut,
   };

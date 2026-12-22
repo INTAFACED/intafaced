@@ -52,7 +52,7 @@ async function freshCode() {
   return next.code;
 }
 
-const { saveAndApprove } = withdrawKit(J, run);
+const { customerApi, saveAndApprove, saveAndApproveByApi } = withdrawKit(J, run);
 
 /** A fresh TEST outside address: nobody's, on no list. */
 const outsideAddress = () => `0x${randomBytes(20).toString('hex')}`;
@@ -74,10 +74,11 @@ test.beforeAll(async ({ browser }) => {
     const { secret, step } = await addAuthenticator(page, totp);
     const base = outsideAddress();
     const ethereum = outsideAddress();
-    run.reset({ account: who, secret, step, base, ethereum });
-    // The two outside addresses, saved and approved by their emailed links (J-wallet-04 #5), then past their cooling-off.
+    run.reset({ account: { ...who, userId: session.userId }, secret, step, base, ethereum });
+    // The two outside addresses, saved and approved by their emailed links (J-wallet-04 #5): one on the screens, one by
+    // the same calls. Then both past their cooling-off.
     await saveAndApprove(page, browser, who, 'TEST partner Base wallet', 'base', base);
-    await saveAndApprove(page, browser, who, 'TEST partner Ethereum wallet', 'ethereum', ethereum);
+    await saveAndApproveByApi('TEST partner Ethereum wallet', 'ethereum', ethereum);
     expect(tool('local-test-stack.mjs', 'age-addresses', who.email, '25')).toContain('2 saved address(es)');
   } finally {
     await page.close();
@@ -167,7 +168,8 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
 }) => {
   test.setTimeout(300_000);
   const who = account();
-  const session = await api(who, { totpCode: await freshCode() });
+  // One API session for the whole file: its reads and the partner's switches are not what this checks a code for.
+  const session = await customerApi();
   const ledgerStart = await session.balances();
   const start = Number(await partnerMainBalance(session.userId));
   // TEST 100 USDT paid in by the setup; a retry of this test starts from what an earlier try left.
@@ -210,7 +212,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
   await expect(over).toHaveAttribute('data-code', 'bank.partner_send_over_withdrawable');
   await expect(over).toContainText(`${start} USDT`);
 
-  await setPartner(who, { fee: 'unknown' }, { code: freshCode });
+  await setPartner(who, { fee: 'unknown' }, { session });
   try {
     await fill(form, { network: 'base', address: state().base, amount: '5' });
     await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
@@ -219,7 +221,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
     await expect(unknown.locator('[data-cell="fee"]')).toHaveText(`not known: ${PARTNER_BANK} has not said its fee`);
     await expect(form.getByRole('button', { name: 'Withdraw 5 USDT', exact: true })).toBeDisabled();
   } finally {
-    await setPartner(who, { fee: 'known' }, { code: freshCode });
+    await setPartner(who, { fee: 'known' }, { session });
   }
   expect(sendMoves(await partnerBookMoves(session.userId))).toHaveLength(sentBefore);
   expect(Number(await partnerMainBalance(session.userId))).toBe(start);
