@@ -43,14 +43,14 @@ export function RowScopeSwitch({
   );
 }
 
-export function RowsNote({ total, shown }: { total: number | undefined; shown: number | undefined }) {
+export function RowsNote({ total, shown, alone = false }: { total: number | undefined; shown: number | undefined; alone?: boolean }) {
   const { t } = linkCopy.useCopy();
   const market = useRowsMarket();
   const panel = usePanelRows();
   const desktop = useAppProduct() === 'desktop';
   if (!market || !panel || total === undefined || shown === undefined) return null;
   const hidden = total - shown;
-  if (desktop && hidden <= 0) return null;
+  if (desktop && (hidden <= 0 || (shown === 0 && !alone))) return null;
   return (
     <p className={desktop ? 'pd-rows-note' : 'lt-note pd-rows-note'} role="status" data-testid="panel-rows-note" data-hidden={hidden}>
       <span>{t(desktop ? 'Rows hidden' : 'Rows filtered', { asset: market.asset, count: hidden })}</span>

@@ -16,7 +16,6 @@ export const linkCopy = defineCopy('trade.perps.link', {
   },
   'Show all': 'Show all',
   'No market funding': 'No funding payments on {asset}.',
-  'No market fills': 'You don’t have any {asset} fills.',
   'Pick market row': 'Show {symbol} in its link group',
   'Share drawings': 'Share drawings with linked charts',
 });

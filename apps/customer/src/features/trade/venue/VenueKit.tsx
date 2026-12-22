@@ -541,6 +541,8 @@ export function BalancesPanel({
 
 export interface DeskTableLook {
   empty: ReactNode;
+  heads?: boolean;
+  retry?: () => void;
 }
 
 type FillTableRow = { kind: 'fill'; fill: VenueFill; ofOrder: string | null } | { kind: 'order'; group: VenueFillGroup; first: VenueFill };
@@ -847,10 +849,11 @@ export function OrdersTable({
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   const pick = useRowPick(rows, orderRowKey, orderRowSymbol);
   if (finished && rows.length === 0) return null;
+  const unread = desk?.heads === true && orders === null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
-      {read ? <ReadProblem failure={failure} venueName={read.venueName} kept={orders !== null} /> : null}
-      {rows.length === 0 ? (
+      {read && !unread ? <ReadProblem failure={failure} venueName={read.venueName} kept={orders !== null} /> : null}
+      {rows.length === 0 && !desk?.heads ? (
         failure && !orders ? null : (
           (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
         )
@@ -859,6 +862,8 @@ export function OrdersTable({
           caption={finished ? t('Finished orders') : t('Open orders')}
           dense
           scroll
+          coming={unread && !failure ? 3 : 0}
+          empty={unread && read ? <ReadProblem failure={failure} venueName={read.venueName} retry={desk?.retry} inRow /> : desk?.empty}
           {...sorting.tableProps}
           {...pick}
           columns={sorting.columns([

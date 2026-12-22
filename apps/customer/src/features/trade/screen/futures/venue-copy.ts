@@ -191,6 +191,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten review last figures': 'Your account could not be read again just now, so this review is from the last figures the desk read.',
   'Flatten confirm': 'Confirm flatten',
   'Flatten legs': 'What flatten sent',
+  'Flatten details': 'Details',
   'Flatten cancel line': 'Cancel {symbol} {side} {amount} at {price}',
   'Flatten close without limit': 'Close {symbol} {side} {size}, reduce-only at market. Close slippage unavailable.',
   'Flatten close line': 'Close {symbol} {side} {size}, reduce-only at market, no worse than {worst} ({pct}% from the mark {mark})',

@@ -70,6 +70,7 @@ interface TableBase<Row> {
   sort?: SortState | null;
   onSort?: (next: SortState) => void;
   empty?: React.ReactNode;
+  coming?: number;
   rowMarks?: (row: Row) => DataMarks;
   emptyMarks?: DataMarks;
   dense?: boolean;
@@ -192,6 +193,7 @@ export function Table<Row>({
   sort,
   onSort,
   empty,
+  coming = 0,
   rowMarks,
   emptyMarks,
   headMarks,
@@ -397,8 +399,20 @@ export function Table<Row>({
     );
   };
   const noMatch = view !== undefined && rows.length === 0 && view.total > 0;
+  const comingRows =
+    rows.length === 0 && coming > 0
+      ? Array.from({ length: coming }, (_, n) => (
+          <tr key={n} data-coming="" aria-hidden="true">
+            {cols.map((c) => (
+              <td key={c.key} data-cell={c.key} data-align={c.align ?? 'start'}>
+                {c.label === '' ? null : <span className="lt-coming" />}
+              </td>
+            ))}
+          </tr>
+        ))
+      : null;
   const emptyRow =
-    rows.length === 0 && (noMatch || empty !== undefined) ? (
+    comingRows === null && rows.length === 0 && (noMatch || empty !== undefined) ? (
       <tr {...(noMatch ? { 'data-no-match': '' } : emptyMarks)} data-empty="">
         <td colSpan={cols.length}>{noMatch ? view.words.noMatch : empty}</td>
       </tr>
@@ -413,7 +427,7 @@ export function Table<Row>({
       style={sized ? { inlineSize: `${cols.reduce((sum, c) => sum + widthOf(c.key), 0)}px` } : undefined}
       role={onSelect ? 'grid' : undefined}
       aria-rowcount={windowed ? rows.length + 1 : undefined}
-      aria-busy={busy || undefined}
+      aria-busy={busy || comingRows !== null || undefined}
     >
       <caption className="lt-sr">{caption}</caption>
       <thead>
@@ -454,6 +468,7 @@ export function Table<Row>({
         <WindowBody rows={rows} span={cols.length} virtual={virtual} renderRow={renderRow} />
       ) : (
         <tbody ref={body} onKeyDown={virtual ? (event) => moveFocus(event, rows.length) : undefined}>
+          {comingRows}
           {emptyRow}
           {rows.map((row, index) => renderRow(row, index))}
         </tbody>

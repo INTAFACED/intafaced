@@ -38,7 +38,7 @@ test('desk at 1440x900: after a flatten the all-clear line and its time show in 
   await expect(confirm).toBeVisible();
   await page.mouse.up();
   await confirm.click();
-  await expect(legs).toBeVisible();
+  await expect(legs).toBeAttached();
   const verdict = panel.getByTestId('venue-flatten-verdict');
   await expect(verdict).toHaveAttribute('data-verdict', 'clear');
   await expect(legs.locator('li[data-state="done"]')).toHaveCount(8);
@@ -54,5 +54,9 @@ test('desk at 1440x900: after a flatten the all-clear line and its time show in 
     };
   });
   expect(seen.scrolled).toBe(0);
+  const details = panel.getByTestId('venue-flatten').getByText('Details', { exact: true });
+  await expect(legs).toBeHidden();
+  await details.click();
+  await expect(legs.getByRole('listitem')).toHaveCount(8);
   for (const part of ['time', 'verdict']) expect(seen[part], `${part}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(seen.body + 0.5);
 });

@@ -166,10 +166,38 @@ for (const [width, height] of COMPUTERS) {
   });
 }
 
-for (const [width, height] of [...COMPUTERS, [390, 844]]) {
+for (const [width, height] of COMPUTERS)
+  test(`desk at ${width}x${height} with no position: one 40px row under the headings, its 26px key whole at the end`, async ({ page }) => {
+    await openDesk(page, width, height, { wallet: false });
+    const empty = page.getByTestId('perps-empty-positions');
+    await expect(empty).toBeVisible();
+    const seen = await empty.evaluate((root, source) => {
+      const words = new Function(`return ${source}`)();
+      const key = root.querySelector('button');
+      const text = root.querySelector('p');
+      const [row, k, said] = [root, key, text].map((el) => el.getBoundingClientRect());
+      const panel = root.closest('section.pd-panel').getBoundingClientRect();
+      return {
+        row: row.height,
+        icons: root.querySelectorAll('svg').length,
+        text: [Math.round(parseFloat(getComputedStyle(text).fontSize)), getComputedStyle(text).fontWeight],
+        start: said.left - panel.left,
+        end: panel.right - k.right,
+        key: k.height,
+        cut: words(key).cut,
+      };
+    }, words.toString());
+    const all = JSON.stringify(seen);
+    expect([seen.row, seen.key].map(Math.round), all).toEqual([40, 26]);
+    expect([seen.text, seen.icons, seen.cut], all).toEqual([[12, '470'], 0, false]);
+    for (const inset of [seen.start, seen.end]) expect(Math.abs(inset - 12), all).toBeLessThanOrEqual(1.5);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/empty-${width}.png` });
+  });
+
+for (const [width, height] of [[390, 844]]) {
   test(`desk at ${width}x${height} with no position: the empty list's 16x20 icon and its 24px bold key, whole`, async ({ page }) => {
     await openDesk(page, width, height, { wallet: false });
-    if (width < 1024) await showPart(page, 'Positions');
+    await showPart(page, 'Positions');
     const empty = page.getByTestId('perps-empty-positions');
     await expect(empty).toBeVisible();
     await empty.scrollIntoViewIfNeeded();

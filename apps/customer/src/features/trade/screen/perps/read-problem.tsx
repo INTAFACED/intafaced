@@ -44,12 +44,14 @@ export function ReadProblem({
   failure,
   venueName,
   kept = false,
+  inRow = false,
 }: {
   retry?: () => void;
   fallback?: ReactNode;
   failure: ReadFailure | null;
   venueName: string;
   kept?: boolean;
+  inRow?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
   const slot = useContext(OutageSlotContext);
@@ -109,6 +111,15 @@ export function ReadProblem({
     );
   }
   if (fallback) return <>{fallback}</>;
+  if (retry && inRow)
+    return (
+      <div className="vr-problem pd-none" role="alert" data-testid="venue-read-problem">
+        <p>{t('Read failed', { detail: failure.message })}</p>
+        <Button tone="secondary" size="sm" onClick={retry}>
+          {t('Try again')}
+        </Button>
+      </div>
+    );
   if (retry)
     return (
       <div className="vr-problem pdc-read" role="status" data-testid="venue-read-problem">
