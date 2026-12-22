@@ -44,8 +44,8 @@ export function DeskAsks({ parts }: { parts: Parts }) {
     if (taken.kind === 'order') {
       if (keepsTyped && filledEarly.current === taken) reviewWhatStands(taken);
       else put(taken);
-    } else if (taken.kind !== 'alert') setReview(taken);
-    else
+    } else if (taken.kind === 'cancel' || taken.kind === 'close' || taken.kind === 'stop') setReview(taken);
+    else if (taken.kind === 'alert')
       openDeskAlert({
         symbol: taken.symbol,
         price: taken.price,
