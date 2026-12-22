@@ -21,7 +21,7 @@ const position = (symbol, side, size, entryPrice, markPrice, unrealisedPnl, marg
   ...extra,
 });
 
-export const BUSY_POSITIONS = [
+const BUSY_POSITIONS = [
   position('XSTK-PERP', 'long', '120', '96.5', '100', '420', '1158', '88.2'),
   position('BTC-PERP', 'long', '0.25', '58790.2', '59990', '299.95', '1469.76', '54087'),
   position('ETH-PERP', 'short', '3', '2950', '3000', '-150', '1770', '3044.5', { leverageBps: 50_000 }),
@@ -60,7 +60,7 @@ const stop = (n, symbol, side, amount, price, extra = {}) =>
     ...extra,
   });
 
-export const BUSY_ORDERS = [
+const BUSY_ORDERS = [
   order(810001, 'BTC-PERP', 'buy', '0.1', '57590', { locked: '575.9' }),
   order(810002, 'BTC-PERP', 'sell', '0.05', '62390'),
   order(810003, 'ETH-PERP', 'buy', '1.5', '2910', { filled: '0.6', remaining: '0.9', averagePrice: '2910', status: 'partially_filled' }),
@@ -71,7 +71,7 @@ export const BUSY_ORDERS = [
 const endedOrder = (n, status, extra = {}) =>
   order(n, n % 2 ? 'BTC-PERP' : 'ETH-PERP', n % 3 ? 'buy' : 'sell', '0.05', n % 2 ? '58000' : '2900', { status, ...extra });
 
-export const BUSY_HISTORY = [
+const BUSY_HISTORY = [
   ...[820001, 820002, 820003].map((n, i) => ({ order: endedOrder(n, 'canceled'), placedAt: at((3 + i) * MINUTE) })),
   { order: endedOrder(820004, 'filled', { filled: '0.05', remaining: '0', averagePrice: '2901.5' }), placedAt: at(9 * MINUTE) },
   { order: endedOrder(820005, 'rejected'), placedAt: at(12 * MINUTE) },
@@ -104,7 +104,7 @@ const protection = (n, symbol, side, status, triggerPrice, placedMsAgo, extra = 
   placedAt: at(placedMsAgo),
   ...extra,
 });
-export const BUSY_PROTECTIONS = [
+const BUSY_PROTECTIONS = [
   protection(830001, 'ETH-PERP', 'buy', 'cancelled', '3031.5', 20 * MINUTE),
   protection(830002, 'BTC-PERP', 'sell', 'cancelled', '56000', 30 * MINUTE),
   protection(810004, 'BTC-PERP', 'sell', 'armed', '57000', 60 * MINUTE),
@@ -127,7 +127,7 @@ const fill = (n, symbol, side, amount, price, msAgo, realisedPnl = null, extra =
   ...extra,
 });
 
-export const busyFills = (rounds) => [
+const busyFills = (rounds) => [
   fill(840001, 'ETH-PERP', 'sell', '3', '2950', 95 * MINUTE),
   fill(840002, 'BTC-PERP', 'buy', '0.25', '58790.2', 160 * MINUTE),
   ...Array.from({ length: rounds }, (_, i) => {

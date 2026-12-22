@@ -1,9 +1,9 @@
 import { useContext, useRef, useState } from 'react';
+import { clearTopOf } from '../../../../shared/chart-overlay';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
 import { ChartLookContext, latestPlace, PRICE_AXIS_TYPE, pricePane, showsCountdown, stackedPriceRows, tagHeight } from '../../../charts';
 import { axisMarks } from './axis-marks';
 import type { DrawnLine, OffRangeHost } from './OffRangeLines';
-import { clearTopOf } from './OffRangeLines';
 
 type Shown = { lineVisible: boolean; axisLabelVisible: boolean };
 type LineOptions = ReturnType<DrawnLine['options']>;

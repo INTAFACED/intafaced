@@ -55,7 +55,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/perps/axis-marks.test.ts src/features/trade/screen/perps/perps-chart src/features/trade/screen/perps/OffRange src/features/trade/screen/futures/ src/features/trade/screen/chart src/features/charts/screen >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/perps/AxisMarks src/features/trade/screen/perps/axis-marks src/features/trade/screen/perps/perps-chart src/features/trade/screen/perps/OffRange src/features/trade/screen/futures/ src/features/trade/screen/chart src/features/trade/screen/desk/chart-orders src/features/charts/screen src/shared/chart >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",

@@ -125,7 +125,7 @@ export function MarketResults({
         </div>
       ) : null}
       {fills && fills.value.length >= VENUE_FILLS_KEPT ? (
-        <p className="pdl-note">{h('Fills kept', { count: localeNumber(VENUE_FILLS_KEPT) })}</p>
+        <p className="pdl-note">{h('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) })}</p>
       ) : null}
       {seen ? (
         <p className="pdl-note">
