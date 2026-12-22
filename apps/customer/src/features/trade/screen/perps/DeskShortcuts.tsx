@@ -5,8 +5,9 @@ import { tabKeys } from '../../../../shared/tab-keys';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { perpsSettingsCopy, type PlainSettingsKey } from './settings-copy';
 import { ResetKey, SwitchRow } from './overlay-parts';
-import { keptSettings, useDeskSettingsRecord } from './desk-settings';
+import { keptSettings, notSavedKey, useDeskSettingsRecord } from './desk-settings';
 import {
+  KEY_ACTION_WORDS,
   boundKey,
   keyParts,
   keyRefusalOf,
@@ -51,6 +52,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       keys: [
         { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
         { what: 'Key select row', ways: [['↑'], ['↓']] },
+        { what: 'Key move handle', ways: [['←'], ['→'], ['↑'], ['↓']] },
         { what: 'Key search', ways: [['/'], [MOD, 'K']] },
       ],
     },
@@ -127,34 +129,52 @@ export function ShortcutsDialog({
   const keys = keptSettings(record).keys;
   const writable = record.status === 'ready' || record.status === 'signed-out';
   const [recording, setRecording] = useState<DeskKeyAction | null>(null);
-  const [said, setSaid] = useState<{ text: string; problem: boolean } | null>(null);
+  const [said, setSaid] = useState<{ text: string; problem: boolean; at: DeskKeyAction | null } | null>(null);
+  const [offer, setOffer] = useState<{ action: DeskKeyAction; key: DeskKey } | null>(null);
   const nameOf = (action: DeskKeyAction) => {
-    const row = ACTION_ROWS[action];
+    const row = KEY_ACTION_WORDS[action];
     return row === 'Key flatten' ? t('Key flatten', { symbol: keyMarket }) : t(row);
   };
   const shown = (key: DeskKey) => keyParts(key, ALT).join('+');
-  const write = async (next: Parameters<typeof change>[0], done: string) => {
+  const write = async (next: Parameters<typeof change>[0], done: string, at: DeskKeyAction | null) => {
     const result = await change(next);
-    setSaid(result.ok ? { text: done, problem: false } : { text: t('Not saved', { code: result.code }), problem: true });
+    setSaid(result.ok ? { text: done, problem: false, at } : { text: t(notSavedKey(result.code)), problem: true, at });
+  };
+  const start = (action: DeskKeyAction) => {
+    setOffer(null);
+    setSaid({ text: t('Key recording note', { action: nameOf(action) }), problem: false, at: action });
+    setRecording(action);
+  };
+  const stop = () => {
+    setRecording(null);
+    setOffer(null);
   };
   const give = (action: DeskKeyAction, key: DeskKey) => {
     const refused = keyRefusalOf(keys, action, key);
-    if (refused) return setSaid({ text: refusalText(refused), problem: true });
-    setRecording(null);
-    void write((now) => withDeskKey(now, action, key), t('Key saved', { action: nameOf(action), keys: shown(key) }));
+    const again = offer?.action === action && shown(offer.key) === shown(key);
+    if (refused?.kind === 'held' && again) {
+      const { by } = refused;
+      stop();
+      const taken = t('Key taken over', { action: nameOf(action), keys: shown(key), holder: nameOf(by) });
+      return void write((now) => withDeskKey(withDeskKey(now, by, null), action, key), taken, action);
+    }
+    if (refused) {
+      setOffer(refused.kind === 'held' ? { action, key } : null);
+      return setSaid({ text: refusalText(refused, key), problem: true, at: action });
+    }
+    stop();
+    void write((now) => withDeskKey(now, action, key), t('Key saved', { action: nameOf(action), keys: shown(key) }), action);
   };
-  const refusalText = (refused: KeyRefusal | { kind: 'modified' }) => {
+  const refusalText = (refused: KeyRefusal, key: DeskKey) => {
     switch (refused.kind) {
       case 'held':
-        return t('Key refused held', { holder: nameOf(refused.by) });
+        return t('Key refused held', { keys: shown(key), holder: nameOf(refused.by) });
       case 'alt_needed':
-        return t('Key refused alt needed');
+        return t('Key refused alt needed', { alt: ALT });
       case 'alt_refused':
-        return t('Key refused alt refused');
+        return t('Key refused alt refused', { alt: ALT });
       case 'key_kept':
         return t('Key refused kept');
-      case 'modified':
-        return t('Key refused modified');
     }
   };
   const record1 = (action: DeskKeyAction) => (e: ReactKeyboardEvent<HTMLButtonElement>) => {
@@ -164,20 +184,34 @@ export function ShortcutsDialog({
     e.nativeEvent.stopImmediatePropagation();
     if (e.repeat) return;
     if (e.key === 'Escape') {
-      setRecording(null);
+      stop();
       setSaid(null);
       return;
     }
     if (e.code === 'Delete' || e.code === 'Backspace') {
-      setRecording(null);
-      void write((now) => withDeskKey(now, action, null), t('Key cleared', { action: nameOf(action) }));
+      stop();
+      void write((now) => withDeskKey(now, action, null), t('Key cleared', { action: nameOf(action) }), action);
       return;
     }
     const key = recordedKey(e.nativeEvent);
     if (key === null) return;
-    if (key === 'modified') return setSaid({ text: refusalText({ kind: 'modified' }), problem: true });
+    if (key === 'modified') {
+      setOffer(null);
+      return setSaid({ text: t('Key refused modified'), problem: true, at: action });
+    }
     give(action, key);
   };
+  const note = (at: DeskKeyAction | null) =>
+    said && said.at === at ? (
+      <p
+        role={said.problem ? 'alert' : 'status'}
+        className={at ? 'lo-disclosure lo-key-note' : 'lo-disclosure'}
+        data-problem={said.problem || undefined}
+        data-testid={said.problem ? 'perps-shortcuts-key-problem' : 'perps-shortcuts-key-said'}
+      >
+        {said.text}
+      </p>
+    ) : null;
   return (
     <Dialog
       title={t('Shortcuts title')}
@@ -187,18 +221,20 @@ export function ShortcutsDialog({
       returnTo={returnTo}
       data-testid="perps-shortcuts"
     >
-      <SwitchRow
-        label={t('Single keys')}
-        help={t('Single keys note')}
-        checked={deskKeys}
-        onChange={(next) => savePreferences({ deskKeys: next })}
-        testId="perps-shortcuts-desk-keys"
-      />
-      {deskKeys ? null : (
-        <p className="lo-disclosure" role="status" data-testid="perps-shortcuts-keys-off">
-          {t('Single keys off')}
-        </p>
-      )}
+      <div className="lo-shortcuts-lead">
+        <SwitchRow
+          label={t('Single keys')}
+          why={t('Single keys note')}
+          checked={deskKeys}
+          onChange={(next) => savePreferences({ deskKeys: next })}
+          testId="perps-shortcuts-desk-keys"
+        />
+        {deskKeys ? null : (
+          <p className="lo-disclosure" role="status" data-testid="perps-shortcuts-keys-off">
+            {t('Single keys off')}
+          </p>
+        )}
+      </div>
       <div className="lo-shortcuts-body">
         <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={tabKeys(TAB_IDS, tab, setTab)}>
           {TABS.map((item) => (
@@ -210,7 +246,10 @@ export function ShortcutsDialog({
               aria-selected={item.id === tab}
               tabIndex={item.id === tab ? 0 : -1}
               data-testid={`perps-shortcuts-tab-${item.id}`}
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                setSaid(null);
+                setTab(item.id);
+              }}
             >
               {t(item.label)}
             </Button>
@@ -232,11 +271,8 @@ export function ShortcutsDialog({
                           recording={recording === key.action}
                           writable={writable}
                           name={nameOf(key.action)}
-                          onStart={() => {
-                            setSaid({ text: t('Key recording note', { action: nameOf(key.action!) }), problem: false });
-                            setRecording(key.action!);
-                          }}
-                          onStop={() => setRecording((now) => (now === key.action ? null : now))}
+                          onStart={() => start(key.action!)}
+                          onStop={() => recording === key.action && stop()}
                           onKey={record1(key.action)}
                         />
                       ) : null}
@@ -251,26 +287,19 @@ export function ShortcutsDialog({
                         </Fragment>
                       ))}
                     </dd>
+                    {key.action ? <dd className="lo-key-said">{note(key.action)}</dd> : null}
                   </div>
                 ))}
               </dl>
             </div>
           ))}
-          {said ? (
-            <p
-              role={said.problem ? 'alert' : 'status'}
-              className="lo-disclosure"
-              data-testid={said.problem ? 'perps-shortcuts-key-problem' : 'perps-shortcuts-key-said'}
-            >
-              {said.text}
-            </p>
-          ) : null}
+          {note(null)}
           {tab === 'chart' ? null : (
             <ResetKey
               testId="perps-shortcuts-keys-default"
               onClick={() => {
-                setRecording(null);
-                void write(withDefaultKeys, t('Keys restored'));
+                stop();
+                void write(withDefaultKeys, t('Keys restored'), null);
               }}
             >
               {t('Keys default')}
@@ -281,19 +310,6 @@ export function ShortcutsDialog({
     </Dialog>
   );
 }
-
-const ACTION_ROWS: Record<DeskKeyAction, Key | 'Key flatten'> = {
-  buyMarket: 'Key buy market',
-  sellMarket: 'Key sell market',
-  buyLimit: 'Key buy limit',
-  sellLimit: 'Key sell limit',
-  focusSize: 'Key size',
-  flatten: 'Key flatten',
-  settings: 'Key settings',
-  previousLayout: 'Key previous layout',
-  nextLayout: 'Key next layout',
-  newLayout: 'Key new layout',
-};
 
 function BoundRow({
   action,

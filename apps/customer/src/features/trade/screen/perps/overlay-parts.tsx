@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
 import { ListSelect } from '@intafaced/ui/lit/templates';
 import './overlays.css';
@@ -165,6 +165,11 @@ export function RadioRow({
   );
 }
 
+function closesListAlone(event: KeyboardEvent) {
+  const list = event.target instanceof Element ? event.target.closest('[role="combobox"]') : null;
+  if (event.key === 'Escape' && list?.getAttribute('aria-expanded') === 'true') event.preventDefault();
+}
+
 export function OverlaySelect({
   testId,
   ...props
@@ -178,7 +183,7 @@ export function OverlaySelect({
   testId: string;
 }) {
   return (
-    <div className="lo-select-wrap" data-testid={testId} data-value={props.value}>
+    <div className="lo-select-wrap" data-testid={testId} data-value={props.value} onKeyDownCapture={closesListAlone}>
       <ListSelect {...props} options={props.options.map((o) => ({ ...o, data: { 'data-value': o.value } }))} size="sm" />
     </div>
   );
