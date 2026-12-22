@@ -1338,6 +1338,22 @@ export const venueProfitLockReady = defineEvent(
   'A weekly Profit lock reached its target. svc-trade writes the offer row first and publishes after commit, republishing until it is sent; consumers dedupe on (offerKey), so the person gets one message per week.',
 );
 
+export const venueExitFailed = defineEvent(
+  'trade',
+  'venue_exit',
+  'failed',
+  1,
+  z.object({
+    exitKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    symbol: z.string().min(1).max(64),
+    kind: z.enum(['take_profit', 'stop_loss']),
+    triggerPrice: amountSchema,
+    unprotected: amountSchema,
+  }),
+  'A stop or target typed with a resting entry could not be set, or could not close what filled past its price. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
+);
+
 export const projectionUpdated = defineEvent(
   'indexer',
   'projection',
@@ -2003,6 +2019,7 @@ export const EVENT_CATALOG = {
   venueOrderFilled,
   walletArrivalConfirmed,
   venueProfitLockReady,
+  venueExitFailed,
   projectionUpdated,
 } as const;
 

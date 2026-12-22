@@ -32,3 +32,27 @@ export function useVenuePerps(): PerpRead {
   if (resource.status === 'failed') return { status: 'failed', message: resource.failure.message };
   return resource.data === null ? { status: 'none' } : { status: 'ready', data: resource.data.book, asOf: resource.data.asOf };
 }
+
+export type FundingRead =
+  | { status: 'none' }
+  | { status: 'loading' }
+  | { status: 'failed' }
+  | { status: 'ready'; payments: readonly { amount: string; asset: string }[] };
+
+export function useVenueFunding(): FundingRead {
+  const owner = useTradingAddress();
+  const venue = useVenueApi();
+  const since = useMemo(() => new Date(Date.now() - PERP_WINDOW_DAYS * DAY_MS).toISOString(), []);
+  const { resource } = useResource(
+    async (signal) => {
+      if (!owner) return { ok: true as const, data: null };
+      const read = await venue.fundingPayments(owner, since, signal);
+      return read.ok ? { ok: true as const, data: read.data.value } : read;
+    },
+    `pnl-funding:${owner ?? ''}`,
+  );
+  if (!owner) return { status: 'none' };
+  if (resource.status === 'loading') return { status: 'loading' };
+  if (resource.status === 'failed') return { status: 'failed' };
+  return resource.data === null ? { status: 'none' } : { status: 'ready', payments: resource.data };
+}

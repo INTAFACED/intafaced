@@ -141,9 +141,9 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     s.socket().onopen?.();
     s.socket().confirmAll();
 
-    s.socket().push('l2Book', hlBook(1_762_000_010_000, '60500.0'));
-    s.socket().push('l2Book', hlBook(1_762_000_010_000, '60501.0'));
-    s.socket().push('l2Book', hlBook(1_762_000_010_500, '60502.0'));
+    s.socket().push('l2', { s: hlBook(1_762_000_010_000, '60500.0') });
+    s.socket().push('l2', { s: hlBook(1_762_000_010_000, '60501.0') });
+    s.socket().push('l2', { s: hlBook(1_762_000_010_500, '60502.0') });
     expect(books).toHaveLength(3);
     expect(books[0]!.value.bids).toHaveLength(1);
     expect(formatAmount(books[0]!.value.bids[0]!.price)).toBe('60500');
@@ -152,11 +152,11 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(seqs[1]).toBe(1_762_000_010_001);
     expect(seqs[2]).toBe(1_762_000_010_500);
 
-    s.socket().push('l2Book', hlBook(1_762_000_010_200, '60100.0'));
+    s.socket().push('l2', { s: hlBook(1_762_000_010_200, '60100.0') });
     expect(books).toHaveLength(3);
     expect(refusals.at(-1)).toMatchObject({ venueId: HL_TESTNET_VENUE_ID, code: 'venue_down' });
 
-    s.socket().push('l2Book', hlBook(undefined, '60200.0'));
+    s.socket().push('l2', { s: hlBook(undefined, '60200.0') });
     expect(books).toHaveLength(3);
     expect(refusals).toHaveLength(2);
 
@@ -169,7 +169,7 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     expect(s.sockets).toHaveLength(2);
     s.socket().onopen?.();
     s.socket().confirmAll();
-    s.socket().push('l2Book', hlBook(1_762_000_010_500, '60502.0'));
+    s.socket().push('l2', { s: hlBook(1_762_000_010_500, '60502.0') });
     expect(books).toHaveLength(4);
     expect(books[3]!.value.sequence!).toBeGreaterThan(seqs[2]!);
 
@@ -228,7 +228,7 @@ describe('Hyperliquid book sequence and push stream (#12365)', () => {
     await expect.poll(() => s.sockets.length).toBe(1);
     s.socket().onopen?.();
     s.socket().confirmAll();
-    s.socket().push('l2Book', hlBook(1_762_000_020_000, '60600.0'));
+    s.socket().push('l2', { s: hlBook(1_762_000_020_000, '60600.0') });
     await waitFor(1);
     const first = JSON.parse(events[0]!.data) as { value: { symbol: string; sequence: number; bids: Array<{ price: string }> } };
     expect(first.value.symbol).toBe('BTC-PERP');
