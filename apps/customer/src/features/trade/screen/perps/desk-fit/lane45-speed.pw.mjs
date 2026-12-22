@@ -57,6 +57,7 @@ async function fakeVenue(page) {
       const Real = window.WebSocket;
       window.WebSocket = new Proxy(Real, { construct: (R, [url, ...rest]) => (/\/ws\/stream/.test(String(url)) ? new FakeSocket(url) : new R(url, ...rest)) });
       setInterval(() => {
+        if (V.only) { V.n += 1; if (V.n % 20 === 0) for (const s of V.sockets) for (const c of s.subs) if (c.ch === V.only) s.tick(c, false); return; }
         if (!V.fast) return;
         V.n += 1;
         for (const s of V.sockets) for (const c of s.subs) if (c.ch !== 'marks' || V.n % 20 === 0) s.tick(c, false);
@@ -136,3 +137,42 @@ for (const [width, height] of [[1440, 900], [2560, 1440]])
     await measure(page, 'opening desk ' + width);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/before-' + width + '.png' });
   });
+const TRACED = 'devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking';
+async function traced(page, browser, name, ms = 4_000) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  await page.evaluate(() => { window.__venue.long = []; });
+  const a = await metricsOf(cdp); const at = Date.now();
+  await later(ms);
+  const b = await metricsOf(cdp); const seconds = (Date.now() - at) / 1000;
+  const long = await page.evaluate(() => window.__venue.long);
+  const per = (k) => Math.round(((b[k] - a[k]) * 1000) / seconds);
+  await browser.startTracing(page, { categories: TRACED.split(',') });
+  await later(3_000);
+  const events = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+  const sum = {};
+  const why = {};
+  for (const e of events) {
+    if (e.ph === 'X' && e.dur) { const s = (sum[e.name] ??= { n: 0, ms: 0, most: 0, elements: 0 }); s.n += 1; s.ms += e.dur / 1000; s.most = Math.max(s.most, e.dur / 1000); s.elements += e.args?.elementCount ?? e.args?.beginData?.dirtyObjects ?? 0; }
+    if (/Invalidat/.test(e.name)) { const d = e.args?.data ?? {}; const k = [e.name, d.reason, d.extraData, d.nodeName, d.selectorPart, d.changedClass, d.changedAttribute].filter(Boolean).join('|').slice(0, 140); why[k] = (why[k] ?? 0) + 1; }
+  }
+  const top = Object.entries(sum).sort((x, y) => y[1].ms - x[1].ms).slice(0, 14).map(([k, v]) => `${k} n${v.n} ${Math.round(v.ms)}ms most${Math.round(v.most)} el${v.elements}`);
+  const invalid = Object.entries(why).sort((x, y) => y[1] - x[1]).slice(0, 14).map(([k, v]) => `${v} ${k}`);
+  say('cost ' + name, { task: per('TaskDuration'), script: per('ScriptDuration'), layout: per('LayoutDuration'), style: per('RecalcStyleDuration'), long, top, invalid });
+}
+test('lane45 cost: what a price change costs at 1440', async ({ page, browser }) => {
+  test.setTimeout(200_000);
+  await openDesk(page, 1440, 900, async () => { await fakeVenue(page); await routeChartMarkets(page, { more: true }); await publishLiveFigures(page); }, '/trade/futures?layout=trade');
+  await expect(page.getByTestId('perps-ticket')).toBeVisible({ timeout: 30_000 });
+  await later(4_000);
+  await traced(page, browser, 'nothing moves');
+  await page.evaluate(() => void (window.__venue.only = 'marks'));
+  await later(1_500);
+  await traced(page, browser, 'marks only');
+  await page.addStyleTag({ content: '.pdm-tick{animation:none!important}' });
+  await later(1_000);
+  await traced(page, browser, 'marks, no tint');
+  await page.addStyleTag({ content: '[data-testid="perps-watchlist"] tbody{display:none!important}' });
+  await later(1_000);
+  await traced(page, browser, 'marks, no watchlist rows');
+});

@@ -75,7 +75,7 @@ export function SpotAccount({
       {unread}
       {owner && balances ? <Holdings market={market} balances={balances} onFlatten={onFlatten} /> : null}
       {withdrawal}
-      <DeskSessionLine whyFolded />
+      <DeskSessionLine whyFolded runningOnly />
       {connected ? <VenueWalletRow fold={{ name: s('About wallet'), note: t('Venue account note') }} /> : null}
       {subAccounts ? <Fold name={v('Sub-accounts')}>{subAccounts}</Fold> : null}
       <Fold name={t('Fee currency')}>{fees}</Fold>

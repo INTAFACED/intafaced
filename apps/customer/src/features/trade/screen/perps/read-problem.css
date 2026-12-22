@@ -10,3 +10,10 @@
 .vr-problem > p {
   margin: 0;
 }
+.venue-last-said {
+  position: sticky;
+  inset-block-end: 0;
+  margin: 0;
+  padding: var(--lit-gap-item) var(--lit-pad-panel);
+  background: var(--lit-solid-bg-raised);
+}
