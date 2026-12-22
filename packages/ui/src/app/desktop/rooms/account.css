@@ -811,7 +811,6 @@
   }
   .acc-settings .app-optrow .app-seg {
     inline-size: auto;
-    margin-inline-start: auto;
   }
   .acc-settings .app-optrow .app-seg button {
     block-size: var(--app-chip-h);
@@ -834,6 +833,24 @@
     flex: none;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
+  }
+
+  .acc-desk .app-selbox {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .acc-desk .app-selbox > select.app-field__in {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    padding-inline-end: var(--app-sp-6);
+    text-overflow: ellipsis;
+  }
+  .acc-desk .app-selbox > .app-ic {
+    position: absolute;
+    inset-inline-end: var(--app-sp-3);
+    color: var(--app-text-2);
+    pointer-events: none;
   }
 
   /* ── under 1440: a pane's tools go under its title before the title wraps ── */

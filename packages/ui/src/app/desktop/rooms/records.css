@@ -932,8 +932,21 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .rec-rule {
+    display: flex;
+    flex-direction: column;
     min-inline-size: 0;
     padding-block: var(--app-sp-3);
+  }
+  .rec-rule > section,
+  .rec-rule > section > .lt-stack,
+  .rec-rule > section > .lt-stack > form.lt-stack {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .rec-rule > section > .lt-stack > .lt-row:last-child,
+  .rec-rule > section > .lt-stack > form.lt-stack > .lt-row:last-child {
+    margin-block-start: auto;
   }
   .rec-rule + .rec-rule {
     border-inline-start: var(--app-hairline) solid var(--app-line);

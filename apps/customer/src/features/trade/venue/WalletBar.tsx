@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { networkLabel } from '@intafaced/contracts/protocol-blockers';
 import { Button } from '@intafaced/ui/lit';
+import { NO_FIGURE } from '../../../shared/money';
 import { useWallet } from '../../protocol';
 import { venueCopy } from './venue-copy';
 
@@ -8,6 +10,12 @@ type WalletKey = { id: string; label: string; href?: string; onPress?: () => voi
 export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode }) {
   const { t } = venueCopy.useCopy();
   const wallet = useWallet();
+  const network = (id: number | null | undefined) =>
+    id === null || id === undefined ? NO_FIGURE : networkLabel(id).known ? networkLabel(id).name : t('Network number', { id: String(id) });
+  const withNumber = (id: number | null | undefined) =>
+    id !== null && id !== undefined && networkLabel(id).known
+      ? t('Network and number', { name: networkLabel(id).name, id: String(id) })
+      : network(id);
   if (drawKey) {
     const keys: WalletKey[] =
       wallet.status === 'connected' && wallet.guard && !wallet.guard.ok
@@ -41,12 +49,12 @@ export function WalletBar({ drawKey }: { drawKey?: (key: WalletKey) => ReactNode
             </div>
             <div>
               <dt className="app-label">{t('Network')}</dt>
-              <dd className="lt-mono app-label">{wallet.chainId ?? ''}</dd>
+              <dd className="app-label">{network(wallet.chainId)}</dd>
             </div>
           </dl>
           {wallet.guard && !wallet.guard.ok ? (
             <p role="alert">
-              {t('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
+              {t('Wrong network', { observed: withNumber(wallet.guard.observed), configured: withNumber(wallet.guard.configured) })}{' '}
               <Button tone="primary" onClick={() => void wallet.switchNetwork()}>
                 {t('Switch network')}
               </Button>
