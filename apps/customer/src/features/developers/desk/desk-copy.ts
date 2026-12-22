@@ -113,6 +113,7 @@ export const deskCopy = defineCopy('developers-desk', {
   budgetBase: 'Each key: a burst of {burst}, refilled {refill} a minute.',
   budgetBaseUnset: 'No rate-limit tier is set yet.',
   budgetFull: 'Full',
+  budgetNoKey: 'No live key to measure',
   keysUnread: 'Your keys could not be read.',
 
   keysOfCap: '{count} of {cap}',

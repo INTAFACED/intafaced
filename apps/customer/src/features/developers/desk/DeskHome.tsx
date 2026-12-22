@@ -4,7 +4,6 @@ import { IDENTITY_DEVELOPER_KEYS_CALLS } from '@intafaced/contracts/identity-dev
 import type { KeyUsageOutput } from '@intafaced/contracts/api-rate-limits';
 import { LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { Icon, Key, Pane, PaneEmpty, PaneRow, Skel, Stats, StatusWord, type Stat } from '@intafaced/ui/app';
-import { localeNumber } from '@intafaced/i18n/display';
 import { readChangelog, readStatusFeed, readUpcomingChanges, STATUS_COMPONENT_IDS } from '../../../shared/notify-reads';
 import { NO_FIGURE } from '../../../shared/money';
 import { RefusalReference } from '../../../shared/refusal-reference';
@@ -26,6 +25,7 @@ import { DeskHead, liveOf, useLiveKeys } from './DevDesk';
 import { OrderSample } from './DeskSide';
 import { deskCopy } from './desk-copy';
 import { ERROR_COUNT, ROUTE_COUNT, STREAM_COUNT } from './desk-model';
+import { num as figure } from '../../../data/figures';
 
 const RECENT = 12;
 const BREAKING = 5;
@@ -62,7 +62,7 @@ function useActivity(live: readonly ApiKeyRecord[]): Read<Activity[]> {
   return read;
 }
 
-const num = (value: number) => localeNumber(value);
+const num = (value: number) => figure.count(value);
 
 function KeyRow({ apiKey, activity }: { apiKey: ApiKeyRecord; activity: Read<Activity[]> }) {
   const { t: home } = homeCopy.useCopy();
@@ -161,14 +161,7 @@ function KeysPane({ keys, cap, activity }: { keys: KeysRead; cap: number | null;
           {home('signInKeys')} · {home('noKeysSub')}
         </PaneEmpty>
       ) : live.length === 0 ? (
-        <PaneEmpty
-          action={
-            <Key variant="lime" href="/uc/safe/api-keys/new">
-              <Icon name="plus" small />
-              {home('createKey')}
-            </Key>
-          }
-        >
+        <PaneEmpty>
           {home('noKeys')} · {home('noKeysSub')}
         </PaneEmpty>
       ) : (
@@ -223,7 +216,7 @@ function RecentCalls({ activity, keys }: { activity: Read<Activity[]>; keys: Key
         <div className="dev-pad">
           <Skel rows={4} label={t('checking')} />
         </div>
-      ) : activity.status === 'failed' || (rows.length > 0 && unread === rows.length) ? (
+      ) : keys.kind === 'failed' || activity.status === 'failed' || (rows.length > 0 && unread === rows.length) ? (
         <PaneEmpty>{t('recentUnread')}</PaneEmpty>
       ) : calls.length === 0 ? (
         <PaneEmpty>{liveOf(keys).length ? t('recentNone') : t('recentNoKeys')}</PaneEmpty>
@@ -540,7 +533,9 @@ function figures(keys: KeysRead, activity: Read<Activity[]>, t: ReturnType<typeo
           : t('budgetPartly', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
         : allUsage && live.length
           ? perKey
-          : why,
+          : known && live.length === 0
+            ? t('budgetNoKey')
+            : why,
     },
     {
       key: 'refused',

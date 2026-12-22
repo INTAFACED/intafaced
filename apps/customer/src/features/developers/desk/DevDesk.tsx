@@ -14,6 +14,7 @@ import { readDeveloperKeys } from '../../account';
 import { useSession } from '../../session';
 import { ALL_SECTIONS, useBotPolicyUnset } from '../DevelopersRail';
 import { developersCopy } from '../developers-copy';
+import { InDesk } from '../DocTable';
 import { homeCopy } from '../developers-home-copy';
 import { liveKeys, type KeysRead } from '../HomeAccount';
 import { SECTIONS, type Audience, type Section } from '../developers-model';
@@ -339,21 +340,23 @@ export function DevDesk({
     <AppScope label={label}>
       <Workspace label={label} testId={testId}>
         <div className="dev-desk" data-side={side === null ? undefined : ''}>
-          <PaneRow fill cols={side === null ? 'var(--dev-rail) minmax(0, 1fr)' : 'var(--dev-rail) minmax(0, 1fr) var(--dev-side)'}>
-            <PaneStack>
-              <DeskRail at={at} />
-            </PaneStack>
-            <PaneStack>
-              <div className="dev-read" ref={readRef}>
-                {children}
-              </div>
-            </PaneStack>
-            {side === null ? null : (
+          <InDesk.Provider value>
+            <PaneRow fill cols={side === null ? 'var(--dev-rail) minmax(0, 1fr)' : 'var(--dev-rail) minmax(0, 1fr) var(--dev-side)'}>
               <PaneStack>
-                <div className="dev-side">{side}</div>
+                <DeskRail at={at} />
               </PaneStack>
-            )}
-          </PaneRow>
+              <PaneStack>
+                <div className="dev-read" ref={readRef}>
+                  {children}
+                </div>
+              </PaneStack>
+              {side === null ? null : (
+                <PaneStack>
+                  <div className="dev-side">{side}</div>
+                </PaneStack>
+              )}
+            </PaneRow>
+          </InDesk.Provider>
         </div>
       </Workspace>
     </AppScope>

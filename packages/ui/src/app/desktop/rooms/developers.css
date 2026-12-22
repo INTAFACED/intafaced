@@ -1,7 +1,3 @@
-/*
- * The developer reference on desktop: a rail of every section with its search, the text in a readable column, and a
- * pane with the request, the response and the errors of what is being read. Used by features/developers/desk.
- */
 @media (min-width: 1024px) {
   .dev-desk {
     display: contents;
@@ -11,7 +7,6 @@
     --dev-gutter: clamp(var(--app-sp-4), 1.6vw, var(--app-sp-6));
   }
 
-  /* ── the rail ── */
   .dev-rail {
     display: flex;
     flex-direction: column;
@@ -30,31 +25,21 @@
     border-block-end: var(--app-hairline) solid var(--app-line);
   }
   .dev-find form {
-    display: flex;
-    align-items: center;
-    gap: var(--app-sp-2);
-    block-size: var(--app-key-h);
-    padding-inline: var(--app-sp-2);
-    border: var(--app-hairline) solid var(--app-line-2);
-    border-radius: var(--app-r-field);
-    background: var(--app-page);
-    color: var(--app-text-3);
-  }
-  .dev-find form:focus-within {
-    border-color: var(--app-focus);
-  }
-  .dev-find input {
-    flex: 1;
+    display: block;
     min-inline-size: 0;
-    border: 0;
-    background: none;
-    color: var(--app-text-1);
-    font: inherit;
-    font-size: var(--app-t-label);
-    outline: none;
+    margin: 0;
   }
-  .dev-find input::placeholder {
-    color: var(--app-text-3);
+  .dev-find .app-search {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding-inline: var(--app-sp-2);
+  }
+  .dev-find .app-search input {
+    flex: 1 1 0;
+    inline-size: 0;
+    min-inline-size: 0;
+    font-size: var(--app-t-label);
   }
   .dev-find__hint,
   .dev-find__count {
@@ -164,15 +149,18 @@
     font-size: var(--app-t-label);
   }
 
-  /* ── the reading column ── */
   .dev-read {
     container: dev-read / inline-size;
     display: flex;
     flex-direction: column;
     min-block-size: 100%;
   }
-  .dev-read [tabindex='-1']:focus {
+  .dev-desk .dev-read :is(h1, h2, h3, section, article)[tabindex='-1']:is(:focus, :focus-visible) {
     outline: none;
+    box-shadow: none;
+  }
+  .dev-desk small {
+    font-size: var(--app-t-label);
   }
   .dev-read > * + * {
     border-block-start: var(--app-hairline) solid var(--app-line);
@@ -296,7 +284,21 @@
     color: var(--app-text-1);
   }
 
-  /* ── tables: dense, hairline rows, numbers at the end ── */
+  .dev-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-2);
+  }
+  .dev-filters .app-search {
+    flex: 0 1 calc(var(--app-sp-7) * 6);
+    min-inline-size: 0;
+  }
+  .dev-filters .app-search input {
+    flex: 1 1 0;
+    inline-size: 0;
+    min-inline-size: 0;
+  }
   .dev-read table,
   .dev-table {
     inline-size: 100%;
@@ -310,6 +312,9 @@
     text-align: start;
     vertical-align: middle;
     border-block-end: var(--app-hairline) solid var(--app-line);
+    overflow-wrap: break-word;
+  }
+  .dev-read table :is(th, td) code {
     overflow-wrap: anywhere;
   }
   .dev-read table thead th {
@@ -353,10 +358,32 @@
       display: none;
     }
   }
+  @container dev-read (max-width: 1100px) {
+    .dev-read table [data-col='wide'] {
+      display: none;
+    }
+  }
   .dev-read table small {
     display: block;
     color: var(--app-text-3);
     font-size: var(--app-t-label);
+  }
+  .dev-read .dev-doctable small {
+    display: inline;
+  }
+  .dev-read .dev-doctable thead th {
+    white-space: normal;
+  }
+  @container dev-read (max-width: 640px) {
+    .dev-read .dev-doctable :is(th, td) {
+      padding-inline: var(--app-sp-1);
+    }
+    .dev-read .dev-doctable td[data-col='day'] small {
+      display: none;
+    }
+  }
+  .dev-read .dev-doctable td[data-col='day'] > div {
+    white-space: nowrap;
   }
   .dev-read table a {
     color: var(--app-text-1);
@@ -424,7 +451,6 @@
     color: var(--app-text-1);
   }
 
-  /* ── the home's other panes ── */
   .dev-read .dev-states tbody th {
     color: var(--app-text-2);
   }
@@ -477,7 +503,7 @@
     font-size: var(--app-t-label);
   }
   .dev-steps li[data-done] .dev-steps__state {
-    color: var(--app-gain);
+    color: var(--app-text-1);
   }
   .dev-steps,
   .dev-guides {
@@ -491,7 +517,6 @@
     padding-block-start: var(--app-sp-2);
   }
 
-  /* ── written pages ── */
   .dev-doc__body,
   .dev-part > section,
   .dev-part > .lt-stack {
@@ -641,7 +666,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* ── parts and waiting pages ── */
   .dev-wait {
     margin: 0;
     padding: var(--app-sp-4) var(--dev-gutter);
@@ -729,7 +753,6 @@
     text-align: end;
   }
 
-  /* ── the side: request, response, errors ── */
   .dev-side {
     display: flex;
     flex-direction: column;
@@ -851,7 +874,7 @@
     color: var(--app-text-1);
   }
   .dev-answers li[data-status^='2'] b {
-    color: var(--app-gain);
+    color: var(--app-text-1);
   }
   .dev-answers li:is([data-status^='4'], [data-status^='5']) b {
     color: var(--app-down);
@@ -928,7 +951,7 @@
     gap: var(--app-sp-1);
   }
   .dev-copy__said {
-    color: var(--app-gain);
+    color: var(--app-text-1);
     font-size: var(--app-t-label);
   }
   .dev-copy__said:empty {
@@ -949,7 +972,6 @@
     color: var(--app-portfolio-accent);
   }
 
-  /* ── the explorer: what you build on one side, the code and the answer on the other ── */
   .dev-explore__grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);

@@ -12,6 +12,9 @@ const onPhone = () => {
   else vi.stubGlobal('matchMedia', () => ({ matches: false }));
 };
 
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-22T09:00:00Z') }));
+afterEach(() => vi.useRealTimers());
+
 const portal = (path: string, search = '') =>
   renderToString(
     <SessionProvider>
@@ -82,8 +85,8 @@ describe("the portal on the phone's kit (#13328)", () => {
     expect(html).toMatch(/<label class="lt-field"><input type="checkbox"[^>]*\/><span>Breaking changes only<\/span><\/label>/);
   });
 
-  // Catches: an undrawn panel back on /developers, a drawn one gone, or a rail entry that opens nowhere; only this draws the whole page.
-  it('#15399: holds the ten drawn panels and the contents rail, and nothing else', () => {
+  // Catches: an undrawn panel back on the phone's /developers, a drawn one gone, or a link that opens nowhere; only this draws the whole page.
+  it('#15399: holds the ten drawn panels, and nothing else', () => {
     const html = portal('/developers');
     const titles = [...html.matchAll(/<h2 class="app-(?:head|ident__name)"[^>]*>([^<]+)/g)].map((match) => match[1]);
     expect(titles).toEqual([
@@ -98,9 +101,6 @@ describe("the portal on the phone's kit (#13328)", () => {
       'Data downloads',
       'Developer support',
     ]);
-    const rail = /<nav class="app-panel app-contents[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
-    expect(rail).toContain('href="/developers/quickstart" aria-current="location"');
-    expect(rail).toContain('Not published: Versioning, FIX, Choosing a protocol, Libraries, Command line, Assistant tools.');
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].filter(([, href]) => !/^\/[a-z]/.test(href!))).toEqual([]);
   });
 });
@@ -120,7 +120,7 @@ describe('the API reference on a phone (#15774)', () => {
 describe('the developer desk on a computer', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  // Catches: a desktop developer room that loses its rail, its side or its one h1, or a rail link that opens nowhere.
+  // Catches: a desktop developer room that loses its rail, its side or its one h1, a rail link that opens nowhere, or an unpublished section shown as published.
   it('draws the rail with every section, the reading column and the side in one workspace, under one h1', () => {
     const html = portal('/developers');
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
@@ -130,6 +130,10 @@ describe('the developer desk on a computer', () => {
     for (const href of ['/developers/quickstart', '/developers/hosts', '/developers/downloads', '/developers/reference'])
       expect(html).toContain(`href="${href}"`);
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].filter(([, href]) => !/^\/[a-z]/.test(href!))).toEqual([]);
+    for (const id of ['versioning', 'fix']) {
+      const entry = html.split('<li').find((item) => item.includes(`href="/developers/${id}"`)) ?? '';
+      expect(entry).toContain('Not published');
+    }
   });
 
   // Catches: a reference whose side reads nothing until a row is chosen, or that chooses two rows at once.

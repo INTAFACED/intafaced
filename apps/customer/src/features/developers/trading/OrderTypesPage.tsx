@@ -8,6 +8,7 @@ import { deskCopy } from '../../trade';
 import { useRead } from '../use-read';
 import { acceptedCells, refusedName } from './order-types-view';
 import { tradingApiCopy } from './trading-api-copy';
+import { DocTable } from '../DocTable';
 
 export function OrderTypesPage({ title }: { title: string }) {
   const { t } = tradingApiCopy.useCopy();
@@ -30,7 +31,7 @@ export function OrderTypesPage({ title }: { title: string }) {
           <section aria-labelledby="dev-order-types">
             <h2 id="dev-order-types">{t('typesTitle')}</h2>
             <div>
-              <table className="lt-table" data-testid="order-types-accepted">
+              <DocTable data-testid="order-types-accepted">
                 <thead>
                   <tr>
                     <th scope="col">{t('colType')}</th>
@@ -62,13 +63,13 @@ export function OrderTypesPage({ title }: { title: string }) {
                     );
                   })}
                 </tbody>
-              </table>
+              </DocTable>
             </div>
           </section>
           <section aria-labelledby="dev-order-types-refused">
             <h2 id="dev-order-types-refused">{t('refusedTitle')}</h2>
             <p className="lt-hint">{read.data.source === 'venue' ? t('refusedLeadVenue') : t('refusedLead')}</p>
-            <table className="lt-table" data-testid="order-types-refused">
+            <DocTable data-testid="order-types-refused">
               <thead>
                 <tr>
                   <th scope="col">{t('colType')}</th>
@@ -85,14 +86,14 @@ export function OrderTypesPage({ title }: { title: string }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DocTable>
           </section>
         </>
       )}
       <section aria-labelledby="dev-algo-orders" data-testid="algo-order-states">
         <h2 id="dev-algo-orders">{t('algoTitle')}</h2>
         <p>{t('algoLead')}</p>
-        <table className="lt-table">
+        <DocTable>
           <thead>
             <tr>
               <th scope="col">{t('colState')}</th>
@@ -109,7 +110,7 @@ export function OrderTypesPage({ title }: { title: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </DocTable>
         <p className="lt-hint">{t('algoAmend')}</p>
       </section>
     </DocPage>

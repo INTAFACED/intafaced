@@ -3,6 +3,7 @@ import { DocPage, GoLink } from '../DocPage';
 import { categoryKey, errorClassCopy, severityKey } from './error-class-copy';
 import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
 import { tradeErrorsCopy, causeKey, fixKey } from './trade-errors-copy';
+import { DocTable } from '../DocTable';
 
 const FIRST = TRADE_ERROR_CATALOGUE[0]?.anchor;
 
@@ -14,16 +15,24 @@ function TradeErrorsCatalogue() {
       <section aria-labelledby="dev-trade-errors">
         <h2 id="dev-trade-errors">{t('tableTitle')}</h2>
         <div>
-          <table className="lt-table" data-testid="trade-errors-catalogue">
+          <DocTable data-testid="trade-errors-catalogue">
             <thead>
               <tr>
                 <th scope="col">{t('colCode')}</th>
                 <th scope="col">{t('colStatus')}</th>
-                <th scope="col">{t('colDetail')}</th>
-                <th scope="col">{cls.t('colSeverity')}</th>
-                <th scope="col">{cls.t('colCategory')}</th>
+                <th scope="col" data-col="wide">
+                  {t('colDetail')}
+                </th>
+                <th scope="col" data-col="wide">
+                  {cls.t('colSeverity')}
+                </th>
+                <th scope="col" data-col="wide">
+                  {cls.t('colCategory')}
+                </th>
                 <th scope="col">{t('colCause')}</th>
-                <th scope="col">{t('colFix')}</th>
+                <th scope="col" data-col="spare">
+                  {t('colFix')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -42,17 +51,17 @@ function TradeErrorsCatalogue() {
                     </Pick>
                   </th>
                   <td>{entry.status}</td>
-                  <td>
+                  <td data-col="wide">
                     <code>{entry.intafacedCode}</code>
                   </td>
-                  <td>{cls.t(severityKey(entry.severity))}</td>
-                  <td>{cls.t(categoryKey(entry.category))}</td>
+                  <td data-col="wide">{cls.t(severityKey(entry.severity))}</td>
+                  <td data-col="wide">{cls.t(categoryKey(entry.category))}</td>
                   <td>{t(causeKey(entry.cause))}</td>
-                  <td>{t(fixKey(entry.cause))}</td>
+                  <td data-col="spare">{t(fixKey(entry.cause))}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </div>
       </section>
       <GoLink href="/developers/errors/auth">{t('authLink')}</GoLink>
