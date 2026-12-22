@@ -33,6 +33,7 @@ type Entry = {
   goodAt: number | null;
   expiry: ReturnType<typeof setTimeout> | undefined;
   asOf: string | null;
+  asOfSeenAt: number;
   clocks: Set<() => void>;
   live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; heardAt: number; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
@@ -91,6 +92,7 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
       goodAt: null,
       expiry: undefined,
       asOf: null,
+      asOfSeenAt: 0,
       clocks: new Set(),
       live: null,
       parked: false,
@@ -317,19 +319,33 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   const stamp = data === before.data ? entry.asOf : stampOf(data);
   if (next === before.data && nextFailure === before.failure && live === (before.live === true)) {
     if (stamp !== null && stamp !== entry.asOf) {
-      entry.asOf = stamp;
+      stampWith(entry, stamp);
       for (const clock of entry.clocks) clock();
     }
     return;
   }
-  entry.asOf = stamp;
+  stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
   entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
 }
 
+function stampWith(entry: Entry, stamp: string | null) {
+  if (stamp !== entry.asOf) entry.asOfSeenAt = Date.now();
+  entry.asOf = stamp;
+}
+
 const stampOf = (data: unknown) => (plain(data) && typeof data.asOf === 'string' ? data.asOf : null);
+
+export function answerIsYoungerThan(answer: { asOf: string } | null | undefined, ms: number): boolean {
+  if (!answer) return false;
+  const entry = answers.get(answer);
+  const now = Date.now();
+  if (entry?.snapshot.data !== answer) return now - Date.parse(answer.asOf) < ms;
+  return now - Date.parse(entry.asOf ?? answer.asOf) < ms && now - entry.asOfSeenAt < ms;
+}
+
 export function useFreshAsOf(answer: { asOf: string } | null | undefined): string | null {
   return useClock(answer, (iso) => iso);
 }
