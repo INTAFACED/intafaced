@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
-import { navigate } from '../../../../app/location';
+import { useAppProduct } from '@intafaced/ui/product';
 import { perpsChartCopy } from './chart-copy';
 import { assetName, marketsCopy } from '../markets/copy';
 import type { PanelHead } from './Panel';
@@ -9,6 +9,8 @@ import { deskMarketsCopy } from './markets-copy';
 import { readRecent, rememberRecent, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
 import { RdIcon } from './redesign/icons';
 import { under } from './redesign/place';
+import { marketExpected } from './market-expected';
+import { useWhenSet } from '../../../../shared/outside';
 
 const firstOf = (typed: string) => (typed.trim() === '' ? -1 : 0);
 
@@ -19,6 +21,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const { t: m } = deskMarketsCopy.useCopy();
   const { t: c } = perpsChartCopy.useCopy();
   const names = marketsCopy.useCopy();
+  const phone = useAppProduct() === 'phone';
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<CSSProperties | null>(null);
@@ -27,7 +30,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const [active, setActive] = useState(-1);
   const listing = head.listing ?? head.perps;
   const query = (draft ?? '').trim();
-  const groups = searchGroups(listing, query, filter, readRecent(), (base) => assetName(base, names));
+  const groups = searchGroups(listing, query, filter, readRecent(), { phone, nameOf: (base) => assetName(base, names) });
   const shown = [
     { title: m('Recent'), hits: groups.recent },
     { title: m('Popular'), hits: groups.popular },
@@ -35,6 +38,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   ].filter((group) => group.hits.length > 0);
   const hits = shown.flatMap((group) => group.hits);
   const missing = query !== '' && hits.length === 0;
+  useWhenSet(at !== null ? (hits[active]?.symbol ?? null) : null, marketExpected);
   const close = () => {
     setAt(null);
     setDraft(null);
@@ -42,7 +46,6 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   };
   const open = (hit: SearchHit) => {
     close();
-    if (hit.kind === 'spot') return navigate(`/trade/spot/${encodeURIComponent(hit.symbol)}`);
     rememberRecent(hit.symbol);
     head.choose(hit.symbol);
   };
@@ -138,12 +141,15 @@ export function ChartSearch({ head }: { head: PanelHead }) {
                     id={`${list}-${n}`}
                     className="search-item"
                     role="option"
+                    data-symbol={hit.symbol}
                     aria-selected={n === active}
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => open(hit)}
                   >
                     <span className="search-sym">{hit.symbol}</span>
-                    <span className="search-name">{hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')}</span>
+                    <span className="search-name">
+                      {[phone ? null : hit.name, hit.kind === 'spot' ? m('Spot kind') : m('Perpetual kind')].filter(Boolean).join(' · ')}
+                    </span>
                   </div>
                 );
               })}

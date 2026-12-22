@@ -4,7 +4,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
-import { AsOfLine, Known, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
+import { AsOfLine, Known, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
 export const bpsPercent = (bps: number): string => String(bps / 100);
@@ -52,16 +52,19 @@ export function fillsNothing(p: BuilderFeePreview): boolean {
   return zeroFee(p.builderFee) && !free && (p.kind === 'perpetual' || carriesBuilderFee(p));
 }
 
-export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview }) {
+function ExactAmount({ value }: { value: VenuePreview['venueFee'] }) {
+  return (
+    <>
+      <Known value={value.known ? { known: true, value: value.value.amount } : { known: false }} /> {value.known ? value.value.asset : ''}
+    </>
+  );
+}
+
+export function BuilderFeeAmount({ preview: p, exact = false }: { preview: BuilderFeePreview; exact?: boolean }) {
   const { t } = venueCopy.useCopy();
   if (fillsNothing(p)) return t('Builder none no fill');
   if (!carriesBuilderFee(p)) return t('Builder none spot buy');
-  return (
-    <>
-      <Known value={p.builderFee.known ? { known: true, value: p.builderFee.value.amount } : { known: false }} />{' '}
-      {p.builderFee.known ? p.builderFee.value.asset : ''}
-    </>
-  );
+  return exact ? <ExactAmount value={p.builderFee} /> : <KnownAmount value={p.builderFee} />;
 }
 
 export function ReviewDialog({
@@ -182,7 +185,7 @@ export function ReviewDialog({
         <dl className="lt-kv">
           {orderFirst ? extra : null}
           <div>
-            <dt>{t('Venue locks')}</dt>
+            <dt>{t(p.atTrigger ? 'Venue locks then' : 'Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
               {displayAmount(p.lock.amount)} {p.lock.asset}
             </dd>
@@ -190,14 +193,17 @@ export function ReviewDialog({
           <div>
             <dt>{t('Venue fee')}</dt>
             <dd className="lt-num lt-end" data-line="venue-fee">
-              <Known value={p.venueFee.known ? { known: true, value: p.venueFee.value.amount } : { known: false }} />{' '}
-              {p.venueFee.known ? p.venueFee.value.asset : ''}
+              <ExactAmount value={p.venueFee} />
             </dd>
           </div>
           <div>
             <dt>{t('Our builder fee')}</dt>
             <dd className="lt-num lt-end" data-line="builder-fee">
-              {!carries || status.builder ? <BuilderFeeAmount preview={p} /> : <span role="alert">{t('Builder fee owner blank')}</span>}
+              {!carries || status.builder ? (
+                <BuilderFeeAmount preview={p} exact />
+              ) : (
+                <span role="alert">{t('Builder fee owner blank')}</span>
+              )}
             </dd>
           </div>
           {carries && p.feeDiscount ? (
@@ -215,10 +221,12 @@ export function ReviewDialog({
             <dt>{t('Fee role')}</dt>
             <dd data-line="role">{word(t, 'role', p.role)}</dd>
           </div>
-          <div>
-            <dt>{t('Time in force')}</dt>
-            <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
-          </div>
+          {p.atTrigger ? null : (
+            <div>
+              <dt>{t('Time in force')}</dt>
+              <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
+            </div>
+          )}
           <div>
             <dt>{t('Sent once')}</dt>
             <dd className="lt-end" data-line="client-id" data-order-key={intent.clientOrderKey}>

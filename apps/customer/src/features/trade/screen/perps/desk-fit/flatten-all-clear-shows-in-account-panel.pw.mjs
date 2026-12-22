@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, routeOwnerSignedReview, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -20,6 +20,7 @@ test('desk at 1440x900: after a flatten the all-clear line and its time show in 
       venueClientOrderId: `0x0000000000000000000000000092000${i}`,
     }));
   await openDesk(page, 1440, 900, async () => {
+    await routeOwnerSignedReview(page);
     await page.route(
       /\/api\/v1\/venue\/positions(\?|$)/,
       answerWith(() => []),

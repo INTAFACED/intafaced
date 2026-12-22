@@ -1,7 +1,8 @@
 import { inboxRoomHref, normalizePair } from '../../../app/navigation';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { dec } from '../../../data/decimal';
-import { fmtAmount, fmtPrice } from '../../../data/format';
+import { num } from '../../../data/figures';
+import { PLUS, direction, fmtAmount, fmtPrice } from '../../../data/format';
 import type { Preferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import type { notifyCopy } from './copy';
@@ -34,6 +35,26 @@ function priceText(price: unknown, market: NotifyMarket): string | null {
   return `${fmtPrice(value, null)} ${market.quote}`;
 }
 
+const EXIT_TITLE = {
+  stop_loss: 'Stop loss filled',
+  take_profit: 'Take profit filled',
+  liquidation: 'Liquidated by the venue',
+} as const;
+
+const figure = (value: unknown): string | null => {
+  const known = text(value);
+  return dec(known) === null ? null : num.exact(known);
+};
+
+function outcomeText(params: Notification['params'], t: Copy['t']): string {
+  const [result, fee, stillOpen] = [figure(params.result), figure(params.fee), figure(params.stillOpen)];
+  const asset = text(params.asset);
+  if (result === null || fee === null || stillOpen === null || asset === null) return '';
+  const signed = `${direction(text(params.result)) === 'up' ? PLUS : ''}${result}`;
+  const now = direction(text(params.stillOpen)) === 'flat' ? t('Position closed.') : t('{amount} still open.', { amount: stillOpen });
+  return ` ${t('Result {result} {asset}, fees {fee} {asset}.', { result: signed, fee, asset })} ${now}`;
+}
+
 const TERMINAL_TITLE = {
   cancelled: 'Order cancelled',
   rejected: 'Order rejected',
@@ -59,17 +80,24 @@ export function describe(
   const qty = text(item.params.qty);
 
   if (item.kind === 'trade.fill') {
-    const price = market ? priceText(item.params.price, market) : null;
-    const amount = qty !== null && dec(qty) !== null ? fmtAmount(qty) : null;
+    const asset = market?.base ?? (plain(text(item.params.symbol) ?? '') ? text(item.params.symbol) : null);
+    const price = market ? priceText(item.params.price, market) : figure(item.params.price);
+    const amount = figure(qty);
+    const exit = text(item.params.exit);
     const body =
-      market && price && amount
+      asset && price && amount
         ? side === 'sell'
-          ? t('Sold {amount} {asset} at {price}', { amount, asset: market.base, price })
-          : t('Bought {amount} {asset} at {price}', { amount, asset: market.base, price })
+          ? t('Sold {amount} {asset} at {price}', { amount, asset, price })
+          : t('Bought {amount} {asset} at {price}', { amount, asset, price })
         : side === 'sell'
           ? t('Your sell order was filled.')
           : t('Your buy order was filled.');
-    return { title: t('Order filled'), body, icon: 'fill' };
+    const outcome = asset && price && amount ? outcomeText(item.params, t) : '';
+    return {
+      title: exit !== null && exit in EXIT_TITLE ? t(EXIT_TITLE[exit as keyof typeof EXIT_TITLE]) : t('Order filled'),
+      body: outcome ? `${body}.${outcome}` : body,
+      icon: 'fill',
+    };
   }
 
   if (item.kind === 'trade.order.terminal') {
@@ -129,6 +157,7 @@ const STORED_LINK: readonly (readonly [RegExp, (id: string, markets?: ReadonlyMa
   [new RegExp(`^/trade/futures/positions/${ID}$`), () => '/trade/futures'],
   [new RegExp(`^/bank/loans/(?!detail$)${ID}$`), (id) => `/bank/loans/detail?loan=${encodeURIComponent(decoded(id))}`],
   [new RegExp(`^/agents/sessions/${ID}$`), () => '/agents'],
+  [/^\/markets\/([A-Za-z0-9]+-PERP)$/, (id) => `/trade/perps?symbol=${id}`],
   [new RegExp(`^/(?:trade|markets)/(${UUID.source})$`, 'i'), (id, markets) => marketDesk(markets?.get(id.toLowerCase()))],
 ];
 
