@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
-import { useVenueTickers, venuePrices, type Loadable, type MarketRow as ListedMarket, type TickerRow } from '../../../../data';
+import { moveSince, useVenueTickers, venuePrices, type Loadable, type MarketRow as ListedMarket, type TickerRow } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
 import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
 import { useVenueApi } from '../../venue/venue-words';
 import { useScreenMarkets } from '../../screener/reads';
 import type { VenueFigures } from '../../screener/model';
 import { hourlyFunding, rowOf } from './markets-logic';
-import { dayMove } from './quotes/desk-quotes-state';
 
 const MARKETS_MS = 5_000;
 
@@ -53,8 +52,8 @@ export function atMark(market: VenueMarket, read: TickerRow | undefined): Ticker
   const ticker = read ?? { symbol: market.symbol, ...UNPRICED };
   if (!market.mark.known) return ticker;
   const last = market.mark.value;
-  const move = dayMove({ last, price24hAgo: ticker.open24h });
-  return { ...ticker, last, ...(move ? { change24h: move.change, changePct24h: move.ratio } : {}) };
+  const move = moveSince(ticker.open24h, last);
+  return { ...ticker, last, ...(move ? { change24h: move.change, changePct24h: move.changePct } : {}) };
 }
 
 const retryOf = (...reads: readonly Loadable<unknown>[]): (() => void) | null => {
