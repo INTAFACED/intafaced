@@ -9,6 +9,7 @@ import { HomeMarkets } from './HomeMarkets';
 import { listings, whatsMoving, withPerpetuals } from './select';
 import { visitorHomeCopy } from './visitor-home-copy';
 import '@intafaced/ui/app/parts-home.css';
+import '@intafaced/ui/app/parts-wayin.css';
 
 const SIGN_IN = `/login?redirect=${encodeURIComponent(DESK_PATH)}`;
 const PLACES = [
@@ -78,10 +79,12 @@ export default function VisitorHome() {
         <Grid>
           <Col span={12} stack>
             <Panel title={t('sub')}>
-              <p>{t('intro')}</p>
-              <Key variant="lime" href={SIGN_IN}>
-                {t('signIn')}
-              </Key>
+              <div className="app-panel__body">
+                <p>{t('intro')}</p>
+                <Key variant="lime" href={SIGN_IN}>
+                  {t('signIn')}
+                </Key>
+              </div>
             </Panel>
           </Col>
           <Col span={12} stack>
