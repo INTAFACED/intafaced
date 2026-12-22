@@ -36,6 +36,10 @@ export const pnlDeskCopy = defineCopy('money.pnl-desk', {
     'Your lots and sales couldn’t be read, so spot figures aren’t known. Value over time is a separate read and still shows.',
   'Spot none': 'No spot lots or sales yet, so only perpetuals make up this result.',
   Holdings: 'Holdings',
-  'Perps absent': 'Perpetuals aren’t in these figures: no trading wallet is connected here, so they can’t be read.',
-  'Open the desk': 'Open the desk',
+  'Known coins': '{known} of {of} coins',
+  'Whole result': 'Whole result:',
+  'Over time': 'Over time',
+  'Realised over time': 'Realised over time',
+  'Unrealised over time': 'Unrealised over time',
+  'Perps absent': 'Perpetuals join these figures when a trading wallet is connected.',
 });

@@ -111,8 +111,13 @@ export function lineBounds(points: readonly LinePoint[]) {
   return { low: str(bottom), high: str(top) };
 }
 
-export function pnlLinePoints(points: readonly PnlPoint[]): LinePoint[] {
-  return points.map((point) => ({ at: point.at, usd: point.totalUsd }));
+export type PnlLineOf = 'total' | 'realised' | 'unrealised';
+
+export function pnlLinePoints(points: readonly PnlPoint[], of: PnlLineOf = 'total'): LinePoint[] {
+  return points.map((point) => ({
+    at: point.at,
+    usd: of === 'realised' ? point.realizedUsd : of === 'unrealised' ? point.unrealizedUsd : point.totalUsd,
+  }));
 }
 
 export function missingOf(points: readonly PnlPoint[]): { count: number; coins: PnlPoint['missing'] } {

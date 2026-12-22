@@ -1,4 +1,4 @@
-import { dec, str, type Scaled } from '../../../data/decimal';
+import { dec, str, sumOf, type Scaled } from '../../../data/decimal';
 import type { Decimal } from '../../../data';
 
 export type Part = { kind: 'value'; usd: Decimal } | { kind: 'none' } | { kind: 'unknown' };
@@ -16,6 +16,19 @@ export function plus(a: Part, b: Part): Part {
   if (a.kind === 'none') return b;
   if (b.kind === 'none') return a;
   return { kind: 'value', usd: str((dec(a.usd) ?? 0n) + (dec(b.usd) ?? 0n)) };
+}
+
+export interface KnownSoFar {
+  readonly usd: Decimal;
+  readonly known: number;
+  readonly of: number;
+}
+
+export function knownSoFar(parts: readonly Part[]): KnownSoFar | null {
+  const counted = parts.filter((part) => part.kind !== 'none');
+  const known = counted.flatMap((part) => (part.kind === 'value' ? [dec(part.usd) ?? 0n] : []));
+  if (known.length === 0 || known.length === counted.length) return null;
+  return { usd: str(sumOf(known)), known: known.length, of: counted.length };
 }
 
 export interface CoinResult {

@@ -4,6 +4,7 @@ import '@intafaced/ui/app/rooms/activity.css';
 import { AppScope } from '../../../../shared/app-system';
 import { dec, str } from '../../../../data/decimal';
 import { num } from '../deps';
+import { WalletBar } from '../../../trade';
 import { viewHref } from '../activity-view';
 import { PERP_WINDOW_DAYS } from '../pnl-perps';
 import type { CoinResult, Part } from '../pnl-desk-model';
@@ -181,12 +182,10 @@ export function ResultStatement({ parts, hidden }: { parts: StatementParts; hidd
           </tbody>
         </table>
         {split ? null : (
-          <p className="pnl-note" data-perps="absent">
-            {d('Perps absent')}{' '}
-            <a className="app-link" href="/trade/perps">
-              {d('Open the desk')}
-            </a>
-          </p>
+          <div className="pnl-connect" data-perps="absent">
+            <p className="pnl-note">{d('Perps absent')}</p>
+            <WalletBar />
+          </div>
         )}
       </div>
     </section>

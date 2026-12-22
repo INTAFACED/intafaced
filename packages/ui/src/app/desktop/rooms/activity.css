@@ -731,27 +731,11 @@
   .pnl-top {
     padding-block-end: 0;
   }
-  .ws:has(> .ws-main > .pnl-top) .app-heropanel.app-pnlhero {
-    grid-template-areas: 'bal' 'chips' 'figs' 'chart';
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--app-sp-3);
-    padding-inline: var(--pnl-pad);
-  }
-  .ws:has(> .ws-main > .pnl-top) .app-pnlhero .app-balance__label {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: var(--app-sp-2);
-    white-space: nowrap;
-  }
-  .ws:has(> .ws-main > .pnl-top) .app-pnlhero__notes :is(.app-pline, .app-pnl-list) {
-    padding-inline: 0;
-  }
-  .ws:has(> .ws-main > .pnl-top) :is(.app-pnlhero, .app-methods) .app-chips {
+  .ws:has(> .ws-main > .pnl-top) :is(.pnl-time, .app-methods) .app-chips {
     justify-content: flex-start;
     gap: var(--app-sp-1);
   }
-  .ws:has(> .ws-main > .pnl-top) :is(.app-pnlhero, .app-methods) .app-chip {
+  .ws:has(> .ws-main > .pnl-top) :is(.pnl-time, .app-methods) .app-chip {
     flex: none;
   }
   .pnl-top .ws-head h1 {
@@ -789,6 +773,122 @@
   }
   .ws:has(> .ws-main > .pnl-top) .app-rows .app-row {
     padding-inline: var(--pnl-pad);
+  }
+  .pnl-result .ws-head {
+    gap: var(--app-sp-3);
+  }
+  .pnl-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 0.72fr);
+    border-block: var(--app-hairline) solid var(--app-line);
+  }
+  .pnl-tiles {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr));
+  }
+  .pnl-tile {
+    display: grid;
+    align-content: start;
+    gap: var(--app-sp-1);
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--app-sp-2) var(--app-sp-3);
+    text-align: start;
+    color: var(--app-text-1);
+  }
+  .pnl-tile:first-child {
+    padding-inline-start: var(--pnl-pad);
+  }
+  .pnl-tiles > .pnl-tile + .pnl-tile,
+  .pnl-tile--fees {
+    border-inline-start: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .pnl-tiles > .pnl-tile:hover {
+    background: var(--app-row-hover);
+  }
+  .pnl-tiles > .pnl-tile[aria-pressed='true'] {
+    box-shadow: var(--app-chosen-tab);
+  }
+  .pnl-tile__name {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--app-sp-2);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-label);
+  }
+  .pnl-tile__name small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .pnl-tile__is {
+    display: grid;
+    gap: var(--app-sp-1);
+    min-inline-size: 0;
+  }
+  .pnl-tile__value {
+    margin: 0;
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-head);
+    font-weight: var(--app-w-body);
+    color: var(--app-text-2);
+    overflow-wrap: anywhere;
+  }
+  .pnl-tile__value[data-known] {
+    font-size: var(--app-t-head);
+    font-weight: var(--app-w-strong);
+    font-variant-numeric: tabular-nums;
+    color: var(--app-text-1);
+  }
+  .pnl-tiles > .pnl-tile:first-child .pnl-tile__value[data-known] {
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+  }
+  .pnl-tile__value[data-trend='gain'] {
+    color: var(--app-gain);
+  }
+  .pnl-tile__value[data-trend='loss'] {
+    color: var(--app-down);
+  }
+  .pnl-tile__whole {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .pnl-why {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--app-sp-5);
+    padding: var(--app-sp-2) var(--pnl-pad);
+  }
+  .pnl-why > p {
+    margin: 0;
+    padding: 0;
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .pnl-time > .ws-head {
+    flex-wrap: wrap;
+  }
+  .pnl-time > .ws-head > .app-pnl-row {
+    padding: 0;
+    margin: 0;
+  }
+  .pnl-time > .ws-head > form.app-pnl-row {
+    margin-inline-start: auto;
+  }
+  .pnl-time .app-pnl-plot {
+    padding-inline: 0;
+  }
+  .pnl-time :is(.app-pline, .app-pnl-list, .app-pnl-points > summary) {
+    padding-inline: 0;
+  }
+  .pnl-connect {
+    display: grid;
+    gap: var(--app-sp-2);
+    padding-block-end: var(--app-sp-3);
   }
   .pnl-table {
     inline-size: 100%;
@@ -920,13 +1020,13 @@
   .pnl-tie {
     color: var(--app-text-2);
   }
-  .ws:has(> .ws-main > .pnl-top) :is(.app-panel, .app-pnl-time):has(> form.app-pnl-row) {
+  .ws:has(> .ws-main > .pnl-top) .app-panel:has(> form.app-pnl-row) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-content: start;
     align-items: center;
   }
-  .ws:has(> .ws-main > .pnl-top) :is(.app-panel, .app-pnl-time):has(> form.app-pnl-row) > * {
+  .ws:has(> .ws-main > .pnl-top) .app-panel:has(> form.app-pnl-row) > * {
     grid-column: 1 / -1;
     min-inline-size: 0;
   }
