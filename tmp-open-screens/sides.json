@@ -1,25 +1,14 @@
 {
-  "name": "partner page enquiries: main, and main with #16595 and #16602",
-  "roles": ["restore"],
-  "files": {
-    "restore": "J-support-public-08.pw.mjs"
-  },
+  "name": "the app before the clean-up (22 Dec 16:24 Bali) and main at 15f57311b5",
+  "roles": [
+    "holder-phone",
+    "holder-laptop",
+    "light"
+  ],
   "a": {
-    "main": "b0a1233884c5d428d91a5ed924808089fc691a7a"
+    "main": "fd72ee6b20d32418ceb21502532d6ee06a3fa035"
   },
   "b": {
-    "main": "b0a1233884c5d428d91a5ed924808089fc691a7a",
-    "cuts": [
-      {
-        "pr": 16595,
-        "head": "4b3475c78a40eb8af6213234b2e7bd301bb142fa",
-        "base": "e3d51af37614a2ed7c887a8d0ff2938766af49e0"
-      },
-      {
-        "pr": 16602,
-        "head": "4da70b7bc5f3bfac1ead0a49e6490a989f1e6732",
-        "base": "ee3a2395c7896e46e088479d2c0a26a5156f44ef"
-      }
-    ]
+    "main": "15f57311b50213096a2ebadd5d552301cd6dce0c"
   }
 }

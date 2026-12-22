@@ -1,17 +1,17 @@
-# Temporary, on tmp/open-screens-5207 only (project-state#5207): opens every open screen on two versions of the app, one
+# Temporary, on tmp/before-after-5207 only (project-state#5207): opens every open screen on two versions of the app, one
 # without a cut and one with it, and lists what differs. Never merged; the branch goes when the cuts are in.
-name: Open screens (temporary)
-run-name: 'Open screens: ${{ github.event.head_commit.message }}'
+name: Before and after (temporary)
+run-name: 'Before and after: ${{ github.event.head_commit.message }}'
 
 on:
   push:
-    branches: [tmp/open-screens-5207]
+    branches: [tmp/before-after-5207]
 
 permissions:
   contents: read
 
 concurrency:
-  group: open-screens-5207
+  group: before-after-5207
   cancel-in-progress: false
 
 env:
