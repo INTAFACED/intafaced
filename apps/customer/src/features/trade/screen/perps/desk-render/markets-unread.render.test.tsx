@@ -2,6 +2,8 @@
 import { mockState, host, render, perps, press, key, blotter, tabTo } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { OutageSlotContext } from '../../../venue/venue-outage';
+import { MarketsNotice } from '../../futures/MarketsNotice';
 
 function publicList() {
   return {
@@ -40,6 +42,24 @@ function marketsFail() {
       : undefined;
   return presses;
 }
+
+// Catches: a line above the panels that pushes the whole desk down when one read of the list fails, and lets it back at the next.
+it('once the list was read, a failed read is said in the strip and takes no room above the panels', () => {
+  const strip = document.createElement('div');
+  const markets = {
+    data: null,
+    kept: [],
+    failure: { ok: false as const, reason: 'http' as const, message: 'TEST' },
+    reload: () => undefined,
+  };
+  render(
+    <OutageSlotContext.Provider value={strip}>
+      <MarketsNotice markets={markets} venueName="Test venue" />
+    </OutageSlotContext.Provider>,
+  );
+  expect(strip.querySelector('[data-testid="venue-markets-unread"]')?.textContent).toContain('from the last answer');
+  expect(host.textContent).toBe('');
+});
 
 describe('/trade/perps when the list of markets cannot be read at load', () => {
   it('keeps the desk: positions with Close, open orders with Cancel, a plain line and Try again', async () => {

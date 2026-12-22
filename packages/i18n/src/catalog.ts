@@ -195,6 +195,16 @@ export const en = {
     'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
   'notify.trade.venue_fill.title_test': 'TEST · Order filled, {symbol}',
+  'notify.trade.venue_fill.body_closed':
+    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
+  'notify.trade.venue_fill.body_open':
+    '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+  'notify.trade.venue_exit.stop_loss.title': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_test': 'TEST · Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.take_profit.title': 'Your take profit filled, {symbol}',
+  'notify.trade.venue_exit.take_profit.title_test': 'TEST · Your take profit filled, {symbol}',
+  'notify.trade.venue_exit.liquidation.title': 'The venue liquidated your position, {symbol}',
+  'notify.trade.venue_exit.liquidation.title_test': 'TEST · The venue liquidated your position, {symbol}',
   'notify.wallet.received.title': 'Money received',
   'notify.wallet.received.title_test': 'TEST · Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
