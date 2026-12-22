@@ -259,10 +259,8 @@ test("every menu, dialog and the order review open, and draw only with the desk'
     expect(sliced, `${name} lies whole over the desk, its first and last lines uncovered`).toBe(0);
     outside.push(...(await page.evaluate(outsideTheDesksOwnSet)).map((found) => `${name} > ${found}`));
     if (dir) await shoot(page, `m-${name}`);
-    await expect(async () => {
-      await page.keyboard.press('Escape');
-      await expect(opened).toBeHidden({ timeout: 1000 });
-    }, `${name} closes on Escape`).toPass();
+    await page.keyboard.press('Escape');
+    await expect(opened, `${name} closes on Escape`).toBeHidden();
   }
   expect(outside, 'use a role of the desk (summit.css), never a colour or typeface of the menu’s own').toEqual([]);
 });
