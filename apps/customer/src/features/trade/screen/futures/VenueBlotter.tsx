@@ -1,5 +1,6 @@
 import { useBalance, useDeskView } from './desk-view';
 import { useCancelOne } from './cancel-one';
+import { restsOnVenue, WorkResting, type RestingWork } from './resting-work';
 import { useSendReview } from '../../venue/use-send-review';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -53,6 +54,7 @@ import {
   ReadProblem,
   orderTypeWords,
 } from '../../venue/VenueKit';
+import { useDeskStatus } from '../../venue/VenueSession';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
@@ -1230,12 +1232,7 @@ const MOST_NEEDED_FIRST = [
 const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
   columns.toSorted((a, b) => MOST_NEEDED_FIRST.indexOf(a.key) - MOST_NEEDED_FIRST.indexOf(b.key));
 
-export function RecentOrders({
-  owner,
-  fills,
-  panel,
-  past,
-}: {
+interface RecentOrdersProps {
   owner: string;
   fills: readonly VenueFill[] | null;
   panel?: BlotterDesk & {
@@ -1243,7 +1240,20 @@ export function RecentOrders({
     asset: string;
   };
   past?: { filter: HistoryFilter; at: HTMLElement | null };
-}) {
+}
+
+export function RecentOrders(props: RecentOrdersProps) {
+  const status = useDeskStatus();
+  const docked = useAppProduct() === 'desktop';
+  if (!docked || !props.panel || !status) return <RecentOrdersList {...props} work={null} />;
+  return (
+    <WorkResting owner={props.owner} status={status}>
+      {(work) => <RecentOrdersList {...props} work={work} />}
+    </WorkResting>
+  );
+}
+
+function RecentOrdersList({ owner, fills, panel, past, work }: RecentOrdersProps & { work: RestingWork | null }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -1388,14 +1398,15 @@ export function RecentOrders({
           cellMarks: () => ({ 'data-cell': 'time' }),
         }
       : { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
-    ...(panel?.placeAgain
+    ...(panel?.placeAgain || work
       ? [
           {
             key: 'again',
             label: '',
             cell: (r: VenueOrderHistoryEntry) => {
+              if (work && restsOnVenue(r.order)) return work.keysOf(r.order);
               const fill = placeAgainFill(r.order);
-              const press = fill ? panel.placeAgain!(r.order, fill) : null;
+              const press = fill ? (panel?.placeAgain?.(r.order, fill) ?? null) : null;
               if (!press) return null;
               const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
               return (
@@ -1409,7 +1420,7 @@ export function RecentOrders({
                 </Button>
               );
             },
-            cellMarks: () => ({ 'data-cell': 'again' }),
+            cellMarks: (r: VenueOrderHistoryEntry) => ({ 'data-cell': work && restsOnVenue(r.order) ? 'actions' : 'again' }),
           },
         ]
       : []),
@@ -1441,6 +1452,7 @@ export function RecentOrders({
           ) : undefined
         }
       />
+      {work?.foot}
     </div>
   );
 }

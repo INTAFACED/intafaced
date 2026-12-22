@@ -16,6 +16,12 @@ import { fakeHost } from './exit-lines-host.test-util';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const CLIENT_ID = '0x000000000000000000000000000000ab';
+const status = {
+  venue: { id: 'test', displayName: 'TEST venue' },
+  replacesCarryBuilderFee: false,
+  replacedOrdersPostOnly: true,
+  cancelsPerAction: 20,
+} as VenueUp;
 const session = {
   userId: 'u-1',
   api: { rest: async () => ({ ok: true, data: { orderProtectionBps: 1000 } }) },
@@ -38,14 +44,14 @@ const api = { preview, openOrders, orderByClientId, trades: async () => read([{ 
 let root: Root;
 let rail: TagRail;
 let market: VenueMarket;
-let status: VenueUp;
 let resting: VenueOrder;
 let chart: ReturnType<typeof fakeHost>;
 
 const outcome = (of: object): ActionResult =>
   ({ kind: 'outcome', outcome: { definite: true, accepted: true, ...of }, reused: false, clientOrderId: CLIENT_ID, nonce: '1' }) as never;
 const cancelled = () => outcome({ legs: [{ definite: true, accepted: true, order: { ...resting, status: 'canceled' } }] });
-const placedAt = (price: string) => outcome({ order: { ...resting, price, venueClientOrderId: '0xnew', locked: '1', lockedAsset: 'USDC' } });
+const placedAt = (price: string) =>
+  outcome({ order: { ...resting, price, venueClientOrderId: '0xnew', locked: '1', lockedAsset: 'USDC' } });
 const rests = (order: VenueOrder | null) => {
   openOrders.mockResolvedValue(read(order ? [order] : []));
   orderByClientId.mockResolvedValue(read({ ...resting, status: 'canceled' }));
@@ -55,7 +61,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-12-22T10:00:00.000Z') });
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   market = { ...recorded.markets.find((m) => m.kind === 'perpetual')!, tickSize: '0.1', lotSize: '0.1', status: 'trading' };
-  status = { ...recorded.status, replacesCarryBuilderFee: false, replacedOrdersPostOnly: true, cancelsPerAction: 20 } as VenueUp;
   resting = {
     ...recorded.orders[0]!,
     type: 'limit',
@@ -131,7 +136,15 @@ const at = (kind: string, price: number, button = 0) =>
   act(
     async () =>
       void chart.element.dispatchEvent(
-        new PointerEvent(kind, { bubbles: true, cancelable: true, clientX: 100, clientY: 4000 - price, pointerId: 1, pointerType: 'mouse', button }),
+        new PointerEvent(kind, {
+          bubbles: true,
+          cancelable: true,
+          clientX: 100,
+          clientY: 4000 - price,
+          pointerId: 1,
+          pointerType: 'mouse',
+          button,
+        }),
       ),
   );
 const dragTo = async (price: number) => {
@@ -201,7 +214,9 @@ it('an order that is gone before it is let go sends nothing and says so', async 
 
 // Catches: a cancel the venue refused shown as accepted, so the trader believes an order is gone that still rests or has filled.
 it('one press cancels an order from the chart, and a refusal is said as one', async () => {
-  run.mockResolvedValue(outcome({ legs: [{ definite: true, accepted: false, refusal: { code: 'unknown_order', detail: 'TEST was filled' } }] }));
+  run.mockResolvedValue(
+    outcome({ legs: [{ definite: true, accepted: false, refusal: { code: 'unknown_order', detail: 'TEST was filled' } }] }),
+  );
   await show();
   await at('pointerdown', 2900);
   await at('pointerup', 2900);
@@ -215,7 +230,8 @@ it('one press cancels an order from the chart, and a refusal is said as one', as
 it('a right-click starts an order in the ticket at that price and sends nothing', async () => {
   await show();
   await act(
-    async () => void chart.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 1000 })),
+    async () =>
+      void chart.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 1000 })),
   );
   await press('chart-start-sell');
   expect(toTicket).toHaveBeenCalledWith('sell', { price: '3000.0', size: '', review: false });
