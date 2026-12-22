@@ -207,12 +207,28 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
       const frame = page.slice(page.indexOf('<div id="boot-frame"'), page.indexOf('<div id="root">'));
       const home = renderHome();
       const scope =
-        /<div data-system="app" class="app-shell app-scope">(?:<h1 data-sr-only="">[^<]*<\/h1>)?\s*<div class="portfolio-workspace">/;
+        /<div data-system="app" class="app-shell app-scope">(?:<h1 data-sr-only="">[^<]*<\/h1>)?\s*<div class="ws" data-side="true"/;
       const panels = (html: string) =>
-        [...html.matchAll(/class="portfolio-(main|scene|tabs|table|companion|impact|selected)"/g)].map((match) => match[1]);
+        [
+          ...html.matchAll(
+            /class="(ws-main|hd-top|hd-value|hd-statement|hd-movers|hd-alloc|hd-tabs|hd-region|hd-assets|ws-side|hd-asset)"/g,
+          ),
+        ].map((match) => match[1]);
       expect(home).toMatch(scope);
       expect(frame).toMatch(scope);
-      expect(panels(home)).toEqual(['main', 'scene', 'impact', 'tabs', 'table', 'companion', 'selected']);
+      expect(panels(home)).toEqual([
+        'ws-main',
+        'hd-top',
+        'hd-value',
+        'hd-statement',
+        'hd-movers',
+        'hd-alloc',
+        'hd-tabs',
+        'hd-region',
+        'hd-assets',
+        'ws-side',
+        'hd-asset',
+      ]);
       expect(panels(frame)).toEqual(panels(home));
       const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
       expect(columns(frame)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);
@@ -220,7 +236,7 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
       else vi.stubGlobal('matchMedia', () => ({ matches: false }));
       try {
         const mobile = renderHome();
-        expect(mobile).not.toContain('portfolio-workspace');
+        expect(mobile).not.toContain('class="ws"');
         expect(columns(mobile)).toEqual(columns(frame));
       } finally {
         vi.unstubAllGlobals();

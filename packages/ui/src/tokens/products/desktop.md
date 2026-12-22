@@ -6,31 +6,32 @@ Draws with the app's parts: the `--app-*` names, over the `--lit-*` roles. Never
 
 ## Colours
 
-| Colour    | Used as                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------- |
-| `#0d1016` | `page` `page-2` `on-market` `solid-wall`                                                     |
-| `#f1f5fb` | `text-1` `secondary-fg` `accent-pair` `object-fg` `refusal-fg`                               |
-| `#a9b4c5` | `text-2` `legal-border` `status-unknown`                                                     |
-| `#929fb4` | `text-3` `text-disabled`                                                                     |
-| `#222730` | `line` `solid-rim` `solid-rim-dim`                                                           |
-| `#364152` | `line-strong` `glass-rim` `glass-rim-dim` `refusal-border`                                   |
-| `#1b1f28` | `grid-line`                                                                                  |
-| `#a8caff` | `accent-fill` `accent-fill-2` `primary-bg` `link-1` `accent` `accent-text` `object-spark-bg` |
-| `#0b1523` | `on-accent` `primary-fg` `object-spark-fg`                                                   |
-| `#65e0b4` | `up` `up-text` `status-done`                                                                 |
-| `#ff8f92` | `down` `down-text` `error-text` `status-failed`                                              |
-| `#10141c` | `solid-bg` `header-tint` `refusal-bg`                                                        |
-| `#1a212c` | `solid-bg-raised` `secondary-bg` `control-bg` `accent-deep` `legal-bg`                       |
-| `#0a0d12` | `solid-bg-sunken`                                                                            |
-| `#12233a` | `top-glow`                                                                                   |
-| `#8fb8ff` | `focus`                                                                                      |
-| `#f1c67a` | `warn-text` `link-4` `test-tag-fg` `status-pending` `status-stale`                           |
-| `#b2a1ee` | `link-2`                                                                                     |
-| `#63dbb8` | `link-3`                                                                                     |
-| `#ffffff` | `accent-hot` `legal-fg`                                                                      |
-| `#ffa726` | `study-1`                                                                                    |
-| `#ec407a` | `study-2`                                                                                    |
-| `#27c6da` | `study-3`                                                                                    |
+| Colour    | Used as                                                                             |
+| --------- | ----------------------------------------------------------------------------------- |
+| `#0d1016` | `page` `page-2` `on-market` `solid-wall`                                            |
+| `#f1f5fb` | `text-1` `secondary-fg` `accent-pair` `object-fg` `refusal-fg`                      |
+| `#a9b4c5` | `text-2` `legal-border` `status-unknown`                                            |
+| `#929fb4` | `text-3` `text-disabled`                                                            |
+| `#222730` | `line` `solid-rim` `solid-rim-dim`                                                  |
+| `#364152` | `line-strong` `glass-rim` `glass-rim-dim` `refusal-border`                          |
+| `#1b1f28` | `grid-line`                                                                         |
+| `#afceff` | `accent-fill` `accent-fill-2` `primary-bg` `accent` `accent-text` `object-spark-bg` |
+| `#0b1523` | `on-accent` `primary-fg` `object-spark-fg`                                          |
+| `#6be6c0` | `up` `up-text` `status-done`                                                        |
+| `#ff8f92` | `down` `down-text` `error-text` `status-failed`                                     |
+| `#10141c` | `solid-bg` `header-tint` `refusal-bg`                                               |
+| `#1a212c` | `solid-bg-raised` `secondary-bg` `control-bg` `accent-deep` `legal-bg`              |
+| `#0a0d12` | `solid-bg-sunken`                                                                   |
+| `#12233a` | `top-glow`                                                                          |
+| `#8fb8ff` | `focus`                                                                             |
+| `#f1c67a` | `warn-text` `link-4` `test-tag-fg` `status-pending` `status-stale`                  |
+| `#6a97f0` | `link-1`                                                                            |
+| `#b2a1ee` | `link-2`                                                                            |
+| `#63dbb8` | `link-3`                                                                            |
+| `#ffffff` | `accent-hot` `legal-fg`                                                             |
+| `#ffa726` | `study-1`                                                                           |
+| `#ec407a` | `study-2`                                                                           |
+| `#27c6da` | `study-3`                                                                           |
 
 Inside the product's own frame these change:
 

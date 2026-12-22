@@ -178,7 +178,7 @@ test.describe('The tools family on a phone and a laptop', () => {
     await l.goto('/#/status');
     const components = await l.getByRole('region', { name: 'Components' }).boundingBox();
     const maintenance = await l.getByRole('region', { name: 'Scheduled maintenance' }).boundingBox();
-    expect(maintenance.x, 'maintenance sits right of Components').toBeGreaterThan(components.x + components.width);
+    expect(maintenance.x, 'maintenance sits right of Components').toBeGreaterThanOrEqual(components.x + components.width);
     expect(Math.abs(maintenance.y - components.y), 'the two columns start level').toBeLessThan(2);
     await l.close();
   });

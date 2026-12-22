@@ -30,6 +30,9 @@ export const SEED_INPUT_GLOBS = [
   'services/svc-trade/fixtures/**',
 ];
 
+// External: `packages/ui` is out: only svc-blueprint's share cards read it, the seed draws none, and every shard starts that service on its own commit's code.
+const SEED_CODE_PATHS = ['services', 'crates', 'packages', 'tooling/scripts/local-stack-services', ':(exclude)packages/ui'];
+
 export const MAX_AGE_HOURS = 2;
 
 export const REFRESH_AFTER_MINUTES = 60;
@@ -89,6 +92,16 @@ export function snapshotKey(opts = {}) {
   return hash.digest('hex').slice(0, 24);
 }
 
+function seedCode(root = REPO) {
+  const r = spawnSync('git', ['ls-files', '-s', '-z', '--', ...SEED_CODE_PATHS], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (r.status !== 0 || !r.stdout) throw new Error(`git ls-files failed in ${root}: ${r.stderr.trim()}`);
+  return crypto.createHash('sha256').update(r.stdout).digest('hex').slice(0, 16);
+}
+
 export function snapshotFresh(seededAt, now = Date.now()) {
   const t = Date.parse(String(seededAt).trim());
   if (!Number.isFinite(t)) return { fresh: false, why: `its seeding time "${String(seededAt).trim()}" can't be read` };
@@ -127,6 +140,7 @@ const readCaches = (file) =>
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [cmd, arg, file] = process.argv.slice(2);
   if (cmd === 'key') process.stdout.write(`${snapshotKey()}\n`);
+  else if (cmd === 'code') process.stdout.write(`${seedCode()}\n`);
   else if (cmd === 'files') process.stdout.write(`${snapshotInputs().join('\n')}\n`);
   else if (cmd === 'fresh' && arg) {
     const { fresh, why } = snapshotFresh(fs.existsSync(arg) ? fs.readFileSync(arg, 'utf8') : '');
@@ -140,7 +154,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const id of snapshotsToDrop(readCaches(file), arg)) process.stdout.write(`${id}\n`);
   } else {
     process.stderr.write(
-      'usage: local-test-snapshot.mjs key | files | fresh <seeded-at file> | due <key> <caches> | drop <kept> <caches>\n',
+      'usage: local-test-snapshot.mjs key | code | files | fresh <seeded-at file> | due <key> <caches> | drop <kept> <caches>\n',
     );
     process.exit(2);
   }
