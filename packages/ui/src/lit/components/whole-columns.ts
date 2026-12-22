@@ -1,0 +1,86 @@
+import * as React from 'react';
+
+const WHOLE = 0.99;
+const FAR = 100_000;
+
+const pinned = (cell: Element | undefined) => {
+  if (!cell) return false;
+  const style = getComputedStyle(cell);
+  return style.position === 'sticky' && (style.left !== 'auto' || style.right !== 'auto');
+};
+
+const watchColumns = (keys: string) => (scroller: HTMLElement | null) => {
+  const table = scroller?.querySelector<HTMLTableElement>('.lt-table[data-view]');
+  if (!scroller || !table || typeof IntersectionObserver === 'undefined') return;
+  const heads = keys
+    .split('\n')
+    .map((key) => table.querySelector<HTMLElement>(`:scope > thead > tr > th[data-col-key="${CSS.escape(key)}"]`))
+    .filter((head) => head !== null);
+  const rows = () => [...table.tBodies].flatMap((body) => [...body.rows]).filter((row) => row.cells.length === heads.length);
+  const outside = new Set<Element>();
+  let seen: IntersectionObserver | null = null;
+  let margin = '';
+
+  const mark = () => {
+    const drawn = rows();
+    const onward = getComputedStyle(table).direction === 'rtl' ? -1 : 1;
+    const scrolls = scroller.scrollWidth > scroller.clientWidth + 1;
+    const columns = heads.map((head, index) => {
+      const at = head.getBoundingClientRect();
+      const figures = at.width > 0 && head.textContent.trim() !== '' && !pinned(head) && !pinned(drawn[0]?.cells[index]);
+      return { head, start: at.left * onward, figures, cut: scrolls && figures && outside.has(head) && at.width <= scroller.clientWidth };
+    });
+    const whole = columns.filter((c) => c.figures && !c.cut);
+    const last = whole.length > 0 ? whole.reduce((a, b) => (b.start > a.start ? b : a)) : null;
+    columns.forEach(({ head, cut }, index) => {
+      head.toggleAttribute('data-cut', cut);
+      head.toggleAttribute('data-more', head === last?.head && columns.some((c) => c.cut && c.start > last.start));
+      for (const row of drawn) row.cells[index]?.toggleAttribute('data-cut', cut);
+    });
+  };
+
+  const watch = () => {
+    const box = scroller.getBoundingClientRect();
+    const middle = box.left + box.width / 2;
+    const held = heads.filter(pinned).map((head) => head.getBoundingClientRect());
+    const room = { left: 0, right: 0 };
+    for (const at of held) room[at.left + at.width / 2 > middle ? 'right' : 'left'] += at.width;
+    const free = heads.filter((head) => !pinned(head) && head.getBoundingClientRect().width > 0).map((head) => getComputedStyle(head));
+    const past = (side: 'left' | 'right', paddings: readonly string[]) =>
+      Math.floor(Math.min(...paddings.map((one) => Number.parseInt(one, 10) || 0), FAR) - room[side]);
+    const right = past(
+      'right',
+      free.map((style) => style.paddingRight),
+    );
+    const left = past(
+      'left',
+      free.map((style) => style.paddingLeft),
+    );
+    const next = `${FAR}px ${right}px ${FAR}px ${left}px`;
+    if (next === margin) return mark();
+    margin = next;
+    seen?.disconnect();
+    seen = new IntersectionObserver(
+      (entries) => {
+        for (const { target, intersectionRatio } of entries)
+          if (intersectionRatio < WHOLE) outside.add(target);
+          else outside.delete(target);
+        mark();
+      },
+      { root: scroller, rootMargin: margin, threshold: WHOLE },
+    );
+    for (const head of heads) seen.observe(head);
+  };
+
+  const changed = new MutationObserver(watch);
+  for (const body of table.tBodies) changed.observe(body, { childList: true });
+  watch();
+  return () => {
+    seen?.disconnect();
+    changed.disconnect();
+  };
+};
+
+export function useWholeColumns(keys: string): (scroller: HTMLElement | null) => (() => void) | undefined {
+  return React.useMemo(() => watchColumns(keys), [keys]);
+}

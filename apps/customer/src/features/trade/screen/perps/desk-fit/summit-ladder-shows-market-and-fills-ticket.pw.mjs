@@ -52,6 +52,7 @@ for (const [width, height] of [
   [2560, 1440],
   [5120, 1440],
 ]) {
+  // Catches: the middle of the book off centre or a heading cut at one of the desk's three sizes, a row whose size takes no click, or a click that sends an order; only a real layout and pointer show them.
   test(`Summit at ${width}x${height}: the book keeps its middle in the middle, the ladder keeps every price step, and a price fills the ticket`, async ({
     page,
   }) => {
@@ -101,6 +102,7 @@ for (const [width, height] of [
   });
 }
 
+// Catches: a thin or one-sided book drawn as if it were still loading, at the narrowest desk; its words and rows have to fit there.
 test('Summit at 1440x900: a one-sided book and a thin book say what is missing', async ({ page }) => {
   await open(page, 1440, 900, { asks: [], bids: BOOK.value.bids.slice(0, 2) });
   const panel = page.getByTestId('perps-depth');
@@ -110,6 +112,7 @@ test('Summit at 1440x900: a one-sided book and a thin book say what is missing',
   await shoot(panel, 'book-one-sided-1440');
 });
 
+// Catches: the last trade leaving the tape with the small ones a floor hides, or its summary line cut; that is a matter of layout.
 test('Summit at 2560x1440: the tape keeps the last trade in view, hides small trades and marks large ones', async ({ page }) => {
   await open(page, 2560, 1440);
   const panel = page.getByTestId('perps-tape');
@@ -125,6 +128,7 @@ test('Summit at 2560x1440: the tape keeps the last trade in view, hides small tr
   await shoot(panel, 'tape-floor-2560');
 });
 
+// Catches: the desk's shared hover painting over a level's depth bar, or the trader's own marks missing from the ladder; styles from two files meet only in a browser.
 test('Summit at 2560x1440: grouped wide, the ladder marks the trader’s own orders and entry, and a pointed price keeps its bar', async ({
   page,
 }) => {
