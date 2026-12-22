@@ -1,5 +1,6 @@
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import type { DeskOpening, OpeningChart } from '../../../../app/desk-opening';
+import { baseDepth, baseOf } from '../../../../shared/chart-intervals';
 import { CANDLE_LIMIT } from '../desk/VenueMarketData';
 import { rangeRead } from './chart-ranges';
 import { activeLayout, marketOf, type PerpLayouts } from './layouts';
@@ -10,7 +11,7 @@ const UNTOUCHED = { range: null, picked: '5m' } as const;
 
 function readOf(settings: Settings, now: number): Omit<OpeningChart, 'symbol'> {
   const { range, picked } = viewOfSettings(settings) ?? UNTOUCHED;
-  return range ? rangeRead(range, now) : { interval: picked, limit: CANDLE_LIMIT };
+  return range ? rangeRead(range, now) : { interval: baseOf(picked), limit: baseDepth(picked, CANDLE_LIMIT) };
 }
 
 export function openingOf(layouts: PerpLayouts | null, symbol: string, now: number): DeskOpening {

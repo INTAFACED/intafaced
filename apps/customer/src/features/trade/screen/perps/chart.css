@@ -388,6 +388,14 @@
   display: flex;
   flex-direction: column;
 }
+.vr-missing:has(+ .chart-body) {
+  position: relative;
+  inset-block-start: 1.875rem;
+  z-index: 2;
+  block-size: 1rem;
+  margin: 0 0 -1rem;
+  padding-inline: 0.625rem;
+}
 .chart-body > .lt-stack-tight {
   flex: 1;
   display: flex;
@@ -502,7 +510,7 @@
   .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.5rem;
   }
-  .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
+  .pdc-main > .order-bar + :is(.cw-banner, [data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
   .pdc-main > .order-bar + .chart-body > :is(.lt-state, .lt-note):first-child {
     margin-block-start: 2.5rem;
   }
@@ -571,6 +579,12 @@
 .chart-panel .lo-root .lo-panel {
   position: fixed;
   max-inline-size: calc(100vw - 0.875rem);
+}
+/* The trader's own interval, typed over the interval key. */
+.pdc-own-interval form {
+  display: grid;
+  gap: 0.4375rem;
+  inline-size: 13rem;
 }
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
@@ -1040,6 +1054,13 @@
   flex: none;
   padding: 0.4375rem;
   border-block-start: 1px solid var(--lit-grid-line);
+}
+/* Which market this ladder trades, and the key that closes it, stay in sight while the ladder scrolls under them. */
+.chart-panel > .pdc-below [data-testid='of-dom'] > :first-child {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--panel);
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
