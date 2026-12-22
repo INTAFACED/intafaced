@@ -82,10 +82,13 @@ function main() {
   const problems = [];
   let checked = 0;
   for (const dir of dirs) {
-    const ups = readdirSync(dir)
-      .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+    const files = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
       .sort();
+    const ups = files.filter((f) => !f.endsWith('.down.sql'));
     checked += ups.length;
+    for (const file of files.filter((f) => f.endsWith('.down.sql') && !dir.startsWith('crates/')))
+      problems.push({ dir, file, problem: 'a database is never taken back a step, and the runner would run this as a new one: delete it' });
     for (const file of ups.slice(1)) {
       const sql = readFileSync(join(dir, file), 'utf8');
       if (ACKNOWLEDGEMENT.test(sql)) continue;

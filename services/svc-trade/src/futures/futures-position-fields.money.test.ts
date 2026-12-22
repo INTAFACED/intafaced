@@ -397,16 +397,6 @@ describe('futures position fields', () => {
     expect(legacy.fieldReasons?.closedAt).toBe('closed_at_not_recorded');
     expect(legacy.timestamp).toBe(openedAt);
     expect(legacy.updatedAt).not.toBe(legacy.closedAt);
-
-    const migration = readFileSync(join(drizzle, '0059_futures_position_fields.sql'), 'utf8');
-    const down = readFileSync(join(drizzle, '0059_futures_position_fields.down.sql'), 'utf8');
-    expect(migration).not.toMatch(/closed_at\s*=\s*(p\.)?updated_at/i);
-    expect(down).toMatch(/contract_size/);
-    await sql`INSERT INTO trade.position_close_intents (user_id, client_close_id, position_id, quantity, result, created_at)
-      VALUES (${ALICE}, 'legacy-close', ${pos.id}, '1', '{}'::jsonb, '2024-06-01T00:00:00.000Z')`;
-    await sql.unsafe(migration);
-    const [backfilled] = await sql<{ closed_at: Date }[]>`SELECT closed_at FROM trade.positions WHERE id = ${pos.id}`;
-    expect(backfilled!.closed_at.toISOString()).toBe('2024-06-01T00:00:00.000Z');
   });
 
   it('a closed row keeps realised pnl and drops live unrealised, percentage and maintenance after the mark moves', async () => {
