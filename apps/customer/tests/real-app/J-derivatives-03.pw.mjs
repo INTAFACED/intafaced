@@ -807,7 +807,7 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
   const opened = await openLong(page, '1');
   await opened.getByRole('button', { name: 'Back', exact: true }).click();
   await row(page)
-    .getByRole('button', { name: `Reverse ${SYMBOL}` })
+    .getByRole('button', { name: new RegExp(`^(Reverse ${SYMBOL}|Flip ${SYMBOL} long to short)$`) })
     .click();
   const review = page.getByRole('dialog', { name: `Reverse ${SYMBOL}` });
   // Reviewed: the close and the open, in the opposite direction, before anything is signed.

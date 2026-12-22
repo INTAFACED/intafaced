@@ -318,6 +318,7 @@ export const deskSettingsValueSchema = z
         perpetual: deskOrderDefaultsSchema.optional(),
         spot: deskOrderDefaultsSchema.optional(),
         option: deskOptionDefaultsSchema.optional(),
+        holdToClose: z.boolean().optional(),
       })
       .strict()
       .optional(),
