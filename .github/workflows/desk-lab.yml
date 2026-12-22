@@ -50,12 +50,12 @@
     },
     {
      "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/contracts^...' --filter='@intafaced/venue-sim^...' --filter='@intafaced/svc-trade^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/venue-contracts^...' --filter='@intafaced/venue-hyperliquid^...' --filter='@intafaced/venue-sim^...' --filter='@intafaced/svc-trade^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
     },
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\nbad=0; (cd packages/contracts && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; (cd packages/venue-sim && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; (cd services/svc-trade && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\nbad=0; (cd packages/venue-contracts && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; (cd packages/venue-hyperliquid && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; (cd packages/venue-sim && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; (cd services/svc-trade && pnpm run --if-present typecheck) >> lab/types.log 2>&1 || bad=1; exit $bad"
     },
     {
      "if": "always()",

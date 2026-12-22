@@ -165,7 +165,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   for (const [what, intent] of [
     ['leverage', { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' }],
     ['fee', { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') }],
-    ['agent', { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null }],
+    ['agent-approve', { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null }],
   ] as const)
     expect((await wallets(intent, `${what}:${owner}:${tag}`)).outcome).toMatchObject({ accepted: true });
 
