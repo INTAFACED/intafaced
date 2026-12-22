@@ -8,6 +8,8 @@ import { savePreferences, usePreferences } from '../../../../shared/preferences'
 import { useDeskSettingsRecord } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
 import { OverlayIcon } from './overlay-parts';
+import { DeskTips } from './overlay-tips';
+import { boundKey, keyParts, useBoundKeys } from './desk-keys';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import { askedToOpen } from './popover';
@@ -37,7 +39,8 @@ export function DeskSettingsKey({
 }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
-  const { hideBalances } = usePreferences();
+  const { hideBalances, deskKeys } = usePreferences();
+  const settingsKey = boundKey(useBoundKeys(), 'settings');
   const [open, setOpen] = useState<Page | null>(() => (askedToOpen('settings') ? 'display' : null));
   const rules = useDeskPlace() === 'rules';
   const connected = owner !== null;
@@ -64,6 +67,7 @@ export function DeskSettingsKey({
   };
   return (
     <>
+      <DeskTips />
       <Menu
         triggerRef={key}
         label={<DeskIcon name="gear" size={18} />}
@@ -78,6 +82,7 @@ export function DeskSettingsKey({
             key: 'settings',
             icon: <OverlayIcon name="gear" />,
             label: t('Menu settings'),
+            hint: deskKeys && settingsKey ? keyParts(settingsKey, MODIFIERS.alt).join(' ') : undefined,
             onSelect: folding(() => setOpen('display')),
             testId: 'perps-menu-settings',
           },
