@@ -110,6 +110,19 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 
+  // Catches: a stranger's first page being the desk again, or Home answering them with only "Sign in to continue" (Nino, 16 Dec 2026)
+  it('opens Home for a signed-out visitor at /, with the ways to Markets, a coin and the desk', async () => {
+    state.signedIn = false;
+    await open('/');
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('a[href="/coin/BTC"]')).not.toBeNull(), { timeout: 10_000 });
+    });
+    expect(location.pathname).toBe('/home');
+    expect(host.textContent).not.toContain('Sign in to continue');
+    const hrefs = [...host.querySelectorAll('main a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining(['/trade', '/coin/BTC', '/trade/futures', '/login?redirect=%2Ftrade%2Ffutures']));
+  });
+
   it("gives a signed-out visitor the app's bar with Sign in, Sign up and Pro Desk in place of the tabs, and no website header", async () => {
     state.signedIn = false;
     await open('/help');
@@ -118,6 +131,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(bar.querySelector('nav[aria-label="Main navigation"]'), 'no tabs for a visitor').toBeNull();
     const doors = bar.querySelector('nav[aria-label="Public navigation"]');
     expect([...(doors?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Home', '/home'],
       ['Markets', '/trade'],
       ['Fees', '/fees'],
       ['Help', '/help'],
@@ -128,7 +142,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
         a.getAttribute('href'),
       ]),
     ).toEqual([
-      ['INTAFACED', '/trade/futures'],
+      ['Go to Home', '/home'],
       ['Sign in', '/login?redirect=%2Fhelp'],
       ['Sign up', '/register'],
       ['Pro Desk', '/trade/futures'],

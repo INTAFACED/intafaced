@@ -36,6 +36,7 @@ const loadPublic = () => import('../features/public/PublicRoutes').then((m) => (
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
 const PublicRoutes = lazyRoom(loadPublic);
+const VisitorHome = lazyRoom(() => import('../features/home/screen/VisitorHome'));
 const SignInGate = lazyRoom(() => import('../features/public/way-in-desk/SignInGate').then((m) => ({ default: m.SignInGate })));
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
@@ -179,7 +180,7 @@ export function App() {
   const frameKey = web3Frame ? 'web3' : path === '/' ? '/home' : path;
   const notOffered = room?.alias || arrival ? undefined : betaAddressRedirect(path);
   const signedInArrival = path === '/register' ? publicAuthContext(path, search).destination : '/home';
-  const destination = session ? signedInArrival : DESK_PATH;
+  const destination = session ? signedInArrival : path === '/register' ? DESK_PATH : '/home';
   const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && sessionKnown ? destination : notOffered;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
@@ -223,8 +224,10 @@ export function App() {
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
+  const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
   const needsSession =
     room &&
+    !visitorHome &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
     path !== '/pay/checkout' &&
     !isAcademyPath(path) &&
@@ -262,6 +265,12 @@ export function App() {
     body = (
       <Suspense fallback={fallback}>
         <VoltKit />
+      </Suspense>
+    );
+  else if (visitorHome)
+    body = (
+      <Suspense fallback={fallback}>
+        <VisitorHome />
       </Suspense>
     );
   else if (needsSession && !session && restoreFailed)

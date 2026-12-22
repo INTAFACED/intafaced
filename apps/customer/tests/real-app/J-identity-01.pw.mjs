@@ -291,7 +291,7 @@ test(`${J} #2 a too-short or breached password is refused with the rule in words
 
 /** The desk with the sheet open over it, as "Sign in to trade" leaves it. */
 async function openSheet(page) {
-  await page.goto('/');
+  await page.goto('/trade/futures');
   await page.getByRole('link', { name: 'Sign in to trade', exact: true }).first().click();
   await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
 }

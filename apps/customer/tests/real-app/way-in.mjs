@@ -21,17 +21,16 @@ export async function typeCode(page, code) {
 }
 
 /**
- * Opens the sheet as a visitor does: the front page, then the top bar's "Sign up". Never `page.goto('/register')`: that
+ * Opens the sheet as a visitor does: the desk, then the top bar's "Sign up". Never `page.goto('/register')`: that
  * address only forwards to the desk with the sheet open, and no menu path reaches it.
  *
- * For a visitor `/` forwards to the futures desk. Where the public market states answer, the perp desk draws and its own
+ * Where the public market states answer, the perp desk draws and its own
  * bar (`perps-bar`) takes the app's links and Sign up, and the app's banner goes; where they do not (a stack with test
  * markets off), today's desk keeps the banner (features/trade/screen/futures/index.tsx). Either bar's Sign up is the top
  * bar's, so the link is looked for in both: if the banner's link detaches as the desk mounts, the click finds the desk's.
  */
 export async function openSignUp(page) {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/trade\/futures(?:[?#]|$)/);
+  await page.goto('/trade/futures');
   const bar = page.getByRole('banner').or(page.getByTestId('perps-bar'));
   await bar.getByRole('link', { name: 'Sign up', exact: true }).first().click();
   await expect(sheet(page)).toBeVisible();

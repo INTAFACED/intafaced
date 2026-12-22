@@ -1,0 +1,61 @@
+import { defineCopy } from '../../../shared/i18n';
+
+const messages = {
+  title: 'Home',
+  sub: 'Look around first',
+  intro: 'Prices, charts and the trading desk are open to everyone. You need an account only to hold money or place an order.',
+  signIn: 'Sign in to trade',
+  allMarkets: 'See all markets',
+  places: 'Where to go',
+  markets: 'Markets',
+  marketsSub: 'Every market with its price now',
+  coin: 'Bitcoin',
+  coinSub: 'Its price, chart and history',
+  desk: 'Pro Desk',
+  deskSub: 'The full trading screen',
+  learn: 'Learn',
+  learnSub: 'Short lessons on trading and wallets',
+  help: 'Help',
+  helpSub: 'Answers, and a way to reach us',
+} as const;
+
+export const visitorHomeCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.visitor-home', messages, {
+  es: {
+    title: 'Inicio',
+    sub: 'Echa un vistazo primero',
+    intro:
+      'Los precios, los gráficos y la mesa de trading están abiertos a todos. Solo necesitas una cuenta para tener dinero o enviar una orden.',
+    signIn: 'Inicia sesión para operar',
+    allMarkets: 'Ver todos los mercados',
+    places: 'Adónde ir',
+    markets: 'Mercados',
+    marketsSub: 'Todos los mercados con su precio actual',
+    coin: 'Bitcoin',
+    coinSub: 'Su precio, gráfico e historial',
+    desk: 'Pro Desk',
+    deskSub: 'La pantalla de trading completa',
+    learn: 'Aprender',
+    learnSub: 'Lecciones cortas sobre trading y wallets',
+    help: 'Ayuda',
+    helpSub: 'Respuestas y cómo contactarnos',
+  },
+  fr: {
+    title: 'Accueil',
+    sub: 'Regardez d’abord',
+    intro:
+      'Les prix, les graphiques et le bureau de trading sont ouverts à tous. Il ne faut un compte que pour détenir de l’argent ou passer un ordre.',
+    signIn: 'Se connecter pour trader',
+    allMarkets: 'Voir tous les marchés',
+    places: 'Où aller',
+    markets: 'Marchés',
+    marketsSub: 'Tous les marchés avec leur prix actuel',
+    coin: 'Bitcoin',
+    coinSub: 'Son prix, son graphique et son historique',
+    desk: 'Pro Desk',
+    deskSub: 'L’écran de trading complet',
+    learn: 'Apprendre',
+    learnSub: 'De courtes leçons sur le trading et les portefeuilles',
+    help: 'Aide',
+    helpSub: 'Des réponses, et comment nous joindre',
+  },
+});
