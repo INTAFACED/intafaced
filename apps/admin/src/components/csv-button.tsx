@@ -1,16 +1,6 @@
 'use client';
 
-export function CsvButton({
-  csv,
-  filename,
-  count,
-  className = 'mp-btn',
-}: {
-  csv: string;
-  filename: string;
-  count: number;
-  className?: 'mp-btn' | 'adm-btn';
-}) {
+export function CsvButton({ csv, filename, count }: { csv: string; filename: string; count: number }) {
   function download() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -22,7 +12,7 @@ export function CsvButton({
   return (
     <button
       type="button"
-      className={className}
+      className="adm-btn"
       onClick={download}
       disabled={count === 0}
       title={count === 0 ? 'Nothing to export.' : undefined}
