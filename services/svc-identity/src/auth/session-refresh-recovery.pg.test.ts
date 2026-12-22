@@ -174,7 +174,7 @@ if (!databaseUrl) {
     seconds: number,
   ): Promise<{ phone: SessionTokens; laptop: SessionTokens; rotated: SessionTokens }> {
     const { phone, laptop } = await twoDevices(service);
-    const rotated = await service.refresh(phone.refreshToken, { device: 'phone' });
+    const rotated = await service.refresh(phone.refreshToken, { deviceKey: phone.deviceKey });
     await backdate(phone.refreshToken, seconds);
     return { phone, laptop, rotated };
   }
@@ -188,7 +188,7 @@ if (!databaseUrl) {
     });
     const { phone, laptop, rotated } = await lostReply(auth, 12);
     const before = await sessionCount(phone.userId);
-    const recovered = await auth.refresh(phone.refreshToken, { device: 'phone' });
+    const recovered = await auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey });
     expect(recovered.refreshToken).toBe(rotated.refreshToken);
     expect(recovered.sessionId).toBe(rotated.sessionId);
     expect(recovered.userId).toBe(phone.userId);
@@ -222,7 +222,7 @@ if (!databaseUrl) {
     expect(dumped).not.toContain(phone.refreshToken);
     expect(dumped).not.toContain(rotated.refreshToken);
     expect(dumped).not.toContain('enc:v1:');
-    await expect(auth.refresh(laptop.refreshToken, { device: 'laptop' })).resolves.toMatchObject({ userId: phone.userId });
+    await expect(auth.refresh(laptop.refreshToken, { deviceKey: laptop.deviceKey })).resolves.toMatchObject({ userId: phone.userId });
   });
 
   it('burns every session at 121s, and ignores a sealed copy that is still on the row', async () => {
@@ -232,7 +232,7 @@ if (!databaseUrl) {
     `;
     expect(seal[0]?.successor_refresh?.startsWith('enc:v1:')).toBe(true);
     expect(seal[0]?.successor_refresh).not.toContain(rotated.refreshToken);
-    await expect(auth.refresh(phone.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    await expect(auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.session_reused' });
     const live = await db.sql<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM sessions WHERE user_id = ${phone.userId} AND revoked = false
     `;
@@ -244,7 +244,7 @@ if (!databaseUrl) {
 
   it('burns at 12s when the recovery window is unset, the same as today', async () => {
     const { phone, laptop, rotated } = await lostReply(blank, 12);
-    await expect(blank.refresh(phone.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    await expect(blank.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.session_reused' });
     const live = await db.sql<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM sessions WHERE user_id = ${phone.userId} AND revoked = false
     `;
@@ -255,7 +255,7 @@ if (!databaseUrl) {
 
   it('burns at 12s when the recovery window is 0', async () => {
     const { phone, laptop } = await lostReply(zero, 12);
-    await expect(zero.refresh(phone.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    await expect(zero.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.session_reused' });
     const live = await db.sql<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM sessions WHERE user_id = ${phone.userId} AND revoked = false
     `;
@@ -267,14 +267,14 @@ if (!databaseUrl) {
     const handle = unique();
     await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD, region: 'DE' });
     const t0 = await auth.login({ identifier: handle, password: PASSWORD, device: 'phone' });
-    const t1 = await auth.refresh(t0.refreshToken, { device: 'phone' });
-    const t2 = await auth.refresh(t1.refreshToken, { device: 'phone' });
+    const t1 = await auth.refresh(t0.refreshToken, { deviceKey: t0.deviceKey });
+    const t2 = await auth.refresh(t1.refreshToken, { deviceKey: t0.deviceKey });
     const pred = await db.sql<Array<{ successor_refresh: string | null }>>`
       SELECT successor_refresh FROM sessions WHERE id = ${t0.sessionId}
     `;
     expect(pred[0]?.successor_refresh).toBeNull();
     const before = await sessionCount(t0.userId);
-    await expect(auth.refresh(t0.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    await expect(auth.refresh(t0.refreshToken, { deviceKey: t0.deviceKey })).rejects.toMatchObject({ code: 'auth.session_reused' });
     expect(await sessionCount(t0.userId)).toBe(before);
     expectNoRawToken(await sessionsText(t0.userId), t0.refreshToken, t1.refreshToken, t2.refreshToken);
   });
@@ -299,7 +299,7 @@ if (!databaseUrl) {
     const { phone, rotated } = await lostReply(auth, 12);
     await auth.logout(rotated.refreshToken);
     const before = await sessionCount(phone.userId);
-    await expect(auth.refresh(phone.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    await expect(auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.session_reused' });
     expect(await sessionCount(phone.userId)).toBe(before);
     await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
   });
@@ -308,7 +308,7 @@ if (!databaseUrl) {
     const { phone, rotated } = await lostReply(auth, 12);
     const before = await sessionCount(phone.userId);
     await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${phone.userId}`;
-    await expect(auth.refresh(phone.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.account_frozen' });
+    await expect(auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.account_frozen' });
     expect(await sessionCount(phone.userId)).toBe(before);
     await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
   });
@@ -317,16 +317,20 @@ if (!databaseUrl) {
     const { phone, rotated } = await lostReply(auth, 12);
     const before = await sessionCount(phone.userId);
     await db.sql`UPDATE users SET status = 'closed' WHERE id = ${phone.userId}`;
-    await expect(auth.refresh(phone.refreshToken, { device: 'phone' })).rejects.toMatchObject({ code: 'auth.account_frozen' });
+    await expect(auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey })).rejects.toMatchObject({ code: 'auth.account_frozen' });
     expect(await sessionCount(phone.userId)).toBe(before);
     await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
   });
 
-  it('burns when the request device label does not match the predecessor', async () => {
+  it.each([
+    ['another device of the same person', (laptop: SessionTokens) => laptop.deviceKey],
+    ['a device this account has never seen', () => randomBytes(32).toString('base64url')],
+    ['no device at all', () => undefined],
+  ])('burns when the old token comes from %s', async (_from, keyOf) => {
     const { phone, laptop, rotated } = await lostReply(auth, 12);
-    const stored = await db.sql<Array<{ device: string | null }>>`SELECT device FROM sessions WHERE id = ${phone.sessionId}`;
-    expect(stored[0]?.device).toBe('phone');
-    await expect(auth.refresh(phone.refreshToken, { device: 'other-phone' })).rejects.toMatchObject({ code: 'auth.session_reused' });
+    expect(phone.deviceKey).toBeTruthy();
+    expect(laptop.deviceKey).not.toBe(phone.deviceKey);
+    await expect(auth.refresh(phone.refreshToken, { deviceKey: keyOf(laptop) })).rejects.toMatchObject({ code: 'auth.session_reused' });
     const live = await db.sql<Array<{ n: number }>>`
       SELECT count(*)::int AS n FROM sessions WHERE user_id = ${phone.userId} AND revoked = false
     `;
@@ -337,9 +341,9 @@ if (!databaseUrl) {
 
   it('returns the same successor pair on a second presentation and does not rotate', async () => {
     const { phone, rotated } = await lostReply(auth, 12);
-    const first = await auth.refresh(phone.refreshToken, { device: 'phone' });
+    const first = await auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey });
     const mid = await sessionCount(phone.userId);
-    const second = await auth.refresh(phone.refreshToken, { device: 'phone' });
+    const second = await auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey });
     expect(first.refreshToken).toBe(rotated.refreshToken);
     expect(second.refreshToken).toBe(first.refreshToken);
     expect(second.sessionId).toBe(first.sessionId);
@@ -357,8 +361,8 @@ if (!databaseUrl) {
     const { phone, rotated } = await lostReply(auth, 12);
     const before = await sessionCount(phone.userId);
     const [left, right] = await Promise.all([
-      auth.refresh(phone.refreshToken, { device: 'phone' }),
-      auth.refresh(phone.refreshToken, { device: 'phone' }),
+      auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey }),
+      auth.refresh(phone.refreshToken, { deviceKey: phone.deviceKey }),
     ]);
     expect(left.refreshToken).toBe(rotated.refreshToken);
     expect(right.refreshToken).toBe(rotated.refreshToken);
