@@ -53,7 +53,7 @@ for (const [width, height] of [
     const panel = page.getByTestId('perps-chart');
     const book = panel.getByTestId('venue-book-tape');
     const showBook = panel.getByRole('button', { name: 'Show book', exact: true });
-    await expect(book.or(showBook).first()).toBeVisible();
+    await expect.poll(async () => (await book.isVisible()) || (await showBook.isVisible())).toBe(true);
     if (await showBook.isVisible()) await showBook.click();
     await expect(book).toBeVisible();
     await panel.getByRole('button', { name: 'Panel menu' }).click();
