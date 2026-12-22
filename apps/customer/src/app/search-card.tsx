@@ -6,7 +6,7 @@ import { UNKNOWN } from '../data/format';
 import { useVenueYear, type VenueDay } from '../data/venue-day';
 import { defineCopy } from '../shared/i18n';
 import { usePreferences } from '../shared/preferences';
-import { CARD_RANGES, cardChart, changeAcross, lastDailyClose, pointsOf, yearPart, type CardRange } from './search-chart';
+import { CARD_RANGES, cardChart, changeAcross, lastDailyClose, pastDay, pointsOf, yearPart, type CardRange } from './search-chart';
 import type { MarketView } from './search-markets';
 
 const cardCopy = defineCopy('customer.finder-card', {
@@ -76,7 +76,8 @@ function Card({
     return points ? cardChart(points, range === '1D' ? close : null) : null;
   }, [range, day, year, close]);
   const part = range === '1D' ? null : yearPart(range, year);
-  const change = part ? changeAcross(part.candles) : market.change;
+  const price = market.last ?? day?.candles.at(-1)?.closePrice ?? null;
+  const change = part ? changeAcross(part.candles) : (market.change ?? changeAcross(pastDay(day?.candles) ?? []));
   const trend = num.trend(change);
   const over = part && !part.whole && part.candles.length ? t('Over days', { count: part.candles.length }) : t(`Over ${range}`);
   const read = range === '1D' ? dayRead : yearRead;
@@ -88,7 +89,7 @@ function Card({
           <span className="app-row__sub">{market.name}</span>
         </span>
         <span className="app-row__value app-num" data-money>
-          {market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}
+          {price ? num.priceIn(price, market.quote) : UNKNOWN}
         </span>
         <span className="finder-card__move" id={id}>
           <span className={`app-row__note app-num${trendClass(trend)}`}>{change === null ? UNKNOWN : num.move(change)}</span> {over}

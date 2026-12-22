@@ -11,7 +11,7 @@ import { VenueEditOrder } from './VenueOrderChanges';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(TEST_NOW_MS);
 });
 afterEach(() => {
@@ -23,9 +23,11 @@ afterEach(() => {
 // External: On the Hyperliquid TEST network a one-action replacement carries no builder fee, so Edit cancels the resting
 
 let readBack: VenueOrder | null = null;
+let resting: VenueOrder[] = [];
 const venueApiProps = {
   preview: () =>
     Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: { lock: { amount: '10.5', asset: 'USDC' } } } }),
+  openOrders: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: resting } }),
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: readBack } }),
 };
 
@@ -51,6 +53,7 @@ let root: Root;
 beforeEach(() => {
   sessionStorage.clear();
   readBack = null;
+  resting = [order];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -69,7 +72,15 @@ async function type(label: string, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-const press = (name: string) => act(async () => void button(name)!.click());
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+async function press(name: string) {
+  await act(async () => void button(name)!.click());
+  await pass(10);
+}
+async function confirm(name: string) {
+  await pass(700);
+  await press(name);
+}
 const note = () => document.body.querySelector('[data-testid="venue-edit-note"]')?.textContent ?? '';
 
 const definite = (outcome: Record<string, unknown>): ActionResult =>
@@ -91,18 +102,22 @@ function venueAnswering(...answers: ActionResult[]) {
   return { sent, run };
 }
 
-async function editPrice(run: RunAction, price: string) {
+async function openEdit(run: RunAction, on: VenueUp = status) {
   await act(async () =>
     root.render(
       <TestVenueProvider api={venueApiProps}>
-        <VenueEditOrder order={order} market={market} status={status} owner={owner} run={run} onDone={() => {}} onClose={() => {}} />
+        <VenueEditOrder order={order} market={market} status={on} owner={owner} run={run} onDone={() => {}} onClose={() => {}} />
       </TestVenueProvider>,
     ),
   );
+}
+
+async function editPrice(run: RunAction, price: string) {
+  await openEdit(run);
   await type('Price', price);
   await press('Review new price');
   expect(document.body.querySelector('[data-testid="venue-replace-review"]')?.textContent).toContain('cancelled on the venue first');
-  await press('Cancel and replace');
+  await confirm('Cancel and replace');
 }
 
 describe('Edit on a venue whose replacement carries no builder fee (#12904)', () => {
@@ -174,5 +189,67 @@ describe('Edit on a venue whose replacement carries no builder fee (#12904)', ()
     const later = venueAnswering({ kind: 'unknown', clientOrderId: null, nonce: null }, definite({ accepted: true, order: null }));
     await editPrice(later.run, '2.2');
     expect(later.sent.map((s) => s.intent.kind)).toEqual(['cancel_orders', 'place_order']);
+  });
+});
+
+describe('a new amount on a venue that changes an order in place is reviewed once before it is sent', () => {
+  const amends = () => ({ ...status, amendsInPlace: true }) as VenueUp;
+  const review = () => document.body.querySelector('[data-testid="venue-amend-review"]')?.textContent ?? null;
+
+  // Catches: "Change amount" sending the amend on its one press, before the person has seen the order it changes.
+  it('Change amount shows the change and sends nothing; Confirm sends it once', async () => {
+    const venue = venueAnswering(
+      definite({ accepted: true, order: { remaining: '1', price: order.price, locked: '2', lockedAsset: 'USDC' } }),
+    );
+    await openEdit(venue.run, amends());
+    await type('Amount left', '1');
+    await press('Change amount');
+    expect(review()).toContain(`from ${order.remaining} left to 1 left`);
+    expect(venue.sent).toEqual([]);
+    await confirm('Confirm new amount');
+    expect(venue.sent.map((s) => s.intent)).toEqual([
+      { kind: 'amend_order', symbol: order.symbol, venueClientOrderId: order.venueClientOrderId, amount: '1', price: order.price },
+    ]);
+    expect(note()).toContain('Your place in the queue was kept');
+    expect(button('Confirm new amount')).toBeUndefined();
+  });
+
+  // Catches: an amount reviewed against 5 left still sent once part of the order has filled.
+  it('an order that filled in part since the review is shown again, and only the second Confirm sends', async () => {
+    const venue = venueAnswering(definite({ accepted: true, order: null }));
+    await openEdit(venue.run, amends());
+    await type('Amount left', '1');
+    await press('Change amount');
+    resting = [{ ...order, remaining: '2', status: 'partially_filled' }];
+    await confirm('Confirm new amount');
+    expect(venue.sent).toEqual([]);
+    expect(document.body.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
+    expect(review()).toContain('from 2 left to 1 left');
+    await confirm('Confirm new amount');
+    expect(venue.sent).toHaveLength(1);
+  });
+
+  // Catches: a change sent to an order that already filled or was cancelled.
+  it('an order that is gone is said to be gone, and nothing is sent', async () => {
+    const venue = venueAnswering();
+    await openEdit(venue.run, amends());
+    await type('Amount left', '1');
+    resting = [];
+    await press('Change amount');
+    expect(note()).toBe('This order is no longer resting (it filled or was cancelled), so nothing was sent.');
+    expect(venue.sent).toEqual([]);
+  });
+
+  // Catches: an unanswered change sent again under another key, which would change the order twice.
+  it('no answer keeps the same change, and pressing again asks about it under the same key', async () => {
+    const venue = venueAnswering({ kind: 'unknown', clientOrderId: null, nonce: null }, definite({ accepted: true, order: null }));
+    await openEdit(venue.run, amends());
+    await type('Amount left', '1');
+    await press('Change amount');
+    await confirm('Confirm new amount');
+    expect(note()).toContain('The venue has given no definite answer');
+    await press('Confirm new amount');
+    expect(venue.sent).toHaveLength(2);
+    expect(venue.sent[1]).toEqual(venue.sent[0]);
   });
 });
