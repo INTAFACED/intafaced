@@ -223,6 +223,7 @@
     "src/features/trade/screen/futures/market-worst-price.render.test.tsx",
     "src/features/trade/screen/futures/order-notices.render.test.tsx",
     "src/features/trade/screen/futures/own-fee-rates.render.test.tsx",
+    "src/features/trade/screen/futures/position-table.render.test.tsx",
     "src/features/trade/screen/futures/protect-dialog.render.test.tsx",
     "src/features/trade/screen/futures/protect-held-read.render.test.tsx",
     "src/features/trade/screen/futures/reverse-cost.render.test.tsx",
