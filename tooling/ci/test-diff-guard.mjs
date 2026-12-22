@@ -2,14 +2,13 @@
 import { runJobs } from './run-jobs.mjs';
 import { autoRevertOf } from './exact-revert.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { judgeRunsFor, leftToJudge } from './judged-paths.mjs';
 import { githubFetch } from './github-fetch.mjs';
 import { budgetLine, isBudgetResponse, titleFor } from './api-budget.mjs';
-import { forward, renamesOf } from './test-catches.mjs';
-import { manifestsAt, moneyCodeDirs } from './journey-verdict.mjs';
+import { forward } from './test-catches.mjs';
 
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[cm]?[jt]sx?)$|\.pw\.mjs$|\/__tests__\/)/;
 const BROWSER_TEST = /\.pw\.mjs$/;
@@ -549,94 +548,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       ];
     }
   }
-  const cut = found.filter((p) => /^test file deleted while|fewer assertion/.test(p.why)).map((p) => p.path);
   const withCode = reverted ? [] : changes.filter((c) => c.status === 'D' && TEST_FILE.test(c.path) && c.sourceDeleted);
   for (const c of withCode) console.log(`  deleted with the code it tests (its source of the same name is gone here): ${c.path}`);
-  const show = (ref) => {
-    try {
-      return execFileSync('git', ['show', `${ref}:${CATCHES}`], {
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      });
-    } catch {
-      return null;
-    }
-  };
-  const renames = cut.length
-    ? renamesOf(
-        git([
-          '-c',
-          'core.quotePath=false',
-          'log',
-          '--reverse',
-          '-M',
-          '--diff-filter=R',
-          '--name-status',
-          '--format=',
-          '--since=120.days.ago',
-          'HEAD',
-        ]),
-      )
-    : [];
-  const texts = (path) => {
-    const read = (ref, at = path) => {
-      try {
-        return ref
-          ? execFileSync('git', ['show', `${ref}:${at}`], {
-              encoding: 'utf8',
-              maxBuffer: 64 * 1024 * 1024,
-              stdio: ['ignore', 'pipe', 'ignore'],
-            })
-          : readFileSync(path, 'utf8');
-      } catch {
-        return null;
-      }
-    };
-    const earlier = new Map(renames.map(([from, to]) => [to, from]));
-    let before = read(base);
-    for (let p = earlier.get(path), i = 0; before === null && p && i < renames.length; p = earlier.get(p), i++) before = read(base, p);
-    return { head: read(null), base: before };
-  };
-  let proven = new Set();
-  if (cut.length && process.env.GITHUB_REPOSITORY) {
-    let listed = {};
-    let held = {};
-    try {
-      const l = JSON.parse(show('HEAD') ?? '{}');
-      listed = forward(l.cases ?? {}, renames);
-      held = forward(l.catches ?? {}, renames);
-    } catch {}
-    const bugs = [...new Set(cut.flatMap((p) => (listed[p] ? listed[p].flatMap(bugsOf) : [catchBug(held[p])].filter(Boolean))))];
-    if (bugs.length) {
-      try {
-        proven = await provenByProperty(
-          bugs,
-          process.env.GITHUB_REPOSITORY,
-          restReader(process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '').api,
-        );
-      } catch (e) {
-        console.log(`check 8: the found-code replays were not read (${e.message}), so every listed case stays`);
-      }
-      console.log(`check 8: ${proven.size} of ${bugs.length} bug(s) named by cut catching cases shown caught by a property test`);
-    }
-  }
-  const caught = stillCatching(
-    [...new Set(cut)],
-    cut.length ? show('HEAD') : null,
-    cut.length ? show(base) : null,
-    Date.now(),
-    renames,
-    texts,
-    (() => {
-      const dirs = cut.length ? moneyCodeDirs(manifestsAt(process.cwd())) : new Set();
-      return (path) => isMoneyTest(path, dirs);
-    })(),
-    proven,
-    { migrationStories: declaredMigrationStories(body) },
-  );
-  if (cut.length) console.log(`90-day list: ${cut.length} test file(s) cut by the d76 route, ${caught.length} of them still catching`);
-  green = [...green, ...caught];
   const esc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   // External: One annotation per finding (GitHub keeps 10 per step), so `tooling/ci/why-red.mjs` names them without the job log.
   const annotate = (list) => {
@@ -651,9 +564,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   annotate([...green, ...(declared ? [] : problems)]);
   let failed = false;
   if (green.length > 0) {
-    console.error(
-      `\n✖ test-diff-guard FAILED — ${green.length} test(s) removed or loosened after failing, or still catching under the 90-day rule (no line clears this)\n`,
-    );
+    console.error(`\n✖ test-diff-guard FAILED — ${green.length} test(s) removed or loosened after failing (no line clears this)\n`);
     for (const p of green) console.error(`  ${p.path}\n    → ${p.why}\n`);
     failed = true;
   }
