@@ -29,6 +29,7 @@ export const standingCopy = defineCopy('money.standing', {
   'Part empty': 'Holds nothing',
   'Unread note': 'Left out of the total because it couldn’t be read: {parts}.',
   'Missing note': 'Left out of the total because they couldn’t be read: {assets}.',
+  'Elsewhere note': 'Not counted, because it couldn’t be read here: what your wallet holds on {networks}.',
   'Unpriced note': 'Not counted, because no price is published for them: {assets}.',
   'Held stale': 'Stale',
   'Held unknown': 'Not known',

@@ -44,7 +44,7 @@ async function show(): Promise<HTMLElement> {
               status={{ venue: { displayName: 'TEST venue' } } as never}
               partner={{ state: 'unread' } as never}
               venue={{ data: { asOf: '2026-12-04T00:00:00.000Z', rows: [] as never }, failure: null }}
-              wallet={{ data: { ok: false } } as never}
+              networks={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
             />
           </TestPolledProvider>
         </TestWalletProvider>
