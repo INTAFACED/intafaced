@@ -1268,8 +1268,8 @@ export class UserVenueDoor {
   /**
    * How far past the market an order may still trade, for every order whoever sends it: the wider of the owner's two tolerances,
    * from the venue's mark (at most a minute old) or, past that, from the best price read now. A close gets twice the room and is
-   * refused only on a price read now, so a fast market or a venue that doesn't answer never holds one back. A trigger order is
-   * not judged here. Spot with no price is `assertMarketProtection`'s to refuse.
+   * refused only on a price read now, so a fast market or a venue that doesn't answer never holds one back. A trigger order and
+   * our own engine's exits are not judged here. Spot with no price is `assertMarketProtection`'s to refuse.
    */
   private async assertWithinReach(venue: UserVenue, intent: PlaceUserOrderIntent): Promise<void> {
     const reach = Math.max(this.deps.closeSlippageBps ?? 0, this.deps.slippageCapBps ?? 0);
@@ -2558,7 +2558,7 @@ export class UserVenueDoor {
     try {
       if (!opts.ownWorstPrice)
         finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
-      finalIntent = await eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order));
+      if (!caller.protectionEngine) finalIntent = await eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order));
       finalIntent = await eachOrder(
         finalIntent,
         async (order) =>
