@@ -199,7 +199,9 @@ describe('cancelling many orders is one review of a fixed list', () => {
   it('more orders than one request takes go out in as many as it needs, after the one confirm that said so', async () => {
     showMany([buy('0x01'), buy('0x02'), buy('0x03')], 2);
     await press('Cancel all in ETH-PERP (3)');
-    expect(document.querySelector('[data-testid="venue-cancel-ask"]')?.textContent).toContain('3 open orders are cancelled in 2 requests');
+    expect(document.querySelector('[data-testid="venue-cancel-ask"]')?.textContent).toContain(
+      '3 open orders are cancelled. TEST venue takes at most 2 in one request',
+    );
     expect(run).not.toHaveBeenCalled();
     await confirm('Cancel 3 orders');
     expect(sentIds()).toEqual([['0x01', '0x02'], ['0x03']]);
