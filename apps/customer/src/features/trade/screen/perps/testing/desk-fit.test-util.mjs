@@ -40,8 +40,10 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
 function moreCandles(asked, like = 'ETH-PERP') {
   const url = new URL(asked.replace('chart-candles', 'candles'));
   url.searchParams.set('symbol', like);
+  const older = url.searchParams.has('before');
+  url.searchParams.delete('before');
   const { status, json } = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
-  return { status, json: { ...json, depth: 720 } };
+  return { status, json: { ...json, value: older ? [] : json.value, depth: 720 } };
 }
 
 export async function publishLiveFigures(page, overrides = {}) {
