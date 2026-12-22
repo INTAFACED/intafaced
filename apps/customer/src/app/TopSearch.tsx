@@ -11,6 +11,7 @@ import { useEventListener, useWhenSet } from '../shared/outside';
 import { openSearch, useSearchBox } from '../shared/search-entry';
 
 const Finder = lazy(() => import('./Finder'));
+const HELD_WHILE_LOADING = new Set('Backspace Delete Enter Tab ArrowUp ArrowDown ArrowLeft ArrowRight Home End PageUp PageDown'.split(' '));
 
 export type Kind = 'all' | 'markets' | 'screens' | 'help' | 'activity';
 
@@ -79,13 +80,14 @@ export function TopSearch({ held, words, helpCap, desk }: { held: Held; desk?: b
     setKind('all');
   }
   function holdEarlyKey(event: globalThis.KeyboardEvent) {
-    const erase = event.key === 'Backspace';
-    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || (!erase && event.key.length !== 1)) return false;
+    const letter = event.key.length === 1;
+    if (event.isComposing || (letter ? event.metaKey || event.ctrlKey || event.altKey : !HELD_WHILE_LOADING.has(event.key))) return false;
     event.preventDefault();
     event.stopPropagation();
+    if (!letter && event.key !== 'Backspace') return true;
     const first = !typedEarly.current;
     typedEarly.current = true;
-    setQuery((text) => (erase ? (first ? '' : text.slice(0, -1)) : (first ? '' : text) + event.key));
+    setQuery((text) => (letter ? (first ? '' : text) + event.key : first ? '' : text.slice(0, -1)));
     return true;
   }
   function close(restoreFocus = false) {
