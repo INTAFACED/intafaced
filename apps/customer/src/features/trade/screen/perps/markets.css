@@ -52,8 +52,55 @@
   background: var(--lit-solid-bg-raised);
   box-shadow: var(--lit-solid-shadow);
 }
-.pdm-menu > [aria-checked='true'] {
+.pdm-menu [aria-checked='true'] {
   background: var(--lit-solid-bg-raised);
+}
+.pdm-menu-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+/* At a computer's width the list lies over the whole window, so a narrow panel never cuts it. */
+.pdm-menu[popover] {
+  position: fixed;
+  inset: auto;
+  max-inline-size: 23rem;
+  max-block-size: calc(100dvh - 1rem);
+  margin: 0;
+  overflow-y: auto;
+  color: var(--lit-text-1);
+}
+.pdm-menu[popover]:not(:popover-open) {
+  display: none;
+}
+.pdm-menu[popover] .pdm-menu-group + .pdm-menu-group {
+  margin-block-start: 0.21875rem;
+  padding-block-start: 0.21875rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdm-menu-title {
+  padding: 0.3515625rem 0.4375rem 0.21875rem;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.pdm-menu[popover] [role^='menuitem'] {
+  justify-content: flex-start;
+  gap: 0.4375rem;
+}
+.pdm-menu[popover] [role='menuitemradio']::before {
+  content: '' / '';
+  inline-size: 0.75rem;
+  flex: none;
+}
+.pdm-menu[popover] [role='menuitemradio'][aria-checked='true']::before {
+  content: '✓' / '';
+}
+.pdm-menu [data-count]::after {
+  content: attr(data-count) / '';
+  margin-inline-start: auto;
+  padding-inline-start: 0.875rem;
+  color: var(--lit-text-3);
+  font-variant-numeric: tabular-nums;
 }
 .pdm-menu-note,
 .pdm-notice,
@@ -63,6 +110,10 @@
   padding-inline: 0.4375rem;
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
+}
+
+.pdm-notice p {
+  margin: 0;
 }
 
 /* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with no bar. */
@@ -88,6 +139,10 @@
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
 }
+/* The chosen row alone is coloured: its last cell, pinned over the row's end for the keys, would cover half a figure. */
+.pdm-table .lt-table tbody tr[data-selected] td {
+  background: none;
+}
 /* The redesign's chosen market: its row tinted about 13% in the colour of the panel's link square. */
 [data-type='watchlist']:has(.color-chip[data-group='1']) {
   --pdm-pick: var(--lit-link-3);
@@ -101,13 +156,21 @@
 [data-type='watchlist']:has(.color-chip[data-group='4']) {
   --pdm-pick: var(--lit-link-4);
 }
-[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected],
-[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] td {
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
   background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
 }
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected],
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] td {
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
+}
+/* On the desk's glass the tint is fainter and the row's edge carries the colour, white where the list is in no group. */
+.pd[data-summit-surface] [data-type='watchlist'] {
+  &:has(.color-chip[data-group='none']) {
+    --pdm-pick: var(--lit-text-1);
+  }
+  &[data-type] .pdm-table .lt-table tbody tr[data-selected] {
+    background: color-mix(in srgb, var(--pdm-pick) 8%, transparent);
+    box-shadow: inset 0.125rem 0 var(--pdm-pick);
+  }
 }
 .pdm-table .lt-market-pick {
   min-block-size: 1.53125rem;
@@ -141,9 +204,6 @@
 /* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
    mark beside the list's name. */
 @container room (min-width: 1024px) {
-  .pdm-head {
-    min-block-size: 1.875rem;
-  }
   /* The heads follow the list's name at once, as S01 draws them: 41 from the name's middle to theirs at 1710 (the 40px
      header row alone leaves 38.5). */
   .pdm-table {
@@ -160,26 +220,23 @@
     container: markets / inline-size;
   }
   /* S01 at 1710: the ranks 16 in, the market's words 49.5 in from the panel's edge. */
-  .pdm-table .lt-table-dense th:nth-child(1) {
+  .pdm-table .lt-table-dense th[data-col-key='rank'] {
     min-inline-size: 10.9cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(2) {
+  .pdm-table .lt-table-dense th[data-col-key='market'] {
     min-inline-size: 20.9cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(3) {
+  .pdm-table .lt-table-dense th[data-col-key='dayChange'] {
     min-inline-size: 17.1cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(4) {
+  .pdm-table .lt-table-dense th[data-col-key='dayChangePct'] {
     min-inline-size: 18.3cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(5) {
+  .pdm-table .lt-table-dense th[data-col-key='price'] {
     min-inline-size: 15cqi;
   }
-  .pdm-table .lt-table-dense th:nth-child(6) {
+  .pdm-table .lt-table-dense th[data-col-key='dayVolume'] {
     min-inline-size: 16.8cqi;
-  }
-  .pdm-table .lt-table-dense :is(th, td):nth-child(6) {
-    padding-inline-end: 0.21875rem;
   }
   .pdm-table .lt-table-dense :is(th, td):first-child {
     padding-inline-start: 1rem;
@@ -207,6 +264,12 @@
     .pdm-table .lt-market-full {
       font-size: var(--lit-type-label-size);
     }
+    .pdm-table .lt-table-dense th[data-col-key='dayChange'] {
+      min-inline-size: 16.2cqi;
+    }
+    .pdm-table .lt-table-dense th[data-col-key='dayChangePct'] {
+      min-inline-size: 16.8cqi;
+    }
   }
   .pdm-test {
     position: absolute;
@@ -214,6 +277,96 @@
     inset-inline-end: 0;
     padding: 0;
   }
+}
+
+/* What the list says lies over its foot, so no row moves under the pointer. */
+@container room (min-width: 1024px) {
+  .pdm-notice {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline: calc(-1 * var(--pd-inset));
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4375rem;
+    min-block-size: 2.5rem;
+    padding-block: 0;
+    padding-inline: var(--pd-inset);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+  }
+}
+
+/* A short panel (a 1440 window's rail) gives its height to markets: the head's "+" is the only one, and what the list says
+   takes its own room under the rows. */
+.pdm[data-short] > .pdm-notice {
+  position: static;
+  flex: none;
+  order: 1;
+  margin-inline: calc(-1 * var(--pd-inset));
+}
+.pdm[data-short]:has(> .pdm-notice) {
+  --pdm-said: 2.5rem;
+}
+:root[data-product] .pd[data-summit-surface] .pd-room [data-type='watchlist'] .pd-panel-body .pdm[data-short] > .pdm-table {
+  max-block-size: max(3.25rem, 1.5rem + round(down, 100% - 1.5rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
+}
+
+/* A row whose figure is not the column's own (a spot market's last trade in a list of marks) says which it is. */
+.pdm-figure {
+  margin-inline-end: 0.3515625rem;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+
+/* A new price tints only the digits that changed, and fades. The two beats are one fade under two names: taking turns restarts it
+   without replacing the element, which would make the browser match the whole desk's styles again for every price. */
+.pdm-tick {
+  animation: pdm-tick 900ms var(--lit-ease);
+}
+.pdm-tick[data-beat='1'] {
+  animation-name: pdm-tick-again;
+}
+.pdm-tick[data-way='up'] {
+  --pdm-way: var(--lit-up-text);
+}
+.pdm-tick[data-way='down'] {
+  --pdm-way: var(--lit-down-text);
+}
+@keyframes pdm-tick {
+  from,
+  40% {
+    color: var(--pdm-way, currentcolor);
+  }
+}
+@keyframes pdm-tick-again {
+  from,
+  40% {
+    color: var(--pdm-way, currentcolor);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdm-tick[data-beat] {
+    animation: none;
+  }
+}
+
+/* A row being carried, and the line where it would land. */
+.pdm-table[data-moving] {
+  user-select: none;
+  & .lt-table tbody tr {
+    cursor: grabbing;
+  }
+}
+.pdm-table .lt-table tbody tr[data-dragged] {
+  opacity: 0.5;
+}
+.pdm-table .lt-table tbody tr[data-drop='before'] td {
+  box-shadow: inset 0 0.125rem 0 var(--lit-text-1);
+}
+.pdm-table .lt-table tbody tr[data-drop='after'] td {
+  box-shadow: inset 0 -0.125rem 0 var(--lit-text-1);
 }
 
 /* The keys that move a row of a person's own list or take it off. With a pointer that hovers they lie over that row's
@@ -281,7 +434,7 @@
   align-self: stretch;
   align-items: center;
   gap: 0.4375rem;
-  min-block-size: 2.5rem;
+  min-block-size: 1.75rem;
   border-radius: 0;
 }
 .pdm-foot-add svg {
@@ -364,6 +517,88 @@
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pdm-hit-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pdm-hit-cell:first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+.pdm-hit-cell[data-key] {
+  flex: none;
+  min-inline-size: 1.75rem;
+}
+.pdm-hit {
+  border-radius: var(--lit-radius-panel);
+}
+.pdm-hit[data-lit] {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
+.pdm-hit-coin {
+  overflow: hidden;
+  color: var(--lit-text-3);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdm-hit-live {
+  flex: none;
+  margin-inline-start: auto;
+}
+.pdm-hit-figures {
+  display: flex;
+  gap: 0.4375rem;
+  font-weight: 400;
+}
+/* A widget head's own market search: its results lie over the window beside the field. */
+.pdm-find {
+  position: fixed;
+  inset: auto;
+  inline-size: 19rem;
+  margin: 0;
+  padding: 0.21875rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: var(--lit-solid-shadow);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-body-size);
+}
+.pdm-find .pdm-hit {
+  gap: 0.5234375rem;
+  padding-inline: 0.4375rem;
+  cursor: pointer;
+}
+.pdm-hit-held {
+  margin-inline-start: auto;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+/* It opens upward over the desk and keeps one height, so the field stays put while the results change. */
+.pdm-search[data-summit] {
+  block-size: min(27.4765625rem, var(--available-height, 70vh));
+}
+.pdm-search[data-summit] .pdm-results {
+  max-block-size: none;
+}
+.pdm-search .pdm-hit .pdm-hit-open:hover {
+  background: transparent;
+}
+.pdm-search[data-summit] .pdm-hit-kind,
+.pdm-find .pdm-hit-kind {
+  flex: none;
+  padding-inline: 0.3125rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: 0.25rem;
+  font-size: var(--lit-type-micro-size);
+}
+.pdm-search[data-summit] .pdm-hit[data-kind='spot'] .pdm-hit-kind,
+.pdm-find .pdm-hit[data-kind='spot'] .pdm-hit-kind {
+  border-style: dashed;
 }
 
 /* Naming a list in the switcher: its field, then Save and Cancel. */
