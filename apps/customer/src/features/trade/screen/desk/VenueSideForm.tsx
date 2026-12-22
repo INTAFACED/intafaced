@@ -997,7 +997,10 @@ export function VenueSideForm({
                 ask: ask === null ? perp('Side empty') : displayAmount(ask),
               })}
               aria-label={d('Price')}
-              onFocus={() => setInPrice(true)}
+              onFocus={() => {
+                setInPrice(true);
+                if (price === '') setOwnPrice(true);
+              }}
               onBlur={() => {
                 setInPrice(false);
                 if (typedPrice === '') setOwnPrice(false);

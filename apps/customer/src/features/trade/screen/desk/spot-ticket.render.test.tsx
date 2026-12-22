@@ -131,8 +131,8 @@ afterEach(() => {
 });
 
 interface Shown {
-  bid?: string;
-  ask?: string;
+  bid?: string | null;
+  ask?: string | null;
   worst?: string;
   tif?: 'GTC' | 'GTD';
   reads?: VenueAccount;
@@ -254,6 +254,17 @@ describe('the spot ticket on the desk', () => {
     await press(button('Clear'));
     expect(input('spot-ticket-price').value).toBe('5.4');
     expect(input('perps-ticket-size').value).toBe('');
+  });
+
+  // Catches: the book's price landing in the empty box a person is typing in, so 80 is sent as 8080.
+  it('a price box entered while it was empty stays the person’s own; left empty, it follows the book again', async () => {
+    await show({ bid: null, ask: null });
+    expect(input('spot-ticket-price').value).toBe('');
+    await act(async () => input('spot-ticket-price').focus());
+    await show({ ask: '80' });
+    expect(input('spot-ticket-price').value).toBe('');
+    await act(async () => input('spot-ticket-price').blur());
+    expect(input('spot-ticket-price').value).toBe('80');
   });
 
   // Catches: a buy with exits sent as a plain order, or placed on the first press before its exits were shown.
