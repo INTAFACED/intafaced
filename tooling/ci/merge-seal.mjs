@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { classify, reachesLook, reachesMoneyScreens, SHARD_COUNT } from './ci-affected.mjs';
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
-import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
+import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, leftSteps, pickWalks, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
 import { runJobs } from './run-jobs.mjs';
@@ -21,6 +21,7 @@ import { flowsOf, STACK } from './critical-flows.mjs';
 import { WORKFLOW_FILE } from './workflow-writes.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { ALSO_RUN } from '../scripts/journey-shards.mjs';
 
 export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
@@ -106,6 +107,19 @@ export const steplessReds = (report, files) =>
       money: true,
       kind: state,
     }));
+
+// Main walks no journey off the launch list, so no run of main can show that a step of one was red before. The body says it
+// instead, on a `Left-or-replaced:` line. A step of a journey main walks is never excused that way.
+export function lessLeft({ red, journeys, body }) {
+  const walked = new Set([...ALSO_RUN, ...journeys.map((j) => j.id)]);
+  const left = leftSteps(body);
+  const off = (x) => /#\d+$/.test(x.step) && !walked.has(journeyOf(x.step));
+  return red
+    .filter((x) => !(off(x) && left.has(x.step)))
+    .map((x) =>
+      off(x) ? { ...x, why: `${x.why}; not a launch step: if it never worked, name it on a \`Left-or-replaced:\` line of the body` } : x,
+    );
+}
 
 // A step red here that main's own run has red in the same way is main's: this change adds no failure of its own
 // (project-state decision PR #4578). `mainRed`: main's own reds, step to state. That doesn't excuse a step whose entry on the
@@ -263,7 +277,7 @@ async function readJourneys({ repo, pull, files, io, journeys = journeysAt(ROOT)
   const changesList = files === null || files.includes(JOURNEYS_PATH);
   const headJourneys = changesList ? JSON.parse(await io.text(JOURNEYS_PATH, head)) : journeys;
   const judged = (newest, over = {}) => [...judgeOwn({ newest, journeys, target: newest.ran, ...over }), ...steplessReds(newest, picked)];
-  const red = judged(report, { headJourneys });
+  const red = lessLeft({ red: judged(report, { headJourneys }), journeys: [...journeys, ...headJourneys], body: pull.body });
   const reds = new Set(red.map((x) => journeyOf(x.step)));
   const main = reds.size ? await mainReference({ repo, head, journeys: reds, io }) : null;
   const mainRed = main ? redsOnMain(judged(main)) : new Map();
