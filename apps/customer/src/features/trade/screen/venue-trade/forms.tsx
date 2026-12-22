@@ -85,7 +85,6 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
 
 function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () => void }) {
   const vt = venueConvertCopy.useCopy().t;
-  const desk = useAppProduct() === 'desktop';
   const { conversion, pair, cap } = trade;
   const converting = trade.tab === 'convert';
   return (
