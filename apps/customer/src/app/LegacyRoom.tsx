@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { lazyRoom } from '../shared/lazy-room';
+import { type Product, useProduct } from '../shared/product';
 import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
 import { findRoom } from './navigation';
@@ -37,12 +38,13 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
   '/uc/withdraw/approvals',
 ]);
 
-function roomFrame(area: LegacyArea, path: string): string | null {
+function roomFrame(area: LegacyArea, path: string, product: Product): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   if (isAlgoRoom(path)) return 'desk-room algo-room';
   const room = findRoom(route);
   if (room && ['/agents', '/agents/:agentId', '/p2p', '/support/tickets/:ticketId'].includes(room.path)) return null;
+  if (room?.path === '/agents/new' && product === 'desktop') return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
   if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';
@@ -51,6 +53,7 @@ function roomFrame(area: LegacyArea, path: string): string | null {
 
 export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
   const { t } = appCopy.useCopy();
+  const product = useProduct();
   const view =
     area === 'money' ? (
       <MoneyRoutes path={path} />
@@ -63,7 +66,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
-  const frame = roomFrame(area, path);
+  const frame = roomFrame(area, path, product);
   const content = <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>;
   return frame ? <div className={frame}>{content}</div> : content;
 }

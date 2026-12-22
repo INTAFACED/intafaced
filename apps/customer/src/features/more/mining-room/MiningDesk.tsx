@@ -110,67 +110,69 @@ export function MiningDesk({
   const scope = miningCopy.useCopy().t('scope');
   const reads = useMiningReads();
   return (
-    <Workspace
-      label={title}
-      sideLabel={depth.t('tabStatus')}
-      side={side.map((part, index) => (
-        <div className="mn-side" key={index}>
-          {part}
-        </div>
-      ))}
-    >
-      <Pane level={1} title={title} sub={<span>{scope}</span>} />
-      <PaneTabs
-        label={depth.t('sections')}
-        value={value}
-        tabs={TABS.map((tab) => ({ id: tab.id, label: depth.t(tab.key), href: preservePaperHref(tab.href, paper) }))}
-      />
-      <Pane label={depth.t('tabOverview')}>
-        <MiningFigures reads={reads} />
-      </Pane>
-      {main ? (
-        main.map((part, index) => (
-          <Pane flush key={index} label={title}>
-            <div className="mn-body">{part}</div>
-          </Pane>
-        ))
-      ) : (
-        <>
-          <PaneRow cols="var(--ag-pair)">
-            <Pane
-              title={t('workersTitle')}
-              tools={
-                <a className="ag-link" href={preservePaperHref('/mining/workers', paper)}>
-                  {t('allWorkers')}
-                </a>
-              }
-              flush
-            >
-              <WorkersTable workers={reads.workers} limit={10} />
+    <div className="ag-room">
+      <Workspace
+        label={title}
+        sideLabel={depth.t('tabStatus')}
+        side={side.map((part, index) => (
+          <div className="mn-side" key={index}>
+            {part}
+          </div>
+        ))}
+      >
+        <Pane level={1} title={title} sub={<span>{scope}</span>} />
+        <PaneTabs
+          label={depth.t('sections')}
+          value={value}
+          tabs={TABS.map((tab) => ({ id: tab.id, label: depth.t(tab.key), href: preservePaperHref(tab.href, paper) }))}
+        />
+        <Pane label={depth.t('tabOverview')}>
+          <MiningFigures reads={reads} />
+        </Pane>
+        {main ? (
+          main.map((part, index) => (
+            <Pane flush key={index} label={title}>
+              <div className="mn-body">{part}</div>
             </Pane>
-            <Pane
-              title={t('payoutsTitle')}
-              tools={
-                <a className="ag-link" href={preservePaperHref('/mining/rewards', paper)}>
-                  {t('allRewards')}
-                </a>
-              }
-              flush
-            >
-              <PayoutsTable payouts={reads.payouts} limit={10} />
+          ))
+        ) : (
+          <>
+            <PaneRow cols="var(--ag-pair)">
+              <Pane
+                title={t('workersTitle')}
+                tools={
+                  <a className="ag-link" href={preservePaperHref('/mining/workers', paper)}>
+                    {t('allWorkers')}
+                  </a>
+                }
+                flush
+              >
+                <WorkersTable workers={reads.workers} limit={10} />
+              </Pane>
+              <Pane
+                title={t('payoutsTitle')}
+                tools={
+                  <a className="ag-link" href={preservePaperHref('/mining/rewards', paper)}>
+                    {t('allRewards')}
+                  </a>
+                }
+                flush
+              >
+                <PayoutsTable payouts={reads.payouts} limit={10} />
+              </Pane>
+            </PaneRow>
+            <Pane title={t('pendingTitle')} flush>
+              <PendingTable pending={reads.pending} />
             </Pane>
-          </PaneRow>
-          <Pane title={t('pendingTitle')} flush>
-            <PendingTable pending={reads.pending} />
-          </Pane>
-          {journey ? (
-            <Pane flush label={depth.t('journeyTitle')}>
-              <div className="mn-journey">{journey}</div>
-            </Pane>
-          ) : null}
-        </>
-      )}
-    </Workspace>
+            {journey ? (
+              <Pane flush label={depth.t('journeyTitle')}>
+                <div className="mn-journey">{journey}</div>
+              </Pane>
+            ) : null}
+          </>
+        )}
+      </Workspace>
+    </div>
   );
 }
 

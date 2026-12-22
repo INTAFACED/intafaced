@@ -127,69 +127,71 @@ export function AgentsHome({
   if (desktop)
     return (
       <>
-        <Workspace
-          label={title}
-          sideLabel={desk.t('logTitle')}
-          side={
-            <>
-              {chosenAgent ? <ChosenAgent key={chosenAgent.id} agent={chosenAgent} onChanged={fleet.reload} /> : null}
-              <YourAssistant onConnect={() => setSheet({ kind: 'connect' })} />
-              <Templates onPick={(template) => setSheet({ kind: 'new', template })} />
-            </>
-          }
-        >
-          <Pane
-            level={1}
-            title={title}
-            sub={
+        <div className="ag-room">
+          <Workspace
+            label={title}
+            sideLabel={desk.t('logTitle')}
+            side={
               <>
-                <span>{t('lede')}</span>
-                {fleet.resource.status === 'ready' ? (
-                  <span>{t('readAt', { time: clockTime(Date.parse(fleet.resource.data.readAt), timeZone) })}</span>
-                ) : null}
+                {chosenAgent ? <ChosenAgent key={chosenAgent.id} agent={chosenAgent} onChanged={fleet.reload} /> : null}
+                <YourAssistant onConnect={() => setSheet({ kind: 'connect' })} />
+                <Templates onPick={(template) => setSheet({ kind: 'new', template })} />
               </>
             }
-            tools={<div className="ag-keys">{keys}</div>}
-          />
-          {pauseFailed ? (
-            <div className="ag-notice">
-              <AppFailure result={pauseFailed} />
-            </div>
-          ) : null}
-          <Pane label={t('heroLabel')}>
-            {fleet.resource.status === 'ready' ? (
-              fleet.resource.data.agents.length > 0 ? (
-                <DeskFigures fleet={fleet.resource.data} />
-              ) : (
-                <div className="ag-figs">
-                  <Hero fleet={fleet.resource.data} />
-                </div>
-              )
-            ) : (
-              <AppRead resource={fleet.resource} retry={fleet.reload} rows={1}>
-                {() => null}
-              </AppRead>
-            )}
-          </Pane>
-          {agents && agents.length > 0 ? (
+          >
             <Pane
-              title={t('heroLabel')}
-              count={agents.length}
-              tools={<PanelLink onPress={() => onTab('Sessions')}>{t('sessionHistory')}</PanelLink>}
-              flush
-            >
-              <FleetDesk agents={agents} chosen={chosenAgent?.id ?? null} onChoose={setChosen} onChanged={fleet.reload} />
+              level={1}
+              title={title}
+              sub={
+                <>
+                  <span>{t('lede')}</span>
+                  {fleet.resource.status === 'ready' ? (
+                    <span>{t('readAt', { time: clockTime(Date.parse(fleet.resource.data.readAt), timeZone) })}</span>
+                  ) : null}
+                </>
+              }
+              tools={<div className="ag-keys">{keys}</div>}
+            />
+            {pauseFailed ? (
+              <div className="ag-notice">
+                <AppFailure result={pauseFailed} />
+              </div>
+            ) : null}
+            <Pane label={t('heroLabel')}>
+              {fleet.resource.status === 'ready' ? (
+                fleet.resource.data.agents.length > 0 ? (
+                  <DeskFigures fleet={fleet.resource.data} />
+                ) : (
+                  <div className="ag-figs">
+                    <Hero fleet={fleet.resource.data} />
+                  </div>
+                )
+              ) : (
+                <AppRead resource={fleet.resource} retry={fleet.reload} rows={1}>
+                  {() => null}
+                </AppRead>
+              )}
             </Pane>
-          ) : null}
-          <PaneRow cols="var(--ag-lower)" fill>
-            <Pane flush fill label={desk.t('catalogue')}>
-              {catalogue}
-            </Pane>
-            <Pane title={t('feedTitle')} tools={<PanelLink onPress={() => onTab('Activity')}>{t('allActivity')}</PanelLink>} flush fill>
-              <Feed log={log} reload={reload} agents={agents ?? []} />
-            </Pane>
-          </PaneRow>
-        </Workspace>
+            {agents && agents.length > 0 ? (
+              <Pane
+                title={t('heroLabel')}
+                count={agents.length}
+                tools={<PanelLink onPress={() => onTab('Sessions')}>{t('sessionHistory')}</PanelLink>}
+                flush
+              >
+                <FleetDesk agents={agents} chosen={chosenAgent?.id ?? null} onChoose={setChosen} onChanged={fleet.reload} />
+              </Pane>
+            ) : null}
+            <PaneRow cols="var(--ag-lower)" fill>
+              <Pane flush fill label={desk.t('catalogue')}>
+                {catalogue}
+              </Pane>
+              <Pane title={t('feedTitle')} tools={<PanelLink onPress={() => onTab('Activity')}>{t('allActivity')}</PanelLink>} flush fill>
+                <Feed log={log} reload={reload} agents={agents ?? []} />
+              </Pane>
+            </PaneRow>
+          </Workspace>
+        </div>
         {sheets}
       </>
     );

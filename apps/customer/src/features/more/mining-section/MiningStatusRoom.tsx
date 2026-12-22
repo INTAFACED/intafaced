@@ -86,6 +86,36 @@ export function MiningStatusRoom({ paper }: { paper: boolean }) {
     </div>
   );
   const roomExplain = <p>{pool.t('statusNote')}</p>;
+  const publicReading = (
+    <KitRead resource={health.resource} retry={health.reload}>
+      {(s) => (
+        <>
+          <KeyValue
+            rows={[
+              { label: t('process'), value: <Copy k="responding" /> },
+              { label: t('ledger'), value: <Copy k={s.ledger.status === 'configured' ? 'configured' : 'absent'} /> },
+              { label: t('store'), value: <Copy k={s.pg.status === 'configured' ? 'configured' : 'absent'} /> },
+              {
+                label: t('jobs'),
+                value: s.jobs.length ? (
+                  s.jobs.map((job, i) => (
+                    <span className="lt-mono" lang="und" dir="ltr" key={i}>
+                      {job}{' '}
+                    </span>
+                  ))
+                ) : (
+                  <Copy k="noJobs" />
+                ),
+              },
+            ]}
+          />
+          <Button tone="secondary" onClick={health.reload}>
+            <Copy k="refresh" />
+          </Button>
+        </>
+      )}
+    </KitRead>
+  );
   const roomRelated = (
     <div lang={languageFor('publicStatus')} dir={directionFor('publicStatus')}>
       <details>
@@ -95,34 +125,7 @@ export function MiningStatusRoom({ paper }: { paper: boolean }) {
         <p className="lt-hint">
           <Copy k="readScope" />
         </p>
-        <KitRead resource={health.resource} retry={health.reload}>
-          {(s) => (
-            <>
-              <KeyValue
-                rows={[
-                  { label: t('process'), value: <Copy k="responding" /> },
-                  { label: t('ledger'), value: <Copy k={s.ledger.status === 'configured' ? 'configured' : 'absent'} /> },
-                  { label: t('store'), value: <Copy k={s.pg.status === 'configured' ? 'configured' : 'absent'} /> },
-                  {
-                    label: t('jobs'),
-                    value: s.jobs.length ? (
-                      s.jobs.map((job, i) => (
-                        <span className="lt-mono" lang="und" dir="ltr" key={i}>
-                          {job}{' '}
-                        </span>
-                      ))
-                    ) : (
-                      <Copy k="noJobs" />
-                    ),
-                  },
-                ]}
-              />
-              <Button tone="secondary" onClick={health.reload}>
-                <Copy k="refresh" />
-              </Button>
-            </>
-          )}
-        </KitRead>
+        {publicReading}
         <p className="lt-hint">
           <Copy k="boundaries" />
         </p>
@@ -139,8 +142,30 @@ export function MiningStatusRoom({ paper }: { paper: boolean }) {
         value="Status"
         title={routes.t('status')}
         paper={paper}
-        side={[roomExplain, roomRelated]}
-        main={[roomFigures, roomPanels]}
+        side={[
+          roomExplain,
+          <div key="scope" lang={languageFor('readScope')} dir={directionFor('readScope')}>
+            <p className="lt-hint">
+              <Copy k="readScope" />
+            </p>
+            <p className="lt-hint">
+              <Copy k="boundaries" />
+            </p>
+            <a className="lt-link lt-link-alone" href="/more">
+              <Copy k="more" />
+            </a>
+          </div>,
+        ]}
+        main={[
+          <div key="reading" className="lt-stack">
+            {roomFigures}
+            <h2 lang={languageFor('publicStatus')} dir={directionFor('publicStatus')}>
+              <Copy k="publicStatus" />
+            </h2>
+            {publicReading}
+          </div>,
+          roomPanels,
+        ]}
       />
     );
   return (
