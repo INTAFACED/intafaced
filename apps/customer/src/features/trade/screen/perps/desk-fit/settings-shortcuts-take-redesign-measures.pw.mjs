@@ -85,6 +85,8 @@ for (const [width, height] of [
     const panel = await boxOf(shortcuts.locator('[role="tabpanel"]'));
     expect(rail.width).toBeCloseTo(120, 0);
     expect(rail.right).toBeLessThanOrEqual(panel.left + 0.5);
+    const chosen = await boxOf(shortcuts.locator('[role="tab"][aria-selected="true"]'));
+    expect(panel.left - chosen.right, 'the chosen group stands clear of its keys').toBeGreaterThanOrEqual(8);
     const row = shortcuts.locator('.lo-kb-row').first();
     expect((await boxOf(row)).height).toBeCloseTo(46, 0);
     const kbd = row.locator('kbd').first();

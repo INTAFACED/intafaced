@@ -1,12 +1,13 @@
 import { useState, type FocusEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { TriangleAlert } from 'lucide-react';
-import { fmtPct, fmtPrice } from '../../../../data';
+import { fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
 import { dec } from '../../../../data/decimal';
-import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../venue-api';
 import { venueProtectCopy } from './venue-protect-copy';
 import { useBalance, useDeskView } from './desk-view';
+import { Explained } from './explained';
 import { signOf } from './history-tables';
 import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
@@ -49,19 +50,19 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
   const { t } = positionCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   const shown = useBalance();
-  if (stop.kind === 'unread') return <span title={t('Stop unread')}>—</span>;
+  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{UNKNOWN}</Explained>;
   if (stop.kind === 'none')
     return (
-      <span className="pd-stop-none" title={t('No stop said')}>
+      <Explained words={t('No stop said')} as={<span className="pd-stop-none" />}>
         <TriangleAlert size={12} aria-hidden="true" />
         {t('No stop')}
-      </span>
+      </Explained>
     );
   if (stop.kind === 'lost') {
     const was = stop.stop.currentTrigger ?? stop.stop.triggerPrice;
     const said = was === null ? p('Lost stop no price') : p('Lost stop', { price: shown(displayAmount(was)) });
     return (
-      <span className="pd-stop-none" title={said}>
+      <Explained words={said} as={<span className="pd-stop-none" />}>
         <TriangleAlert size={12} aria-hidden="true" />
         <span aria-hidden="true">
           {t('No stop')}
@@ -70,12 +71,12 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
         <span className="lit-sr" role="alert" data-testid="position-lost-stop" data-protection={stop.stop.id}>
           {said}
         </span>
-      </span>
+      </Explained>
     );
   }
   const part = stop.part && t('Stop part said', { covers: shown(displayAmount(stop.part.covers)), of: shown(displayAmount(stop.part.of)) });
   return (
-    <span title={part ?? undefined}>
+    <Explained words={part}>
       {shown(fmtPrice(stop.price, tick))}
       {stop.others > 0 ? <small> {t('Stop more', { count: String(stop.others) })}</small> : null}
       {part ? (
@@ -87,7 +88,7 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
           <span className="lit-sr">{part}</span>
         </>
       ) : null}
-    </span>
+    </Explained>
   );
 }
 
@@ -99,7 +100,7 @@ export function LiquidationAway({ position }: { position: VenuePosition }) {
   const left = liquidationDistance(position);
   const at = dec(left);
   if (hideBalances || at === null || at > SHOWN_UNDER) return null;
-  return <small className="pd-liq-away"> {t('Liquidation away', { distance: fmtPct(left, { signed: false }) })}</small>;
+  return <small className="pd-liq-away" data-away={t('Liquidation away', { distance: fmtPct(left, { signed: false }) })} />;
 }
 
 function unitOf(rows: readonly VenuePosition[], perps: readonly VenueMarket[]): string | null {
@@ -136,7 +137,7 @@ export function PositionTotals({
       <span>
         {name}{' '}
         <b className="lt-num" data-total={column} {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(fmtPrice(value, '0.01'))}
+          {shown(displayCents(value))}
         </b>
       </span>
     );

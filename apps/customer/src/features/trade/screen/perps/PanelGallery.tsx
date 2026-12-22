@@ -18,6 +18,7 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button } from '@intafaced/ui/lit';
 import type { Widget, WidgetView } from '../summit/desk-plan';
 import { perpsCopy } from './copy';
@@ -25,7 +26,7 @@ import { DeskIcon } from './desk-icons';
 import { dragCopy } from './frame/drag-copy';
 import type { WidgetAdder } from './frame/widget-adder';
 import { PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
-import { PANEL_THUMBS } from './panel-thumbs';
+import { DESKTOP_THUMBS, PANEL_THUMBS } from './panel-thumbs';
 import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
@@ -72,6 +73,8 @@ export function PanelGallery({
 }) {
   const { t } = perpsCopy.useCopy();
   const { t: d } = dragCopy.useCopy();
+  const wide = useAppProduct() === 'desktop';
+  const thumbs = wide ? DESKTOP_THUMBS : PANEL_THUMBS;
   const { id, key } = usePopover(open, () => setOpen(false));
   const leave = useLeaving(open || null, focusOnOpen);
   const widgets: Widget[] = [...types.map((type) => ({ type })), ...(views ? VIEWS.map((view) => ({ type: 'asset' as const, view })) : [])];
@@ -114,7 +117,7 @@ export function PanelGallery({
                 tone="bare"
                 className="lo-widget-card"
                 disabled={refusal !== null}
-                title={refusal ? undefined : d('Drag card')}
+                title={wide && !refusal ? d('Drag card') : undefined}
                 onPointerDown={(e) => adder.drag(e, widget, t(name), () => setOpen(false))}
                 onClick={() => {
                   setOpen(false);
@@ -126,7 +129,7 @@ export function PanelGallery({
                 <span className="lo-widget-title">{t(name)}</span>
                 {refusal ? <span className="lo-menu-sub">{t(refusal === 'there' ? 'On the desk' : 'No room')}</span> : null}
                 <span className="lo-thumb" aria-hidden="true">
-                  {PANEL_THUMBS[view ?? type] ?? <Icon />}
+                  {thumbs[view ?? type] ?? <Icon />}
                 </span>
               </Button>
             );

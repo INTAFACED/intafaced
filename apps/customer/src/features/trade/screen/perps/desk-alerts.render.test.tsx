@@ -542,6 +542,7 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alerts"]')).toBeNull();
   });
 
+  // Catches: an alert that disappears once it fires, so the trader can't see when or turn it on again.
   it('a fired alert shows in Activity with its price and time, stays in Manage as fired, and is there after a reload (#12735, #16338)', async () => {
     const firedAt = '2026-12-12T09:30:00.000Z';
     const fired = row({ status: 'fired', firedAt });
@@ -807,6 +808,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
   };
   const outcome = () => q('[data-testid="perps-alert-outcome"]')?.textContent;
 
+  // Catches: a choice in the form that never reaches the request, so the alert fires once where every time was chosen; the field is optional.
   it('offers a repeat, an end, the price it watches and a note, and sends each one chosen', async () => {
     answers['notify.createAlert'] = () => refusal(500, 'INTERNAL_SERVER_ERROR');
     await open({ mode: 'create', symbol: 'BTC-PERP', price: '61000' });
@@ -840,6 +842,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     ]);
   });
 
+  // Catches: a repeat, end or note on offer where the service has no limit set, so saving is always refused.
   it('shows no control the server would refuse: no repeat, end or note where it sets no limit for them', async () => {
     answers['notify.alertQuota'] = () => trpc({ ...QUOTA, limits: { expiryDays: null, textLength: null, frequencies: ['once'] } });
     await open({ mode: 'create' });
@@ -848,6 +851,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     expect(choice('Price watched')).toBeDefined();
   });
 
+  // Catches: the form changing the trader's own above or below while they type, or an alert that fires the moment it is saved without a word before.
   it('picks above or below from the price against the mark until the person picks, and says when it would fire at once', async () => {
     await open({ mode: 'create', symbol: 'BTC-PERP', price: '59000' });
     expect(trigger().value).toBe('less_than');
@@ -860,6 +864,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     expect(trigger().value).toBe('less_than');
   });
 
+  // Catches: a form opened from the chart that needs the mouse to save, because the focus starts outside it.
   it('Enter saves the form as it opened from a chart price', async () => {
     answers['notify.createAlert'] = () => trpc({ alert: row({ targetPrice: '61000' }), evaluation: LIVE });
     await open({ mode: 'create', symbol: 'BTC-PERP', price: '61000' });
@@ -869,6 +874,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
   });
 
+  // Catches: a paused, fired or run-out alert that is missing or offers a key that can't work; every state is a valid one.
   it('lists every alert with its state, end, note and last change, and only the control its state has', async () => {
     const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
     const hour = (n: number) => new Date(TEST_NOW_MS + n * 3_600_000).toISOString();
@@ -905,6 +911,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
   });
 
+  // Catches: a key that sends the opposite state, or says the alert is on when the answer says it is paused.
   it('pauses an alert, and turns a fired one back on for its next crossing', async () => {
     const fired = row({ status: 'fired', firedAt: '2026-12-12T09:30:00.000Z' });
     answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
@@ -926,6 +933,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     ]);
   });
 
+  // Catches: a copy that quietly loses the note, the repeat or the price watched, all of them optional in the request.
   it('copies an alert into a new one, with its note, repeat and price watched', async () => {
     const kept = row({ condition: 'crossing_down', direction: 'below', frequency: 'every_crossing', source: 'bid', message: 'Buy back' });
     answers['notify.alerts'] = () => trpc({ items: [kept], evaluation: LIVE });
@@ -952,6 +960,7 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     );
   });
 
+  // Catches: a stretch in which nobody watched the price kept from the trader, who then trusts that nothing happened.
   it('says when nobody could check an alert’s price, and when it stopped being checked', async () => {
     const minutes = (n: number) => new Date(TEST_NOW_MS - n * 60_000).toISOString();
     const id = '22222222-2222-4222-8222-222222222222';

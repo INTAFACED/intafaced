@@ -3,13 +3,14 @@ import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-const S01 = { titleToEquity: 28.5, equityToChange: 33.5 };
+const OBSIDIAN = { titleToEquity: 25, equityToChange: 24 };
 
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ]) {
-  test(`desk at ${width}x${height}: the account's equity sits under its title, and its change under it, as S01 spaces them (#12921)`, async ({
+  // Catches: the account's figure drifting from its title, or its change from the figure, when a shared row height moves; types and lint measure nothing, and no other check reads these two gaps.
+  test(`desk at ${width}x${height}: the account's equity sits under its title, and its change under it, as the approved Obsidian panel spaces them (#12921)`, async ({
     page,
   }) => {
     await openTradeDesk(page, width, height);
@@ -23,9 +24,9 @@ for (const [width, height] of [
       const at = title.getBoundingClientRect().top;
       return { titleToEquity: top('.account-balance') - at, equityToChange: top('.account-change') - top('.account-balance') };
     });
-    expect(m.titleToEquity, JSON.stringify(m)).toBeGreaterThanOrEqual(S01.titleToEquity - 1);
-    expect(m.titleToEquity, JSON.stringify(m)).toBeLessThanOrEqual(S01.titleToEquity + 1);
-    expect(m.equityToChange, JSON.stringify(m)).toBeGreaterThanOrEqual(S01.equityToChange - 1);
-    expect(m.equityToChange, JSON.stringify(m)).toBeLessThanOrEqual(S01.equityToChange + 1);
+    expect(m.titleToEquity, JSON.stringify(m)).toBeGreaterThanOrEqual(OBSIDIAN.titleToEquity - 1);
+    expect(m.titleToEquity, JSON.stringify(m)).toBeLessThanOrEqual(OBSIDIAN.titleToEquity + 1);
+    expect(m.equityToChange, JSON.stringify(m)).toBeGreaterThanOrEqual(OBSIDIAN.equityToChange - 1);
+    expect(m.equityToChange, JSON.stringify(m)).toBeLessThanOrEqual(OBSIDIAN.equityToChange + 1);
   });
 }

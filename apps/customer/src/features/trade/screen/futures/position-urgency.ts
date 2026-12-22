@@ -83,7 +83,7 @@ export function inHeldOrder<Row>(rows: readonly Row[], keyOf: (row: Row) => stri
 }
 
 const LIVE_RANK: Partial<Record<string, number>> = { partially_filled: 0, open: 1, pending: 1 };
-export const liveRank = (status: string): number => LIVE_RANK[status] ?? 2;
+const liveRank = (status: string): number => LIVE_RANK[status] ?? 2;
 
 export const liveFirst = <Row>(rows: readonly Row[], statusOf: (row: Row) => string): Row[] =>
   [...rows].sort((a, b) => liveRank(statusOf(a)) - liveRank(statusOf(b)));

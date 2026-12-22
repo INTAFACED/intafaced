@@ -66,7 +66,7 @@ export function pnlByMarket(
 const wonOf = (trades: readonly { afterFees: string | null }[]): number | null =>
   trades.some((t) => t.afterFees === null) ? null : trades.filter((t) => parseAmount(t.afterFees!) > ZERO).length;
 
-export function totalOf(rows: readonly MarketPnl[]): MarketTotals {
+function totalOf(rows: readonly MarketPnl[]): MarketTotals {
   const total = (read: (r: MarketPnl) => string | null) => {
     let sum: Amount = ZERO;
     for (const r of rows) {

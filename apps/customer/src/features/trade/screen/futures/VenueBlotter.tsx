@@ -1,5 +1,6 @@
 import { useBalance, useDeskView } from './desk-view';
 import { useOrderDrop } from './order-drop';
+import { useSendReview } from '../../venue/use-send-review';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -40,7 +41,6 @@ import {
   heldKeys,
   heldTags,
   outcomeText,
-  keepsDraft,
   ReadBack,
   useVenueApi,
   partialEnd,
@@ -427,6 +427,7 @@ function PositionsTable({
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
   const summit = useSummit();
+  const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -501,7 +502,11 @@ function PositionsTable({
         return lost ? (
           <span className="lt-stack-tight">
             {row.symbol}
-            <LostStopWarning stop={lost} testId="position-lost-stop" />
+            {docked ? (
+              <StopCell stop={{ kind: 'lost', stop: lost }} tick={tickOf(row.symbol)} />
+            ) : (
+              <LostStopWarning stop={lost} testId="position-lost-stop" />
+            )}
           </span>
         ) : (
           row.symbol
@@ -546,14 +551,15 @@ function PositionsTable({
     },
     {
       key: 'unrealised',
-      label: t('Position open result'),
+      label: summit || !docked ? t('Position open result') : pos('Result'),
+      chooserLabel: t('Position open result'),
       align: 'end',
       cell: (row) => shown(row.unrealisedPnl),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
       key: 'unrealised-pct',
-      label: summit ? pos('Result percent') : t('Open result percent'),
+      label: docked ? pos('Result percent') : t('Open result percent'),
       chooserLabel: t('Open result percent'),
       align: 'end',
       cell: (row) => pct(openResultRatio(row)),
@@ -575,7 +581,8 @@ function PositionsTable({
     },
     {
       key: 'liquidation',
-      label: t(summit ? 'Liq compact' : 'Liquidation price'),
+      label: t(docked ? 'Liq compact' : 'Liquidation price'),
+      chooserLabel: t('Liquidation price'),
       align: 'end',
       cell: (row) => (
         <>
@@ -687,6 +694,16 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
 const CLOSE_BEST_PRICES_MAX_MS = 3_000;
+const CLOSE_POSITION_MAX_MS = 3_000;
+const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+
+interface CloseFacts {
+  readonly intent: OrderIntent;
+  readonly position: VenuePosition;
+  readonly preview: AsOf<VenuePreview> | null;
+  readonly asset: string;
+  readonly quote: string;
+}
 
 function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
@@ -718,46 +735,63 @@ function CloseControl({
   const [percent, setPercent] = useState(useSummit() ? '100' : '40');
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
-  const [review, setReview] = useState<{
-    intent: OrderIntent;
-    preview: AsOf<VenuePreview> | null;
-    asset: string;
-    quote: string;
-  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
-  const [reading, setReading] = useState(false);
   const waitStop = useRef<AbortController | null>(null);
   const leaves = useCallback((el: HTMLDivElement | null) => {
     if (el === null) waitStop.current?.abort();
   }, []);
-  const sending = useRef(false);
-  const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
+  const draft = useRef<{ part: number; size: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
+  const held = useRef(position);
   const [settledId, setSettledId] = useState<string | null>(null);
   const read = result?.result.kind === 'unknown' ? result.result : null;
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
-  async function reviewClose() {
-    if (unknown || !market || part === null || reading) return;
+  const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
+    scope: `close:${owner}:${position.symbol}`,
+    read: async (ask) => {
+      try {
+        return { ok: true, value: await readReview(ask.market, ask.part, held.current) };
+      } catch (e) {
+        draft.current = null;
+        setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
+        return { ok: true, value: null };
+      }
+    },
+    check: async (was) => {
+      const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
+      if (!now?.ok) return 'same';
+      const open = now.data.value.find((p) => p.symbol === was.position.symbol && p.side === was.position.side);
+      if (!open || parseAmount(open.size) <= 0n) return { why: t('Close gone') };
+      held.current = open;
+      return parseAmount(open.size) === parseAmount(was.position.size) ? 'same' : 'changed';
+    },
+    send: async ({ intent, asset }) => {
+      const answer = await run(intent).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }));
+      if (draft.current) draft.current.mayRest = answer.kind === 'unknown' || answer.kind === 'waiting';
+      setResult({ amount: intent.amount, asset, result: answer });
+      onDone();
+    },
+    noAnswer: t('Close refused', { detail: '' }),
+  });
+  const reading = review.stage === 'reading';
+
+  function reviewClose() {
+    if (unknown || !market || part === null) return;
     setProblem(null);
-    setReading(true);
-    try {
-      await readReview(market, part);
-    } catch (e) {
-      draft.current = null;
-      setProblem(t('Close refused', { detail: e instanceof Error ? e.message : String(e) }));
-    } finally {
-      setReading(false);
-    }
+    held.current = position;
+    void review.open({ market, part });
   }
 
-  async function readReview(market: VenueMarket, part: number) {
+  async function readReview(market: VenueMarket, part: number, position: VenuePosition): Promise<CloseFacts | null> {
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
-    if (!draft.current || draft.current.percent !== percent || draft.current.size !== position.size)
+    const kept = draft.current;
+    if (!kept?.mayRest || kept.part !== part || kept.size !== position.size)
       draft.current = {
-        percent,
+        part,
         size: position.size,
         id: draftId(),
+        mayRest: false,
         price:
           type === 'market'
             ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
@@ -766,7 +800,7 @@ function CloseControl({
               )
             : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
       };
-    const { id, price } = draft.current;
+    const { id, price } = draft.current!;
     const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
     const intent: OrderIntent = {
       kind: 'place_order',
@@ -784,23 +818,16 @@ function CloseControl({
     const stop = new AbortController();
     waitStop.current = stop;
     const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal, maxMs: CLOSE_HOLD_WAIT_MAX_MS });
-    if (stop.signal.aborted) return;
+    if (stop.signal.aborted) return null;
     setWaiting(null);
     const held = !preview.ok && heldReadSeconds(preview) !== null;
-    if (!preview.ok && !held) return setProblem(t('Close refused', { detail: preview.message }));
-    setReview({ intent, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset });
+    if (!preview.ok && !held) {
+      setProblem(t('Close refused', { detail: preview.message }));
+      return null;
+    }
+    return { intent, position, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset };
   }
-
-  async function confirm() {
-    if (!review || sending.current) return;
-    sending.current = true;
-    const answer = await run(review.intent);
-    sending.current = false;
-    if (!keepsDraft(answer)) draft.current = null;
-    setReview(null);
-    setResult({ amount: review.intent.amount, asset: review.asset, result: answer });
-    onDone();
-  }
+  const facts = review.shown ?? review.leaving;
 
   const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
     value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
@@ -819,7 +846,7 @@ function CloseControl({
       <Button
         tone="secondary"
         disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
-        onClick={() => void reviewClose()}
+        onClick={reviewClose}
       >
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
@@ -838,53 +865,68 @@ function CloseControl({
           {problem}
         </p>
       ) : null}
-      {review ? (
-        <Sheet open title={t('Close review title', { symbol: review.intent.symbol })} onClose={() => setReview(null)} closeButton={false}>
+      {facts ? (
+        <Sheet open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={review.close} closeButton={false}>
           <div className="lt-stack" data-testid="venue-close-review">
+            {review.changed ? (
+              <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
+                {v('Review changed')}
+              </p>
+            ) : null}
+            {review.problem ? (
+              <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
+                {review.problem}
+              </p>
+            ) : null}
             <dl className="lt-kv">
               <div>
                 <dt>{t('Close review size')}</dt>
-                <dd className="lt-num" data-line="close-size" data-value={review.intent.amount}>
-                  {shown(displayAmount(review.intent.amount))} {review.asset}
+                <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
+                  {shown(displayAmount(facts.intent.amount))} {facts.asset}
                 </dd>
               </div>
               <div>
                 <dt>{t('Close review side')}</dt>
-                <dd data-line="close-side" data-value={review.intent.side}>
-                  {t('Close review side value', { side: word(v, 'side', review.intent.side) })}
+                <dd data-line="close-side" data-value={facts.intent.side}>
+                  {t('Close review side value', { side: word(v, 'side', facts.intent.side) })}
                 </dd>
               </div>
               <div>
                 <dt>{t('Close review worst')}</dt>
-                <dd className="lt-num" data-line="worst-price" data-value={review.intent.price}>
-                  {displayAmount(review.intent.price)} {review.quote}
+                <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
+                  {displayAmount(facts.intent.price)} {facts.quote}
                 </dd>
               </div>
               <div>
                 <dt>{v('Venue fee')}</dt>
                 <dd className="lt-num" data-line="venue-fee">
-                  {fee(review.preview?.value.venueFee)}
+                  {fee(facts.preview?.value.venueFee)}
                 </dd>
               </div>
               <div>
                 <dt>{v('Our builder fee')}</dt>
                 <dd className="lt-num" data-line="builder-fee">
-                  {fee(review.preview?.value.builderFee)}
+                  {fee(facts.preview?.value.builderFee)}
                 </dd>
               </div>
             </dl>
-            {review.preview ? null : (
+            {facts.preview ? null : (
               <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
                 {t('Close review last figures')}
               </p>
             )}
-            <AsOfLine asOf={review.preview ? review.preview.asOf : figuresAsOf} />
+            <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
             <p className="lt-quiet">{t('Close review note')}</p>
             <div className="lt-actions">
-              <Button tone="secondary" onClick={() => setReview(null)}>
+              <Button tone="secondary" onClick={review.close}>
                 {v('Cancel')}
               </Button>
-              <Button tone="primary" onClick={() => void confirm()}>
+              <Button
+                tone="primary"
+                busy={review.stage === 'checking' || review.stage === 'sending'}
+                disabled={!review.armed}
+                onClick={() => void review.confirm()}
+              >
                 {t('Close confirm')}
               </Button>
             </div>
@@ -1066,15 +1108,14 @@ export function RecentOrders({
   const ofMarket = useVenueRead(
     async (signal) => {
       const page = await venue.orderHistory(owner, { limit: RECENT_ORDERS, ...(market ? { symbol: market } : {}) }, signal);
-      return page.ok ? { ok: true as const, data: page.data.orders.filter((r) => r.order.symbol === market) } : page;
+      if (!page.ok) return page;
+      return { ok: true as const, data: { asOf: page.data.asOf, value: page.data.orders.filter((r) => r.order.symbol === market) } };
     },
     market === null ? null : `venue-recent-orders:${owner}:${market}`,
     VENUE_POLL_MS,
   );
-  const listed: readonly VenueOrderHistoryEntry[] = past
-    ? (older.rows ?? [])
-    : ((market === null ? null : ofMarket.data) ?? latestHere ?? []);
-  const rows = useMemo(() => (summit ? liveFirst(listed, (one) => one.order.status) : listed), [summit, listed]);
+  const listed = past ? older.rows : ((market === null ? null : ofMarket.data?.value) ?? latestHere);
+  const rows = useMemo(() => (summit ? liveFirst(listed ?? [], (one) => one.order.status) : (listed ?? [])), [summit, listed]);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);

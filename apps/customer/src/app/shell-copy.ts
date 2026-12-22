@@ -36,6 +36,9 @@ const messages = {
   Help: 'Help',
   Merchant: 'Merchant',
   Academy: 'Academy',
+  'Search could not open': 'Search could not open',
+  'The page behind it has not changed. Try again, or reload the page.':
+    'The page behind it has not changed. Try again, or reload the page.',
   'Search markets': 'Search markets',
   'Search markets and screens': 'Search markets and screens',
   Search: 'Search',
@@ -147,6 +150,9 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'All {count}': 'Todo {count}',
     Clear: 'Borrar',
     Close: 'Cerrar',
+    'Search could not open': 'No se pudo abrir la búsqueda',
+    'The page behind it has not changed. Try again, or reload the page.':
+      'La página de detrás no ha cambiado. Inténtalo de nuevo o recarga la página.',
     'Close search': 'Cerrar la búsqueda',
     'Coin page': 'Página de la moneda',
     'Funding, 1 h': 'Financiación, 1 h',
@@ -215,6 +221,9 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'All {count}': 'Tout {count}',
     Clear: 'Effacer',
     Close: 'Fermer',
+    'Search could not open': 'La recherche n’a pas pu s’ouvrir',
+    'The page behind it has not changed. Try again, or reload the page.':
+      'La page derrière n’a pas changé. Réessayez ou rechargez la page.',
     'Close search': 'Fermer la recherche',
     'Coin page': 'Page de la crypto',
     'Funding, 1 h': 'Financement, 1 h',

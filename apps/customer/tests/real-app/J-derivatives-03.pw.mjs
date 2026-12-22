@@ -800,7 +800,9 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
     if (r.request().method() === 'POST' && r.url().endsWith('/api/v1/venue/submit')) answers.push(await r.json().catch(() => null));
   });
   // Two presses in the same moment: one reverse.
-  await review.getByRole('button', { name: 'Sign the reverse' }).evaluate((b) => {
+  const signReverse = review.getByRole('button', { name: 'Sign the reverse' });
+  await expect(signReverse).toBeEnabled();
+  await signReverse.evaluate((b) => {
     b.click();
     b.click();
   });

@@ -14,8 +14,8 @@ const WHOLE_DESK: Grid = { x: 0, y: 0, w: DESK_GRID_COLUMNS, h: DESK_PERP_ROWS }
 
 export const isBelow = (panel: DeskPanel) => panel.grid.y >= DESK_PERP_ROWS;
 export const sameGrid = (a: Grid, b: Grid) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-export const startOf = (grid: Grid, axis: Axis) => (axis === 'cols' ? grid.x : grid.y);
-export const sizeOf = (grid: Grid, axis: Axis) => (axis === 'cols' ? grid.w : grid.h);
+const startOf = (grid: Grid, axis: Axis) => (axis === 'cols' ? grid.x : grid.y);
+const sizeOf = (grid: Grid, axis: Axis) => (axis === 'cols' ? grid.w : grid.h);
 export const axisOf = (side: Side): Axis => (side === 'start' || side === 'end' ? 'cols' : 'rows');
 const isFirst = (side: Side) => side === 'start' || side === 'top';
 const endOf = (grid: Grid, axis: Axis) => startOf(grid, axis) + sizeOf(grid, axis);
@@ -45,7 +45,7 @@ export function treeOfPanels(panels: readonly DeskPanel[], region: Grid = WHOLE_
 }
 
 export const panelsIn = (tree: Tree): DeskPanel[] => (tree.kind === 'panel' ? [tree.panel] : [...panelsIn(tree.a), ...panelsIn(tree.b)]);
-export const regionOf = (tree: Tree): Grid => (tree.kind === 'panel' ? tree.panel.grid : tree.region);
+const regionOf = (tree: Tree): Grid => (tree.kind === 'panel' ? tree.panel.grid : tree.region);
 const partsOf = (tree: Tree): Tree[] => (tree.kind === 'panel' ? [tree] : [tree, ...partsOf(tree.a), ...partsOf(tree.b)]);
 
 export const groupsOf = (tree: Tree): { ids: string[]; region: Grid }[] =>

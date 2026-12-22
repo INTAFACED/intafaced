@@ -122,7 +122,10 @@ export type SegmentedProps<T extends string> = {
   oneTabStop?: boolean;
 };
 
-function tabStopOf(options: readonly { value: string }[], value: string | null, oneTabStop: boolean, at: number) {
+function tabStopOf(
+  at: number,
+  { options, value, oneTabStop }: { options: readonly { value: string }[]; value: string | null; oneTabStop: boolean },
+) {
   if (!oneTabStop) return undefined;
   const chosen = options.findIndex((o) => o.value === value);
   return at === Math.max(0, chosen) ? 0 : -1;
@@ -135,7 +138,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
         <button
           key={o.value}
           type="button"
-          tabIndex={tabStopOf(options, value, oneTabStop, at)}
+          tabIndex={tabStopOf(at, { options, value, oneTabStop })}
           aria-pressed={o.value === value}
           aria-label={o.name}
           title={o.name}
@@ -174,7 +177,7 @@ export function ToggleChips<T extends string>({
         <button
           key={o.value}
           type="button"
-          tabIndex={tabStopOf(options, value, oneTabStop, at)}
+          tabIndex={tabStopOf(at, { options, value, oneTabStop })}
           aria-pressed={o.value === value}
           onClick={() => (o.value !== value ? onChange(o.value) : clearable ? onChange(null) : undefined)}
         >

@@ -210,7 +210,7 @@ describe('the settings dialog', () => {
     expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
     draw();
     const spotUnit = testId('perps-settings-unit-spot')!;
-    expect(listed(spotUnit)).toEqual(['The coin, such as BTC', 'Dollars']);
+    expect(listed(spotUnit)).toEqual(['Coins', 'Dollars']);
     choose(spotUnit, 'quote');
     await act(async () => undefined);
     expect(held.orders?.spot).toEqual({ timeInForce: 'ALO', sizeUnit: 'quote' });

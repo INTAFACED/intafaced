@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Button, ButtonLink, InfoTip } from '@intafaced/ui/lit';
+import { OnlyOn } from '@intafaced/ui/product';
 import {
   CANDLE_COLOUR_TOKEN,
   CANDLE_COLOURS,
@@ -155,6 +156,21 @@ interface Parts {
   chart: Chart;
   sw: (key: ChartSwitch, on: boolean) => void;
   look: (patch: LookPatch) => void;
+}
+
+function NotDrawnRow({ t, id, label, note, plain }: { t: Copy; id: ChartSwitch; label: Key; note: Key; plain?: boolean }) {
+  return (
+    <Row
+      plain={plain}
+      label={t(label)}
+      help={t(note)}
+      why={t(note)}
+      checked={false}
+      disabled
+      onChange={() => undefined}
+      testId={`perps-settings-chart-${id}`}
+    />
+  );
 }
 
 function SwitchRow({ t, chart, sw, id, label, note, plain = false }: Parts & { id: ChartSwitch; label: Key; note: Key; plain?: boolean }) {
@@ -525,6 +541,9 @@ function PricePage(parts: Parts) {
             { id: 'studyLastLabel', label: 'Last value label' },
           ]}
         />
+        <OnlyOn on="phone">
+          <NotDrawnRow t={parts.t} id="showName" label="Symbol name" note="Symbol name note" plain />
+        </OnlyOn>
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Scales')}</h3>
@@ -605,6 +624,11 @@ function TradingPage(parts: Parts) {
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
       </div>
+      <OnlyOn on="phone">
+        <div className="lo-settings-part">
+          <NotDrawnRow t={parts.t} id="orderButton" label="Order button" note="Order button note" />
+        </div>
+      </OnlyOn>
     </>
   );
 }
