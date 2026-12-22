@@ -1,0 +1,88 @@
+name: Checker (temporary)
+on:
+  push:
+    branches: ['checker/**']
+permissions:
+  contents: read
+concurrency:
+  group: checker-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ts:
+    name: TS ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        g:
+          [
+            'replay',
+            'T01,T02,T03,T04,T05,T06',
+            'T07,T08,T09,T10,T11,T12',
+            'T13,T14,T15,T16,T17,T18',
+            'T19,T20,T21,T22,T23,T24',
+            'T25,T26,T27,T28,W01,W02,W03',
+          ]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/test-infra
+        with: { evm: 'false' }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - run: pnpm turbo run build --filter=@intafaced/svc-trade^... --filter=@intafaced/svc-ws^...
+      - name: Replay
+        if: matrix.g == 'replay'
+        run: |
+          git fetch -q --depth=1 origin ee3a2395c7896e46e088479d2c0a26a5156f44ef
+          git checkout -q FETCH_HEAD -- services/svc-trade/src/wire-replay.test.ts services/svc-trade/src/wire-replay.golden
+          python3 checker/adapt_replay.py
+          cd services/svc-trade && CHECKER_OUT="$RUNNER_TEMP/replay.json" pnpm exec vitest run src/wire-replay.test.ts
+      - name: Plants
+        if: matrix.g != 'replay'
+        env: { G: '${{ matrix.g }}' }
+        run: python3 checker/run.py "$G"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.g == 'replay' && !cancelled()
+        with: { name: replay, path: '${{ runner.temp }}/replay.json*', retention-days: 3 }
+  rust:
+    name: Rust ${{ matrix.g }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        g: ['E01,E02,E03,E04,E05', 'E06,E07,E08,E09,E10']
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: intafaced, POSTGRES_PASSWORD: intafaced, POSTGRES_DB: intafaced_test }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced" --health-interval 1s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version }
+      - run: rustup toolchain install
+      - env: { G: '${{ matrix.g }}' }
+        run: python3 checker/run.py "$G"
