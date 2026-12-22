@@ -220,15 +220,16 @@ export function PositionTotals({
         </b>
       </span>
     );
-  const totals = rows.length === 0 ? null : (
-    <p className="pd-tabs-sum" data-testid="venue-positions-total" aria-label={t('Totals')}>
-      <span>{t('Total open', { count: rows.length })}</span>
-      {figure('value', t('Total value'), sumOf(rows.map(positionValue)), false)}
-      {figure('unrealised', t('Total result'), sumOf(rows.map((row) => row.unrealisedPnl)), true)}
-      {figure('margin', t('Total margin'), sumOf(rows.map((row) => row.margin)), false)}
-      {unit === null ? null : <span data-total-unit="">{unit}</span>}
-    </p>
-  );
+  const totals =
+    rows.length === 0 ? null : (
+      <p className="pd-tabs-sum" data-testid="venue-positions-total" aria-label={t('Totals')}>
+        <span>{t('Total open', { count: rows.length })}</span>
+        {figure('value', t('Total value'), sumOf(rows.map(positionValue)), false)}
+        {figure('unrealised', t('Total result'), sumOf(rows.map((row) => row.unrealisedPnl)), true)}
+        {figure('margin', t('Total margin'), sumOf(rows.map((row) => row.margin)), false)}
+        {unit === null ? null : <span data-total-unit="">{unit}</span>}
+      </p>
+    );
   return createPortal(
     <>
       {totals}

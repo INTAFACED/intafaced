@@ -86,7 +86,16 @@ import { HistoryTrades, HistoryBar, OPENING_HISTORY, PastOrdersNote, usePastOrde
 import { historyCopy } from './history-copy';
 import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
-import { LiquidationAway, PositionTotals, RowMargin, RowMore, RowMoreKey, StopCell, useHeldOrder, useNearLiquidation } from './position-table';
+import {
+  LiquidationAway,
+  PositionTotals,
+  RowMargin,
+  RowMore,
+  RowMoreKey,
+  StopCell,
+  useHeldOrder,
+  useNearLiquidation,
+} from './position-table';
 import { foldsKeys, useRowRoom, useWideEnough } from './position-room';
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import type { TicketFill } from './VenueTicket';
@@ -468,6 +477,16 @@ function PositionsTable({
   const still = useHeldOrder(sorting.rows, symbolOf, sorting.sorts);
   const pick = useRowPick(rows, symbolOf, symbolOf);
   const inView = useRowInView();
+  const hidden = sorting.tableProps.view?.value.hide ?? [];
+  const room = useRowRoom(summit, rows.map(symbolOf).join(' '));
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const more = (symbol: string) =>
+    setOpened((now) => {
+      const next = new Set(now);
+      if (!next.delete(symbol)) next.add(symbol);
+      return next;
+    });
+  const modeOf = (row: VenuePosition) => `${leverageTimes(row.leverageBps)}${summit ? '×' : 'x'} ${t(`mode_${row.marginMode}`)}`;
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
@@ -523,16 +542,6 @@ function PositionsTable({
       <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} />
     </>
   );
-  const hidden = sorting.tableProps.view?.value.hide ?? [];
-  const room = useRowRoom(summit, rows.map(symbolOf).join(' '));
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const more = (symbol: string) =>
-    setOpened((now) => {
-      const next = new Set(now);
-      if (!next.delete(symbol)) next.add(symbol);
-      return next;
-    });
-  const modeOf = (row: VenuePosition) => `${leverageTimes(row.leverageBps)}${summit ? '×' : 'x'} ${t(`mode_${row.marginMode}`)}`;
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;
   const money = (value: string | null) => shown(fmtPrice(value, '0.01'));
   const pct = (ratio: string | null) => shown(fmtPct(ratio));

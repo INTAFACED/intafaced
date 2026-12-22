@@ -280,7 +280,11 @@
     /* The result, its percentage and the liquidation price come straight after the market, each heading moved with its
        figures: the first columns are what a narrow panel shows with nothing scrolled (issue 12820; the narrow last column of
        Trade's S01, issue 13830). The other figures follow on the same line, reached sideways as S01 draws them. */
-    .pd-blotter [data-testid='venue-positions']:where(:not([data-tier])) .lt-table tr > :is(:nth-child(n + 2):nth-child(-n + 7), :nth-child(10), :nth-child(11)) {
+    .pd-blotter
+      [data-testid='venue-positions']:where(:not([data-tier]))
+      .lt-table
+      tr
+      > :is(:nth-child(n + 2):nth-child(-n + 7), :nth-child(10), :nth-child(11)) {
       order: 1;
     }
     /* The keys, then the close control, on lines under the figures, each line as wide as the panel shows, so every key
@@ -292,7 +296,13 @@
       order: 2;
       white-space: normal;
     }
-    .pd-blotter [data-testid='venue-positions']:where(:not([data-tier])) .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) > bdi {
+    .pd-blotter
+      [data-testid='venue-positions']:where(:not([data-tier]))
+      .lt-table-scroll
+      .lt-table
+      tbody
+      td:is([data-cell='keys'], [data-cell='actions'])
+      > bdi {
       flex-wrap: wrap;
       max-inline-size: calc(100cqi - 2rem);
     }
@@ -764,7 +774,13 @@
     margin: 0.25rem 0 0;
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier]:is([data-tier='narrow'], [data-tier='stack']) .lt-table {
+:root[data-product]
+  .pd[data-summit-surface]
+  .pd-room
+  .pd-slot
+  .pd-blotter
+  [data-tier]:is([data-tier='narrow'], [data-tier='stack'])
+  .lt-table {
   & :is([data-cell='liquidation'], [data-cell='stop'])::before {
     content: attr(data-label) / '';
     margin-inline-end: 0.375rem;

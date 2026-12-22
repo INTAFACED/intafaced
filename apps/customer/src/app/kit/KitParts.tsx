@@ -71,6 +71,8 @@ const ROLE_SAMPLE: Record<TypeRole, string> = {
   readout: 'TEST · O 57,638.2 H 57,702.0',
   notice: 'No open positions',
   menu: 'Moving average',
+  quote: '58,847.0',
+  total: '25,443.42 USDC',
 };
 
 export function TypeRoles() {
