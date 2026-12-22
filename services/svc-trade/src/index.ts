@@ -118,7 +118,6 @@ import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
 import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
-import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
@@ -1957,13 +1956,6 @@ registerQuantLiveDeployRest(app, {
   edgeTrust: edgeTrustFromEnv(env),
   serviceName: env.SERVICE_NAME,
   pin: env.TRADE_QUANT_LIVE_DEPLOY_PIN,
-});
-registerPromoRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  budget: env.TRADE_PROMO_BUDGET,
-  end: env.TRADE_PROMO_END,
 });
 registerSpotOrderPreviewRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,

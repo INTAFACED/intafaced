@@ -379,15 +379,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     signedOut: TRADE_UNAUTHENTICATED,
   },
   {
-    name: 'previewPromotion',
-    method: 'POST',
-    path: '/api/v1/promotions',
-    product: 'spot',
-
-    summary: 'Preview a promotion; nothing is created and nothing moves',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
     name: 'previewLiveDeploy',
     method: 'POST',
     path: '/api/v1/quant/live-deploy',

@@ -232,11 +232,6 @@ const schema = serviceEnvSchema
        * NO DEFAULT */
       TRADE_QUANT_LIVE_DEPLOY_PIN: z.string().default(''),
 
-      /** Promotion budget/end (R-promo / PTX-M21-R06 / socket.promotion-law).
-       * NO DEFAULT */
-      TRADE_PROMO_BUDGET: z.string().default(''),
-      TRADE_PROMO_END: z.string().default(''),
-
       TRADE_FUTURES_SETTLEMENT_FIXING: z.string().default(''),
 
       TRADE_FUTURES_SETTLE_ASSETS: z.string().default(''),

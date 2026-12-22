@@ -225,7 +225,6 @@ export const SERVED_ROUTES: readonly string[] = [
   'POST /api/v1/positions/margin-mode private trade:write',
   'POST /api/v1/positions/margin/reduce private trade:write',
   'POST /api/v1/positions/preview private trade:write',
-  'POST /api/v1/promotions private trade:write',
   'POST /api/v1/quant/live-deploy private trade:write',
   'POST /api/v1/quant/live-runs private trade:write',
   'POST /api/v1/quant/live-runs/:id/liquidate private trade:write',
