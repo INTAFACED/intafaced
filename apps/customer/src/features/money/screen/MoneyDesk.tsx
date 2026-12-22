@@ -91,11 +91,6 @@ export function MoneyDesk(props: DeskProps) {
                 level={1}
                 tools={
                   <>
-                    {isHiddenPath('/uc/assets') ? null : (
-                      <a className="money-desk__tool" href="/uc/assets" aria-label={t('Supported assets')}>
-                        {t('Supported assets short')}
-                      </a>
-                    )}
                     <IconKey
                       icon="eye"
                       label={hidden ? t('Show balances') : t('Hide balances')}

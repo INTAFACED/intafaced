@@ -15,23 +15,6 @@ export type QuoteKind = 'native_executable' | 'implied' | 'synthetic' | 'indicat
 const NON_NATIVE_KINDS: ReadonlySet<QuoteKind> = new Set(['implied', 'synthetic', 'indicative']);
 const REFERENCE_KINDS: ReadonlySet<QuoteKind> = new Set(['index', 'mark']);
 
-export function describeMarketDataHonesty() {
-  return {
-    servedCeiling: MARKET_DATA_CEILING,
-    servesL3: false as const,
-    servesQueue: false as const,
-    inventsL3: false as const,
-    indexIsBidAsk: false as const,
-    markIsBidAsk: false as const,
-    impliedIsNativeExecutable: false as const,
-    syntheticIsNativeExecutable: false as const,
-    indicativeIsNativeExecutable: false as const,
-    l3RefuseCode: MARKET_L3_UNAVAILABLE,
-    notNativeExecutableCode: MARKET_NOT_NATIVE_EXECUTABLE,
-    referenceNotBookCode: MARKET_REFERENCE_NOT_BOOK,
-  };
-}
-
 export type BookView = {
   readonly marketId: string;
   readonly product: 'L1' | 'L2';

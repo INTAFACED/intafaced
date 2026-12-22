@@ -229,7 +229,9 @@ function CoinPage({
         keys={keys}
         account={account}
         holds={holds}
-        holdsKnown={portfolio.status === 'ready' || portfolio.status === 'empty'}
+        holdsRead={
+          portfolio.status === 'loading' ? 'reading' : portfolio.status === 'ready' || portfolio.status === 'empty' ? 'known' : 'unread'
+        }
         perpSymbol={coin.perpetual?.symbol ?? null}
         tickers={catalogue.tickers}
         states={venueStates ?? ownStates}

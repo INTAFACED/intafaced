@@ -64,7 +64,7 @@ export type DeskProps = {
   keys: ReactNode;
   account: Resource<CoinAccount> | null;
   holds: Holding | null;
-  holdsKnown: boolean;
+  holdsRead: 'reading' | 'known' | 'unread';
   perpSymbol: string | null;
   tickers: Loadable<Readonly<Record<string, TickerRow>>>;
   states: Readonly<Record<string, Loadable<TickerRow>>>;
@@ -79,6 +79,7 @@ type Trading = {
   owner: string | null;
   total: string | null;
   cashMark: string | null;
+  reading: boolean;
   rows: readonly { asset: string; amount: string; usdValue: string | null; priceUsd: string | null }[] | null;
 };
 
@@ -100,7 +101,7 @@ export function CoinDesk(props: DeskProps) {
 function VenueDesk({ status, ...props }: DeskProps & { status: VenueUp }) {
   useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useTradingAddress();
-  if (!owner) return <DeskBody {...props} trading={{ status, owner: null, total: null, cashMark: null, rows: null }} />;
+  if (!owner) return <DeskBody {...props} trading={{ status, owner: null, total: null, cashMark: null, reading: false, rows: null }} />;
   return <OwnerDesk {...props} status={status} owner={owner} />;
 }
 
@@ -123,6 +124,7 @@ function OwnerDesk({ status, owner, ...props }: DeskProps & { status: VenueUp; o
         owner,
         total: rows ? standing.totalUsd : null,
         cashMark: rows?.find((row) => row.asset === 'USDC')?.priceUsd ?? null,
+        reading: standing.reading,
         rows,
       }}
     />
@@ -148,7 +150,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
   const spotTicker = p.market && !p.perpetual ? ready(p.market.symbol) : null;
   const perpTicker = ready(p.perpSymbol);
   const row = trading?.rows ? (trading.rows.find((r) => r.asset === p.asset) ?? { amount: '0', usdValue: '0', priceUsd: null }) : null;
-  const { units: spotUnits, value: spotValue } = spotHeld(row, p.holds, p.holdsKnown);
+  const { units: spotUnits, value: spotValue } = spotHeld(row, p.holds, p.holdsRead === 'known');
   const dollarLast = spotTicker && p.market && PAR_ASSETS.has(p.market.quote) ? spotTicker.last : null;
   const mark = PAR_ASSETS.has(p.asset) ? '1' : (row?.priceUsd ?? p.holds?.priceUsd ?? dollarLast ?? perpTicker?.last ?? null);
   const positions = p.account?.status === 'ready' ? p.account.data.positions : null;
@@ -226,7 +228,15 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         liquidation={positions ? nearestLiquidation(positions) : null}
         distance={risk.distance}
       />
-      <ScenarioPane asset={p.asset} view={view} preview={preview} move={shock} onMove={choose} hidden={hideBalances} />
+      <ScenarioPane
+        asset={p.asset}
+        view={view}
+        preview={preview}
+        move={shock}
+        onMove={choose}
+        reading={p.account?.status === 'loading' || p.holdsRead === 'reading' || trading?.reading === true}
+        hidden={hideBalances}
+      />
       <PaneRow cols="minmax(0, 1.3fr) minmax(0, 1fr)">
         {p.account ? <ActivityPane asset={p.asset} name={name} account={p.account} own={!p.venue} hidden={hideBalances} /> : <span />}
         <OrdersPane asset={p.asset} account={p.account} hidden={hideBalances} />
@@ -697,6 +707,7 @@ function ScenarioPane({
   preview,
   move,
   onMove,
+  reading,
   hidden,
 }: {
   asset: string;
@@ -704,6 +715,7 @@ function ScenarioPane({
   preview: TradePreview | null;
   move: number;
   onMove: (move: number) => void;
+  reading: boolean;
   hidden: boolean;
 }) {
   const { t } = coinCopy.useCopy();
@@ -734,7 +746,7 @@ function ScenarioPane({
         </div>
       ) : exposed === null ? (
         <div className="cn-pad">
-          <Skel rows={2} label={t('Price scenarios')} />
+          {reading ? <Skel rows={2} label={t('Price scenarios')} /> : <p className="cn-about">{t('Exposure unknown', { asset })}</p>}
         </div>
       ) : exposed === 0n && !preview ? (
         <PaneEmpty>{t('Nothing exposed', { asset })}</PaneEmpty>
@@ -916,7 +928,9 @@ function OrdersPane({ asset, account, hidden }: { asset: string; account: Resour
         <div className="cn-pad">
           <Amount value="" hidden />
         </div>
-      ) : account === null || account.status === 'loading' ? (
+      ) : account === null ? (
+        <PaneEmpty>{t('Orders after sign-in')}</PaneEmpty>
+      ) : account.status === 'loading' ? (
         <div className="cn-pad">
           <Skel rows={2} label={t('Open orders')} />
         </div>

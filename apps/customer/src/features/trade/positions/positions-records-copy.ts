@@ -16,6 +16,7 @@ export const positionsRecordsCopy = defineCopy('trade.positions.records', {
   free: 'Free to trade',
   ratio: 'Margin ratio',
   ratioSub: 'maintenance ÷ equity',
+  maintenance: 'Maintenance margin',
   nearest: 'Nearest liquidation',
   nearestNone: 'No liquidation price reported',
   ifDown: 'If all fall 5%',

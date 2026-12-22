@@ -50,7 +50,6 @@ import { HubMarketResolver } from './mux/resolver.js';
 import { HttpCandleSource, HttpMarketDirectory, HttpTickerSource } from './mux/sources.js';
 import { TickerHub } from './mux/ticker-hub.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { registerTapeLabelDoor } from './tape-label-http.js';
 import { WS_SBE_UNLINKED, serviceSbeCodec } from './sbe-runtime.js';
 
 registerProcessHooks(
@@ -456,7 +455,6 @@ registerRoutes(app, {
   compression: () => env.WS_COMPRESSION_ENABLED,
   sbe,
 });
-registerTapeLabelDoor(app);
 const sbeConsumers = new SbeConsumers();
 registerSbeStatusDoor(app, {
   consumers: sbeConsumers,

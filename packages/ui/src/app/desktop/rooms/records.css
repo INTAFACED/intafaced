@@ -938,13 +938,17 @@
     .rec-journal ~ .ws-row .rec-table :is(th, td):nth-child(2) {
       display: none;
     }
-    .rec-journal .lt-table :is(th, td):not(:first-child, :last-child) {
+    .rec-journal .lt-table :is(th, td):not(:first-child, :last-child),
+    .rec-journal ~ .ws-row .rec-table :is(th, td):not(:first-child, :last-child) {
       padding-inline: var(--app-sp-1);
+    }
+    .rec-journal ~ .ws-row .rec-table tbody th {
+      white-space: normal;
     }
   }
   @media (max-width: 1279px) {
     .rec-journal ~ .ws-row {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.98fr) minmax(0, 1.18fr);
     }
     .rec-journal ~ .ws-row .rec-meter {
       display: none;

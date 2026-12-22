@@ -96,7 +96,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
           <small>{displayName(entry)}</small>
         </h2>
         <span className="app-tag">{kind}</span>
-        <FavoriteStar asset={baseName(entry)} favorite={favorite(market)} />
+        <FavoriteStar asset={displayName(entry)} favorite={favorite(market)} />
         <span className="mk-spacer" />
         <Key variant="quiet" aria-label={t('Hide details')} onPress={onClose}>
           <Icon name="close" small />

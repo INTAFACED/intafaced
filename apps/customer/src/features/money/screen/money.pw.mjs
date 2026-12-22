@@ -1185,7 +1185,7 @@ test('activity empty: a way forward', async ({ page }) => {
   const block = page.getByTestId('money-state');
   await expect(block).toContainText('No activity yet');
   await expect(block).toContainText('Trades, deposits and withdrawals show here.');
-  await expect(page.getByTestId('money-month')).toContainText(/Records read\s*0$/);
+  await expect(page.getByTestId('money-month')).toContainText(/Records read, every date\s*0$/);
   await shootBoth(page, 'activity-empty');
   await block.getByRole('button', { name: 'Deposit' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
