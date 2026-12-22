@@ -590,5 +590,9 @@
     [data-testid='trade-orders'] .app-table :is(th, td):not(:first-child, :last-child) {
       padding-inline: var(--app-sp-2);
     }
+    :is(.tk--dock, .tk--own) .app-chips--quick .app-chip {
+      min-inline-size: 0;
+      padding-inline: var(--app-sp-1);
+    }
   }
 }

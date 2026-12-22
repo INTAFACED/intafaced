@@ -29,6 +29,7 @@ import { NothingYet, TradeHead, TradePage } from './TradePage';
 import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
 import { useDockView } from './dock-view';
+import { isFreeStep, keepsReview } from './review-lock';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
 
 const PAIRS_POLL_MS = 15_000;
@@ -36,8 +37,6 @@ const MoveMoney = lazy(() => import('../../../money').then((m) => ({ default: m.
 const HREF: Record<TradeTab, string> = { buy: '/trade/buy', sell: '/trade/buy?side=sell', convert: '/trade/convert' };
 type PairsRead = ReturnType<typeof usePairs>;
 type Aside = { at: 'form' } | { at: 'pick'; kind: PickKind } | { at: 'wallet' } | { at: 'desk' };
-const FREE_STEPS = new Set(['form', 'route', 'closed']);
-const free = (step: string) => FREE_STEPS.has(step) || step.startsWith('pick');
 
 function usePairs() {
   const convert = useConvertApi();
@@ -120,7 +119,7 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     window.history.replaceState(window.history.state, '', url.pathname + url.search);
   };
   const onOpen = (asset?: string) => {
-    if (desktop && asset && asset !== (coin?.asset ?? asked.asset) && !free(step.current)) {
+    if (keepsReview(desktop, step.current, coin?.asset ?? asked.asset, asset)) {
       setKept(asset);
       setOpen(true);
       return;
@@ -283,7 +282,7 @@ function DockTicket({
   const [asset, setAsset] = useState(
     asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
   );
-  const view = useDockView(owner, asset, pairs.pairs, rest.status);
+  const view = useDockView(owner, asset, pairs.pairs);
   const { hideBalances } = usePreferences();
   return (
     <Trading
@@ -615,7 +614,7 @@ function Trading({
       };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
-  const locked = conversion.busy || !free(shown.step);
+  const locked = conversion.busy || !isFreeStep(shown.step);
   if (stepRef) stepRef.current = locked ? shown.step : 'form';
   const keptNote =
     kept && locked ? (
