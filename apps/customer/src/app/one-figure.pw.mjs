@@ -12,6 +12,7 @@ const venueRow = (cells, column) => ({
   row: cells,
   column,
 });
+const SUMMIT_RESULT_COLUMN = 'Open P&L';
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
 const homePosition = (market, column) => ({
@@ -55,7 +56,12 @@ const FIGURES = [
     name: 'spot USDC free',
     rooms: {
       '/money': venueRow(['USDC', 'USD Coin'], 'Free'),
-      '/trade/futures': { within: '[data-testid="venue-balances"]', row: ['USDC'], column: 'Free' },
+      '/trade/futures': {
+        press: '[data-testid="venue-balances"] > summary',
+        within: '[data-testid="venue-balances"]',
+        row: ['USDC'],
+        column: 'Free',
+      },
       '/trade/spot/PURR-USDC': { label: 'Free' },
     },
   },
@@ -71,7 +77,7 @@ const FIGURES = [
       name: `${market} open result`,
       rooms: {
         '/home': homePosition(market, 'Unrealised P&L'),
-        '/trade/futures': deskPosition(market, 'Open P&L'),
+        '/trade/futures': deskPosition(market, SUMMIT_RESULT_COLUMN),
         '/trade/positions': allPositions(market, 'Unrealised P&L'),
       },
     },
