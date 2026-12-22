@@ -929,6 +929,32 @@
   .hd-more > * > * {
     margin: 0;
   }
+  @container hd-main (max-width: 820px) {
+    .hd-block [data-testid='home-open'] :is(th, td) {
+      padding-inline: var(--app-sp-1);
+    }
+    .hd-block [data-testid='home-open'] :is(th, td):nth-child(9) {
+      display: none;
+    }
+    .hd-block [data-testid='home-open'] :is(th:nth-child(8), td:nth-child(2), td:nth-child(3), td:nth-child(3) .app-num) {
+      white-space: normal;
+      text-align: end;
+      line-height: var(--app-lh-label);
+    }
+    .hd-block [data-testid='home-open'] th:is(:nth-child(6), :nth-child(7)) {
+      inline-size: 5ch;
+      white-space: normal;
+      line-height: var(--app-lh-label);
+    }
+    .hd-block [data-testid='home-open'] td:nth-child(8) .app-label {
+      display: block;
+      line-height: var(--app-lh-label);
+    }
+    .hd-table thead th:last-child button {
+      white-space: normal;
+      text-align: end;
+    }
+  }
   .hd-block :is(.app-panel, .hm-panel) {
     padding-inline: 0;
   }
@@ -940,6 +966,11 @@
   }
   .hd-block :is(.app-table, .app-gridtable) :is(th, td):last-child {
     padding-inline-end: var(--app-portfolio-pad);
+  }
+  @container hd-main (max-width: 820px) {
+    .hd-block [data-testid='home-open'] :is(th, td):nth-child(8) {
+      padding-inline-end: var(--app-portfolio-pad);
+    }
   }
   .hd-block :is(.app-note, .app-fail, [data-state]) {
     padding-inline: var(--app-portfolio-pad);
@@ -970,6 +1001,24 @@
   .hd-more > :empty,
   .hd-block:empty {
     display: none;
+  }
+  .hd-block .trace-orders {
+    margin: 0;
+    padding: 0;
+  }
+  .hd-block .trace-orders > div {
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .hd-block .trace-orders ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: 0;
+  }
+  .hd-block .trace-orders li {
+    min-inline-size: 0;
+    padding-inline: var(--app-portfolio-pad);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    border-inline-start: 0;
   }
   .hd-more > * {
     min-inline-size: 0;

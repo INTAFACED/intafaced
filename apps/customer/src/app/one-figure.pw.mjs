@@ -304,7 +304,7 @@ test('Positions and Exposure show their last column whole at 1024x900 with the s
   await page.setViewportSize({ width: 1024, height: 900 });
   const past = (table, heading) =>
     table.evaluate((node, heading) => {
-      const box = node.closest('.portfolio-table, .portfolio-panels');
+      const box = node.closest('.hd-assets, .hd-block, .portfolio-panels');
       const edge = box.getBoundingClientRect().left + box.clientWidth;
       const at = [...node.tHead.rows[0].cells].findIndex((cell) => cell.textContent.trim() === heading);
       const cells = [...node.rows].map((row) => row.cells[at]);
@@ -319,11 +319,11 @@ test('Positions and Exposure show their last column whole at 1024x900 with the s
   for (const room of ['/home', '/trade']) {
     await page.goto(room);
     await connectDemoWallet(page, { signedIn: true });
-    await expect(page.locator('.portfolio-companion')).toBeVisible();
+    await expect(page.locator('#root :is(.ws-side, .portfolio-companion)')).toBeVisible();
     if (room === '/home') {
-      const exposure = page.locator('#root .portfolio-table table');
+      const exposure = page.locator('#root .hd-table');
       await expect(exposure).toContainText('$14,980,');
-      await expect.poll(() => past(exposure, 'Spot · 24h impact'), { message: 'Exposure on Home' }).toEqual(whole);
+      await expect.poll(() => past(exposure, '24h impact'), { message: 'Exposure on Home' }).toEqual(whole);
       await page.getByTestId('portfolio-positions').click();
     }
     await expect(positions).toContainText('−$384,567.89');
