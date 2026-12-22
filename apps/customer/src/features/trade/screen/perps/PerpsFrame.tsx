@@ -28,6 +28,7 @@ import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts } from './DeskAlerts';
 import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
 import { AccountSheet } from './DeskAccount';
+import { DeskAsks } from './DeskAsks';
 import { accountSheetAsked } from './account-sheet-address';
 import { drawsContract, useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
@@ -520,6 +521,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
             setDialog={setAlertDialog}
             bell={bell}
           />
+          {parts.kind === 'perpetual' ? <DeskAsks parts={parts} /> : null}
           <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
           <AccountSheet status={parts.status} owner={parts.owner} />
           {!order && !template && ticket.spot
