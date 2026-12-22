@@ -6,7 +6,8 @@ import { MarketSpark } from '../../../shared/MarketSpark';
 import { exposure, moveCase, moveWords, MOVES, tone, useWorkspace, type TicketView, type TradePreview } from '../../../shared/trace';
 import type { Resource } from '../../../shared/resource';
 import { aboutFor } from './about';
-import { useActivity } from './CoinActivity';
+import { DayLine } from './AlsoMoving';
+import { SHOWN, useActivity } from './CoinActivity';
 import type { CoinAccount } from './coin-account';
 import { equityAtRisk, holdingLines, nearestLiquidation, RETURN_DAYS, returnSince, type HoldingLine } from './coin-desk';
 import { positionOf, type Position } from './coin-math';
@@ -864,7 +865,7 @@ function ActivityPane({
             </tr>
           </thead>
           <tbody>
-            {activity.fills.slice(0, 8).map((fill) => (
+            {activity.fills.slice(0, SHOWN).map((fill) => (
               <FillLine key={fill.fillId} fill={fill} asset={asset} />
             ))}
           </tbody>
@@ -899,7 +900,7 @@ function FillLine({ fill, asset }: { fill: VenueFill; asset: string }) {
         {t('{amount} {asset} at {price}', { amount: num.coin(fill.amount), asset, price: num.price(fill.price) })}
       </td>
       <td className="app-num" data-trend={closed ? trend : undefined}>
-        {value} <small className="cn-under">{closed ? t('Result before fees') : t('Fee paid')}</small>
+        <span data-figure="fee">{value}</span> <small className="cn-under">{closed ? t('Result before fees') : t('Fee paid')}</small>
       </td>
     </tr>
   );
@@ -1092,10 +1093,19 @@ function JumpList({
   const { userId } = useSession();
   const favorites = useFavorites(userId);
   const [tab, setTab] = useState<JumpTab>(favorites.favorites.length ? 'watch' : 'movers');
-  const spot = useMemo(() => markets.filter((m) => m.orderable && !m.symbol.endsWith('-PERP') && !PAR_ASSETS.has(m.base)), [markets]);
+  const picks = useMemo(() => {
+    const open = markets.filter((m) => m.orderable && !PAR_ASSETS.has(m.base));
+    const rank = (m: MarketRow) => (m.symbol.endsWith('-PERP') ? 2 : m.quote === 'USDC' ? 0 : 1);
+    const best = new Map<string, MarketRow>();
+    for (const m of open) {
+      const held = best.get(m.base);
+      if (!held || rank(m) < rank(held)) best.set(m.base, m);
+    }
+    return [...best.values()];
+  }, [markets]);
   const listed = useMemo(() => new Map(markets.map((m) => [m.symbol, m])), [markets]);
   const prices = tickers.status === 'ready' ? tickers.data : null;
-  const marketOf = (base: string) => spot.find((m) => m.base === base && m.quote === 'USDC') ?? spot.find((m) => m.base === base) ?? null;
+  const marketOf = (base: string) => picks.find((m) => m.base === base) ?? null;
   const size = (row: TickerRow) => {
     const pct = dec(row.changePct24h) ?? 0n;
     return pct < 0n ? -pct : pct;
@@ -1104,7 +1114,7 @@ function JumpList({
   const order = (a: TickerRow, b: TickerRow) =>
     size(a) !== size(b) ? (size(a) > size(b) ? -1 : 1) : volume(a) === volume(b) ? 0 : volume(a) > volume(b) ? -1 : 1;
   const movers = prices
-    ? spot
+    ? picks
         .flatMap((m) => prices[m.symbol] ?? [])
         .sort(order)
         .slice(0, MOVERS_SHOWN)
@@ -1163,7 +1173,11 @@ function JumpList({
                     {named ? <small>{named}</small> : null}
                   </span>
                   <span className="cn-jumplist__spark" aria-hidden="true">
-                    {line ? <MarketSpark points={line.closes} times={line.times} opening={line.opening} trend={trend} /> : null}
+                    {line ? (
+                      <MarketSpark points={line.closes} times={line.times} opening={line.opening} trend={trend} />
+                    ) : venue ? null : (
+                      <DayLine symbol={m.symbol} trend={trend} />
+                    )}
                   </span>
                   <span className="app-num">{ticker?.last ? num.price(ticker.last) : UNKNOWN}</span>
                   <span className="app-num" data-trend={trend === 'flat' ? undefined : trend}>

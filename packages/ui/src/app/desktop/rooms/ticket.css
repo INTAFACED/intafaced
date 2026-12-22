@@ -116,8 +116,13 @@
     font-size: inherit;
     text-align: start;
   }
-  .tk--dock .app-tradeentry .app-field__in:focus-visible {
+  .tk--dock .app-tradeentry .app-field__in:is(:hover, :focus, :focus-visible) {
     outline: none;
+    box-shadow: none;
+  }
+  .tk--dock .app-tradeentry .app-field__in::placeholder {
+    box-shadow: none;
+    color: var(--app-text-3);
   }
   .tk--dock .app-entry__cur {
     padding: 0;
@@ -182,7 +187,7 @@
   }
   .tk--dock > :is(.tk-model, .app-sheet__foot) {
     margin: 0;
-    padding-block: var(--app-sp-3);
+    padding: var(--app-sp-3) var(--app-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
   .tk--dock .app-sheet__foot {
@@ -210,8 +215,13 @@
     outline: var(--app-focus-ring);
     outline-offset: var(--app-focus-gap);
   }
-  .tk--ticket .trace-budget .app-field__in:focus-visible {
+  .tk--ticket .trace-budget .app-field__in:is(:hover, :focus, :focus-visible) {
     outline: none;
+    box-shadow: none;
+  }
+  .tk--ticket .trace-budget .app-field__in::placeholder {
+    box-shadow: none;
+    color: var(--app-text-3);
   }
   .tk--ticket .trace-budget {
     display: flex;

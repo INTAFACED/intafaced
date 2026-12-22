@@ -34,7 +34,7 @@ function SparkScope({ venue, children }: { venue: boolean; children: ReactNode }
   return venue ? <VenueSparks>{children}</VenueSparks> : <SparksOn.Provider value>{children}</SparksOn.Provider>;
 }
 
-function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
+export function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
   const candles = useChartCandles(symbol, '1h', 24);
   if (candles.status !== 'ready') return null;
   const points = candles.data.map((candle) => (candle.filled ? null : candle.c));
