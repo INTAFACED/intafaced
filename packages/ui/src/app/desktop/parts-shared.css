@@ -230,6 +230,9 @@ button.app-door:hover {
   border-block-start: var(--app-hairline) solid var(--app-line);
   white-space: nowrap;
 }
+.app-table tbody th {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
 .app-table th:first-child,
 .app-table td:first-child {
   text-align: start;
@@ -433,8 +436,8 @@ select.app-field__in {
 .app-switch::before {
   content: '';
   position: absolute;
-  inset-block-start: 3px;
-  inset-inline-start: 3px;
+  inset-block-start: calc((var(--app-switch-h) - var(--app-switch-knob)) / 2);
+  inset-inline-start: calc((var(--app-switch-h) - var(--app-switch-knob)) / 2);
   inline-size: var(--app-switch-knob);
   block-size: var(--app-switch-knob);
   border-radius: var(--app-r-round);
@@ -449,11 +452,11 @@ select.app-field__in {
   box-shadow: none;
 }
 .app-switch[aria-checked='true']::before {
-  transform: translateX(16px);
+  transform: translateX(calc(var(--app-switch-w) - var(--app-switch-h)));
   background: var(--app-page);
 }
 [dir='rtl'] .app-switch[aria-checked='true']::before {
-  transform: translateX(-16px);
+  transform: translateX(calc(var(--app-switch-h) - var(--app-switch-w)));
 }
 .app-switch[aria-disabled='true'] {
   cursor: default;

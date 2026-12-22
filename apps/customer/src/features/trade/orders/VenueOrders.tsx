@@ -269,6 +269,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                 v('Status'),
                 '',
               ]}
+              words={records ? [0, 1, 2, 3, 9, 10] : [0, 1, 2, 3, 8, 9]}
             >
               {read.data.value.map((o) => {
                 const origin = orderOrigin(o);
@@ -492,6 +493,7 @@ function VenueHistory({ path, ctx, records }: { path: string; ctx: VenueRoomCont
                 ...(records ? [r('why')] : []),
                 '',
               ]}
+              words={[0, 1, 2, 3, 4, 8, 9, 10]}
             >
               {state.rows.map(({ order: o, placedAt }) => {
                 const origin = orderOrigin(o);
@@ -608,6 +610,7 @@ function VenueExecutions({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                 v('Realised result'),
                 t('order'),
               ]}
+              words={[0, 1, 2, 3, 4, 7]}
             >
               {resource.data.rows.map((row) =>
                 row.kind === 'trade' ? (

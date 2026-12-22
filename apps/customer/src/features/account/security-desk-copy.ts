@@ -40,7 +40,7 @@ const messages = {
   keysClosed: { one: '{count} closed key not shown', other: '{count} closed keys not shown' },
   keysUnread: 'Your keys could not be read',
   anyAddress: 'any address',
-  onlyFrom: '{count} addresses',
+  onlyFrom: { one: '{count} address', other: '{count} addresses' },
   oneFrom: '{ip}',
   trustedNone: 'No device is trusted yet.',
   trustedSeen: 'Seen {time}',

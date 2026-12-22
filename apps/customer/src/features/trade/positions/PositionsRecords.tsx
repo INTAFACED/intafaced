@@ -65,6 +65,7 @@ function Owned({ owner, status }: { owner: string; status: VenueUp }) {
     headers: [t('hLiquidation'), t('hDistance')],
     cells: (row) => <RiskCells row={row} />,
     aside: (row) => <PickedPosition row={row} funding={fundingOf(row)} />,
+    tabs: { liquidations: t('tabLiquidations'), modes: t('tabModes'), subs: t('tabSubs') },
   };
   const loaded = read.reads !== null;
   return (

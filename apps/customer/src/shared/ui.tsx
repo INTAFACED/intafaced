@@ -238,14 +238,24 @@ export function Dialog({ title, children, onClose }: { title: ReactNode; childre
     </dialog>
   );
 }
-export function DataTable({ headers, children, label }: { headers: readonly ReactNode[]; children: ReactNode; label: string }) {
+export function DataTable({
+  headers,
+  words = [],
+  children,
+  label,
+}: {
+  headers: readonly ReactNode[];
+  words?: readonly number[];
+  children: ReactNode;
+  label: string;
+}) {
   return (
     <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={label}>
       <table className="lt-table">
         <thead>
           <tr>
             {headers.map((head, index) => (
-              <th key={index} scope="col">
+              <th key={index} scope="col" data-words={words.includes(index) || undefined}>
                 {head}
               </th>
             ))}

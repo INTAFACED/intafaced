@@ -351,9 +351,7 @@ export function OverviewDesk({
           ? count(null, facts.sessions.resource)
           : devices.more
             ? t('devicesMore', { count: devices.count })
-            : devices.count === 1
-              ? t('devicesOne')
-              : t('devicesMany', { count: devices.count }),
+            : t('devicesMany', { count: devices.count }),
       sub: facts.sessions.signIns === null ? undefined : t('devicesSessions', { count: facts.sessions.signIns }),
     },
     {

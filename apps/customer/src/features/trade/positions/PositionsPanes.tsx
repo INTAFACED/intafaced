@@ -121,10 +121,10 @@ export function RiskCells({ row }: { row: HeldPosition }) {
   const close = near(distance);
   return (
     <>
-      <td className="lt-nowrap" data-cell="liquidation">
+      <td className="lt-mono lt-nowrap" data-cell="liquidation">
         {p.liquidationPrice.known ? num.exact(p.liquidationPrice.value) : <Unknown />}
       </td>
-      <td className="lt-nowrap" data-cell="distance" data-trend={close ? 'loss' : undefined}>
+      <td className="lt-mono lt-nowrap" data-cell="distance" data-trend={close ? 'loss' : undefined}>
         <Percent value={distance} />
       </td>
     </>

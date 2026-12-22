@@ -7,6 +7,8 @@ import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../screen/futures/close-prices';
 import { compareDecimal } from '../../../data/decimal';
+import { displayAmount } from '../../../shared/money';
+import { trendOf } from '../screen/records/figures';
 import {
   canonicalDecimal,
   draftId,
@@ -99,6 +101,7 @@ export type RecordsLayout = {
   readonly headers: readonly string[];
   readonly cells: (row: PositionRow) => ReactNode;
   readonly aside: (row: PositionRow) => ReactNode;
+  readonly tabs: Readonly<Record<'liquidations' | 'modes' | 'subs', string>>;
 };
 
 interface VenueRead {
@@ -192,22 +195,57 @@ export function VenuePositionsBody({
   const { venues, rows, marketOf, fillsOf, perpsOf, reload } = read;
   const asked = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
   const addressed = asked.get('subAccount');
-  const [tab, setTab] = useState<'positions' | 'calls'>(asked.get('tab') === 'margin-calls' ? 'calls' : 'positions');
+  const [tab, setTab] = useState<'positions' | 'calls' | keyof RecordsLayout['tabs']>(
+    asked.get('tab') === 'margin-calls' ? 'calls' : addressed && records ? 'subs' : 'positions',
+  );
   const up = venues.find((v) => v.down === null);
+  const liquidations = <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />;
+  const modes = <Modes owner={owner} venues={venues} perpsOf={perpsOf} run={run} />;
+  const subs = (
+    <>
+      {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
+      {venues
+        .filter((v) => v.down === null)
+        .map((v) => (
+          <SubAccounts
+            key={v.id}
+            owner={owner}
+            venue={v}
+            mainRows={rows.filter((r) => r.venue.id === v.id)}
+            marketOf={(symbol) => marketOf(v.id, symbol)}
+            desk={records !== undefined}
+            run={run}
+            onDone={reload}
+          />
+        ))}
+    </>
+  );
+  const calls = up ? <MarginCalls owner={owner} venue={up} /> : null;
   return (
     <TabList
       label={t('tabsLabel')}
       tabs={[
         { id: 'positions', label: t('tabPositions') },
         { id: 'calls', label: t('tabCalls') },
+        ...(records
+          ? [
+              { id: 'liquidations' as const, label: records.tabs.liquidations },
+              { id: 'modes' as const, label: records.tabs.modes },
+              { id: 'subs' as const, label: records.tabs.subs },
+            ]
+          : []),
       ]}
       value={tab}
       onChange={setTab}
     >
-      {tab === 'calls' ? (
-        up ? (
-          <MarginCalls owner={owner} venue={up} />
-        ) : null
+      {tab !== 'positions' ? (
+        records ? (
+          <div className="rec-body" data-tab={tab}>
+            {tab === 'calls' ? calls : tab === 'liquidations' ? liquidations : tab === 'modes' ? modes : subs}
+          </div>
+        ) : (
+          calls
+        )
       ) : (
         <>
           {records ? null : <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />}
@@ -224,22 +262,13 @@ export function VenuePositionsBody({
             desk={{ id: status.venue.id, name: status.venue.displayName }}
             records={records}
           />
-          <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
-          <Modes owner={owner} venues={venues} perpsOf={perpsOf} run={run} />
-          {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
-          {venues
-            .filter((v) => v.down === null)
-            .map((v) => (
-              <SubAccounts
-                key={v.id}
-                owner={owner}
-                venue={v}
-                mainRows={rows.filter((r) => r.venue.id === v.id)}
-                marketOf={(symbol) => marketOf(v.id, symbol)}
-                run={run}
-                onDone={reload}
-              />
-            ))}
+          {records ? null : (
+            <>
+              {liquidations}
+              {modes}
+              {subs}
+            </>
+          )}
         </>
       )}
     </TabList>
@@ -249,9 +278,13 @@ export function VenuePositionsBody({
 type Listed = VenueMarket | undefined | null | 'unread';
 const entryOf = (m: Listed): VenueMarket | undefined => (m && m !== 'unread' ? m : undefined);
 
-function PositionCells({ row, market }: { row: Row; market: Listed }) {
+const asRead = (value: string) => value;
+const marked = (value: string) => displayAmount(value);
+
+function PositionCells({ row, market, desk = false }: { row: Row; market: Listed; desk?: boolean }) {
   const { t } = positionsCopy.useCopy();
   const p = row.position;
+  const figure = desk ? marked : asRead;
   return (
     <>
       <td className="lt-nowrap" data-cell="market">
@@ -267,22 +300,22 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
         {t(`side_${p.side}`)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="size">
-        {p.size}
+        {figure(p.size)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="entry">
-        {p.entryPrice}
+        {figure(p.entryPrice)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="mark">
-        {p.markPrice}
+        {figure(p.markPrice)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="notional">
-        {notional(p)}
+        {figure(notional(p))}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="margin">
-        {p.margin}
+        {figure(p.margin)}
       </td>
-      <td className="lt-mono lt-nowrap" data-cell="unrealised">
-        {p.unrealisedPnl}
+      <td className="lt-mono lt-nowrap" data-cell="unrealised" data-trend={desk ? trendOf(p.unrealisedPnl) : undefined}>
+        {figure(p.unrealisedPnl)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="leverage">
         {t('leverageCell', { times: String(leverageTimes(p.leverageBps)), mode: t(`mode_${p.marginMode}`) })}
@@ -308,8 +341,9 @@ function useHeaders(): string[] {
   ];
 }
 
-function TotalRow({ rows, extra = 0 }: { rows: readonly VenuePosition[]; extra?: number }) {
+function TotalRow({ rows, extra = 0, desk = false }: { rows: readonly VenuePosition[]; extra?: number; desk?: boolean }) {
   const { t } = positionsCopy.useCopy();
+  const figure = desk ? marked : asRead;
   const total = totalsOf(rows);
   return (
     <tr data-row="total">
@@ -317,13 +351,13 @@ function TotalRow({ rows, extra = 0 }: { rows: readonly VenuePosition[]; extra?:
         {t('totalRow', { count: String(total.count) })}
       </th>
       <td className="lt-mono lt-nowrap" data-cell="notional">
-        {total.notional}
+        {figure(total.notional)}
       </td>
       <td className="lt-mono lt-nowrap" data-cell="margin">
-        {total.margin}
+        {figure(total.margin)}
       </td>
-      <td className="lt-mono lt-nowrap" data-cell="unrealised">
-        {total.unrealisedPnl}
+      <td className="lt-mono lt-nowrap" data-cell="unrealised" data-trend={desk ? trendOf(total.unrealisedPnl) : undefined}>
+        {figure(total.unrealisedPnl)}
       </td>
       <td colSpan={1 + extra} />
     </tr>
@@ -411,6 +445,18 @@ function AllPositions({
       ) : null}
     </>
   );
+  const asOf = (reads ?? []).map((r) => (r.positions ? <AsOfLine key={r.venue.id} asOf={r.positions.asOf} /> : null));
+  const closeAll = (
+    <CloseAll
+      rows={rows}
+      marketOf={marketOf}
+      owner={owner}
+      run={run}
+      onDone={onDone}
+      builder={builder}
+      closeSlippageBps={closeSlippageBps}
+    />
+  );
   return (
     <section className="lt-stack" aria-label={t('allTitle')} data-testid="positions-all">
       {records ? null : <h2>{t('allTitle')}</h2>}
@@ -428,7 +474,11 @@ function AllPositions({
       {reads === null ? <Waiting label={t('allTitle')} /> : null}
       {reads !== null && rows.length === 0 ? <p className="lt-hint">{t('none')}</p> : null}
       {rows.length > 0 ? (
-        <ScrollTable label={t('allTitle')} headers={[...headers, ...(records?.headers ?? []), '']}>
+        <ScrollTable
+          label={t('allTitle')}
+          headers={[...headers, ...(records?.headers ?? []), '']}
+          words={records ? [0, 1, 2, 3] : undefined}
+        >
           {rows.map((row) => {
             const actions = (
               <>
@@ -467,7 +517,7 @@ function AllPositions({
                     : () => setOpen((now) => (now?.key === rowKey(row) ? now : { kind: 'detail', key: rowKey(row) }))
                 }
               >
-                <PositionCells row={row} market={marketOf(row.venue.id, row.position.symbol)} />
+                <PositionCells row={row} market={marketOf(row.venue.id, row.position.symbol)} desk={records !== undefined} />
                 {records?.cells(row)}
                 <td data-cell="actions">
                   {records === undefined ? (
@@ -490,20 +540,19 @@ function AllPositions({
               </tr>
             );
           })}
-          <TotalRow rows={rows.map((r) => r.position)} extra={1 + (records?.headers.length ?? 0)} />
+          <TotalRow rows={rows.map((r) => r.position)} extra={1 + (records?.headers.length ?? 0)} desk={records !== undefined} />
         </ScrollTable>
       ) : null}
-      {(reads ?? []).map((r) => (r.positions ? <AsOfLine key={r.venue.id} asOf={r.positions.asOf} /> : null))}
+      {records ? null : asOf}
       {records?.side ? createPortal(panels, records.side) : panels}
-      <CloseAll
-        rows={rows}
-        marketOf={marketOf}
-        owner={owner}
-        run={run}
-        onDone={onDone}
-        builder={builder}
-        closeSlippageBps={closeSlippageBps}
-      />
+      {records ? (
+        <div className="rec-foot">
+          {closeAll}
+          {asOf}
+        </div>
+      ) : (
+        closeAll
+      )}
     </section>
   );
 }
@@ -1140,6 +1189,7 @@ export function SubAccounts({
   venue: v,
   mainRows,
   marketOf,
+  desk = false,
   run,
   onDone,
 }: {
@@ -1147,6 +1197,7 @@ export function SubAccounts({
   venue: Venue;
   mainRows: Row[];
   marketOf: (symbol: string) => Listed;
+  desk?: boolean;
   run: RunAction;
   onDone: () => void;
 }) {
@@ -1257,7 +1308,7 @@ export function SubAccounts({
       ) : null}
       {subs.data && list.length === 0 ? <p className="lt-hint">{t('subsNone', words)}</p> : null}
       {list.map((s) => (
-        <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} />
+        <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} desk={desk} />
       ))}
       {subs.data ? (
         <>
@@ -1359,12 +1410,14 @@ function SubAccountCard({
   id,
   name,
   marketOf,
+  desk,
 }: {
   owner: string;
   venue: Venue;
   id: string;
   name: string;
   marketOf: (symbol: string) => Listed;
+  desk: boolean;
 }) {
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();
@@ -1395,13 +1448,13 @@ function SubAccountCard({
       ) : null}
       {positions.data && rows.length === 0 ? <p className="lt-hint">{t('subNoPositions')}</p> : null}
       {rows.length > 0 ? (
-        <ScrollTable label={t('subTitle', { name })} headers={headers}>
+        <ScrollTable label={t('subTitle', { name })} headers={headers} words={desk ? [0, 1, 2, 3] : undefined}>
           {rows.map((p) => (
             <tr key={p.symbol} data-symbol={p.symbol}>
-              <PositionCells row={{ venue: v, position: p }} market={marketOf(p.symbol)} />
+              <PositionCells row={{ venue: v, position: p }} market={marketOf(p.symbol)} desk={desk} />
             </tr>
           ))}
-          <TotalRow rows={rows} />
+          <TotalRow rows={rows} desk={desk} />
         </ScrollTable>
       ) : null}
       <AsOfLine asOf={positions.data?.asOf ?? null} />

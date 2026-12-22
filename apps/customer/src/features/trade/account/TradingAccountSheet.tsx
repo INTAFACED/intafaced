@@ -103,13 +103,15 @@ function Room({ owner, status, records }: { owner: string; status: VenueUp; reco
             {t('liquidationLine')}
           </p>
           <div className="rec-account-grid">
-            <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
+            <section className="rec-trading" aria-label="Trading" data-testid="group-trading">
               {venues.map((venue) => (
-                <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} />
+                <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} panes />
               ))}
-              <TradingStatement status={status} owner={owner} />
             </section>
-            <SpendingGroup revision={revision} spaces={spaces} />
+            <div className="rec-spending">
+              <SpendingGroup revision={revision} spaces={spaces} />
+              <TradingStatement status={status} owner={owner} />
+            </div>
           </div>
           <p className="lt-hint rec-note">{t('ledgerNote')}</p>
         </div>
@@ -157,7 +159,19 @@ function Room({ owner, status, records }: { owner: string; status: VenueUp; reco
   );
 }
 
-function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; venue: Venue; revision: number; onMoveIn: () => void }) {
+function VenueAccount({
+  owner,
+  venue,
+  revision,
+  onMoveIn,
+  panes = false,
+}: {
+  owner: string;
+  venue: Venue;
+  revision: number;
+  onMoveIn: () => void;
+  panes?: boolean;
+}) {
   const { t } = tradingAccountCopy.useCopy();
   const api = useVenueApi();
   const balances = usePolled(
@@ -167,8 +181,8 @@ function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; ven
   );
   const rows = balances.data?.value ?? null;
   const summary = useAccountSummary(owner, venue, revision);
-  return (
-    <div data-testid="trading-venue" data-venue={venue.name}>
+  const book = (
+    <>
       <h2>{t('tradingTitle')}</h2>
       <p className="lt-hint" data-testid="trading-source">
         {t('tradingSource', { venue: venue.name })} · <AsOf iso={balances.data?.asOf} t={t} />
@@ -199,12 +213,31 @@ function VenueAccount({ owner, venue, revision, onMoveIn }: { owner: string; ven
           ))}
         </ScrollTable>
       )}
+    </>
+  );
+  const modes = (
+    <>
       <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
       <MarginModePanel owner={owner} summary={summary.data} venue={venue} onChanged={summary.reload} />
       <FreeMargin summary={summary} venue={venue} />
       <CrossCollateral summary={summary.data} venue={venue} />
       <CrossMargin owner={owner} summary={summary} venue={venue} revision={revision} onMoveIn={onMoveIn} />
       <Liquidations owner={owner} venue={venue} revision={revision} />
+    </>
+  );
+  return (
+    <div data-testid="trading-venue" data-venue={venue.name} className={panes ? 'rec-venue' : undefined}>
+      {panes ? (
+        <>
+          <div>{book}</div>
+          <div className="rec-body">{modes}</div>
+        </>
+      ) : (
+        <>
+          {book}
+          {modes}
+        </>
+      )}
     </div>
   );
 }
