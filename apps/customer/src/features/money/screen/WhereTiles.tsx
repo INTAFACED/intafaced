@@ -23,8 +23,7 @@ const LOCKED_WORD = {
   stake: 'Tile locked stake',
   delegated: 'Tile locked delegated',
   unstaking: 'Tile locked unstaking',
-  locked: 'Tile locked locked',
-} as const satisfies Record<LockedPart['kind'], string>;
+} as const satisfies Record<Exclude<LockedPart['kind'], 'locked'>, string>;
 
 function joined(items: readonly string[], t: T): string {
   if (items.length <= 1) return items[0] ?? '';
@@ -103,6 +102,16 @@ export function WhereTiles({
     ]),
   ];
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
+  const heldOf = (p: LockedPart) => ({ amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) });
+  const lockedLines: string[] = [];
+  const unexplained: string[] = [];
+  for (const p of tiles.lockedParts) {
+    const held = heldOf(p);
+    if (p.orders) lockedLines.push(t('Tile locked orders', { ...held, count: String(p.orders) }));
+    else if (p.kind === 'locked') unexplained.push(`${held.amount} ${held.asset}`);
+    else lockedLines.push(t(LOCKED_WORD[p.kind], held));
+  }
+  if (unexplained.length > 0) lockedLines.push(t('Tile locked locked', { amounts: joined(unexplained, t) }));
   const sentence = {
     withdrawable: [
       tiles.withdrawable.any
@@ -117,16 +126,7 @@ export function WhereTiles({
       ),
       ...(walletMissing.length > 0 && !walletUnknown ? [t('Wallet unread', { tokens: walletMissing.join(', ') })] : []),
     ].join(' '),
-    locked:
-      tiles.lockedParts.length > 0
-        ? `${joined(
-            tiles.lockedParts.map((p) => {
-              const held = { amount: hidden ? HIDDEN_MASK : num.coin(p.amount), asset: shownAsset(p.asset) };
-              return p.orders ? t('Tile locked orders', { ...held, count: String(p.orders) }) : t(LOCKED_WORD[p.kind], held);
-            }),
-            t,
-          )}.`
-        : t('Tile locked none'),
+    locked: lockedLines.length > 0 ? `${joined(lockedLines, t)}.` : t('Tile locked none'),
     moving: tiles.moving.any
       ? [
           ...(moving.length > 0

@@ -16,7 +16,7 @@ export async function openBrowserWallet(page) {
 }
 
 /** The sheet behind the wallet card: the other wallet rooms, then the wallet's holdings and positions. */
-export async function openWalletCard(page) {
+async function openWalletCard(page) {
   await page.getByRole('button', { name: /^Your wallet(?:,|$)/ }).click();
   await expect(roomsNav(page)).toBeVisible();
 }

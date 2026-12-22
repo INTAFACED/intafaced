@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { githubFetch } from './github-fetch.mjs';
 
 export const SEAL_FILES =
-  /^(?:\.github\/workflows\/merge-seal\.yml|tooling\/ci\/(?:merge-seal|seal-repair|journey-pick|critical-flows|factory-switch|api-budget)(?:\.test)?\.mjs)$/;
+  /^(?:\.github\/workflows\/(?:merge-seal|seal-again)\.yml|tooling\/ci\/(?:merge-seal|seal-repair|journey-pick|critical-flows|factory-switch|api-budget)(?:\.test)?\.mjs)$/;
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const newest = (runs) => [...runs].sort((a, b) => b.id - a.id)[0];
 
@@ -54,7 +54,7 @@ async function main() {
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
     return res.json();
   };
-  const sha = event.pull_request?.head.sha ?? event.workflow_run.head_sha;
+  const sha = event.pull_request.head.sha;
   for (const { number } of await call(`/repos/${repo}/commits/${sha}/pulls?per_page=100`)) {
     const pull = await call(`/repos/${repo}/pulls/${number}`);
     if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.sha !== sha) continue;

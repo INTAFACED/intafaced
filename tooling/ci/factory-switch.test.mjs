@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeSwitch, readSwitch, switchProblem, sweep } from './factory-switch.mjs';
+import { judgeAgain, judgeSwitch, readSwitch, switchProblem, sweep } from './factory-switch.mjs';
 
 test('run passes, with or without a trailing newline', () => {
   assert.equal(judgeSwitch('run').pass, true);
@@ -84,4 +84,33 @@ test('switchProblem: only a readable `run` is no problem; a refused, unreadable 
     }),
   });
   assert.equal(badBody?.title, 'Factory switch unreadable');
+});
+
+test('judgeAgain re-runs the newest seal, and waits first for one that is judging now', async () => {
+  const states = ['in_progress', 'completed', 'completed'];
+  const posted = [];
+  const answers = [{ status: 403, message: 'This workflow is already running' }, { status: 201 }];
+  const waits = [];
+  const ask = (tries) =>
+    judgeAgain({
+      repo: 'o/r',
+      sha: 'a',
+      get: async () => ({
+        workflow_runs: [
+          { id: 1, status: 'completed' },
+          { id: 2, status: states.shift() },
+        ],
+      }),
+      post: async (path) => (posted.push(path), answers.shift()),
+      tries,
+      sleep: async (ms) => waits.push(ms),
+    });
+  assert.equal(await ask(3), 'its seal is judged again');
+  assert.deepEqual(posted, ['/repos/o/r/actions/runs/2/rerun', '/repos/o/r/actions/runs/2/rerun']);
+  assert.equal(waits.length, 2);
+  states.push('in_progress');
+  assert.equal(await ask(1), 'its seal is running now', 'the sweep does not wait');
+  states.push('completed');
+  answers.push({ status: 403, message: 'API rate limit exceeded' });
+  await assert.rejects(ask(3), /HTTP 403 API rate limit exceeded/);
 });
