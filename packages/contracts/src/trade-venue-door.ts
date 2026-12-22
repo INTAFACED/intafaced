@@ -172,6 +172,7 @@ export const venueMarketSchema = z.object({
       offHoursMaxLeverageBps: z.number().int().positive().nullable(),
       reopensAt: isoTime.nullable(),
       offHoursRule: maybeKnown(z.string()),
+      schedule: z.object({ publishedBy: z.string(), covers: z.enum(['stocks', 'indices', 'commodities', 'currencies']) }).optional(),
     }),
   ),
   marginAccount: maybeKnown(z.object({ name: z.string(), collateralAsset: z.string(), marginMode })).optional(),
