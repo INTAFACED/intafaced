@@ -10,10 +10,10 @@ it('an ad is taken only with a confirmed email address', async () => {
   const gate = (emailConfirmed: () => Promise<boolean>) => createTakeGate({ contact: { emailConfirmed } });
   await expect(gate(async () => true).assertCanTake(ctx)).resolves.toBeUndefined();
   await expect(gate(async () => false).assertCanTake(ctx)).rejects.toMatchObject({ code: 'p2p.contact_required' });
-  const unreachable = async (): Promise<boolean> => {
+  const noAnswer = async (): Promise<boolean> => {
     throw new TakeGateError('nobody answered', 'p2p.contact_unverifiable');
   };
-  await expect(gate(unreachable).assertCanTake(ctx)).rejects.toMatchObject({ code: 'p2p.contact_unverifiable' });
+  await expect(gate(noAnswer).assertCanTake(ctx)).rejects.toMatchObject({ code: 'p2p.contact_unverifiable' });
 });
 
 // Catches: an order above what the person's level allows, in one order, in a day or in all; only a browser walk reached these four lines.
