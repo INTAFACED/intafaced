@@ -79,11 +79,610 @@
 <div lang="en" style="display: contents;">
 <div lang="en">
 <div data-system="app" class="app-shell app-scope">
-<div class="app-grid">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Account</h1>
-<span class="app-label app-t2">Who you are to INTAFACED, and every setting.</span>
+<div class="acc-desk" data-here="account">
+<nav class="acc-rail" data-testid="acct-nav" aria-label="Account areas">
+<div class="acc-rail__in">
+<div class="acc-rail__group">
+<p class="acc-rail__head" aria-hidden="true">You</p>
+<ul aria-label="You">
+<li>
+<a href="/uc/account" aria-current="page">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
+</path>
+</svg>
+<span class="acc-rail__name">Overview</span>
+</a>
+</li>
+<li>
+<a href="/verification">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<span class="acc-rail__name">Verification</span>
+<small class="acc-rail__value">Basic</small>
+</a>
+</li>
+<li>
+<a href="/view">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
+</path>
+</svg>
+<span class="acc-rail__name">Settings</span>
+<small class="acc-rail__value">Dark · USD</small>
+</a>
+</li>
+<li>
+<a href="/notifications">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span class="acc-rail__name">Notifications</span>
+</a>
+</li>
+</ul>
 </div>
+<div class="acc-rail__group">
+<p class="acc-rail__head" aria-hidden="true">Safety and access</p>
+<ul aria-label="Safety and access">
+<li>
+<a href="/uc/safe">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span class="acc-rail__name">Security</span>
+<small class="acc-rail__value">Passkey on</small>
+</a>
+</li>
+<li>
+<a href="/uc/safe/post-quantum">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+<span class="acc-rail__name">Post-quantum account</span>
+</a>
+</li>
+<li>
+<a href="/uc/safe/api-keys">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+<span class="acc-rail__name">API keys</span>
+<small class="acc-rail__value">1 key</small>
+</a>
+</li>
+<li>
+<a href="/uc/trading-permissions">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>
+<span class="acc-rail__name">Trading permissions</span>
+</a>
+</li>
+</ul>
+</div>
+<div class="acc-rail__group">
+<p class="acc-rail__head" aria-hidden="true">Trading tools</p>
+<ul aria-label="Trading tools">
+<li>
+<a href="/agents">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+</path>
+</svg>
+<span class="acc-rail__name">Agents</span>
+</a>
+</li>
+<li>
+<a href="/fees">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>
+<span class="acc-rail__name">Fees</span>
+</a>
+</li>
+<li>
+<a href="/developers">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+<span class="acc-rail__name">Developers</span>
+</a>
+</li>
+</ul>
+</div>
+<div class="acc-rail__group">
+<p class="acc-rail__head" aria-hidden="true">Help</p>
+<ul aria-label="Help">
+<li>
+<a href="/support/tickets">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+</path>
+</svg>
+<span class="acc-rail__name">Help and requests</span>
+</a>
+</li>
+<li>
+<a href="/status">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+</path>
+</svg>
+<span class="acc-rail__name">Status</span>
+</a>
+</li>
+</ul>
+</div>
+</div>
+</nav>
+<div class="acc-room">
+<div class="ws" data-side="true" data-scroll="true" aria-label="Your account">
+<div class="ws-main">
+<section class="acc-head" aria-labelledby="_r_2_">
+<div class="acc-head__who">
+<span class="acc-disc" aria-hidden="true">TE</span>
+<div class="acc-head__names">
+<h1 class="app-title" id="_r_2_">Account</h1>
+<p>
+<span lang="und">@test_friend</span>
+</p>
+</div>
+</div>
+<dl class="ws-stats" aria-label="Your account in figures">
+<div>
+<dt>Verification</dt>
+<dd class="app-num">Basic</dd>
+<dd class="ws-sub">Approved 9 Oct, 12:00</dd>
+</div>
+<div>
+<dt>Account status</dt>
+<dd class="app-num">Not read</dd>
+</div>
+<div>
+<dt>Passkeys</dt>
+<dd class="app-num">1</dd>
+</div>
+<div>
+<dt>Signed in</dt>
+<dd class="app-num">2 devices</dd>
+<dd class="ws-sub">2 sign-ins</dd>
+</div>
+<div>
+<dt>Live API keys</dt>
+<dd class="app-num">1</dd>
+<dd class="ws-sub">1 made</dd>
+</div>
+<div>
+<dt>Subaccounts</dt>
+<dd class="app-num">0</dd>
+<dd class="ws-sub">Up to 50 shown</dd>
+</div>
+</dl>
+<div class="acc-ids" aria-label="Your handle and account ID" role="group">
+<section aria-label="Handle">
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Handle</span>
+<span class="app-row__sub">
+<span data-testid="subaccounts__ref" class="app-mono" lang="zxx">@test_friend</span>
+</span>
+</span>
+<button aria-label="Copy handle" type="button" class="app-key app-key--line">Copy</button>
+<span class="app-sr" role="status">
+</span>
+</div>
+</section>
+<section id="account-id" aria-label="Account ID">
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Account ID</span>
+<span class="app-row__sub">
+<span data-testid="subaccounts__ref" class="app-mono" lang="zxx">00000000-0000-4000-8000-000000000001</span>
+</span>
+</span>
+<button aria-label="Copy account ID" type="button" class="app-key app-key--line">Copy</button>
+<span class="app-sr" role="status">
+</span>
+</div>
+</section>
+<p class="app-pline app-pline--ruled app-ruled">Your ID and handle identify your account to others, including Support. Your rank determines your perks.</p>
+</div>
+</section>
+<div class="acc-old" id="account-status-pane">
+<section class="app-panel" id="account-status" data-testid="account-status" aria-labelledby="account-status-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="account-status-title">
+<span lang="en" dir="ltr" data-i18n="account.status.title">Account status</span>
+</h2>
+</div>
+<p class="app-pline">
+<strong class="app-t1">
+<span lang="en" dir="ltr" data-i18n="account.status.failedTitle">Account status could not be read</span>
+</strong>
+</p>
+<div data-testid="failure" role="status" class="app-safe__fail">
+<span class="app-fail__main">
+<span class="app-fail__name" lang="en">Can’t connect right now</span>
+<span class="app-fail__sub">No services run in the look gate.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</section>
+</div>
+<div class="ws-row" style="--ws-cols: minmax(0, 1.4fr) minmax(0, 1fr);">
+<div class="acc-old">
+<div id="subaccounts" data-testid="subaccounts__list">
+<section class="app-ledger-list" aria-label="Strategy subaccounts">
+<div class="app-panel__head">
+<h2 class="app-head">
+<span id="subaccount-list-heading">Strategy subaccounts</span>
+</h2>
+<button type="button" class="app-key app-key--quiet">New subaccount</button>
+<button type="button" class="app-key app-key--quiet">Refresh subaccounts</button>
+</div>
+<p class="app-pline">
+<span lang="en" dir="ltr" data-i18n="account.subaccounts.boundary">A strategy subaccount belongs to your personal account. It is separate from a business account.</span>
+</p>
+<p class="app-pline">
+<span lang="en" dir="ltr" data-i18n="account.subaccounts.window">Up to 50 recent subaccounts are shown, including revoked ones. Older entries may be outside this window.</span>
+</p>
+<div class="app-note app-note--center app-note--tight">
+<span class="app-head">No strategy subaccounts yet</span>
+<p>Create a labelled subaccount for a strategy.</p>
+</div>
+</section>
+</div>
+</div>
+<div class="acc-old">
+<div data-testid="subaccounts__create">
+<section class="app-ledger-list" aria-label="Create a strategy subaccount">
+<div class="app-panel__head">
+<h2 class="app-head">
+<span id="subaccount-create-heading">Create a strategy subaccount</span>
+</h2>
+</div>
+<p class="app-pline">Create a labelled subaccount for a strategy. This does not move funds.</p>
+<form>
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Label</label>
+<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_3_" class="app-field__in" aria-label="Label" value="">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Purpose (optional)</label>
+<input maxlength="200" lang="und" autocomplete="off" id="_r_4_" class="app-field__in" aria-label="Purpose (optional)" value="">
+</div>
+</div>
+<div class="app-pfoot app-pfoot--col">
+<button type="submit" class="app-key app-key--grey">Review subaccount</button>
+<span class="app-label app-t2">Review the label and purpose before creating this subaccount.</span>
+</div>
+</form>
+</section>
+</div>
+<p data-testid="subaccounts__announcement" class="app-label app-t2" role="status" aria-live="polite" aria-atomic="true">
+</p>
+</div>
+</div>
+<div class="ws-row" style="--ws-cols: minmax(0, 1.4fr) minmax(0, 1fr);">
+<div class="acc-old">
+<section class="app-panel" aria-label="Who can open an account">
+<div class="app-panel__head">
+<h2 class="app-head">Who can open an account</h2>
+</div>
+<p class="app-pline">The countries, account types and product limits the bank has published.</p>
+<div class="app-panel__body">
+<div data-testid="failure" role="status" class="app-safe__fail">
+<span class="app-fail__main">
+<span class="app-fail__name" lang="en">Can’t connect right now</span>
+<span class="app-fail__sub">No services run in the look gate.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+<form novalidate="">
+<div class="app-fields">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Check a country</label>
+<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_5_" class="app-field__in" aria-describedby="_r_5_-hint" value="">
+<small class="app-field__hint" id="_r_5_-hint">Two letters, such as DE.</small>
+</div>
+</div>
+<div class="app-pfoot">
+<button disabled="" type="submit" class="app-key app-key--grey">Check</button>
+</div>
+</form>
+</div>
+</section>
+</div>
+<div class="acc-old">
+<section class="app-panel" id="membership" aria-labelledby="_r_6_">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_6_">Membership</h2>
+</div>
+<p class="app-pline">The membership tiers this platform publishes, and yours.</p>
+<div data-testid="failure" role="status" class="app-safe__fail">
+<span class="app-fail__main">
+<span class="app-fail__name" lang="en">Can’t connect right now</span>
+<span class="app-fail__sub">No services run in the look gate.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</section>
+</div>
+</div>
+</div>
+<aside class="ws-side" aria-label="Next step, security and preferences">
+<div class="ws-stack">
+<section class="ws-pane" data-testid="account-next-step" data-tone="mark" aria-labelledby="_r_7_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_7_">Next step</h2>
+</header>
+<div class="ws-body">
+<div class="acc-next">
+<span class="acc-next__icon" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+<div class="acc-next__words">
+<strong>Ask for Full</strong>
+<p>Full adds Earn. It needs: Proof of address, Source of funds. Review usually takes up to 24 hours.</p>
+</div>
+<a class="app-key app-key--lime" href="/verification#request">Ask for Full</a>
+</div>
+</div>
+</section>
+<section class="ws-pane" data-testid="account-limits" data-flush="true" aria-labelledby="_r_8_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_8_">Withdrawal limits at your level</h2>
+<span class="ws-sub">Level Basic</span>
+</header>
+<div class="ws-body">
+<table class="acc-table">
+<thead>
+<tr>
+<th scope="col">Coin</th>
+<th scope="col">Per withdrawal</th>
+<th scope="col">In 24 hours</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row" lang="zxx">USDC</th>
+<td class="app-num">2,000</td>
+<td class="app-num">10,000</td>
+</tr>
+</tbody>
+</table>
+<p class="acc-quiet acc-pad acc-foot-note">A coin not listed has no limit set, and withdrawals of it are refused at this level.</p>
+</div>
+</section>
+<section class="ws-pane" data-flush="true" aria-labelledby="_r_9_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_9_">Security</h2>
+</header>
+<div class="ws-body">
+<ul class="acc-links" aria-label="Security">
+<li>
+<a href="/uc/safe#security-passkeys">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+<span class="acc-links__name">Passkey</span>
+<span class="acc-links__value">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>On</span>
+</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a href="/uc/safe#security-authenticator">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+<span class="acc-links__name">Two-factor</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a href="/uc/safe#security-sessions">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3h10v18H7zM11 18h2">
+</path>
+</svg>
+<span class="acc-links__name">Devices</span>
+<span class="acc-links__value">2 signed in</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+<li>
+<a href="/uc/safe">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+<span class="acc-links__name">Freeze everything</span>
+<span class="acc-links__value">Stops trading and moves</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</li>
+</ul>
+</div>
+</section>
+<div class="acc-old">
+<section id="rank-perks" class="app-stack app-stack--col" data-testid="rank-perks" aria-label="Rank and perks">
+<section class="app-panel" data-testid="rank-perks__rank" aria-labelledby="_r_10_-rank">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_10_-rank">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.rank">Current rank</span>
+</h2>
+<button type="button" class="app-key app-key--quiet">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshRank">Refresh rank</span>
+</button>
+</div>
+<p class="app-pline">
+<strong class="app-head app-t1" data-testid="rank-perks__number">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.rankValue">Rank 2</span>
+</strong>
+</p>
+<dl class="app-lines">
+<div>
+<dt>Lifetime XP</dt>
+<dd>
+<span class="app-num" lang="en">2,500</span>
+</dd>
+</div>
+<div>
+<dt>Season XP</dt>
+<dd>
+<span class="app-num" lang="en">400</span>
+</dd>
+</div>
+<div>
+<dt>XP to next rank</dt>
+<dd>
+<span class="app-num" lang="en">1,500</span>
+</dd>
+</div>
+</dl>
+<p class="app-pline app-pline--ruled app-ruled">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.updated">Rank updated</span> <time datetime="2026-10-10T08:00:00.000Z" lang="en">10 Oct, 08:00</time>
+</p>
+</section>
+<section class="app-panel" data-testid="rank-perks__perks" aria-labelledby="_r_10_-perks">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_10_-perks">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.perks">Current perks</span>
+</h2>
+<button type="button" class="app-key app-key--quiet">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshPerks">Refresh perks</span>
+</button>
+</div>
+<p class="app-pline">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.separate">Rank and perks load separately and may update at different times.</span>
+</p>
+<dl class="app-lines" data-testid="rank-perks__rows">
+<div>
+<dt>
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.fee">Trading fee discount</span>
+</dt>
+<dd class="app-num">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.bps">0.5%</span>
+</dd>
+</div>
+</dl>
+<p class="app-pline app-pline--ruled app-ruled">
+<span lang="en" dir="ltr" data-i18n="account.rankPerks.boundary">Each feature still checks your eligibility when you use it.</span>
+</p>
+</section>
+</section>
+</div>
+<section class="ws-pane" aria-labelledby="_r_11_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_11_">Preferences</h2>
+<div class="ws-tools">
+<a class="acc-tool" href="/view">Change display</a>
+</div>
+</header>
+<div class="ws-body">
+<dl class="ws-pairs" aria-label="Preferences">
+<div>
+<dt>Theme</dt>
+<dd class="app-num">Dark</dd>
+</div>
+<div>
+<dt>Language</dt>
+<dd class="app-num">
+<span lang="en">English</span>
+</dd>
+</div>
+<div>
+<dt>Display currency</dt>
+<dd class="app-num">USD</dd>
+</div>
+<div>
+<dt>Time zone</dt>
+<dd class="app-num">This device</dd>
+</div>
+<div>
+<dt>Balances</dt>
+<dd class="app-num">Shown</dd>
+</div>
+<div>
+<dt>Rising prices</dt>
+<dd class="app-num">Green</dd>
+</div>
+</dl>
+</div>
+</section>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 39 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<div class="tb-account">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
+<span aria-hidden="true">TE</span>
+</button>
+</div>
+<h1 class="app-title">Account</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_12_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 7 -->
+<!-- not on the phone: 6 -->
+<div class="app-grid">
 <div class="app-c4 app-stack app-stack--col">
 <section class="app-panel" aria-label="Your profile">
 <div class="app-row app-row--card app-row--plain">
@@ -129,122 +728,6 @@
 </section>
 <p class="app-pline app-pline--ruled app-ruled">Your ID and handle identify your account to others, including Support. Your rank determines your perks.</p>
 </section>
-<div>
-<section class="app-panel" aria-label="Settings">
-<div class="app-panel__head">
-<h2 class="app-head">Settings</h2>
-</div>
-<ul class="app-rows">
-<li>
-<a class="app-row app-row--one" href="/view">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Look and language</span>
-</span>
-<span class="app-row__end app-label app-t2">Dark, English</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row app-row--one" href="/notifications">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Notifications</span>
-</span>
-<span class="app-row__end app-label app-t2">Orders, money, security</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-</ul>
-</section>
-</div>
-<div>
-<section class="app-panel" aria-label="Help">
-<div class="app-panel__head">
-<h2 class="app-head">Help</h2>
-</div>
-<ul class="app-rows">
-<li>
-<a class="app-row app-row--one" href="/support/tickets">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Help and requests</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row app-row--one" href="/status">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Status</span>
-</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-<li>
-<a class="app-row app-row--one" href="/developers">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Developers</span>
-</span>
-<span class="app-row__end app-label app-t2">API guide</span>
-<span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
-</a>
-</li>
-</ul>
-</section>
-</div>
 </div>
 <div class="app-c4 app-stack app-stack--col">
 <section class="app-panel" aria-label="Security">
@@ -252,13 +735,15 @@
 <h2 class="app-head">Security</h2>
 </div>
 <ul class="app-rows" aria-label="Security">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/uc/safe#security-passkeys">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Passkey</span>
@@ -269,20 +754,21 @@
 </span>On</span>
 </span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/uc/safe#security-authenticator">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Two-factor</span>
@@ -293,15 +779,15 @@
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/uc/safe#security-sessions">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M7 3h10v18H7zM11 18h2">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Devices</span>
@@ -313,15 +799,17 @@
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/verification">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Verification</span>
@@ -332,50 +820,46 @@
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/uc/safe/post-quantum">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 5 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Post-quantum account</span>
 </span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/uc/safe">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Freeze everything</span>
 </span>
-<span class="app-row__end app-label app-t2">Stops trading and moves</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
 </span>
-</a>
-</li>
-</ul>
+<!-- as on the desktop: 3 -->
 </section>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <div class="app-c4 app-stack app-stack--col">
 <nav data-testid="acct-nav" aria-label="Trading tools">
 <section class="app-panel" aria-label="Trading tools">
@@ -383,63 +867,71 @@
 <h2 class="app-head">Trading tools</h2>
 </div>
 <ul class="app-rows">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/uc/safe/api-keys">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">API keys</span>
 </span>
 <span class="app-row__end app-label app-t2">1 key</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/agents">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 10 -->
 </span>
 <span class="app-row__main">
 <span class="app-row__name">Agents</span>
 </span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
 <a class="app-row app-row--one" href="/fees">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 57 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
 <span class="app-row__name">Fees</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 21 -->
 <span class="app-row__end app-label app-t2">Fee table</span>
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 71 -->
 </a>
 </li>
 <li>
@@ -449,22 +941,100 @@
 <path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
 </path>
 </svg>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 27 -->
 <span class="app-row__main">
 <span class="app-row__name">Trading permissions</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 15 -->
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 7 -->
 </a>
 </li>
 </ul>
-</section>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 23 -->
 </nav>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<div class="app-c12">
+<section class="app-panel" aria-label="App">
+<div class="app-panel__head">
+<h2 class="app-head">App</h2>
 </div>
+<ul class="app-rows">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<a class="app-row app-row--one" href="/view">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<span class="app-row__main">
+<span class="app-row__name">Settings</span>
+</span>
+<span class="app-row__end app-label app-t2">Dark, English</span>
+<span class="app-row__chev">
+<!-- as on the desktop: 4 -->
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<a class="app-row app-row--one" href="/support/tickets">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Help</span>
+</span>
+<span class="app-row__chev">
+<!-- as on the desktop: 4 -->
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<a class="app-row app-row--one" href="/status">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Status</span>
+</span>
+<span class="app-row__chev">
+<!-- as on the desktop: 4 -->
+</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<a class="app-row app-row--one" href="/developers">
+<span class="app-row__lead">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Developers</span>
+</span>
+<span class="app-row__chev">
+<!-- as on the desktop: 4 -->
+</span>
+<!-- as on the desktop: 3 -->
+</section>
+<!-- as on the desktop: 1 -->
 <div class="app-c8 app-stack app-stack--col">
 <section class="app-panel" id="account-status" data-testid="account-status" aria-labelledby="account-status-title">
 <div class="app-panel__head">
@@ -484,77 +1054,26 @@
 </span>
 <button type="button" class="app-key app-key--grey">Try again</button>
 </div>
-</section>
-<section id="rank-perks" class="app-stack app-stack--col" data-testid="rank-perks" aria-label="Rank and perks">
-<section class="app-panel" data-testid="rank-perks__rank" aria-labelledby="_r_2_-rank">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<section class="app-panel" data-testid="rank-perks__rank" aria-labelledby="_r_13_-rank">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="_r_13_-rank">
+<!-- as on the desktop: 35 -->
+<!-- not on the phone: 1 -->
+<section class="app-panel" data-testid="rank-perks__perks" aria-labelledby="_r_13_-perks">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-head" id="_r_13_-perks">
+<!-- as on the desktop: 24 -->
+<section class="app-panel" id="membership" aria-labelledby="_r_14_">
 <div class="app-panel__head">
-<h2 class="app-head" id="_r_2_-rank">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.rank">Current rank</span>
-</h2>
-<button type="button" class="app-key app-key--quiet">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshRank">Refresh rank</span>
-</button>
-</div>
-<p class="app-pline">
-<strong class="app-head app-t1" data-testid="rank-perks__number">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.rankValue">Rank 2</span>
-</strong>
-</p>
-<dl class="app-lines">
-<div>
-<dt>Lifetime XP</dt>
-<dd>
-<span class="app-num" lang="en">2,500</span>
-</dd>
-</div>
-<div>
-<dt>Season XP</dt>
-<dd>
-<span class="app-num" lang="en">400</span>
-</dd>
-</div>
-<div>
-<dt>XP to next rank</dt>
-<dd>
-<span class="app-num" lang="en">1,500</span>
-</dd>
-</div>
-</dl>
-<p class="app-pline app-pline--ruled app-ruled">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.updated">Rank updated</span> <time datetime="2026-10-10T08:00:00.000Z" lang="en">10 Oct, 08:00</time>
-</p>
-</section>
-<section class="app-panel" data-testid="rank-perks__perks" aria-labelledby="_r_2_-perks">
-<div class="app-panel__head">
-<h2 class="app-head" id="_r_2_-perks">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.perks">Current perks</span>
-</h2>
-<button type="button" class="app-key app-key--quiet">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.refreshPerks">Refresh perks</span>
-</button>
-</div>
-<p class="app-pline">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.separate">Rank and perks load separately and may update at different times.</span>
-</p>
-<dl class="app-lines" data-testid="rank-perks__rows">
-<div>
-<dt>
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.fee">Trading fee discount</span>
-</dt>
-<dd class="app-num">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.bps">0.5%</span>
-</dd>
-</div>
-</dl>
-<p class="app-pline app-pline--ruled app-ruled">
-<span lang="en" dir="ltr" data-i18n="account.rankPerks.boundary">Each feature still checks your eligibility when you use it.</span>
-</p>
-</section>
-</section>
-<section class="app-panel" id="membership" aria-labelledby="_r_3_">
-<div class="app-panel__head">
-<h2 class="app-head" id="_r_3_">Membership</h2>
-</div>
+<h2 class="app-head" id="_r_14_">Membership</h2>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
 <p class="app-pline">The membership tiers this platform publishes, and yours.</p>
 <div data-testid="failure" role="status" class="app-safe__fail">
 <span class="app-fail__main">
@@ -562,12 +1081,14 @@
 <span class="app-fail__sub">No services run in the look gate.</span>
 </span>
 <button type="button" class="app-key app-key--grey">Try again</button>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
 </section>
 <section class="app-panel" aria-label="Who can open an account">
 <div class="app-panel__head">
 <h2 class="app-head">Who can open an account</h2>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
 <p class="app-pline">The countries, account types and product limits the bank has published.</p>
 <div class="app-panel__body">
 <div data-testid="failure" role="status" class="app-safe__fail">
@@ -576,22 +1097,27 @@
 <span class="app-fail__sub">No services run in the look gate.</span>
 </span>
 <button type="button" class="app-key app-key--grey">Try again</button>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <form novalidate="">
 <div class="app-fields">
 <div class="app-field">
-<label class="app-field__k" for="_r_4_">Check a country</label>
-<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_4_" class="app-field__in" aria-describedby="_r_4_-hint" value="">
-<small class="app-field__hint" id="_r_4_-hint">Two letters, such as DE.</small>
-</div>
-</div>
+<label class="app-field__k" for="_r_15_">Check a country</label>
+<input maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false" id="_r_15_" class="app-field__in" aria-describedby="_r_15_-hint" value="">
+<small class="app-field__hint" id="_r_15_-hint">Two letters, such as DE.</small>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <div class="app-pfoot">
 <button disabled="" type="submit" class="app-key app-key--grey">Check</button>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 </form>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 </section>
-</div>
+<!-- as on the desktop: 1 -->
 <div class="app-c4 app-stack app-stack--col">
 <div id="subaccounts" data-testid="subaccounts__list">
 <section class="app-ledger-list" aria-label="Strategy subaccounts">
@@ -612,268 +1138,48 @@
 <span class="app-head">No strategy subaccounts yet</span>
 <p>Create a labelled subaccount for a strategy.</p>
 </div>
-</section>
-</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
 <div data-testid="subaccounts__create">
 <section class="app-ledger-list" aria-label="Create a strategy subaccount">
 <div class="app-panel__head">
 <h2 class="app-head">
 <span id="subaccount-create-heading">Create a strategy subaccount</span>
 </h2>
-</div>
+<!-- as on the desktop: 1 -->
 <p class="app-pline">Create a labelled subaccount for a strategy. This does not move funds.</p>
 <form>
 <div class="app-fields">
 <div class="app-field">
-<label class="app-field__k" for="_r_5_">Label</label>
-<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_5_" class="app-field__in" aria-label="Label" value="">
-</div>
+<label class="app-field__k" for="_r_16_">Label</label>
+<input required="" maxlength="64" lang="und" autocomplete="off" id="_r_16_" class="app-field__in" aria-label="Label" value="">
+<!-- as on the desktop: 1 -->
 <div class="app-field">
-<label class="app-field__k" for="_r_6_">Purpose (optional)</label>
-<input maxlength="200" lang="und" autocomplete="off" id="_r_6_" class="app-field__in" aria-label="Purpose (optional)" value="">
-</div>
-</div>
+<label class="app-field__k" for="_r_17_">Purpose (optional)</label>
+<input maxlength="200" lang="und" autocomplete="off" id="_r_17_" class="app-field__in" aria-label="Purpose (optional)" value="">
+<!-- as on the desktop: 2 -->
 <div class="app-pfoot app-pfoot--col">
 <button type="submit" class="app-key app-key--grey">Review subaccount</button>
 <span class="app-label app-t2">Review the label and purpose before creating this subaccount.</span>
-</div>
+<!-- as on the desktop: 1 -->
 </form>
 </section>
-</div>
+<!-- as on the desktop: 1 -->
 <p data-testid="subaccounts__announcement" class="app-label app-t2" role="status" aria-live="polite" aria-atomic="true">
 </p>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
-<!-- the phone app draws -->
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 39 -->
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-p" data-obscures="top">
-<div class="tb-account">
-<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare app-avatar" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
-<span aria-hidden="true">TE</span>
-</button>
-</div>
-<h1 class="app-title">Account</h1>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-search__words">Search</span>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_7_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 8 -->
-<!-- not on the phone: 4 -->
-<!-- as on the desktop: 45 -->
-<!-- not on the phone: 2 -->
-</div>
-<div class="app-c4 app-stack app-stack--col">
-<section class="app-panel" aria-label="Security">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<h2 class="app-head">Security</h2>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<ul class="app-rows" aria-label="Security">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/safe#security-passkeys">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 18 -->
-<span class="app-row__name">Passkey</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 2 -->
-<span class="app-row__end app-label app-t2">
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>On</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 8 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/safe#security-authenticator">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Two-factor</span>
-<!-- as on the desktop: 10 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/safe#security-sessions">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M7 3h10v18H7zM11 18h2">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Devices</span>
-<!-- as on the desktop: 1 -->
-<span class="app-row__end app-label app-t2">2 signed in</span>
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/verification">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="m5.5 12.5 4 4 9-9">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Verification</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 8 -->
-<!-- not on the phone: 10 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/safe/post-quantum">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 6 -->
-<span class="app-row__name">Post-quantum account</span>
-<!-- as on the desktop: 10 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/safe">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Freeze everything</span>
-<!-- as on the desktop: 9 -->
-</ul>
-</section>
-</div>
-<div class="app-c4 app-stack app-stack--col">
-<nav data-testid="acct-nav" aria-label="Trading tools">
-<section class="app-panel" aria-label="Trading tools">
-<div class="app-panel__head">
-<h2 class="app-head">Trading tools</h2>
-</div>
-<ul class="app-rows">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/safe/api-keys">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">API keys</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__end app-label app-t2">1 key</span>
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/agents">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Agents</span>
-<!-- as on the desktop: 10 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/fees">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Fees</span>
-<!-- as on the desktop: 1 -->
-<span class="app-row__end app-label app-t2">Fee table</span>
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/uc/trading-permissions">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Trading permissions</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 10 -->
-</nav>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 3 -->
-<div class="app-c12">
-<section class="app-panel" aria-label="App">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<h2 class="app-head">App</h2>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/view">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Settings</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__end app-label app-t2">Dark, English</span>
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/support/tickets">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Help</span>
-<!-- as on the desktop: 10 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/status">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Status</span>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 1 -->
-<a class="app-row app-row--one" href="/developers">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
-<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-row__name">Developers</span>
-<!-- as on the desktop: 11 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 179 -->
 <div class="app-c12">
 <button type="button" class="app-key app-key--line">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M14.5 4.5h4v15h-4M10 8l-4 4 4 4M6 12h10.5">
 </path>
 </svg>Sign out</button>
-<!-- as on the desktop: 6 -->
+<!-- as on the desktop: 1 -->
+</div>
+</div>
+</div>
+</div>
+</div>
 </div>
 <!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">

@@ -77,14 +77,69 @@
 <div class="app-room">
 <div class="public-shell">
 <div>
-<div data-system="app" class="app-shell app-scope" aria-label="Status">
-<div data-room="status">
-<div class="app-tools" aria-label="Status">
-<div class="app-c12 app-pagehead">
+<div data-system="app" class="app-shell app-scope status-desk" data-room="status" aria-label="Status">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<section class="status-verdict" aria-label="Platform status" data-testid="status-overall" data-state="operational">
+<header class="status-verdict__head">
 <h1 class="app-title">Status</h1>
-<span class="app-label app-t2">Availability and notices</span>
-<span class="app-label app-t3">As of 2026-10-21 12:00 UTC · Refreshes every 30s</span>
+<span class="status-verdict__lead">Availability and notices</span>
+<nav class="status-verdict__acts" aria-label="Status actions">
+<a href="#subscribe">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>Get emails</a>
+<a href="#notices">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>Notices</a>
+<a href="/status?at=api">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>Machine feed</a>
+<button type="button" class="app-key app-key--quiet">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>Badge</button>
+</nav>
+</header>
+<div class="status-verdict__now" data-overall="operational">
+<p class="status-verdict__word">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+<strong>Everything is working</strong>
+</p>
+<p class="status-verdict__when">
+<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time> · Refreshes every 30s</p>
 </div>
+<div class="status-verdict__figs">
+<dl class="ws-stats" aria-label="Status figures">
+<div>
+<dt>Up</dt>
+<dd class="app-num">Not set</dd>
+</div>
+<div>
+<dt>Open incidents</dt>
+<dd class="app-num">0</dd>
+</div>
+<div>
+<dt>Next maintenance</dt>
+<dd class="app-num">2026-10-24 02:00 UTC</dd>
+</div>
+<div>
+<dt>Notices</dt>
+<dd class="app-num">3</dd>
+</div>
+</dl>
+</div>
+</section>
+<div class="status-part">
 <section class="app-panel" data-testid="status-notices" aria-labelledby="status-notices">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-notices" tabindex="-1">Notices</h2>
@@ -206,88 +261,7 @@
 </div>
 </section>
 </section>
-<section class="app-panel app-moneyhero app-feehero app-statushero" aria-label="Platform status" data-testid="status-overall" data-state="operational">
-<div>
-<div class="app-balance__label">
-<span class="app-label app-t2">Platform status</span>
 </div>
-<div class="app-bigstate">
-<span class="app-bigstate__ring">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m5.5 12.5 4 4 9-9">
-</path>
-</svg>
-</span>
-<span class="app-title">Everything is working</span>
-</div>
-<div class="app-balance__change">
-<span class="app-balance__when">
-<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
-</span>
-</div>
-</div>
-<div class="app-feehero__where">
-<div class="app-bento app-bento--4" role="group" aria-label="Status figures">
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Up</span>
-</span>
-<span class="app-bento__value app-num">Not set</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Open incidents</span>
-</span>
-<span class="app-bento__value app-num">0</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Next maintenance</span>
-</span>
-<span class="app-bento__value app-num">2026-10-24 02:00 UTC</span>
-</div>
-<div class="app-bento__tile">
-<span class="app-bento__top">
-<span class="app-bento__label">Notices</span>
-</span>
-<span class="app-bento__value app-num">3</span>
-</div>
-</div>
-</div>
-<div class="app-feehero__actions">
-<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
-<a class="app-act--lime" href="#subscribe">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
-</path>
-</svg>
-<span>Get emails</span>
-</a>
-<a href="#notices">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
-</path>
-</svg>
-<span>Notices</span>
-</a>
-<a href="/status?at=api">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-</path>
-</svg>
-<span>Machine feed</span>
-</a>
-<button type="button">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
-<span>Badge</span>
-</button>
-</div>
-</div>
-</section>
-<div class="app-tools__col" data-span="8">
 <section class="app-ledger-list" aria-labelledby="status-components">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-components">Components<span class="app-panel__count">1</span>
@@ -431,7 +405,56 @@
 </div>
 </section>
 </div>
-<div class="app-tools__col" data-span="4">
+<aside class="ws-side" aria-label="Incidents, maintenance and notices">
+<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-incidents">Past incidents</h2>
+</div>
+<div class="app-note">
+<span class="app-note__name">No incident has been published.</span>
+</div>
+</section>
+<section class="app-ledger-list" aria-labelledby="status-maintenance">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
+</div>
+<ul class="app-rows" aria-label="Scheduled maintenance">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Venue testnet upgrade</span>
+<span class="app-row__sub">2026-10-24 02:00 UTC to 02:30 UTC</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Scheduled</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Passkey provider update</span>
+<span class="app-row__sub">2026-10-17 12:00 UTC to 12:20 UTC</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Completed</span>
+</div>
+</li>
+</ul>
+</section>
 <section class="app-ledger-list" id="subscribe" data-testid="status-subscribe" aria-labelledby="status-subscribe">
 <div class="app-panel__head">
 <h2 class="app-head" id="status-subscribe">Get status emails</h2>
@@ -492,57 +515,7 @@
 </ul>
 </details>
 </section>
-<section class="app-ledger-list" aria-labelledby="status-maintenance">
-<div class="app-panel__head">
-<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
-</div>
-<ul class="app-rows" aria-label="Scheduled maintenance">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Venue testnet upgrade</span>
-<span class="app-row__sub">2026-10-24 02:00 UTC to 02:30 UTC</span>
-</span>
-<span class="app-state app-state--plain">
-<span class="app-state__dot" aria-hidden="true">
-</span>Scheduled</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
-</path>
-</svg>
-</span>
-<span class="app-row__main">
-<span class="app-row__name">Passkey provider update</span>
-<span class="app-row__sub">2026-10-17 12:00 UTC to 12:20 UTC</span>
-</span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>Completed</span>
-</div>
-</li>
-</ul>
-</section>
-<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
-<div class="app-panel__head">
-<h2 class="app-head" id="status-incidents">Past incidents</h2>
-</div>
-<div class="app-note">
-<span class="app-note__name">No incident has been published.</span>
-</div>
-</section>
-</div>
-</div>
+</aside>
 </div>
 </div>
 </div>
@@ -578,13 +551,165 @@
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_3_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <!-- as on the desktop: 9 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 8 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 207 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 63 -->
+<div data-system="app" class="app-shell app-scope" aria-label="Status">
+<div data-room="status">
+<div class="app-tools" aria-label="Status">
+<!-- as on the desktop: 121 -->
+<section class="app-panel app-moneyhero app-feehero app-statushero" aria-label="Platform status" data-testid="status-overall" data-state="operational">
+<div>
+<div class="app-balance__label">
+<span class="app-label app-t2">Platform status</span>
+<!-- as on the desktop: 1 -->
+<div class="app-bigstate">
+<span class="app-bigstate__ring">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m5.5 12.5 4 4 9-9">
+</path>
+</svg>
+</span>
+<span class="app-title">Everything is working</span>
+</div>
+<div class="app-balance__change">
+<span class="app-balance__when">
+<time datetime="2026-10-21T12:00:00.000Z" data-testid="status-asof">As of 2026-10-21 12:00 UTC</time>
+</span>
+</div>
+</div>
+<div class="app-feehero__where">
+<div class="app-bento app-bento--4" role="group" aria-label="Status figures">
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Up</span>
+</span>
+<span class="app-bento__value app-num">Not set</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Open incidents</span>
+</span>
+<span class="app-bento__value app-num">0</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Next maintenance</span>
+</span>
+<span class="app-bento__value app-num">2026-10-24 02:00 UTC</span>
+</div>
+<div class="app-bento__tile">
+<span class="app-bento__top">
+<span class="app-bento__label">Notices</span>
+</span>
+<span class="app-bento__value app-num">3</span>
+</div>
+</div>
+</div>
+<div class="app-feehero__actions">
+<div class="app-plane app-plane--glass app-actionbar" role="group" data-layer="glass" aria-label="Status actions">
+<a class="app-act--lime" href="#subscribe">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
+</path>
+</svg>
+<span>Get emails</span>
+</a>
+<a href="#notices">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+<span>Notices</span>
+</a>
+<a href="/status?at=api">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+<span>Machine feed</span>
+</a>
+<button type="button">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+<span>Badge</span>
+</button>
+</div>
+</div>
+</section>
+<div class="app-tools__col" data-span="8">
+<!-- as on the desktop: 4 -->
 <!-- not on the phone: 1 -->
 <!-- as on the desktop: 30 -->
 <!-- not on the phone: 5 -->
-<!-- as on the desktop: 221 -->
+<!-- as on the desktop: 103 -->
+<!-- not on the phone: 50 -->
+<div class="app-tools__col" data-span="4">
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 3 -->
+<label class="app-field__k app-sr" for="_r_4_">Email address</label>
+<input autocomplete="email" required="" placeholder="you@example.com" id="_r_4_" class="app-field__in" aria-describedby="_r_4_-hint" type="email" value="">
+<small class="app-field__hint" id="_r_4_-hint">We send one confirmation first, nothing before you confirm.</small>
+<!-- as on the desktop: 51 -->
+<!-- not on the phone: 1 -->
+<section class="app-ledger-list" aria-labelledby="status-maintenance">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-maintenance">Scheduled maintenance</h2>
+<!-- as on the desktop: 1 -->
+<ul class="app-rows" aria-label="Scheduled maintenance">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Venue testnet upgrade</span>
+<span class="app-row__sub">2026-10-24 02:00 UTC to 02:30 UTC</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Scheduled</span>
+<!-- as on the desktop: 1 -->
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Passkey provider update</span>
+<span class="app-row__sub">2026-10-17 12:00 UTC to 12:20 UTC</span>
+</span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Completed</span>
+<!-- as on the desktop: 1 -->
+</li>
+</ul>
+</section>
+<section class="app-panel" data-testid="status-incidents" aria-labelledby="status-incidents">
+<div class="app-panel__head">
+<h2 class="app-head" id="status-incidents">Past incidents</h2>
+<!-- as on the desktop: 1 -->
+<div class="app-note">
+<span class="app-note__name">No incident has been published.</span>
+<!-- as on the desktop: 1 -->
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- as on the desktop: 1 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -78,111 +78,793 @@
 <div class="public-shell">
 <div>
 <div data-system="app" class="app-shell app-scope" aria-label="Developers">
-<div data-testid="developers-home" data-room="developers">
-<div class="app-tools" aria-label="Developers">
-<div class="app-c12 app-pagehead">
-<h1 class="app-title">Developers</h1>
-<span class="app-label app-t2">Trade from your own code. Public market data needs no key; a key never withdraws.</span>
-<span class="app-label app-t3">API version 2026-11-20</span>
+<div class="ws" aria-label="Developers" data-testid="developers-home">
+<div class="ws-main">
+<div class="dev-desk" data-side="">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--dev-rail) minmax(0, 1fr) var(--dev-side);">
+<div class="ws-stack">
+<div class="dev-rail">
+<div class="dev-find">
+<form role="search">
+<label class="app-search app-actsearch">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
+</path>
+</svg>
+<input aria-label="Search the developer docs" placeholder="Search the developer docs" autocomplete="off" type="search" value="">
+</label>
+</form>
+<p class="dev-find__hint">Finds any section, and any of the 282 REST routes by path or name. Arrow keys move through the matches.</p>
 </div>
-<div class="app-tools__col" data-span="3">
+<nav class="dev-contents" aria-label="Contents">
 <div>
-<nav class="app-panel app-contents app-contents--rail" aria-label="Contents">
-<div>
-<div class="app-contents__group">Start</div>
+<p class="dev-contents__group">Start</p>
 <ul>
 <li>
-<a href="/developers/quickstart" aria-current="location">Quickstart</a>
-</li>
-<li>
-<a href="/uc/safe/api-keys">Your API keys</a>
-</li>
-<li>
-<a href="/developers/hosts">Base addresses</a>
-</li>
-</ul>
-</div>
-<div>
-<div class="app-contents__group">Exchange API</div>
-<ul>
-<li>
-<a href="/developers/permissions">Permissions</a>
-</li>
-<li>
-<a href="/developers/authentication">Authentication</a>
-</li>
-<li>
-<a href="/developers/rest">REST conventions</a>
-</li>
-<li>
-<a href="/developers/reference">API reference</a>
-</li>
-<li>
-<a href="/developers/websocket">WebSocket streams</a>
-</li>
-<li>
-<a href="/developers/rate-limits">Rate limits</a>
-</li>
-<li>
-<a href="/developers/errors">Errors</a>
-</li>
-<li>
-<a href="/developers/order-types">Order types</a>
-</li>
-<li>
-<a href="/developers/bot-policy">Bot policy<span class="app-contents__note"> Not published</span>
+<a href="/developers/quickstart">
+<span class="dev-contents__label">Quickstart</span>
 </a>
 </li>
 <li>
-<a href="/developers/idempotency">Idempotency</a>
+<a href="/uc/safe/api-keys">
+<span class="dev-contents__label">Your API keys</span>
+<span class="dev-contents__meta" aria-hidden="true">3</span>
+</a>
 </li>
 <li>
-<a href="/developers/changelog">Changelog</a>
+<a href="/developers/hosts">
+<span class="dev-contents__label">Base addresses</span>
+</a>
 </li>
 <li>
-<a href="/developers/data-terms">Market data terms</a>
+<a href="/developers?at=sections">
+<span class="dev-contents__label">All developer sections</span>
+</a>
 </li>
 </ul>
 </div>
 <div>
-<div class="app-contents__group">Institutional · Broker</div>
+<p class="dev-contents__group">Exchange API</p>
 <ul>
 <li>
-<a href="/developers/connectivity">Connectivity</a>
+<a href="/developers/permissions">
+<span class="dev-contents__label">Permissions</span>
+<span class="dev-contents__meta" aria-hidden="true">3</span>
+</a>
 </li>
 <li>
-<a href="/developers/apps">Registered apps</a>
+<a href="/developers/authentication">
+<span class="dev-contents__label">Authentication</span>
+</a>
+</li>
+<li>
+<a href="/developers/rest">
+<span class="dev-contents__label">REST conventions</span>
+</a>
+</li>
+<li>
+<a href="/developers/reference">
+<span class="dev-contents__label">API reference</span>
+<span class="dev-contents__meta" aria-hidden="true">282</span>
+</a>
+</li>
+<li>
+<a href="/developers/websocket">
+<span class="dev-contents__label">WebSocket streams</span>
+<span class="dev-contents__meta" aria-hidden="true">12</span>
+</a>
+</li>
+<li>
+<a href="/developers/rate-limits">
+<span class="dev-contents__label">Rate limits</span>
+</a>
+</li>
+<li>
+<a href="/developers/errors">
+<span class="dev-contents__label">Errors</span>
+<span class="dev-contents__meta" aria-hidden="true">4</span>
+</a>
+</li>
+<li>
+<a href="/developers/errors/auth">
+<span class="dev-contents__label">Auth and permission errors</span>
+<span class="dev-contents__meta" aria-hidden="true">14</span>
+</a>
+</li>
+<li>
+<a href="/developers/order-types">
+<span class="dev-contents__label">Order types</span>
+</a>
+</li>
+<li>
+<a href="/developers/bot-policy">
+<span class="dev-contents__label">Bot policy</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/idempotency">
+<span class="dev-contents__label">Idempotency</span>
+</a>
+</li>
+<li>
+<a href="/developers/versioning">
+<span class="dev-contents__label">Versioning</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/changelog">
+<span class="dev-contents__label">Changelog</span>
+</a>
+</li>
+<li>
+<a href="/developers/data-terms">
+<span class="dev-contents__label">Market data terms</span>
+</a>
 </li>
 </ul>
 </div>
 <div>
-<div class="app-contents__group">Best practice</div>
+<p class="dev-contents__group">Institutional · Broker</p>
 <ul>
 <li>
-<a href="/developers/quant">Strategy API</a>
+<a href="/developers/connectivity">
+<span class="dev-contents__label">Connectivity</span>
+</a>
 </li>
 <li>
-<a href="/developers/explorer">API explorer</a>
+<a href="/developers/fix">
+<span class="dev-contents__label">FIX</span>
+<small class="dev-contents__note">Not published</small>
+</a>
 </li>
 <li>
-<a href="/developers/openapi">Machine-readable specs</a>
+<a href="/developers/protocols">
+<span class="dev-contents__label">Choosing a protocol</span>
+<small class="dev-contents__note">Not published</small>
+</a>
 </li>
 <li>
-<a href="/developers/support">Developer support</a>
-</li>
-<li>
-<a href="/developers/status">Service status</a>
-</li>
-<li>
-<a href="/developers/downloads">Data downloads</a>
+<a href="/developers/apps">
+<span class="dev-contents__label">Registered apps</span>
+</a>
 </li>
 </ul>
 </div>
-<p class="app-contents__foot">
-<a href="/developers?at=sections">Not published: Versioning, FIX, Choosing a protocol, Libraries, Command line, Assistant tools. Each says what it waits on.</a>
-</p>
+<div>
+<p class="dev-contents__group">Embedded</p>
+<ul>
+<li>
+<a href="/pay/developer/webhooks">
+<span class="dev-contents__label">Webhooks</span>
+<span class="dev-contents__out" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M14.5 4.5h4v15h-4M10 8l-4 4 4 4M6 12h10.5">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li>
+<a href="/developers/sandbox">
+<span class="dev-contents__label">Sandbox</span>
+</a>
+</li>
+</ul>
+</div>
+<div>
+<p class="dev-contents__group">Best practice</p>
+<ul>
+<li>
+<a href="/developers/sdks">
+<span class="dev-contents__label">Libraries</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/cli">
+<span class="dev-contents__label">Command line</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/mcp">
+<span class="dev-contents__label">Assistant tools</span>
+<small class="dev-contents__note">Not published</small>
+</a>
+</li>
+<li>
+<a href="/developers/quant">
+<span class="dev-contents__label">Strategy API</span>
+</a>
+</li>
+<li>
+<a href="/developers/explorer">
+<span class="dev-contents__label">API explorer</span>
+</a>
+</li>
+<li>
+<a href="/developers/openapi">
+<span class="dev-contents__label">Machine-readable specs</span>
+</a>
+</li>
+<li>
+<a href="/developers/support">
+<span class="dev-contents__label">Developer support</span>
+</a>
+</li>
+<li>
+<a href="/developers/status">
+<span class="dev-contents__label">Service status</span>
+</a>
+</li>
+<li>
+<a href="/developers/downloads">
+<span class="dev-contents__label">Data downloads</span>
+</a>
+</li>
+</ul>
+</div>
 </nav>
+<p class="dev-rail__foot">API version 2026-11-20</p>
 </div>
+</div>
+<div class="ws-stack">
+<div class="dev-read">
+<header class="dev-head">
+<div class="dev-head__line">
+<span class="dev-head__aside">API version 2026-11-20</span>
+</div>
+<div class="dev-head__title">
+<h1>Developers</h1>
+<div class="dev-head__tools">
+<a class="app-key app-key--grey" href="/developers/reference">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>API reference</a>
+<a class="app-key app-key--lime" href="/uc/safe/api-keys/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>Create an API key</a>
+</div>
+</div>
+<p class="dev-lead">Trade from your own code. Public market data needs no key; a key never withdraws.</p>
+</header>
+<div class="dev-figures">
+<dl class="ws-stats" aria-label="Your API at a glance">
+<div data-testid="developers-desk-stat-keys">
+<dt>Live keys</dt>
+<dd class="app-num">3</dd>
+<dd class="ws-sub">0 in the sandbox</dd>
+</div>
+<div>
+<dt>Calls today</dt>
+<dd class="app-num">1,346</dd>
+<dd class="ws-sub">All keys, UTC day</dd>
+</div>
+<div>
+<dt>Tightest budget</dt>
+<dd class="app-num">74%</dd>
+<dd class="ws-sub">888 of 1,200 left, of the keys read</dd>
+</div>
+<div>
+<dt>Refused, 429</dt>
+<dd class="app-num">—</dd>
+<dd class="ws-sub">Could not be read</dd>
+</div>
+<div>
+<dt>REST routes</dt>
+<dd class="app-num">282</dd>
+<dd class="ws-sub">12 streams · 18 error codes</dd>
+</div>
+<div>
+<dt>API version</dt>
+<dd class="app-num">2026-11-20</dd>
+<dd class="ws-sub">Newest dated version</dd>
+</div>
+</dl>
+</div>
+<section class="ws-pane" data-testid="developers-desk-keys" data-flush="true" aria-labelledby="_r_2_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_2_">Your API keys<small>3 of 3</small>
+</h2>
+<div class="ws-tools">
+<a class="dev-toollink" href="/uc/safe/api-keys">API keys</a>
+<a class="app-key app-key--grey" href="/uc/safe/api-keys/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>Create a key</a>
+</div>
+</header>
+<div class="ws-body">
+<table class="dev-table">
+<caption class="app-sr">Your API keys</caption>
+<thead>
+<tr>
+<th scope="col">Key</th>
+<th scope="col">May do</th>
+<th scope="col" data-num="">Calls today</th>
+<th scope="col" data-num="">Budget left</th>
+<th scope="col" data-num="">429s</th>
+<th scope="col" data-col="spare">Last used</th>
+<th scope="col" data-col="spare">Expires</th>
+<th scope="col">State</th>
+</tr>
+</thead>
+<tbody>
+<tr data-key-state="in-use">
+<th scope="row">
+<a href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">My assistant</a>
+<small>
+<code>ifc_K41p0e</code>
+</small>
+</th>
+<td>Agent<small>Live</small>
+</td>
+<td class="app-num" data-num="">62</td>
+<td class="app-num" data-num="">
+<span class="dev-cellmeter">
+<span>888 of 1,200 left</span>
+<span class="dev-meter" aria-hidden="true">
+<i style="inline-size: 74%;">
+</i>
+</span>
+</span>
+</td>
+<td class="app-num" data-num="">0</td>
+<td data-col="spare">21 Oct</td>
+<td data-col="spare">8 Nov</td>
+<td>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>In use</span>
+</td>
+</tr>
+<tr data-key-state="in-use">
+<th scope="row">
+<a href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">Grid bot</a>
+<small>
+<code>ifc_7Qd2f3</code>
+</small>
+</th>
+<td>Trade, read<small>Live</small>
+</td>
+<td class="app-num" data-num="">1,284</td>
+<td class="app-num" data-num="">—</td>
+<td class="app-num" data-num="">—</td>
+<td data-col="spare">21 Oct</td>
+<td data-col="spare">6 Jan 2027</td>
+<td>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>In use</span>
+</td>
+</tr>
+<tr data-key-state="idle">
+<th scope="row">
+<a href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">Tax export</a>
+<small>
+<code>ifc_2Mx99b</code>
+</small>
+</th>
+<td>Read only<small>Live</small>
+</td>
+<td class="app-num" data-num="">0</td>
+<td class="app-num" data-num="">—</td>
+<td class="app-num" data-num="">—</td>
+<td data-col="spare">20 Oct</td>
+<td data-col="spare">Never</td>
+<td>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Idle</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<div class="ws-row" style="--ws-cols: minmax(0, 1.2fr) minmax(0, 1fr);">
+<section class="ws-pane" data-testid="developers-desk-calls" data-flush="true" aria-labelledby="_r_3_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_3_">Recent calls</h2>
+<span class="ws-sub">Today, newest first, UTC</span>
+</header>
+<div class="ws-body">
+<table class="dev-table dev-table--log">
+<caption class="app-sr">Recent calls</caption>
+<thead>
+<tr>
+<th scope="col">Time</th>
+<th scope="col">Key</th>
+<th scope="col">Call</th>
+<th scope="col" data-num="">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr data-status="ok">
+<td class="app-num">11:58:02</td>
+<td>Grid bot</td>
+<td>
+<code>POST /api/v1/orders</code>
+</td>
+<td class="app-num" data-num="">201</td>
+</tr>
+<tr data-status="ok">
+<td class="app-num">11:58:01</td>
+<td>Grid bot</td>
+<td>
+<code>DELETE /api/v1/orders</code>
+</td>
+<td class="app-num" data-num="">200</td>
+</tr>
+<tr data-status="refused">
+<td class="app-num">11:57:44</td>
+<td>My assistant</td>
+<td>
+<code>POST /api/v1/orders</code>
+<small class="lt-ref" data-testid="refusal-reference">
+<span lang="en">Reference</span> · <code lang="zxx">rate_limited</code>
+</small>
+</td>
+<td class="app-num" data-num="">
+<span class="dev-bad">Refused 429</span>
+</td>
+</tr>
+<tr data-status="ok">
+<td class="app-num">08:00:00</td>
+<td>Tax export</td>
+<td>
+<code>GET /api/v1/history</code>
+</td>
+<td class="app-num" data-num="">200</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="ws-pane" data-testid="developers-desk-status" data-flush="true" aria-labelledby="_r_4_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_4_">Service status</h2>
+<div class="ws-tools">
+<a class="dev-toollink" href="/developers/status">Status</a>
+</div>
+</header>
+<div class="ws-body">
+<table class="dev-table dev-states">
+<caption class="app-sr">Service status</caption>
+<thead>
+<tr>
+<th scope="col">Service</th>
+<th scope="col">State</th>
+<th scope="col" data-num="">Round trip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">REST API</th>
+<td>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Working</span>
+</td>
+<td class="app-num" data-num="">0 ms</td>
+</tr>
+<tr>
+<th scope="row">WebSocket streams</th>
+<td>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Working</span>
+</td>
+<td>
+</td>
+</tr>
+<tr>
+<th scope="row">Sandbox</th>
+<td>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Working</span>
+</td>
+<td>
+</td>
+</tr>
+<tr>
+<th scope="row">API</th>
+<td>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not measured</span>
+</td>
+<td>
+</td>
+</tr>
+<tr>
+<th scope="row">Webhooks</th>
+<td>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not measured</span>
+</td>
+<td>
+</td>
+</tr>
+<tr>
+<th scope="row">Console</th>
+<td>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not measured</span>
+</td>
+<td>
+</td>
+</tr>
+</tbody>
+</table>
+<p class="dev-note dev-pad">0 open incidents · Next maintenance: Venue testnet upgrade, 24 Oct</p>
+</div>
+</section>
+</div>
+<section class="ws-pane" data-testid="developers-desk-breaking" data-flush="true" aria-labelledby="_r_5_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_5_">Breaking changes<small>1 ahead</small>
+</h2>
+<div class="ws-tools">
+<a class="dev-toollink" href="/developers/changelog">Changelog</a>
+</div>
+</header>
+<div class="ws-body">
+<table class="dev-table">
+<caption class="app-sr">Breaking changes</caption>
+<thead>
+<tr>
+<th scope="col">Change</th>
+<th scope="col">Area</th>
+<th scope="col">Published</th>
+<th scope="col">In effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">
+<a href="/developers/changelog">cancel by client id returns the first outcome on a repeat</a>
+</th>
+<td data-col="tight">Trading</td>
+<td data-col="tight">19 Oct</td>
+<td data-col="tight">Date not set</td>
+</tr>
+<tr>
+<th scope="row">
+<a href="/developers/changelog">balances event renamed to balance.changed</a>
+</th>
+<td data-col="tight">WebSocket</td>
+<td data-col="tight">14 Oct</td>
+<td data-col="tight">18 Nov</td>
+</tr>
+<tr>
+<th scope="row">
+<a href="/developers/changelog">new read: your tier and the volume counted</a>
+</th>
+<td data-col="tight">Account</td>
+<td data-col="tight">8 Oct</td>
+<td data-col="tight">Date not set</td>
+</tr>
+<tr>
+<th scope="row">
+<a href="/developers/changelog">sub-account list gains a cursor</a>
+</th>
+<td data-col="tight">Account</td>
+<td data-col="tight">Date not set</td>
+<td data-col="tight">Date not set</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="ws-pane" data-testid="developers-desk-start" aria-labelledby="_r_6_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_6_">Trade from your own code</h2>
+<div class="ws-tools">
+<a class="dev-toollink" href="/developers?at=sections">Your own orders need a key</a>
+</div>
+</header>
+<div class="ws-body">
+<p class="dev-note dev-note--lead">Three steps to your first order</p>
+<ol class="dev-steps">
+<li data-done="true">
+<a href="/uc/safe/api-keys">
+<span>1 · Create an API key</span>
+<small>Pick its permissions; it never withdraws</small>
+</a>
+<span class="dev-steps__state">3 keys</span>
+</li>
+<li>
+<a href="/developers/authentication">
+<span>2 · Sign your first request</span>
+<small>A published test vector to check your code</small>
+</a>
+</li>
+<li>
+<a href="/developers/idempotency">
+<span>3 · Place an order with a client id</span>
+<small>A repeat returns the first outcome, never a second order</small>
+</a>
+</li>
+</ol>
+<ul class="dev-guides">
+<li>
+<a href="/developers/reference">
+<span>API reference</span>
+<small>Every public endpoint and stream, by product</small>
+</a>
+</li>
+<li>
+<a href="/developers/errors">
+<span>Errors</span>
+<small>Each code with its severity and category</small>
+</a>
+</li>
+<li>
+<a href="/developers/order-types">
+<span>Order types</span>
+<small>The same list the ticket shows</small>
+</a>
+</li>
+<li>
+<a href="/developers/bot-policy">
+<span>Bot policy</span>
+<small>Nothing here claims permission</small>
+</a>
+</li>
+</ul>
+</div>
+</section>
+</div>
+</div>
+<div class="ws-stack">
+<div class="dev-side">
+<section class="ws-pane" data-testid="developers-desk-sample" aria-labelledby="_r_7_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_7_">Place an order</h2>
+<div class="ws-tools">
+<span class="dev-copy" data-state="idle">
+<button type="button" class="app-iconkey" aria-label="Copy the sample">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
+</path>
+</svg>
+</button>
+<span class="dev-copy__said" aria-live="polite">
+</span>
+</span>
+</div>
+</header>
+<div class="ws-body">
+<div class="app-chips" role="group" aria-label="Language">
+<button type="button" class="app-chip" aria-pressed="true">curl</button>
+<button type="button" class="app-chip" aria-pressed="false">Python</button>
+<button type="button" class="app-chip" aria-pressed="false">JavaScript</button>
+</div>
+<pre class="dev-code" aria-label="Place an order" tabindex="0">
+<code translate="no"># Place an order with your own id. A repeat returns the first outcome.
+BASE=http://localhost:3000
+call() {
+  T=$(date +%s); N=$(openssl rand -hex 16)
+  B=$(printf %s "$2" | openssl dgst -sha256 -r | cut -d' ' -f1)
+  S=$(printf 'INTAFACED-REQ-V1\nPOST\n%s\n%s\n%s\n%s' "$1" "$T" "$N" "$B" |
+    openssl dgst -sha256 -hmac "$INTAFACED_API_SIGNING_SECRET" -r | cut -d' ' -f1)
+  curl -X POST "$BASE$1" -d "$2" \
+    -H "Authorization: Bearer $INTAFACED_API_KEY" \
+    -H "Idempotency-Key: grid-148-01" \
+    -H "Content-Type: application/json" \
+    -H "intafaced-version: 2026-11-20" \
+    -H "x-intafaced-request-timestamp: $T" \
+    -H "x-intafaced-request-nonce: $N" \
+    -H "x-intafaced-request-signature: $S"
+}
+
+# 1. Prepare it. $WALLET is your own trading wallet, in lower case.
+call /api/v1/venue/prepare '{"owner":"'$WALLET'",
+  "signer":{"role":"owner","address":"'$WALLET'"},
+  "intent":{"kind":"place_order","symbol":"BTC-USDC","side":"buy",
+    "type":"limit","amount":"0.001","price":"30000",
+    "timeInForce":"GTC","reduceOnly":false,"builderFee":null}}'
+
+# 2. Sign prepared.typedData with that wallet, then send it.
+call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
+  "signature":"'$SIGNATURE'","signedBy":"'$WALLET'"}}'</code>
+</pre>
+<p class="dev-route">
+<a href="/developers/reference#venuePrepare">
+<span class="dev-method" data-method="POST">POST</span>
+<code>/api/v1/venue/prepare</code>
+</a>
+<a href="/developers/reference#venueSubmit">
+<span class="dev-method" data-method="POST">POST</span>
+<code>/api/v1/venue/submit</code>
+</a>
+</p>
+</div>
+</section>
+<section class="ws-pane" aria-labelledby="_r_8_">
+<header class="ws-head">
+<h2 class="app-head" id="_r_8_">Errors<small>3</small>
+</h2>
+</header>
+<div class="ws-body">
+<ul class="dev-answers">
+<li data-status="401">
+<b class="app-num">401</b>
+<code>auth.required</code>
+<span>No credential, or one that did not verify</span>
+</li>
+<li data-status="403">
+<b class="app-num">403</b>
+<code>scope.denied</code>
+<span>A key without trade:write; the body links the permission table</span>
+</li>
+<li data-status="429">
+<b class="app-num">429</b>
+<code>edge.rate_limited</code>
+<span>Over the rate limit; retry after retryAfterSeconds</span>
+</li>
+</ul>
+<p class="dev-side__links">
+<a href="/developers/idempotency">Retry safely with one key</a>
+<a href="/developers/errors/auth">Auth and permission errors</a>
+</p>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 27 -->
+<h1 class="app-title">Developers</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_9_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 6 -->
+<!-- not on the phone: 11 -->
+<div data-testid="developers-home" data-room="developers">
+<div class="app-tools" aria-label="Developers">
+<div class="app-tools__col" data-span="3">
 </div>
 <div class="app-tools__col" data-span="6">
 <section class="app-panel" aria-label="Trade from your own code">
@@ -190,16 +872,19 @@
 <span class="app-ident__disc">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
-</path>
-</svg>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
 </span>
 <div class="app-ident__main">
 <h2 class="app-ident__name">Trade from your own code</h2>
 <span class="app-ident__sub">Three steps to your first order</span>
-</div>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 26 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 64 -->
 <ul class="app-rows">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/uc/safe/api-keys">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -218,9 +903,8 @@
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/authentication">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -238,9 +922,8 @@
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/idempotency">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -258,9 +941,23 @@
 </path>
 </svg>
 </span>
-</a>
-</li>
-</ul>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
+<div class="app-panelkeys">
+<a class="app-key app-key--lime" href="/uc/safe/api-keys/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>Create an API key</a>
+<a class="app-key app-key--grey" href="/developers/reference">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
+</path>
+</svg>API reference</a>
+</div>
+</div>
 </section>
 <section class="app-panel" aria-labelledby="dev-sample">
 <div class="app-panel__head">
@@ -317,7 +1014,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <a class="app-link" href="/developers?at=sections">Your own orders need a key</a>
 </div>
 <ul class="app-rows">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/developers/reference">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -336,9 +1034,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/developers/errors">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -356,9 +1053,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/order-types">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -376,16 +1072,16 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/developers/idempotency">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M5 11V9a3 3 0 0 1 3-3h11l-3-3M19 13v2a3 3 0 0 1-3 3H5l3 3">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 3 -->
 <span class="app-row__main">
 <span class="app-row__name">Idempotency</span>
 <span class="app-row__sub">Retry safely: one key, one order</span>
@@ -396,9 +1092,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/bot-policy">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -413,130 +1108,77 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span class="app-state app-state--plain">
 <span class="app-state__dot" aria-hidden="true">
 </span>Not published</span>
-</a>
-</li>
-</ul>
+<!-- as on the desktop: 3 -->
 </section>
 <section class="app-ledger-list" data-testid="developers-home-hosts" aria-labelledby="dev-home-hosts">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-hosts">Base addresses</h2>
 <a class="app-link" href="/developers/hosts">By protocol and environment</a>
-</div>
-<div>
-<div class="app-devhosts">
-<table class="app-table" aria-label="Base addresses">
-<thead>
-<tr>
-<th scope="col" class="app-table__l">Protocol</th>
-<th scope="col" class="app-table__l">Environment</th>
-<th scope="col" class="app-table__l">Host</th>
-<th scope="col">
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td class="app-table__l">REST</td>
-<td class="app-table__l">
-<span class="app-label app-t2">Production</span>
-</td>
-<td class="app-table__l">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<ul class="app-rows">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 4 -->
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">REST · Production</span>
+<span class="app-row__sub">
 <span class="app-mono">api.local-test.test</span>
-</td>
-<td>
-<button type="button" class="app-iconkey" aria-label="Copy api.local-test.test">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
-</button>
-<span class="app-sr" role="status">
 </span>
-</td>
-</tr>
-<tr>
-<td class="app-table__l">REST</td>
-<td class="app-table__l">
-<span class="app-label app-t2">Sandbox</span>
-</td>
-<td class="app-table__l">
-<span class="app-mono">api.sandbox.local-test.test</span>
-</td>
-<td>
-<button type="button" class="app-iconkey" aria-label="Copy api.sandbox.local-test.test">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
-</button>
-<span class="app-sr" role="status">
 </span>
-</td>
-</tr>
-<tr>
-<td class="app-table__l">WebSocket</td>
-<td class="app-table__l">
-<span class="app-label app-t2">Production</span>
-</td>
-<td class="app-table__l">
-<span class="app-mono">ws.local-test.test</span>
-</td>
-<td>
-<button type="button" class="app-iconkey" aria-label="Copy ws.local-test.test">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
-</button>
-<span class="app-sr" role="status">
-</span>
-</td>
-</tr>
-<tr>
-<td class="app-table__l">WebSocket</td>
-<td class="app-table__l">
-<span class="app-label app-t2">Sandbox</span>
-</td>
-<td class="app-table__l">
-<span class="app-mono">ws.sandbox.local-test.test</span>
-</td>
-<td>
-<button type="button" class="app-iconkey" aria-label="Copy ws.sandbox.local-test.test">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M10.5 8.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5">
-</path>
-</svg>
-</button>
-<span class="app-sr" role="status">
-</span>
-</td>
-</tr>
-<tr>
-<td class="app-table__l">FIX</td>
-<td class="app-table__l">
-<span class="app-label app-t2">Production</span>
-</td>
-<td class="app-table__l">
-<span class="app-t3">host not set</span>
-</td>
-<td>
-</td>
-</tr>
-</tbody>
-</table>
 </div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">REST · Sandbox</span>
+<span class="app-row__sub">
+<span class="app-mono">api.sandbox.local-test.test</span>
+</span>
+</span>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 4 -->
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">WebSocket · Production</span>
+<span class="app-row__sub">
+<span class="app-mono">ws.local-test.test</span>
+</span>
+</span>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">WebSocket · Sandbox</span>
+<span class="app-row__sub">
+<span class="app-mono">ws.sandbox.local-test.test</span>
+</span>
+</span>
+</div>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 3 -->
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">FIX · Production</span>
+<span class="app-row__sub">host not set</span>
+</span>
+</div>
+<!-- as on the desktop: 1 -->
+</ul>
 </div>
 </section>
 <section class="app-ledger-list" aria-labelledby="dev-home-changelog">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-changelog">Changelog<span class="app-panel__count">
-<a href="/developers/changelog/upcoming">1 upcoming breaking change</a>
 </span>
 </h2>
 <a class="app-link" href="/notice">Notices</a>
 </div>
 <ul class="app-rows">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/changelog">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -554,9 +1196,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/changelog">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -575,9 +1216,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 2 -->
 <a class="app-row" href="/developers/changelog">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -595,14 +1235,15 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 20 -->
 <a class="app-row" href="/developers/changelog">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
-</path>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 2 -->
 </svg>
 </span>
 <span class="app-row__main">
@@ -611,38 +1252,44 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </span>
 <span class="app-tag">Breaking</span>
 <span class="app-row__chev">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="m9.5 6 6 6-6 6">
-</path>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 36 -->
 </svg>
 </span>
 </a>
 </li>
 </ul>
 </section>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <div class="app-tools__col" data-span="3">
 <section class="app-ledger-list" aria-labelledby="dev-home-keys">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-keys">Your API keys</h2>
 <a class="app-link" href="/uc/safe/api-keys">API keys</a>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 7 -->
 <ul class="app-rows">
 <li>
 <a class="app-row" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
-</path>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 35 -->
 </svg>
-</span>
+<!-- as on the desktop: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">My assistant</span>
 <span class="app-row__sub">Agent · 62 calls today</span>
-</span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>In use</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 17 -->
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -663,9 +1310,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span class="app-row__name">Grid bot</span>
 <span class="app-row__sub">Trade, read · 1,284 calls today</span>
 </span>
-<span class="app-state app-state--done">
-<span class="app-state__dot" aria-hidden="true">
-</span>In use</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 17 -->
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -686,9 +1332,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span class="app-row__name">Tax export</span>
 <span class="app-row__sub">Read only · Last used 20 Oct</span>
 </span>
-<span class="app-state app-state--plain">
-<span class="app-state__dot" aria-hidden="true">
-</span>Idle</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 64 -->
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
@@ -698,20 +1343,13 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </a>
 </li>
 </ul>
-<div>
-<div class="app-panelkeys">
-<a class="app-key app-key--grey" href="/uc/safe/api-keys/new">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 5v14M5 12h14">
-</path>
-</svg>Create a key</a>
-</div>
-</div>
-</section>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 5 -->
 <section class="app-panel" aria-labelledby="dev-home-rate">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-rate">Rate limit</h2>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 74 -->
 <div class="app-devrate">
 <div class="app-progress">
 <div class="app-progress__ends">
@@ -719,22 +1357,27 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span>
 <span class="app-num app-t2">312 of 1,200</span>
 </span>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <div class="app-progress__track" role="meter" aria-label="Rate limit used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="26">
 <span style="inline-size: 26%;">
 </span>
-</div>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 6 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 47 -->
 <p class="app-label app-t3">Over it: <span class="app-mono">edge.rate_limited</span>, with the reset time</p>
-</div>
-</section>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 5 -->
 <section class="app-ledger-list" aria-labelledby="dev-home-status">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-status">Service status</h2>
 <a class="app-link" href="/status">Status</a>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 11 -->
 <ul class="app-rows">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <a class="app-row app-row--one" href="/developers/status">
 <span class="app-row__main">
 <span class="app-row__name">REST API</span>
@@ -742,9 +1385,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Working</span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
 <a class="app-row app-row--one" href="/developers/status">
 <span class="app-row__main">
 <span class="app-row__name">WebSocket streams</span>
@@ -752,9 +1394,10 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Working</span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <a class="app-row app-row--one" href="/developers/sandbox">
 <span class="app-row__main">
 <span class="app-row__name">Sandbox</span>
@@ -762,8 +1405,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
 </span>Working</span>
-</a>
-</li>
+<!-- as on the desktop: 2 -->
 </ul>
 </section>
 <section class="app-ledger-list" aria-labelledby="dev-home-downloads">
@@ -771,7 +1413,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <h2 class="app-head" id="dev-home-downloads">Data downloads</h2>
 </div>
 <ul class="app-rows">
-<li>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/developers/downloads">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -790,9 +1433,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/developers/downloads">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -811,9 +1453,8 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-<li>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 3 -->
 <a class="app-row" href="/developers/downloads">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -832,161 +1473,45 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </path>
 </svg>
 </span>
-</a>
-</li>
-</ul>
-</section>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <section class="app-ledger-list" aria-labelledby="dev-home-support">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-support">Developer support</h2>
-</div>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 8 -->
 <ul class="app-rows">
 <li>
 <a class="app-row" href="/developers/support">
 <span class="app-row__lead">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
 <path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01">
-</path>
-</svg>
-</span>
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 1 -->
 <span class="app-row__main">
 <span class="app-row__name">Ask about a request id</span>
 <span class="app-row__sub">We see its metadata, never your secret</span>
-</span>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 45 -->
 <span class="app-row__chev">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
 </span>
-</a>
-</li>
-</ul>
-</section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
-<!-- the phone app draws -->
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 27 -->
-<h1 class="app-title">Developers</h1>
+<!-- not on the phone: 14 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-search__words">Search</span>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<!-- as on the desktop: 9 -->
+<!-- not on the phone: 10 -->
+<!-- as on the desktop: 1 -->
 <!-- not on the phone: 5 -->
 <!-- as on the desktop: 8 -->
-<!-- not on the phone: 5 -->
+<!-- not on the phone: 3 -->
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 15 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 82 -->
-<!-- as on the desktop: 77 -->
-<div>
-<div class="app-panelkeys">
-<a class="app-key app-key--lime" href="/uc/safe/api-keys/new">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M12 5v14M5 12h14">
-</path>
-</svg>Create an API key</a>
-<a class="app-key app-key--grey" href="/developers/reference">
-<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M5 4.5h9.5A2.5 2.5 0 0 1 17 7v13H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H17M9 8.5h4.5">
-</path>
-</svg>API reference</a>
-</div>
-</div>
-<!-- as on the desktop: 162 -->
-<!-- not on the phone: 18 -->
-<ul class="app-rows">
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">REST · Production</span>
-<span class="app-row__sub">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 8 -->
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">REST · Sandbox</span>
-<span class="app-row__sub">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 8 -->
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">WebSocket · Production</span>
-<span class="app-row__sub">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 8 -->
-</span>
-</div>
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">WebSocket · Sandbox</span>
-<span class="app-row__sub">
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 15 -->
-</span>
-<!-- as on the desktop: 1 -->
-</li>
-<li>
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">FIX · Production</span>
-<span class="app-row__sub">host not set</span>
-</span>
-<!-- as on the desktop: 1 -->
-</li>
-</ul>
-</div>
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 167 -->
-<!-- not on the phone: 9 -->
-<!-- as on the desktop: 164 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

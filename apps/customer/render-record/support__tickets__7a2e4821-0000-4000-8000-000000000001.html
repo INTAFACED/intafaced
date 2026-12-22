@@ -76,9 +76,57 @@
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div lang="en" class="more-density">
-<div data-room="support-request" data-system="app" class="app-shell app-scope">
-<div class="app-grid">
-<div class="app-c8 app-stack">
+<div data-system="app" class="app-shell app-scope support-desk" data-room="support-request">
+<div class="ws" data-side="true">
+<div class="ws-main">
+<div class="ws-row" data-fill="true" style="--ws-cols: var(--help-list) minmax(0, 1fr);">
+<nav class="support-inbox" aria-label="Your requests">
+<div class="support-inbox__head">
+<a href="/support/tickets">Your requests</a>
+<a class="support-inbox__new" href="/support/new">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 5v14M5 12h14">
+</path>
+</svg>New request</a>
+</div>
+<ul>
+<li>
+<a class="support-inbox__row" href="/support/tickets/7a2c4821-4821-4821-8821-482148214821" data-next="nextYou">
+<span class="support-inbox__top">
+<strong lang="und">Deposit not showing</strong>
+<small lang="zxx">Today, 11:35</small>
+</span>
+<span class="support-inbox__meta">
+<span data-status="awaiting_reply">
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Awaiting your reply</span>
+</span>
+<span lang="zxx">#7A2C4821</span>
+<span>You</span>
+</span>
+</a>
+</li>
+<li>
+<a class="support-inbox__row" href="/support/tickets/3b8d4821-4821-4821-8821-482148214821" data-next="nextNone">
+<span class="support-inbox__top">
+<strong lang="und">Change the email on my account</strong>
+<small lang="zxx">11 Oct</small>
+</span>
+<span class="support-inbox__meta">
+<span data-status="solved">
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Solved</span>
+</span>
+<span lang="zxx">#3B8D4821</span>
+<span>None</span>
+</span>
+</a>
+</li>
+</ul>
+</nav>
+<div class="help-desk__main">
 <section class="app-panel" aria-label="Conversation">
 <header class="app-reqhead">
 <div class="app-reqhead__top">
@@ -162,7 +210,9 @@
 </div>
 </section>
 </div>
-<div class="app-c4 app-stack app-stack--col">
+</div>
+</div>
+<aside class="ws-side" aria-label="About your requests">
 <section class="app-ledger-list" data-testid="support-detail-head">
 <div class="app-panel__head">
 <h2 class="app-head">Details</h2>
@@ -238,11 +288,73 @@
 </div>
 </div>
 </section>
+</aside>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
+</div>
+</div>
+<!-- the phone app draws -->
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
+<header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/help" aria-label="Back to Help">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+<!-- as on the desktop: 2 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 27 -->
+<h1 class="app-title">Request</h1>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 1 -->
+<span class="app-search__words">Search</span>
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 8 -->
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
+<!-- as on the desktop: 9 -->
+<!-- not on the phone: 5 -->
+<!-- as on the desktop: 4 -->
+<!-- not on the phone: 51 -->
+<div data-room="support-request" data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<div class="app-c8 app-stack">
+<!-- as on the desktop: 3 -->
+<!-- not on the phone: 1 -->
+<h2 class="app-reqhead__title" lang="und">Deposit not showing</h2>
+<!-- as on the desktop: 13 -->
+<!-- not on the phone: 2 -->
+<!-- as on the desktop: 46 -->
+<!-- not on the phone: 2 -->
+<label class="app-field__k" for="_r_5_">Write a reply</label>
+<textarea lang="und" maxlength="10000" rows="3" id="_r_5_" class="app-field__in app-field__in--tall">
+<!-- as on the desktop: 10 -->
+<!-- not on the phone: 1 -->
+<!-- as on the desktop: 5 -->
+<!-- not on the phone: 3 -->
+<div class="app-c4 app-stack app-stack--col">
+<!-- as on the desktop: 51 -->
+<!-- not on the phone: 1 -->
+<label class="app-field__k" for="_r_6_">Allow for</label>
+<!-- as on the desktop: 1 -->
+<!-- not on the phone: 1 -->
+<select id="_r_6_" class="app-field__in">
+<!-- as on the desktop: 21 -->
+<!-- not on the phone: 1 -->
 <section class="app-ledger-list">
 <div class="app-panel__head">
 <h2 class="app-head">My requests</h2>
 <a class="app-link" href="/support/new">New request</a>
-</div>
+<!-- as on the desktop: 1 -->
 <ul class="app-rows" aria-label="My requests">
 <li>
 <a class="app-row" href="/support/tickets/7a2c4821-4821-4821-8821-482148214821">
@@ -292,49 +404,10 @@
 </li>
 </ul>
 </section>
-</div>
-</div>
-</div>
-</div>
-</div>
-</main>
-</div>
-</div>
-<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
-</div>
-</div>
-<!-- the phone app draws -->
 <!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<div data-system="app" class="app-shell app-canvas" data-palette="titanium" tabindex="-1">
-<header class="app-topbar-p" data-obscures="top">
-<a class="app-iconkey" href="/help" aria-label="Back to Help">
-<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m14.5 6-6 6 6 6">
-<!-- as on the desktop: 2 -->
-<!-- not on the phone: 1 -->
+</div>
+</div>
 <!-- as on the desktop: 1 -->
-<!-- not on the phone: 27 -->
-<h1 class="app-title">Request</h1>
-<!-- as on the desktop: 1 -->
-<!-- not on the phone: 1 -->
-<button type="button" class="app-search tb-search" aria-label="Search" aria-haspopup="dialog" aria-expanded="false">
-<!-- as on the desktop: 4 -->
-<!-- not on the phone: 1 -->
-<span class="app-search__words">Search</span>
-<!-- as on the desktop: 3 -->
-<!-- not on the phone: 8 -->
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_4_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
-<!-- as on the desktop: 9 -->
-<!-- not on the phone: 5 -->
-<!-- as on the desktop: 10 -->
-<!-- not on the phone: 1 -->
-<h2 class="app-reqhead__title" lang="und">Deposit not showing</h2>
-<!-- as on the desktop: 13 -->
-<!-- not on the phone: 2 -->
-<!-- as on the desktop: 58 -->
-<!-- not on the phone: 1 -->
-<!-- as on the desktop: 141 -->
 <nav data-system="app" class="app-tabbar" aria-label="Main" data-layer="nav" data-obscures="bottom">
 <a href="/home">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
