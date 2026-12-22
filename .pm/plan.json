@@ -38,5 +38,24 @@
     "java": false,
     "svcs": "",
     "cache": "svc-agents-1"
+  },
+  {
+    "script": "rguard.mjs",
+    "name": "rguard-agents",
+    "set": "kept",
+    "ref": "cf14e9cbe1fa3e0188c86c05ff3359a6dcc6694d",
+    "items": [
+      {
+        "svc": "svc-agents",
+        "all": true,
+        "widen": true
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-agents-1"
   }
 ]
