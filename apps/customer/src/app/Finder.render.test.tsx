@@ -12,6 +12,9 @@ import { currentPreferences, savePreferences } from '../shared/preferences';
 import { Shell } from './Shell';
 import { CommandSource, useCommandValue } from '../shared/command-values';
 import { TopSearch, useHeldSearch } from './TopSearch';
+import { useLocation } from './location';
+import { VenueOwnerContext } from '../features/trade/venue/VenueKit';
+import Activity from '../features/money/screen/Activity';
 
 const FIXED_NOW = 1_797_206_400_000;
 const finderCss = readFileSync(resolve(process.cwd(), 'src/app/finder.css'), 'utf8');
@@ -129,6 +132,55 @@ function installVenueWorld(options: { withCandles?: boolean; withPortfolio?: boo
     }
     return new Response('{}', { status: 503 });
   });
+}
+
+const fill = (fillId: string, symbol: string, side: 'buy' | 'sell', positionBefore: string, realisedPnl: string | null, filledAt: string) => ({
+  fillId,
+  venueClientOrderId: null,
+  symbol,
+  side,
+  price: '94000',
+  amount: '0.01',
+  role: 'taker',
+  venueFee: '0.4',
+  builderFee: '0',
+  feeAsset: 'USDC',
+  realisedPnl,
+  positionBefore,
+  filledAt,
+});
+
+function installClosedTrade() {
+  const world = fetcher.getMockImplementation()!;
+  const fills = [
+    fill('close-1', 'BTC-PERP', 'sell', '0.01', '12.34', '2026-12-13T10:00:00.000Z'),
+    fill('open-2', 'ETH-PERP', 'buy', '0', null, '2026-12-13T11:00:00.000Z'),
+  ];
+  const kept = (value: unknown) => json({ venueId: 'venue-1', asOf: '2026-12-14T00:00:00.000Z', value });
+  fetcher.mockImplementation(async (url: string, init?: RequestInit) => {
+    const at = String(url);
+    if (at.includes('/venue/status'))
+      return json({
+        enabled: true,
+        available: true,
+        venue: { id: 'venue-1', displayName: 'Primary venue', proofLevel: 'simulator' },
+        test: false,
+        chainId: 1,
+        builder: null,
+      });
+    if (at.includes('/venue/fills')) return kept(fills);
+    return world(url, init);
+  });
+}
+
+function PageAndSearch() {
+  const at = useLocation();
+  return (
+    <VenueOwnerContext.Provider value={'0x' + 'ab'.repeat(20)}>
+      <Screen mounted={false} />
+      {at.startsWith('/money/activity') && <Activity search={location.search} />}
+    </VenueOwnerContext.Provider>
+  );
 }
 
 function SearchHarness({ helpCap = 4 }: { helpCap?: number | null }) {
@@ -462,6 +514,63 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(widgets()?.textContent).toContain('Open Money');
     expect(widgets()?.textContent).not.toMatch(/44,041|443\.42/);
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/account/balance'))).toBe(false);
+  });
+  // Catches: a trade made on the exchange that Money > Activity lists but the search window can't find or open, or a masked result told by the search.
+  it('finds a past trade by its own words from another screen and opens that trade (#16669)', async () => {
+    installClosedTrade();
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <PageAndSearch />
+        </TestSessionProvider>,
+      );
+    });
+    const rows = () => [...dialog()!.querySelectorAll<HTMLElement>('[role="option"]')];
+    const trade = () => rows().find((row) => row.getAttribute('aria-label') === 'BTC-PERP long closed');
+    const press = (key: string) =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    const settle = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => undefined);
+        check();
+      });
+    const openTrade = async () => {
+      await openViaKey();
+      await typeInFinder('closed');
+      await settle(() => expect(trade()).toBeTruthy());
+      for (let step = 0; step < 20 && trade()?.getAttribute('aria-selected') !== 'true'; step++) await press('ArrowDown');
+      expect(trade()?.getAttribute('aria-selected')).toBe('true');
+      await press('Enter');
+      expect(dialog()).toBeNull();
+      expect(window.location.pathname).toBe('/money/activity');
+      await settle(() =>
+        expect(host.querySelector('[data-testid="money-entry"]')?.getAttribute('data-entry')).toBe('venue:fill:close-1'),
+      );
+    };
+    try {
+      await openViaKey();
+      for (const words of ['closed', 'BTC-PERP long closed', '12.34']) {
+        await typeInFinder(words);
+        await settle(() => expect(trade()?.textContent).toMatch(/Yesterday.*\+12\.34 USDC/));
+      }
+      await act(async () => savePreferences({ hideBalances: true }));
+      await settle(() => expect(rows().some((row) => row.textContent?.includes('closed'))).toBe(false));
+      await typeInFinder('closed');
+      await settle(() => expect(trade()?.textContent).toContain('••••'));
+      expect(dialog()!.textContent).not.toContain('12.34');
+      await act(async () => savePreferences({ hideBalances: false }));
+      await press('Escape');
+
+      await openTrade();
+      const other = host.querySelector<HTMLElement>('tr[data-entry="venue:fill:open-2"]')!;
+      await act(async () => other.click());
+      expect(host.querySelector('[data-testid="money-entry"]')?.getAttribute('data-entry')).toBe('venue:fill:open-2');
+      await openTrade();
+    } finally {
+      await act(async () => savePreferences({ hideBalances: false }));
+    }
   });
   // Catches: copying a stale address, reporting success after a rejected write, or exposing balances on a partial command.
   it('acts in place and forgets the address when the screen leaves', async () => {
