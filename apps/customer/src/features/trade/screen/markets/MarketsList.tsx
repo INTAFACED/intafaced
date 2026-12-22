@@ -184,6 +184,8 @@ export interface MarketsListProps {
   favorite: (market: MarketData) => FavoriteControl;
   signedIn: boolean;
   statuses?: ListingStatusMap | null;
+  /** The simple list is about perpetuals alone, so its rows carry funding and open interest. */
+  perpsOnly?: boolean;
   loading: boolean;
   empty: ReactNode;
   label: string;
@@ -206,6 +208,7 @@ export function MarketsList({
   favorite,
   signedIn,
   statuses = null,
+  perpsOnly = false,
   loading,
   empty,
   label,
@@ -547,7 +550,9 @@ export function MarketsList({
             ...(entries.some((e) => e.perp?.funding1h != null) ? [funding] : []),
             ...(entries.some((e) => e.perp?.openInterest != null) ? [interest] : []),
           ]
-        : [funding, interest];
+        : pro || perpsOnly
+          ? [funding, interest]
+          : [];
     const columns = pro
       ? [
           name,
@@ -573,7 +578,7 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-  }, [entries, current, pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
+  }, [entries, current, pro, withPerps, perpsOnly, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy, t]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
   const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);

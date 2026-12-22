@@ -24,11 +24,20 @@ export const VENUE_DOOR_OFF = 'trade.user_venue_off';
 
 const INTERVAL_MS = 30_000;
 
+/** A perpetual we delisted is offered to nobody. The person who holds it closes it from their own positions. */
+const offeredOnly = (states: VenueMarketStates): VenueMarketStates => ({
+  ...states,
+  value: { ...states.value, markets: states.value.markets.filter((m) => m.kind === 'spot' || !m.listing.delisted) },
+});
+
 export function useVenueMarketStates(): Loadable<VenueMarketStates> {
   const env = useDataEnv();
   return useSource(
     useMemo(() => {
-      const fetcher: Fetcher<VenueMarketStates> = (signal) => env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
+      const fetcher: Fetcher<VenueMarketStates> = async (signal) => {
+        const read = await env.api.rest('/venue/market-states', venueMarketStatesSchema, { signal });
+        return read.ok ? { ...read, data: offeredOnly(read.data) } : read;
+      };
       return env.poller.source('venue-market-states', fetcher, { intervalMs: INTERVAL_MS });
     }, [env]),
   );

@@ -12,6 +12,7 @@ import { readsVenueDay, useDayLines, withDayRange, type DayLines } from './day-l
 import { Pct } from './parts';
 import {
   baseName,
+  bitcoinFirst,
   byVolume,
   displayName,
   entryTarget,
@@ -33,7 +34,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   const open = useMemo(() => priced(entries), [entries]);
   const top = useMemo(() => {
     const ranked = byVolume(open);
-    return mode === 'simple' ? [...ranked.filter((entry) => !isPerp(entry)), ...ranked.filter(isPerp)] : ranked;
+    return bitcoinFirst(mode === 'simple' ? [...ranked.filter((entry) => !isPerp(entry)), ...ranked.filter(isPerp)] : ranked);
   }, [open, mode]);
   const movers = useMemo(() => topMovers(open, 6), [open]);
   const [shown, setShown] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
       )}
       {movers.length > 1 ? (
         <section data-testid="mkt-moving" aria-label={t('What’s moving')}>
-          <Ledger id="market-movers" title={t('What’s moving')} count={t('Biggest 24h moves')}>
+          <Ledger id="market-movers" title={t('What’s moving')}>
             {movers.map((entry) => {
               const series = lines[entry.market.symbol] ?? [];
               const dir = direction(entry.ticker?.changePct24h);

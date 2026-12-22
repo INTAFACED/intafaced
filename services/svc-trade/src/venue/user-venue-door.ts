@@ -186,9 +186,6 @@ function bitcoinFirst(markets: readonly ListedVenueMarket[]): ListedVenueMarket[
   return [...markets.filter(isLead), ...markets.filter((m) => !isLead(m))];
 }
 
-/** A perpetual we delisted stays on the signed-in list, where the person who holds it closes it, and leaves the public one. */
-const isOffered = (m: ListedVenueMarket): boolean => m.kind === 'spot' || !m.listing.delisted;
-
 export interface DoorCaller {
   readonly agentAccount?: boolean;
   readonly liveRun?: boolean;
@@ -1358,7 +1355,7 @@ export class UserVenueDoor {
       venueId: read.venueId,
       value: {
         venue: { id: venue.venue.id, displayName: venue.venue.displayName },
-        markets: read.value.filter(isOffered).map((m) => ({
+        markets: read.value.map((m) => ({
           symbol: m.symbol,
           kind: m.kind,
           baseAsset: m.baseAsset,
