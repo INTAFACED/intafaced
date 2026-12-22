@@ -1,5 +1,5 @@
 import { useSummit } from '../summit/summit-context';
-import { Suspense, lazy, useState, type CSSProperties } from 'react';
+import { Suspense, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { loadTradingAccountSheet } from '../..';
@@ -14,6 +14,7 @@ import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { amountAtStep, moneyAtStep } from '../../venue/own-step';
 import { fmtPct } from '../../../../data';
 import { dec, decOrNull, ratio } from '../../../../data/decimal';
+import { lazyPart, STAY_ON_PAGE } from '../../../../shared/lazy-room';
 import { savePreferences, usePreferences } from '../../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
 import { onDesk, signedText } from '../futures/signed';
@@ -52,7 +53,7 @@ export function AccountPrivacy() {
   );
 }
 
-const TradingAccountSheet = lazy(() => loadTradingAccountSheet().then((m) => ({ default: m.TradingAccountSheet })));
+const TradingAccountSheet = lazyPart(() => loadTradingAccountSheet().then((m) => ({ default: m.TradingAccountSheet })), STAY_ON_PAGE);
 
 export function AccountSheet({ status, owner }: { status: VenueUp; owner: string | null }) {
   const here = useLocation();

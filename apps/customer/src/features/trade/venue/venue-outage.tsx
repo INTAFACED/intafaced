@@ -27,16 +27,27 @@ function outageStore(retry: () => void, log: (line: string) => void): OutageStor
   const listeners = new Set<() => void>();
   let current: string | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let choosing = false;
+  const settle = (next: string | null) => {
+    if (next === current) return;
+    current = next;
+    listeners.forEach((listener) => listener());
+  };
   const choose = () => {
+    choosing = false;
+    if (claimed.length < 2) return settle(claimed[0] ?? null);
     const placed = claimed.flatMap((id) => {
       const element = places.get(id);
       return element?.isConnected ? [{ id, element }] : [];
     });
     placed.sort((a, b) => firstInPage(a.element, b.element));
-    const next = placed.find((p) => shownOnScreen(p.element))?.id ?? placed[0]?.id ?? claimed[0] ?? null;
-    if (next === current) return;
-    current = next;
-    listeners.forEach((listener) => listener());
+    settle(placed.find((p) => shownOnScreen(p.element))?.id ?? placed[0]?.id ?? claimed[0] ?? null);
+  };
+  // Asking whether a panel is on screen makes the browser lay the whole desk out, so the panels that failed together are asked together.
+  const chooseOnce = () => {
+    if (choosing) return;
+    choosing = true;
+    queueMicrotask(choose);
   };
   const watch = () => {
     if (claimed.length > 0 && timer === undefined) timer = setInterval(choose, RECHECK_MS);
@@ -55,19 +66,19 @@ function outageStore(retry: () => void, log: (line: string) => void): OutageStor
     owner: () => current,
     claim: (id) => {
       claimed.push(id);
-      choose();
+      chooseOnce();
       watch();
       return () => {
         const at = claimed.indexOf(id);
         if (at >= 0) claimed.splice(at, 1);
-        choose();
+        chooseOnce();
         watch();
       };
     },
     place: (id, element) => {
       if (element) places.set(id, element);
       else places.delete(id);
-      choose();
+      if (claimed.includes(id)) chooseOnce();
     },
   };
 }
