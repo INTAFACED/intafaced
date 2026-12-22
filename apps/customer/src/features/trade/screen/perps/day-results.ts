@@ -1,9 +1,10 @@
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
 import { fillResultOf } from '@intafaced/venue-contracts';
-import type { VenueFill, VenueMarket } from '../../venue-api';
+import type { VenueFill, VenueFundingPayment, VenueMarket } from '../../venue-api';
+import { moneyUnit } from '../futures/venue-history-logic';
 import { utcDay, utcMonth } from '../../../../shared/time';
 
-const VENUE_FILLS_KEPT = 10_000;
+export const VENUE_FILLS_KEPT = 10_000;
 const DAY_MS = 86_400_000;
 
 export { utcMonth };
@@ -33,26 +34,28 @@ export function collateralOf(markets: readonly Pick<VenueMarket, 'kind' | 'margi
   return assets.size === 1 ? ([...assets][0] ?? null) : null;
 }
 
-function resultOf(f: VenueFill, asset: string): Amount | null {
+export function resultOf(f: VenueFill, asset: string): Amount | null {
   return fillResultOf(
     {
       symbol: f.symbol,
       price: parseAmount(f.price),
       venueFee: parseAmount(f.venueFee),
       builderFee: parseAmount(f.builderFee),
-      feeAsset: f.feeAsset,
+      feeAsset: moneyUnit(f.feeAsset),
       realisedPnl: f.realisedPnl === null ? null : parseAmount(f.realisedPnl),
     },
     asset,
   );
 }
 
+export const lastPartDayOf = (fills: readonly VenueFill[]): string | null =>
+  fills.length >= VENUE_FILLS_KEPT ? fills.map((f) => utcDay(f.filledAt)).reduce((a, b) => (b < a ? b : a)) : null;
+
 export function dayResults(fills: readonly VenueFill[], month: string, asset: string, now: number): DayResult[] {
-  const times = fills.map((f) => Date.parse(f.filledAt));
-  const lastPartDay = fills.length >= VENUE_FILLS_KEPT ? utcDay(times.reduce((a, b) => Math.min(a, b))) : null;
+  const lastPartDay = lastPartDayOf(fills);
   const sums = new Map<string, Amount | null>();
-  fills.forEach((f, i) => {
-    const day = utcDay(times[i]!);
+  fills.forEach((f) => {
+    const day = utcDay(f.filledAt);
     const sum = sums.get(day);
     const result = resultOf(f, asset);
     sums.set(day, sum === null || result === null ? null : add(sum ?? ZERO, result));
@@ -67,4 +70,35 @@ export function dayResults(fills: readonly VenueFill[], month: string, asset: st
       if (sum === null || (lastPartDay !== null && day <= lastPartDay)) return { day, state: 'unknown' };
       return sum === undefined ? { day, state: 'none' } : { day, state: 'result', result: formatAmount(sum) };
     });
+}
+
+export interface MonthSum {
+  readonly result: string;
+  readonly up: number;
+  readonly down: number;
+  readonly unknown: number;
+  readonly funding: string | null;
+  readonly net: string | null;
+}
+
+export function monthFunding(payments: readonly VenueFundingPayment[], month: string, asset: string): string | null {
+  const paid = payments.filter((p) => utcMonth(Date.parse(p.periodAt)) === month);
+  return paid.some((p) => moneyUnit(p.asset) !== asset)
+    ? null
+    : formatAmount(paid.reduce((sum, p) => add(sum, parseAmount(p.amount)), ZERO));
+}
+
+export function monthSum(days: readonly DayResult[], funding: string | null): MonthSum | null {
+  const known = days.flatMap((d) => (d.state === 'result' ? [parseAmount(d.result)] : []));
+  const paid = funding === null ? null : parseAmount(funding);
+  if (known.length === 0 && (paid === null || paid === ZERO)) return null;
+  const result = known.reduce((sum, one) => add(sum, one), ZERO);
+  return {
+    result: formatAmount(result),
+    funding,
+    net: paid === null ? null : formatAmount(add(result, paid)),
+    up: known.filter((one) => one > ZERO).length,
+    down: known.filter((one) => one < ZERO).length,
+    unknown: days.filter((d) => d.state === 'unknown').length,
+  };
 }
