@@ -1,6 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
 import { Button, DateOrInput } from '@intafaced/ui/lit';
-import { useBusiestFirst } from './busy-markets';
 import { perpsChartCopy } from './chart-copy';
 import { assetName, marketsCopy } from '../markets/copy';
 import type { PanelHead } from './Panel';
@@ -29,8 +28,7 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const [active, setActive] = useState(-1);
   const listing = head.listing ?? head.perps;
   const query = (draft ?? '').trim();
-  const busiest = useBusiestFirst(listing).symbols;
-  const groups = searchGroups(listing, query, filter, readRecent(), { busiest, nameOf: (base) => assetName(base, names) });
+  const groups = searchGroups(listing, query, filter, readRecent(), { nameOf: (base) => assetName(base, names) });
   const shown = [
     { title: m('Recent'), hits: groups.recent },
     { title: m('Popular'), hits: groups.popular },
