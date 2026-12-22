@@ -10,6 +10,12 @@ const known = (value) => ({ known: true, value });
 
 async function answerPreviews(page) {
   const venueId = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.venue.id;
+  await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+  });
   await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
     const { intent } = route.request().postDataJSON();
     return route.fulfill({
@@ -57,10 +63,10 @@ test('desk at 1440x900: an order is typed from the keyboard alone to its review,
   await page.keyboard.press('Shift+Q');
   await expect(size).toBeFocused();
   await page.keyboard.type('0.01');
-  await tabTo(page, price, 7);
+  await tabTo(page, price, 3);
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('59000');
-  await tabTo(page, stop, 5);
+  await tabTo(page, stop, 3);
   await page.keyboard.type('58000');
   await expect(ticket.getByTestId('venue-ticket-stop_loss-result')).toHaveAttribute('data-side', 'loss');
 

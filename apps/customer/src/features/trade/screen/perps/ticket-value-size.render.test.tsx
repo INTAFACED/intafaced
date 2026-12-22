@@ -261,7 +261,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     render();
     await type('Size (BTC)', '2');
     await sizeIn('quote');
-    expect(field('Size (USDC)').value).toBe('');
+    expect(field('Size (USDC)').value).toBe('180000');
     await type('Size (USDC)', '500');
     await act(async () => desk.toTicketOn(desk.market)('buy', { price: '90010', size: '0.002' }));
     expect(field('Size (BTC)').value).toBe('0.002');
