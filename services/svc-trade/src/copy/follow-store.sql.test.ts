@@ -139,7 +139,7 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
       expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
     });
 
-    it('the migration gives back the stored plans of skipped, unplaced copies and nothing else', async () => {
+    it('gives back the stored plan of a skipped, unplaced copy and nothing else', async () => {
       const store = new SqlCopyFollowStore(db!.sql);
       const events = new SqlMirrorEventLog(db!.sql);
       await store.saveFollow(follow(FOLLOW_A, LEADER));
@@ -153,8 +153,8 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
       await events.append({ followId: FOLLOW_A, leaderFillId: 'm-placed', kind: 'skipped', code: 'refused', at });
       await claim(store, FOLLOW_B, 'm-refused', '30');
 
-      const file = readdirSync(drizzle).find((f) => f.endsWith('_copy_release_refused_plans.sql'));
-      await db!.sql.unsafe(readFileSync(join(drizzle, file!), 'utf8'));
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'm-refused')).toBe(parseAmount('20'));
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'm-placed')).toBe(0n);
 
       expect(await store.getMirroredFill(FOLLOW_A, 'm-refused')).toBeNull();
       expect(await store.getMirroredFill(FOLLOW_A, 'm-placed')).not.toBeNull();

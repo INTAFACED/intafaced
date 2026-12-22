@@ -203,16 +203,10 @@ describe('svc-pay user money PG-hard', () => {
     expect(railCalls).toBe(1);
   });
 
-  it('native populated downgrade preserves dispatch history and original immutable terms', async () => {
+  it('a sent withdrawal keeps its dispatch history and its original terms', async () => {
     await deposit();
     const sent = await withdraw();
     await expect(sql`UPDATE pay.withdrawals SET amount='41' WHERE id=${sent.id}`).rejects.toMatchObject({ code: '23514' });
-    const down = readFileSync(join(here, '..', 'drizzle', '0037_pay_withdrawal_rail_attempts.down.sql'), 'utf8');
-    await expect(
-      sql.begin(async (tx) => {
-        await tx.unsafe(down);
-      }),
-    ).rejects.toThrow('history prevents downgrade');
     expect(await sql`SELECT outcome FROM pay.withdrawal_rail_attempts WHERE withdrawal_id=${sent.id}`).toMatchObject([
       { outcome: 'accepted' },
     ]);

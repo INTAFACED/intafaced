@@ -8,13 +8,11 @@ export default ({
   urlOf,
   PORTS,
   P,
-  UNUSED,
   CUSTOMER_ORIGIN,
   CUSTOMER_LOCALHOST_ORIGIN,
   PUBLIC_ORIGIN,
   INVITATION_ORIGIN,
   EDGE_UPSTREAMS,
-  EDGE_ABSENT,
 }) => ({
   name: 'edge',
   env: () => {
@@ -37,12 +35,9 @@ export default ({
       EDGE_KILL_STATE_PATH: path.join(P.data, 'edge-kill-state.json'),
       EDGE_COMPLIANCE_QUEUE_PATH: path.join(P.data, 'edge-compliance-queue.json'),
       EDGE_RECONCILE_LAST_PATH: path.join(P.data, 'edge-reconcile-last.json'),
-      WS_STATUS_URL: urlOf('ws'),
-      WS_STATUS_READ_SECRET: secrets.wsStatusRead,
       ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { DEFAULT_REGION: 'AA' } : {}),
     };
     for (const [k, service] of Object.entries(EDGE_UPSTREAMS)) env[k] = urlOf(service);
-    for (const k of Object.keys(EDGE_ABSENT)) env[k] = UNUSED;
     const off = edgeUpstreamsOff(EDGE_UPSTREAMS);
     if (off.length) env.EDGE_UPSTREAMS_OFF = off.join(',');
     if (off.includes('MATCHING_URL')) delete env.MATCHING_URL;

@@ -541,7 +541,7 @@ export function summaryMarkdown(run) {
       'No WORLD RESTORE line in output.log: the journeys harness prints one only for what it could not put back (world-restore.mjs), so nothing was left out of place.',
     );
   if (run.files?.length) lines.push('', '## Files kept', '', ...run.files.map((f) => `- ${f}`));
-  lines.push('', "A local pass never counts as proof: the proof is the Real-app journeys run on the PR's exact head.");
+  lines.push('', 'A local pass never counts as proof: a step counts when it passes in the Real-app journeys run on main.');
   return `${lines.join('\n')}\n`;
 }
 

@@ -216,7 +216,7 @@ export function TradingTools({
         ) : mode === 'Futures' ? (
           <Futures api={api} tools={tools} transport={transport} markets={markets} simulation={simulation} />
         ) : mode === 'Execution' ? (
-          <Execution tools={tools} simulation={simulation} />
+          <Execution simulation={simulation} />
         ) : mode === 'Options' ? (
           <Options markets={markets} />
         ) : (
@@ -1121,32 +1121,13 @@ function Futures({
     </>
   );
 }
-function Execution({ tools, simulation }: { tools: ToolApi; simulation: boolean }) {
-  const spine = useResource((signal) => tools.executionSpine(signal), 'execution-spine');
+function Execution({ simulation }: { simulation: boolean }) {
   return (
     <>
       <Capability
         title={<CopyText k={'crossVenueExecutionRequiresServiceAuthority'} />}
         detail={<CopyText k={'omsPlanningRoutingAndExecutionAreGuardedBySignedServiceAuthority'} />}
       />
-      <State value={spine}>
-        {(data) => (
-          <DataTable
-            label={copy.t('executionCapabilities')}
-            headers={[<CopyText k={'tool'} />, <CopyText k={'operation'} />, <CopyText k={'executionSource'} />]}
-          >
-            {data.doors.map((door) => (
-              <tr key={door.id}>
-                <td lang="zxx">{door.module.replace('execution.', '')}</td>
-                <td lang="zxx">{door.kind}</td>
-                <td>
-                  {door.callerSubmit ? <CopyText k={'requiresAnAuthorizedVenueSubmitPort'} /> : <CopyText k={'planningOrObservation'} />}
-                </td>
-              </tr>
-            ))}
-          </DataTable>
-        )}
-      </State>
       <div className="trade-capability-grid">
         {[
           [<CopyText k={'smartRouting'} />, <CopyText k={'comparePermittedExternalVenuesAndRouteAParentExecution'} />],

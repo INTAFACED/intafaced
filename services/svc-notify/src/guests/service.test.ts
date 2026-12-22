@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,12 +33,17 @@ async function gateway(answer: (res: ServerResponse) => void) {
   return { messages, keys, email: new EmailChannel({ url, token: 'fixture-gateway-token-at-least-16', timeoutMs: 2000 }) };
 }
 
+const drizzle = new URL('../../drizzle/', import.meta.url);
+
 describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
   let db: TestDatabase;
   beforeAll(async () => {
     db = await createTestDatabase({
       service: 'notify',
-      migrations: [readFileSync(new URL('../../drizzle/0009_guest_notifications.sql', import.meta.url), 'utf8')],
+      migrations: readdirSync(drizzle)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => readFileSync(new URL(f, drizzle), 'utf8')),
     });
   }, 30_000);
   afterAll(async () => {
