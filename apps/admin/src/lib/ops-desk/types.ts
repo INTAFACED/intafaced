@@ -2,7 +2,7 @@ import type { DeskModule, Part } from '@/lib/desk';
 import type { CommonDeskId } from './common-sections';
 import type { ModuleId as AdminModuleId } from '@/lib/modules';
 
-export type OpsDeskId = 'bank' | 'p2p' | 'more' | 'pay';
+export type OpsDeskId = 'bank' | 'p2p' | 'pay';
 
 export type CellKind = 'text' | 'int' | 'bool' | 'time' | 'bps' | 'seconds' | 'amount' | 'code' | 'list' | 'assetAmounts';
 
@@ -66,8 +66,6 @@ export type RowAction =
 
 export type SectionAction = 'bank.card.status' | 'bank.card.funding' | 'pay.transfer.lookup' | 'bank.customer.balances';
 
-export type SectionPanel = 'agents.routes';
-
 export interface Unavailable {
   readonly id: string;
   readonly label: string;
@@ -96,7 +94,6 @@ export interface DeskSection {
   readonly disabledActions: readonly DisabledAction[];
   readonly links: readonly DeskLink[];
   readonly sectionAction?: SectionAction;
-  readonly panel?: SectionPanel;
 }
 
 export interface DeskSpec {

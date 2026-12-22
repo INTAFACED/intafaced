@@ -18,13 +18,12 @@ import type { DeskSpec, ReadSpec } from './types';
 const ROUTER: Record<ReadSpec['module'], string | null> = {
   bank: 'svc-bank',
   p2p: 'svc-p2p',
-  agents: 'svc-agents',
-  mining: 'svc-mining-pool',
   identity: null,
   trade: null,
   pay: null,
   support: null,
   notify: null,
+  agents: null,
 };
 const source = (service: string) => {
   const src = fileURLToPath(new URL(`../../../../../services/${service}/src`, import.meta.url));
@@ -198,17 +197,6 @@ describe('the desks cover what the product order asks for', () => {
       expect(text).not.toMatch(/\b(yet|soon|later|coming|todo)\b/i);
     }
   });
-  it('more: mining is wired', () => {
-    const more = allReads(DESKS.more);
-    expect(more.filter((r) => r.module === 'mining').map((r) => r.procedure)).toEqual([
-      'terms',
-      'ops.windows',
-      'ops.shares',
-      'ops.workers',
-    ]);
-    expect(more.find((r) => r.id === 'mining.shares')!.sendEmptyInput).toBe(true);
-  });
-
   it('a figure a service cannot give is never also a read: nothing is listed both ways', () => {
     for (const id of DESK_IDS) {
       for (const s of DESKS[id].sections) {
@@ -286,11 +274,4 @@ it.each(byName)('every read names a QUERY that exists in the owning router (drif
   }
   expect(body.includes('.query('), `${read.procedure} is a query`).toBe(true);
   expect(body.includes('.mutation('), `${read.procedure} is not a mutation`).toBe(false);
-});
-
-describe('mining pool terms', () => {
-  it('needs only a signed-in session, so its refusal never claims a missing admin permission', () => {
-    const terms = allReads(DESKS.more).find((r) => r.id === 'mining.terms')!;
-    expect(terms.forbiddenText).not.toMatch(/admin:read/);
-  });
 });

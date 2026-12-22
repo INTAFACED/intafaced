@@ -1,6 +1,6 @@
 import 'server-only';
 import { describeUnconfigured, readConsoleStatus } from '@/lib/console-status';
-import { readQueue, readStatus, type ComplianceRead, type ComplianceSection, type Disposition, type EdgeComplianceStatus } from './model';
+import { readQueue, readStatus, type ComplianceRead, type ComplianceSection, type Disposition } from './model';
 
 const TIMEOUT_MS = 5_000;
 
@@ -49,10 +49,6 @@ export async function loadCompliance(now: Date = new Date()): Promise<Compliance
     get('/admin/compliance/queue', readQueue, 'the compliance queue'),
   ]);
   return { asOf: now.toISOString(), status, queue };
-}
-
-export async function loadComplianceStatus(): Promise<ComplianceSection<EdgeComplianceStatus>> {
-  return get('/admin/status', readStatus, 'the compliance status');
 }
 
 export type DisposeResult =

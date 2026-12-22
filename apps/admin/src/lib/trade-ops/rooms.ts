@@ -23,19 +23,7 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     id: 'feeds',
     href: '/trade-ops/feeds',
     label: 'Market feeds',
-    job: "Each market's candle stream: age, last tick, delayed or stale past the owner's ages; candle gaps and the feed event journal.",
-  },
-  {
-    id: 'charts-metrics',
-    href: '/trade-ops/charts/metrics',
-    label: 'Charts metrics',
-    job: 'Chart opens, alerts, saved layouts and indicator use: real counts, or what is missing to count them.',
-  },
-  {
-    id: 'alert-engine',
-    href: '/trade-ops/alerts',
-    label: 'Alert engine',
-    job: 'Evaluation lag, firings today, and alert deliveries and failures per channel.',
+    job: "Each market's candle stream: age, last tick, delayed or stale past the owner's ages; the feed source and symbol control.",
   },
   {
     id: 'charts-settings',
@@ -68,24 +56,6 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     job: 'Decide applications for a VIP fee tier with a second founder; grant the trial the owner publishes.',
   },
   {
-    id: 'seeding',
-    href: '/trade-ops/seeding',
-    label: 'Seeding',
-    job: 'The house book seed per market, written with a second founder; seeded orders are flagged everywhere.',
-  },
-  {
-    id: 'launch-liquidity',
-    href: '/trade-ops/launch-liquidity',
-    label: 'Launch liquidity',
-    job: 'The launch-liquidity plan per market: makers, capital, obligations and exit criteria, written with a second founder.',
-  },
-  {
-    id: 'maker-programme',
-    href: '/trade-ops/maker-programme',
-    label: 'Maker programme',
-    job: 'Maker tiers, rebates, obligations and members, written with a second founder; clawback records.',
-  },
-  {
     id: 'routing',
     href: '/trade-ops/routing',
     label: 'Routing',
@@ -97,32 +67,12 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     label: 'Builder account',
     job: 'Our builder address’s account mode at each venue beside the mode required for builder fees; its alerts.',
   },
-  {
-    id: 'adapters',
-    href: '/trade-ops/adapters',
-    label: 'SBE',
-    job: 'SBE consumers, from the adapter’s own status.',
-  },
   { id: 'orders', href: '/trade-ops/orders', label: 'Orders', job: 'Open orders across accounts; open one; seeded or customer.' },
-  { id: 'positions', href: '/trade-ops/positions', label: 'Positions', job: 'Look up positions and their margin state.' },
   {
     id: 'accounts',
     href: '/trade-ops/accounts',
     label: 'Accounts',
     job: 'One person’s venue account and ratio history beside their partner balance, read-only, each from its source.',
   },
-  {
-    id: 'liquidations',
-    href: '/trade-ops/liquidations',
-    label: 'Liquidations',
-    job: 'Liquidation steps, positions nearest to liquidation, auto-deleveraging and the insurance fund.',
-  },
-  {
-    id: 'surveillance',
-    href: '/trade-ops/surveillance',
-    label: 'Surveillance',
-    job: 'Spoofing and layering cases; no automatic sanctions.',
-  },
-  { id: 'exports', href: '/trade-ops/exports', label: 'Exports', job: 'Save order, fill and audit records as CSV.' },
   { id: 'audit', href: '/trade-ops/audit', label: 'Audit', job: 'Who changed what: kill switches, restrictions, approvals.' },
 ];

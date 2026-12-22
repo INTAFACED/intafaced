@@ -4,9 +4,7 @@ import {
   reconciliationDecimalSchema,
   type ReconciliationLifecycle,
 } from '@intafaced/contracts/ledger-reconciliation';
-import { COST_AMOUNT, COST_ASSET, PERIOD, isCategory, type CostCategory } from '@/lib/venue-economics';
-import { OPS_CAPITAL_ASSET, OPS_CAPITAL_CONTACT_MAX, OPS_CAPITAL_MINIMUM } from '@intafaced/contracts/ops-capital';
-import { CASE_REF, DEPOSIT_ADDRESS, METADATA_KEY, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
+import { CASE_REF, DEPOSIT_ADDRESS, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
 import { RESTORE_NO, RESTORE_SERVICES, type RestoreServiceName } from '@/lib/restore';
 import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN } from '@intafaced/contracts/ops-staff-holds';
 import { kycSelfieDecisionSchema, type KycSelfieDecision } from '@intafaced/contracts/identity-kyc-selfie';
@@ -28,7 +26,6 @@ const PACKET_PREFIX = 'ifa1.';
 const MAX_PACKET_CHARS = 6_000;
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const VERSION = /^[\x20-\x7e]{1,128}$/;
-const WHOLE = /^[1-9][0-9]{0,8}$/;
 const STAFF_REQUEST_ID = /^[A-Za-z0-9._:-]{8,160}$/;
 const STAFF_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,189}\.[^\s@]{2,}$/;
 
@@ -50,13 +47,6 @@ export type DeskRequest =
       readonly version: string;
       readonly lifecycle: ReconciliationLifecycle;
       readonly reason: string;
-    }
-  | {
-      readonly kind: 'ledger.account_metadata.delete';
-      readonly accountId: string;
-      readonly key: string;
-      readonly reason: string;
-      readonly version: string;
     }
   | { readonly kind: 'bank.card.status'; readonly cardId: string; readonly status: CardStatus; readonly reason: string }
   | {
@@ -150,21 +140,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly caseRef: string;
     }
-  | {
-      readonly kind: 'ops.capital.threshold.set';
-      readonly assetId: string;
-      readonly minimum: string;
-      readonly contact: string;
-      readonly reason: string;
-    }
-  | {
-      readonly kind: 'ops.venue_cost.record';
-      readonly period: string;
-      readonly category: CostCategory;
-      readonly amount: string;
-      readonly asset: string;
-      readonly reason: string;
-    }
   | { readonly kind: 'ops.console_mode.on'; readonly reason: string }
   | { readonly kind: 'ops.console_mode.off' }
   | { readonly kind: 'identity.kyc_document.open'; readonly documentId: string }
@@ -196,8 +171,6 @@ function isRunInstant(value: unknown): value is string {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
   return new Date(value).toISOString() === value;
 }
-
-export type DeskRequestKind = DeskRequest['kind'];
 
 export interface ApprovalPacket {
   readonly request: DeskRequest;
@@ -264,13 +237,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       lifecycle: raw.lifecycle as ReconciliationLifecycle,
       reason: raw.reason,
     };
-  }
-  if (raw.kind === 'ledger.account_metadata.delete') {
-    if (keys !== 'accountId,key,kind,reason,version') return null;
-    if (typeof raw.accountId !== 'string' || !UUID.test(raw.accountId) || !validReason(raw.reason)) return null;
-    if (typeof raw.key !== 'string' || !METADATA_KEY.test(raw.key)) return null;
-    if (typeof raw.version !== 'string' || !WHOLE.test(raw.version)) return null;
-    return { kind: 'ledger.account_metadata.delete', accountId: raw.accountId, key: raw.key, reason: raw.reason, version: raw.version };
   }
   if (raw.kind === 'identity.account.unfreeze') {
     if (keys !== 'kind,reason,userId,version') return null;
@@ -488,29 +454,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       caseRef: raw.caseRef,
     };
   }
-  if (raw.kind === 'ops.capital.threshold.set') {
-    if (keys !== 'assetId,contact,kind,minimum,reason') return null;
-    if (typeof raw.assetId !== 'string' || !OPS_CAPITAL_ASSET.test(raw.assetId)) return null;
-    if (typeof raw.minimum !== 'string' || (raw.minimum !== '' && !OPS_CAPITAL_MINIMUM.test(raw.minimum))) return null;
-    if (typeof raw.contact !== 'string' || raw.contact.trim() !== raw.contact || raw.contact.length > OPS_CAPITAL_CONTACT_MAX) return null;
-    if ((raw.minimum === '') !== (raw.contact === '') || !validReason(raw.reason)) return null;
-    return { kind: 'ops.capital.threshold.set', assetId: raw.assetId, minimum: raw.minimum, contact: raw.contact, reason: raw.reason };
-  }
-  if (raw.kind === 'ops.venue_cost.record') {
-    if (keys !== 'amount,asset,category,kind,period,reason') return null;
-    if (typeof raw.period !== 'string' || !PERIOD.test(raw.period)) return null;
-    if (!isCategory(raw.category)) return null;
-    if (typeof raw.amount !== 'string' || !COST_AMOUNT.test(raw.amount)) return null;
-    if (typeof raw.asset !== 'string' || !COST_ASSET.test(raw.asset) || !validReason(raw.reason)) return null;
-    return {
-      kind: 'ops.venue_cost.record',
-      period: raw.period,
-      category: raw.category,
-      amount: raw.amount,
-      asset: raw.asset,
-      reason: raw.reason,
-    };
-  }
   if (raw.kind === 'ops.restore.record') {
     if (keys !== 'kind,service,stampKind,watermark') return null;
     const service = RESTORE_SERVICES.find((s) => s === raw.service);
@@ -601,8 +544,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `RUN CONTROL ${request.controlId.slice(0, 8)}`;
     case 'ledger.reconciliation_control.lifecycle':
       return `${request.lifecycle.toUpperCase()} CONTROL ${request.controlId.slice(0, 8)}`;
-    case 'ledger.account_metadata.delete':
-      return `DELETE KEY ${request.key}`;
     case 'bank.card.status':
       return `${request.status === 'frozen' ? 'FREEZE' : 'UNFREEZE'} CARD ${request.cardId.slice(0, 8)}`;
     case 'bank.card.funding':
@@ -631,10 +572,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `MOVE TIER ${request.userId.slice(0, 8)}`;
     case 'identity.account.limit_override':
       return `RAISE LIMIT ${request.userId.slice(0, 8)}`;
-    case 'ops.venue_cost.record':
-      return `RECORD COST ${request.category} ${request.period}`;
-    case 'ops.capital.threshold.set':
-      return request.minimum === '' ? `CLEAR THRESHOLD ${request.assetId}` : `SET THRESHOLD ${request.assetId}`;
     case 'ops.hold.release':
       return `RELEASE HOLD ${request.holdNo}`;
     case 'ops.hold.confirm':
@@ -680,8 +617,6 @@ export function describeRequest(request: DeskRequest): string {
         : request.lifecycle === 'resume'
           ? `Resume reconciliation control ${request.controlId} ("${request.reason}"): it runs on its schedule again from now; periods that fell due while it was paused are not caught up. It moves only if the control is still at version ${request.version}.`
           : `Retire reconciliation control ${request.controlId} ("${request.reason}"): it never runs again and cannot be edited or brought back. Its row, runs and history stay. It moves only if the control is still at version ${request.version}.`;
-    case 'ledger.account_metadata.delete':
-      return `Delete the metadata key "${request.key}" on ledger account ${request.accountId} ("${request.reason}"). svc-ledger records the value before and after with who asked and who approved. It is a label only: no posting, balance or transaction changes. It deletes only if the key is still at revision ${request.version}.`;
     case 'bank.card.status':
       return request.status === 'frozen'
         ? `Freeze card ${request.cardId} as an operator: the card is frozen and its owner cannot unfreeze it. Only an operator can lift it. The owner can still close it.`
@@ -724,12 +659,6 @@ export function describeRequest(request: DeskRequest): string {
       return `Accept the discrepancy on reconciliation alert ${request.alertId} ("${request.reason}"). The alert closes as accepted and its evidence is frozen at hash ${request.evidenceHash}: a later failure with the same figures changes nothing, and different figures open a new alert. svc-ops refuses if the evidence no longer has that hash. No balance or freeze changes, and nothing is posted to the ledger.`;
     case 'ops.ledger.reverse':
       return `Reverse ledger transaction ${request.originalTxId} (reversal request ${request.requestNo}, case ${request.caseRef}: "${request.reason}"). svc-ledger books one linked compensating transaction built from the stored original: every leg flipped, the same amount, so the pair nets to zero per asset. The original stays in the book and shows it is reversed. svc-ops refuses if the transaction is already reversed; a transaction is reversed once.`;
-    case 'ops.capital.threshold.set':
-      return request.minimum === ''
-        ? `Clear the minimum buffer for ${request.assetId} ("${request.reason}"): the capital monitor shows it as not monitored again, and no breach alert opens for it. No money moves.`
-        : `Set the minimum buffer for ${request.assetId} to ${request.minimum} ("${request.reason}"): while INTAFACED's own funds in ${request.assetId} in the ledger are below it, the capital monitor opens one breach alert per day, escalated to ${request.contact}. No money moves.`;
-    case 'ops.venue_cost.record':
-      return `Record a venue cost for ${request.period}: ${request.category.replace(/_/g, ' ')} is ${request.amount} ${request.asset}, from "${request.reason}". It becomes the figure the unit-economics report uses for that line; an earlier figure stays in the history. No money moves.`;
     case 'ops.console_mode.on':
       return `Turn on maintenance mode ("${request.reason}"): this console becomes read-only. Every write refuses ops.console_read_only and a banner says so; reads still work. The halts (posting freeze, module kill, payment halts) and turning the mode off stay open. The posting freeze and every account stay as they are, and the platform keeps running.`;
     case 'ops.console_mode.off':

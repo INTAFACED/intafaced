@@ -14,7 +14,6 @@ const SECTIONS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals'
 const DESKS = [
   { path: '/bank-ops', title: 'Bank operations' },
   { path: '/pay-ops', title: 'Personal Pay operations' },
-  { path: '/more-ops/mining', title: 'Mining operations' },
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -89,7 +88,7 @@ test('J-ops-console-01 #5 each desk shows all eight common sections, and a secti
 
 test('J-ops-console-01 #6 Ctrl K and "ledger" lists matching pages and actions, and Enter opens one', async ({ page }) => {
   await founderSignIn(page, 'a');
-  await page.goto(`${ADMIN}/crm`);
+  await page.goto(`${ADMIN}/`);
   // The shortcut works once the page is live; the Search button says so by turning on.
   await expect(page.getByRole('button', { name: /^Search/ })).toBeEnabled();
   await page.keyboard.press('Control+k');
@@ -100,7 +99,7 @@ test('J-ops-console-01 #6 Ctrl K and "ledger" lists matching pages and actions, 
   await expect(options.first()).toContainText('Ledger ops');
   await expect(palette.getByRole('option', { name: /Freeze or unfreeze ledger posting/ })).toBeVisible();
   // Nothing unrelated is listed.
-  await expect(palette.getByRole('option', { name: /^CRM/ })).toHaveCount(0);
+  await expect(palette.getByRole('option', { name: /^Merchants/ })).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/ledger$/);
   await expect(palette).toHaveCount(0);

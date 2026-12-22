@@ -13,7 +13,6 @@ import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
 import { TransferLookup, TransferRecord } from '@/components/pay-transfer';
-import { AgentsRoutesDesk } from '@/components/agents-routes-desk';
 import type { Part } from '@/lib/part';
 import { fetchDesk, fetchPage } from '@/lib/ops-desk/browser';
 import { DESKS } from '@/lib/ops-desk/catalog';
@@ -343,7 +342,6 @@ function SectionView({
           names={spec.namesFrom ? view?.reads[spec.namesFrom.read] : undefined}
         />
       ))}
-      {section.panel === 'agents.routes' && <AgentsRoutesDesk />}
       {section.unavailable.length > 0 && (
         <div className="dk-stack" data-testid="unavailable">
           {section.unavailable.map((u) => (

@@ -1,8 +1,6 @@
 export const MODULE_IDS = [
-  'crm',
   'accounts',
   'killswitches',
-  'launch',
   'jurisdiction',
   'ledger',
   'tools',
@@ -20,10 +18,8 @@ export const MODULE_IDS = [
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: string; readonly label: string }[] = [
-  { id: 'crm', href: '/crm', label: 'CRM' },
   { id: 'accounts', href: '/accounts', label: 'Account controls' },
   { id: 'killswitches', href: '/', label: 'Kill-switches' },
-  { id: 'launch', href: '/launch', label: 'Launch sequence' },
   { id: 'jurisdiction', href: '/jurisdiction', label: 'Jurisdiction' },
   { id: 'ledger', href: '/ledger', label: 'Ledger ops' },
   { id: 'tools', href: '/tools', label: 'Operator tools' },
@@ -33,18 +29,16 @@ export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: str
   { id: 'bank-ops', href: '/bank-ops', label: 'Bank ops' },
   { id: 'pay-ops', href: '/pay-ops', label: 'Personal Pay ops' },
   { id: 'p2p-ops', href: '/p2p-ops', label: 'P2P ops' },
-  { id: 'more-ops', href: '/more-ops', label: 'More modules' },
+  { id: 'more-ops', href: '/more-ops/agents', label: 'Agents' },
   { id: 'tradeops', href: '/trade-ops', label: 'Trade desk' },
   { id: 'identity-ops', href: '/identity-ops', label: 'Identity' },
   { id: 'custody-ops', href: '/custody-ops', label: 'Custody approvals' },
 ];
 
 const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
-  ['/api/crm', 'crm'],
+  ['/api/crm', 'killswitches'],
   ['/api/accounts', 'accounts'],
   ['/api/kill-switch', 'killswitches'],
-  ['/api/service-records', 'killswitches'],
-  ['/api/incidents', 'killswitches'],
   ['/api/ledger-freeze', 'ledger'],
   ['/api/ledger-lookup', 'ledger'],
   ['/api/ledger-reconciliation', 'ledger'],
@@ -60,9 +54,7 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/bank-ops', 'bank-ops'],
   ['/api/pay-ops', 'pay-ops'],
   ['/api/p2p-ops', 'p2p-ops'],
-  ['/api/more-ops', 'more-ops'],
   ['/api/operator-tools', 'tools'],
-  ['/api/analytics', 'tools'],
   ['/api/merchants', 'merchants'],
   ['/api/trade-ops', 'tradeops'],
   ['/api/identity-ops', 'identity-ops'],
@@ -161,7 +153,6 @@ export function moduleForPage(pathname: string): ModuleId | null {
   if (under(path, '/restore')) return 'ledger';
   if (under(path, '/changes')) return 'identity-ops';
   if (under(path, '/health')) return 'killswitches';
-  if (under(path, '/incidents')) return 'killswitches';
   for (const route of MODULE_ROUTES) {
     if (route.href !== '/' && under(path, route.href)) return route.id;
   }

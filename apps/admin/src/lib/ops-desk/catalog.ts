@@ -1,4 +1,3 @@
-import { MINING_OPS_SHARES, MINING_OPS_WINDOWS, MINING_OPS_WORKERS, MINING_TERMS } from '@intafaced/contracts/mining-procedures';
 import { P2P_FIAT_LIST, P2P_HEALTH } from '@intafaced/contracts/p2p-procedures';
 import { readOf } from '@/lib/desk-read';
 import { BANK_BUSINESS_POLICY } from '@intafaced/contracts/bank-business-procedures';
@@ -1494,125 +1493,6 @@ const p2pSections: readonly DeskSection[] = [
   },
 ];
 
-const FORBID_MINING = 'svc-mining-pool did not accept your founder session for this read (it needs admin:read).';
-const FORBID_MINING_TERMS =
-  'svc-mining-pool did not accept your founder session for this read (the pool terms need only a signed-in session, so this is a sign-in or connection problem, not a missing permission).';
-
-const moreSections: readonly DeskSection[] = [
-  {
-    id: 'agents',
-    title: 'Agents',
-    intro: 'The AI agent service: which tasks it can run, on which provider and model, and at what price.',
-    reads: [],
-    panel: 'agents.routes',
-    unavailable: [
-      un(
-        'agents.sessions',
-        'Agent sessions: open, actions taken, spend',
-        'session.open, close and log are the user’s own (agents:execute). There is no operator list of sessions.',
-        21,
-      ),
-    ],
-    disabledActions: [],
-    links: [],
-  },
-  {
-    id: 'mining',
-    title: 'Mining pool',
-    intro:
-      'Pool terms, workers, shares and payout windows, as svc-mining-pool reports them. No window is paid today: the payout job refuses until emission is published, so a window showing "open" is expected.',
-    reads: [
-      {
-        id: 'mining.terms',
-        title: 'Pool terms',
-        note: 'The fee and window size from the pool’s configuration. There is no default: an unset value is blank with its reason, not zero.',
-        ...readOf(MINING_TERMS),
-        plainName: 'mining pool terms',
-        shape: 'record',
-        columns: [
-          bps('feeBps', 'Pool fee', { nullable: true }),
-          text('feeReason', 'Why no fee', { nullable: true }),
-          int('windowSize', 'Window size', { nullable: true }),
-          text('windowSizeReason', 'Why no window size', { nullable: true }),
-        ],
-        emptyText: '',
-        forbiddenText: FORBID_MINING_TERMS,
-      },
-      {
-        id: 'mining.windows',
-        title: 'Payout windows',
-        note: 'Every window, newest first: its reward and fee as stored on the window, how many shares and how much weight it holds, and when it was paid. A blank reward or fee is blank, never zero.',
-        ...readOf(MINING_OPS_WINDOWS),
-        plainName: 'mining windows',
-        shape: 'list',
-        rowsKey: 'windows',
-        idKey: 'windowId',
-        columns: [
-          text('windowId', 'Window'),
-          text('assetId', 'Asset'),
-          text('status', 'Status'),
-          amount('reward', 'Reward', { nullable: true }),
-          bps('feeBps', 'Fee', { nullable: true }),
-          int('shareCount', 'Shares'),
-          amount('totalWeight', 'Total weight', { nullable: true }),
-          time('paidAt', 'Paid', { nullable: true }),
-        ],
-        emptyText: 'svc-mining-pool has opened no window.',
-        forbiddenText: FORBID_MINING,
-      },
-      {
-        id: 'mining.shares',
-        title: 'Shares by window',
-        note: 'Shares accepted and refused in each window, and the accepted weight. Refusals are counted only where the miner could be identified.',
-        ...readOf(MINING_OPS_SHARES),
-        plainName: 'mining shares',
-        sendEmptyInput: true,
-        shape: 'list',
-        rowsKey: 'windows',
-        idKey: 'windowId',
-        columns: [
-          text('windowId', 'Window'),
-          int('acceptedCount', 'Accepted'),
-          int('rejectedCount', 'Refused'),
-          amount('acceptedWeight', 'Accepted weight', { nullable: true }),
-        ],
-        emptyText: 'svc-mining-pool has recorded no share in any window.',
-        forbiddenText: FORBID_MINING,
-      },
-      {
-        id: 'mining.workers',
-        title: 'Workers',
-        note: 'Registered workers across accounts, newest first. Registration is refused because no write permission is chosen for it, so this list is expected to be empty.',
-        ...readOf(MINING_OPS_WORKERS),
-        plainName: 'mining workers',
-        input: { limit: 50 },
-        shape: 'list',
-        rowsKey: 'workers',
-        idKey: 'id',
-        page: 50,
-        columns: [
-          text('name', 'Worker'),
-          time('createdAt', 'Registered'),
-          text('userId', 'Account id', { detail: true }),
-          text('id', 'Worker id', { detail: true }),
-        ],
-        emptyText: 'svc-mining-pool has no registered worker. Registration is refused until a write permission is chosen.',
-        forbiddenText: FORBID_MINING,
-      },
-    ],
-    unavailable: [
-      un(
-        'mining.payouts',
-        'Payouts made and hashrate of the pool',
-        'No window is marked paid because the payout job refuses until emission is published, and the operator reads give no hashrate (that is per account). Nothing here is estimated.',
-        38,
-      ),
-    ],
-    disabledActions: [],
-    links: [],
-  },
-];
-
 export const DESKS: Readonly<Record<OpsDeskId, DeskSpec>> = {
   bank: {
     id: 'bank',
@@ -1643,26 +1523,9 @@ export const DESKS: Readonly<Record<OpsDeskId, DeskSpec>> = {
       'Disputes, late settlements, offers, trades and posture. A moderator can escalate an open dispute from here. Rulings move escrow and stay with an attributed moderator, not this page.',
     sections: p2pSections,
   },
-  more: {
-    id: 'more',
-    module: 'more-ops',
-    endpoint: '/api/more-ops',
-    title: 'More modules',
-    intro: 'Agents and Mining. What can be read is shown; what cannot is named.',
-    sections: moreSections,
-  },
 };
 
 export const DESK_IDS = Object.keys(DESKS) as OpsDeskId[];
-
-export const MINING_DESK: DeskSpec = {
-  ...DESKS.more,
-  title: 'Mining operations',
-  intro:
-    'Pool terms, payout windows, shares and workers, as svc-mining-pool reports them, each with the time it was read. This desk changes nothing: the pool has no operator action, and payouts refuse until emission is published.',
-  sections: moreSections.filter((s) => s.id === 'mining'),
-  commonSet: 'mining',
-};
 
 export function allReads(desk: DeskSpec): ReadSpec[] {
   return desk.sections.flatMap((s) => [...s.reads]);

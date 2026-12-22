@@ -201,81 +201,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'svc-ops has no database configured for the console mode, so it cannot be turned on or off, and it is never on. Nothing was changed.',
     next: 'Ask whoever runs the svc-ops host to connect its database, then start a new request.',
   },
-  'ops.banner_window_invalid': {
-    title: 'That window cannot be shown',
-    body: 'The announcement’s window ends before it starts, or it has already ended. Nothing was published.',
-    next: 'Pick a start and an end in the future, then try again.',
-  },
-  'ops.banner_conflict': {
-    title: 'Another announcement holds that window',
-    body: 'Only one announcement shows at a time, and a published one already covers part of this window. Nothing was published.',
-    next: 'Withdraw the other announcement first, or pick a window that does not overlap it.',
-  },
-  'ops.announcement_not_found': {
-    title: 'That announcement is not there',
-    body: 'svc-ops has no announcement with that id. Nothing was changed.',
-    next: 'Read the desk again.',
-  },
-  'ops.announcement_withdrawn': {
-    title: 'That announcement was withdrawn',
-    body: 'A withdrawn announcement stays withdrawn. Nothing was published.',
-    next: 'Write a new announcement instead.',
-  },
-  'ops.announcement_storage_unconfigured': {
-    title: 'Announcements have no storage',
-    body: 'svc-ops has no database configured for console announcements, so none can be saved and none shows. Nothing was changed.',
-    next: 'Ask whoever runs the svc-ops host to connect its database.',
-  },
-  'ops.preference_invalid': {
-    title: 'That is not a value the console takes',
-    body: 'A preference was not one svc-ops accepts: a time zone must be a known one such as Europe/Berlin, and a home page a console path such as /ledger. Nothing was saved.',
-    next: 'Correct it and save again.',
-  },
-  'ops.preferences_team_unassigned': {
-    title: 'No team is named for you',
-    body: 'The staff directory names no team for a founder yet, so team preferences cannot be set.',
-    next: 'Set the organisation’s preferences or your own instead.',
-  },
-  'ops.preferences_stale': {
-    title: 'Someone saved these preferences first',
-    body: 'Another save reached svc-ops after you opened this page, so yours was not applied. Nothing of theirs was overwritten.',
-    next: 'The page now shows what is stored. Make your change again and save.',
-  },
-  'ops.preferences_storage_unconfigured': {
-    title: 'Preferences have no storage',
-    body: 'svc-ops has no database configured for console preferences, so every preference is the server’s and none can be saved.',
-    next: 'Ask whoever runs the svc-ops host to connect its database.',
-  },
-  'ops.service_not_found': {
-    title: 'That is not a platform module',
-    body: 'svc-ops knows no module by that name, so it has no service page. Nothing was saved.',
-    next: 'Open the module from the module health board.',
-  },
-  'ops.service_record_invalid': {
-    title: 'That is not a value the service record takes',
-    body: 'An owner team is at most 80 characters, a runbook is a path inside docs/runbooks/ ending in .md, and each dependency is another platform module, once. Nothing was saved.',
-    next: 'Correct the field it names and save again.',
-  },
-  'ops.service_record_stale': {
-    title: 'Someone saved this service record first',
-    body: 'Another save reached svc-ops after you opened this page, so yours was not applied. Nothing of theirs was overwritten.',
-    next: 'The page now shows what is stored. Make your change again and save.',
-  },
-  'ops.service_storage_unconfigured': {
-    title: 'Service records have no storage',
-    body: 'svc-ops has no database configured for service records, so no owner, dependency or runbook can be read or saved.',
-    next: 'Ask whoever runs the svc-ops host to connect its database.',
-  },
-  'ops.service_owner_unset': {
-    title: 'Owner not set',
-    body: 'Nobody has named the team that owns this module, so no owner is shown rather than a guess.',
-    next: 'Set the owner team on the module’s service page.',
-  },
-  'ops.service_source_unavailable': {
-    title: 'One panel could not be read',
-    body: 'The source behind this panel did not answer or refused, so it shows nothing in place of its data. The other panels are unaffected.',
-    next: 'Reload the page to read it again.',
-  },
   'custody_approval.initiator_cannot_decide': {
     title: 'A different approver has to decide this',
     body: 'The person who started a task cannot approve or reject it. Nothing was recorded.',
@@ -817,31 +742,6 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'The ledger is frozen',
     body: 'The posting freeze is on, so svc-ledger takes no write, metadata included. Reads still work. Nothing was changed, and an approval was not used.',
     next: 'Wait for the freeze to be lifted, then try again with the same approval.',
-  },
-  'ledger.account_metadata_stale': {
-    title: 'That key changed since you read it',
-    body: 'Someone else set or deleted this key after it was read, so svc-ledger changed nothing.',
-    next: 'Read the account again, and ask for a new approval if this was a delete.',
-  },
-  'ledger.account_metadata_approval_spent': {
-    title: 'The approval was used, but nothing was deleted',
-    body: 'The posting freeze or another change to this key landed in the moment svc-ledger was writing the delete, so it changed nothing. Identity had already spent the approval.',
-    next: 'Read the account again, then ask a second founder for a new approval.',
-  },
-  'ledger.account_metadata_key_absent': {
-    title: 'That key holds no value',
-    body: 'svc-ledger has no value under this key on the account, so there was nothing to delete.',
-    next: 'Read the account again.',
-  },
-  'ledger.account_not_found': {
-    title: 'No ledger account has that id',
-    body: 'svc-ledger has no account with that id, so nothing was read or changed.',
-    next: 'Search the account address again.',
-  },
-  'ledger.account_metadata_invalid': {
-    title: 'The key, value or reason was refused',
-    body: 'A key is lower case (a letter, then letters, digits, _ . : or -, 64 at most), a value is 1 to 500 characters and a reason 12 to 500. Nothing was changed.',
-    next: 'Correct it and try again.',
   },
   'ledger.reconcile_asof_invalid': {
     title: 'That instant is in the future',

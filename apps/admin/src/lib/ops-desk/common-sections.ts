@@ -14,7 +14,7 @@ const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   exports: 'Exports',
 };
 
-export type CommonDeskId = 'bank' | 'pay' | 'mining';
+export type CommonDeskId = 'bank' | 'pay';
 
 export const DESK_SECTION_UNWIRED = 'ops.desk_section_unwired';
 
@@ -98,20 +98,6 @@ const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
       [{ href: '#actions', label: 'Actions, switched off with the reason' }],
     ),
     audit: unwired('svc-bank keeps no operator audit read for personal transfers, so who did what cannot be listed here.'),
-    exports: EXPORTS,
-  },
-  mining: {
-    overview: wired('Pool terms and payout windows as svc-mining-pool reports them.', ['mining']),
-    items: wired('Payout windows, shares by window and registered workers.', ['mining']),
-    failures: wired('Shares refused in each window. svc-mining-pool gives no list of failed payouts: no window is paid yet.', ['mining']),
-    limits: wired('The pool fee and window size from the pool’s configuration, blank with the reason when unset.', ['mining']),
-    halt: wired(
-      'Stop the mining pool at the edge; it needs a second founder.',
-      [],
-      [killLink('mining-pool', 'Mining pool kill switch (two founders)')],
-    ),
-    approvals: unwired('svc-mining-pool has no operator action to approve. Payouts refuse until emission is published.'),
-    audit: unwired('svc-mining-pool has no operator audit read.'),
     exports: EXPORTS,
   },
 };

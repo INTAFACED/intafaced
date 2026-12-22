@@ -9,7 +9,7 @@ import { ROOT, tool } from './stack.mjs';
 // with its blocker and shows no count. When one module's service cannot be read, only that row refuses: the test stops
 // svc-p2p, reads the board again, and starts it again (`start --only p2p`, as J-agents-02 does).
 
-const SOURCED = ['bank', 'p2p', 'mining-pool'];
+const SOURCED = ['bank', 'p2p'];
 
 /** The board on the page, after its heading shows. */
 async function shown(page) {

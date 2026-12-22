@@ -8,19 +8,12 @@ import {
   opsReversalTargetId,
 } from '@intafaced/contracts/ops-ledger-reversals';
 import {
-  OPS_CAPITAL_TARGET_SERVICE,
-  OPS_CAPITAL_THRESHOLD_ACTION,
-  opsCapitalThresholdFields,
-  opsCapitalThresholdTargetId,
-} from '@intafaced/contracts/ops-capital';
-import {
   STAFF_HOLD_TARGET_SERVICE,
   normaliseStaffHoldAmount,
   staffHoldConfirmFields,
   staffHoldReleaseFields,
   staffHoldTargetId,
 } from '@intafaced/contracts/ops-staff-holds';
-import { normaliseCostAmount } from '@/lib/venue-economics';
 import { APPROVAL_POLICY_SET_ACTION_TYPE, approvalPolicySetPayloadFields } from '@intafaced/contracts/action-approval-policy';
 import { staffChangeApprovalSubject, staffChangePayloadText } from '@intafaced/contracts/identity-staff';
 import type { DeskRequest } from './approval-packet';
@@ -81,8 +74,6 @@ export function payloadHashFor(request: DeskRequest): string {
         lifecycle: request.lifecycle,
         reason: request.reason,
       });
-    case 'ledger.account_metadata.delete':
-      return sha('ledger.account_metadata.delete', { accountId: request.accountId, key: request.key, reason: request.reason });
     case 'identity.account.unfreeze':
       return shaIdentity(request.userId, { reason: request.reason });
     case 'pay.deposit_address.unfreeze':
@@ -153,19 +144,6 @@ export function payloadHashFor(request: DeskRequest): string {
       return sha(OPS_ALERT_ACCEPT_ACTION, opsAlertAcceptFields(request.alertId, request.reason, request.evidenceHash));
     case 'ops.ledger.reverse':
       return sha(OPS_LEDGER_REVERSE_ACTION, opsReversalApprovalFields(request));
-    case 'ops.capital.threshold.set':
-      return sha(
-        OPS_CAPITAL_THRESHOLD_ACTION,
-        opsCapitalThresholdFields(request.assetId, request.minimum, request.contact, request.reason),
-      );
-    case 'ops.venue_cost.record':
-      return sha('ops.venue_cost.record', {
-        period: request.period,
-        category: request.category,
-        amount: normaliseCostAmount(request.amount),
-        asset: request.asset,
-        sourceNote: request.reason,
-      });
     case 'ops.restore.record':
       return sha(request.kind, { service: request.service, kind: request.stampKind, watermark: request.watermark });
     case 'ops.restore.finalize':
@@ -226,15 +204,6 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         actionType: 'ledger.reconciliation_control.lifecycle',
         targetService: 'svc-ledger',
         targetId: 'posting_reconciliation_control.lifecycle',
-        expectedVersion: request.version,
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'ledger.account_metadata.delete':
-      return {
-        actionType: 'ledger.account_metadata.delete',
-        targetService: 'svc-ledger',
-        targetId: 'posting_account_metadata.delete',
         expectedVersion: request.version,
         payloadHash,
         policyVersion: 'v1',
@@ -404,24 +373,6 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
         actionType: OPS_LEDGER_REVERSE_ACTION,
         targetService: OPS_LEDGER_REVERSE_TARGET_SERVICE,
         targetId: opsReversalTargetId(request.requestNo),
-        expectedVersion: '1',
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'ops.capital.threshold.set':
-      return {
-        actionType: OPS_CAPITAL_THRESHOLD_ACTION,
-        targetService: OPS_CAPITAL_TARGET_SERVICE,
-        targetId: opsCapitalThresholdTargetId(request.assetId),
-        expectedVersion: '1',
-        payloadHash,
-        policyVersion: 'v1',
-      };
-    case 'ops.venue_cost.record':
-      return {
-        actionType: 'ops.venue_cost.record',
-        targetService: 'svc-ops',
-        targetId: `venue-cost:${request.period}:${request.category}`,
         expectedVersion: '1',
         payloadHash,
         policyVersion: 'v1',

@@ -3,10 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const FILES = [
-  'launch-sequence.tsx',
   '../app/(console)/ledger/treasury/page.tsx',
-  'agents-alerts-desk.tsx',
-  'agents-log-desk.tsx',
   'trade-ops/accounts-side-by-side.tsx',
   'support-queue-filters.tsx',
   '../app/(console)/trade-ops/audit/page.tsx',

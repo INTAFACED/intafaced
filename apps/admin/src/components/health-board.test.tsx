@@ -10,7 +10,7 @@ describe('HealthBoard', () => {
     expect(html).toContain('data-testid="health-identity"');
     expect(html).toContain('ops.health_source_unwired');
     expect(html).toContain('ops.health_source_unavailable');
-    expect(html).toMatch(/0 read · 3 refused · \d+ no source/);
+    expect(html).toMatch(/0 read · 2 refused · \d+ no source/);
   });
   it('belongs to the module board, so a console with kill switches off does not show it', () => {
     expect(moduleForPage('/health')).toBe('killswitches');
