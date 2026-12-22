@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAX_FUNDED_PER_PERSON, invitedOwner } from './beta-invited.mjs';
+import { MAX_FUNDED_PER_PERSON, agentsInvite, invitedOwner } from './beta-invited.mjs';
 
 export const TESTNET_GRANT = Object.freeze({ asset: 'USDC', amount: '25' });
 const SEND_REPO = 'INTAFACED/intafaced';
@@ -13,19 +13,6 @@ export const UNKNOWN_AFTER_MS = 20 * 60_000;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const FUNDER_REFILL =
   "Hyperliquid's testnet faucet pays each mainnet address once and paid this one on 19 Nov 2026, so only a send from another funded testnet account refills it";
-
-export function judgeAccount(email, token) {
-  return String(token ?? '').startsWith('zenyoda') && /^[^@]+\.ready\d{12}@local-test\.invalid$/.test(String(email ?? ''));
-}
-
-export const JUDGE_LIVE_MS = 30 * 60_000;
-
-function judgeLive(email, now = Date.now()) {
-  const m = /\.ready(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})@/.exec(String(email ?? ''));
-  if (!m) return false;
-  const started = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
-  return now - started <= JUDGE_LIVE_MS && started - now <= JUDGE_LIVE_MS;
-}
 
 export function testnetAddress({ embedded, connections }) {
   if (embedded) return embedded;
@@ -47,6 +34,12 @@ export const ACTIVATION_FEE = '1';
 export const grantCost = (amount = TESTNET_GRANT.amount) => units(amount) + units(ACTIVATION_FEE);
 const holdsGrant = (amount) => units(amount) >= units(TESTNET_GRANT.amount);
 
+// Our own agents sign up again and again, so no cap per person holds them. An old one of theirs has closed its browser: what it got would never come back.
+export const OWN_FRESH_MS = 30 * 60_000;
+// Whatever our own accounts use up, ten invited testers can still be paid.
+const INVITED_RESERVE = 10n * grantCost();
+const ownFresh = (user, now) => now - Date.parse(user.createdAt) <= OWN_FRESH_MS;
+
 export function testnetCandidates({ users, approved, tokens, accounts, now = Date.now() }) {
   const perPerson = new Map();
   const has = new Set();
@@ -59,9 +52,7 @@ export function testnetCandidates({ users, approved, tokens, accounts, now = Dat
     const token = invitedOwner(u.email, tokens);
     if (!token || has.has(u.id)) continue;
     if (!approved.get(u.id)?.size) continue;
-    const judge = judgeAccount(u.email, token);
-    if (judge && !judgeLive(u.email, now)) continue;
-    if (!judge && (perPerson.get(token) ?? 0) >= MAX_FUNDED_PER_PERSON) continue;
+    if (agentsInvite(token) ? !ownFresh(u, now) : (perPerson.get(token) ?? 0) >= MAX_FUNDED_PER_PERSON) continue;
     out.push({ userId: u.id, email: u.email, token });
   }
   return out;
@@ -74,52 +65,6 @@ const readJson = (file, fallback) => {
     return fallback;
   }
 };
-function walkOwnsWallet(root, email, address, createdAt, now) {
-  if (!judgeLive(email, now)) return false;
-  const stamp = email.match(/\.ready(\d{12})@/)[1];
-  const lock = path.join(root, 'walk.lock');
-  try {
-    const pid = Number(fs.readFileSync(lock, 'utf8'));
-    if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-    process.kill(pid, 0);
-    const since = fs.statSync(lock).mtimeMs;
-    const minute = (ms) => new Date(ms).toISOString().replace(/\D/g, '').slice(0, 12);
-    if (stamp < minute(since) || stamp > minute(now)) return false;
-    const current = (file) => (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) >= since;
-    const owns = (r) => r?.who?.email === email && r.wallet?.id && r.wallet.address?.toLowerCase() === address;
-    const first = path.join(root, 'testers', stamp, 'tester.json');
-    if (current(first)) {
-      const tester = readJson(first, null);
-      if (tester?.firstRunning && !tester.ended && owns(tester)) return true;
-    }
-    const desk = path.join(root, 'desk-walk');
-    for (const dir of fs.existsSync(desk) ? fs.readdirSync(desk) : []) {
-      const file = path.join(desk, dir, 'device.json');
-      if (!current(file)) continue;
-      const kept = readJson(file, null);
-      if (owns(kept) && Array.isArray(kept.credentials) && kept.credentials.length) return true;
-    }
-    const created = Date.parse(createdAt);
-    if (!Number.isFinite(created) || created + 1000 <= since) return false;
-    const ready = path.join(root, 'ready');
-    const dirs = fs.existsSync(ready) ? fs.readdirSync(ready).map((d) => path.join(ready, d)) : [];
-    const args = process.platform === 'linux' ? fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0') : [];
-    const out = args.indexOf('--out');
-    if (out > 0 && args[out + 1] && args.some((s) => path.basename(s) === 'ready.mjs')) {
-      dirs.push(path.resolve(fs.readlinkSync(`/proc/${pid}/cwd`), args[out + 1]));
-    }
-    return dirs.some((dir) =>
-      ['', 'phone-'].some((side) => {
-        const time = (name) => fs.statSync(path.join(dir, side + name), { throwIfNoEntry: false })?.mtimeMs;
-        const invite = time('01-invite.png');
-        return invite >= since && invite < created + 1000 && created <= time('02-signup.png') && !(time('03-wallet.png') >= since);
-      }),
-    );
-  } catch {
-    return false;
-  }
-}
-
 const writePrivate = (file, value) => {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -138,13 +83,6 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   const save = () => writePrivate(file, doc);
   const at = () => new Date(now()).toISOString();
   const age = (r) => now() - Date.parse(r.at);
-  const eligible = (r, signupEmail) => {
-    if (!r.token?.startsWith('zenyoda')) return true;
-    const user = deps.userOf?.(r.userId);
-    const email = signupEmail ?? user?.email;
-    if (!email) return false;
-    return !judgeAccount(email, r.token) || walkOwnsWallet(path.dirname(file), email, r.address, user?.createdAt, now());
-  };
   const held = async (address) => holdsGrant(await deps.usdcAt(address));
   const sent = (r, why) => {
     Object.assign(r, { state: 'sent', at: at() });
@@ -178,44 +116,33 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   save();
   if (Object.values(doc.accounts).some((r) => r.state === 'dispatching' || r.state === 'dispatched')) return;
 
-  let next, signupEmail;
-  for (const r of Object.values(doc.accounts)) {
-    if (r.state !== 'failed' || r.tries >= MAX_TRIES || r.walkEnded || !(age(r) >= RETRY_AFTER_MS)) continue;
-    if (eligible(r)) {
-      next = r;
+  const again = Object.values(doc.accounts).filter((r) => r.state === 'failed' && r.tries < MAX_TRIES && age(r) >= RETRY_AFTER_MS);
+  const invitedFirst = (a, b) => Number(agentsInvite(a.token)) - Number(agentsInvite(b.token));
+  const existing = new Set(Object.values(doc.accounts).map((r) => r.userId));
+  const records = (token) => Object.values(doc.accounts).filter((r) => r.token === token).length;
+  let next;
+  for (const c of [...again, ...candidates].sort(invitedFirst)) {
+    if (c.state) {
+      next = c;
       break;
     }
-    if (await held(r.address)) sent(r, 'the walk ended but the address holds it');
-    else {
-      r.walkEnded = true;
-      log(`invited ${r.userId}: the walk ended without a return path; no testnet retry`);
+    if (existing.has(c.userId)) continue;
+    if (!agentsInvite(c.token) && records(c.token) >= MAX_FUNDED_PER_PERSON) continue;
+    const address = await deps.walletOf(c.userId);
+    if (!address) continue;
+    if (!ADDRESS_RE.test(address)) {
+      log(`invited ${c.userId}: testnet TEST USDC NOT sent: the wallet record's address "${address}" is not an 0x address`);
+      continue;
     }
-    save();
-  }
-  if (!next) {
-    const existing = new Set(Object.values(doc.accounts).map((r) => r.userId));
-    const records = (token) => Object.values(doc.accounts).filter((r) => r.token === token).length;
-    for (const c of candidates) {
-      if (existing.has(c.userId)) continue;
-      if (!judgeAccount(c.email, c.token) && records(c.token) >= MAX_FUNDED_PER_PERSON) continue;
-      const address = await deps.walletOf(c.userId);
-      if (!address) continue;
-      if (!ADDRESS_RE.test(address)) {
-        log(`invited ${c.userId}: testnet TEST USDC NOT sent: the wallet record's address "${address}" is not an 0x address`);
-        continue;
-      }
-      const candidate = { userId: c.userId, token: c.token, address: address.toLowerCase(), amount: TESTNET_GRANT.amount, tries: 0 };
-      if (!eligible(candidate, c.email)) continue;
-      signupEmail = c.email;
-      next = candidate;
-      break;
-    }
+    next = { userId: c.userId, token: c.token, address: address.toLowerCase(), amount: TESTNET_GRANT.amount, tries: 0 };
+    break;
   }
   if (!next) return;
 
   doc.funder ??= await deps.funderAddress().catch(() => null);
   const free = doc.funder ? await deps.spotFree(doc.funder) : null;
-  if (free === null || units(free) < grantCost(next.amount)) {
+  const kept = agentsInvite(next.token) ? INVITED_RESERVE : 0n;
+  if (free === null || units(free) < grantCost(next.amount) + kept) {
     const why =
       free === null
         ? 'the funder is unknown (no successful hl-testnet-send run names it)'
@@ -225,7 +152,7 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
       save();
       const refill = free === null ? '' : `; its one faucet claim is spent: ${FUNDER_REFILL}`;
       log(
-        `invited ${next.userId}: testnet TEST USDC NOT sent to ${next.address}: ${why}, under ${fmt(grantCost(next.amount))} (${next.amount} plus ${ACTIVATION_FEE} activation gas)${refill}`,
+        `invited ${next.userId}: testnet TEST USDC NOT sent to ${next.address}: ${why}, under ${fmt(grantCost(next.amount) + kept)} (${next.amount} plus ${ACTIVATION_FEE} activation gas${kept ? `, and ${fmt(kept)} kept for invited testers` : ''})${refill}`,
       );
     }
     return;
@@ -239,7 +166,6 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
     save();
     return;
   }
-  if (!eligible(r, signupEmail)) return;
   Object.assign(r, { state: 'dispatching', at: at(), tries: (r.tries ?? 0) + 1, runId: undefined, why: undefined });
   save();
   const d = await deps.dispatch(r.address, r.amount);
@@ -265,7 +191,7 @@ export function giftReports(doc, reported = {}) {
       userId: r.userId,
       address: r.address.toLowerCase(),
       state,
-      retrying: state === 'failed' && !r.walkEnded && (r.tries ?? 0) < MAX_TRIES,
+      retrying: state === 'failed' && (r.tries ?? 0) < MAX_TRIES,
       at: r.at,
     };
     const last = reported[key];
