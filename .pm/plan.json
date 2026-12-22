@@ -5,16 +5,20 @@
     "evm": false,
     "java": false,
     "svcs": "",
-    "cache": "svc-ledger-1",
-    "script": "rguard.mjs",
-    "set": "kept",
-    "ref": "6b715ecf2d21f92bab2dd66597634acb7fb6976f",
-    "guards": "guards-l4.json",
-    "name": "land-ledger-4",
+    "cache": "svc-bank-1",
+    "script": "doors.mjs",
+    "set": "old",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-bank",
     "items": [
       {
-        "svc": "svc-ledger",
-        "all": true
+        "svc": "svc-bank"
+      },
+      {
+        "svc": "svc-matching"
+      },
+      {
+        "svc": "svc-tax"
       }
     ]
   },
@@ -25,16 +29,157 @@
     "java": false,
     "svcs": "",
     "cache": "svc-ledger-1",
-    "script": "rguard.mjs",
+    "script": "doors.mjs",
     "set": "old",
-    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
-    "guards": "guards-l1.json",
-    "name": "rguard-ledger-21",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-ledger",
     "items": [
       {
-        "svc": "svc-ledger",
-        "all": true,
-        "widen": true
+        "svc": "svc-ledger"
+      }
+    ]
+  },
+  {
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-ledger-1",
+    "script": "doors.mjs",
+    "set": "kept",
+    "ref": "efaf7ae5b09ed9e4787a0f65f875c47feae7c27f",
+    "name": "doors-ledger",
+    "items": [
+      {
+        "svc": "svc-ledger"
+      }
+    ]
+  },
+  {
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-agents-1",
+    "script": "doors.mjs",
+    "set": "old",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-agents",
+    "items": [
+      {
+        "svc": "svc-agents"
+      },
+      {
+        "svc": "svc-academy"
+      },
+      {
+        "svc": "svc-dex"
+      }
+    ]
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "script": "doors.mjs",
+    "set": "old",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-trade",
+    "items": [
+      {
+        "svc": "svc-trade"
+      }
+    ]
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity svc-edge svc-p2p",
+    "cache": "rest",
+    "script": "doors.mjs",
+    "set": "old",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-identity",
+    "items": [
+      {
+        "svc": "svc-identity"
+      },
+      {
+        "svc": "svc-edge"
+      },
+      {
+        "svc": "svc-p2p"
+      }
+    ]
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-support svc-ops svc-notify svc-campaigns",
+    "cache": "rest",
+    "script": "doors.mjs",
+    "set": "old",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-rest",
+    "items": [
+      {
+        "svc": "svc-support"
+      },
+      {
+        "svc": "svc-ops"
+      },
+      {
+        "svc": "svc-notify"
+      },
+      {
+        "svc": "svc-campaigns"
+      }
+    ]
+  },
+  {
+    "ts": true,
+    "rust": false,
+    "evm": true,
+    "java": false,
+    "svcs": "svc-protocol svc-quant svc-market svc-token svc-indexer svc-ws svc-blueprint svc-mining-pool",
+    "cache": "rest",
+    "script": "doors.mjs",
+    "set": "old",
+    "ref": "5ddca812da1bc4345f4950142854c97044a800ae",
+    "name": "doors-venues",
+    "items": [
+      {
+        "svc": "svc-protocol"
+      },
+      {
+        "svc": "svc-quant"
+      },
+      {
+        "svc": "svc-market"
+      },
+      {
+        "svc": "svc-token"
+      },
+      {
+        "svc": "svc-indexer"
+      },
+      {
+        "svc": "svc-ws"
+      },
+      {
+        "svc": "svc-blueprint"
+      },
+      {
+        "svc": "svc-mining-pool"
       }
     ]
   }
