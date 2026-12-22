@@ -16,8 +16,7 @@ import {
   type VenueSelfTradeMode,
   type VenueTimeInForce,
 } from '../../venue-api';
-import { transferCalldata } from '../../../protocol';
-import { toTokenUnits } from '../../../protocol';
+import { toTokenUnits, transferCalldata } from '../../../protocol/plain';
 
 export type VenueSide = 'buy' | 'sell';
 export type VenueOrderType = 'limit' | 'market';

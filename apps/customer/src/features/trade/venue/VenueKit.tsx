@@ -1,26 +1,21 @@
 import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
-import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
-import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
+import { WalletProvider, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
-  walletTypedData,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,
-  preparedStep,
   type KeptSignature,
-  type PreparedAnswer,
   type VenueBalance,
   type VenueFill,
-  type VenueIntent,
   type VenueOrder,
-  type VenueOutcome,
   type VenueUp,
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
@@ -33,7 +28,8 @@ import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './ven
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
 import { useRowPick } from '../screen/perps/panel-market';
-import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { createVenueActions, type Acting, type ActionResult } from './send-action';
+import { chooseSigner, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -218,51 +214,7 @@ export function reloadVenueAccount(owner: string | null, { positions = false }: 
   reloadVenueReads(...Object.values(accountKeys(owner, positions)));
 }
 
-export type ActionResult =
-  | { kind: 'outcome'; outcome: Extract<VenueOutcome, { definite: true }>; reused: boolean; clientOrderId: string | null; nonce: string }
-  | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null; cancel?: boolean }
-  | { kind: 'refused'; code: string | undefined; message: string; beforeWallet: boolean }
-  | { kind: 'rejected' }
-  | { kind: 'waiting' }
-  | { kind: 'wallet_failed'; message: string };
-
-export type RunAction = (
-  intent: VenueIntent,
-  opts?: {
-    actionKey?: string;
-    stepUpApprovalId?: string | null;
-    venueId?: string;
-    retryRefused?: boolean;
-    removesStop?: boolean;
-    instant?: boolean;
-    onSigned?: () => void;
-    resendLostWithSameSignature?: boolean;
-  },
-) => Promise<ActionResult>;
-
-function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
-  if (intent.kind === 'place_order') return intent.clientOrderKey;
-  if (intent.kind === 'place_orders') return intent.actionKey;
-  if (intent.kind === 'withdraw') return intent.withdrawalKey;
-  if (intent.kind === 'cancel_order') return actionKey ?? keys.cancel(intent.clientOrderKey);
-  if (intent.kind === 'market_margin_transfer') return intent.moveKey;
-  if (intent.kind === 'update_isolated_margin' || intent.kind === 'set_account_mode' || intent.kind === 'set_position_mode')
-    return intent.changeKey;
-  if (
-    intent.kind === 'move_position' ||
-    intent.kind === 'spot_perps_transfer' ||
-    intent.kind === 'vault_transfer' ||
-    intent.kind === 'staking_transfer' ||
-    intent.kind === 'staking_delegate'
-  )
-    return intent.moveKey;
-  return actionKey ?? '';
-}
-
-const isCancel = (intent: VenueIntent): boolean => intent.kind === 'cancel_order' || intent.kind === 'cancel_orders';
-
-export const SESSION_NEEDED = 'trade.venue_session_needed';
-export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
+export { SESSION_KEY_GONE, SESSION_NEEDED, type ActionResult, type RunAction } from './send-action';
 
 export const DeskSigningContext = createContext<SessionSigning | null>(null);
 export const useDeskSigning = () => useContext(DeskSigningContext);
@@ -307,153 +259,17 @@ export const VenueActionsContext = createContext<VenueActionsOverride | null>(nu
 export function useVenueActions(owner: string | null, given?: SessionSigning | null) {
   const actionsOverride = useContext(VenueActionsContext);
   const venue = useVenueApi();
-  const wallet = useWallet();
-  const connect = useConnectWallet(wallet.sign);
+  const { sign } = useWallet();
+  const connect = useConnectWallet(sign);
   const { t } = venueCopy.useCopy();
   const fromDesk = useDeskSigning();
   const session = given === undefined ? fromDesk : given;
   const sessionNow = useRef(session);
   sessionNow.current = session;
-  const signers = useRef(new Map<string, DeskSigner>());
-  const inFlight = useRef(new Map<string, Promise<ActionResult>>());
-  const signatures = useRef(new Map<string, KeptSignature>());
-  const refusedBeforeSend = useRef(new Set<string>());
-  const promptedHere = useRef(new Set<string>());
-
-  const submitSigned = useCallback(
-    async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature, cancel = false): Promise<ActionResult> => {
-      const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
-      if ('kind' in sent) {
-        refusedBeforeSend.current.add(key);
-        return { kind: 'wallet_failed', message: sent.detail ?? t('Connect declined') };
-      }
-      if (!sent.ok) {
-        if (sent.reason === 'uncertain') {
-          refusedBeforeSend.current.delete(key);
-          return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
-        }
-        refusedBeforeSend.current.add(key);
-        return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
-      }
-      refusedBeforeSend.current.delete(key);
-      const outcome = sent.data.outcome;
-      if (!outcome.definite)
-        return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
-      return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
-    },
-    [venue, connect, owner, t],
-  );
-
-  const run = useCallback<RunAction>(
-    (intent, opts = {}) => {
-      const key = keyOf(intent, opts.actionKey);
-      const cancel = isCancel(intent);
-      const running = inFlight.current.get(key);
-      if (running) return running;
-      const job = (async (): Promise<ActionResult> => {
-        if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
-        const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
-        if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
-        const signer = choice.signer;
-        const prepared = await whenConnected({ connect, owner }, () =>
-          venue.prepare({
-            owner,
-            signer,
-            intent,
-            actionKey: opts.actionKey,
-            stepUpApprovalId: opts.stepUpApprovalId,
-            ...(opts.venueId ? { venueId: opts.venueId } : {}),
-            ...(opts.retryRefused ? { retryRefused: true } : {}),
-            ...(opts.removesStop ? { removesStop: true } : {}),
-            ...(opts.instant ? { instant: true } : {}),
-          }),
-        );
-        if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? t('Connect declined') };
-        if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
-        const answer = prepared.data;
-        const p = answer.prepared;
-        signers.current.set(key, signer);
-        const next = preparedStep(answer, {
-          kept: signatures.current.get(answer.actionKey),
-          refusedBeforeSend: refusedBeforeSend.current.has(answer.actionKey),
-          promptedHere: promptedHere.current.has(answer.actionKey),
-        });
-        switch (next.step) {
-          case 'outcome':
-            return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
-          case 'unknown': {
-            const kept = signatures.current.get(answer.actionKey);
-            if (opts.resendLostWithSameSignature && kept) {
-              opts.onSigned?.();
-              return submitSigned(answer.actionKey, p, kept, cancel);
-            }
-            return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
-          }
-          case 'resend':
-            opts.onSigned?.();
-            return submitSigned(answer.actionKey, p, next.signature, cancel);
-          case 'wait':
-            if (signer.role === 'agent') break;
-            promptedHere.current.add(answer.actionKey);
-            return { kind: 'waiting' };
-          case 'sign':
-            break;
-        }
-        if (signer.role === 'agent') {
-          const live = sessionNow.current?.live ?? null;
-          if (!live || live.address.toLowerCase() !== signer.address)
-            return { kind: 'refused', code: SESSION_KEY_GONE, message: t('Session key gone'), beforeWallet: true };
-          const signature = await signWithSessionKey(live, p);
-          signatures.current.set(answer.actionKey, signature);
-          opts.onSigned?.();
-          return submitSigned(answer.actionKey, p, signature, cancel);
-        }
-        promptedHere.current.add(answer.actionKey);
-        const signed = await wallet.sign({
-          kind: 'typedData',
-          typedData: walletTypedData(p.typedData),
-          ...(intent.kind === 'approve_builder_fee' ? { purpose: t('Approve our fee') } : {}),
-        });
-        if (signed.status === 'rejected') return { kind: 'rejected' };
-        if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
-        const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
-        signatures.current.set(answer.actionKey, signature);
-        opts.onSigned?.();
-        return submitSigned(answer.actionKey, p, signature, cancel);
-      })();
-      inFlight.current.set(key, job);
-      void job.finally(() => inFlight.current.delete(key));
-      return job;
-    },
-    [owner, venue, wallet, connect, submitSigned, t],
-  );
-
-  const resend = useCallback(
-    async (intent: VenueIntent, opts: { actionKey?: string; venueId?: string; signature?: KeptSignature } = {}): Promise<ActionResult> => {
-      const key = keyOf(intent, opts.actionKey);
-      const kept = signatures.current.get(key) ?? opts.signature;
-      if (!kept) return run(intent, opts);
-      const signer = signers.current.get(key) ?? signerOfSignature(owner ?? '', kept.signedBy);
-      const prepared = await whenConnected({ connect, owner: owner ?? '' }, () =>
-        venue.prepare({
-          owner: owner ?? '',
-          signer,
-          intent,
-          actionKey: opts.actionKey,
-          ...(opts.venueId ? { venueId: opts.venueId } : {}),
-        }),
-      );
-      if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
-      if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
-      return submitSigned(key, prepared.data.prepared, kept, isCancel(intent));
-    },
-    [owner, venue, connect, run, submitSigned],
-  );
-  const keptSignature = useCallback((key: string): KeptSignature | undefined => signatures.current.get(key), []);
-  if (actionsOverride) {
-    return Object.assign({ run, resend, keptSignature }, actionsOverride);
-  }
-  return { run, resend, keptSignature };
+  const acting = useRef<Acting | null>(null);
+  acting.current = { owner, venue, sign, connect, session: () => sessionNow.current, say: t };
+  const [actions] = useState(() => createVenueActions(() => acting.current!));
+  return actionsOverride ? Object.assign({ ...actions }, actionsOverride) : actions;
 }
 
 export function keepsDraft(result: ActionResult): boolean {
