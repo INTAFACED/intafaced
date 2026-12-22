@@ -84,7 +84,7 @@
   }
   .cn-keys .app-key {
     min-block-size: var(--app-portfolio-row);
-    block-size: var(--app-sp-6);
+    block-size: var(--app-key-h);
     padding: 0 var(--app-sp-3);
     font-size: var(--app-t-label);
   }

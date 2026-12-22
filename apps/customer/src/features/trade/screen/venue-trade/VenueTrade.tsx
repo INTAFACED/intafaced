@@ -256,7 +256,7 @@ function DockTicket({
   const [asset, setAsset] = useState(
     asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
   );
-  const view = useDockView(owner, rest.status, asset, pairs.pairs);
+  const view = useDockView(owner, asset, pairs.pairs);
   return (
     <Trading
       {...rest}

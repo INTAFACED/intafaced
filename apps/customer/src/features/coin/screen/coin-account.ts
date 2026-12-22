@@ -10,7 +10,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface CoinAccount {
   wallets: number;
   positions: VenuePosition[];
-  orders: VenueOrder[];
+  orders: VenueOrder[] | null;
   fills: VenueFill[];
   held: VenueHeld | null;
 }
@@ -40,8 +40,13 @@ export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
           venue.balances(owner, signal),
           venue.openOrders(owner, signal),
         ]);
-        return positions.ok && fills.ok && balances.ok && orders.ok
-          ? { positions: positions.data.value, fills: fills.data.value, balances: balances.data.value, orders: orders.data.value }
+        return positions.ok && fills.ok && balances.ok
+          ? {
+              positions: positions.data.value,
+              fills: fills.data.value,
+              balances: balances.data.value,
+              orders: orders.ok ? orders.data.value : null,
+            }
           : null;
       }),
     );
@@ -52,7 +57,7 @@ export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
       data: {
         wallets: owners.length,
         positions: mine(reads.flatMap((read) => read?.positions ?? [])),
-        orders: mine(reads.flatMap((read) => read?.orders ?? [])),
+        orders: reads.every((read) => read?.orders) ? mine(reads.flatMap((read) => read?.orders ?? [])) : null,
         fills: mine(reads.flatMap((read) => read?.fills ?? [])).sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt)),
         held: heldOf(
           asset,

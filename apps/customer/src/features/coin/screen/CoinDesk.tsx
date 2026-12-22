@@ -923,11 +923,11 @@ function OrdersPane({ asset, account, hidden }: { asset: string; account: Resour
         <div className="cn-pad">
           <Skel rows={2} label={t('Open orders')} />
         </div>
-      ) : account.status === 'failed' ? (
+      ) : account.status === 'failed' || orders === null ? (
         <div className="cn-pad" data-state="failed">
           <Fail name={t('Orders unread')} />
         </div>
-      ) : orders === null || orders.length === 0 ? (
+      ) : orders.length === 0 ? (
         <PaneEmpty>{t('No open orders', { asset })}</PaneEmpty>
       ) : (
         <table className="cn-table" aria-label={t('Open orders in {asset}', { asset })}>
@@ -1122,7 +1122,7 @@ function JumpList({
   const symbols = rows.map((m) => m.symbol);
   const lines = useVenueSparklines(venue ? symbols : []);
   return (
-    <section className="cn-jump" aria-label={t('Jump list')}>
+    <section className="cn-jump" aria-label={t('Jump list')} data-testid="coin-movers">
       <PaneTabs<JumpTab>
         label={t('Jump list')}
         tabs={[
@@ -1183,15 +1183,17 @@ export function DeskWaiting({ asset, name, children }: { asset: string; name: st
   const { t } = coinCopy.useCopy();
   return (
     <Workspace scroll label={t('{name} price', { name: name ?? asset })}>
-      <Pane label={t('{name} price', { name: name ?? asset })} testId={children ? 'coin-markets-failed' : undefined}>
-        <DeskHead asset={asset} name={name} market={null} />
-        {children ?? (
-          <>
-            <Skel rows={1} label={t('Last trade price')} />
-            <Skel rows={3} label={t('Loading the chart')} />
-          </>
-        )}
-      </Pane>
+      <div data-region="chart">
+        <Pane label={t('{name} price', { name: name ?? asset })} testId={children ? 'coin-markets-failed' : undefined}>
+          <DeskHead asset={asset} name={name} market={null} />
+          {children ?? (
+            <>
+              <Skel rows={1} label={t('Last trade price')} />
+              <Skel rows={3} label={t('Loading the chart')} />
+            </>
+          )}
+        </Pane>
+      </div>
     </Workspace>
   );
 }
