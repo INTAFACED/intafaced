@@ -53,7 +53,8 @@ for (const [width, height] of [
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     const closed = blotter.locator('tr[data-closed]').first();
     await expect(closed.locator('[data-cell="net"]')).toHaveText(/^[−+]?\d/);
-    expect(await cutIn(blotter, 'tr[data-closed] td, .pd-tabs-side :is(button, select)')).toEqual([]);
+    await expect(blotter.getByTestId('venue-history-sum-tabs').getByText(/^Net [−+-]?\d/)).toBeVisible();
+    expect(await cutIn(blotter, 'tr[data-closed] td, .pd-tabs-side :is(button, select, b)')).toEqual([]);
     await expect(blotter.getByTestId('venue-history')).not.toContainText('USDC-PERP');
     await shoot(page, `history-${width}`);
 
@@ -63,7 +64,7 @@ for (const [width, height] of [
     await expect(blotter.locator('tr[data-closed]')).toHaveCount(0);
   });
 
-// Catches: profit by market offered only on one layout, or forgotten by a reload.
+// Catches: profit by market offered only on one layout or forgotten by a reload, and a calendar that never says what funding did to the month.
 for (const [width, height] of [
   [1440, 900],
   [2560, 1440],
@@ -78,6 +79,7 @@ for (const [width, height] of [
     await page.getByTestId('perps-preset-pnl').click();
     await page.getByRole('button', { name: 'Calendar', exact: true }).click();
     await expect(page.getByTestId('perps-calendar').locator('[data-state="result"]').first()).toBeVisible();
+    await expect(page.getByTestId('perps-calendar-net')).toHaveText(/^Net [−+-]\d/);
     await shoot(page, `calendar-${width}`);
     await page.getByRole('group', { name: 'Value and P&L view' }).getByRole('button', { name: 'Markets', exact: true }).click();
     const markets = page.getByTestId('perps-pnl-markets');
