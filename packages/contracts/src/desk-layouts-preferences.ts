@@ -438,7 +438,7 @@ const presetSized = (preset: DeskPerpPresetId, size: DeskSize): DeskWorkspaceV2 
     ...base,
     panels: base.panels.map((panel) => {
       const [x, y, w, h] = cells[panel.id]!;
-      return { ...panel, settings: panel.type === 'order-entry' ? { ticketFirst: true } : {}, grid: { x, y, w, h } };
+      return { ...panel, ...(panel.type === 'order-entry' ? { settings: { ticketFirst: true } } : {}), grid: { x, y, w, h } };
     }),
   };
 };

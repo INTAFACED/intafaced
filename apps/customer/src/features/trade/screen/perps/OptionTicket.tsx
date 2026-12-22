@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { createPortal } from 'react-dom';
 import { Button, Checkbox, Select, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
@@ -57,6 +58,9 @@ export function OptionTicket({
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
   const { id } = usePopover(!leave.leaving, close);
   const field = useId();
+  const desktop = useAppProduct() === 'desktop';
+  const [docked] = useState(() => (desktop ? overDockedTicket(layer.current) : undefined));
+  const opens = t(side === 'buy' ? 'Buy to open' : 'Sell to open');
   if (!layer.current) return null;
   const premium = ticket.premium ? ticket.figure(`${fmtAmount(ticket.premium.amount)} ${ticket.premium.asset}`) : UNKNOWN;
   return createPortal(
@@ -72,7 +76,7 @@ export function OptionTicket({
           data-testid="perps-option-ticket"
           ref={leave.leaving ? leave.ref : focusOnOpen}
           {...leave.marks}
-          style={{ translate: `${moved.x}px ${moved.y}px` }}
+          style={{ ...docked, translate: `${moved.x}px ${moved.y}px` }}
         >
           <div
             className="lo-ticket-top"
@@ -93,10 +97,12 @@ export function OptionTicket({
               <DeskIcon name="close" />
             </Button>
           </div>
-          <h2 className="lo-ticket-title lo-option-title">{t(side === 'buy' ? 'Buy to open' : 'Sell to open')}</h2>
+          <h2 className="lo-ticket-title lo-option-title" title={market.symbol}>
+            {desktop ? contractName(market) : opens}
+          </h2>
           <div className="lo-option-contract">
             <span className="lo-option-contract-name" title={market.symbol}>
-              {contractName(market)}
+              {desktop ? opens : contractName(market)}
             </span>
             <span className="lo-option-contract-last">{market.paper ? ticket.figure(o('Paper')) : o('Live')}</span>
           </div>
@@ -260,6 +266,20 @@ export function OptionTicket({
     </div>,
     layer.current,
   );
+}
+
+const TICKET_PX = 320;
+
+function overDockedTicket(room: HTMLElement | null): React.CSSProperties | undefined {
+  const panel = room?.querySelector('.pd-panel[data-type="order-entry"]');
+  if (!room || !panel) return undefined;
+  const [within, at] = [room.getBoundingClientRect(), panel.getBoundingClientRect()];
+  const pastEnd = getComputedStyle(room).direction === 'rtl' ? at.left - within.left : within.right - at.right;
+  return {
+    insetInlineStart: 'auto',
+    insetInlineEnd: Math.max(4, pastEnd + (at.width - TICKET_PX) / 2),
+    insetBlockStart: Math.max(4, at.top - within.top + 4),
+  };
 }
 
 function QuoteAge({ source }: { source: NonNullable<OptionQuote['quoteSource']> }) {
