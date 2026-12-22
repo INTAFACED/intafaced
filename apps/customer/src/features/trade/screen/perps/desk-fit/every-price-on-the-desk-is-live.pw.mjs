@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
-import { openTradeDesk, publishLiveFigures, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, publishLiveFigures, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeLiveVenue, venueSays } from '../testing/live-venue.test-util.mjs';
 
 useDemoNode();
@@ -8,7 +8,34 @@ test.use({ actionTimeout: 15_000 });
 
 const OPENING = { 'BTC-PERP': '59990', 'ETH-PERP': '3000', 'XSTK-PERP': '100' };
 const MARKETS = /\/api\/v1\/venue\/markets(\?|$)/;
-const MINUTE_MS = 60_000;
+const STEP_MS = { '1m': 60_000, '1d': 86_400_000 };
+const panel = (id, type, [x, y, w, h], settings = {}) => ({ id, type, settings, grid: { x, y, w, h } });
+const DESK = {
+  layouts: [],
+  active: null,
+  deleted: [],
+  perps: {
+    active: 'prices',
+    layouts: [
+      {
+        id: 'prices',
+        name: 'Prices',
+        savedAt: '2026-12-01T00:00:00.000Z',
+        desk: {
+          v: 2,
+          columns: 24,
+          panels: [
+            panel('chart', 'chart', [0, 0, 11, 14]),
+            panel('positions', 'positions', [0, 14, 11, 10]),
+            panel('markets', 'watchlist', [11, 0, 7, 12]),
+            panel('asset', 'asset', [11, 12, 7, 12]),
+            panel('order', 'order-entry', [18, 0, 6, 24], { summitCustom: true, summitGrid: true, summitPlan: 1 }),
+          ],
+        },
+      },
+    ],
+  },
+};
 const held = (symbol) =>
   demoAnswer('http://demo/api/v1/venue/positions', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.value.find(
     (one) => one.symbol === symbol,
@@ -20,10 +47,31 @@ const resultAt = (symbol, mark) => {
 const shot = (page, name) =>
   process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` }) : undefined;
 
+const routeCandles = (page) =>
+  page.route(/\/api\/v1\/venue\/(chart-)?candles\?/, (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    const step = STEP_MS[asked.get('interval')];
+    if (step === undefined) return route.fallback();
+    const newest = Math.floor(DEMO_NOW / step) * step;
+    const row = (_, back) => ({
+      openAt: new Date(newest - back * step).toISOString(),
+      openPrice: '58800',
+      highPrice: '58900',
+      lowPrice: '58700',
+      closePrice: '58814.5',
+      baseVolume: '2',
+    });
+    const value = asked.has('before') ? [] : Array.from({ length: Number(asked.get('limit')) }, row).reverse();
+    return route.fulfill({
+      json: { venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), reportedAt: null, test: true, depth: 720, value },
+    });
+  });
+
 const watchFrames = (page, symbol) =>
   page.evaluate((market) => {
     const at = {
       strip: '[data-testid="perps-strip-mark"]',
+      asset: '[data-testid="perps-asset"] .scan-price',
       watchlist: `[data-testid="perps-watchlist"] tr[data-symbol="${market}"] [data-slot="price"]`,
       position: `[data-testid="venue-positions"] tr[data-symbol="${market}"] [data-cell="mark"]`,
     };
@@ -45,7 +93,8 @@ for (const [width, height] of [
     page,
   }) => {
     test.setTimeout(150_000);
-    await openTradeDesk(page, width, height, async () => {
+    await openDesk(page, width, height, async () => {
+      await routeDeskSettings(page, 'trade.desk.layouts', DESK);
       await publishLiveFigures(page);
       await routeLiveVenue(page, OPENING);
     });
@@ -63,11 +112,12 @@ for (const [width, height] of [
     const frames = await page.evaluate(() => window.__frames);
     expect(new Set(frames.map((one) => one.strip)).size).toBe(5);
     expect(frames.filter((one) => new Set(Object.values(one)).size !== 1)).toEqual([]);
-    for (const [symbol, mark] of [
-      ['BTC-PERP', 60123.5],
-      ['ETH-PERP', 2950],
+    for (const [symbol, mark, result] of [
+      ['BTC-PERP', 60123.5, position('BTC-PERP', 'unrealised')],
+      ['BTC-PERP', 60123.5, page.getByTestId('exit-line-entry').locator('.at-mark')],
+      ['ETH-PERP', 2950, position('ETH-PERP', 'unrealised')],
     ]) {
-      const drawn = await position(symbol, 'unrealised').textContent();
+      const drawn = await result.textContent();
       const said = Number(drawn.replace('−', '-').replace(/[^\d.-]/g, ''));
       expect(Math.abs(said - resultAt(symbol, mark)), `${symbol} ${drawn}`).toBeLessThan(0.02);
     }
@@ -94,7 +144,10 @@ test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keybo
   page,
 }) => {
   test.setTimeout(150_000);
-  await openTradeDesk(page, 1440, 900, () => routeDeskSettings(page, 'trade.desk.layouts'));
+  await openTradeDesk(page, 1440, 900, async () => {
+    await routeDeskSettings(page, 'trade.desk.layouts');
+    await routeCandles(page);
+  });
   const chart = page.getByTestId('perps-chart');
   const key = chart.getByTestId('perps-chart-interval');
   const host = chart.getByTestId('pc-host');
@@ -121,7 +174,9 @@ test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keybo
   await expect(own).toHaveCount(0);
   await expect(key).toContainText('7m');
   await expect(key).toBeFocused();
-  await expect.poll(async () => (await openings()).map((at) => (at > 0 ? (at % 86_400_000) % (7 * MINUTE_MS) : 'none'))).toEqual([0, 0]);
+  await expect
+    .poll(async () => (await openings()).map((at) => (at > 0 ? (at % 86_400_000) % (7 * STEP_MS['1m']) : 'none')))
+    .toEqual([0, 0]);
 
   const kept = page.waitForRequest((asked) => asked.url().includes('preferences.set') && (asked.postData() ?? '').includes('"1M"'));
   await typed('1mo');

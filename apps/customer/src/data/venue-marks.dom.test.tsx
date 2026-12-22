@@ -72,6 +72,8 @@ it('every reader of a market draws one mark, the stream beats a later listing re
   act(() => tellStreamedMarks({ whole: true, marks: marks(['BTC-PERP', '110']), at: 9_000 }));
   wait(200);
   expect([shown.btc, shown.again, shown.eth, box.textContent]).toEqual(['110', '110', 'none', 'live fresh']);
+  act(venueMarksUnread);
+  expect(box.textContent).toBe('live fresh');
   wait(20_000);
   expect([shown.btc, box.textContent]).toEqual(['110', 'read 9000']);
 });

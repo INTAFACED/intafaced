@@ -177,6 +177,38 @@ describe('a drawing stays where it was drawn', () => {
   });
 });
 
+describe('an average from the candle pressed', () => {
+  // Catches: a line that starts on another candle, weighs a candle twice, or stays on its old anchor after a drag or a reload; every one of those is still a valid drawing to types and schema.
+  it('starts there, is the volume-weighted price from there on, and follows its dot to another candle', async () => {
+    const bars = candles(1, 60).map((bar, i) => ({ ...bar, h: String(110 + i), l: '90', c: '100', v: String(1 + (i % 3)) }));
+    const chart = new Chart(bars);
+    await open(chart);
+    await place(0, 'anchoredVwap', [200, 100]);
+    const expected = (from: number) =>
+      bars.slice(from).map((_, n, part) => {
+        const read = part.slice(0, n + 1);
+        const volume = read.reduce((sum, bar) => sum + Number(bar.v), 0);
+        const price = read.reduce((sum, bar) => sum + ((Number(bar.h) + 190) / 3) * Number(bar.v), 0) / volume;
+        return [(from + n) * SPACING, (200 - price) * 2];
+      });
+    const line = () => chart.paint().flatMap((plan) => plan.ops.flatMap((op) => (op.op === 'poly' ? op.pts : [])));
+    const near = (from: number) => expected(from).map((point) => point.map((value) => expect.closeTo(value, 6)));
+    expect(line()).toEqual(near(20));
+    const [x, y] = line()[0]!;
+    await chart.drag([x, y], [350, 300]);
+    expect(line()).toEqual(near(35));
+    expect(apis[0]!.figures(apis[0]!.drawings[0]!)).toHaveLength(1);
+    apis.length = 0;
+    await act(async () => root.render(null));
+    await show();
+    expect(line()).toEqual(near(35));
+    chart.bars = bars.slice(40);
+    await show();
+    expect(line()).toEqual([]);
+    expect(apis[0]!.figures(apis[0]!.drawings[0]!)).toEqual(['It starts before the candles on this chart, so no line is drawn.']);
+  });
+});
+
 describe('a drawing is easy to take hold of', () => {
   // Catches: a press on a line panning the chart instead of taking hold of it; the other drawing tests only place drawings.
   it('moves by its line in one press, without choosing it first', async () => {
