@@ -69,7 +69,7 @@ export function RoomSide({
   return (
     <>
       <Quote key={entry.market.symbol} entry={entry} favorite={favorite} onClose={onClose} />
-      <Ticket entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} />
+      <Ticket entry={entry} entries={entries} signedIn={signedIn} account={account} fact={facts.get(entry.market.base) ?? null} />
       <Yours entry={entry} account={account} fact={facts.get(entry.market.base) ?? null} complete={complete} signIn={signIn} />
       <Facts entry={entry} entries={entries} signedIn={signedIn} />
       {below}
@@ -356,10 +356,24 @@ function Yours({
   );
 }
 
-function Ticket({ entry, account, fact }: { entry: Entry; account: MarketAccount; fact: AssetFacts | null }) {
+function Ticket({
+  entry,
+  entries,
+  signedIn,
+  account,
+  fact,
+}: {
+  entry: Entry;
+  entries: readonly Entry[];
+  signedIn: boolean;
+  account: MarketAccount;
+  fact: AssetFacts | null;
+}) {
   const { t } = marketsCopy.useCopy();
   const { work, remember } = useWorkspace(account.scope);
   const base = entry.market.base;
+  const spot = entries.some((e) => !isPerp(e) && e.market.base === base && e.market.orderable);
+  const desk = spot || !isPerp(entry) ? null : entryTarget(entry, 'simple', isHiddenPath, signedIn);
   const usdc = account.holdings.find((h) => h.asset === 'USDC')?.priceUsd ?? null;
   const last = dec(entry.ticker?.last);
   const rate = dec(entry.market.quote === 'USD' ? '1' : entry.market.quote === 'USDC' ? usdc : null);
@@ -372,6 +386,17 @@ function Ticket({ entry, account, fact }: { entry: Entry; account: MarketAccount
         </Key>
       </div>
     ) : null;
+  if (desk && entry.market.orderable)
+    return (
+      <section className="mk-ticket portfolio-ticket" aria-label={t('Trade {asset}', { asset: base })}>
+        {account.connect}
+        <div className="mk-actions">
+          <Key variant="grey" href={desk}>
+            {t('Trade {asset}', { asset: base })}
+          </Key>
+        </div>
+      </section>
+    );
   return (
     <section className="mk-ticket portfolio-ticket" aria-label={t('Preview trade')}>
       {account.connect}
