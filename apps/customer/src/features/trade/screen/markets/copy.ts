@@ -84,6 +84,7 @@ const messages = {
   'Market {pair}': 'Market {pair}',
   'Compare in Markets': 'Compare in Markets',
   'No 24h price: {assets}': 'No 24h price: {assets}',
+  'Unpriced {count}': '{count} unpriced',
   'Volume 24h ({quote})': 'Volume 24h ({quote})',
   Last: 'Last',
   Bid: 'Bid',

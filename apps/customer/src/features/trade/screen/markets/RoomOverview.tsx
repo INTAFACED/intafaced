@@ -144,7 +144,8 @@ export function ImpactPane({
         </h2>
         {unpriced.length > 0 ? (
           <span className="mk-unpriced" title={t('No 24h price: {assets}', { assets: unpriced.join(', ') })}>
-            {t('No 24h price: {assets}', { assets: unpriced.join(', ') })}
+            <span aria-hidden="true">{t('Unpriced {count}', { count: unpriced.length })}</span>
+            <span className="app-sr">{t('No 24h price: {assets}', { assets: unpriced.join(', ') })}</span>
           </span>
         ) : null}
         <b className="app-num" data-trend={trendOf(total)}>

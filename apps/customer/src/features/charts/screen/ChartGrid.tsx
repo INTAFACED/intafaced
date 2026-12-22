@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useChartMoves } from '../../../shared/chart-moves';
 import { useEventListener } from '../../../shared/outside';
 import { useSession } from '../../session';
@@ -71,12 +72,26 @@ interface GridProps {
   setScheme: (scheme: ColourScheme) => void;
   openSocket?: WidgetProps['openSocket'];
   mainAddons?: WidgetProps['addons'];
+  barDock?: HTMLElement | null;
+  toolsDock?: HTMLElement | null;
 }
 
 const inField = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-export function ChartGrid({ market, markets, workbench, setting, setInterval, setMode, setScheme, openSocket, mainAddons }: GridProps) {
+export function ChartGrid({
+  market,
+  markets,
+  workbench,
+  setting,
+  setInterval,
+  setMode,
+  setScheme,
+  openSocket,
+  mainAddons,
+  barDock = null,
+  toolsDock = null,
+}: GridProps) {
   const { t } = chartsCopy.useCopy();
   const { userId } = useSession();
   const [grid, setGrid] = useDeviceSetting<GridSetting>(gridKey(userId, workbench), DEFAULT_GRID, isGridSetting);
@@ -302,31 +317,34 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   };
   const place = (i: number) => ({ gridColumn: (i % cols) * 2 + 1, gridRow: Math.floor(i / cols) * 2 + 1 });
 
+  const bar = (
+    <div className="cg-bar" role="toolbar" aria-label={t('Grid options')}>
+      <Select
+        className="cw-select cw-select--inline"
+        label={t('Layout')}
+        value={layout}
+        disabled={!limit.ok && limit.why === 'loading'}
+        onChange={(value) => chooseLayout(value as LayoutId)}
+        options={LAYOUT_IDS.map((id) => ({ value: id, label: t(LAYOUT_LABEL[id]) }))}
+      />
+      {cells.length > 1 && (
+        <fieldset className="cg-sync">
+          <legend>{t('Sync in a group')}</legend>
+          {(['symbol', 'interval', 'crosshair', 'range'] as const).map((key) => (
+            <Checkbox key={key} className="cw-check" checked={grid.sync[key]} onCheckedChange={(checked) => setSync(key, checked)}>
+              {t(SYNC_LABEL[key])}
+            </Checkbox>
+          ))}
+        </fieldset>
+      )}
+      <Button tone="bare" type="button" className="cw-option" onClick={() => setHelp(true)}>
+        {t('Shortcuts')}
+      </Button>
+    </div>
+  );
   return (
     <div className="cg" onKeyDown={onKey}>
-      <div className="cg-bar" role="toolbar" aria-label={t('Grid options')}>
-        <Select
-          className="cw-select cw-select--inline"
-          label={t('Layout')}
-          value={layout}
-          disabled={!limit.ok && limit.why === 'loading'}
-          onChange={(value) => chooseLayout(value as LayoutId)}
-          options={LAYOUT_IDS.map((id) => ({ value: id, label: t(LAYOUT_LABEL[id]) }))}
-        />
-        {cells.length > 1 && (
-          <fieldset className="cg-sync">
-            <legend>{t('Sync in a group')}</legend>
-            {(['symbol', 'interval', 'crosshair', 'range'] as const).map((key) => (
-              <Checkbox key={key} className="cw-check" checked={grid.sync[key]} onCheckedChange={(checked) => setSync(key, checked)}>
-                {t(SYNC_LABEL[key])}
-              </Checkbox>
-            ))}
-          </fieldset>
-        )}
-        <Button tone="bare" type="button" className="cw-option" onClick={() => setHelp(true)}>
-          {t('Shortcuts')}
-        </Button>
-      </div>
+      {barDock ? createPortal(bar, barDock) : bar}
       {note && (
         <p className="cw-note cg-note" role="status" data-code={note.code}>
           {note.text}
@@ -394,6 +412,7 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
                   onHost={(host) => onHost(i, host)}
                   command={commands[i] ?? null}
                   markets={markets}
+                  toolsDock={i === 0 ? toolsDock : null}
                   emptyAddons={() => (
                     <StudiesBar
                       host={null}
