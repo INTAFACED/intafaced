@@ -91,6 +91,7 @@ function real(dir, failed, most = 8) {
   const few = [...failed].sort((a, b) => a.file.length - b.file.length).slice(0, most);
   const clean = vitest(dir, { files: few.map((f) => f.file) }, 12);
   const bad = new Set(clean.failed.map((f) => f.file));
+  if (bad.size) console.log('PMCLEAN these fail with nothing planted:', JSON.stringify(clean.failed).slice(0, 1500));
   return few.filter((f) => !bad.has(f.file) && !clean.noReport);
 }
 function attempt(m, dir, how) {
@@ -110,7 +111,8 @@ function attempt(m, dir, how) {
   return { sec: r.sec, total: r.total, noReport: r.noReport, tail: r.tail, nFailed: r.failed.length, caught: real(dir, r.failed) };
 }
 const missed = [];
-for (const id of job.ids) {
+if (job.group) for (const id of job.ids) missed.push(all.get(id));
+for (const id of job.group ? [] : job.ids) {
   const m = all.get(id);
   try {
     const dir = rootOf(m.file);
@@ -182,7 +184,7 @@ for (const [dir, ms] of byRoot) {
         keep({ group: later.map((m) => m.id), set: job.set, dir, error: 'could not be planted together' });
         break;
       }
-      const r = vitest(dir, {}, 40);
+      const r = vitest(dir, { files: job.files?.[dir] }, 40);
       undo();
       const c = real(dir, r.failed, 60);
       keep({

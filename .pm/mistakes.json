@@ -2545,5 +2545,86 @@
     "repl": "function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {\n  if (feature) return null;",
     "why": "a room that does not work yet no longer says so",
     "origin": "own5"
+  },
+  {
+    "id": "y-cv-double",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/convert/index.tsx",
+    "find": "    if (sending.current) return;\n    sending.current = true;\n    const shown = quote;",
+    "repl": "    const shown = quote;",
+    "why": "Convert now pressed twice converts twice",
+    "origin": "own6"
+  },
+  {
+    "id": "y-cv-changed",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/convert/index.tsx",
+    "find": "if (numbersChanged(reviewing.quote, quote)) {",
+    "repl": "if (false as boolean) {",
+    "why": "a conversion goes on at a price nobody accepted",
+    "origin": "own6"
+  },
+  {
+    "id": "y-vcv-stale",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/convert/venue-conversion.ts",
+    "find": "if (sending.current || !shown || stale || paused) return;",
+    "repl": "if (sending.current || !shown || paused) return;",
+    "why": "a venue conversion goes on at an old price",
+    "origin": "own6"
+  },
+  {
+    "id": "y-vcv-double",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/convert/venue-conversion.ts",
+    "find": "if (sending.current || unknown) return;",
+    "repl": "",
+    "why": "a limit conversion with an unknown answer is sent again",
+    "origin": "own6"
+  },
+  {
+    "id": "y-take-double",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/TakeOffer.tsx",
+    "find": "if (busy || placing.current || !review || !userId) return;",
+    "repl": "if (!review || !userId) return;",
+    "why": "taking an ad twice opens two orders",
+    "origin": "own6"
+  },
+  {
+    "id": "y-post-double",
+    "group": "money",
+    "file": "apps/customer/src/features/pay/personal/OfferForm.tsx",
+    "find": "    if (inFlight.current) return;\n    inFlight.current = true;\n    setPosting(true);",
+    "repl": "    setPosting(true);",
+    "why": "an ad confirmed twice is posted twice",
+    "origin": "own6"
+  },
+  {
+    "id": "y-buy-double",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/buy/BuyCard.tsx",
+    "find": "if (!review || busy === 'place' || sending.current) return;",
+    "repl": "if (!review) return;",
+    "why": "Confirm buy pressed twice buys twice",
+    "origin": "own6"
+  },
+  {
+    "id": "y-buy-changed",
+    "group": "money",
+    "file": "apps/customer/src/features/trade/screen/buy/BuyCard.tsx",
+    "find": "setReview({ ...review, preview: outcome.preview, price, bid, ask, changed: true });",
+    "repl": "return void confirmReviewed({ ...review, preview: outcome.preview, price, bid, ask, changed: true });",
+    "why": "an order goes on at a price that changed after the review",
+    "origin": "own6"
+  },
+  {
+    "id": "f15444b",
+    "group": "fault",
+    "file": "apps/customer/src/features/money/screen/WhereItSits.tsx",
+    "find": ") : data.unread.length > 0 || unlisted ? null : (",
+    "repl": ") : unlisted ? null : (",
+    "why": "a wallet whose coins could not be read is shown as empty",
+    "origin": "15444"
   }
 ]

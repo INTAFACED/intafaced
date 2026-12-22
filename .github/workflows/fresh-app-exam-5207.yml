@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: fresh-app-exam-5207-c
+  group: fresh-app-exam-5207-d
   cancel-in-progress: false
 jobs:
   plan:
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 6
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     services:
@@ -71,11 +71,14 @@ jobs:
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
       - if: ${{ !startsWith(matrix.job.name, 'svc') }}
-        run: pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/admin^... --output-logs=errors-only
+        run: pnpm turbo run build --filter=@intafaced/customer^... --filter=@intafaced/admin^... --filter=@intafaced/svc-trade^... --filter=@intafaced/svc-pay^... --filter=@intafaced/svc-notify^... --output-logs=errors-only
       - if: startsWith(matrix.job.name, 'svc')
         run: pnpm turbo run build --filter=@intafaced/svc-identity^... --filter=@intafaced/svc-support^... --filter=@intafaced/svc-p2p^... --filter=@intafaced/svc-pay^... --output-logs=errors-only
+      - if: startsWith(matrix.job.name, 'pw')
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
       - name: Plant and test
-        run: node /tmp/pm/.pm/run.mjs
+        run: node /tmp/pm/.pm/${{ startsWith(matrix.job.name, 'pw') && 'run-pw.mjs' || 'run.mjs' }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
