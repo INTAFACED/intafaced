@@ -530,7 +530,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     await openIsolatedEthLong();
     const protections = new VenueProtections({
       door,
-      entryExits: { save: () => Promise.reject(new Error('no entry exit is saved here')) },
+      entryExits: { save: () => Promise.reject(new Error('no entry exit is saved here')), coverParts: async () => undefined },
       store: new InMemoryEngineProtectionStore(),
       keys,
       keySeed: SEED,
