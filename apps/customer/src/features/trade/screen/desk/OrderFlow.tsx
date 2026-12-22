@@ -35,6 +35,7 @@ import { TextField } from '@intafaced/ui/lit/templates';
 export interface LadderPick {
   side: 'buy' | 'sell';
   price: string;
+  old?: boolean;
 }
 
 interface Props {

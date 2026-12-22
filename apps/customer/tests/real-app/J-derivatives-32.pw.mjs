@@ -19,6 +19,7 @@ import {
   venueRecord,
   walletDoorAct,
 } from './venue.mjs';
+import { confirmStopToEntry } from './venue-exits.mjs';
 
 // J-derivatives-32 "I set and move my stop and target by dragging them on the chart, and move my stop to breakeven in one
 // press", in the running app (docs/roadmap/journeys.json), on the futures desk under the launch money model
@@ -564,11 +565,12 @@ test(`${J} #6 presses Breakeven on the entry line on the chart while the mark ha
   const writes = doorWrites();
   await page
     .getByTestId('exit-line-entry-actions')
-    .getByRole('button', { name: `Move the stop on ${LONG} to breakeven`, exact: true })
+    .getByRole('button', { name: `Stop to entry ${LONG}`, exact: true })
     .click();
   const refused = page.getByTestId('breakeven-note');
   await expect(refused).toHaveAttribute('data-tone', 'bad', { timeout: 20_000 });
   await expect(refused).toHaveAttribute('data-code', 'trade.protection_wrong_side');
+  await expect(refused).toContainText('The stop can’t go to entry.');
   await expect(refused).toContainText(`Breakeven (${breakeven}) is on the wrong side of the mark price (now ${MARK})`);
   await expect(refused).toContainText('Nothing was prepared.');
   // Nothing sent: no submit and no signature; the venue's stop is where it was.
@@ -592,15 +594,16 @@ test(`${J} #5 presses Breakeven on the long's position row with the mark past br
   await page
     .getByTestId('venue-positions')
     .locator(`tr[data-symbol="${LONG}"]`)
-    .getByRole('button', { name: `Breakeven ${LONG}`, exact: true })
+    .getByRole('button', { name: `Stop to entry ${LONG}`, exact: true })
     .click();
+  await confirmStopToEntry(page);
   // The new stop, then the old stop's cancel: each signed by the person.
   await continueInWallet(page);
   await continueInWallet(page);
   const basis = await basisOf(s, LONG);
   const note = page.getByTestId('breakeven-note');
   await expect(note).toHaveAttribute('data-tone', 'good', { timeout: 30_000 });
-  await expect(note).toContainText(`Your stop rests at breakeven, ${s.breakeven}: the entry ${fromUnits(basis.entry)}`);
+  await expect(note).toContainText(`Your stop rests at your entry, fees included, ${s.breakeven}: the entry ${fromUnits(basis.entry)}`);
   // The venue holds one reduce-only stop for the whole position, at the breakeven worked here from its records.
   const stops = await until(
     () => exitsOf(owner, LONG, 'stop_loss'),
@@ -635,7 +638,8 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SHORT, { timeout: 20_000 });
   await expect(line('entry')).toBeVisible({ timeout: 20_000 });
   await expect(line('stop')).toHaveCount(0);
-  await bringOnScale('104.18');
+  // Well inside the pane: the desk draws no line under the chart's own toggles, and the new stop must be seen resting.
+  await bringOnScale('104.18', 0.1);
   const writes = doorWrites();
   const letGo = await holdAt('entry', '104.18');
   const entry = line('entry');
@@ -644,7 +648,7 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   const loss = netAt(basis, at);
   expect(loss < 0n).toBe(true);
   await expect(entry).toHaveAttribute('data-net', fromUnits(loss));
-  await expect(entry).toContainText(`New stop ${at} · -`);
+  await expect(entry).toContainText(`New stop ${at} · −`);
   await expect(entry).toContainText('not sent');
   expect(writes).toEqual([]);
   await letGoAndConfirm(letGo, 'entry', at, 'Confirm stop');
