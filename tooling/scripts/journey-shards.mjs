@@ -198,7 +198,8 @@ export function planShards(files, durations, targetMs, custodyOf = () => 'on') {
     const total = group.reduce((ms, f) => ms + durations.get(f), 0);
     let shards = Math.min(group.length, Math.max(1, Math.ceil(total / targetMs)));
     let bins = pack(group, durations, shards);
-    while (shards < group.length && Math.max(...bins.map((b) => b.ms)) > Math.max(targetMs, longest)) bins = pack(group, durations, ++shards);
+    while (shards < group.length && Math.max(...bins.map((b) => b.ms)) > Math.max(targetMs, longest))
+      bins = pack(group, durations, ++shards);
     plan.push(...bins);
   }
   return plan.length > MAX_SHARDS ? planShards(files, durations, targetMs * 1.2, custodyOf) : plan;
