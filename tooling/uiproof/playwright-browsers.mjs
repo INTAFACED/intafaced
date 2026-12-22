@@ -46,8 +46,6 @@ function revisions(names, prefix) {
     .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)));
 }
 
-const chromiumRevisions = (names) => revisions(names, 'chromium-');
-
 function playwrightCaches({ env = process.env, home = env.HOME || homedir() } = {}) {
   const forced = typeof env.PLAYWRIGHT_BROWSERS_PATH === 'string' ? env.PLAYWRIGHT_BROWSERS_PATH.trim() : '';
   return [...(forced ? [forced] : []), ...CACHE_RELATIVE.map((relative) => join(home, relative))];
@@ -88,20 +86,6 @@ export function resolvePlaywrightBrowsersPath({
   if (hasChromiumDir(worktree, listDir)) return worktree;
 
   return CACHE_RELATIVE.map((relative) => join(home, relative)).find((system) => hasChromiumDir(system, listDir));
-}
-
-export function resolveChromiumExecutablePath(browsersPath, { listDir = defaultListDir, isFile = defaultIsFile } = {}) {
-  if (!browsersPath) return undefined;
-  const names = listDir(browsersPath);
-  if (names.some((name) => name.startsWith('chromium_headless_shell'))) return undefined;
-
-  for (const revision of chromiumRevisions(names)) {
-    for (const relative of CFT_RELATIVE) {
-      const candidate = join(browsersPath, revision, relative);
-      if (isFile(candidate)) return candidate;
-    }
-  }
-  return undefined;
 }
 
 export function headlessBrowserGate({ env = process.env, platform = process.platform, headed = false } = {}) {

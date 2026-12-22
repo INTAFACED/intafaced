@@ -17,14 +17,16 @@
       // tooling/infra scripts and T3's worktree setup (t3.json).
       "entry": [
         "tooling/**/*.test.{mjs,js}",
-        "tooling/ci/{app-values,ceilings,killswitch-reachability,screening-content-scan,suites-wired}.mjs",
+        "tooling/ci/{ceilings,killswitch-reachability,screening-content-scan}.mjs",
         "tooling/ci/look-gate/look-gate.mjs",
-        // Started by path from the Customer app's render-record compare, in a Node child process.
+        // Started by path from the Customer app's tests in src/app/drawn, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",
         "tooling/infra/*.mjs",
         "tooling/t3/setup-worktree.mjs",
         // Started by path: `verify look` (verify-app.mjs) and the look options' pictures, each through its own config.
         "tooling/scripts/verify-look.{pw,config}.mjs",
+        // Started by name: docker-compose.tester.yml, docker-compose.apps.yml and J-merchant-05.
+        "tooling/scripts/local-{tester-adapters,tester-founders,test-merchant-fee-parts}.mjs",
         // Started by hand: the Rust crates' recorders, which write their recorded files from the TypeScript.
         "crates/*/scripts/*.mjs",
         // Started by hand: the svc-dex bench's request mix.
@@ -114,6 +116,11 @@
         "src/features/trade/screen/copybots/gen-copy.mjs",
         // Run by hand: it writes src/app/beta-screens.json, the rooms the beta shows.
         "scripts/beta-screens.mjs",
+        // Tools load these by path: the routes every menu opens (tooling/lint/deep-entries.mjs), the rooms the beta hides
+        // (tooling/ci/beta-hides.mjs) and the words of each published route (tooling/ci/published-routes.mjs).
+        "src/app/app-links.ts",
+        "src/app/feature-registry.ts",
+        "src/features/developers/developers-reference.ts",
         // The browser starts it by address (PUSH_WORKER in push-device.ts): the push notification worker.
         "public/push-sw.js",
       ],

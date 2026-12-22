@@ -753,7 +753,7 @@ export function hiddenFeatureFor(path: string, search = ''): Feature | undefined
         })),
   );
 }
-function betaOffFeatureFor(href: string, access = betaAccess()): Feature | undefined {
+export function betaOffFeatureFor(href: string, access = betaAccess()): Feature | undefined {
   if (!betaRooms()) return undefined;
   const off = (feature: Feature) => feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs]);
   const byQuery = features.find(

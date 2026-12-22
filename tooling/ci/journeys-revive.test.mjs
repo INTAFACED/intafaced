@@ -1168,7 +1168,8 @@ test('main-trust.yml runs the held pass after each Money browser checks run on m
   const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
   assert.match(money, new RegExp(`^name: ${HELD_CHECKS[0].workflow}$`, 'm'));
   assert.match(money, new RegExp(`\\n    name: ${HELD_CHECKS[0].job}\\n`));
-  assert.ok(money.includes(`- name: ${PERP}\n`), 'the replayed step still has its name');
+  assert.equal(HELD_CHECKS[0].parts.length, 1);
+  assert.ok(money.includes(`\n    name: ${HELD_CHECKS[0].parts[0]}\n`), 'the part the held pass reads still has its name');
 });
 
 test('a recovery over RECOVERY_HOURS old reads no pull request', async () => {
@@ -1294,19 +1295,19 @@ test('the time limit is read from the workflow, and only a job that ran that lon
   assert.deepEqual(failedStepsOf(stopped, 'Money browser checks'), [], 'with no limit a cancelled step is no red, as before');
 });
 
-test("#14094: a red desk part and the roll-up after it are the check's own red; any other red job is the pull request's", () => {
+test("#14094: a red part and the roll-up after it are the check's own red; any other red job is the pull request's", () => {
   const { job, parts } = HELD_CHECKS[0];
-  const run = (deskConclusion, other) => [
-    { id: 1, name: 'Money rooms (1/4)', conclusion: 'success', steps: [{ name: 'Money screen in the harness', conclusion: 'success' }] },
-    { id: 2, name: 'Perp desk frame (1/5)', conclusion: 'success', steps: [{ name: PERP, conclusion: 'success' }] },
-    { id: 3, name: 'Perp desk frame (2/5)', conclusion: deskConclusion, steps: [{ name: PERP, conclusion: deskConclusion }] },
-    { id: 4, name: job, conclusion: deskConclusion, steps: [{ name: 'Every part passed', conclusion: deskConclusion }] },
+  const FIGURE = 'One figure, one value across rooms';
+  const run = (partConclusion, other) => [
+    { id: 1, name: 'Money rooms (1/2)', conclusion: 'success', steps: [{ name: FIGURE, conclusion: 'success' }] },
+    { id: 2, name: 'Money rooms (2/2)', conclusion: partConclusion, steps: [{ name: FIGURE, conclusion: partConclusion }] },
+    { id: 4, name: job, conclusion: partConclusion, steps: [{ name: 'Every part passed', conclusion: partConclusion }] },
     { id: 5, name: 'Start the seal', conclusion: other ?? 'success', steps: [] },
   ];
-  assert.deepEqual(failedStepsOf(run('failure'), job, T_LIMIT, parts), [PERP, 'Every part passed']);
+  assert.deepEqual(failedStepsOf(run('failure'), job, T_LIMIT, parts), [FIGURE, 'Every part passed']);
   assert.equal(failedStepsOf(run('failure', 'failure'), job, T_LIMIT, parts), null);
-  assert.equal(failedStepsOf(run('failure'), job, T_LIMIT), null, 'without its parts, a desk part is another job');
-  assert.equal(revive.isCheckJob('Perp desk frame (2/5) again', job, parts), false);
+  assert.equal(failedStepsOf(run('failure'), job, T_LIMIT), null, 'without its parts, a part is another job');
+  assert.equal(revive.isCheckJob('Money rooms (2/2) again', job, parts), false);
 });
 
 test('planted: a run a newer push stopped, main still stopped by its limit, or a stop on a step main never stopped on stays as it is', async () => {
@@ -1329,7 +1330,7 @@ test('planted: a run a newer push stopped, main still stopped by its limit, or a
 const CI_CHECK = HELD_CHECKS.find((c) => c.workflow === 'CI');
 const T_NOW = Date.parse('2026-12-05T19:40:00Z');
 const BOOK = 'src/features/trade/screen/perps/live-book-column.render.test.tsx';
-const LOGIN = 'src/app/render-record/render.compare.tsx';
+const LOGIN = 'src/app/drawn/old-desk-address.test.tsx';
 const failingStep = (files) =>
   `Failing:  Failed:    customer#test; ${files.map((f) => `FAIL  ${f} > the perp desk's book > opens one live stream`).join('; ')};`;
 const ciJobs = (files = [], { shard = '1/16', ahead = files.length > 0, other, named = true } = {}) => [
@@ -1422,7 +1423,7 @@ test("failedTestFiles: CI's red as test files, or null when a red there names no
       steps: [
         { name: 'Failures main already has', conclusion: 'failure' },
         {
-          name: "Failing:  Failed:    customer#test; FAIL  src/app/render-record/render.compare.tsx > the Customer app renders what main recorded, part by part > ; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
+          name: "Failing:  Failed:    customer#test; FAIL  src/app/drawn/old-desk-address.test.tsx > /trade/perps lands on the futures desk and keeps the market; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/features/trade/screen/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
           conclusion: 'success',
         },
       ],

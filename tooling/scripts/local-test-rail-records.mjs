@@ -12,10 +12,10 @@
  * newline is written; a line torn by a crash is not a record and the next write on that rail cuts it off.
  * LOCAL TEST only; nothing here is a real rail.
  */
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmdirSync, truncateSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmdirSync, truncateSync } from 'node:fs';
 import path from 'node:path';
 
-export const RECORDS_DIR = 'test-rail-records';
+const RECORDS_DIR = 'test-rail-records';
 const RECORD_LABEL = 'TEST';
 const RAIL = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const ASSET = /^[A-Z0-9][A-Z0-9._-]{0,31}$/;
@@ -141,22 +141,6 @@ export function recordRailMovement(stateDir, { rail, key, direction, assetId, am
 export function readRail(stateDir, rail) {
   if (typeof rail !== 'string' || !RAIL.test(rail)) throw new RailRecordError(`rail "${rail}" is not a rail id`);
   return readRailFile(path.join(stateDir, RECORDS_DIR, `${rail}.jsonl`)).records;
-}
-
-export function readRailRecords(stateDir) {
-  const dir = path.join(stateDir, RECORDS_DIR);
-  let files;
-  try {
-    files = readdirSync(dir).filter((name) => name.endsWith('.jsonl'));
-  } catch (err) {
-    if (err?.code === 'ENOENT') return [];
-    throw err;
-  }
-  return files.sort().flatMap((name) => readRailFile(path.join(dir, name)).records);
-}
-
-export function railTotals(stateDir, asOf) {
-  return totalsOf(signedTotals(readRailRecords(stateDir), asOf));
 }
 
 function totalsOf(sums) {
