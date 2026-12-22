@@ -7,6 +7,8 @@ import type { UserVenueDoor } from './user-venue-door.js';
 const HOURS = 25;
 const LISTED_TTL_MS = 60_000;
 const RETRY_MS = 30_000;
+/** The candles are hourly, so a line is read again only after this. */
+const FRESH_FOR_MS = 30 * 60_000;
 /** A line older than this is no longer the last day, so nothing is shown until it is read again. */
 const SHOWN_FOR_MS = 2 * 60 * 60_000;
 
@@ -59,7 +61,8 @@ type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles'>;
  * Keeps every listed market's last day of hourly candles, so one read draws every small chart.
  *
  * External: The first candle read of a coin costs about 21 of the 1,200 units a minute Hyperliquid's test network allows
- * the whole box, so this reads one market a pace: those never read first, the most traded of them first, then the oldest.
+ * the whole box, and the watches that guard a person's position draw on the same background share. So this reads one market
+ * a pace: those never read first, the most traded of them first, then the oldest, and nothing while every line is fresh.
  */
 export class VenueDayLines implements DayLinesReader {
   private venueId: string | null = null;
@@ -104,8 +107,12 @@ export class VenueDayLines implements DayLinesReader {
       const tried = this.tried.get(symbol) ?? 0;
       return line === undefined && now - tried >= RETRY_MS ? 0 : Math.max(tried, line ? Date.parse(line.readAt) : 0);
     };
+    const due = (symbol: string) => {
+      const line = this.lines.get(symbol);
+      return line === undefined || now - Date.parse(line.readAt) >= FRESH_FOR_MS;
+    };
     let best: { symbol: string; turn: number } | null = null;
-    for (const symbol of symbols) if (best === null || turn(symbol) < best.turn) best = { symbol, turn: turn(symbol) };
+    for (const symbol of symbols) if (due(symbol) && (best === null || turn(symbol) < best.turn)) best = { symbol, turn: turn(symbol) };
     return best?.symbol ?? null;
   }
 

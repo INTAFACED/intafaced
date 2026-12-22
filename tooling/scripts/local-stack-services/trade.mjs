@@ -286,7 +286,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_USER_VENUE_URL: urlOf('test-venue'),
           ...(userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2 ? { TRADE_USER_VENUE_URLS: urlOf('test-venue-b') } : {}),
           TRADE_USER_VENUE_TEST_LISTINGS: venueListings(process.env).join(','),
-          ...(listsTradedMarkets(process.env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '6000' } : {}),
+          ...(listsTradedMarkets(process.env) ? { TRADE_VENUE_DAY_LINES_PACE_MS: '12000' } : {}),
           TRADE_USER_VENUE_ELIGIBILITY_LEVEL:
             process.env.LOCAL_STACK_USER_VENUE_ELIGIBILITY === 'off' ? '' : testValue('TRADE_USER_VENUE_ELIGIBILITY_LEVEL'),
           TRADE_USER_VENUE_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
