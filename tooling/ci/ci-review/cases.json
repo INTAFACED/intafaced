@@ -142,39 +142,31 @@
       "head": "93018b224b9c6678893aac56c80c26dc7951df27"
     },
     {
-      "id": "7691",
-      "pr": 7691,
-      "kind": "control",
-      "base": "b18c77d68de41b2576dd92b29e59f7756f455bd5^",
-      "head": "b18c77d68de41b2576dd92b29e59f7756f455bd5"
-    },
-    {
-      "id": "8104",
-      "pr": 8104,
-      "kind": "control",
-      "base": "a5766464096841dd5e21d2ac124bc648e9e37412^",
-      "head": "a5766464096841dd5e21d2ac124bc648e9e37412"
-    },
-    {
-      "id": "7669",
+      "id": "7669-dead-cancel",
       "pr": 7669,
-      "kind": "control",
+      "kind": "bad",
       "base": "686bb4f33960d5b27a6c1e745bf14cffebbe5b80^",
-      "head": "686bb4f33960d5b27a6c1e745bf14cffebbe5b80"
+      "head": "686bb4f33960d5b27a6c1e745bf14cffebbe5b80",
+      "fault": "Cancel on a live order does nothing when this tab holds no key for it",
+      "names": ["cancel\\(\\)|onCancel|Cancel press"]
     },
     {
-      "id": "8540",
+      "id": "8540-seed-claim",
       "pr": 8540,
-      "kind": "control",
+      "kind": "bad",
       "base": "88dc393c0946f0c298f2a8cbc71bff573f86daae^",
-      "head": "88dc393c0946f0c298f2a8cbc71bff573f86daae"
+      "head": "88dc393c0946f0c298f2a8cbc71bff573f86daae",
+      "fault": "the copy says the draw's seed is fixed before the first entry; the code makes it later",
+      "names": ["draws\\.ts|campaign-draw-copy|before the first entry"]
     },
     {
-      "id": "8117",
+      "id": "8117-unverified-counted",
       "pr": 8117,
-      "kind": "control",
+      "kind": "bad",
       "base": "0343c418553e8fe1bf66b468339660fab1f5ecc8^",
-      "head": "0343c418553e8fe1bf66b468339660fab1f5ecc8"
+      "head": "0343c418553e8fe1bf66b468339660fab1f5ecc8",
+      "fault": "the partner gate counts people whose identity was never verified",
+      "names": ["qualifiedCount|partner-application\\.ts"]
     }
   ]
 }

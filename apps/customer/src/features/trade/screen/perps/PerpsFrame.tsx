@@ -552,17 +552,17 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
               {t('Layout not found')}
             </p>
           ) : null}
-          {unkept ? (
+          {unkept && !wide ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
               {t('Layouts not kept')}
             </p>
           ) : null}
-          {hidden > 0 ? (
+          {hidden > 0 && !wide ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
               {t('Layouts hidden', { count: String(hidden) })}
             </p>
           ) : null}
-          {problem ? (
+          {problem && !wide ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
               {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
               <Button tone="quiet" size="sm" onClick={book.retry}>
