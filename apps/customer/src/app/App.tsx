@@ -30,6 +30,11 @@ import { askForBank } from './ask-for-bank';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
+import { Icon, Key, Pane, PaneRow, PaneStack, Workspace } from '@intafaced/ui/app';
+import { useProduct } from '../shared/product';
+import { APP_LINKS } from './app-links';
+import { DesktopRescue } from './products/desktop/desktop-frame';
+import { RoomDirectory } from './products/desktop/room-directory';
 
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
@@ -45,7 +50,7 @@ const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ defaul
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 const NotFound = lazyRoom(() => import('./NotFound'));
 
-class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class RoomBoundary extends Component<{ children: ReactNode; bare?: boolean }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -55,11 +60,43 @@ class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean 
     this.setState({ failed: false });
   };
   override render() {
-    return this.state.failed ? <RoomFailure retry={this.retry} /> : this.props.children;
+    return this.state.failed ? <RoomFailure retry={this.retry} bare={this.props.bare ?? false} /> : this.props.children;
   }
 }
-function RoomFailure({ retry }: { retry: () => void }) {
+function RoomFailure({ retry, bare }: { retry: () => void; bare: boolean }) {
   const { t } = appCopy.useCopy();
+  const shell = shellCopy.useCopy();
+  if (useProduct() === 'desktop') {
+    const room = (
+      <Workspace>
+        <PaneRow cols="minmax(0, 0.95fr) minmax(0, 2.05fr)" fill>
+          <PaneStack>
+            <Pane level={1} title={t('This room could not open')} tone="warn" testId="room-failure">
+              <div className="wy-state" role="alert">
+                <p className="app-head">{t('The interface encountered an error')}</p>
+                <p>
+                  {t(
+                    'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.',
+                  )}
+                </p>
+                <div className="wy-keys">
+                  <Key variant="lime" onClick={retry}>
+                    {t('Try again')}
+                  </Key>
+                  <Key variant="line" href={APP_LINKS.home}>
+                    <Icon name="home" small />
+                    {shell.t('Home')}
+                  </Key>
+                </div>
+              </div>
+            </Pane>
+          </PaneStack>
+          <RoomDirectory />
+        </PaneRow>
+      </Workspace>
+    );
+    return bare ? <DesktopRescue skip={shell.t('Skip to content')}>{room}</DesktopRescue> : room;
+  }
   return (
     <div className="legacy-room">
       <Page title={t('This room could not open')}>
@@ -83,6 +120,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
 }
 
 const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
+const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email)(\/|$)/;
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -133,6 +171,7 @@ export function App() {
   const room = findRoom(path);
   const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
+  const wayInDesk = useProduct() === 'desktop' && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
   const betaEnabled = betaRooms() !== undefined;
   useFollowBetaAccess();
   const dev = isDevBuild();
@@ -222,7 +261,7 @@ export function App() {
   });
   const blocked = room && !isMerchantArea(path) ? blockedFeatureFor(path) : undefined;
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
-  const fallback = <RoomLoading label={t('Opening room')} />;
+  const fallback = <RoomLoading label={t('Opening room')} path={path} />;
   const framedFallback = (
     <Shell door={web3Frame ? (room?.door ?? 'Money') : room?.door} path={path}>
       {fallback}
@@ -286,7 +325,7 @@ export function App() {
     <Shell door={room?.door} path={path}>
       <SessionRetryPanel retry={retryRestore} />
     </Shell>
-  ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
+  ) : room?.area === 'public' && (!room.publicFrame || wayInDesk) && !guestRequest ? (
     <Shell door={undefined} path={path}>
       {ribbon}
       <RoomBoundary key={path}>
@@ -350,7 +389,9 @@ export function App() {
             <BetaAccessSync />
           </Suspense>
         ) : null}
-        <RoomBoundary key={`${frameKey}:${visits}`}>{content}</RoomBoundary>
+        <RoomBoundary key={`${frameKey}:${visits}`} bare>
+          {content}
+        </RoomBoundary>
       </div>
       {wayIn ? (
         <div onClick={followLink}>
