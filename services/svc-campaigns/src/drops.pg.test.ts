@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, postgresAvailable, type TestDatabase } from '@intafaced/db/testing';
+import { partial } from '@intafaced/service-kit/testing';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CampaignDefinitionInput } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
@@ -78,7 +79,7 @@ async function code(p: Promise<unknown>): Promise<string> {
 
 async function openDrop(count: string, over: Partial<CampaignDefinitionInput> = {}) {
   const campaign = await live(over);
-  const saga = { attempt: async () => null } as unknown as PayoutSaga;
+  const saga = partial<PayoutSaga>({ attempt: async () => false });
   const drops = new DropService({ sql: db!.sql, tgeSchedule: () => null, saga, campaigns: campaigns(), now: () => NOW });
   const drop = await drops.createDrop({ title: 'TEST drop', count, opensAt: at(-1), campaignId: campaign.id, actor: A });
   await drops.publishDrop({ id: drop.id, actor: B });
