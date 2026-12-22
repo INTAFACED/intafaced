@@ -197,8 +197,11 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'Our engine can’t cover a part that fills before the whole order until you approve the agent permission in your wallet.',
   'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
-  'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',
+  'Reverse note':
+    'This is two steps, one after the other: the close is sent first, and the open only once the close has filled whole. In between you hold no position and the price can move.',
   'Reverse note together': 'This venue takes the close and the open together: you sign once.',
+  'Reverse too small':
+    'The new {opposite} of {size} {base} would be worth about {worth} {quote}, under this venue’s smallest order of {least} {quote}, so the venue would refuse to open it. Nothing was signed. You can close the position instead, with Close on its row.',
   'Reverse failed': 'The reverse did not go through, so nothing changed: {outcome}',
   'Reverse unknown':
     'The venue gave no definite answer, so we don’t know whether the reverse went through. Check your position before you trade again.',
@@ -208,7 +211,10 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     'The close went through. The venue gave no definite answer to the open, so check your position before you trade again.',
   'Reverse unread': 'Your position and orders could not be read, so nothing was signed. Try again in a moment.',
   'Reverse gone': 'This position is no longer open on this side, so nothing was signed.',
-  'Reverse leaves no stop': 'Your stop closes only the {side}, so the new {opposite} opens with no stop. Set one after it opens.',
+  'Reverse leaves no stop':
+    'Your stop and any target end with the {side}: the venue drops them when it closes. The new {opposite} starts with no protection, and this window offers its stop next.',
+  'Reverse starts bare':
+    'Any exit order on the {side} ends when it closes. The new {opposite} starts with no protection, and this window offers its stop next.',
   'Reverse close part': 'The close did not fill whole: {outcome}. Check the position before you trade again.',
   'Reverse worst': 'Worst price, both orders',
   'Reverse close venue fee': 'Venue fee on the close',
@@ -225,4 +231,8 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Reverse open failed': 'The close went through; the open did not: {outcome}',
   'Reverse waiting': 'Waiting for the venue’s position…',
   'Reverse done': 'Reversed: now {size} {base} {side}.',
+  'Reverse done part':
+    'Reversed in part: now {size} {base} {side}, not the {asked} {base} asked for. The rest did not fill and is cancelled.',
+  'Reverse now bare': 'This {side} has no stop.',
+  'Reverse set stop': 'Set a stop for the {side}',
 });

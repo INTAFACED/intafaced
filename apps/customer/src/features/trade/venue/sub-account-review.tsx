@@ -72,6 +72,7 @@ export function useSubAccountReview(owner: string, send: (move: SubAccountMove) 
         title={t(out ? 'Sub move title out' : 'Sub move title', { asset: facts.move.asset, name: facts.move.name })}
         confirmLabel={t('Sub move confirm')}
         asOf={facts.asOf}
+        signedBy="wallet or engine"
       >
         <dl className="lt-kv">
           {rows.map(([line, label, value]) => (

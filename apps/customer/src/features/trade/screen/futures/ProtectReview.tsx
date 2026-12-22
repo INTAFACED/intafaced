@@ -72,6 +72,7 @@ function useWords(market: ReviewedMarket) {
 }
 
 const sideWords = (t: PT, side: 'long' | 'short') => t(`side_${side}`);
+const signerWhere = (rests: 'venue' | 'engine') => (rests === 'venue' ? 'trading session' : 'wallet or engine');
 
 export function ArmReview<A>({
   review,
@@ -118,6 +119,7 @@ export function ArmReview<A>({
       confirmLabel={t('Arm confirm')}
       asOf={shown.readAt}
       note={note}
+      signedBy={signerWhere(where)}
     >
       <ReviewRows rows={rows} />
     </SendReviewSheet>
@@ -171,6 +173,7 @@ export function DropReview<A>({ review, shown, market }: { review: SendReview<A,
       backLabel={t('Keep order')}
       confirmLabel={t('Cancel confirm')}
       asOf={shown.readAt}
+      signedBy={signerWhere(p.restsOn)}
     >
       <LostStops lost={lost} unitOf={() => market.baseAsset} />
       <ReviewRows rows={rows} />
@@ -187,6 +190,7 @@ export function RevokeReview<A>({ review, shown }: { review: SendReview<A, Revok
       title={t('Revoke review title')}
       confirmLabel={t('Revoke confirm')}
       asOf={shown.readAt}
+      signedBy="wallet or engine"
     >
       <p>{shown.ends.length === 0 ? t('Revoke review none') : t('Revoke review orders', { count: shown.ends.length })}</p>
       <LostStops lost={shown.lost} />

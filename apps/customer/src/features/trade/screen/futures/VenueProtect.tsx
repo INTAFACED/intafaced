@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { SessionStartHere } from '../../venue/VenueSession';
+import { SessionFirst, SessionStartHere, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
@@ -54,6 +54,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
 import { useSendReview } from '../../venue/use-send-review';
+import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
 import { ArmReview, DropReview, MoveReview, RevokeReview, type ArmFacts, type MoveFacts, type RevokeFacts } from './ProtectReview';
@@ -278,11 +279,6 @@ export function ProtectDialog({
         message: t('where_none', { venue: venueName, kind: kindWords(t, kind).toLowerCase(), source: sourceWords(t, source) }),
         code: null,
       });
-    if (where === 'venue') {
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return setRefusal(chosen.refusal);
-      request.signer = chosen.signer;
-    }
     void armReview.open({ requestOn: () => request, where });
   }
 
@@ -295,7 +291,10 @@ export function ProtectDialog({
     send: ({ request, where: rests }) => sendArm(request, rests),
   });
 
-  async function sendArm(request: ProtectionRequest, rests: ArmFacts['where']) {
+  async function sendArm(reviewed: ProtectionRequest, rests: ArmFacts['where']) {
+    const chosen = rests === 'venue' ? exitSigner() : null;
+    if (chosen && 'refusal' in chosen) return setRefusal(chosen.refusal);
+    const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
     busy.current = true;
     setSending(true);
     try {
@@ -863,6 +862,7 @@ export function ReverseDialog({
   worstPrice,
   onDone,
   onClose,
+  onSetStop,
 }: {
   snapshot: VenuePosition;
   live: VenuePosition | null;
@@ -873,6 +873,7 @@ export function ReverseDialog({
   worstPrice: (position: VenuePosition) => string;
   onDone: () => void;
   onClose: () => void;
+  onSetStop: (position: VenuePosition) => void;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -881,7 +882,10 @@ export function ReverseDialog({
   const reverseKey = useRef(keys.reverse(owner, draftId()));
   const [problem, setProblem] = useState<{ text: string; next: 'read again' | 'look at the position' } | null>(null);
   const [unpriced, setUnpriced] = useState<Refusal | null>(null);
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState<string | null>(null);
+  const sessionFirst = useSessionFirst();
+  const sessionRefused = useSessionRefused();
+  const [reopens, setReopens] = useState<VenuePosition | null>(null);
   const opposite = snapshot.side === 'long' ? 'short' : 'long';
 
   const orderOf =
@@ -919,6 +923,12 @@ export function ReverseDialog({
       const now = await heldNow();
       if ('why' in now) return { ok: false, why: now.why };
       const size = canonical(now.position.size);
+      const small = underSmallestOrder(market, now.position);
+      if (small) {
+        const words = { size, base: market.baseAsset, opposite: sideWords(t, opposite), quote: market.quoteAsset };
+        setUnpriced({ message: t('Reverse too small', { ...words, ...smallestWords(small) }), code: null });
+        return { ok: true, value: null };
+      }
       const price = worstPrice(now.position);
       const order = orderOf(size, price);
       const [close, open, both] = await Promise.all((['close', 'open', 'both'] as const).map((part) => venue.preview(owner, order(part))));
@@ -958,6 +968,10 @@ export function ReverseDialog({
     noAnswer: t('Reverse unread'),
   });
   useWhenSet(snapshot, (position) => void review.open(position));
+  useWhenSet(review.stage === 'idle' ? reopens : null, (position) => {
+    setReopens(null);
+    void review.open(position);
+  });
 
   const stopped = (failed: 'Reverse failed' | 'Reverse close failed', answer: ActionResult) => {
     const outcome = outcomeText(v, answer);
@@ -968,6 +982,7 @@ export function ReverseDialog({
       });
     if (answer.kind === 'waiting') return setProblem({ text: outcome, next: 'read again' });
     reverseKey.current = keys.reverse(owner, draftId());
+    if (sessionRefused(answer)) return setReopens(snapshot);
     setProblem({ text: t(failed, { outcome }), next: 'read again' });
   };
   const openStopped = (answer: ActionResult) =>
@@ -994,14 +1009,14 @@ export function ReverseDialog({
           : { kind: 'unknown', clientOrderId: null, nonce: sent.nonce };
       if (!(closeLeg?.accepted && whole(closeLeg))) return partClosed(legResult(closeLeg));
       if (!openLeg?.accepted) return openStopped(legResult(openLeg));
-      return setOpened(true);
+      return setOpened(size);
     }
     const closed = await run(order('close'));
     if (!(closed.kind === 'outcome' && closed.outcome.accepted)) return stopped('Reverse close failed', closed);
     if (!whole(closed.outcome)) return partClosed(closed);
     const open = await run(order('open'));
     if (!(open.kind === 'outcome' && open.outcome.accepted)) return openStopped(open);
-    setOpened(true);
+    setOpened(size);
   }
 
   const fee = (value: VenuePreview['venueFee']) =>
@@ -1022,10 +1037,11 @@ export function ReverseDialog({
       ['liquidation', t('Reverse liquidation', { side: sideWords(t, opposite) }), quoted(c.position?.liquidationPrice, priced)],
     ] as const;
 
-  const now = (opened || problem?.next === 'look at the position') && live && live.side === opposite ? live : null;
+  const now = (opened !== null || problem?.next === 'look at the position') && live && live.side === opposite ? live : null;
+  const whole = now !== null && (opened === null || samePrice(now.size, opened));
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const facts = review.shown ?? review.leaving;
-  const settled = opened || problem !== null;
+  const settled = opened !== null || problem !== null;
   const refusal = unpriced ?? (review.problem && !review.shown ? { message: review.problem, code: null } : null);
   const again = (
     <Button
@@ -1047,15 +1063,19 @@ export function ReverseDialog({
       closeLang={uiLanguage('closeDialog')}
     >
       <div className="lt-stack" data-testid="reverse-dialog">
-        <p>
-          {t('Reverse plan', {
-            size: facts?.size ?? canonical(snapshot.size),
-            base: market.baseAsset,
-            side: sideWords(t, snapshot.side),
-            opposite: sideWords(t, opposite),
-          })}
-        </p>
-        <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
+        {now ? null : (
+          <>
+            <p>
+              {t('Reverse plan', {
+                size: facts?.size ?? canonical(snapshot.size),
+                base: market.baseAsset,
+                side: sideWords(t, snapshot.side),
+                opposite: sideWords(t, opposite),
+              })}
+            </p>
+            <p className="lt-quiet">{t(together ? 'Reverse note together' : 'Reverse note')}</p>
+          </>
+        )}
         {facts ? (
           <>
             {review.changed ? (
@@ -1072,7 +1092,11 @@ export function ReverseDialog({
               <p className="lt-callout lt-callout-bad" role="alert" data-testid="reverse-leaves-no-stop">
                 {t('Reverse leaves no stop', { side: sideWords(t, snapshot.side), opposite: sideWords(t, opposite) })}
               </p>
-            ) : null}
+            ) : (
+              <p className="lt-callout lt-callout-warn" data-testid="reverse-starts-bare">
+                {t('Reverse starts bare', { side: sideWords(t, snapshot.side), opposite: sideWords(t, opposite) })}
+              </p>
+            )}
             <dl className="lt-kv" data-testid="reverse-cost">
               {lines(facts).map(([line, label, value]) => (
                 <div key={line}>
@@ -1084,14 +1108,17 @@ export function ReverseDialog({
               ))}
             </dl>
             <AsOfLine asOf={facts.asOf} />
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              onClick={() => void review.confirm()}
-            >
-              {t('Reverse sign')}
-            </Button>
+            <SessionFirst />
+            {sessionFirst ? null : (
+              <Button
+                tone="primary"
+                busy={review.stage === 'checking' || review.stage === 'sending'}
+                disabled={!review.armed}
+                onClick={() => void review.confirm()}
+              >
+                {t('Reverse sign')}
+              </Button>
+            )}
           </>
         ) : refusal ? (
           <>
@@ -1111,12 +1138,27 @@ export function ReverseDialog({
             {problem.next === 'read again' && !facts && !refusal && review.stage === 'idle' ? again : null}
           </>
         ) : null}
-        {opened || now ? (
+        {opened !== null || now ? (
           <p role="status" data-testid="reverse-outcome">
             {now
-              ? t('Reverse done', { size: canonical(now.size), base: market.baseAsset, side: sideWords(t, now.side) })
+              ? t(whole ? 'Reverse done' : 'Reverse done part', {
+                  size: canonical(now.size),
+                  base: market.baseAsset,
+                  side: sideWords(t, now.side),
+                  asked: opened ?? '',
+                })
               : t('Reverse waiting')}
           </p>
+        ) : null}
+        {now ? (
+          <>
+            <p className="lt-callout lt-callout-warn" data-testid="reverse-now-bare">
+              {t('Reverse now bare', { side: sideWords(t, now.side) })}
+            </p>
+            <Button tone="primary" onClick={() => onSetStop(now)}>
+              {t('Reverse set stop', { side: sideWords(t, now.side) })}
+            </Button>
+          </>
         ) : null}
       </div>
     </Sheet>
