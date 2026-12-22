@@ -142,7 +142,7 @@ const signed = async (page) => {
   await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
   await expect(sheet).toHaveCount(0);
 };
-const tagAt = (chart, price) => chart.locator(`[data-testid="chart-tag"][data-price="${price}"]`);
+const tagAt = (chart, price) => chart.locator(`[data-testid="chart-tag"]:visible[data-price="${price}"]`);
 const middle = async (locator) => {
   const box = await locator.boundingBox();
   return [box.x + box.width / 2, box.y + box.height / 2];
@@ -180,7 +180,7 @@ for (const [width, height] of [
     expect(hit, 'a tag is a whole target').toBeGreaterThanOrEqual(24);
 
     await pull(page, await middle(buy), 48);
-    const draft = chart.locator('[data-testid="chart-tag"][data-at="draft"]');
+    const draft = chart.locator('[data-testid="chart-tag"]:visible[data-at="draft"]');
     await expect(draft).toBeVisible();
     await shot(page, `chart-orders-${width}-drag`);
     await page.mouse.up();
@@ -226,7 +226,7 @@ for (const [width, height] of [
     await expect(sell).toHaveCount(0);
 
     const plot = await chart.getByTestId('pc-host').boundingBox();
-    const two = chart.locator(`[data-testid="chart-tag"][data-orders*="${idOf(3)}"]`);
+    const two = chart.locator(`[data-testid="chart-tag"]:visible[data-orders*="${idOf(3)}"]`);
     await two.focus();
     await page.keyboard.press('Enter');
     const menu = page.getByTestId('chart-order-menu');
@@ -286,9 +286,9 @@ test('desk at 1440x900: an order that fills while it is dragged sends nothing, a
   const plot = await chart.getByTestId('pc-host').boundingBox();
   const x = plot.x + plot.width * 0.3;
   await pull(page, [x, y], 40);
-  await expect(chart.locator('[data-testid="chart-tag"][data-at="draft"]')).toBeVisible();
+  await expect(chart.locator('[data-testid="chart-tag"]:visible[data-at="draft"]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(chart.locator('[data-testid="chart-tag"][data-at="draft"]')).toHaveCount(0);
+  await expect(chart.locator('[data-testid="chart-tag"]:visible[data-at="draft"]')).toHaveCount(0);
   await page.mouse.up();
   await expect(page.getByTestId('chart-move-review')).toHaveCount(0);
 
@@ -310,7 +310,7 @@ test('desk at 2560x1440 with nine charts: an order is cancelled from a small cha
   });
   await settled(page);
   const chart = page.getByTestId('perps-chart').first();
-  const tag = chart.locator('[data-testid="chart-tag"][data-orders]').first();
+  const tag = chart.locator('[data-testid="chart-tag"]:visible[data-orders]').first();
   await expect(tag).toBeVisible();
   await tag.click();
   const menu = page.getByTestId('chart-order-menu');

@@ -65,7 +65,7 @@ async function checkControls(page) {
   await expect(ranges.first()).toBeVisible();
   for (const range of await ranges.all()) {
     const font = (await range.getAttribute('aria-pressed')) === 'true' ? '11px 600' : '11px 540';
-    expect(await measure(range)).toMatchObject({ height: 24, font, padding: '0px 8px', corners: '3px', motion: 'still' });
+    expect(await measure(range)).toMatchObject({ height: 24, font, padding: '8px 8px', corners: '3px', motion: 'still' });
   }
   const looks = await ranges.evaluateAll((all) =>
     all.map((el) => ({

@@ -3807,11 +3807,6 @@ button.lt-book-last-price {
     }
   }
 }
-@container (width < 24rem) {
-  [data-lit-choices='control'] .lit-segmented[data-lit-part='views'] {
-    gap: 0.5rem;
-  }
-}
 /* The menus of such a room: 4 from their key, on the room's glass with its rim, their rows 30 high. */
 [data-lit-choices='control'] .lt-menu-layer > [data-side='bottom'] {
   margin-block-start: -0.25rem;

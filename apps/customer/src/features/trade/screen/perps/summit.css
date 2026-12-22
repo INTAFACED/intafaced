@@ -471,6 +471,15 @@
         padding-inline-end: 2.25rem;
       }
     }
+    @container markets (width < 17rem) {
+      /* The market's own name already tells a spot market apart, so in a narrow list its second word is only said. */
+      & .lt-market-tag {
+        position: absolute;
+        inline-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
     @container markets (width < 14.5rem) {
       & .lt-table[data-view] :is(th, td):first-child {
         padding-inline: 0.1875rem 0;

@@ -35,6 +35,14 @@ export function pricePane(host: PricePaneHost): { index: number; top: number; he
 
 const PANE_SEPARATOR_PX = 1;
 
+export function scaleWidthOf(main: { priceScale?(): { width(): number } }): number {
+  try {
+    return main.priceScale?.().width() ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 export interface OverlayHost {
   chart: PricePaneHost['chart'] & {
     subscribeCrosshairMove(handler: (param: CrosshairPoint) => void): void;

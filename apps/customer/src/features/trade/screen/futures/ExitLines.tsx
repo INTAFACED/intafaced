@@ -4,7 +4,7 @@ import { useContext, useState, type PointerEvent as ReactPointerEvent } from 're
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { clearTopOf, useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
+import { clearTopOf, scaleWidthOf, useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize, useContainerQueryWidth, useWhenSet } from '../../../../shared/outside';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
@@ -261,7 +261,7 @@ export function ExitLines({
   const onCancel = () => setDrag(null);
 
   const dragged = drag ? priceAt(drag.y) : null;
-  const plotEnd = host.element.clientWidth - host.main.priceScale().width();
+  const plotEnd = host.element.clientWidth - scaleWidthOf(host.main);
   const brief = !pressBoxes && plotEnd < ROOM_FOR_RESULTS_PX;
   const viewTop = pressBoxes ? pane.top : pane.top + clearTopOf(host.element);
   const wholeInView = (key: 'stop' | 'target' | 'entry', y: number) => {

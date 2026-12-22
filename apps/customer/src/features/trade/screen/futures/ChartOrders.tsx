@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { MenuAt, type MenuGroupSpec, type MenuItemSpec } from '@intafaced/ui/lit';
-import { pricePane } from '../../../../shared/chart-overlay';
+import { pricePane, scaleWidthOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useEventListener, useTimeout, useWhenSet } from '../../../../shared/outside';
@@ -155,7 +155,7 @@ function OnChart({ rail, market, markets, status, owner, orders, toTicket, focus
   const near = (event: MouseEvent, reach: number): { order: VenueOrder; off: number }[] => {
     if (!host) return [];
     const { left, width } = host.element.getBoundingClientRect();
-    if (event.clientX - left > width - host.main.priceScale().width()) return [];
+    if (event.clientX - left > width - scaleWidthOf(host.main)) return [];
     const pane = pricePane(host);
     const at = heightOf(event) - pane.top;
     if (at < 0 || at > pane.height) return [];

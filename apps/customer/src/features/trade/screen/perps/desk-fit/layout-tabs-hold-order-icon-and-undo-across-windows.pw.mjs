@@ -81,6 +81,7 @@ test('desk at 1440x900: a layout tab is dragged to a new place, Escape puts it b
     await page.getByTestId('perps-preset-scratch').click();
   }
   await expect(tab(page, 'New layout 10')).toHaveAttribute('aria-current', 'true');
+  await strip(page).evaluate((row) => row.scrollTo({ left: row.scrollWidth, behavior: 'instant' }));
   await expect(tab(page, third)).not.toBeInViewport();
   await tab(page, 'New layout 10').focus();
   await page.keyboard.press('Home');
