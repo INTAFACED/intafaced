@@ -1,6 +1,6 @@
 /*
  * The spot desk: a working surface across the whole window, not a page column.
- * Desk A (project-state design/new-look/futures-desk-2026-11-24): the chart and the book side by side, the ticket
+ * The chart and the book side by side, the ticket
  * beside them in its own scroll, the orders under the chart. Only `--lit-*` roles and rem.
  */
 
@@ -30,38 +30,6 @@
   }
 }
 
-/* The market: the chart takes what the book leaves; the book and the tape share one column beside it. */
-.xd-market-split {
-  display: grid;
-  gap: 0.65625rem;
-  grid-template-columns: minmax(0, 1fr);
-}
-@container room (min-width: 1024px) {
-  .xd-market-split {
-    grid-template-columns: minmax(0, 1fr) 15.3125rem;
-  }
-  .xd-market-split .lt-canvas {
-    min-block-size: 26.25rem;
-  }
-  .xd-book-tape {
-    max-block-size: 31.5rem;
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
-}
-/* A wide screen: the book and the tape side by side, both always in view. */
-@container room (min-width: 2000px) {
-  .xd-market-split {
-    grid-template-columns: minmax(0, 1fr) 31.5rem;
-  }
-  .xd-market-split .lt-canvas {
-    min-block-size: 35rem;
-  }
-  .xd-book-tape {
-    max-block-size: none;
-  }
-}
-
 /* The ticker as one dense strip of figures. */
 .xd [data-testid='venue-ticker'] {
   display: flex;
@@ -83,24 +51,12 @@
   font-size: var(--lit-type-micro-size);
 }
 
-/* Under the market: the orders, and the venue account beside them on a computer. */
-.xd-under {
-  display: grid;
-  gap: 0.4375rem;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
-@container room (min-width: 2000px) {
-  .xd-under {
-    grid-template-columns: minmax(0, 1fr) 22.75rem;
-  }
-}
 /* A wide screen: the buy and the sell side by side in the ticket. */
 @container room (min-width: 2000px) {
   .xd .lt-desk[data-desk='pro'] {
     grid-template-columns: minmax(0, 1fr) 35rem;
   }
-  .xd [data-testid='dk-order'] [role='tabpanel'] > .lt-stack {
+  .xd .lt-desk [data-testid='dk-order'] [role='tabpanel'] > .lt-stack {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;

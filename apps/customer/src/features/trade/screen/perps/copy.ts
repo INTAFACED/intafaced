@@ -23,6 +23,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Remaining size': 'Remaining',
   'Trigger price': 'Price',
   'Positions unavailable': 'Positions unavailable',
+  'Panel loading': 'Loading…',
   'No active positions': 'No open positions',
   'Position side': 'Side',
   'Open size': 'Size',

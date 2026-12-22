@@ -1,7 +1,7 @@
 import type { BankValueBridge } from '@intafaced/contracts/bank-value-history';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { HistoryChart, historySteps } from '../../../shared/HistoryChart';
-import { Chart, ChipGroup, Fail, Note, useAppProduct } from '@intafaced/ui/app';
+import { Chart, ChipGroup, Fail, Note, Skel, useAppProduct } from '@intafaced/ui/app';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { useValueOverTime } from '../../money';
 import { READ_OF, cutRange, useAccountHistoryOf, useVenueApi, type AccountRange } from '../../trade';
@@ -9,7 +9,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
-import { dec, num, str } from './deps';
+import { dec, isHiddenPath, num, str } from './deps';
 import { Shown } from './app-parts';
 import { useHomeOwner, useHomeStanding } from './HomeStanding';
 
@@ -291,27 +291,69 @@ export function TradingProfit({ range, hidden, control }: { range: RangeKey; hid
 
 export function PeriodCaption({ range, fallback }: { range: RangeKey; fallback: React.ReactNode }) {
   const { t } = commandCopy.useCopy();
-  const { rangeChange: delta, state, own } = useBalanceHistory();
-  if (state !== 'drawn' || !delta || own) return fallback;
+  const { state, own, points, bridge } = useBalanceHistory();
+  const opening = dec(points[0]?.value),
+    closing = dec(points.at(-1)?.value);
+  if (state !== 'drawn' || own || points.length < 2 || opening === null || closing === null) return fallback;
+  const move = dec(bridge?.marketMoveUsd),
+    fees = dec(bridge?.feesUsd);
+  const earned =
+    bridge &&
+    !bridge.missing.length &&
+    opening === dec(bridge.openingUsd) &&
+    closing === dec(bridge.closingUsd) &&
+    move !== null &&
+    fees !== null
+      ? str(move - fees)
+      : null;
+  const tone = (amount: bigint) => (amount < 0n ? 'app-down' : amount > 0n ? 'app-gain' : undefined);
   return (
     <p data-testid="home-change" className="app-balance__change">
-      <span data-slot="change-text" className={delta.startsWith('-') ? 'app-down' : 'app-gain'}>
-        {num.moneyChange(delta)}
+      <span data-slot="change-text" className={tone(closing - opening)}>
+        {num.moneyChange(str(closing - opening))}
       </span>
-      <span className="app-balance__when">
-        {t(range)} · {t('Balance profit')}
-      </span>
+      <span className="app-balance__when">{t('Range total change', { range: t(range) })}</span>
+      {earned !== null && (
+        <>
+          <span data-slot="earned" className={tone(move! - fees!)}>
+            {num.moneyChange(earned)}
+          </span>
+          <span className="app-balance__when">{t('Earned after fees')}</span>
+        </>
+      )}
     </p>
   );
 }
 export function PeriodChange({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const { bridge, points, own, state } = useBalanceHistory();
-  if (hidden || state !== 'drawn' || points.length < 2) return null;
+  const head = (
+    <header className="hd-statement-head">
+      <h2>{t(own ? 'Trading change' : 'Period change', { range: t(range) })}</h2>
+      {isHiddenPath('/money/activity') ? null : <a href="/money/activity">{t('Activity')}</a>}
+    </header>
+  );
+  const drawn = state === 'drawn' && points.length >= 2;
+  if (state === 'reading')
+    return (
+      <>
+        {head}
+        <Skel rows={5} label={t('Period change', { range: t(range) })} />
+      </>
+    );
+  if (!drawn)
+    return (
+      <>
+        {head}
+        <p className="hd-quiet">
+          {t(state === 'down' ? 'Statement down' : state === 'connect' ? 'Value chart connect' : 'Statement empty')}
+        </p>
+      </>
+    );
   const opening = dec(points[0]?.value),
     closing = dec(points.at(-1)?.value);
   const reconciled =
-    bridge &&
+    !!bridge &&
     !bridge.missing.length &&
     opening !== null &&
     closing !== null &&
@@ -321,30 +363,33 @@ export function PeriodChange({ range, hidden }: { range: RangeKey; hidden: boole
     withdrawals = dec(bridge?.withdrawalsUsd),
     other = dec(bridge?.otherFlowsUsd),
     fees = dec(bridge?.feesUsd);
-  const row = (label: string, amount: string | null | undefined) => (
-    <div>
-      <span>{label}</span>
-      <bdi>{num.moneyChange(amount)}</bdi>
+  const change = opening === null || closing === null ? null : str(closing - opening);
+  const trend = (amount: string | null | undefined) =>
+    hidden ? undefined : amount == null ? undefined : amount.startsWith('-') ? 'loss' : dec(amount) === 0n ? undefined : 'gain';
+  const row = (label: string, amount: string | null | undefined, signed = true, kind?: 'total' | 'part') => (
+    <div data-kind={kind}>
+      <dt>{label}</dt>
+      <dd data-trend={signed ? trend(amount) : undefined}>
+        <Shown value={signed ? num.moneyChange(amount) : num.money(amount)} hidden={hidden} />
+      </dd>
     </div>
   );
   return (
-    <section className="trace-change">
-      <div>
-        <strong>{t(own ? 'Trading change' : 'Balance change', { range: t(range) })}</strong>
-        <bdi>{num.moneyChange(opening === null || closing === null ? null : str(closing - opening))}</bdi>
-      </div>
-      <div>
-        <span>{t('Starting value')}</span>
-        <bdi>{num.money(points[0]?.value)}</bdi>
-      </div>
-      {reconciled && (
-        <>
-          {row(t('Net deposits'), deposits === null || withdrawals === null ? null : str(deposits - withdrawals))}
-          {other !== 0n && row(t('Other flows'), bridge.otherFlowsUsd)}
-          {row(t('Market effect'), bridge.marketMoveUsd)}
-          {row(t('Fees paid'), fees === null ? null : str(-fees))}
-        </>
-      )}
-    </section>
+    <>
+      {head}
+      <dl className="hd-pairs" data-testid="home-statement">
+        {row(t('Starting value'), points[0]?.value, false)}
+        {reconciled && (
+          <>
+            {row(t('Net deposits'), deposits === null || withdrawals === null ? null : str(deposits - withdrawals))}
+            {other !== 0n && row(t('Other flows'), bridge.otherFlowsUsd)}
+            {row(t('Market effect'), bridge.marketMoveUsd)}
+            {row(t('Fees paid'), fees === null ? null : str(-fees))}
+          </>
+        )}
+        {row(t('Total change'), change, true, 'total')}
+      </dl>
+      {!reconciled && <p className="hd-note">{t('Statement not split')}</p>}
+    </>
   );
 }

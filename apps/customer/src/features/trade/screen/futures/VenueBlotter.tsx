@@ -10,8 +10,10 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { useWhenSet } from '../../../../shared/outside';
+import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
-import { stamp } from '../../../../shared/time';
+import { rowTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useVenueRead } from '../../venue/shared-read';
 import {
@@ -68,6 +70,9 @@ import { VenueCalculator } from './VenueCalculator';
 import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
+import { ReadingRows } from './OwnWait';
+import { onDesk, signedText } from './signed';
+import { signedMoney } from './signed-money';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
@@ -290,27 +295,31 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <RowsNote total={account.openOrders.data?.value.length} shown={shownOrders?.value.length} />
-          <OrdersTable
-            orders={summit ? waiting : shownOrders}
-            read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-            hidden={hideBalances}
-            tagOf={tagOf}
-            onEdit={setEditing}
-            desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
-            select={{
-              selected,
-              header: s('Select'),
-              label: (id) => s('Select order', { id }),
-              onToggle: (id) =>
-                setSelected((now) => {
-                  const next = new Set(now);
-                  if (next.has(id)) next.delete(id);
-                  else next.add(id);
-                  return next;
-                }),
-            }}
-            onCancel={drop.cancel}
-          />
+          {docked && !shownOrders && !account.openOrders.failure ? (
+            <ReadingRows of="orders" venueName={status.venue.displayName} />
+          ) : (
+            <OrdersTable
+              orders={summit ? waiting : shownOrders}
+              read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
+              hidden={hideBalances}
+              tagOf={tagOf}
+              onEdit={setEditing}
+              desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
+              select={{
+                selected,
+                header: s('Select'),
+                label: (id) => s('Select order', { id }),
+                onToggle: (id) =>
+                  setSelected((now) => {
+                    const next = new Set(now);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  }),
+              }}
+              onCancel={drop.cancel}
+            />
+          )}
           <OutcomeLine
             result={cancelResult?.answer ?? null}
             owner={owner}
@@ -427,6 +436,7 @@ function PositionsTable({
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
   const summit = useSummit();
+  const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
@@ -501,7 +511,11 @@ function PositionsTable({
         return lost ? (
           <span className="lt-stack-tight">
             {row.symbol}
-            <LostStopWarning stop={lost} testId="position-lost-stop" />
+            {docked ? (
+              <StopCell stop={{ kind: 'lost', stop: lost }} tick={tickOf(row.symbol)} />
+            ) : (
+              <LostStopWarning stop={lost} testId="position-lost-stop" />
+            )}
           </span>
         ) : (
           row.symbol
@@ -546,14 +560,15 @@ function PositionsTable({
     },
     {
       key: 'unrealised',
-      label: t('Position open result'),
+      label: summit || !docked ? t('Position open result') : pos('Result'),
+      chooserLabel: t('Position open result'),
       align: 'end',
-      cell: (row) => shown(row.unrealisedPnl),
+      cell: (row) => shown(onDesk(signedMoney(row.unrealisedPnl), row.unrealisedPnl)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
       key: 'unrealised-pct',
-      label: summit ? pos('Result percent') : t('Open result percent'),
+      label: docked ? pos('Result percent') : t('Open result percent'),
       chooserLabel: t('Open result percent'),
       align: 'end',
       cell: (row) => pct(openResultRatio(row)),
@@ -575,7 +590,8 @@ function PositionsTable({
     },
     {
       key: 'liquidation',
-      label: t(summit ? 'Liq compact' : 'Liquidation price'),
+      label: t(docked ? 'Liq compact' : 'Liquidation price'),
+      chooserLabel: t('Liquidation price'),
       align: 'end',
       cell: (row) => (
         <>
@@ -605,9 +621,7 @@ function PositionsTable({
       <RowsNote total={total} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
         failure ? null : (
-          <p className="lt-quiet" role="status" data-testid="venue-positions-loading">
-            {t('Positions loading', { venue: venueName })}
-          </p>
+          <ReadingRows of="positions" venueName={venueName} />
         )
       ) : (
         <Table
@@ -704,7 +718,7 @@ function closePart(percent: string): number | null {
   return part >= 1 && part <= 100 ? part : null;
 }
 
-function CloseControl({
+export function CloseControl({
   position,
   figuresAsOf,
   market,
@@ -712,6 +726,7 @@ function CloseControl({
   run,
   closeSlippageBps,
   onDone,
+  asked,
 }: {
   position: VenuePosition;
   figuresAsOf: string | null;
@@ -720,12 +735,15 @@ function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
+  asked?: { percent: number; onClose: () => void };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
-  const [percent, setPercent] = useState(useSummit() ? '100' : '40');
+  const opening = useAppProduct() === 'desktop' ? '100' : '40';
+  const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -821,28 +839,17 @@ function CloseControl({
     return { intent, position, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset };
   }
   const facts = review.shown ?? review.leaving;
+  useWhenSet(asked?.percent ?? null, reviewClose);
+  const dismiss = () => {
+    review.close();
+    asked?.onClose();
+  };
 
   const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
     value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
 
-  return (
-    <div className="lt-stack" data-testid="venue-close" ref={leaves}>
-      <TextField
-        label={t('Close percent', { symbol: position.symbol })}
-        inputMode="numeric"
-        aria-label={t('Close percent', { symbol: position.symbol })}
-        value={percent}
-        onChange={setPercent}
-        aria-invalid={part === null || undefined}
-        hint={part === null ? t('Close percent range') : undefined}
-      />
-      <Button
-        tone="secondary"
-        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
-        onClick={reviewClose}
-      >
-        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
-      </Button>
+  const notes = (
+    <>
       {reading && waiting === null ? (
         <p className="lt-quiet" role="status" data-testid="venue-close-reading">
           {t('Close reading')}
@@ -857,74 +864,6 @@ function CloseControl({
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
           {problem}
         </p>
-      ) : null}
-      {facts ? (
-        <Sheet open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={review.close} closeButton={false}>
-          <div className="lt-stack" data-testid="venue-close-review">
-            {review.changed ? (
-              <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-                {v('Review changed')}
-              </p>
-            ) : null}
-            {review.problem ? (
-              <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
-                {review.problem}
-              </p>
-            ) : null}
-            <dl className="lt-kv">
-              <div>
-                <dt>{t('Close review size')}</dt>
-                <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
-                  {shown(displayAmount(facts.intent.amount))} {facts.asset}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Close review side')}</dt>
-                <dd data-line="close-side" data-value={facts.intent.side}>
-                  {t('Close review side value', { side: word(v, 'side', facts.intent.side) })}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Close review worst')}</dt>
-                <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
-                  {displayAmount(facts.intent.price)} {facts.quote}
-                </dd>
-              </div>
-              <div>
-                <dt>{v('Venue fee')}</dt>
-                <dd className="lt-num" data-line="venue-fee">
-                  {fee(facts.preview?.value.venueFee)}
-                </dd>
-              </div>
-              <div>
-                <dt>{v('Our builder fee')}</dt>
-                <dd className="lt-num" data-line="builder-fee">
-                  {fee(facts.preview?.value.builderFee)}
-                </dd>
-              </div>
-            </dl>
-            {facts.preview ? null : (
-              <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
-                {t('Close review last figures')}
-              </p>
-            )}
-            <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
-            <p className="lt-quiet">{t('Close review note')}</p>
-            <div className="lt-actions">
-              <Button tone="secondary" onClick={review.close}>
-                {v('Cancel')}
-              </Button>
-              <Button
-                tone="primary"
-                busy={review.stage === 'checking' || review.stage === 'sending'}
-                disabled={!review.armed}
-                onClick={() => void review.confirm()}
-              >
-                {t('Close confirm')}
-              </Button>
-            </div>
-          </div>
-        </Sheet>
       ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
@@ -948,6 +887,114 @@ function CloseControl({
           }}
         />
       ) : null}
+    </>
+  );
+  const sheet = facts ? (
+    <Sheet key="review" open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={dismiss} closeButton={false}>
+      <div className="lt-stack" data-testid="venue-close-review">
+        {review.changed ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
+            {v('Review changed')}
+          </p>
+        ) : null}
+        {review.problem ? (
+          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
+            {review.problem}
+          </p>
+        ) : null}
+        <dl className="lt-kv">
+          <div>
+            <dt>{t('Close review size')}</dt>
+            <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
+              {shown(displayAmount(facts.intent.amount))} {facts.asset}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Close review side')}</dt>
+            <dd data-line="close-side" data-value={facts.intent.side}>
+              {t('Close review side value', { side: word(v, 'side', facts.intent.side) })}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('Close review worst')}</dt>
+            <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
+              {displayAmount(facts.intent.price)} {facts.quote}
+            </dd>
+          </div>
+          <div>
+            <dt>{v('Venue fee')}</dt>
+            <dd className="lt-num" data-line="venue-fee">
+              {fee(facts.preview?.value.venueFee)}
+            </dd>
+          </div>
+          <div>
+            <dt>{v('Our builder fee')}</dt>
+            <dd className="lt-num" data-line="builder-fee">
+              {fee(facts.preview?.value.builderFee)}
+            </dd>
+          </div>
+        </dl>
+        {facts.preview ? null : (
+          <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
+            {t('Close review last figures')}
+          </p>
+        )}
+        <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
+        <p className="lt-quiet">{t('Close review note')}</p>
+        <div className="lt-actions">
+          <Button tone="secondary" onClick={dismiss}>
+            {v('Cancel')}
+          </Button>
+          <Button
+            tone="primary"
+            busy={review.stage === 'checking' || review.stage === 'sending'}
+            disabled={!review.armed}
+            onClick={() => void review.confirm()}
+          >
+            {t('Close confirm')}
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  ) : null;
+  if (asked)
+    return (
+      <div data-testid="venue-close-asked" ref={leaves}>
+        {sheet ?? (
+          <Sheet
+            key="notes"
+            open
+            title={t('Close review title', { symbol: position.symbol })}
+            onClose={dismiss}
+            closeLabel={ui('closeDialog')}
+            closeLang={uiLanguage('closeDialog')}
+          >
+            <div className="lt-stack">{notes}</div>
+          </Sheet>
+        )}
+      </div>
+    );
+
+  return (
+    <div className="lt-stack" data-testid="venue-close" ref={leaves}>
+      <TextField
+        label={t('Close percent', { symbol: position.symbol })}
+        inputMode="numeric"
+        aria-label={t('Close percent', { symbol: position.symbol })}
+        value={percent}
+        onChange={setPercent}
+        aria-invalid={part === null || undefined}
+        hint={part === null ? t('Close percent range') : undefined}
+      />
+      <Button
+        tone="secondary"
+        disabled={unknown !== null || market === null || part === null || waiting !== null || reading}
+        onClick={reviewClose}
+      >
+        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
+      </Button>
+      {notes}
+      {sheet}
     </div>
   );
 }
@@ -982,7 +1029,7 @@ function History({ fills: every, desk }: { fills: AsOf<VenueFill[]> | null; desk
               key: 'realised',
               label: v('Realised result'),
               align: 'end',
-              cell: (r) => shown(r.realised),
+              cell: (r) => shown(onDesk(signedText(displayAmount(r.realised)), r.realised)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {
@@ -1055,6 +1102,29 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
+const shortTriggerWords = (t: ReturnType<typeof exitLinesCopy.useCopy>['t'], { trigger }: VenueOrder, price: (value: string) => string) =>
+  trigger
+    ? t(trigger.role === 'stop_loss' ? 'Stop line brief' : 'Target line brief', { price: price(displayAmount(trigger.price)) })
+    : null;
+
+const MOST_NEEDED_FIRST = [
+  'market',
+  'status',
+  'side',
+  'type',
+  'amount',
+  'filled',
+  'limit',
+  'time',
+  'avg-fill-price',
+  'total',
+  'realised',
+  'again',
+];
+
+const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
+  columns.toSorted((a, b) => MOST_NEEDED_FIRST.indexOf(a.key) - MOST_NEEDED_FIRST.indexOf(b.key));
+
 export function RecentOrders({
   owner,
   fills,
@@ -1074,9 +1144,12 @@ export function RecentOrders({
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const time = useEventTime();
+  const { timeZone } = usePreferences();
   const h = historyCopy.useCopy().t;
+  const lines = exitLinesCopy.useCopy().t;
   const venue = useVenueApi();
   const summit = useSummit();
+  const docked = useAppProduct() === 'desktop';
   const older = usePastOrders(owner, past?.filter ?? null);
   const read = useVenueRead(
     async (signal) => {
@@ -1101,21 +1174,141 @@ export function RecentOrders({
   const ofMarket = useVenueRead(
     async (signal) => {
       const page = await venue.orderHistory(owner, { limit: RECENT_ORDERS, ...(market ? { symbol: market } : {}) }, signal);
-      return page.ok ? { ok: true as const, data: page.data.orders.filter((r) => r.order.symbol === market) } : page;
+      if (!page.ok) return page;
+      return { ok: true as const, data: { asOf: page.data.asOf, value: page.data.orders.filter((r) => r.order.symbol === market) } };
     },
     market === null ? null : `venue-recent-orders:${owner}:${market}`,
     VENUE_POLL_MS,
   );
-  const listed: readonly VenueOrderHistoryEntry[] = past
-    ? (older.rows ?? [])
-    : ((market === null ? null : ofMarket.data) ?? latestHere ?? []);
-  const rows = useMemo(() => (summit ? liveFirst(listed, (one) => one.order.status) : listed), [summit, listed]);
+  const listed = past ? older.rows : ((market === null ? null : ofMarket.data?.value) ?? latestHere);
+  const rows = useMemo(() => (summit ? liveFirst(listed ?? [], (one) => one.order.status) : (listed ?? [])), [summit, listed]);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);
-  if (past && panel && older.rows === null) return <ReadProblem failure={older.failure} venueName={panel.venueName} />;
-  if (rows.length === 0 && panel && !past && !read.data) return <ReadProblem failure={read.failure} venueName={panel.venueName} />;
+  const unread = past ? (older.rows === null ? older : null) : rows.length === 0 && !read.data ? read : null;
+  if (panel && unread)
+    return unread.failure || !docked ? (
+      <ReadProblem failure={unread.failure} venueName={panel.venueName} />
+    ) : (
+      <ReadingRows of="orders" venueName={panel.venueName} />
+    );
   if (rows.length === 0 && !panel) return null;
+  const columns: Column<VenueOrderHistoryEntry>[] = [
+    { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
+    {
+      key: 'status',
+      label: v('Status'),
+      cell: (r) => {
+        const part = partialEnd(r.order);
+        return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+      },
+      cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
+    },
+    {
+      key: 'side',
+      label: v('Side'),
+      cell: (r) => word(v, 'side', r.order.side),
+      cellMarks: (r) => ({ 'data-side': r.order.side }),
+    },
+    {
+      key: 'type',
+      label: v('Type'),
+      cell: (r) => {
+        const words = orderTypeWords(v, r.order, hideBalances);
+        const short = docked ? shortTriggerWords(lines, r.order, shown) : null;
+        if (short === null) return words;
+        return (
+          <span className="pd-type" data-short={short} title={words}>
+            <span>{words}</span>
+          </span>
+        );
+      },
+      cellMarks: () => ({ 'data-cell': 'type' }),
+    },
+    {
+      key: 'amount',
+      label: v('Amount'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(r.order.amount)),
+      cellMarks: () => ({ 'data-cell': 'amount' }),
+    },
+    {
+      key: 'filled',
+      label: v('Filled'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(r.order.filled)),
+      cellMarks: () => ({ 'data-cell': 'filled' }),
+    },
+    {
+      key: 'avg-fill-price',
+      label: t('Avg fill price'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
+      cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
+    },
+    {
+      key: 'limit',
+      label: t('Limit'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
+      cellMarks: () => ({ 'data-cell': 'limit' }),
+    },
+    {
+      key: 'total',
+      label: t('Total cost'),
+      align: 'end',
+      cell: (r) => shown(fmtPrice(recentOrderTotal(r.order, fillsByOrder), '0.01')),
+      cellMarks: () => ({ 'data-cell': 'total' }),
+    },
+    {
+      key: 'realised',
+      label: t('Order realised'),
+      align: 'end',
+      cell: (r) => {
+        const realised = recentOrderRealised(r.order, fillsByOrder);
+        return shown(onDesk(signedMoney(realised), fmtPrice(realised, '0.01')));
+      },
+      cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
+    },
+    docked
+      ? {
+          key: 'time',
+          label: v('Time'),
+          align: 'end',
+          cell: (r: VenueOrderHistoryEntry) => (
+            <time dateTime={r.placedAt} title={time(r.placedAt)}>
+              {rowTime(r.placedAt, timeZone)}
+            </time>
+          ),
+          cellMarks: () => ({ 'data-cell': 'time' }),
+        }
+      : { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
+    ...(panel?.placeAgain
+      ? [
+          {
+            key: 'again',
+            label: '',
+            cell: (r: VenueOrderHistoryEntry) => {
+              const fill = placeAgainFill(r.order);
+              const press = fill ? panel.placeAgain!(r.order, fill) : null;
+              if (!press) return null;
+              const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
+              return (
+                <Button
+                  tone="secondary"
+                  size="sm"
+                  aria-label={t(hideBalances ? 'Place again on hidden row' : 'Place again on row', words)}
+                  onClick={press}
+                >
+                  {t('Place again')}
+                </Button>
+              );
+            },
+            cellMarks: () => ({ 'data-cell': 'again' }),
+          },
+        ]
+      : []),
+  ];
   return (
     <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
       <RowsNote total={latest?.length} shown={latestHere?.length} />
@@ -1126,98 +1319,7 @@ export function RecentOrders({
         scroll
         {...sorting.tableProps}
         {...pick}
-        columns={sorting.columns([
-          { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
-          {
-            key: 'status',
-            label: v('Status'),
-            cell: (r) => {
-              const part = partialEnd(r.order);
-              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
-            },
-            cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
-          },
-          {
-            key: 'side',
-            label: v('Side'),
-            cell: (r) => word(v, 'side', r.order.side),
-            cellMarks: (r) => ({ 'data-side': r.order.side }),
-          },
-          {
-            key: 'type',
-            label: v('Type'),
-            cell: (r) => orderTypeWords(v, r.order, hideBalances),
-            cellMarks: () => ({ 'data-cell': 'type' }),
-          },
-          {
-            key: 'amount',
-            label: v('Amount'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(r.order.amount)),
-            cellMarks: () => ({ 'data-cell': 'amount' }),
-          },
-          {
-            key: 'filled',
-            label: v('Filled'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(r.order.filled)),
-            cellMarks: () => ({ 'data-cell': 'filled' }),
-          },
-          {
-            key: 'avg-fill-price',
-            label: t('Avg fill price'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
-            cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
-          },
-          {
-            key: 'limit',
-            label: t('Limit'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
-            cellMarks: () => ({ 'data-cell': 'limit' }),
-          },
-          {
-            key: 'total',
-            label: t('Total cost'),
-            align: 'end',
-            cell: (r) => shown(fmtPrice(recentOrderTotal(r.order, fillsByOrder), '0.01')),
-            cellMarks: () => ({ 'data-cell': 'total' }),
-          },
-          {
-            key: 'realised',
-            label: t('Order realised'),
-            align: 'end',
-            cell: (r) => shown(fmtPrice(recentOrderRealised(r.order, fillsByOrder), '0.01')),
-            cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
-          },
-          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
-          ...(panel?.placeAgain
-            ? [
-                {
-                  key: 'again',
-                  label: '',
-                  cell: (r: VenueOrderHistoryEntry) => {
-                    const fill = placeAgainFill(r.order);
-                    const press = fill ? panel.placeAgain!(r.order, fill) : null;
-                    if (!press) return null;
-                    const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
-                    return (
-                      <Button
-                        tone="secondary"
-                        size="sm"
-                        aria-label={t(hideBalances ? 'Place again on hidden row' : 'Place again on row', words)}
-                        onClick={press}
-                      >
-                        {t('Place again')}
-                      </Button>
-                    );
-                  },
-                  cellMarks: () => ({ 'data-cell': 'again' }),
-                },
-              ]
-            : []),
-        ])}
+        columns={sorting.columns(docked ? mostNeededFirst(columns) : columns)}
         rows={sorting.rows}
         rowKey={recentKey}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
@@ -1326,7 +1428,7 @@ function Settlements({ owner }: { owner: string }) {
               key: 'realised',
               label: t('Settlement result'),
               align: 'end',
-              cell: (s) => shown(s.realisedPnl),
+              cell: (s) => shown(onDesk(signedText(displayAmount(s.realisedPnl)), s.realisedPnl)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {

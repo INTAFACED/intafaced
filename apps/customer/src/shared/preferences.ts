@@ -4,7 +4,9 @@ import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/con
 import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 import { setShownZone, validTimeZone } from './time';
-import { ALERT_SOUND_NAMES } from './tone';
+
+export const ALERT_SOUND_NAMES = ['chime', 'bell', 'rise', 'low', 'off'] as const;
+export type AlertSound = (typeof ALERT_SOUND_NAMES)[number];
 
 const fields = z.object({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),

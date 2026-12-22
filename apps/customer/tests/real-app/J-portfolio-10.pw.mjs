@@ -420,7 +420,7 @@ test(`${J} #6 presses Buy, then Trade on the desk: the Buy card with the coin ch
     expect((await (await api(who)).get('/api/v1/account/trades?limit=100')).body.length).toBe(fillsBefore);
     // Back on the coin page, Pro Desk opens the spot desk for BTC/USDT.
     await openCoin(page);
-    await page.getByRole('link', { name: 'Pro Desk', exact: true }).click();
+    await page.getByTestId('coin-price-card').getByRole('link', { name: 'Pro Desk', exact: true }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/trade/spot/BTC-USDT');
     // The spot desk drew for that pair: its pair reads BTC/USDT and its ticket buys BTC.
     await expect(page.getByTestId('dk-pair')).toHaveText('BTC/USDT');

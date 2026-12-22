@@ -87,6 +87,7 @@ it('names the amount, both accounts and what stays, and moves it once, on Confir
   expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'sub_account_transfer', subAccount: '0xsub', asset: 'BTC', amount: '1' });
 });
 
+// Catches: a transfer signed for more than is left, or on a balance nobody could read.
 it('moves nothing when the balance no longer covers it or cannot be read', async () => {
   await press('Move to sub-account');
   free('0.5');
@@ -99,6 +100,7 @@ it('moves nothing when the balance no longer covers it or cannot be read', async
   expect(run).not.toHaveBeenCalled();
 });
 
+// Catches: a transfer without an answer called refused, so it is sent a second time.
 it('a move with no answer is said to be unknown', async () => {
   run.mockReset().mockRejectedValue(new Error('TEST gone'));
   await press('Move to sub-account');

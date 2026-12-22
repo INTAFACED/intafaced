@@ -1102,6 +1102,7 @@ describe('a person’s own list on the wide desk', () => {
     state.layoutList = 'mine';
   });
 
+  // Catches: ↓ on a market that scrolls the page and opens nothing where the watchlist stands outside the desk grid; the grid's own keys hide it everywhere else.
   it('↓ on a focused row opens the next market with no desk grid around the widget', () => {
     render(column());
     act(() => rowOf('BTC-PERP').focus());
@@ -1109,6 +1110,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(chosen).toEqual(['ETH-PERP']);
   });
 
+  // Catches: Alt with ↓ opening the next market instead of moving this one, so the next order goes to a market nobody chose.
   it('Alt with ↓ moves the focused market one place down and says where it is', async () => {
     render(column());
     act(() => rowOf('BTC-PERP').focus());
@@ -1119,6 +1121,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(host.textContent).toContain('BTC-PERP is now 2 of 3.');
   });
 
+  // Catches: a market taken off a list by one key with no way back, or put back at the end of a list somebody ordered by hand.
   it('Delete takes the focused market off, and Undo puts it back in its place', async () => {
     render(column());
     press(rowOf('ETH-PERP'), { key: 'Delete' });
@@ -1131,6 +1134,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(notice()).toBeUndefined();
   });
 
+  // Catches: a sorted view saved over the order a trader made by hand; both are valid lists of the same markets.
   it('a sorted list keeps the hand-made order: moving waits, and My order shows it again', async () => {
     render(column());
     expect($('[data-testid="perps-watchlist-own-order"]')).toBeNull();
@@ -1144,6 +1148,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP', 'PURR-USDC']);
   });
 
+  // Catches: a dropped drag still saving, or the end of a drag opening the market under it, so the next order goes to another market.
   it('a market dragged past another lands there; Escape on the way leaves the list alone', async () => {
     render(column());
     $$('tr[data-symbol]').forEach((row, at) => {
@@ -1166,6 +1171,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(chosen).toEqual([]);
   });
 
+  // Catches: a whole list lost to one press: Undo that brings back an empty list, or leaves the widget on another one.
   it('a list can be deleted from its menu, and Undo brings it back and shows it', async () => {
     render(column());
     click($('[data-testid="perps-watchlist-switch"]'));
@@ -1180,6 +1186,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(state.layoutList).toBe('mine');
   });
 
+  // Catches: / opening the wrong market, because the guess at a misspelled name isn't said to be a guess or a held market comes after a stranger.
   it('/ finds any market from the list and Enter opens it, the nearest spelling too, with the held market first', () => {
     state.polled = { 'p:0xabc:true': { asOf: '', value: [{ symbol: 'ETH-PERP', size: '-2' }] } };
     render(<TestVenueProvider owner="0xabc">{column()}</TestVenueProvider>);
@@ -1194,6 +1201,7 @@ describe('a person’s own list on the wide desk', () => {
     expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
+  // Catches: adding a market that opens it instead, so the ticket changes market while a trader fills a list.
   it('Enter in the add search adds a market and stays for the next one', async () => {
     state.lists = mine(['BTC-PERP']);
     render(column());
@@ -1210,6 +1218,7 @@ describe('a person’s own list on the wide desk', () => {
     expect(chosen).toEqual([]);
   });
 
+  // Catches: a price that fell drawn as a rise, or a repeated price flashing as if the market had traded; the figure is right either way.
   it('a new price tints only the digits that changed; a repeated one tints nothing', () => {
     const priced = (mark: string) => {
       state.tickers = { 'BTC-PERP': ticker('BTC-PERP', { mark }) };
@@ -1232,6 +1241,7 @@ describe('a person’s own list on the wide desk', () => {
 });
 
 describe('frames from the venue', () => {
+  // Catches: the newest price dropped at the end of a burst, so a quiet market keeps showing an old one; every price shown is a real one.
   it('the first shows at once, then the newest four times a second', () => {
     vi.useFakeTimers();
     const shown: number[] = [];

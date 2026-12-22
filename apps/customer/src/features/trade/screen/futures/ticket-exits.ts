@@ -54,8 +54,9 @@ function onStep(price: bigint, basis: ExitBasis): bigint {
 }
 
 export function exitPriceOf(kind: ExitKind, entry: ExitEntry, basis: ExitBasis): ExitPrice {
+  if (entry.unit === 'price')
+    return amountOrNull(entry.text) === null ? { ok: false, reason: 'blank' } : { ok: true, price: entry.text.trim() };
   const typed = positive(entry.text);
-  if (entry.unit === 'price') return entry.text.trim() === '' ? { ok: false, reason: 'blank' } : { ok: true, price: entry.text.trim() };
   if (typed === null) return { ok: false, reason: 'blank' };
   const from = positive(basis.entry);
   if (from === null) return { ok: false, reason: 'no_entry' };

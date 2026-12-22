@@ -1,6 +1,6 @@
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { leverageTimes, type VenueApi, type VenueMarginMode } from '../../venue-api';
-import { SendReviewSheet } from '../../venue/SendReviewSheet';
+import { SendReviewSheet } from '../desk/SendReviewSheet';
 import { useSendReview } from '../../venue/use-send-review';
 import { useVenueApi } from '../../venue/VenueKit';
 import { marginReviewCopy } from './margin-review-copy';

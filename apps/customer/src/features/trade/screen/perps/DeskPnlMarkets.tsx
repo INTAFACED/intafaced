@@ -1,16 +1,19 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { localeNumber } from '@intafaced/i18n/display';
 import { Segmented } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { useVenueRead } from '../../venue/shared-read';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
-import { displayAmount } from '../../../../shared/money';
-import { fmtPrice } from '../../../../data';
+import { fmtPrice, UNKNOWN } from '../../../../data';
 import { useBalance, useDeskView } from '../futures/desk-view';
+import { Explained } from '../futures/explained';
 import { historyCopy } from '../futures/history-copy';
 import { HISTORY_RANGES, rangeStart, type HistoryRange } from '../futures/history-model';
 import { signOf } from '../futures/history-tables';
+import { onDesk } from '../futures/signed';
+import { signedMoney } from '../futures/signed-money';
 import { VENUE_FILLS_KEPT } from './day-results';
 import { pnlByMarket, type MarketPnl } from './pnl-by-market';
 import { pnlCopy } from './pnl-copy';
@@ -65,12 +68,15 @@ export function MarketResults({
   );
   const rows = seen?.rows ?? [];
   const sorting = useDeskTable('pnl-markets', rows, SORT, true, { columnId: 'net', direction: 'desc' });
-  const money = (value: string | null) => (value === null ? '—' : shown(fmtPrice(value, '0.01')));
+  const money = (value: string | null, signed: boolean) => {
+    const text = fmtPrice(value, '0.01');
+    return value === null ? UNKNOWN : shown(signed ? onDesk(signedMoney(value), text) : text);
+  };
   const sum = (key: 'realised' | 'fees' | 'funding' | 'net', label: string, signed: boolean): Column<MarketPnl> => ({
     key,
     label,
     align: 'end',
-    cell: (r) => <span title={r[key] === null ? t('Day unknown') : hideBalances ? undefined : displayAmount(r[key])}>{money(r[key])}</span>,
+    cell: (r) => <Explained words={r[key] === null ? t('Day unknown') : null}>{money(r[key], signed)}</Explained>,
     cellMarks: (r) => ({ 'data-cell': key, ...(signed && !hideBalances ? signOf(r[key]) : {}) }),
   });
   const total = seen?.total;
@@ -95,7 +101,7 @@ export function MarketResults({
       {total && rows.length > 0 ? (
         <p className="pdl-figure lt-num" data-testid="perps-pnl-markets-total">
           <span className="lt-signed" data-direction={hideBalances ? 'flat' : (signOf(total.net ?? total.realised)['data-sign'] ?? 'flat')}>
-            {money(total.net ?? total.realised)} {asset}
+            {money(total.net ?? total.realised, true)} {asset}
           </span>{' '}
           <small className="pdl-note">{t(total.net === null ? 'Markets before costs' : 'Markets after costs')}</small>
         </p>
@@ -110,7 +116,7 @@ export function MarketResults({
             columns={sorting.columns([
               { key: 'market', label: t('Market'), cell: (r) => r.symbol },
               { key: 'trades', label: t('Markets trades'), align: 'end', cell: (r) => String(r.trades) },
-              { key: 'won', label: t('Markets won'), align: 'end', cell: (r) => (r.won === null ? '—' : String(r.won)) },
+              { key: 'won', label: t('Markets won'), align: 'end', cell: (r) => (r.won === null ? UNKNOWN : String(r.won)) },
               sum('realised', t('Markets realised'), true),
               sum('fees', h('Sum fees'), false),
               sum('funding', h('Funding'), true),
@@ -124,11 +130,11 @@ export function MarketResults({
         </div>
       ) : null}
       {fills && fills.value.length >= VENUE_FILLS_KEPT ? (
-        <p className="pdl-note">{h('Fills kept', { count: VENUE_FILLS_KEPT.toLocaleString('en-US') })}</p>
+        <p className="pdl-note">{h('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) })}</p>
       ) : null}
       {seen ? (
         <p className="pdl-note">
-          {t('Markets note', { asset: asset ?? '—' })} {paid === null ? h('Funding unread') : null}
+          {t('Markets note', { asset: asset ?? UNKNOWN })} {paid === null ? h('Funding unread') : null}
         </p>
       ) : null}
     </div>

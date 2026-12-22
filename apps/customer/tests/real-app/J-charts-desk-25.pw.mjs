@@ -418,9 +418,15 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
   const stepSeconds = Number(step[1]) * UNIT[step[2]];
 
   const countdown = page.getByRole('timer');
-  await expect(countdown).toHaveCount(0);
+  await expect(countdown).toBeVisible({ timeout: 20_000 });
   await settingsAt('chart-price');
   const toggle = page.getByTestId('perps-settings-chart-countdown');
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await closeSettings();
+  await expect(countdown).toHaveCount(0);
+  await settingsAt('chart-price');
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
@@ -433,9 +439,9 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
     const { text, name } = await countdown.evaluate((el) => ({ text: el.textContent.trim(), name: el.getAttribute('aria-label') }));
     const now = Date.now() / 1000;
     expect(name).toBe(`Candle closes in ${text}`);
-    const parts = /^(?:(\d+):)?(\d{2}):(\d{2})$/.exec(text);
+    const parts = /^(?:(\d+)h )?(\d+)m(?: (\d+)s)?$/.exec(text);
     expect(parts, `the countdown reads ${text}`).toBeTruthy();
-    const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3]);
+    const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3] ?? 0);
     // Never more than one candle's length nor nothing, so a countdown off by a whole candle fails the gap below.
     expect(shown, `the countdown reads ${text}`).toBeGreaterThan(0);
     expect(shown, `the countdown reads ${text}`).toBeLessThanOrEqual(stepSeconds);
@@ -479,9 +485,8 @@ test(`${J} #4 types an order size in dollars and opens the review: the size in d
   await ticket().getByRole('textbox', { name: 'Size (USDC)', exact: true }).fill(DOLLARS);
   const sized = ticket().getByTestId('perps-ticket-value-size');
   await expect(sized).toHaveAttribute('data-size', SENT);
-  await expect(sized).toHaveText(
-    `Sends ${SENT} ${BASE} at this price, rounded down to the venue’s step of 0.1 ${BASE}. The review has the final size.`,
-  );
+  // The ticket says what is sent, already rounded down to the venue's step, and what that is worth: never the 500 typed.
+  await expect(sized).toHaveText(new RegExp(`^${SENT.replace('.', '\\.')} ${BASE} · ${WORTH}\\.00 USDC( · |$)`));
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   // The review: the base size, and what it comes to in dollars.

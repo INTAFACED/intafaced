@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { marketName, num } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { useWhenSet } from '../../../../shared/outside';
 import {
   draftId,
   keys,
@@ -14,7 +16,6 @@ import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../
 import { SessionStartHere, useSessionWanted } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
-import { useWhenSet } from '../../../../shared/outside';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
@@ -451,14 +452,14 @@ export function VenueCancelMany({
   onDone: () => void;
   spotOnly?: boolean;
   labelOf?: (clientOrderId: string) => string | undefined;
-  asked?: { name: string; ids: readonly string[]; onClose: () => void };
+  asked?: { scope: Scope; onClose: () => void };
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const [ask, signing] = useAsk(run);
   const [label, setLabel] = useState('');
-  const [scope, setScope] = useState<Scope | null>(null);
+  const [scope, setScope] = useState<Scope | null>(asked?.scope ?? null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [answered, setAnswered] = useState<{ facts: ManyFacts; lines: CancelLine[] | null; note: Note } | null>(null);
@@ -502,17 +503,15 @@ export function VenueCancelMany({
     const ids = new Set(was.orders.map((o) => o.venueClientOrderId));
     const now = owner ? await leavingNow(venue, owner, (resting) => resting.filter((o) => ids.has(o.venueClientOrderId))) : null;
     if (!now) return { why: t('Cancel many unread') };
-    return losesTheSame(was, now) ? 'same' : 'changed';
+    return losesTheSame(was, now) && (!asked || restTheSame(was.orders, now.orders)) ? 'same' : 'changed';
   }
 
+  useWhenSet(asked?.scope ?? null, open);
   function open(s: Scope) {
     setAnswered(null);
     setScope(s);
     void review.open(s);
   }
-  useWhenSet(asked ? `${asked.name}:${asked.ids.join()}` : null, () => {
-    if (asked) open({ kind: 'asked', name: asked.name, ids: asked.ids });
-  });
   function close() {
     if (sending.current) return;
     review.close();
@@ -650,15 +649,15 @@ export function VenueCancelMany({
               {t('Cancel too many', { count, most, venue: status.venue.displayName })}
             </p>
           ) : null}
-          {scope.kind === 'asked' && facts && !lines ? (
+          {asked && !lines ? (
             <ul data-testid="venue-cancel-asked">
-              {facts.orders.map((o) => (
+              {facts?.orders.map((o) => (
                 <li key={o.venueClientOrderId}>
                   {t('Cancel asked one', {
                     side: t(o.side === 'buy' ? 'Buy' : 'Sell'),
-                    amount: displayAmount(o.remaining),
-                    symbol: o.symbol,
-                    price: displayAmount(o.trigger?.price ?? o.price),
+                    amount: num.exact(o.remaining),
+                    symbol: marketName(o.symbol),
+                    price: num.exact(o.trigger?.price ?? o.price),
                   })}
                 </li>
               ))}
@@ -685,18 +684,29 @@ export function VenueCancelMany({
   );
 }
 
+const restTheSame = (was: readonly VenueOrder[], now: readonly VenueOrder[]): boolean =>
+  was.length === now.length &&
+  was.every((order, i) => {
+    const other = now[i]!;
+    return (
+      order.venueClientOrderId === other.venueClientOrderId &&
+      cmp(order.remaining, other.remaining) === 0 &&
+      cmp(order.trigger?.price ?? order.price, other.trigger?.price ?? other.price) === 0
+    );
+  });
+
 function cancelTitle(t: T, scope: Scope): string {
   switch (scope.kind) {
     case 'market':
       return t('Cancel market title', { symbol: scope.symbol });
     case 'selected':
       return t('Cancel selected title');
+    case 'asked':
+      return t('Cancel asked title', { name: scope.name });
     case 'spot':
       return t('Cancel spot title');
     case 'label':
       return t('Cancel label title', { label: scope.label });
-    case 'asked':
-      return t('Cancel asked title', { name: scope.name });
     case 'all':
       return t('Cancel every title');
   }

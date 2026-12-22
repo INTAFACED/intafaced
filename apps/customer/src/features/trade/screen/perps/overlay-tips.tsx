@@ -44,7 +44,7 @@ function readsWhole(el: Element, words: string): boolean {
   return [el, ...el.querySelectorAll('*')].every((one) => one.scrollWidth <= one.clientWidth + 1 || one.clientWidth === 0);
 }
 
-export function heldTitles() {
+function heldTitles() {
   const held = new Map<Element, { title: string; named: boolean }>();
   const take = (el: Element) => {
     const title = el.getAttribute('title');

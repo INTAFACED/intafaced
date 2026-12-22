@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import ajvFormats from 'ajv-formats';
-import { NO_INPUT, procedureSchemaFiles, type ProcedureRecord, type ProcedureSample } from './procedure.js';
+import { NO_INPUT, type ProcedureRecord, type ProcedureSample } from './procedure.js';
 
 const NAMED_CODES: ReadonlySet<string> = new Set(['custom', 'invalid_format']);
 
@@ -10,9 +10,9 @@ interface ExportedRecord {
   readonly inputOptional?: true;
 }
 
-export function sampleDisagreements(records: readonly ProcedureRecord[], committed: Readonly<Record<string, string>>): string[] {
+export function sampleDisagreements(records: readonly ProcedureRecord[], exports: Readonly<Record<string, string>>): string[] {
   const exported: Record<string, ExportedRecord> = {};
-  for (const text of Object.values(committed)) {
+  for (const text of Object.values(exports)) {
     const file: { procedures: Record<string, ExportedRecord> } = JSON.parse(text);
     Object.assign(exported, file.procedures);
   }
@@ -22,7 +22,7 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], committ
   for (const record of records) {
     const json = exported[record.name];
     if (json === undefined) {
-      out.push(`${record.name}: not in procedures/${record.service}.schema.json`);
+      out.push(`${record.name}: not in the JSON export`);
       continue;
     }
     const validate = json.input === null ? undefined : ajv.compile(json.input);
@@ -49,24 +49,46 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], committ
   return out;
 }
 
-export function committedProcedureSchemas(dir: URL): Record<string, string> {
-  const names = readdirSync(dir).filter((name) => name.endsWith('.schema.json'));
-  return Object.fromEntries(names.sort().map((name) => [name, readFileSync(new URL(name, dir), 'utf8')]));
+export const RUST_READ_SERVICES = ['svc-academy', 'svc-bank', 'svc-dex', 'svc-tax'] as const;
+
+export function rustRecordFiles(records: readonly ProcedureRecord[]): Record<string, string> {
+  return Object.fromEntries(
+    RUST_READ_SERVICES.map((service) => {
+      const calls = records
+        .filter((r) => r.service === service)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(({ name, module, transport, path, access, refusals, samples, ...record }) => [
+          name,
+          {
+            service,
+            module,
+            transport,
+            ...('kind' in record ? { kind: record.kind } : { method: record.method }),
+            path,
+            access,
+            refusals,
+            samples,
+          },
+        ]);
+      const file = {
+        $comment:
+          'What the Rust tests read of these calls. Written by `procedures:write`, held by procedure-registry.test.ts. Do not edit by hand.',
+        procedures: Object.fromEntries(calls),
+      };
+      return [`${service}.schema.json`, `${JSON.stringify(file, null, 2)}\n`];
+    }),
+  );
 }
 
-export function procedureSchemaDrift(
-  committed: Readonly<Record<string, string>>,
-  records: readonly ProcedureRecord[],
-  write: string,
-): string[] {
-  const wanted = procedureSchemaFiles(records);
-  const out: string[] = [];
-  for (const name of Object.keys(wanted)) {
-    if (!(name in committed)) out.push(`procedures/${name} is missing: run \`${write}\``);
-    else if (JSON.stringify(JSON.parse(committed[name] ?? '')) !== JSON.stringify(JSON.parse(wanted[name] ?? '')))
-      out.push(`procedures/${name} is not what its records say: run \`${write}\``);
-  }
-  for (const name of Object.keys(committed))
-    if (!(name in wanted)) out.push(`procedures/${name} holds no service's records: run \`${write}\`, which deletes it`);
-  return out;
+export function rustRecordDrift(dir: URL, records: readonly ProcedureRecord[]): string[] {
+  const wanted = rustRecordFiles(records);
+  const names = readdirSync(dir).filter((name) => name.endsWith('.schema.json'));
+  const committed = Object.fromEntries(names.map((name) => [name, readFileSync(new URL(name, dir), 'utf8')]));
+  const same = (name: string) =>
+    name in committed &&
+    name in wanted &&
+    JSON.stringify(JSON.parse(committed[name] ?? '')) === JSON.stringify(JSON.parse(wanted[name] ?? ''));
+  return [...new Set([...Object.keys(wanted), ...names])]
+    .filter((name) => !same(name))
+    .map((name) => `procedures/${name} is not what its records say: run \`pnpm --filter @intafaced/contracts procedures:write\``);
 }

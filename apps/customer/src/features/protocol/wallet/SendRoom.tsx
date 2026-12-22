@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useProduct } from '../../../shared/product';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
@@ -8,6 +9,7 @@ import { isRegionBlocked, RegionContext } from '../region';
 import { WALLET_SECTIONS } from '../routes';
 import { ConnectPanel } from './ConnectPanel';
 import { APP_CHAIN_ID } from './eip1193';
+import { SendDesk } from './SendDesk';
 import { SendPanel } from './SendPanel';
 import { useSendTokens } from './send-tokens';
 import { sameAddress } from './transfer';
@@ -46,6 +48,24 @@ export function SendRoom() {
       ? byAddress(suggested)
       : (list.tokens.find((token) => token.id === picked) ?? null);
   const chainId = chosen?.chainId ?? APP_CHAIN_ID;
+  const desktop = useProduct() === 'desktop';
+  const sendPanel = <SendPanel to={query.get('to') ?? ''} asked={asked !== null} list={list} chosen={chosen} onPick={setPicked} />;
+  if (desktop)
+    return (
+      <SendRegionNotice>
+        <WalletProvider scope={WALLET_SECTIONS.send} chainId={chainId}>
+          <div className="wl-flow" lang={frame.lang} data-route="wallet">
+            <SendDesk
+              title={frame.title}
+              section={frame.deskSections}
+              list={list}
+              form={sendPanel}
+              wallet={<ConnectPanel chainId={chainId} />}
+            />
+          </div>
+        </WalletProvider>
+      </SendRegionNotice>
+    );
   return (
     <SendRegionNotice>
       <WalletProvider scope={WALLET_SECTIONS.send} chainId={chainId}>
@@ -54,11 +74,7 @@ export function SendRoom() {
             title={frame.title}
             state={{ kind: 'ready' }}
             section={frame.sections}
-            step={
-              <div className="lt-stack">
-                <SendPanel to={query.get('to') ?? ''} asked={asked !== null} list={list} chosen={chosen} onPick={setPicked} />
-              </div>
-            }
+            step={<div className="lt-stack">{sendPanel}</div>}
             summary={<ConnectPanel chainId={chainId} />}
           />
         </div>

@@ -139,6 +139,10 @@
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
 }
+/* The chosen row alone is coloured: its last cell, pinned over the row's end for the keys, would cover half a figure. */
+.pdm-table .lt-table tbody tr[data-selected] td {
+  background: none;
+}
 /* The redesign's chosen market: its row tinted about 13% in the colour of the panel's link square. */
 [data-type='watchlist']:has(.color-chip[data-group='1']) {
   --pdm-pick: var(--lit-link-3);
@@ -152,12 +156,10 @@
 [data-type='watchlist']:has(.color-chip[data-group='4']) {
   --pdm-pick: var(--lit-link-4);
 }
-[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected],
-[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] td {
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
   background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
 }
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected],
-[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] td {
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
 }
 .pdm-table .lt-market-pick {
@@ -354,7 +356,7 @@
 
 /* A new price tints only the digits that changed, and fades. */
 .pdm-tick {
-  animation: pdm-tick 900ms var(--if-ease-out, ease-out);
+  animation: pdm-tick 900ms var(--lit-ease);
 }
 .pdm-tick[data-way='up'] {
   --pdm-way: var(--lit-up-text);
@@ -385,10 +387,10 @@
   opacity: 0.5;
 }
 .pdm-table .lt-table tbody tr[data-drop='before'] td {
-  box-shadow: inset 0 2px 0 var(--lit-text-1);
+  box-shadow: inset 0 0.125rem 0 var(--lit-text-1);
 }
 .pdm-table .lt-table tbody tr[data-drop='after'] td {
-  box-shadow: inset 0 -2px 0 var(--lit-text-1);
+  box-shadow: inset 0 -0.125rem 0 var(--lit-text-1);
 }
 
 /* The keys that move a row of a person's own list or take it off. With a pointer that hovers they lie over that row's
@@ -611,7 +613,7 @@
 .pdm-search[data-summit] .pdm-hit-kind,
 .pdm-find .pdm-hit-kind {
   flex: none;
-  padding-inline: 0.3rem;
+  padding-inline: 0.3125rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: 0.25rem;
   font-size: var(--lit-type-micro-size);

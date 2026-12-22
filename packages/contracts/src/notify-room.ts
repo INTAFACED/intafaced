@@ -150,6 +150,7 @@ export const alertTriggerSchema = z.object({
   condition: z.enum(ALERT_CONDITIONS),
   targetPrice: z.string().min(1).max(64),
   markPrice: z.string().min(1).max(64),
+  source: z.enum(ALERT_SOURCES).nullable().optional(),
   firedAt: date,
   notificationId: z.string().nullable(),
   deliveries: z.array(notifyDeliverySchema).max(8).optional(),
