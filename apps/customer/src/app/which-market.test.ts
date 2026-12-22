@@ -123,8 +123,8 @@ describe('a name that is two markets', () => {
   // Catches: closing or trading the busier market while the person's position is in the other one.
   it('offers the one a person holds first; closing takes it, and asks only when they hold both', () => {
     expect(answered('long nvda $200', ['io:NVDA-PERP'], 'xyz:NVDA').rows.map((row) => [row.key, row.tag])).toEqual([
-      ['which:io:NVDA-PERP', 'You have it'],
-      ['which:xyz:NVDA-PERP', 'On your desk'],
+      ['which:io:NVDA-PERP', 'Held'],
+      ['which:xyz:NVDA-PERP', 'On desk'],
     ]);
     expect(opens('close nvda', ['io:NVDA-PERP'])).toEqual(['io:NVDA-PERP']);
     expect(opens('sell half my nvda', ['io:NVDA-PERP'])).toEqual(['io:NVDA-PERP']);
