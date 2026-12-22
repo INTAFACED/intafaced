@@ -149,6 +149,8 @@ describe('older candles on the desk chart', () => {
     await view(-3, 90);
     await draw(bars(5000, 5240));
     whole(4280, 5240);
+    range = { from: 140, to: 246 };
+    drawnAt = 240;
     await draw(bars(1760, 2000), 'BTC:5m');
     whole(1760, 2000);
     expect(asked).toHaveLength(2);
