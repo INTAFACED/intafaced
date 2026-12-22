@@ -317,6 +317,26 @@ if (!db) {
       await reconciles(parseAmount('50'));
     });
 
+    // Catches: a coupon used twice for one order, or for more orders than it holds, when orders arrive together.
+    it('a lower-fee coupon covers each order once and no more orders than it holds', async () => {
+      const c = await live({
+        budget: null,
+        reward: null,
+        vouchers: { claimBy: later(24 * HOUR), useBy: later(48 * HOUR), feeSaver: { discountBps: 5000, orders: 2 } },
+      });
+      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-FEE', actor: A });
+      await vouchers.claim({ code: 'TEST-FEE', accountId: ME, source: ADDRESS });
+      const take = async (orderKey: string, accountId = ME) => (await vouchers.feeSaver({ accountId, orderKey, mode: 'take' })).coupon;
+      expect(await take('order:x', YOU)).toBeNull();
+      const same = await Promise.all([take('order:1'), take('order:1')]);
+      expect(same.map((coupon) => coupon?.sequence)).toEqual([1, 1]);
+      const last = await Promise.all([take('order:2'), take('order:3')]);
+      expect(last.filter(Boolean)).toMatchObject([{ sequence: 2, discountBps: 5000 }]);
+      expect(await take('order:4')).toBeNull();
+      expect((await take('order:1'))?.sequence).toBe(1);
+      expect(await db.sql`SELECT 1 FROM campaigns.fee_saver_uses WHERE account_id = ${ME}`).toHaveLength(2);
+    });
+
     it('redemptions count against the per-customer and total limits; a campaign with its limit blank pays nothing', async () => {
       await fundPot('50');
       const c = await live({ limits: { perCustomer: { count: 2, periodSeconds: 3600 }, totalRedemptions: 3 } });
