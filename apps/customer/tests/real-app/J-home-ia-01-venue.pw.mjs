@@ -244,7 +244,7 @@ test(`${J} #1 Home's total adds what the wallet, the venue account and the partn
   // Each part with its source and its own as-of time.
   const wallet = partOf(standing, 'wallet');
   await expect(wallet).toHaveAttribute('data-state', 'read');
-  await expect(wallet.getByTestId('standing-part-label')).toHaveText(`Your wallet on Base Sepolia test network`);
+  await expect(wallet.getByTestId('standing-part-label')).toHaveText(`Your wallet on Base Sepolia`);
   await expect(wallet.getByTestId('standing-part-source')).toHaveText('read from the chain');
   // The wallet's time is the time of the chain block it was read at: no older than the newest block before Home opened,
   // no newer than the newest block now.

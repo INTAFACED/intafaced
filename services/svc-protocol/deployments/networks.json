@@ -1,7 +1,7 @@
 [
   {
     "chainId": 84532,
-    "name": "Base Sepolia test network",
+    "name": "Base Sepolia",
     "kind": "testnet",
     "nativeCurrency": null,
     "rpcUrls": null,
@@ -12,7 +12,7 @@
   },
   {
     "chainId": 31337,
-    "name": "Local test chain",
+    "name": "Local chain",
     "kind": "local",
     "nativeCurrency": null,
     "rpcUrls": null,

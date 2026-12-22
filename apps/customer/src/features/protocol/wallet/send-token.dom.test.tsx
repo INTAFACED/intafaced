@@ -98,7 +98,7 @@ it('from Home, the coin the venue takes is chosen on its own network, each token
   act(() => root!.unmount());
   usdc = 250_000_000n;
   await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
-  expect(document.body.textContent).toContain('Sent on Arbitrum Sepolia test network.');
+  expect(document.body.textContent).toContain('Sent on Arbitrum Sepolia.');
   expect(review().disabled).toBe(true);
   expect(form().textContent).toContain('Enter the amount to send.');
   await type(0, '250.000001');
@@ -132,7 +132,7 @@ it('a wallet with no coin for the network fee is told so before Review, and show
   await open(`?to=${FRIEND}&pick=${DEPOSIT.token}`);
   await type(0, '100');
   expect(review().disabled).toBe(true);
-  expect(form().textContent).toContain('This wallet holds no ETH on Arbitrum Sepolia test network.');
+  expect(form().textContent).toContain('This wallet holds no ETH on Arbitrum Sepolia.');
   expect(form().querySelector('a')?.getAttribute('href')).toBe('/wallet/venue');
 });
 

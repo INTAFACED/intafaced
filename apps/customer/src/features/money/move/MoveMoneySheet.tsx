@@ -37,6 +37,7 @@ import { DESK_PATH } from '../../../app/way-in';
 import { RefusalReference } from '../../../shared/refusal-reference';
 import {
   APP_CHAIN_ID,
+  BetaMoney,
   canonicalAmount,
   createVenueAccountApi,
   createVenueWalletApi,
@@ -403,6 +404,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const plain = (children: ReactNode, foot?: ReactNode) => (
     <Sheet title={t('Title')} onClose={onClose} tabs={seg} foot={foot}>
       {children}
+      {routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
     </Sheet>
   );
 
