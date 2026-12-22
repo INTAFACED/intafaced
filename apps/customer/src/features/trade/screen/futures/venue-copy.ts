@@ -32,6 +32,8 @@ export const MARKET_RULE_WORDS = {
   'Home market': 'Home market',
   session_open: '{home}: open, as the venue reports it',
   session_off_hours: '{home}: closed, as the venue reports it',
+  session_open_scheduled: '{home}: open, by the hours {by} publishes',
+  session_off_hours_scheduled: '{home}: closed, by the hours {by} publishes',
   'Off-hours mode': 'The venue’s off-hours mode',
   'Off-hours band': 'Off-hours price band',
   'Off-hours leverage': 'Most leverage off hours',
@@ -41,6 +43,10 @@ export const MARKET_RULE_WORDS = {
   'Off-hours rule': 'What the venue refuses off hours',
   'Session unknown notice':
     '{venue} publishes no home-market hours or session for {symbol}, a market a HIP-3 deployer lists: it may trade while its home market is closed, priced under the deployer’s own rules.',
+  'Session unknown today notice':
+    'It is not published whether the home market of {symbol} is open now. {symbol} still trades on {venue}, and its price may have no open market behind it.',
+  'Off-hours scheduled notice':
+    '{home} is closed, by the hours {by} publishes. {symbol} still trades on {venue}, at a price with no open market behind it.',
   'Off-hours notice': '{venue} reports {home} closed: {symbol} is in the venue’s off-hours mode. The venue’s own rule: {rule}',
   'Open interest': 'Open interest',
   'Open interest value': '{size} {base} open, as the venue reports it',
