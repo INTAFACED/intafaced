@@ -161,6 +161,10 @@ for (const [width, height] of [
     await expect(review.getByRole('button', { name: 'Confirm close', exact: true })).toHaveCount(0);
     await shot(page, `close-starts-session-${width}`);
     await review.getByRole('button', { name: 'Start trading session', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Check before you sign', exact: true })
+      .getByRole('button', { name: 'Continue in wallet', exact: true })
+      .click({ timeout: 20_000 });
     await expect(review.getByTestId('venue-session-ready')).toBeFocused({ timeout: 20_000 });
     expect(world.intents).toEqual([]);
     await review.getByRole('button', { name: 'Confirm close', exact: true }).click();

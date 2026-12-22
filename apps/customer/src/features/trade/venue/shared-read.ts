@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useSyncExternalStore } 
 import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
+import { watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { isNotOffered } from '../venue-api';
@@ -255,6 +256,18 @@ function restart(entry: Entry) {
   start(entry);
 }
 
+const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
+  state: ['b:', 'p:', 'perps-account-summary:'],
+  orders: ['o:'],
+  fills: ['f:'],
+};
+
+function readMoved(owner: string, part: AccountPart) {
+  for (const entry of entries.values()) {
+    if (SHOWN_BY[part].some((shown) => `${entry.key.toLowerCase()}:`.startsWith(`${shown}${owner}:`))) restart(entry);
+  }
+}
+
 export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);
 }
@@ -378,7 +391,9 @@ function watchTheLink(): () => void {
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', shown);
   const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
+  const stopMoves = watchAccountMoves(readMoved);
   return () => {
+    stopMoves();
     page?.removeEventListener('visibilitychange', shown);
     stopLink();
   };
