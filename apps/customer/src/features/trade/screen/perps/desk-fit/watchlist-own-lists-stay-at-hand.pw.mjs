@@ -55,6 +55,15 @@ for (const [width, height] of [
     await menu.getByRole('menuitemradio', { name: 'Majors' }).click();
     await expect.poll(order).toEqual(SYMBOLS);
     await expect(key).toBeFocused();
+    const [first, last4, list4] = [
+      await boxOf(rows.first()),
+      await boxOf(rows.last()),
+      await boxOf(panel.getByTestId('venue-contract-list')),
+    ];
+    expect(last4.bottom, `four markets lie whole in view: ${JSON.stringify({ first, last4, list4 })}`).toBeLessThanOrEqual(
+      list4.bottom + 1,
+    );
+    expect((await boxOf(key)).bottom, 'the list has its name above it').toBeLessThanOrEqual(first.top);
     for (const label of ['Mark', '24h %'])
       await expect(row('BTC-PERP').locator(`td[data-label="${label}"]`)).toBeInViewport({ ratio: 0.95 });
 
@@ -85,6 +94,8 @@ for (const [width, height] of [
     await page.keyboard.press('Delete');
     await expect.poll(order).toEqual(['BTC-PERP', 'XSTK-PERP', 'ETH-PERP']);
     await expect(panel.getByTestId('perps-watchlist-notice')).toHaveText('BTC-USDC is off Majors.');
+    const [strip, last] = [await boxOf(panel.locator('.pdm-notice')), await boxOf(row('ETH-PERP'))];
+    expect(strip.top, 'the Undo strip covers no market').toBeGreaterThanOrEqual(last.bottom - 0.5);
     await shoot('removed');
     await panel.getByTestId('perps-watchlist-undo').click();
     await expect.poll(order).toEqual(['BTC-PERP', 'XSTK-PERP', 'ETH-PERP', 'BTC-USDC']);
@@ -100,6 +111,10 @@ for (const [width, height] of [
     await shoot('find');
     await page.keyboard.type('etherium');
     await expect(search.getByRole('row', { selected: true })).toHaveAttribute('data-symbol', 'ETH-PERP');
+    const fills = await search.evaluate((popup) =>
+      [popup, popup.querySelector('[data-lit]')].map((el) => getComputedStyle(el).backgroundColor),
+    );
+    expect(fills[1], 'the market Enter opens is marked').not.toBe(fills[0]);
     const after = await boxOf(field);
     expect(after.top, 'the field stays put while the results change').toBeCloseTo(before.top, 0);
     expect((await boxOf(search)).bottom, 'the list stays in view under its search').toBeLessThanOrEqual((await boxOf(rows.first())).top);
@@ -112,3 +127,25 @@ for (const [width, height] of [
     await expect(key).toHaveText('Majors', { timeout: 30_000 });
     await expect.poll(order).toEqual(['BTC-PERP', 'XSTK-PERP', 'ETH-PERP', 'BTC-USDC']);
   });
+
+test("desk at 1440x900: a widget head's search forgives a slip and shows its markets whole, at the top of the desk and at its foot", async ({
+  page,
+}) => {
+  await openDesk(page, 1440, 900, () => publishLiveFigures(page));
+  const results = page.getByTestId('perps-head-search-results');
+  for (const id of ['perps-depth', 'perps-blotter']) {
+    const head = page.getByTestId(id).locator('.pd-panel-head').first();
+    await head.getByTestId('perps-market-search-open').click();
+    await expect(results).toHaveCount(0);
+    await page.keyboard.type('bct');
+    const first = results.getByRole('option', { selected: true });
+    await expect(first).toHaveAttribute('data-symbol', 'BTC-PERP');
+    const [box, field] = [await boxOf(results), await boxOf(head.locator('.pd-panel-search input'))];
+    expect(box.left >= 0 && box.right <= 1440 && box.top >= 0 && box.bottom <= 900, `${id}: ${JSON.stringify(box)}`).toBe(true);
+    expect(box.top >= field.bottom || box.bottom <= field.top, `${id}: the field stays in view`).toBe(true);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/watchlist-head-search-${id}.png` });
+    await page.keyboard.press('Enter');
+    await expect(results).toHaveCount(0);
+  }
+  await expect(page.getByTestId('perps-blotter').getByRole('button', { name: 'Showing BTC only. Show every market' })).toBeVisible();
+});

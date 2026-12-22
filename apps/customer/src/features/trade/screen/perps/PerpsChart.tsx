@@ -655,7 +655,7 @@ export function PerpsChart({
             spot={spot ? { onPickPrice: inSummit ? undefined : spot.onPickPrice } : undefined}
           />
         </div>
-        {spot?.below ? (
+        {spot?.below && (!inSummit || spot.domOpen) ? (
           <div className="pdc-below" data-testid="perps-chart-below">
             {spot.below}
           </div>

@@ -1,4 +1,5 @@
 import { PERPS_LIST } from './markets-logic';
+import { useBothKinds } from '../desk/both-kinds';
 import { mixedMarketNamed } from '../desk/mixed-markets';
 import { spotSummitDesk, widePanelTypesOf } from '../desk/spot-summit';
 import { withTableView } from './table-views';
@@ -91,7 +92,8 @@ function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   return ids;
 }
 
-export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) {
+export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) {
+  const parts = useBothKinds(given);
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
@@ -250,7 +252,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
     applyLink(change);
     return true;
   };
-  const tabsLink = useTabMarkets(wide, state, deskMarket, receive, () => {
+  const tabsLink = useTabMarkets(wide && parts.kind === 'perpetual', state, deskMarket, receive, () => {
     if (!held) setState({ ...first });
   });
   const chooseMarket = (symbol: string) => {
