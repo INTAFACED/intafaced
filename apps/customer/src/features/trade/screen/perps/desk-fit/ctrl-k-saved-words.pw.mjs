@@ -42,7 +42,7 @@ test('a line is saved under a word, used with another market and amount, renamed
   await input.press('Enter');
   const review = page.getByTestId('venue-review');
   await expect(review).toBeVisible();
-  await expect(page.locator('dialog:modal')).toContainText('no more than your 100 USDC');
+  await expect(page.locator('dialog:modal')).toContainText('for your $100 risk');
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
 

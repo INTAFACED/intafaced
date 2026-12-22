@@ -95,6 +95,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { fillEstimate, freeFor, openingCost, ticketFigures, type Quotes } from './ticket-figures';
 import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
+import { RiskLossRow, type RiskPlan } from './RiskLossRow';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
 import {
@@ -116,6 +117,7 @@ import { nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from '
 import { sizeBelowMinimum, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
+import { centsMoney, typedMoney } from './loss-words';
 import { lossInCents, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -338,7 +340,7 @@ export function Ticket({
     preview: AsOf<VenuePreview>;
     expiresAt: number | null;
     priceCorrected: { asked: string; applied: string } | null;
-    plan: { risk: string; stop: string; loss: string } | null;
+    plan: RiskPlan | null;
     worth: string | null;
     exits: ExitLeg[];
     together: SentTogether | null;
@@ -1041,6 +1043,8 @@ export function Ticket({
     const deadline = marketDeadline(expiresAt, preview.data.asOf);
     if (deadline !== null && !(deadline > Date.now())) return setProblem(t('Quote expired'));
     setTierAccepted(false);
+    const stopLeg = exitLegs.find(([kind]) => kind === 'stop_loss')?.[1];
+    const atStop = stopLeg === undefined ? null : exitResultAt(stopLeg, exitBasisNow);
     setReview({
       request: id,
       intent,
@@ -1050,8 +1054,9 @@ export function Ticket({
       plan: sized?.ok
         ? {
             risk: canonicalDecimal(risk),
-            stop: canonicalDecimal(exitLegs.find(([kind]) => kind === 'stop_loss')?.[1] ?? stopLoss),
+            stop: canonicalDecimal(stopLeg ?? stopLoss),
             loss: sized.lossAtStop,
+            estimate: atStop?.afterFees ? atStop.money : null,
           }
         : null,
       worth,
@@ -1557,7 +1562,7 @@ export function Ticket({
       </div>
       {fromRisk ? (
         <Field
-          label={t('Risk amount', { asset: market.quoteAsset })}
+          label={desktop ? e('Risk amount', { asset: market.quoteAsset }) : t('Risk amount', { asset: market.quoteAsset })}
           inputMode="decimal"
           value={risk}
           onChange={(event) => {
@@ -1926,17 +1931,25 @@ export function Ticket({
                 data-loss={sized.ok ? sized.lossAtStop : undefined}
                 data-reason={sized.ok ? undefined : sized.reason}
               >
-                {sized.ok
-                  ? t('Sized from risk', {
-                      size: sized.size,
-                      base: market.baseAsset,
-                      risk: displayAmount(canonicalDecimal(risk)),
-                      asset: market.quoteAsset,
-                      stop: displayAmount(canonicalDecimal(stopLoss)),
-                      lot: market.lotSize,
-                      loss: displayCents(lossShown),
-                    })
-                  : riskRefusal(sized, side)}
+                {!sized.ok
+                  ? riskRefusal(sized, side)
+                  : desktop && lossShown !== undefined
+                    ? e('Sized from risk', {
+                        size: sized.size,
+                        base: market.baseAsset,
+                        risk: typedMoney(canonicalDecimal(risk), market.quoteAsset),
+                        lot: market.lotSize,
+                        most: e('At most', { amount: centsMoney(lossShown, market.quoteAsset) }),
+                      })
+                    : t('Sized from risk', {
+                        size: sized.size,
+                        base: market.baseAsset,
+                        risk: displayAmount(canonicalDecimal(risk)),
+                        asset: market.quoteAsset,
+                        stop: displayAmount(canonicalDecimal(stopLoss)),
+                        lot: market.lotSize,
+                        loss: displayCents(lossShown),
+                      })}
               </p>
             ) : null}
             {waiting ? (
@@ -2470,19 +2483,7 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  {review.plan ? (
-                    <div>
-                      <dt>{t('Loss at stop')}</dt>
-                      <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
-                        {t('Loss at stop value', {
-                          loss: displayAmount(lossInCents(review.plan.loss, review.plan.risk)),
-                          risk: displayAmount(review.plan.risk),
-                          stop: displayAmount(review.plan.stop),
-                          asset: market.quoteAsset,
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
+                  {review.plan ? <RiskLossRow plan={review.plan} quote={market.quoteAsset} /> : null}
                   {review.priceCorrected ? (
                     <div>
                       <dt>{r('Price moved')}</dt>

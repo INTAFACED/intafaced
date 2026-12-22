@@ -584,9 +584,8 @@ function closesAll({ keep, only, awaits }: Extract<SearchAsk, { verb: 'close-all
   if (absent) return alone(t('Kept not held', { coin: nameOf(absent.coin) }));
   const stays = new Set(kept.flatMap((one) => one.held.map(({ symbol }) => symbol)));
   const shuts = every.filter((one) => !stays.has(one.symbol) && (only === null || isOne(only, one)));
-  const [first, more] = shuts;
-  if (!first) return alone(t(only === null ? 'Nothing else open' : 'None of those', { only: only ? t(only) : '' }));
-  if (!more) return { ...answer([closeRow(first, 100, world)].flatMap((row) => row ?? [])), alone: true };
+  const count = shuts.length;
+  if (!count) return alone(only === null ? t('Nothing else open') : t('None of those', { only: t(only, { count }) }));
   const names = shuts.map((one) => `${coinOfMarket(markets, one.symbol)?.coin ?? one.symbol} ${t(one.side)}`).join(', ');
   return {
     ...answer([
@@ -594,13 +593,13 @@ function closesAll({ keep, only, awaits }: Extract<SearchAsk, { verb: 'close-all
         key: `close-all:${only ?? ''}`,
         label: keep.length
           ? t('Close all but', { coins: keep.map(nameOf).join(', ') })
-          : t('Close count', { count: shuts.length, only: only ? t(only) : t('open positions') }),
+          : t('Close count', { count, only: t(only ?? 'open positions', { count }) }),
         hint: names,
         tag: t('Position'),
         icon: 'scale',
         act: {
           do: 'desk',
-          desk: coinOfMarket(markets, first.symbol)?.desk ?? '',
+          desk: shuts.flatMap((one) => coinOfMarket(markets, one.symbol)?.desk ?? [])[0] ?? '',
           ask: { kind: 'close-all', keep: [...stays], ...(only ? { only } : {}) },
         },
       },

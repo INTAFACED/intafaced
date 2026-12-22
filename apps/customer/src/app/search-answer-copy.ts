@@ -1,3 +1,4 @@
+import { AT_MOST, GAIN_AT_TARGET, LOSS_AT_STOP, RESULT_AT_STOP, RESULT_AT_TARGET } from '../features/trade/screen/futures/loss-words';
 import { defineCopy } from '../shared/i18n';
 
 export const searchAnswerCopy = defineCopy('customer.search-answers', {
@@ -93,10 +94,10 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   Times: '{times}×',
   Limit: 'Limit',
   'Entry est': 'Entry est.',
-  'Loss at stop': 'Loss at stop',
-  'Result at stop': 'P&L at stop',
-  'Gain at target': 'Gain at target',
-  'Result at target': 'P&L at target',
+  'Loss at stop': LOSS_AT_STOP,
+  'Result at stop': RESULT_AT_STOP,
+  'Gain at target': GAIN_AT_TARGET,
+  'Result at target': RESULT_AT_TARGET,
   'Liq est': 'Liq. est.',
   'No stop': 'No stop',
   'No target': 'No target',
@@ -104,7 +105,7 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   Unavailable: 'Unavailable',
   'Stop choice': 'Stop {price}',
   'Target at': 'Target {price}',
-  'Worst loss': 'Worst loss {amount}',
+  'At most': AT_MOST,
   'Opening fee': 'Opening fee {amount}',
   'Fee unavailable': 'Opening fee unavailable',
   'Fees and stop': 'Loss and gain include fees. A stop can fill worse.',
@@ -168,11 +169,11 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   'None of those': 'You have no open {only}.',
   'Close all but': 'Close everything except {coins}',
   'Close count': 'Close your {count} {only}',
-  'open positions': 'open positions',
-  longs: 'longs',
-  shorts: 'shorts',
-  winners: 'winners',
-  losers: 'losers',
+  'open positions': { one: 'open position', other: 'open positions' },
+  longs: { one: 'long', other: 'longs' },
+  shorts: { one: 'short', other: 'shorts' },
+  winners: { one: 'winner', other: 'winners' },
+  losers: { one: 'loser', other: 'losers' },
 });
 
 export type AnswerCopy = Pick<ReturnType<typeof searchAnswerCopy.useCopy>, 't'>['t'];

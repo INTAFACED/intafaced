@@ -287,10 +287,10 @@ describe('a whole trade in one line', () => {
     expect(row.label).toMatch(/^Long 0\.\d+ BTC$/);
     const fact = (key: string) => row.trade?.facts.find((one) => one.key === key);
     expect(fact('entry')?.value).toBe('50,000');
-    expect(fact('stop')).toMatchObject({ label: 'Loss at stop', trend: 'loss' });
+    expect(fact('stop')).toMatchObject({ label: 'Loss at stop, est.', trend: 'loss' });
     expect(fact('target')).toMatchObject({ label: 'Gain at target', trend: 'gain' });
     expect(row.trade?.rule?.target?.label).toMatch(/^Target [\d,]+ 2R$/);
-    expect(row.trade?.lines.join(' ')).toContain('Worst loss $');
+    expect(row.trade?.lines.join(' ')).toContain('At most $');
   });
 
   // Catches: a hidden balance read from the loss, the gain or the largest size in the box.
@@ -368,7 +368,9 @@ describe('several steps on what is held', () => {
     const markets = [...MARKETS, market('SOL', 'Solana', '100')];
     expect(handed('close everything except btc', { ...three, markets })).toEqual([{ kind: 'close-all', keep: ['BTC-PERP'] }]);
     expect(handed('close everything', { account })).toEqual([{ kind: 'close-all', keep: [] }]);
-    expect(handed('close shorts', { account })).toEqual([{ kind: 'close', symbol: 'ETH-PERP', side: 'short', percent: 100 }]);
+    expect(handed('close everything except btc', { account })).toEqual([{ kind: 'close-all', keep: ['BTC-PERP'] }]);
+    expect(handed('close shorts', { account })).toEqual([{ kind: 'close-all', keep: [], only: 'shorts' }]);
+    expect(ask('close shorts', { account }).rows[0]?.label).toBe('Close your 1 short');
     expect(ask('close everything except purr', { account })).toMatchObject({
       rows: [],
       note: expect.stringContaining('Nothing is closed'),

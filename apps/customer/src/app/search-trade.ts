@@ -173,7 +173,7 @@ export function cardOf(order: ReadOrder, ask: TradeAsk, { t, account, order: { m
     }),
     lines: [
       line(
-        order.worst === null ? null : t('Worst loss', { amount: account.hidden ? HIDDEN : num.money(order.worst) }),
+        order.worst === null ? null : t('At most', { amount: account.hidden ? HIDDEN : num.money(order.worst) }),
         order.fee === null ? t('Fee unavailable') : t('Opening fee', { amount: num.money(order.fee) }),
       ),
       ...(stop || target ? [t(stop ? 'Fees and stop' : 'Fees in')] : []),

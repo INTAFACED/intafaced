@@ -17,7 +17,7 @@ test('one line opens the one review with its size, stop and target, and sends no
   const card = page.getByTestId('finder-trade');
   await expect(card).toBeVisible();
   await expect(rows).toHaveCount(1);
-  await expect(card.locator('[data-fact="stop"]')).toContainText('Loss at stop');
+  await expect(card.locator('[data-fact="stop"]')).toContainText('Loss at stop, est.');
   await expect(card.locator('[data-fact="stop"] [data-money]')).toHaveText(/^−\$1\d\d\.\d\d$/);
   await expect(card.locator('[data-fact="target"] [data-money]')).toHaveText(/^\+\$[23]\d\d\.\d\d$/);
   await expect(card).toContainText('Stop 57,000');
@@ -25,6 +25,8 @@ test('one line opens the one review with its size, stop and target, and sends no
   expect(body.y + body.height, 'the whole trade shows without scrolling').toBeLessThanOrEqual(foot.y);
   const cut = await card.locator('[data-money]').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth + 1).length);
   expect(cut, 'no figure is cut').toBe(0);
+  const estimate = await card.locator('[data-fact="stop"] [data-money]').textContent();
+  const [most] = (await card.innerText()).match(/At most \$1\d\d\.\d\d/);
   const size = (await chosen(page).getAttribute('aria-label')).match(/^Long ([\d.]+) BTC$/)[1];
   await picture(page, 'whole-trade-1440');
   await input.press('Enter');
@@ -33,10 +35,14 @@ test('one line opens the one review with its size, stop and target, and sends no
   await expect(page.locator('dialog:modal')).toContainText(`${size} BTC`);
   await expect(exitIn(page, 'stop_loss')).toHaveAttribute('data-price', '57000');
   await expect(exitIn(page, 'take_profit')).toHaveAttribute('data-price', /^6\d{4}$/);
+  await expect(exitIn(page, 'risk-estimate'), 'the review says the same loss as the box').toHaveText(estimate);
+  await expect(exitIn(page, 'risk-loss')).toHaveText(`${most} at the stop, for your $200 risk`);
   await picture(page, 'whole-trade-review-1440');
   await page.keyboard.press('Escape');
   await expect(review(page)).toHaveCount(0);
   await expect(page.getByTestId('perps-ticket').getByLabel('Stop loss (optional)')).toHaveValue('57000');
+  await expect(page.getByTestId('venue-ticket-stop_loss-result')).toContainText(`Loss at stop, est. ${estimate} at 57,000`);
+  await expect(page.getByTestId('venue-risk-size')).toContainText(`${most} at the stop`);
   await picture(page, 'whole-trade-ticket-kept-1440');
   expect(sent).toEqual([]);
 });
