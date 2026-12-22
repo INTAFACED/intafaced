@@ -1025,12 +1025,36 @@
   justify-content: space-between;
   min-block-size: 2rem;
   margin-block-start: 0.5rem;
-  padding-inline: 0.75rem;
+  margin-inline: calc(-1 * var(--pd-inset));
+  padding-inline: calc(1rem - 1px) 0.5rem;
   & > h3 {
     margin: 0;
     color: var(--ds-summit-text);
     font-size: var(--lit-type-label-size);
     font-weight: 550;
+  }
+}
+/* A short panel gives every row to the figures: the fills' key stands at the start of their own headings, its name kept for a
+   reader, so the newest result and the fills that made it still show together. */
+@container positions (height < 17rem) {
+  .pd[data-summit-surface] .pd-history-fills {
+    z-index: 1;
+    align-items: flex-start;
+    justify-content: flex-start;
+    block-size: 0;
+    min-block-size: 0;
+    margin-block-start: 0;
+    padding-inline: 0.5rem 0;
+    & > h3 {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] thead th:first-child .lt-sort {
+    padding-inline-start: 1.125rem;
   }
 }
 :root[data-product] .pd[data-summit-surface] .pd-room .pd-blotter[data-testid='perps-recent-orders'] tbody > tr > td {
