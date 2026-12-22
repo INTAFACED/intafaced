@@ -35,7 +35,7 @@ import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGr
 import { useDeskView } from '../screen/futures/desk-view';
 import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
-import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
+import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { ReadProblem, VENUE_POLL_MS, readAllVenueOrders };
 export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
@@ -364,7 +364,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
         if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
-        const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
+        const choice = chooseSigner(signedKindOf(intent), owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
         const prepared = await whenConnected({ connect, owner }, () =>
@@ -769,8 +769,9 @@ const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
 
 export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
+  const waits = o.waitsForEntry === true ? 'held' : 'waiting';
   return o.trigger
-    ? t(`trigger_${o.trigger.state === 'waiting' && ended ? 'ended' : o.trigger.state}`, {
+    ? t(`trigger_${o.trigger.state !== 'waiting' ? o.trigger.state : ended ? 'ended' : waits}`, {
         kind: word(t, 'type', o.trigger.role),
         price: hidden ? HIDDEN_MASK : displayAmount(o.trigger.price),
         source: word(t, 'source', o.trigger.source),
@@ -926,7 +927,7 @@ export function OrdersTable({
               cellMarks: () => ({ 'data-cell': 'actions' }),
               cell: (o) => (
                 <>
-                  {onEdit && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (
+                  {onEdit && !o.waitsForEntry && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (
                     <>
                       <Button tone="secondary" onClick={() => onEdit(o)} aria-label={t('Edit order', { id: o.venueClientOrderId })}>
                         {t('Edit')}

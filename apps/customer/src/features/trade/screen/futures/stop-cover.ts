@@ -1,6 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
-import { samePrice } from './exit-figures';
+import { guardsNow, samePrice } from './exit-figures';
 import { closingSide } from './venue-protect-logic';
 
 export interface StopLost {
@@ -16,11 +16,7 @@ export const samePosition = (was: VenuePosition | null, now: VenuePosition | nul
   was === null ? now === null : now !== null && was.side === now.side && samePrice(was.size, now.size);
 
 export const isStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>, o: VenueOrder): boolean =>
-  o.symbol === position.symbol &&
-  o.reduceOnly &&
-  o.side === closingSide(position.side) &&
-  o.trigger?.role === 'stop_loss' &&
-  o.trigger.state === 'waiting';
+  o.symbol === position.symbol && o.reduceOnly && o.side === closingSide(position.side) && o.trigger?.role === 'stop_loss' && guardsNow(o);
 
 export const isEngineStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>, p: ProtectionView): boolean =>
   p.restsOn === 'engine' &&

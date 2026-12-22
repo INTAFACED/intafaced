@@ -1106,9 +1106,15 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
-const shortTriggerWords = (t: ReturnType<typeof exitLinesCopy.useCopy>['t'], { trigger }: VenueOrder, price: (value: string) => string) =>
+const shortTriggerWords = (
+  t: ReturnType<typeof exitLinesCopy.useCopy>['t'],
+  { trigger, waitsForEntry }: VenueOrder,
+  price: (value: string) => string,
+) =>
   trigger
-    ? t(trigger.role === 'stop_loss' ? 'Stop line brief' : 'Target line brief', { price: price(displayAmount(trigger.price)) })
+    ? t(`${trigger.role === 'stop_loss' ? 'Stop' : 'Target'} ${waitsForEntry ? 'held' : 'line'} brief`, {
+        price: price(displayAmount(trigger.price)),
+      })
     : null;
 
 const MOST_NEEDED_FIRST = [

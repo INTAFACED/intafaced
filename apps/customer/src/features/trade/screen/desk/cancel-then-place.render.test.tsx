@@ -153,6 +153,18 @@ describe('Edit on a venue whose replacement carries no builder fee (#12904)', ()
     expect(note()).toContain('The replacement 0xbbbb0000000000000000000000000002 rests at 2.2');
   });
 
+  // Catches: a new price cancelling an order together with the take profit and stop loss the venue holds with it, then placing it
+  // again without them; the service sees two separate requests and can't refuse it.
+  it('an order the venue holds exits with is not changed: nothing is cancelled, and it says why', async () => {
+    resting = [order, { ...order, venueClientOrderId: '0x51', waitsForEntry: true, parentClientOrderId: order.venueClientOrderId }];
+    const venue = venueAnswering(cancelled);
+    await openEdit(venue.run);
+    await type('Price', '2.2');
+    await press('Review new price');
+    expect(note()).toContain('The venue holds a take profit or stop loss with this order, and a change would drop it. Nothing was sent');
+    expect(venue.sent).toEqual([]);
+  });
+
   it('places nothing when the venue answers the cancel unknown_order, and says the order is no longer resting', async () => {
     const venue = venueAnswering(
       definite({

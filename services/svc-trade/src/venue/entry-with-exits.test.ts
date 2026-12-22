@@ -21,6 +21,7 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type Test
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
+import { stopWorstPrice } from './close-slippage.js';
 import { FixedFeeSaver } from './fee-saver-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
@@ -200,8 +201,30 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     return door.submit(person, approval.actionKey, await sign(approval.prepared));
   };
   return {
-    ...{ person, owner, agent, account, door, store, exits, exitStore, protections, plan, sent, hidden, base },
-    ...{ bySession, byWallet, sign, session, send, wallets, orderOf, position, resting, pass, approveEngine },
+    person,
+    owner,
+    agent,
+    account,
+    door,
+    store,
+    exits,
+    exitStore,
+    protections,
+    plan,
+    sent,
+    hidden,
+    base,
+    bySession,
+    byWallet,
+    sign,
+    session,
+    send,
+    wallets,
+    orderOf,
+    position,
+    resting,
+    pass,
+    approveEngine,
   };
 }
 
@@ -347,6 +370,19 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     expect(await t.store.find(t.person.userId, t.base)).toBeNull();
   });
 
+  // Catches: the service and the app rounding a worst price differently, so every Confirm with exits is refused; the app pins the same
+  // figures in apps/customer/src/features/trade/screen/futures/exits-with-entry.test.ts, and no type holds the two together.
+  it.each([
+    ['sell', '85000', '1', 1000, '76500'],
+    ['buy', '95000', '1', 1000, '104500'],
+    ['sell', '2850.5', '0.1', 1000, '2565.5'],
+    ['buy', '0.012345', '0.000001', 1000, '0.013579'],
+    ['sell', '1.2345', '0.0001', 1, '1.2344'],
+    ['sell', '0.0002', '0.0001', 1000, '0.0001'],
+  ] as const)('%s %s, tick %s, %i bps: worst %s', (side, trigger, tick, closeSlippageBps, worst) => {
+    expect(stopWorstPrice(side, { from: a(trigger), tick: a(tick), closeSlippageBps })).toBe(a(worst));
+  });
+
   // Catches: the worst price of an exit changed between review and signature, by our setting or by the app, and signed unseen.
   it('an exit whose worst price is not the one our tolerance gives is refused: review it again', async () => {
     const t = await trader();
@@ -402,8 +438,16 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     const set = await t.protections.create(
       t.person,
       {
-        ...{ owner: t.owner, symbol: ETH, side: 'sell', kind: 'stop_loss', quantity: '1', triggerPrice: '2700', triggerSource: 'mark' },
-        ...{ clientOrderId: 'set-again', attachTo: `${t.base}:entry`, signer: t.bySession },
+        owner: t.owner,
+        symbol: ETH,
+        side: 'sell',
+        kind: 'stop_loss',
+        quantity: '1',
+        triggerPrice: '2700',
+        triggerSource: 'mark',
+        clientOrderId: 'set-again',
+        attachTo: `${t.base}:entry`,
+        signer: t.bySession,
       },
       'DE',
     );
@@ -563,8 +607,11 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       try {
         const actionKey = `change:${t.base}`;
         const intent = {
-          ...{ kind: 'amend_order' as const, symbol: ETH, venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`) },
-          ...{ amount: a('0.5'), price: a('3000') },
+          kind: 'amend_order' as const,
+          symbol: ETH,
+          venueClientOrderId: venueClientOrderId(sim.venue.id, `${t.base}:entry`),
+          amount: a('0.5'),
+          price: a('3000'),
         };
         await expect(t.door.prepare(t.person, { owner: t.owner, signer: t.byWallet, actionKey, intent })).rejects.toMatchObject({
           code: 'trade.venue_order_holds_exits',
