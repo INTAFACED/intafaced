@@ -545,17 +545,17 @@ function DeskContents({
     <TradeLinks asset={pick} listed={!!listing} />
   ) : null;
 
-  const own = selected && !complete ? { ...selected, amount: null, usdChange24h: null } : selected;
+  const yours = selected && !complete ? { ...selected, amount: null, usdChange24h: null } : selected;
   const pane = pick ? (
     <AssetPane
       asset={pick}
-      row={own}
+      row={yours}
       listing={listing}
       quote={quote}
       mark={mark}
       source={source}
       hidden={hidden}
-      known={heldState(own, {
+      known={heldState(yours, {
         wallet: Boolean(launch && !valued?.wallet),
         complete: complete && positions !== null,
         reading: reading || open.status === 'loading',
