@@ -220,11 +220,32 @@ function showRow(order: VenueOrder) {
 }
 
 describe('cancelling one order from a table', () => {
-  // Catches: a review put before the one cancel that carries no risk, or leave to remove a stop sent along with it.
-  it('an ordinary order goes at one press, never with leave to take a stop off', async () => {
+  // Catches: an ordinary order cancelled by one stray press, or leave to remove a stop sent along with it.
+  it('an ordinary order takes one press and one confirm, never with leave to take a stop off', async () => {
     showRow(buy('0x01'));
     await press('Cancel row');
+    expect(send).not.toHaveBeenCalled();
+    await confirm('Confirm cancel');
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ venueClientOrderId: '0x01' }), {});
+  });
+
+  // Catches: an order being filled that can never be cancelled, because each fill puts the review back.
+  it('an ordinary order that fills a little while it is reviewed is still cancelled by that confirm', async () => {
+    showRow(buy('0x01'));
+    await press('Cancel row');
+    venue.orders = [{ ...buy('0x01'), remaining: '0.04' }];
+    await confirm('Confirm cancel');
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  // Catches: a target cancelled with nothing said about the stop that stays, which reads as if the position were bare.
+  it('a target says how much of the position its stop still covers', async () => {
+    const target = { ...stop('0x03'), trigger: { ...stop('0x03').trigger!, price: '2900', role: 'take_profit' } } as VenueOrder;
+    showRow(target);
+    venue.orders = [target, stop('0x02', '0.1')];
+    await press('Cancel row');
+    expect(document.querySelector('[data-line="stop-left"]')?.textContent).toBe('On 0.1 ETH of it');
+    expect(warned()).toEqual([]);
   });
 
   // Catches: a stop cancelled from the orders table at one press, leaving the position with none and saying nothing.
