@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 const en = {
   explain:
-    'Cancel all orders reaches every market in one request and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',
+    'Cancel all orders reaches every market and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',
   title: 'Risk control',
   lead: 'Open exposure and the actions that reduce it, on one screen: cancel every open order, close positions, and see alerts, approvals and platform incidents.',
   signedOutTitle: 'Sign in to see your exposure',
@@ -36,7 +36,7 @@ const en = {
   retry: 'Try again',
 
   cancelHeading: 'Cancel all orders',
-  cancelLead: 'Cancels every open order in every market with one request.',
+  cancelLead: 'Cancels every open order in every market.',
   cancelButton: 'Cancel all orders',
   cancelTitle: 'Cancel every open order?',
   cancelIntro: {
