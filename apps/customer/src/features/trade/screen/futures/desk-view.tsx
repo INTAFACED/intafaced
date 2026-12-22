@@ -13,6 +13,7 @@ export interface DeskEvents {
 export type DeskView = {
   hideBalances: boolean;
   orders?: DeskOrderDefaults;
+  holdToClose?: boolean | 'unread';
   events?: DeskEvents;
 };
 

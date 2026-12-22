@@ -54,18 +54,22 @@ import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-
 import { askDesk } from '../shared/desk-ask';
 import { searchAnswerCopy } from './search-answer-copy';
 import { answerAsk, cancelRow, type AnswerAct, type AnswerRow, type AnswerWorld, type SpotDraft } from './search-answers';
-import { namedCoin, nearestCoin, readLine, type SearchAsk } from './search-ask';
+import { namedCoin, nearestCoin, readLine, type CoinWords, type SearchAsk } from './search-ask';
 import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
 import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
 import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-menu';
 import { UnreadMarks } from './search-marks';
+import { expand, type Expansion } from './saved-words';
+import { savedIn, useSavedWords, WithSavedWords, type KeptWords } from './search-words';
 import { useOwnAccount, type OwnFigures } from './search-own';
-import { orderAsked, stillTyping, unreadIn, type TypedLine } from './search-trade';
+import { alone, isTrade, orderAsked, stillTyping, unreadIn, type TypedLine } from './search-trade';
 import { TradeFigures } from './search-trade-card';
 import { useOrderWorld } from '../features/trade/screen/futures/use-order-world';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
+import { useStopTyped } from '../shared/draft-stop';
+import { rememberRisk } from '../shared/last-risk';
 
 const finderCopy = defineCopy('customer.finder', {
   'Hide balances': 'Hide balances',
@@ -103,6 +107,7 @@ const finderCopy = defineCopy('customer.finder', {
   Price: 'Price',
   'Other markets': 'Other markets',
   Suggestions: 'Suggestions',
+  'Your words': 'Your words',
   Try: 'Try',
   Action: 'Action',
   Order: 'Order',
@@ -144,10 +149,15 @@ const finderCopy = defineCopy('customer.finder', {
   'These work': 'These work:',
 });
 
-type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
+type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Your words' | 'Try';
 type Group = 'Quick actions' | 'Markets' | 'Screens' | 'Help' | 'Your activity' | 'Jump to' | 'Most traded' | OwnGroup;
 const isOwnGroup = (group: Group): group is OwnGroup =>
-  group === 'Understood' || group === 'Price' || group === 'Other markets' || group === 'Suggestions' || group === 'Try';
+  group === 'Understood' ||
+  group === 'Price' ||
+  group === 'Other markets' ||
+  group === 'Suggestions' ||
+  group === 'Your words' ||
+  group === 'Try';
 const KINDS: readonly {
   id: Kind;
   group: Group | null;
@@ -348,6 +358,27 @@ export default function Finder({
       onKeyDown={(event) => keysRef.current?.(event)}
     />
   );
+  const data = {
+    values: held.values,
+    onBuy,
+    id: listId,
+    query,
+    pages,
+    helpCap,
+    active,
+    setActive,
+    kind,
+    setKind,
+    watchPage,
+    setWatchPage,
+    setQuery,
+    inputRef,
+    keysRef,
+    close,
+    dismiss: dismissWithFocus,
+    counted,
+    marks,
+  };
   const overlay = (
     <div className="finder-portal" data-system="app" data-palette="titanium">
       <div className="finder-scrim" aria-hidden="true" onPointerDown={close} />
@@ -386,27 +417,7 @@ export default function Finder({
           )}
           <kbd className="finder-kbd finder-esc">Esc</kbd>
         </CommandBar>
-        <SearchData
-          values={held.values}
-          onBuy={onBuy}
-          id={listId}
-          query={query}
-          pages={pages}
-          helpCap={helpCap}
-          active={active}
-          setActive={setActive}
-          kind={kind}
-          setKind={setKind}
-          watchPage={watchPage}
-          setWatchPage={setWatchPage}
-          setQuery={setQuery}
-          inputRef={inputRef}
-          keysRef={keysRef}
-          close={close}
-          dismiss={dismissWithFocus}
-          counted={counted}
-          marks={marks}
-        />
+        {desktop ? <WithSavedWords>{(kept) => <SearchData {...data} kept={kept} />}</WithSavedWords> : <SearchData {...data} kept={null} />}
       </Plane>
     </div>
   );
@@ -417,7 +428,7 @@ export default function Finder({
 function SearchData({
   helpCap,
   ...props
-}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'line' | 'own' | 'fromVenue'> & {
+}: Omit<PanelProps, 'help' | 'payment' | 'activity' | 'source' | 'index' | 'ask' | 'line' | 'word' | 'own' | 'fromVenue'> & {
   helpCap: number | null | undefined;
 }) {
   const catalogue = useMarketCatalogue();
@@ -458,13 +469,16 @@ function SearchData({
       pageOf: (base) => coinHref(base, signedIn),
     });
   }, [markets, perps, catalogue.tickers, facts, mainList, favorites, fromVenue, language, signedIn]);
+  const saved = savedIn(props.kept);
+  const word = useMemo(() => (index ? expand(props.query, saved, index.coins) : null), [index, props.query, saved]);
   const line = useMemo(() => {
-    const read = desktop && index && !props.query.trim().startsWith('/') ? readLine(props.query, index.coins) : null;
-    return read && { ...read, text: props.query };
-  }, [desktop, index, props.query]);
+    const text = word ? word.text : props.query;
+    const read = desktop && index && !text.trim().startsWith('/') && !word?.refused ? readLine(text, index.coins) : null;
+    return read && { ...read, text };
+  }, [desktop, index, word, props.query]);
   const ask = line?.ask ?? null;
   const ownerCap = useHelpResultCap(true);
-  const help = useHelpSearch(understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
+  const help = useHelpSearch(word || understood(ask) ? '' : props.query, true, helpCap === undefined ? ownerCap : helpCap);
   const payment = usePaymentSearch(props.query, session && mode === 'Business' ? profiles.active : null);
   const own = useOwnAccount(props.values, desktop && signedIn);
   const panel = {
@@ -475,6 +489,7 @@ function SearchData({
     index,
     ask,
     line,
+    word,
     own,
     fromVenue,
   };
@@ -482,6 +497,7 @@ function SearchData({
 }
 
 const VENUE_DOLLAR = 'USDC';
+const NO_COINS: CoinWords = new Map();
 const understood = (ask: SearchAsk | null) =>
   ask !== null &&
   !ask.unread.length &&
@@ -524,6 +540,8 @@ interface PanelProps {
   index: MarketIndex | null;
   ask: SearchAsk | null;
   line: TypedLine | null;
+  word: Expansion | null;
+  kept: KeptWords | null;
   own: OwnFigures;
   marks: HTMLElement | null;
 }
@@ -552,6 +570,8 @@ function SearchPanel({
   index,
   ask,
   line,
+  word,
+  kept,
   own,
   fromVenue,
   counted,
@@ -598,6 +618,7 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
+        if (traded?.risk && act.ask.kind === 'order' && act.ask.risk) rememberRisk(traded.risk);
         if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
@@ -605,6 +626,7 @@ function SearchPanel({
         return act satisfies never;
     }
   }
+  const saved = useSavedWords({ kept, coins: index?.coins ?? NO_COINS, query, type });
   const goWord = (act: AnswerAct): string => {
     if (act.do === 'type') return fc.t('Go on');
     if (act.do === 'open') return t('Open');
@@ -620,7 +642,8 @@ function SearchPanel({
     ...answer,
     group,
     go: answer.offered ? fc.t('Choose') : (answer.go ?? goWord(answer.act)),
-    completes: answer.act.do === 'type' ? answer.act.text : undefined,
+    completes: answer.act.do === 'type' ? answer.act.text : word?.text,
+    actions: answer.act.do === 'desk' && line ? saved.savable(line) : undefined,
     run: () => doAct(answer.act),
   });
   const actionOf = (answer: AnswerRow): RowAction => ({ ...answer, run: () => doAct(answer.act) });
@@ -638,8 +661,12 @@ function SearchPanel({
     t: answers.t,
   };
   const order = useOrderWorld(orderAsked(ask, world), own.owner);
-  const answer = ask ? answerAsk(ask, { ...world, order, line: line ?? undefined }) : null;
-  const unread = line && ask?.unread.length && answer?.note && !stillTyping(line) ? unreadIn(line) : [];
+  const traded = ask && isTrade(ask) ? ask : null;
+  const stopOn = index?.tradable.find((one) => one.perp && one.coin === traded?.coin)?.symbol;
+  useStopTyped('search', stopOn ?? null, traded?.stop?.in === 'price' ? traded.stop.price : null);
+  const stuck = word && (word.refused || !ask || ask.unread.length) ? saved.trouble(word) : null;
+  const answer = stuck ? alone(stuck.note, [], stuck.detail) : ask ? answerAsk(ask, { ...world, order, line: line ?? undefined }) : null;
+  const unread = line && !word && ask?.unread.length && answer?.note && !stillTyping(line) ? unreadIn(line) : [];
   const cancelOf = (coin: string): RowAction[] => {
     const [cancel] = own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows : [];
     return cancel ? [actionOf(cancel)] : [];
@@ -672,6 +699,8 @@ function SearchPanel({
     if (!isSlash) return [];
     const needle = trimmed.toLowerCase();
     const actions: Row[] = [];
+    if (kept && `${saved.command.label} ${saved.command.hint}`.toLowerCase().includes(needle.slice(1)))
+      actions.push({ ...saved.command, group: 'Quick actions' });
     if (signedIn) {
       const label = hideBalances ? '/show' : '/hide';
       if (label.startsWith(needle) && (!hideBalances || needle !== '/'))
@@ -1004,7 +1033,9 @@ function SearchPanel({
   })();
   const rows = ((): Row[] => {
     if (!words.length) return [];
+    if (saved.rows) return saved.rows.map((row) => ({ ...row, group: 'Your words' }));
     if (isSlash) return slashRows;
+    if (stuck) return stuck.rows.map((row) => ({ ...row, group: 'Try' }));
     if (answer && ask) {
       const seen = ask.coin ? index?.tradable.find((one) => one.coin === ask.coin) : undefined;
       const see: Row[] = seen
@@ -1027,12 +1058,14 @@ function SearchPanel({
         ...(answer.alone || understood(ask) ? [] : [...pages, ...elsewhere()]),
       ];
     }
-    if (source.status !== 'ready') return [...pages, ...elsewhere()];
+    const mine = saved.matching(trimmed).map<Row>((row) => ({ ...row, group: 'Your words' }));
+    if (source.status !== 'ready') return [...mine, ...pages, ...elsewhere()];
     if (cardMarket)
       return [
         { ...marketRow(cardMarket, 'Price'), card: true },
         ...ownRowsOf(cardMarket),
         ...matches.filter((market) => market.symbol !== cardMarket.symbol).map(slimRow),
+        ...mine,
         ...roomsOf(cardMarket),
         ...pages,
         ...elsewhere(),
@@ -1052,7 +1085,7 @@ function SearchPanel({
           ...roomsOf(top),
         ]
       : [];
-    return [...marketRows, ...nearby, ...forCoin, ...pages, ...elsewhere()];
+    return [...mine, ...marketRows, ...nearby, ...forCoin, ...pages, ...elsewhere()];
   })();
 
   const counts = (() => {
@@ -1075,12 +1108,14 @@ function SearchPanel({
       : START
     : isSlash
       ? ['Quick actions']
-      : GROUPS.filter((group) => chosen === 'all' || KINDS.find((k) => k.id === chosen)?.group === group);
+      : chosen === 'all'
+        ? ['Your words', ...GROUPS]
+        : GROUPS.filter((group) => KINDS.find((k) => k.id === chosen)?.group === group);
   const firstOf = (group: Group, most: number) => {
     let left = most;
     return (row: Row) => row.group !== group || row.key === 'help:all' || left-- > 0;
   };
-  const found = answer !== null || rows.some((row) => row.key !== 'help:all');
+  const found = answer !== null || saved.note !== null || rows.some((row) => row.key !== 'help:all');
   const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
   const answered =
     (source.status === 'ready' || source.status === 'empty') &&
@@ -1090,20 +1125,18 @@ function SearchPanel({
   const tries = missed && desktop && index ? sentences(index, own) : [];
   const listed = !words.length
     ? start
-    : tries.length
+    : tries.length || isSlash || saved.rows
       ? rows
-      : isSlash
-        ? slashRows
-        : whole
-          ? rows.filter(firstOf('Other markets', inAll)).filter(firstOf('Screens', inAll)).filter(firstOf('Help', inAll))
-          : shownGroups.flatMap((group) => {
-              const inGroup = rows.filter((row) => row.group === group);
-              if (chosen !== 'all') return inGroup;
-              const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
-              return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
-                ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
-                : cut;
-            });
+      : whole
+        ? rows.filter(firstOf('Other markets', inAll)).filter(firstOf('Screens', inAll)).filter(firstOf('Help', inAll))
+        : shownGroups.flatMap((group) => {
+            const inGroup = rows.filter((row) => row.group === group);
+            if (chosen !== 'all') return inGroup;
+            const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
+            return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
+              ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
+              : cut;
+          });
 
   const listedKeys = listed.map((row) => row.key);
   const stage = `${chosen} ${trimmed}`;
@@ -1183,7 +1216,7 @@ function SearchPanel({
     if (!desktop || !words.length || !selected) return null;
     const open: RowAction = {
       key: 'open',
-      label: selectedMarket ? t('Open {coin}', { coin: selectedMarket.coinName }) : t('Open'),
+      label: selectedMarket ? t('Open {coin}', { coin: selectedMarket.coinName }) : (selected.go ?? t('Open')),
       icon: 'chart',
       keys: ['↵'],
       run: () => choose(selected),
@@ -1224,7 +1257,12 @@ function SearchPanel({
     };
   })();
   function onKeyDown(event: KeyboardEvent) {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || saved.form) return;
+    if (desktop && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      if (line && !event.repeat) saved.savable(line)[0]?.run();
+      return;
+    }
     if (desktop && menu && actions.current && event.key === 'Enter' && event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (event.repeat) return;
@@ -1624,7 +1662,7 @@ function SearchPanel({
           </div>
         </div>
       )}
-      {words.length > 0 && !isSlash && !whole && !tries.length && (
+      {words.length > 0 && !isSlash && !whole && !tries.length && !saved.form && !saved.rows && (
         <div className="finder-kinds">
           <ChipGroup
             scroll
@@ -1671,10 +1709,12 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {(answer?.note || tries.length > 0) && (
+          {saved.form}
+          {word && !stuck ? saved.means(word) : null}
+          {(saved.note || answer?.note || tries.length > 0) && (
             <p className="finder-say" role="status" data-testid="finder-say" id={`${id}-say`}>
-              {answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
-              {answer?.detail ? <span className="finder-say__more">{answer.detail}</span> : null}
+              {saved.note ?? answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
+              {!saved.note && answer?.detail ? <span className="finder-say__more">{answer.detail}</span> : null}
             </p>
           )}
           {tries.length > 0 && (
@@ -1734,7 +1774,7 @@ function SearchPanel({
           </details>
         )}
       </div>
-      {desktop && (
+      {desktop && !saved.form && (
         <div className="finder-foot">
           <Key variant="quiet" aria-label={fc.t('Commands')} onClick={() => type('/')}>
             <BrandMark size={18} title="" />

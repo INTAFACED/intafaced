@@ -318,6 +318,7 @@ describe('what ⌘K hands to the desk opens the desk’s own review, filled in',
         equity: null,
         leverage: null,
         leverageNow: null,
+        connected: true,
         figures: ticketFigures({
           market: BTC,
           quotes: quote,

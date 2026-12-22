@@ -99,7 +99,7 @@ export function wholeTrade({ ask, market, readings, changes }: Told, world: Answ
   const refused = read.flatMap(({ read: one }) => (one.ok ? [] : [one.refused]))[0];
   if (!rows.length && refused) return refusal(refused, ask, world);
   const [only] = read;
-  if (only?.read.ok && only.read.order.size === null) return { ...alone(t('Ask amount'), rows), choose: false };
+  if (only?.read.ok && only.read.order.size === null) return alone(t(ask.risk ? 'Needs wallet' : 'Ask amount'), rows);
   return { rows, note: readings.length > 1 ? t('Which reading') : null, choose: readings.length > 1, alone: true };
 }
 
@@ -119,6 +119,7 @@ function orderRow({ order, reading, ask, market, changes }: Shown, world: Priced
     hint: line(
       market.name,
       market.about?.list,
+      ...(size ? [] : levelsOf(order, ask, world)),
       order.leverage === null ? null : t('Times', { times: String(order.leverage) }),
       account.hidden ? null : changes(order),
     ),
@@ -128,6 +129,15 @@ function orderRow({ order, reading, ask, market, changes }: Shown, world: Priced
     ...(order.value === null ? {} : { value: { text: masked ? HIDDEN : num.money(order.value), trend: 'flat' } }),
     ...(order.size === null ? {} : { trade: cardOf(order, ask, world) }),
   };
+}
+
+function levelsOf({ stop, target }: ReadOrder, { risk }: TradeAsk, { t, order: { market } }: Priced): string[] {
+  const at = pricedIn(market);
+  return [
+    ...(risk?.in === 'dollars' ? [t('Use risk', { amount: num.money(risk.amount) })] : []),
+    ...(stop ? [t('Stop choice', { price: at(stop.price) })] : []),
+    ...(target ? [t('Target at', { price: at(target.price) })] : []),
+  ];
 }
 
 export function cardOf(order: ReadOrder, ask: TradeAsk, { t, account, order: { market } }: Priced): TradeCard {
@@ -204,6 +214,10 @@ export function refusal(refused: OrderRefusal, ask: TradeAsk, world: AnswerWorld
       return alone(t('Price reading'));
     case 'equity_unread':
       return alone(t(account.connected ? 'Share reading' : 'Share wallet'));
+    case 'fees_unread':
+      return alone(t('Fees reading'));
+    case 'fees_unpublished':
+      return alone(t('Fees unpublished'));
     case 'two_sides':
       return alone(t('Same side'));
     case 'no_room':

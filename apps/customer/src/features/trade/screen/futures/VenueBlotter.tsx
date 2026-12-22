@@ -24,13 +24,10 @@ import {
   draftId,
   heldReadSeconds,
   isNotOffered,
-  keys,
   leverageTimes,
-  partOf,
   type AsOf,
   type VenueFill,
   type VenueMarket,
-  type OrderIntent,
   type VenueOrder,
   type VenuePosition,
   type VenuePreview,
@@ -48,6 +45,7 @@ import {
   heldTags,
   outcomeText,
   ReadBack,
+  useDeskSigning,
   useVenueApi,
   partialEnd,
   word,
@@ -66,7 +64,14 @@ import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
 import { AtMark } from './at-mark';
-import { closeMarketPrice, closeWorstPrice } from './close-prices';
+import { closeWorstPrice } from './close-prices';
+import { bestPricesNow, closeAmount, closeOrder, closePrice, type CloseOrder } from './close-order';
+import { closeStillAsked } from './closes-asked';
+import { closeIdOf } from './flatten-logic';
+import { closeByHold, heldCloseOf, HOLD_PERCENT, holdWaits, type HoldPart } from './hold-close';
+import { HeldClosesSaid, HoldKey, useHeldCloses, type WhyNotHeld } from './HoldKey';
+import { KeyHint } from './KeyHint';
+import { positionKeysCopy } from './position-keys-copy';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { entryKindOf } from '../../venue/waiting-entry';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -439,6 +444,7 @@ function PositionsTable({
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
   const pos = positionCopy.useCopy().t;
+  const k = positionKeysCopy.useCopy().t;
   const summit = useSummit();
   const docked = useAppProduct() === 'desktop';
   const rows = positions?.value ?? [];
@@ -468,6 +474,7 @@ function PositionsTable({
     <CloseControl
       position={row}
       old={said.old}
+      quiet={said.quiet || failure !== null}
       figuresAsOf={positions?.asOf ?? null}
       market={marketOf(row.symbol)}
       owner={owner}
@@ -476,6 +483,54 @@ function PositionsTable({
       onDone={onDone}
     />
   );
+  const deskKeysOf = (row: VenuePosition) => {
+    const market = marketOf(row.symbol);
+    const sideWord = (side: 'long' | 'short') => word(v, 'side', side).toLowerCase();
+    const words = {
+      symbol: row.symbol,
+      asset: market?.baseAsset ?? row.symbol,
+      side: sideWord(row.side),
+      opposite: sideWord(row.side === 'long' ? 'short' : 'long'),
+    };
+    return (
+      <>
+        <Button
+          tone="quiet"
+          size="sm"
+          className="pd-row-key"
+          disabled={breakevenBusy}
+          aria-label={k('Stop to entry on', words)}
+          title={k('Stop to entry hint', words)}
+          onClick={() => onBreakeven(row.symbol)}
+        >
+          {k('Stop to entry')}
+        </Button>
+        <Button
+          tone="quiet"
+          size="sm"
+          className="pd-row-key"
+          disabled={market === null}
+          aria-label={k('Exits on', words)}
+          title={k('Exits hint', words)}
+          onClick={() => setOpen({ kind: 'protect', position: row })}
+        >
+          {k('Exits')}
+        </Button>
+        <Button
+          tone="quiet"
+          size="sm"
+          className="pd-row-key pd-flip-key"
+          disabled={market === null}
+          aria-label={k('Flip on', words)}
+          title={k('Flip hint', words)}
+          onClick={() => setOpen({ kind: 'reverse', position: row })}
+        >
+          {k('Flip')}
+        </Button>
+        <BreakevenAnswer note={breakevenNote(row.symbol)} openOrders={resting} again={() => onBreakeven(row.symbol)} />
+      </>
+    );
+  };
   const keysOf = (row: VenuePosition) => (
     <>
       <Button
@@ -626,11 +681,12 @@ function PositionsTable({
           },
         ]
       : []),
-    { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
+    { key: 'keys', label: '', cell: docked ? deskKeysOf : keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
     { key: 'actions', label: '', cell: closeOf, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
     <div data-testid="venue-positions" data-lit-keys="row" data-last-known={said.quiet || undefined} {...(summit ? still.holds : {})}>
+      {docked ? <HeldClosesSaid owner={owner} symbols={rows.map(symbolOf)} /> : null}
       <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
@@ -716,7 +772,6 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
 };
 
 const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
-const CLOSE_BEST_PRICES_MAX_MS = 3_000;
 const CLOSE_POSITION_MAX_MS = 3_000;
 const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
 
@@ -725,7 +780,7 @@ interface CloseFacts {
   readonly part: number;
   readonly sentBefore: boolean;
   readonly small: UnderSmallest | null;
-  readonly intent: OrderIntent;
+  readonly intent: CloseOrder;
   readonly position: VenuePosition;
   readonly positionAsOf: string | null;
   readonly preview: AsOf<VenuePreview> | null;
@@ -742,6 +797,7 @@ function closePart(percent: string): number | null {
 export function CloseControl({
   position,
   old,
+  quiet = false,
   figuresAsOf,
   market,
   owner,
@@ -752,6 +808,7 @@ export function CloseControl({
 }: {
   position: VenuePosition;
   old: boolean;
+  quiet?: boolean;
   figuresAsOf: string | null;
   market: VenueMarket | null;
   owner: string;
@@ -765,7 +822,15 @@ export function CloseControl({
   const v = venueCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
-  const opening = useAppProduct() === 'desktop' ? '100' : '40';
+  const k = positionKeysCopy.useCopy().t;
+  const { holdToClose } = useDeskView();
+  const signing = useDeskSigning();
+  const signingNow = useRef(signing);
+  signingNow.current = signing;
+  const percentBox = useRef<HTMLSpanElement | null>(null);
+  const heldNow = heldCloseOf(useHeldCloses(), owner, position.symbol);
+  const docked = useAppProduct() === 'desktop';
+  const opening = docked ? '100' : '40';
   const [percent, setPercent] = useState(asked ? String(asked.percent) : opening);
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
@@ -836,11 +901,31 @@ export function CloseControl({
     void review.open(ask);
   });
 
-  function reviewClose() {
-    if (!market || part === null) return;
+  function reviewClose(share = part) {
+    if (!market || share === null) return;
     setProblem(null);
     held.current = { position, asOf: figuresAsOf };
-    void review.open({ market, part });
+    void review.open({ market, part: share });
+  }
+
+  function hold(which: HoldPart) {
+    if (!market || closeSlippageBps === null) return;
+    if (closeStillAsked({ owner, elsewhere: null, id: closeIdOf(position) })) return reviewClose(HOLD_PERCENT[which]);
+    const signsAlone = () => signingNow.current?.live != null;
+    void closeByHold({ owner, position, market, part: which, closeSlippageBps, venue, run, signsAlone, onDone });
+  }
+
+  function whyNotHeld(which: HoldPart): WhyNotHeld | null {
+    if (holdToClose === false) return 'off';
+    if (holdToClose === 'unread') return 'settings';
+    if (!signing?.live) return 'session';
+    if (old || quiet) return 'old';
+    if (read !== null && settledId !== read.clientOrderId) return 'asked';
+    if (closeSlippageBps === null) return 'limit';
+    if (which === 'close' && part !== 100) return 'custom';
+    if (!market) return 'small';
+    const size = closeAmount({ position, market }, HOLD_PERCENT[which]);
+    return parseAmount(size) <= 0n || underSmallestOrder(market, { size, markPrice: position.markPrice }) ? 'small' : null;
   }
 
   function closeAll(market: VenueMarket) {
@@ -854,7 +939,6 @@ export function CloseControl({
     part: number,
     { position, asOf: positionAsOf }: typeof held.current,
   ): Promise<CloseFacts | null> {
-    const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     const kept = draft.current;
     if (!kept?.mayRest || kept.part !== part || kept.size !== position.size)
       draft.current = {
@@ -862,28 +946,11 @@ export function CloseControl({
         size: position.size,
         id: draftId(),
         mayRest: false,
-        price:
-          type === 'market'
-            ? venue.bestPrices(position.symbol, AbortSignal.timeout(CLOSE_BEST_PRICES_MAX_MS)).then(
-                (best) => closeMarketPrice(position, market.tickSize, best.ok ? best.data : null, closeSlippageBps),
-                () => closeMarketPrice(position, market.tickSize, null, closeSlippageBps),
-              )
-            : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
+        price: bestPricesNow(venue, market).then((best) => closePrice({ position, market }, best, closeSlippageBps)),
       };
     const { id, price, mayRest: sentBefore } = draft.current!;
-    const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
-    const intent: OrderIntent = {
-      kind: 'place_order',
-      symbol: position.symbol,
-      side: position.side === 'long' ? 'sell' : 'buy',
-      type,
-      amount,
-      price: await price,
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      clientOrderKey: keys.close(owner, position.symbol, id),
-      builderFee: null,
-    };
+    const intent = closeOrder({ owner, position, market, part, id, price: await price });
+    const { amount } = intent;
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;
@@ -916,7 +983,7 @@ export function CloseControl({
   const refused = problem ?? (facts ? null : review.problem);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
-  useWhenSet(asked?.percent ?? null, reviewClose);
+  useWhenSet(asked?.percent ?? null, () => reviewClose());
   const dismiss = () => {
     review.close();
     asked?.onClose();
@@ -1080,6 +1147,58 @@ export function CloseControl({
       </div>
     );
 
+  if (docked) {
+    const words = { symbol: position.symbol, side: word(v, 'side', position.side).toLowerCase() };
+    const waits = holdWaits(heldNow);
+    const busy = market === null || waiting !== null || reading;
+    const keyFor = (which: HoldPart) => {
+      const size = market ? closeAmount({ position, market }, HOLD_PERCENT[which]) : position.size;
+      return {
+        amount: `${shown(displayAmount(size))} ${market?.baseAsset ?? ''}`,
+        about: `${position.symbol} ${words.side}`,
+        why: whyNotHeld(which),
+        what: `${position.side}:${position.size}`,
+        held: { here: heldNow?.part === which ? heldNow : null, waits },
+        onHold: () => hold(which),
+      };
+    };
+    return (
+      <div className="lt-stack" data-testid="venue-close" ref={leaves}>
+        <span className="pd-percent" ref={percentBox}>
+          <TextField
+            label={t('Close percent', { symbol: position.symbol })}
+            inputMode="numeric"
+            aria-label={t('Close percent', { symbol: position.symbol })}
+            value={percent}
+            onChange={setPercent}
+            aria-invalid={part === null || undefined}
+            hint={part === null ? t('Close percent range') : undefined}
+          />
+          <span aria-hidden="true">{k('Percent')}</span>
+          {part === null ? (
+            <KeyHint anchor={percentBox} testId="close-percent-range" tone="warn">
+              <p aria-hidden="true">{t('Close percent range')}</p>
+            </KeyHint>
+          ) : null}
+        </span>
+        <HoldKey
+          {...keyFor('close')}
+          words={part === null ? k('Close plain') : k('Close', { percent: String(part) })}
+          disabled={busy || part === null}
+          onPress={() => reviewClose()}
+        />
+        <HoldKey
+          {...keyFor('half')}
+          words={k('Half')}
+          name={k('Half on', words)}
+          disabled={busy}
+          onPress={() => reviewClose(HOLD_PERCENT.half)}
+        />
+        <div className="pd-close-notes">{notes}</div>
+        {sheet}
+      </div>
+    );
+  }
   return (
     <div className="lt-stack" data-testid="venue-close" ref={leaves}>
       <TextField
@@ -1091,7 +1210,7 @@ export function CloseControl({
         aria-invalid={part === null || undefined}
         hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button tone="secondary" disabled={market === null || part === null || waiting !== null || reading} onClick={reviewClose}>
+      <Button tone="secondary" disabled={market === null || part === null || waiting !== null || reading} onClick={() => reviewClose()}>
         {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
       <div className="pd-close-notes">{notes}</div>

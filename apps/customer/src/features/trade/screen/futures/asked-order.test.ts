@@ -43,6 +43,7 @@ function world(over: Partial<TicketWorld> & { equity?: string } = {}): OrderWorl
     quotes: QUOTES,
     bound: { buy: slippageLimit('buy', best, '50', '1'), sell: slippageLimit('sell', best, '50', '1') },
     equity,
+    connected: true,
     leverage: 10,
     leverageNow: 10,
     figures: ticketFigures({

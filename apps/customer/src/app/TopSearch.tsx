@@ -162,6 +162,8 @@ export function TopSearch({
     (event) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
+      const back = boxRef.current?.querySelector<HTMLButtonElement>('[data-finder-back]');
+      if (back) return back.click();
       const actions = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[open]');
       if (actions) {
         actions.open = false;
