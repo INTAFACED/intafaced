@@ -594,6 +594,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
   // that opens a position, or cover above what filled.
   it('invariant: whatever fills, our standing stops cover no less than the position once a pass has run, and firing them leaves it flat', async () => {
     for (const parts of [['1'], ['0.3', '0.7'], ['0.2', '0.2', '0.6'], ['0.5']]) {
+      await seedTestVenue(sim);
       const t = await trader();
       await t.approveEngine();
       const sent = await t.send(group(t.base, LIMIT, { stop_loss: '2850' }));
@@ -606,7 +607,6 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         expect(standing.reduce((sum, o) => sum + o.remaining, 0n)).toBe(held);
       }
       sim.setMark(ETH, a('2840'));
-      console.log('DBG', JSON.stringify({ parts, bids: (await sim.book(ETH, 9)).value.bids.map((b) => [Number(b.price / 10n ** 18n), Number(b.amount / 10n ** 17n)]), stop: encodeVenueWire(await t.orderOf(`${t.base}:stop_loss`)) }));
       const failure = (await t.orderOf(`${t.base}:stop_loss`))?.trigger?.failure ?? null;
       expect({ parts, failure, position: await t.position() }).toEqual({ parts, failure: null, position: null });
       sim.setMark(ETH, a('3000'));
