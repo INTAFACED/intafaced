@@ -86,7 +86,7 @@ afterEach(() => {
   host.remove();
 });
 
-const sheet = () => host.querySelector('dialog') as HTMLElement;
+const sheet = () => host.querySelector('[data-testid="cvt-card"]') as HTMLElement;
 const amountBox = () => sheet().querySelector('input') as HTMLInputElement;
 function type(value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

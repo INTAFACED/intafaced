@@ -147,7 +147,8 @@ for (const figure of FIGURES) {
       await page.goto(path);
       await page.waitForLoadState('networkidle').catch(() => {});
       await connectDemoWallet(page, { signedIn: true });
-      if (how.press) await page.locator(how.press).click();
+      const key = how.press && page.locator(how.press);
+      if (key && !(await key.evaluate((node) => node.closest('details')?.open === true))) await key.click();
       let last = null;
       const settled = async () => {
         const now = amount(await shown(page, how), how.pick);

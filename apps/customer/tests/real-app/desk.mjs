@@ -89,7 +89,7 @@ async function verificationShown(page) {
  * The account holds an approved Basic level. Verification offers a person cleared for trading (every sign-up) Full and
  * up, so Basic is asked of identity's own door, and the stack's two TEST operators approve it.
  */
-export async function verifyBasic(who) {
+async function verifyBasic(who) {
   const client = await api(who);
   const asked = await client.post('/api/identity/trpc/kyc.submit', { tier: 'basic', jurisdiction: 'DE' });
   expect(asked.status, JSON.stringify(asked.body).slice(0, 300)).toBe(200);

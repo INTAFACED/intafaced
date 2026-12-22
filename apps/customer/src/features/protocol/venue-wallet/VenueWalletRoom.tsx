@@ -189,7 +189,7 @@ export function VenueWalletPage() {
   );
 }
 
-function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number } = {}) {
+export function VenueWalletRoom({ chainId = APP_CHAIN_ID }: { chainId?: number } = {}) {
   const { timeZone } = usePreferences();
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();

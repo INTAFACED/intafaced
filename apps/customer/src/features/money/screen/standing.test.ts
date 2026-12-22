@@ -3,7 +3,7 @@ import { num } from '../../../data';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
-import { standing, type PartInput, type VenueMarketQuotes } from './standing';
+import { standing, wholeTotal, type PartInput, type VenueMarketQuotes } from './standing';
 
 const PRICES = {
   published: true as const,
@@ -29,6 +29,18 @@ const partner: PartInput = {
 };
 
 describe('where a person stands (J-home-ia-01 #1)', () => {
+  // Catches: shares of the total worked out from the trading account alone while the wallet didn't answer, so one account reads as 100%.
+  it('has no whole total while any account is unread or missing an asset', () => {
+    const partial = standing([wallet({ state: 'unread' }), venue], PRICES, 'USD');
+    expect(partial.totalUsd).toBe('500.12');
+    expect(wholeTotal(partial)).toBeNull();
+    expect(
+      wholeTotal(standing([wallet({ state: 'read', asOf: PRICES.asOf, rows: [], missing: ['USDC'] }), venue], PRICES, 'USD')),
+    ).toBeNull();
+    const whole = standing([wallet({ state: 'read', asOf: PRICES.asOf, rows: [] }), venue], PRICES, 'USD');
+    expect(wholeTotal(whole)).toBe('500.12');
+  });
+
   // Catches: a completely empty set of accounts treated as an unpriced portfolio, or incomplete reads counted as zero.
   it('totals confirmed empty accounts without inventing a value for missing or unpriced holdings', () => {
     const empty = { state: 'read' as const, asOf: PRICES.asOf, rows: [] };

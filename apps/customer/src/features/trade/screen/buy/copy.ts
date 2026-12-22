@@ -177,6 +177,11 @@ const messages = {
   'Open the desk': 'Pro Desk',
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
+  'Buy prices': 'Coins to buy',
+  'Buy prices sub': 'Pick a coin to put it in the ticket',
+  'Price column': 'Price',
+  'Day change': '24 h',
+  'Coin column': 'Coin',
 } as const;
 
 export const buyCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.tradeBuy', messages);
