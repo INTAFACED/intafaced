@@ -84,10 +84,12 @@ async function failingIn(repo, run) {
   if (run.path.endsWith(JOURNEYS_FILE)) {
     const [artifact] = newestArtifacts(listArtifacts(repo, run).filter((a) => a.name === JOURNEYS_ARTIFACT));
     const said = artifact && artifactJson(repo, artifact, 'failed.json');
-    if (!said || said.failed.length + said.missing.length === 0) return null;
+    const untested = said?.untested ?? [];
+    if (!said || said.failed.length + said.missing.length + untested.length === 0) return null;
     return [
       ...said.failed.map((r) => ({ what: nameOf(r), why: r.why })),
       ...said.missing.map((f) => ({ what: `${f} did not run`, why: 'its machine sent no report' })),
+      ...untested.map((step) => ({ what: `${step} has no walk`, why: 'it is on the launch list' })),
     ];
   }
   const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, gh)) ?? [];

@@ -6,7 +6,7 @@ import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../../protocol';
 import type { TypedDataDocument } from '../../protocol';
-import { networkLabel, usePolled } from '../../protocol';
+import { BetaMoney, networkLabel, usePolled } from '../../protocol';
 import {
   canonicalAmount,
   createVenueAccountApi,
@@ -484,6 +484,7 @@ function FromWallet({
       <p className="lt-hint" role="note" data-pay-in="wrong-chain">
         {t('fromWalletWrongChain', { asset: payIn.asset, network })}
       </p>
+      <BetaMoney chainId={payIn.chainId} className="lt-hint" />
       <Button
         tone="secondary"
         onClick={() => {

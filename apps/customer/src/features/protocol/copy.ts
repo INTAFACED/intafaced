@@ -32,7 +32,6 @@ const en = {
   src_indexer: 'indexer status',
   src_dex: 'DEX status',
   src_health: 'service health',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   serviceNotConnected: 'The {service} service is not connected here, so there is nothing to show.',
   serviceNoAnswer: 'The {service} service didn’t answer.',
   serviceNoAnswerBody: 'Nothing was changed. Try again in a moment.',
@@ -224,8 +223,8 @@ const en = {
   netExplorer: 'Explorer',
   netNone: 'No entry is published for this chain.',
   notPublished: 'Not published',
-  kind_testnet: 'Test network',
-  kind_local: 'Local test chain',
+  kind_testnet: 'Beta network',
+  kind_local: 'Local chain',
   kind_unconfirmed: 'Unconfirmed',
   addToWallet: 'Add to wallet',
   addToWalletUnset: 'the owner has not published this network name, RPC address and currency ({code})',
@@ -236,7 +235,7 @@ const en = {
   gasTitle: 'Gas troubleshooting',
   gasNote: 'Fixes for stuck or underpriced transactions on this network.',
   faucetsTitle: 'Faucets',
-  faucetsNote: 'Third-party faucets only. This platform holds no key to send test funds.',
+  faucetsNote: 'Third-party faucets only. This platform holds no key to send funds from one.',
   ecosystemTitle: 'Ecosystem',
   noneListed: 'None listed.',
   supportedTitle: 'Supported networks',
@@ -256,7 +255,7 @@ const en = {
   railsTitle: 'Rails',
   railsNote: 'Custody stays on the single custodial ledger. These rails are the Protocol side only.',
   railBase: 'Base Sepolia contracts',
-  railBaseState: 'Deployed on testnet. Not INTACHAIN.',
+  railBaseState: 'Its coins have no cash value. Not INTACHAIN.',
   railIntachain: 'INTACHAIN network',
   // Source: the INTACHAIN P1 GO is recorded (INTACHAIN_P1_GO in blockers.ts) but no chain service runs. Customers read the plain version.
   railIntachainState: 'Approved to build. No INTACHAIN network is running, so nothing here runs on it.',
@@ -324,7 +323,6 @@ const en = {
   blk_p1_go: 'Not activated: the INTACHAIN network launch is not approved. Nothing here runs on it.',
   blk_no_chain_service: 'There is no INTACHAIN chain service or validator set running, so this would be refused rather than shown as done.',
   blk_no_bridge_service: 'No bridge service exists, so a bridge request would be refused rather than shown as locked or minted.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   blk_source_not_connected: 'The {service} service is not connected here.',
   blk_source_down: 'Cannot confirm: {source} did not answer ({reason}).',
   blk_source_no_reply: '{source} unknown — the {service} service didn’t answer.',
@@ -339,7 +337,6 @@ const en = {
   blk_finality_unset: 'The indexer has no finalized height, so no book can be treated as final.',
   blk_indexer_halted: 'The indexer is halted: {reason}.',
   blk_behind_unknown: 'The indexer cannot tell how far behind the chain it is.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   blk_no_execution_path: 'Trading is not connected. The DEX service can quote prices and prepare calls, but nothing submits them.',
   blk_policy_gap: 'A session key cannot be given this call: sessions never get {rule}. It stays with your own signature.',
   blk_not_audited: 'Not audited. Passing tests is not an audit.',
@@ -363,7 +360,6 @@ const en = {
   chipNoChain: 'No chain reported · Not confirmed as INTACHAIN',
   chipUnreachable: 'Network unreachable · {reason}',
   regionBlocked: 'This service is not available in your region.',
-  // oxlint-disable-next-line garden/own-gap-wording -- on main before this rule (HM-shell-03); its owner rewords it, and then this line goes
   chipNotConnected: 'The Protocol service is not connected here',
   chipNoAnswer: 'The Protocol service did not answer',
   skip: 'Skip to content',

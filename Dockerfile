@@ -82,13 +82,13 @@ COPY packages/money-math/package.json        packages/money-math/
 COPY packages/quant-honesty/package.json     packages/quant-honesty/
 COPY packages/safe-regex/package.json        packages/safe-regex/
 COPY packages/service-kit/package.json       packages/service-kit/
-COPY packages/sdk-ts/package.json            packages/sdk-ts/
 COPY packages/telemetry/package.json         packages/telemetry/
 COPY packages/ui/package.json                packages/ui/
 COPY packages/venue-adapter/package.json     packages/venue-adapter/
 COPY packages/venue-contracts/package.json   packages/venue-contracts/
 COPY packages/venue-sim/package.json         packages/venue-sim/
 COPY packages/venue-hyperliquid/package.json packages/venue-hyperliquid/
+COPY packages/market-reader/package.json     packages/market-reader/
 
 COPY services/svc-blueprint/package.json     services/svc-blueprint/
 COPY services/svc-identity/package.json      services/svc-identity/
@@ -109,7 +109,6 @@ COPY services/svc-campaigns/package.json     services/svc-campaigns/
 COPY services/svc-indexer/package.json       services/svc-indexer/
 COPY services/svc-ws/package.json            services/svc-ws/
 
-COPY tooling/pay-sim/package.json            tooling/pay-sim/
 
 # `--frozen-lockfile` is the point of this line: the image resolves to exactly
 # what the repo resolved to, or it fails. A lockfile drift discovered here is a

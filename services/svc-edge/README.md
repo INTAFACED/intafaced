@@ -12,7 +12,7 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 - Authenticated forwarding uses `IDENTITY_OWNERSHIP_SECRET` (matching identity's `IDENTITY_EDGE_AUTHORITY_SECRET`), never the generic service secret. `/ready` must not list `disabledModules`.
 - No database, bus or `INTERNAL_SERVICE_SECRET`. `/api/v1` with no version header and no account default is refused 400 `version.unset`; no `Sunset` header while the owner has set no removal date.
 - Upstream response headers are an allowlist (`reply-envelope.ts`, `idempotency-headers.ts`, `status-badge-proxy.ts`).
-- No other website may frame a ramp, checkout or bank page: passkeys and money-out step-up fail in cross-origin frames. `GET /api/widget/ramp` answers 410 and logs the Referer origin only.
+- No other website may frame a ramp, checkout or bank page: passkeys and money-out step-up fail in cross-origin frames.
 
 ## Operator controls
 
@@ -39,4 +39,4 @@ None.
 
 - `JWT_ACCESS_SECRET` must match svc-identity's, or every later request is anonymous. `EDGE_PRINCIPAL_SECRET` must match every mounted service's.
 - `EDGE_RATE_LIMIT_MAX`/`_WINDOW_MS` and `EDGE_BODY_LIMIT_BYTES` are required (owner may set 300, 60000, 1048576); `EDGE_SANDBOX_HOSTS` is an owner value, blank refuses sandbox keys. Rate limiting is per replica on `req.ip`: set `EDGE_TRUST_PROXY` behind a balancer.
-- `EDGE_AUTHORITY_POSITIVE_CACHE_MS` is at most 1000 ms. Not built, do not claim: geo topology proof, VPN/Tor partner probe, durable compliance case management, analytics lag probe.
+- `EDGE_AUTHORITY_POSITIVE_CACHE_MS` is at most 1000 ms. Not built, do not claim: geo topology proof, VPN/Tor partner probe, durable compliance case management.

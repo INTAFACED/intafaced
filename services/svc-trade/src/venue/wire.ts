@@ -55,6 +55,7 @@ import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js';
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
+import { NO_DAY_LINES, parseDayLinesPace, SqlDayLineStore, VenueDayLines, type DayLinesReader } from './venue-day-lines.js';
 
 const SIGNER_RECOVERY_THREADS = 2;
 /**
@@ -234,7 +235,31 @@ export function wireUserVenue(deps: {
       })
     : null;
 
+  const dayLinesPaceMs = parseDayLinesPace(env.TRADE_VENUE_DAY_LINES_PACE_MS);
+  const keptDayLines =
+    userVenue && dayLinesPaceMs !== null
+      ? new VenueDayLines({ door: userVenue, store: new SqlDayLineStore(sql), now: () => new Date() })
+      : null;
+  const dayLines: DayLinesReader = keptDayLines ?? NO_DAY_LINES;
+
+  function readDayLinesAhead(lines: VenueDayLines, paceMs: number): void {
+    let busy = false;
+    setInterval(() => {
+      if (busy) return;
+      busy = true;
+      lines
+        .tick()
+        .catch((err: unknown) =>
+          process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_day_lines.read_failed', message: String(err) })}\n`),
+        )
+        .finally(() => {
+          busy = false;
+        });
+    }, paceMs).unref();
+  }
+
   async function startAtBoot(): Promise<void> {
+    if (keptDayLines && dayLinesPaceMs !== null) readDayLinesAhead(keptDayLines, dayLinesPaceMs);
     setInterval(() => {
       for (const seed of testListingSeeds) void seed.retry();
       publishPendingDelistingNotices(venueListings, venueDelistingNotices, () => new Date()).catch((err: unknown) =>
@@ -269,6 +294,7 @@ export function wireUserVenue(deps: {
     dailyLossStore,
     coolDownStore,
     tradeLimitStore,
+    dayLines,
     startAtBoot,
   };
 }

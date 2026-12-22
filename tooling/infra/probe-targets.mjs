@@ -30,7 +30,7 @@ function urlFor(service, cmd) {
   return `http://${service}:${m[1] ?? '80'}${m[2] ?? '/'}`;
 }
 
-export function probeOf(service, def) {
+function probeOf(service, def) {
   const hc = def.healthcheck;
   if (!hc || hc.disable || !Array.isArray(hc.test) || hc.test[0] === 'NONE') return null;
   const profiles = def.profiles ?? [];

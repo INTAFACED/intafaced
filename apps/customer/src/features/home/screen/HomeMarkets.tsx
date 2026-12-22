@@ -1,3 +1,4 @@
+import { OffReference } from '../../../shared/OffReference';
 import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
 import { useState } from 'react';
 import { ChipGroup, Coin, Note, Row, Rows, Skel, useAppProduct } from '@intafaced/ui/app';
@@ -109,7 +110,11 @@ export function HomeMarkets({
                       </span>
                     ) : undefined
                   }
-                  value={<span data-testid="home-market-price">{num.price(ticker?.last)}</span>}
+                  value={
+                    <>
+                      <span data-testid="home-market-price">{num.price(ticker?.last)}</span> <OffReference off={ticker?.offReference} />
+                    </>
+                  }
                   note={moveText(ticker?.changePct24h) ?? '—'}
                   noteTrend={trend}
                 />

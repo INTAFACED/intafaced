@@ -1,7 +1,7 @@
 [
   {
     "chainId": 84532,
-    "name": "Base Sepolia test network",
+    "name": "Base Sepolia",
     "kind": "testnet",
     "nativeCurrency": { "name": "TEST Sepolia Ether", "symbol": "ETH", "decimals": 18 },
     "rpcUrls": ["https://base-sepolia-rpc.test.invalid"],
@@ -12,7 +12,7 @@
   },
   {
     "chainId": 31337,
-    "name": "Local test chain",
+    "name": "Local chain",
     "kind": "local",
     "nativeCurrency": null,
     "rpcUrls": null,

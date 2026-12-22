@@ -25,6 +25,8 @@ import {
 } from '@intafaced/ui/app';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { OwnMoveView } from '@intafaced/contracts/bank-trading-account-reads';
+import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_RECORD, BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
@@ -34,6 +36,8 @@ import { clockTime, stamp } from '../../../shared/time';
 import { DESK_PATH } from '../../../app/way-in';
 import { RefusalReference } from '../../../shared/refusal-reference';
 import {
+  APP_CHAIN_ID,
+  BetaMoney,
   canonicalAmount,
   createVenueAccountApi,
   createVenueWalletApi,
@@ -42,6 +46,7 @@ import {
   estimateNetworkFee,
   gasToken,
   nativeCurrency,
+  networkLabel,
   paidNetworkFee,
   shortAddress,
   codeOf,
@@ -55,7 +60,7 @@ import {
   type VenueDepositRoute,
 } from '../../protocol';
 import { loadMoveFromSpending, partnerFreeOf, routeBlock, useOwner, useVenueApi, useVenueMode } from '../../trade';
-import { AddAuthenticator, useAddAuthenticator, useAddPasskey } from '../../account';
+import { AddAuthenticator, useAddAuthenticator, useAddPasskey, type StepUpBegin } from '../../account';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
 import { usePartnerSpaces } from '../screen/standing-data';
@@ -85,6 +90,15 @@ import {
   type MoveTab,
   type WithdrawAsk,
 } from './move-flow';
+import {
+  askSpending,
+  sendFromSpending,
+  spendingStepUp,
+  unfinishedOut,
+  type SpendingAsk,
+  type SpendingAsked,
+  type SpendingSent,
+} from './withdraw-from-spending';
 import { num } from '../../../data';
 
 export type MoveStart = MoveTab;
@@ -102,7 +116,9 @@ const QUICK = ['100', '250', 'Half', 'Max'] as const;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 type DepositFrom = 'wallet' | 'spending' | 'address' | 'partner';
+type WithdrawFrom = 'trading' | 'spending';
 type Done =
+  | { tab: 'spending'; move: OwnMoveView; at: string; record: null }
   | { tab: 'deposit'; hash: string; sent: string; asset: string; at: string; record: VenueDeposit | null }
   | {
       tab: 'withdraw' | 'pay';
@@ -121,6 +137,8 @@ type Step =
   | { kind: 'pick'; side: 'from' | 'to' }
   | { kind: 'account' }
   | { kind: 'stepUp'; tab: 'withdraw' | 'pay'; ask: WithdrawAsk }
+  | { kind: 'spendingStepUp'; ask: SpendingAsk; again: boolean }
+  | { kind: 'spendingUnknown'; asked: SpendingAsked; code?: string; busy: boolean }
   | {
       kind: 'connect';
       after: 'deposit' | 'withdraw' | 'pay';
@@ -137,6 +155,7 @@ type Step =
       body: string;
       code?: string;
       retry?: { tab: 'withdraw' | 'pay'; ask: WithdrawAsk };
+      retrySpending?: { ask: SpendingAsk; again: boolean };
     }
   | { kind: 'receipt'; done: Done };
 
@@ -265,6 +284,10 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const spendingReaches = routeBlock(routeOk) === null;
   const spendingHolds = spendingReaches && spendingFree !== null && /[1-9]/.test(spendingFree);
   const walletHolds = walletRead.resource.status === 'loading' || /[1-9]/.test(walletHeld ?? '');
+  const [withdrawFrom, setWithdrawFrom] = useState<WithdrawFrom>('trading');
+  const withdrawFromChosen = useRef(false);
+  const spendingCoin = partnerFreeOf(held.data, SPENDING_COIN)?.free ?? null;
+  const spendingCanLeave = spendingCoin !== null && /[1-9]/.test(spendingCoin);
   const [entry, setEntry] = useState({ amount: '0', derived: false });
   const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
   const [problem, setProblem] = useState<string | null>(null);
@@ -278,6 +301,27 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     fromChosen.current = true;
     setFrom('spending');
   }
+  const tradingRead = venueMode.mode !== 'checking' && venueRead.resource.status !== 'loading';
+  const tradingHolds = /[1-9]/.test(venue ? floorPlaces(venue.withdrawable) : '');
+  if (
+    tab === 'withdraw' &&
+    !withdrawFromChosen.current &&
+    owner &&
+    tradingRead &&
+    !tradingHolds &&
+    spendingCanLeave &&
+    !/[1-9]/.test(entry.amount)
+  ) {
+    withdrawFromChosen.current = true;
+    setWithdrawFrom('spending');
+  }
+  const fromSpending = tab === 'withdraw' && withdrawFrom === 'spending';
+  const ownMoves = useResource(
+    (signal) =>
+      tab === 'withdraw' ? api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }) : Promise.resolve({ ok: true as const, data: [] }),
+    `move-own:${userId ?? ''}:${tab === 'withdraw'}:${revision}`,
+  );
+  const unfinished = owner && ownMoves.resource.status === 'ready' ? unfinishedOut(ownMoves.resource.data, owner) : [];
   const typed = hide && entry.derived ? '0' : entry.amount;
 
   const partnerName = partner.state === 'read' && partner.label ? partner.label : null;
@@ -310,6 +354,19 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     other: { name: t('Place other address'), sub: t('Place other address sub'), icon: 'send' },
   };
 
+  const spendingPlace: Place = {
+    ...places.spending,
+    ...(spendingCoin === null ? {} : { available: floorPlaces(spendingCoin) }),
+    masked: hide,
+  };
+  const source = tab === 'deposit' ? places.wallet : fromSpending ? spendingPlace : places.trading;
+
+  const pickWithdrawFrom = (next: WithdrawFrom) => {
+    withdrawFromChosen.current = true;
+    setWithdrawFrom(next);
+    setProblem(null);
+    setEntry({ amount: '0', derived: false });
+  };
   const pickFrom = (next: DepositFrom) => {
     fromChosen.current = true;
     setFrom(next);
@@ -328,12 +385,13 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const typeIt = (next: string) => {
     setProblem(null);
     if (tab === 'pay') payTyped.current = true;
-    const available = tab === 'deposit' ? places.wallet.available : places.trading.available;
-    setEntry({ amount: quickTyped(next, available), derived: next === 'Half' || next === 'Max' });
+    setEntry({ amount: quickTyped(next, source.available), derived: next === 'Half' || next === 'Max' });
   };
   const back = backLabel(t);
   const typedAmount = canonicalAmount(typed.replace(/\.$/, ''));
   const entryNote = (available: string, over: boolean) =>
+    fromSpending ? t(over ? 'Over spending' : 'In spending', { amount: available }) : tradingNote(available, over);
+  const tradingNote = (available: string, over: boolean) =>
     tab === 'withdraw' && venue?.asset === 'USDC-PERP' && !hide
       ? t('Futures withdrawal', { amount: t(over ? 'Over trading' : 'In trading', { amount: available }) })
       : t(tab === 'deposit' ? (over ? 'Over wallet' : 'In wallet') : over ? 'Over trading' : 'In trading', { amount: available });
@@ -346,6 +404,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const plain = (children: ReactNode, foot?: ReactNode) => (
     <Sheet title={t('Title')} onClose={onClose} tabs={seg} foot={foot}>
       {children}
+      {routeOk ? <BetaMoney chainId={routeOk.chainId} /> : null}
     </Sheet>
   );
 
@@ -437,6 +496,54 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key } });
   }
 
+  function askFromSpending() {
+    if (!owner) return;
+    if (typedAmount === null) return setProblem(t('Refused amount', { count: MOVE_PLACES }));
+    setStep({
+      kind: 'spendingStepUp',
+      ask: { moveId: crypto.randomUUID(), amount: typedAmount, asset: SPENDING_COIN, wallet: owner.toLowerCase() },
+      again: false,
+    });
+  }
+
+  async function payFromSpending(ask: SpendingAsk, stepUpApprovalId: string, again: boolean) {
+    setStep({ kind: 'signing' });
+    settleSpending(ask, again, await sendFromSpending(api, wallet.sign, ask, stepUpApprovalId, again));
+  }
+
+  async function checkSpending(asked: SpendingAsked) {
+    setStep({ kind: 'spendingUnknown', asked, busy: true });
+    settleSpending(asked.ask, true, await askSpending(api, asked, true));
+  }
+
+  function settleSpending(ask: SpendingAsk, again: boolean, sent: SpendingSent) {
+    if (!mounted.current) return;
+    if (sent.kind === 'sent') {
+      setRevision((n) => n + 1);
+      held.reload();
+      return setStep({
+        kind: 'receipt',
+        done: { tab: 'spending', move: sent.move, at: sent.move.sentAt ?? sent.move.createdAt, record: null },
+      });
+    }
+    if (sent.kind === 'unknown')
+      return setStep({ kind: 'spendingUnknown', asked: sent.asked, busy: false, ...(sent.code ? { code: sent.code } : {}) });
+    setRevision((n) => n + 1);
+    const body =
+      sent.kind === 'wallet'
+        ? sent.status === 'rejected'
+          ? t('Refused wallet rejected')
+          : t('Refused wallet failed', { detail: sent.detail })
+        : t('Refused generic', { detail: sent.detail });
+    const code = sent.kind === 'wallet' ? undefined : sent.code;
+    setStep({
+      kind: 'refused',
+      body,
+      ...(code ? { code } : {}),
+      ...(sent.kind === 'refused' && !again ? {} : { retrySpending: { ask, again } }),
+    });
+  }
+
   async function payout(kind: 'withdraw' | 'pay', ask: WithdrawAsk, stepUpApprovalId: string) {
     setStep({ kind: 'signing' });
     const sent = await sendVenueWithdrawal(account, wallet.sign, ask, stepUpApprovalId);
@@ -511,12 +618,45 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   if (step.kind === 'stepUp')
     return (
       <StepUpSheet
-        ask={step.ask}
+        request={() => venueStepUp(step.ask)}
+        kept={{ amount: step.ask.amount, asset: depositCoin(step.ask), address: shortAddress(step.ask.destination) }}
         onApproved={(id) => void payout(step.tab, step.ask, id)}
         onBack={() => setStep({ kind: 'form' })}
         onClose={onClose}
         t={t}
       />
+    );
+  if (step.kind === 'spendingStepUp')
+    return (
+      <StepUpSheet
+        key={step.ask.moveId}
+        request={() => spendingStepUp(step.ask)}
+        kept={{ amount: step.ask.amount, asset: step.ask.asset, address: shortAddress(step.ask.wallet) }}
+        onApproved={(id) => void payFromSpending(step.ask, id, step.again)}
+        onBack={() => setStep({ kind: 'form' })}
+        onClose={onClose}
+        t={t}
+      />
+    );
+  if (step.kind === 'spendingUnknown')
+    return (
+      <Sheet title={t('Unknown title')} onClose={onClose}>
+        <div data-testid="move-spending-unknown" data-code={step.code}>
+          <Note
+            center
+            tight
+            disc="alert"
+            name={t('Unknown title')}
+            sub={t('Unknown spending body', { amount: num.exactPrice(step.asked.ask.amount), asset: step.asked.ask.asset })}
+            keys={
+              <Key variant="lime" disabled={step.busy} onClick={() => void checkSpending(step.asked)}>
+                {step.busy ? t('Step up checking') : t('Check again')}
+              </Key>
+            }
+          />
+          {step.code ? <RefusalReference code={step.code} /> : null}
+        </div>
+      </Sheet>
     );
   if (step.kind === 'connect') {
     const hidden = isHiddenPath('/wallet/venue');
@@ -599,7 +739,11 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
             }
           />
         </div>
-        {step.retry ? (
+        {step.retrySpending ? (
+          <Key variant="grey" onClick={() => setStep({ kind: 'spendingStepUp', ...step.retrySpending! })}>
+            {t('Try again')}
+          </Key>
+        ) : step.retry ? (
           <Key variant="grey" onClick={() => setStep({ kind: 'stepUp', tab: step.retry!.tab, ask: step.retry!.ask })}>
             {t('Try again')}
           </Key>
@@ -635,10 +779,15 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
               ? []
               : [{ id: 'partner', place: places.partner, pick: () => pickFrom('partner') }]),
           ]
-        : [
-            { id: 'wallet', place: places.wallet, pick: () => choose('withdraw') },
-            ...(tabs.some((k) => k.id === 'pay') ? [{ id: 'spending', place: places.spending, pick: () => choose('pay') }] : []),
-          ];
+        : tab === 'withdraw' && step.side === 'from'
+          ? [
+              { id: 'trading', place: places.trading, pick: () => pickWithdrawFrom('trading') },
+              { id: 'spending', place: spendingPlace, pick: () => pickWithdrawFrom('spending') },
+            ]
+          : [
+              { id: 'wallet', place: places.wallet, pick: () => choose('withdraw') },
+              ...(tabs.some((k) => k.id === 'pay') ? [{ id: 'spending', place: places.spending, pick: () => choose('pay') }] : []),
+            ];
     return (
       <Sheet title={step.side === 'from' ? t('Pick from') : t('Pick to')} onClose={() => setStep({ kind: 'form' })}>
         <Rows label={step.side === 'from' ? t('Pick from') : t('Pick to')}>
@@ -701,7 +850,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     />
   );
   if (needWallet && !(tab === 'deposit' && (from === 'address' || from === 'partner'))) return plain(needWalletNote);
-  if (!venueUp && tab !== 'send') return plain(<Note center tight disc="alert" name={t('Venue off')} />);
+  if (!venueUp && tab !== 'send' && !fromSpending) return plain(<Note center tight disc="alert" name={t('Venue off')} />);
 
   if (tab === 'deposit') {
     if (route === 'checking') return plain(<Note center tight disc="clock" name={t('Reading')} />);
@@ -893,6 +1042,51 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
     );
   }
 
+  const unfinishedDoors = unfinished.map((ask) => (
+    <Note
+      key={ask.moveId}
+      tight
+      disc="alert"
+      name={t('Unfinished withdrawal', { amount: num.exactPrice(ask.amount), asset: ask.asset })}
+      keys={
+        <Key variant="grey" onClick={() => setStep({ kind: 'spendingStepUp', ask, again: true })}>
+          {t('Finish withdrawal', { amount: num.exactPrice(ask.amount), asset: ask.asset })}
+        </Key>
+      }
+    />
+  ));
+  if (fromSpending)
+    return plain(
+      <MoveMoneyForm
+        typed={typed}
+        onType={typeIt}
+        quick={quick}
+        from={spendingPlace}
+        to={places.wallet}
+        lines={[
+          ...(owner ? [{ label: t('Place wallet'), value: hide ? '••••' : shortAddress(owner) }] : []),
+          { label: t('Line network'), value: networkLabel(APP_CHAIN_ID).name },
+          { label: t('Line partner fee'), value: summary?.partnerFee ? `${summary.partnerFee} ${SPENDING_COIN}` : t('Line not known') },
+        ]}
+        currency={SPENDING_COIN}
+        decimals={MOVE_PLACES}
+        onFrom={() => setStep({ kind: 'pick', side: 'from' })}
+        onTo={() => setStep({ kind: 'pick', side: 'to' })}
+        note={entryNote}
+        extra={
+          <>
+            {problem ? <ErrLine>{problem}</ErrLine> : null}
+            {unfinishedDoors}
+          </>
+        }
+      />,
+      spendingPlace.available !== undefined && moveCanGo(typed, spendingPlace, MOVE_PLACES) ? (
+        <Key variant="lime" wide="money-last-step" onClick={askFromSpending}>
+          {t('Go withdraw', { amount: num.exactPrice(typedAmount ?? '0'), asset: SPENDING_COIN })}
+        </Key>
+      ) : undefined,
+    );
+
   if (venueRead.resource.status === 'loading') return plain(<Note center tight disc="clock" name={t('Reading')} />);
   if (!venue) return plain(<Note center tight disc="alert" name={t('Venue off')} />);
   const arrives: Line = { label: t('Line arrives'), value: arrivesIn(termsNow?.arrivalSeconds ?? null, t) };
@@ -944,10 +1138,17 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       }
       currency={venueCoin}
       decimals={MOVE_PLACES}
-      onFrom={() => setStep({ kind: 'account' })}
+      onFrom={() => setStep(tab === 'withdraw' && partner.state !== 'none' ? { kind: 'pick', side: 'from' } : { kind: 'account' })}
       onTo={() => setStep({ kind: 'pick', side: 'to' })}
       note={entryNote}
-      extra={problem ? <ErrLine>{problem}</ErrLine> : undefined}
+      extra={
+        problem || (tab === 'withdraw' && unfinishedDoors.length > 0) ? (
+          <>
+            {problem ? <ErrLine>{problem}</ErrLine> : null}
+            {tab === 'withdraw' ? unfinishedDoors : null}
+          </>
+        ) : undefined
+      }
     />,
     moveCanGo(typed, places.trading, MOVE_PLACES) ? (
       <Key variant="lime" wide="money-last-step" onClick={() => void askPayout(tab === 'pay' ? 'pay' : 'withdraw')}>
@@ -1026,34 +1227,40 @@ function CopyKey({ text, t }: { text: string; t: T }) {
   );
 }
 
+function venueStepUp(ask: WithdrawAsk): StepUpBegin {
+  return {
+    scope: 'trade.step_up.venue.withdraw',
+    purpose: 'venue.withdraw',
+    target: ask.key,
+    amount: ask.amount,
+    fields: {
+      withdrawalKey: ask.key,
+      owner: ask.owner,
+      subAccount: '',
+      asset: ask.asset,
+      amount: ask.amount,
+      destination: ask.destination,
+    },
+  };
+}
+
 function StepUpSheet({
-  ask,
+  request,
+  kept,
   onApproved,
   onBack,
   onClose,
   t,
 }: {
-  ask: WithdrawAsk;
+  request: () => StepUpBegin;
+  kept: { amount: string; asset: string; address: string };
   onApproved: (id: string) => void;
   onBack: () => void;
   onClose: () => void;
   t: T;
 }) {
   const { factors, reload, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({
-    request: () => ({
-      scope: 'trade.step_up.venue.withdraw',
-      purpose: 'venue.withdraw',
-      target: ask.key,
-      amount: ask.amount,
-      fields: {
-        withdrawalKey: ask.key,
-        owner: ask.owner,
-        subAccount: '',
-        asset: ask.asset,
-        amount: ask.amount,
-        destination: ask.destination,
-      },
-    }),
+    request,
     words: { codeShort: t('Step up code short') },
     disabled: false,
     onApproved,
@@ -1062,7 +1269,6 @@ function StepUpSheet({
   const authenticator = useAddAuthenticator(reload);
   const adding = passkey.busy || authenticator.busy;
   const addProblem = authenticator.problem ?? passkey.problem;
-  const kept = { amount: ask.amount, asset: depositCoin(ask), address: shortAddress(ask.destination) };
   const none = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count === 0;
   const passkeyOnly = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count > 0;
   const usePasskey = (
@@ -1240,6 +1446,20 @@ function MoveReceipt({
       },
       { label: t('Line trading now'), value: balance(tradingNow, asset) },
     ];
+  } else if (done.tab === 'spending') {
+    amount = done.move.amount;
+    asset = done.move.assetId;
+    at = done.at;
+    title = t('Receipt spending done');
+    tone = 'done';
+    status = t('Status done', { time: clockTime(Date.parse(at), zone) });
+    lines = [
+      { label: t('Line from'), value: t('Place spending') },
+      { label: t('Line to'), value: hideBalances ? t('Place wallet') : `${t('Place wallet')}, ${shortAddress(done.move.wallet)}` },
+      { label: t('Line amount'), value: `${num.exactPrice(amount)} ${asset}` },
+      { label: t('Line network'), value: networkLabel(APP_CHAIN_ID).name },
+      { label: t('Line partner fee'), value: done.move.partnerFee ? `${done.move.partnerFee} ${asset}` : t('Line not known') },
+    ];
   } else {
     const r = done.record;
     const word = done.tab === 'pay' ? 'pay' : 'withdraw';
@@ -1263,7 +1483,12 @@ function MoveReceipt({
       ...(typeof done.saved === 'string' ? [{ label: t('Line record'), value: t('Line record failed', { detail: done.saved }) }] : []),
     ];
   }
-  const reference = done.tab === 'deposit' ? done.hash : (done.record?.txHash ?? done.nonce);
+  const reference =
+    done.tab === 'deposit'
+      ? done.hash
+      : done.tab === 'spending'
+        ? (done.move.deliveryTx ?? done.move.id)
+        : (done.record?.txHash ?? done.nonce);
   return (
     <div
       data-testid="move-receipt"

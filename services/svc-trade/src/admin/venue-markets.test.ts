@@ -744,6 +744,9 @@ describe('the LOCAL TEST listing seed', () => {
     expect((await store.latestListing(VENUE, 'ETH-USDC'))?.version).toBe(1);
     await seedTestListings(store, sim(), ['BTC-PERP'], 'dev', new Date('2026-11-28T12:00:00.000Z'));
     expect((await store.latestListing(VENUE, 'BTC-USDC'))?.version).toBe(2);
+    const back = new Date('2026-11-29T12:00:00.000Z');
+    expect(await seedTestListings(store, sim(), ['BTC-USDC', 'BTC-PERP', 'ETH-USDC'], 'dev', back)).toEqual(['BTC-USDC']);
+    expect(await store.latestListing(VENUE, 'BTC-USDC')).toMatchObject({ version: 3, change: 'listing', delistsAt: null, routing: 'show' });
   });
 
   it('is refused outside APP_ENV dev or test and on a venue that is not a TEST venue; blank lists nothing', async () => {
@@ -756,6 +759,7 @@ describe('the LOCAL TEST listing seed', () => {
     const live = Object.assign(Object.create(s) as UserVenue, { venue: { ...s.venue, proofLevel: 'live' as const } });
     await expect(seedTestListings(new MemoryVenueListingStore(), live, ['BTC-USDC'], 'dev', at)).rejects.toThrow(/not a TEST venue/);
     expect(parseTestListings('')).toEqual([]);
+    expect(parseTestListings('kPEPE-PERP,xyz:NVDA-PERP')).toEqual(['kPEPE-PERP', 'xyz:NVDA-PERP']);
     expect(() => parseTestListings('btc usdc')).toThrow(/comma list/);
     expect(() => parseTestListings('BTC-USDC,,')).toThrow(/comma list/);
     expect(parseTestListings('BTC-PERP,xyz:TSLA-PERP')).toEqual(['BTC-PERP', 'xyz:TSLA-PERP']);
