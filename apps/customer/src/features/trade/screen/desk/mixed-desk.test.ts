@@ -55,6 +55,7 @@ describe('spot and perpetual widgets on one desk', () => {
     expect(own.trade).toHaveBeenCalledExactlyOnceWith('sell', 'limit', PURR);
   });
 
+  // Catches: a size meant for one market filling the ticket of the other, or a review opening on a desk the person has not seen yet.
   it('Buy on another market opens its desk with that side and size, and asks for no review', () => {
     const { own, parts } = deskOn(PURR);
     parts.toTicketOn(ETH)('buy', { size: '2', price: '3000' });
@@ -64,6 +65,7 @@ describe('spot and perpetual widgets on one desk', () => {
     expect(ticketWantedOn('ETH-PERP')).toMatchObject({ side: 'buy', fill: { size: '2', price: '3000', review: false } });
   });
 
+  // Catches: a spot pair chosen on the perpetual desk moving that desk to a symbol it cannot trade; both symbols are strings.
   it('a perpetual desk keeps its own markets on its own ticket and sends a spot market to spot', () => {
     const { own, parts } = deskOn(BTC);
     parts.toTicketOn(ETH)('sell');
@@ -84,17 +86,20 @@ describe('spot and perpetual widgets on one desk', () => {
     expect(own.holdFlatten).toHaveBeenCalledExactlyOnceWith('ETH-PERP');
   });
 
+  // Catches: a widget left on a delisted market drawing nothing, or a perpetual widget in a spot layout reading as the spot market.
   it('a widget names a market of either kind, and an unlisted one falls back to the desk’s own', () => {
     const { parts } = deskOn(PURR);
     expect(mixedMarketNamed(parts, 'BTC-PERP')).toBe(BTC);
     expect(mixedMarketNamed(parts, 'GONE-USDC')).toBe(PURR);
   });
 
+  // Catches: a market change that drops the open layout from the address, or carries `open=` along and reopens a panel each time.
   it('moving between spot markets keeps the layout in the address and drops the place it was opened at', () => {
     openDeskOn(HYPE, 'spot');
     expect(address()).toBe('/trade/spot/HYPE-USDC?layout=mine');
   });
 
+  // Catches: an old press on Sell filling a ticket the person opens an hour later by themselves.
   it('a ticket asked for is not filled long after, when the other desk never opened', () => {
     openDeskOn(BTC, 'spot', { side: 'sell' });
     vi.advanceTimersByTime(60_000);
