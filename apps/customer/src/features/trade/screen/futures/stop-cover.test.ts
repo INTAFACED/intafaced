@@ -3,6 +3,8 @@ import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api'
 import { afterFill, coverNow, coverSince, type AfterFill, type PlannedOrder, type SentOrder } from './stop-cover';
 
 const held = (side: 'long' | 'short', size: string) => ({ symbol: 'BTC-PERP', side, size }) as VenuePosition;
+const at = (price: string, over: Partial<NonNullable<VenueOrder['trigger']>> = {}) =>
+  ({ price, role: 'stop_loss', state: 'waiting', source: 'mark', triggeredAt: null, failure: null, ...over }) as VenueOrder['trigger'];
 const stop = (side: 'buy' | 'sell', price: string, remaining: string, over: Partial<VenueOrder> = {}) =>
   ({
     symbol: 'BTC-PERP',
@@ -11,7 +13,7 @@ const stop = (side: 'buy' | 'sell', price: string, remaining: string, over: Part
     reduceOnly: true,
     amount: remaining,
     remaining,
-    trigger: { price, role: 'stop_loss', state: 'waiting', source: 'mark' },
+    trigger: at(price),
     ...over,
   }) as VenueOrder;
 const kept = (side: 'buy' | 'sell', quantity: string, over: Partial<ProtectionView> = {}) =>
@@ -56,9 +58,9 @@ describe('how much of what is held has a stop', () => {
       [
         stop('sell', '55000', '0.1'),
         stop('buy', '61000', '0.25'),
-        stop('sell', '70000', '0.25', { trigger: { price: '70000', role: 'take_profit', state: 'waiting', source: 'mark' } }),
+        stop('sell', '70000', '0.25', { trigger: at('70000', { role: 'take_profit' }) }),
         stop('sell', '56000', '0.25', { reduceOnly: false }),
-        stop('sell', '56000', '0.25', { trigger: { price: '56000', role: 'stop_loss', state: 'triggered', source: 'mark' } }),
+        stop('sell', '56000', '0.25', { trigger: at('56000', { state: 'triggered' }) }),
         stop('sell', '56000', '0.25', { symbol: 'ETH-PERP' }),
       ],
       [kept('buy', '0.25'), kept('sell', '0.25', { status: 'cancelled' })],
