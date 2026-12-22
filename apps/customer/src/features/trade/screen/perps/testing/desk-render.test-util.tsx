@@ -90,11 +90,11 @@ vi.mock('../../../venue/shared-read', async (original) => ({
       return { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.read_stale', message: '' }, reload: vi.fn() };
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
-    if (key.startsWith('venue-book:') && mockState.bookAsOf)
+    if (/^venue-book(-20)?:/.test(key) && mockState.bookAsOf)
       return {
         data: {
           asOf: mockState.bookAsOf,
-          value: { symbol: key.slice(11), asks: [{ price: '60000.1', amount: '1' }], bids: [{ price: '59999.9', amount: '1' }] },
+          value: { symbol: key.split(':')[1], asks: [{ price: '60000.1', amount: '1' }], bids: [{ price: '59999.9', amount: '1' }] },
         },
         failure: null,
         reload: vi.fn(),
@@ -539,14 +539,14 @@ export const blotter = () => host.querySelector<HTMLElement>('[data-testid="perp
 export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
 
-export const ordersInHistory = () => {
+const listInHistory = (name: string) => {
   tabTo('History');
   act(() =>
-    [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-history-bar"] button')]
-      .find((b) => b.textContent === 'Orders')!
-      .click(),
+    [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-history-bar"] button')].find((b) => b.textContent === name)!.click(),
   );
 };
+export const ordersInHistory = () => listInHistory('Orders');
+export const tradesInHistory = () => listInHistory('Trades');
 
 export function setRoot(next: Root | null) {
   root = next;
