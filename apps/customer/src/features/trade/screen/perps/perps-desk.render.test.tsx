@@ -108,7 +108,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const lists = {
       Positions: ['0.5137', '59123', '54321'],
       'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
-      History: ['55298', '0.0246', '0.54', '17.31'],
+      History: ['55298', '0.0246', '0.4081', '0.1362', '17.31'],
       'History orders': ['55321', '55298', '0.1379', '0.0246'],
     };
     const readable = (tab: string, figures: readonly string[]) => {
@@ -454,19 +454,19 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     chooseType('Limit');
     const cost = () => ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
     const available = () => ticket().querySelector('[data-testid="perps-ticket-available"]')!;
-    expect(available().textContent).toBe('Margin available 3,000 USDC');
+    expect(available().textContent).toBe('Available margin 3,000 USDC');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBe('600.6');
     expect(cost().textContent).toBe('600.60 USDC');
     const marginRow = () =>
       [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] .lt-kv-row, [data-testid="venue-ticket-summary"] div')].find(
-        (row) => row.textContent?.startsWith('Margin at 10x'),
+        (row) => row.textContent?.startsWith('Margin at 10×'),
       );
-    expect(marginRow()?.textContent).toBe('Margin at 10x600.00 USDC');
+    expect(marginRow()?.textContent).toBe('Margin at 10×600.00 USDC');
     act(() => savePreferences({ hideBalances: true }));
-    expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
-    expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
+    expect(available().textContent).toBe(`Available margin ${HIDDEN_MASK}`);
+    expect(marginRow()?.textContent).toBe(`Margin at 10×${HIDDEN_MASK}`);
     expect(cost().textContent).toBe(HIDDEN_MASK);
     expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000.00 USDC');
     act(() => root!.unmount());
@@ -556,8 +556,8 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(cost.getAttribute('data-value')).toBe('118.059');
     expect(cost.textContent).toBe('118.06 USDC');
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
-    expect(summary).toContain('Margin at 5x118.00 USDC');
-    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
+    expect(summary).toContain('Margin at 5×118.00 USDC');
+    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Available margin 3,000 USDC');
   });
 
   it('J-derivatives-01 #6: typing a size on a cross market shows a liquidation price in the ticket, before any review', () => {

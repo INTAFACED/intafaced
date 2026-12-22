@@ -55,7 +55,12 @@ const FIGURES = [
     name: 'spot USDC free',
     rooms: {
       '/money': venueRow(['USDC', 'USD Coin'], 'Free'),
-      '/trade/futures': { within: '[data-testid="venue-balances"]', row: ['USDC'], column: 'Free' },
+      '/trade/futures': {
+        press: '[data-testid="venue-balances"] > summary',
+        within: '[data-testid="venue-balances"]',
+        row: ['USDC'],
+        column: 'Free',
+      },
       '/trade/spot/PURR-USDC': { label: 'Free' },
     },
   },

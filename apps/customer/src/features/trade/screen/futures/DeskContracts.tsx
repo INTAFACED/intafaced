@@ -223,8 +223,9 @@ export function Contracts({
             handle={takeTicket}
           />
         ) : null}
-        {owner ? <WalletBar /> : null}
-        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} /> : null}
+        {owner && !desktop ? <WalletBar /> : null}
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} folded={desktop} /> : null}
+        {owner && desktop ? <WalletBar folded /> : null}
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}
