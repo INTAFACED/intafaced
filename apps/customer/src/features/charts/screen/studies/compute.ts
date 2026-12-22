@@ -401,6 +401,11 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       );
     }
 
+    case 'candle-profile': {
+      if (readPeriod(i.rows) === null) return refuse('enterPeriod');
+      return traced.bars.every((bar) => bar.v === null) ? refuse('noVolume') : ready([]);
+    }
+
     case 'rating': {
       const signals = held.rating(traced.bars);
       const counts = countSignals(signals);

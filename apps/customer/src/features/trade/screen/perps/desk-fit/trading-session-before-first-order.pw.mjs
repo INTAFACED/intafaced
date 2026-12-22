@@ -31,9 +31,8 @@ for (const [width, height] of [
       });
     await open(page);
     const ticket = page.locator('.sm-cell[data-kind="order-entry"]');
-    const offer = ticket.getByTestId('venue-session');
-    await expect(offer.getByTestId('venue-session-line')).toHaveAttribute('data-session', 'none', { timeout: 30_000 });
-    await expect(offer).toContainText('8 hours');
+    const offer = ticket.getByTestId('venue-session-offer');
+    await expect(offer).toContainText('8 hours', { timeout: 30_000 });
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect((await offer.boundingBox()).y).toBeLessThan((await ticket.getByTestId('perps-ticket-size').boundingBox()).y);
     expect(await asksBeforeLeaving(page)).toBe(false);
@@ -44,7 +43,7 @@ for (const [width, height] of [
       .getByRole('dialog', { name: 'Check before you sign', exact: true })
       .getByRole('button', { name: 'Continue in wallet', exact: true })
       .click({ timeout: 20_000 });
-    await expect(ticket.getByTestId('venue-session-start')).toHaveCount(0, { timeout: 20_000 });
+    await expect(offer).toHaveCount(0, { timeout: 20_000 });
     await expect.poll(() => asksBeforeLeaving(page), { timeout: 20_000 }).toBe(true);
 
     const second = await context.newPage();
