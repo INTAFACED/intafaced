@@ -480,7 +480,7 @@ describe('every open position offers Exit orders and Reverse, whichever contract
     await pass(10);
     expect(createProtection).not.toHaveBeenCalled();
     await pass(700);
-    await act(async () => button(dialog, 'Confirm exit order')!.click());
+    await act(async () => button(document, 'Confirm exit order')!.click());
     await pass(10);
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({
