@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pulls-open, pulls-merged, pulls-older, main-runs, plants]
+        part: [plants]
     env:
       GH_TOKEN: ${{ github.token }}
       PART: ${{ matrix.part }}

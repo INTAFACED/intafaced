@@ -14,7 +14,7 @@ export function goodReport() {
     const cache = S + '/bench/good.json';
     if (fs.existsSync(cache)) good = J(cache);
     else {
-      const r = J(S + '/runs/51131667375/report.json'),
+      const r = J(S + '/runs/51167919548/report.json'),
         x = J(S + '/runs/51102508728/report.json');
       r.suites.push(...x.suites.filter((s) => s.file === 'J-identity-05.pw.mjs'));
       const slim = (s) => {
