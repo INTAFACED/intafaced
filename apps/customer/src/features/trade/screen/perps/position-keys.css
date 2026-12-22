@@ -10,7 +10,7 @@
   & > bdi {
     gap: 0.375rem;
   }
-  & .lit-button {
+  & .pd-row-key {
     box-sizing: border-box;
     block-size: var(--pd-key-h);
     min-block-size: 0;
@@ -20,7 +20,7 @@
     background-color: transparent;
     box-shadow: none;
     color: var(--ds-summit-secondary);
-    font-size: 0.75rem;
+    font-size: var(--lit-type-label-size);
     font-weight: 520;
     line-height: 1;
     white-space: nowrap;
@@ -28,16 +28,16 @@
       color 80ms linear,
       background-color 80ms linear;
   }
-  & .lit-button:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
+  & .pd-row-key:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
     background-color: var(--ds-summit-highlight);
     color: var(--ds-summit-text);
   }
 }
 .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
-  & .lit-button {
+  & .pd-row-key {
     min-inline-size: 5.25rem;
   }
-  & .lit-button:first-child {
+  & .pd-row-key:first-child {
     min-inline-size: 6.25rem;
   }
   & .pd-flip-key {
@@ -103,7 +103,7 @@
     display: grid;
     align-items: center;
     color: var(--ds-summit-secondary);
-    font-size: 0.75rem;
+    font-size: var(--lit-type-label-size);
     pointer-events: none;
   }
   & .pd-percent input {
@@ -114,7 +114,7 @@
     min-block-size: 0;
     padding: 0 1.25rem 0 0.4375rem;
     border-radius: 0.25rem;
-    font-size: 0.75rem;
+    font-size: var(--lit-type-label-size);
     font-weight: 520;
     text-align: end;
     font-variant-numeric: tabular-nums;
@@ -146,7 +146,7 @@
 }
 
 /* In a panel narrower than one line for all of it, the figures stand over the keys: 24 high, so a position keeps its height. */
-@container blotter (width < 81.375rem) {
+@container blotter (width < 90rem) {
   .pd[data-summit-surface]
     .pd-blotter
     [data-testid='venue-positions']
@@ -157,16 +157,41 @@
     --pd-key-h: 1.5rem;
   }
 }
-@container blotter (50rem <= width < 81.375rem) {
+@container blotter (50rem <= width < 90rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] {
     position: sticky;
     inset-inline-end: 0.75rem;
     justify-self: end;
   }
+  .pd[data-summit-surface]
+    .pd-blotter
+    [data-testid='venue-positions']
+    .lt-table-scroll
+    .lt-table
+    tbody
+    td[data-cell='actions']
+    .pd-close-notes:not(:empty) {
+    justify-self: end;
+    margin-inline: calc(-1 * var(--pd-answer-width)) 0;
+    text-align: end;
+  }
 }
-@container blotter (width >= 81.375rem) {
+@container blotter (width >= 97rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
     padding-inline-end: 1.125rem;
+  }
+}
+/* One line for all of it still fits a little narrower when the figures and the first three keys stand closer. */
+@container blotter (90rem <= width < 97rem) {
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table :is(th, td) {
+    padding-inline-end: 0.4375rem;
+  }
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
+    & .pd-row-key,
+    & .pd-row-key:first-child {
+      min-inline-size: 0;
+      padding-inline: 0.375rem;
+    }
   }
 }
 
@@ -187,7 +212,7 @@
   border-radius: 0.375rem;
   background: var(--ds-summit-glass);
   color: var(--ds-summit-text);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 500;
   line-height: 1.0625rem;
   font-variant-numeric: tabular-nums;
@@ -206,7 +231,7 @@
   & .pd-key-hint-quiet {
     color: var(--ds-summit-secondary);
   }
-  & .lit-button {
+  & button {
     justify-self: start;
     min-block-size: 1.5rem;
     margin-block-start: 0.125rem;

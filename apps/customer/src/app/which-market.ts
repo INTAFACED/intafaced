@@ -1,5 +1,6 @@
 import type { MarketNames } from '../data/market-names';
 import { num } from '../data/figures';
+import { UNKNOWN } from '../data/format';
 import { parseAmount } from '../shared/money';
 import type { Answer, AnswerMarket, AnswerRow, AnswerWorld } from './search-answers';
 import type { AskedAmount, AskedVenue } from './search-ask';
@@ -69,24 +70,35 @@ function rowFor(
   if (!market || !text) return null;
   const { t } = world;
   const { about } = market;
-  const facts = [
-    market.last === null ? t('No price') : num.price(market.last),
-    about?.volume ? t('In a day', { volume: num.volume(about.volume, about.quote) }) : null,
-    about?.leverage ? t('Up to leverage', { times: num.exact(about.leverage) }) : null,
-  ];
+  const price = market.last === null ? null : num.price(market.last);
+  const volume = about?.volume ? num.volume(about.volume, about.quote) : null;
+  const leverage = about?.leverage ? num.exact(about.leverage) : null;
+  const facts = [price ?? t('No price'), volume && t('In a day', { volume }), leverage && t('Up to leverage', { times: leverage })];
   return {
     key: `which:${market.symbol}`,
     label: about
       ? t('On list', { name: about.plain ? `${about.ticker} · ${about.plain}` : about.ticker, list: about.list })
       : market.symbol,
     hint: facts.filter(Boolean).join(' · '),
-    tag: own.includes(key) ? t('You have it') : key === world.here ? t('On your desk') : '',
+    tag: own.includes(key) ? t('Held') : key === world.here ? t('On desk') : '',
     icon: 'trade',
     act: { do: 'type', text },
+    ...(about
+      ? {
+          offered: {
+            ticker: about.ticker,
+            list: about.list,
+            plain: about.plain,
+            price: price ?? UNKNOWN,
+            volume: volume ?? UNKNOWN,
+            leverage: leverage ? `${leverage}×` : UNKNOWN,
+          },
+        }
+      : {}),
   };
 }
 
-export function withMarket(typed: string, said: string, market: string, named: MarketNames | undefined): string | null {
+function withMarket(typed: string, said: string, market: string, named: MarketNames | undefined): string | null {
   const words = [...typed.matchAll(/\S+/g)];
   const means = (text: string) => [text, text.replace(PAIRED_WITH, '')].some((word) => named?.coins.get(word) === said);
   for (let count = WORDS_IN_A_NAME_MOST; count > 0; count--) {

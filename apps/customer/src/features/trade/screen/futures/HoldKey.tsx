@@ -9,7 +9,7 @@ import { dismissHeld, heldCloses, holdWaits, subscribeHeldCloses, type HeldClose
 import { KeyHint } from './KeyHint';
 import { positionKeysCopy } from './position-keys-copy';
 import { useHoldKey } from './use-hold-key';
-import './position-keys.css';
+import '../perps/position-keys.css';
 
 const HALFWAY_MS = 325;
 const TOLD_MS = 4_000;
@@ -150,7 +150,7 @@ export function HoldKey({
       <Button
         tone="secondary"
         size="sm"
-        className="pd-hold-key"
+        className="pd-row-key pd-hold-key"
         aria-label={name}
         aria-describedby={note}
         disabled={disabled}
