@@ -154,7 +154,6 @@ const EDGE_PERIMETER_MODULES: ReadonlySet<ModuleId> = new Set([
   'mining-pool',
   'support',
   'market',
-  'execution',
   'tax',
   'quant',
   'campaigns',

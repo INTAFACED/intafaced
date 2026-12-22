@@ -10,8 +10,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const SCRIPTS = [
   'packages/contracts/scripts/procedure-registry.mjs',
-  'packages/sbe-codec/scripts/ensure-build.mjs',
-  'packages/sbe-codec/scripts/ensure-toolchain.mjs',
   'tooling/ci/boundary-scan.mjs',
   'tooling/ci/cross-package-reads.mjs',
   'tooling/ci/journey-verdict.mjs',

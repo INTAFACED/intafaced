@@ -164,7 +164,6 @@ const BASE_PORTS = {
   market: 14513,
   blueprint: 14514,
   quant: 14515,
-  execution: 14516,
   tax: 14517,
   'mining-pool': 14518,
   ops: 14519,

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
@@ -6,13 +6,10 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { PostgresDeliveryStore } from './channel-store.js';
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..');
-const MIGRATIONS = [
-  '0000_notify_init.sql',
-  '0001_notify_channels.sql',
-  '0002_notify_delivery_accepted.sql',
-  '0003_notify_mute_prefs.sql',
-  '0004_notify_delivery_claim_lease.sql',
-].map((name) => readFileSync(join(PKG, 'drizzle', name), 'utf8'));
+const MIGRATIONS = readdirSync(join(PKG, 'drizzle'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((name) => readFileSync(join(PKG, 'drizzle', name), 'utf8'));
 
 const ADMIN_CANDIDATES = [
   process.env.TEST_DATABASE_URL,

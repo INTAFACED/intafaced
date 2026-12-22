@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
+import { SPLIT, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import {
   affectedPackagesForTask,
   exactCrossReadEdgesForFiles,
@@ -289,13 +289,6 @@ export function evmShards(matrix, list = getShardList()) {
   });
 }
 
-export function javaShards(matrix, list = getShardList()) {
-  return matrix.filter((id) => {
-    const m = /^(\d+)\/(\d+)$/.exec(id);
-    return m === null || Number(m[2]) !== list.length || needsJava(list[Number(m[1]) - 1]);
-  });
-}
-
 function gitChangedFiles() {
   const base = baseRef();
   try {
@@ -324,12 +317,10 @@ function githubOutput(flags, tested = []) {
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix))}`;
-  const java = `java=${JSON.stringify(javaShards(matrix))}`;
-  if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n${java}\n`, { flag: 'a' });
+  if (dest) writeFileSync(dest, `${shards}\n${bare}\n${evm}\n`, { flag: 'a' });
   console.log(shards);
   console.log(bare);
   console.log(evm);
-  console.log(java);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

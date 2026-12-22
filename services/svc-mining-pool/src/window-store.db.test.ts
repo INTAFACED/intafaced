@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { persistBlankRewardShares, persistWindowShares, WINDOW_CONFLICT } from './window-store.js';
 
-const migration = (name: string) => readFileSync(new URL(`../drizzle/${name}`, import.meta.url), 'utf8');
+const drizzle = new URL('../drizzle/', import.meta.url);
 const ROUNDS = 40;
 const RACERS = 6;
 
@@ -24,13 +24,10 @@ describe('window store: a new window opened by batches at once (#8910)', () => {
     db = await createTestDatabase({
       service: 'mining_pool',
       url: databaseUrl(),
-      migrations: [
-        migration('0000_mining_pool_init.sql'),
-        migration('0001_blank_reward_share.sql'),
-        migration('0002_mining_reads.sql'),
-        migration('0003_share_workers.sql'),
-        migration('0004_pow_solo.sql'),
-      ],
+      migrations: readdirSync(drizzle)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => readFileSync(new URL(f, drizzle), 'utf8')),
     });
   });
 
