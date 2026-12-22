@@ -2,6 +2,9 @@
 :root[data-product='desk']:has(.pd[data-accessible-colours='on']) {
   --ink-accessible-loss: var(--lit-link-2);
 }
+:root[data-product='desk']:has(.pd[data-summit-surface][data-accessible-colours='on']) {
+  --ink-accessible-loss: var(--ds-summit-link-blue);
+}
 :is(.finder-portal, .finder-buy)[data-system='app'] {
   --ink-window: linear-gradient(118deg, rgb(24 25 26 / 68%), rgb(22 23 24 / 64%) 56%, rgb(19 20 21 / 61%));
   --ink-menu: rgb(41 43 44 / 72%);

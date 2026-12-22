@@ -98,7 +98,7 @@ for (const [width, height] of [
     expect(alertsBox.left - modalBox.right).toBeCloseTo(4, 0);
     expect((await boxOf(modal.locator('.lo-alert-head'))).height).toBeCloseTo(40, 0);
     const fields = await modal
-      .locator('.pda-form > .lt-field')
+      .locator('.pda-form > :is(.lt-field, .pda-price)')
       .evaluateAll((all) => all.map((f) => JSON.parse(JSON.stringify(f.getBoundingClientRect()))));
     for (const [one, next] of fields.slice(0, -1).map((f, i) => [f, fields[i + 1]])) expect(next.top - one.bottom).toBeCloseTo(12, 0);
     const box = await boxOf(modal.locator('.pda-price [data-part="box"]'));
@@ -116,14 +116,17 @@ for (const [width, height] of [
     const studies = page.getByTestId('perps-fly-studies');
     await expect(studies).toBeVisible();
     const studiesBox = await boxOf(studies);
-    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, 400]);
+    expect(Math.round(studiesBox.width)).toBe(352);
+    expect(studiesBox.height, 'never taller than the list needs').toBeLessThanOrEqual(400);
+    const lastRow = await boxOf(studies.locator('.lo-fly-row:visible').last());
+    expect(studiesBox.bottom - lastRow.bottom, 'no empty panel under the last row').toBeLessThanOrEqual(24);
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
-      'font-weight': '700',
+      'font-weight': '540',
     });
     for (const row of [studies.locator('.lo-fly-row').first(), studies.locator('[data-action="add-indicator"]')]) {
-      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '14px', 'font-weight': '400' });
+      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
       expect((await boxOf(row)).height).toBeCloseTo(40, 0);
     }
     expect(await cutIn(studies)).toEqual([]);

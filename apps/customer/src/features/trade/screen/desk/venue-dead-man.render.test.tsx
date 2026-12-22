@@ -76,3 +76,11 @@ describe('VenueDeadMan: the venue daily limit on scheduled cancels (#13206)', ()
     expect(document.querySelector('[data-testid="venue-dead-man-fires-per-day"]')).toBeNull();
   });
 });
+
+// Catches: auto-cancel turned on without a word that it takes the stops off an open position.
+it('says that it cancels stops too, and what that leaves', () => {
+  openSheet(status({ minLeadMs: 5_000, timeoutsSec: [10, 30] }));
+  const said = document.querySelector('[role="alertdialog"]')?.textContent;
+  expect(said).toContain('your resting stops and targets too');
+  expect(said).toContain('A position left open then has no stop on TEST venue.');
+});
