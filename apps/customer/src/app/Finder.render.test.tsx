@@ -334,18 +334,25 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey({ key: 'k', metaKey: true });
 
     const watchlist = () => document.body.querySelector('[data-testid="finder-widget-watchlist"]')!;
-    const pager = () => document.body.querySelector<HTMLButtonElement>('[data-testid="finder-watchlist-pager"]')!;
+    const pager = () => document.body.querySelector<HTMLButtonElement>('[data-testid="finder-watchlist-pager"]');
     await vi.waitFor(() => expect(watchlist().textContent).toContain('BTC'));
 
     expect(watchlist().textContent).toContain('ETH');
     expect(watchlist().textContent).toContain('SOL');
-    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('BTC-PERP')) ?? null).not.toBeNull();
-    expect(watchlist().textContent).not.toContain('HYPE');
-
-    await act(async () => pager().click());
     expect(watchlist().textContent).toContain('HYPE');
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('BTC-PERP')) ?? null).not.toBeNull();
+    expect(watchlist().textContent).not.toContain('GOLD');
+
+    expect(pager(), 'the quiet start keeps the pager behind More').toBeNull();
+    await act(async () => {
+      searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+    await act(async () => pager()!.click());
     expect(watchlist().textContent).toContain('GOLD');
     expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('GOLD-PERP')) ?? null).not.toBeNull();
+    expect(watchlist().textContent).toContain('AVAX');
+    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('AVAX-USDC')) ?? null).not.toBeNull();
+    expect(watchlist().querySelectorAll('a[href]'), 'the last page is as full as the first').toHaveLength(4);
     expect(watchlist().textContent).not.toContain('BTC');
 
     await act(async () => {
@@ -353,16 +360,15 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
         new KeyboardEvent('keydown', { key: 'ArrowDown', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(watchlist().textContent).toContain('AVAX');
-    expect(Array.from(watchlist().querySelectorAll('a[href]')).find((a) => a.textContent?.includes('AVAX-USDC')) ?? null).not.toBeNull();
-    expect(watchlist().textContent).not.toContain('HYPE');
+    expect(watchlist().textContent, 'after the last page comes the first').toContain('BTC');
+    expect(watchlist().textContent).not.toContain('AVAX');
 
     await act(async () => {
       searchInput().dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowUp', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }),
       );
     });
-    expect(watchlist().textContent).toContain('HYPE');
+    expect(watchlist().textContent).toContain('AVAX');
   });
 
   // Catches: ⌘1-4 quick jumps, / slash quick-execute actions, or Esc focus restoration silently failing after portaling to document.body; types and lint do not check keyboard routing or focus handback.
@@ -614,6 +620,35 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(desk.outerHTML).toBe(beforeHtml);
   });
 
+  // Catches: the quiet start filling up with rows again, the approved move between accounts left out or opening another form, or More hiding the way to the rest; each is valid markup.
+  it('starts with three things to do, shows the rest on More, and finds the same actions by name', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, restoring: false, api: liveApi() }}>
+          <SearchHarness />
+        </TestSessionProvider>,
+      );
+    });
+    await openViaKey({ key: 'k', metaKey: true });
+    const listed = () => [...dialog()!.querySelectorAll('.finder-results [role="option"]')].map((row) => row.getAttribute('aria-label'));
+    const key = (name: string) => [...dialog()!.querySelectorAll('button')].find((one) => one.textContent?.startsWith(name));
+    expect(listed()).toEqual(['Buy or sell', 'Deposit', 'Move between your accounts']);
+    await vi.waitFor(() => expect(widgets()!.querySelectorAll('a[href]')).toHaveLength(4));
+
+    await act(async () => key('More')!.click());
+    expect(listed().slice(0, 3)).toEqual(['Buy or sell', 'Deposit', 'Move between your accounts']);
+    expect(listed().length).toBeGreaterThan(3);
+    expect(key('More'), 'there is nothing more to show').toBeUndefined();
+    expect(dialog()!.querySelector('[aria-selected="true"]')?.getAttribute('aria-label')).toBe('Deposit');
+
+    await typeInFinder('deposit');
+    expect(listed()[0]).toBe('Deposit');
+    await typeInFinder('transfer');
+    expect(listed()[0]).toBe('Move between your accounts');
+    await act(async () => dialog()!.querySelector<HTMLElement>('[role="option"]')!.click());
+    expect(window.location.pathname + window.location.search).toBe('/trade/futures?open=account&at=move');
+  });
+
   // Catches: a search that finds nothing without saying so in words a screen reader announces, or our example sentences listed as if they were results, so pressing a "result" goes nowhere.
   it('says plainly that nothing was found, and offers sentences to try beside the results', async () => {
     await act(async () => {
@@ -636,8 +671,21 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       'Open Help',
     ]);
     const buy = [...works()!.querySelectorAll('button')].find((key) => key.textContent?.startsWith('buy '))!;
-    await act(async () => buy.click());
-    expect(searchInput().value).toBe(buy.textContent);
+    const press = (key: string) =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+    expect(searchInput().getAttribute('aria-activedescendant'), 'the first example is the one ↵ uses').toBe(
+      works()!.querySelector('button')!.id,
+    );
+    await press('ArrowUp');
+    expect(document.getElementById(searchInput().getAttribute('aria-activedescendant')!)?.getAttribute('aria-label')).toBe('Open Help');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(searchInput().getAttribute('aria-activedescendant')).toBe(buy.id);
+    await press('Enter');
+    expect(searchInput().value, 'an example is filled in, never run').toBe(buy.textContent);
+    expect(window.location.pathname).toBe('/home');
   });
 
   // Catches: losing units, links or keyboard access when the market strip changes.
@@ -652,10 +700,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     await openViaKey({ key: 'k', metaKey: true });
 
     const watchlist = () => document.body.querySelector<HTMLElement>('[data-testid="finder-widget-watchlist"]')!;
-    await vi.waitFor(() => expect(watchlist().querySelectorAll('a[href]')).toHaveLength(3));
+    await vi.waitFor(() => expect(watchlist().querySelectorAll('a[href]')).toHaveLength(4));
     const links = Array.from(watchlist().querySelectorAll('a[href]'));
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['BTC', 'ETH', 'SOL'].map((coin) => '/trade/futures/' + coin + '-PERP'));
-    expect(watchlist().querySelectorAll('.app-coin')).toHaveLength(3);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(
+      ['BTC', 'ETH', 'SOL', 'HYPE'].map((coin) => '/trade/futures/' + coin + '-PERP'),
+    );
+    expect(watchlist().querySelectorAll('.app-coin')).toHaveLength(4);
     for (const [i, price] of ['94,218.50', '3,412.20', '218.42'].entries()) expect(links[i]?.textContent).toContain(price + ' USDC');
     const press = async (key: string) =>
       act(async () => {
@@ -675,7 +725,9 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
     expect(foot.textContent).toContain('↵');
     expect(foot.querySelector('button')?.getAttribute('aria-label')).toBe('Commands');
     expect(dialog()?.textContent).toContain('Esc');
-    expect(document.body.querySelector('[data-testid="finder-watchlist-pager"]')).not.toBeNull();
+    const close = [...dialog()!.querySelectorAll('button')].find((key) => key.textContent === 'Esc')!;
+    expect(close.getAttribute('aria-label')).toBe('Close search');
+    expect(close.tabIndex, 'a keyboard reaches the way out').toBe(0);
 
     const footItemBlock = /\.finder-foot__go\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
     expect(footItemBlock).toContain('white-space: nowrap');

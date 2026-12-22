@@ -14,10 +14,11 @@ for (const { width, height } of [
     const chart = page.locator('.pdc-main').first();
     const strip = chart.locator('.order-bar');
     await expect(strip).toBeVisible();
-    const tag = chart.locator('[data-testid="chart-off-range-line"][data-price="61167.08"]');
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/options-orders-${width}.png` });
+    const tag = chart.locator('[data-testid="chart-tag"]:visible[aria-label*="61,167.08"]');
     await expect(tag).toBeVisible();
-    await expect(tag).toHaveAttribute('data-edge', 'above');
-    await expect(tag).toContainText('61,167.08');
+    await expect(tag).toHaveAttribute('data-at', /^(above|more)$/);
+    await expect(tag).toContainText(/↑ (Sell .*61,167\.08|\d+ more)/);
     const stripEnd = await strip.evaluate((el) => el.getBoundingClientRect().bottom);
     const tagTop = await tag.evaluate((el) => el.getBoundingClientRect().top);
     expect(tagTop).toBeGreaterThanOrEqual(stripEnd);

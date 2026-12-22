@@ -139,7 +139,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
 
   expect(m.rowHeight, at).toBeCloseTo(28, 0);
   expect(m.price.size, at).toBeCloseTo(13, 1);
-  expect(m.price.family, at).toMatch(/Manrope/);
+  expect(m.price.family, at).toMatch(/^"?Inter Desk/);
   expect(m.price.align, at).toBe('center');
   expect(m.pill.height, at).toBeCloseTo(24, 0);
   expect(m.pill.weight, at).toBe('700');

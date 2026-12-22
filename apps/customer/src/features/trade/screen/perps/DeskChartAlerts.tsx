@@ -1,22 +1,23 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell } from 'lucide-react';
+import { Bell, Plus } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useSession } from '../../../session';
 import type { ApiClient } from '../../../../shared/api';
-import { pricePane, type CrosshairPoint } from '../../../../shared/chart-overlay';
+import { pointerIn, pricePane, scaleWidthOf, type CrosshairPoint } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
 import { displayAmount } from '../../../../shared/money';
 import { useEventListener } from '../../../../shared/outside';
 import type { VenueMarket } from '../../venue-api';
 import { AlertLevels } from '../../../charts';
 import { alertsOnVenueMarket } from '../../../charts';
-import type { ChartHost } from '../../../charts';
+import { useTagRail, type ChartHost } from '../../../charts';
 import { venuePriceAt } from '../futures/chart-price';
 import { deskAlertsCopy } from './alerts-copy';
 import { closeSavedNotice, editDeskAlert, openDeskAlert } from './alerts-open';
 import { useDeskAlerts } from './desk-alerts-read';
+import { AWAY, putAway } from './tag-layer';
 
 interface Props {
   host: ChartHost | null;
@@ -56,6 +57,8 @@ function SignedIn({ host, market, levels, api, userId }: Props & { api: ApiClien
   );
 }
 
+const BELL_GAP_PX = 4;
+
 interface Listening {
   host: ChartHost;
   follow: (param: CrosshairPoint) => void;
@@ -64,26 +67,39 @@ interface Listening {
 function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket }) {
   const { t } = deskAlertsCopy.useCopy();
   const key = useRef<HTMLSpanElement>(null);
+  const plus = useRef<HTMLButtonElement>(null);
+  const bell = useRef<HTMLButtonElement>(null);
   const price = useRef<string | null>(null);
+  const rail = useTagRail();
+  const [isHere] = useState(pointerIn);
   const stage = host.element.parentElement;
   const hide = () => {
-    if (key.current) key.current.hidden = true;
+    if (key.current) putAway(key.current, true);
   };
   const follow = (param: CrosshairPoint) => {
+    const here = isHere(param);
     const el = key.current;
     if (!el || !param.point) return;
+    if (rail && !here) return hide();
     const pane = pricePane(host);
     if (param.paneIndex !== undefined && param.paneIndex !== pane.index) return hide();
     const at = venuePriceAt(host.main.coordinateToPrice(param.point.y), market);
     if (!at) return hide();
     price.current = at;
-    el.hidden = false;
+    putAway(el, false);
     el.style.insetBlockStart = `${pane.top + param.point.y}px`;
-    el.style.insetInlineEnd = `${host.main.priceScale().width()}px`;
-    const words = t('Alert at', { price: displayAmount(at) });
-    const button = el.firstElementChild;
-    button?.setAttribute('aria-label', words);
-    button?.setAttribute('title', words);
+    const scale = scaleWidthOf(host.main);
+    const quote = rail?.quoteLeft?.(param.point.y) ?? null;
+    const plot = host.chart.timeScale().width?.() ?? 0;
+    el.style.insetInlineEnd = `${quote === null ? scale : plot + scale - quote + BELL_GAP_PX}px`;
+    const name = (button: HTMLButtonElement | null, words: string) => {
+      button?.setAttribute('aria-label', words);
+      button?.setAttribute('title', words);
+    };
+    name(bell.current, t('Alert at', { price: displayAmount(at) }));
+    const start = rail?.orders?.start ?? null;
+    if (plus.current) putAway(plus.current, start === null);
+    if (start) name(plus.current, start.words(at));
   };
   const latest = useRef(follow);
   latest.current = follow;
@@ -108,8 +124,22 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
   );
   return stage
     ? createPortal(
-        <span ref={key} hidden className="pda-at-pointer">
+        <span ref={key} style={AWAY} className="pda-at-pointer">
           <Button
+            ref={plus}
+            style={AWAY}
+            tone="bare"
+            className="pda-at-pointer-key"
+            tabIndex={-1}
+            data-testid="chart-order-at-pointer"
+            onClick={() => {
+              if (price.current) rail?.orders?.start?.at(price.current);
+            }}
+          >
+            <Plus size={14} aria-hidden />
+          </Button>
+          <Button
+            ref={bell}
             tone="bare"
             className="pda-at-pointer-key"
             tabIndex={-1}

@@ -4,10 +4,10 @@ import { boxColours } from '../../../../shared/box-colours';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
-import { PRICE_AXIS_TYPE, pricePane, type ChartHost } from '../../../charts';
+import { PRICE_AXIS_TYPE, pricePane, useTagRail, type ChartHost } from '../../../charts';
 import { perpsChartCopy } from './chart-copy';
 import { whenOrderTagsMove } from './OffRangeLines';
-import { extremesIn, isUnderAny, markOf, type Box, type Extreme } from './view-extremes';
+import { calloutOf, extremesIn, isUnderAny, markOf, type Box, type Extreme } from './view-extremes';
 
 interface Target {
   useMediaCoordinateSpace(
@@ -17,16 +17,28 @@ interface Target {
 type Found = ReturnType<typeof extremesIn>;
 
 const TAGS_OVER_THE_WORDS = '.lt-chart-mark, .off-range-line, .volume-line > *, .price-bell';
+const TOOLS_OVER_THE_PLOT = '.lt-chart-mark:not(.chart-guest), .volume-line > *, .st-price-labels > *, .db-bar, #tv-attr-logo';
+const CALLOUT_TYPE = 11;
 
-function tagsOver(host: ChartHost): Box[] {
+function boxesOf(host: ChartHost, what: string): Box[] {
   const body = host.element.closest('.chart-body');
   if (!body) return [];
   const plot = host.element.getBoundingClientRect();
   const top = plot.top + pricePane(host).top;
-  return [...body.querySelectorAll(TAGS_OVER_THE_WORDS)].flatMap((el) => {
+  return [...body.querySelectorAll(what)].flatMap((el) => {
     const box = el.getBoundingClientRect();
     if (box.width === 0) return [];
     return [{ left: box.left - plot.left, right: box.right - plot.left, top: box.top - top, bottom: box.bottom - top }];
+  });
+}
+
+function barsUnder({ chart, main }: ChartHost, bars: readonly Candle[], start: number, box: Box): boolean {
+  const time = chart.timeScale();
+  const [from, to] = [time.coordinateToLogical(box.left), time.coordinateToLogical(box.right)];
+  if (from === null || to === null) return false;
+  return bars.slice(Math.max(0, Math.floor(from) - start), Math.max(0, Math.ceil(to) - start + 1)).some((bar) => {
+    const [top, bottom] = [main.priceToCoordinate(chartValue(bar.h)), main.priceToCoordinate(chartValue(bar.l))];
+    return top !== null && bottom !== null && top < box.bottom && bottom > box.top;
   });
 }
 
@@ -34,6 +46,7 @@ const seconds = (bar: Candle) => Math.floor(bar.t / 1000);
 
 export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: readonly Candle[] }) {
   const { t } = perpsChartCopy.useCopy();
+  const rail = useTagRail();
   const found = useRef<{ bars: readonly Candle[]; first: number; last: number; at: Found } | null>(null);
   const read = (): Found => {
     const scale = host?.chart.timeScale();
@@ -50,13 +63,21 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
     if (!host) return;
     const at = read();
     const marks = at ? [at.high, at.low] : [];
-    const tags = marks.length > 0 ? tagsOver(host) : [];
+    const tags =
+      marks.length === 0
+        ? []
+        : rail
+          ? [...boxesOf(host, TOOLS_OVER_THE_PLOT), ...(rail.boxes?.() ?? [])]
+          : boxesOf(host, TAGS_OVER_THE_WORDS);
+    const start = (bars[0] && host.chart.timeScale().timeToIndex(seconds(bars[0]))) ?? 0;
+    const isFree = (box: Box) => !isUnderAny(box, tags) && !barsUnder(host, bars, start, box);
     const written: string[] = [];
     host.element.dataset.viewHigh = at?.high.price ?? '';
     host.element.dataset.viewLow = at?.low.price ?? '';
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const colour = boxColours(host.element)('--lit-text-2') || 'currentColor';
-      context.font = `${PRICE_AXIS_TYPE}px ${getComputedStyle(host.element).fontFamily}`;
+      const { fontFamily } = getComputedStyle(host.element);
+      context.font = rail ? `480 ${CALLOUT_TYPE}px ${fontFamily}` : `${PRICE_AXIS_TYPE}px ${fontFamily}`;
       context.textBaseline = 'middle';
       context.strokeStyle = colour;
       context.fillStyle = colour;
@@ -67,6 +88,17 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
         if (x === null || y === null || y < 0 || y > mediaSize.height) return;
         const words = t(n === 0 ? 'View high' : 'View low', { price: displayAmount(mark.price) });
         const width = context.measureText(words).width;
+        if (rail) {
+          const call = calloutOf({ x, y, outwards: n === 0 ? -1 : 1 }, { wide: width, tall: CALLOUT_TYPE }, mediaSize.width, isFree);
+          if (!call) return;
+          written.push([call.box.left, call.box.top, call.box.right, call.box.bottom].map(Math.round).join(' '));
+          context.beginPath();
+          context.moveTo(call.from, y);
+          context.lineTo(call.to, call.y);
+          context.stroke();
+          context.fillText(words, call.text, call.y);
+          return;
+        }
         const place = markOf(x, width, mediaSize.width);
         const box = { left: place.text, right: place.text + width, top: y - PRICE_AXIS_TYPE / 2, bottom: y + PRICE_AXIS_TYPE / 2 };
         if (isUnderAny(box, tags)) return;

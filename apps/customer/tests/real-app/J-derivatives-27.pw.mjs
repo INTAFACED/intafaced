@@ -484,7 +484,7 @@ test(`${J} #6 closes the position: the venue's realised result; the ledger posts
   // The venue's fills carry our builder fee, as the venue charged it.
   for (const f of fills) expect(toUnits(f.builderFee) > 0n, `fill ${f.fillId} carries no builder fee`).toBe(true);
 
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History' }).click();
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
   await expect(closed).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
@@ -707,7 +707,7 @@ async function settlementOf(page, owner, event) {
   const all = (await venueRecord(owner, '/settlements', { since: since() })).value.filter((x) => x.symbol === MARGINED);
   const mine = all.filter((x) => x.settledAt === event.eventAt);
   expect(mine).toHaveLength(1);
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'History' }).click();
   const row = page.getByTestId('venue-settlements').locator(`tr[data-settled="${MARGINED}"][data-at="${event.eventAt}"]`);
   await expect(row).toBeVisible({ timeout: 20_000 });
   return { settled: mine[0], row };
@@ -767,7 +767,7 @@ test(`${J} #9 the market's deployer halts it while the position is open: orders 
     await expect(row.locator('[data-cell="realised"]')).toHaveText(signedLook(settled.realisedPnl));
     await expect(row.locator('[data-cell="cancelled"]')).toHaveText('1');
     await expect(row.locator('[data-cell="time"] time')).toHaveAttribute('datetime', event.eventAt);
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions' }).click();
+    await page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
     await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${MARGINED}"]`)).toHaveCount(0, { timeout: 20_000 });
     // The margin and the result came back to the market's own account; our ledger posted nothing of the person's.
     const marginAfter = await marketMargin(owner);
@@ -843,9 +843,9 @@ test(`${J} #10 holds a stock perpetual through a TEST split: the position settle
     expect((await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === MARGINED)).toEqual([]);
     // The page shows the position settled once its next read lands; until then the held row (and its
     // "Exit orders XSTD-PERP" button) is still drawn, so the tab is pressed by its exact name, after the row is gone.
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
+    await page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
     await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${MARGINED}"]`)).toHaveCount(0, { timeout: 20_000 });
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+    await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
     await expect(page.getByTestId('venue-blotter').getByText(order.venueClientOrderId)).toHaveCount(0);
 
     // The result of the settlement in my history: the venue's own figures, with the time.

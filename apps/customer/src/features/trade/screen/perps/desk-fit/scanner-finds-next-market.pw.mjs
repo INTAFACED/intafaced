@@ -141,7 +141,7 @@ for (const [width, height] of [
     const named = await scan.locator('tbody tr[data-symbol] td:first-child').last().boundingBox();
     expect(named.width, 'figures start beside their market').toBeLessThan(400);
     for (const key of ['perps-scan-columns', 'screener-count', 'perps-scan-as-of', 'perps-scan-saved']) {
-      const at = await scan.getByTestId(key).boundingBox();
+      const at = await page.getByTestId('perps-scanner').getByTestId(key).boundingBox();
       expect(at.x, `${key} starts inside`).toBeGreaterThanOrEqual(panel.x - 0.5);
       expect(at.x + at.width, `${key} ends inside`).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
     }
