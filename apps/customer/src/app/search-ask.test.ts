@@ -37,7 +37,7 @@ const steps = (coin: string, ...said: object[]) => ({ verb: 'steps', coin, side:
 const half = { do: 'close', percent: 50 };
 const toEntry = { do: 'stop', at: 'entry' };
 const closeAll = (over: object) => ({ verb: 'close-all', coin: null, keep: [], only: null, unread: [], ...over });
-const wait = (coin: string, at: string, crosses: string | null) => ({ verb: 'wait', coin, price: at, crosses, unread: [] });
+const waits = (coin: string, at: string, crosses: string | null) => ({ verb: 'wait', coin, price: at, crosses, unread: [] });
 
 describe('what a person typed, read as an order, a close, a cancel or an alert', () => {
   // Catches: a sentence read as another order than it says; every reading is a valid order, so nothing else would notice.
@@ -191,11 +191,11 @@ describe('what a person typed, read as an order, a close, a cancel or an alert',
 
   // Catches: an order for later sent now, because the condition was dropped or read as its price.
   it.each([
-    ['buy eth 25 if it hits 3000', wait('ETH', '3000', null)],
-    ['if btc closes the hour below 44k, close half', wait('BTC', '44000', 'below')],
-    ['when btc hits 44800 long risk $100 stop 44200', wait('BTC', '44800', null)],
-    ['tell me if btc closes the hour below 44k, ready to close half', wait('BTC', '44000', 'below')],
-    ['if btc closes the 4h above 47000 btc stop to entry', wait('BTC', '47000', 'above')],
+    ['buy eth 25 if it hits 3000', waits('ETH', '3000', null)],
+    ['if btc closes the hour below 44k, close half', waits('BTC', '44000', 'below')],
+    ['when btc hits 44800 long risk $100 stop 44200', waits('BTC', '44800', null)],
+    ['tell me if btc closes the hour below 44k, ready to close half', waits('BTC', '44000', 'below')],
+    ['if btc closes the 4h above 47000 btc stop to entry', waits('BTC', '47000', 'above')],
     ['when eth reaches 1600 tell me', { verb: 'alert', coin: 'ETH', price: '1600', crosses: null, unread: [] }],
   ])('never acts now on "%s"', (text, meant) => expect(read(text)).toEqual(meant));
 

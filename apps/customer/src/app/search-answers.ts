@@ -571,7 +571,7 @@ function crossedBy(step: AskedStep, { side, markPrice, entryPrice }: VenuePositi
 }
 
 function closesAll({ keep, only, awaits }: Extract<SearchAsk, { verb: 'close-all' }>, world: AnswerWorld): Answer {
-  const { t, account, markets, named } = world;
+  const { t, markets, named } = world;
   const nameOf = (coin: string) => markets.find((one) => one.coin === coin)?.coinName ?? named?.several.get(coin)?.said ?? coin;
   if (awaits) return question(awaits, t);
   const every = heldIn(null, null, world);

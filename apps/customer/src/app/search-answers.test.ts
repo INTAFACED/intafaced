@@ -256,6 +256,7 @@ const ORDERS_WORLD: OrderWorld = {
   equity: '10000',
   leverage: 10,
   leverageNow: 10,
+  connected: true,
   figures: ticketFigures({
     market: BTC_PERP,
     quotes,
