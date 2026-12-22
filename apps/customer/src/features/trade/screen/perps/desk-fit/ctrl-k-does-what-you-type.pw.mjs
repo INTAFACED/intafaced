@@ -166,11 +166,13 @@ test('a slow answer never moves the row under the cursor', async ({ page }) => {
 test('nonsense gets sentences that work, and pressing one fills it in', async ({ page }) => {
   const { input } = await openWindow(page);
   await input.fill('asdfgh');
-  await expect(page.getByTestId('finder-say')).toContainText('Nothing here is called “asdfgh”');
+  await expect(page.getByTestId('finder-say')).toContainText('No results for "asdfgh"');
   await expect(page.locator('.finder-dialog')).not.toContainText('no limit');
   await picture(page, 'nonsense-1440');
-  await expect(row(page, 'sell half my btc'), 'only offers to close what is held').toBeVisible();
-  await page.locator('.finder-dialog .finder-results').getByRole('option', { name: /^buy / }).click();
+  const works = page.locator('.finder-dialog').getByRole('group', { name: 'Try' });
+  await expect(works.getByRole('button', { name: 'sell half my btc' }), 'only offers to close what is held').toBeVisible();
+  await expect(row(page, 'sell half my btc'), 'a sentence to try is not listed as something found').toHaveCount(0);
+  await works.getByRole('button', { name: /^buy / }).click();
   await expect(input).toHaveValue(/^buy \w+ \$50$/);
   await expect(page.locator('.finder-dialog .finder-results [aria-selected=true]')).toContainText('$50.00');
   await input.fill('bitcon');

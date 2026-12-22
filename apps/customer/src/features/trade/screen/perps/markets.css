@@ -303,7 +303,21 @@
   margin: 0;
   justify-content: flex-start;
   min-inline-size: 0;
-  padding-inline: 0.3125rem;
+  /* 24 at the end stays free: the head is the panel's handle, and a long list name gives way to it. */
+  padding-inline: 0.3125rem 1.5rem;
+}
+.pd-panel-head:has(> .pd-head-title-at:not(:empty)) {
+  padding-inline-end: 0.1875rem;
+  & > .pd-head-link {
+    inline-size: 2rem;
+  }
+  & > .pd-head-link:not([data-key]) {
+    padding-inline-start: 0.625rem;
+  }
+  & .pd-link-key {
+    inline-size: 1.9375rem;
+    padding-inline-start: 0.625rem;
+  }
 }
 .pd-head-title-at .watchlist-title {
   flex: 0 1 auto;

@@ -1,6 +1,15 @@
 import { SCREEN_COLUMNS, SCREEN_SORTS } from '@intafaced/contracts/watchlists-preferences';
 import { decodeSort, type SortState } from '@intafaced/ui/lit/templates';
-import type { ScreenColumn, ScreenSort } from '../../screener/model';
+import type { ScreenColumn, ScreenFilters, ScreenSort, ScreenStart } from '../../screener/model';
+
+export type Movers = 'gainers' | 'losers';
+
+export const moversOf = (start: ScreenStart | null): Movers | null => (start === 'gainers' || start === 'losers' ? start : null);
+
+export function withMovers(filters: ScreenFilters, movers: Movers | null): ScreenFilters {
+  if (movers === 'gainers') return { ...filters, changeMin: filters.changeMin ?? '0' };
+  return movers === 'losers' ? { ...filters, changeMax: filters.changeMax ?? '0' } : filters;
+}
 
 export interface ScanTable {
   sorts: SortState[];

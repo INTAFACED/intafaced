@@ -626,8 +626,8 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '-0.01001 USDC Today']);
+    expect(both('0')).toEqual(['+0.00 USDC', '0 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 
@@ -1009,7 +1009,9 @@ describe('the perp chart panel', () => {
 
 describe('the spot desk’s chart (#12919)', () => {
   const pickPrice = vi.fn();
-  const drawSpot = (l: ChartLayers) =>
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  const laptop = { width: window.innerWidth, height: window.innerHeight };
+  const drawSpot = (l: ChartLayers, domOpen = false) =>
     act(() =>
       root.render(
         <TestVenueProvider
@@ -1049,6 +1051,7 @@ describe('the spot desk’s chart (#12919)', () => {
                     spot={{
                       tools: <span data-testid="test-spot-tools" />,
                       below: <span data-testid="test-spot-below" />,
+                      domOpen,
                       onPickPrice: pickPrice,
                     }}
                   />
@@ -1062,7 +1065,30 @@ describe('the spot desk’s chart (#12919)', () => {
   const count = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`).length;
   const buttonNames = () =>
     [...host.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').toLowerCase());
-  beforeEach(() => pickPrice.mockReset());
+  beforeEach(() => {
+    pickPrice.mockReset();
+    page.setViewport({ width: 390, height: 844 });
+  });
+  afterEach(() => page.setViewport(laptop));
+
+  // Catches: the old spot head back on a computer: figures the chart's own head says, said twice, a second row of intervals and a market select.
+  it('on a computer it is the chart a perpetual has, with Buy and Sell: no second head, and nothing under it until the DOM is open', () => {
+    page.setViewport(laptop);
+    const l = layers({ position: null });
+    drawSpot(l);
+    for (const id of ['perps-chart-spot', 'test-spot-tools', 'perps-chart-below']) expect([id, count(id)]).toEqual([id, 0]);
+    expect(host.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(0);
+    expect(count('perps-chart-interval')).toBe(1);
+    expect(byId('perps-chart-long').textContent).toBe('Buy');
+    const level = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-book-price"]')].find((p) => p.textContent === '60,031')!;
+    press(level.querySelector('button')!);
+    expect(pickPrice).not.toHaveBeenCalled();
+    expect(l.toTicket).toHaveBeenCalledTimes(1);
+    expect(sent).not.toHaveBeenCalled();
+    drawSpot(l, true);
+    expect(byId('perps-chart-below').querySelector('[data-testid="test-spot-below"]')).not.toBeNull();
+    expect(count('perps-chart-spot')).toBe(0);
+  });
 
   it("draws once each figure the spot journeys read, inside the market: the venue's last print, best bid and ask and their time", () => {
     drawSpot(layers({ position: null }));
@@ -1156,6 +1182,7 @@ describe('the spot desk’s chart (#12919)', () => {
   });
 
   it('without `spot`, the futures chart draws as it did: Long and Short, its own row marks, no spot figures or interval keys', () => {
+    page.setViewport(laptop);
     draw(layers());
     for (const id of ['venue-ticker', 'venue-last', 'venue-best-bid', 'venue-book-row', 'perps-chart-spot', 'perps-chart-below'])
       expect([id, count(id)]).toEqual([id, 0]);

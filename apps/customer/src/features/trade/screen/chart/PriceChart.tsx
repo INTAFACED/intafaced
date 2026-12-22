@@ -334,7 +334,10 @@ export function PriceChart({
       const c = readColors(host.current);
       main.current = null;
       if (replaced) api.removeSeries(replaced);
-      if (scaledFor.current !== symbol) api.applyOptions({ rightPriceScale: { autoScale: true } });
+      if (scaledFor.current !== symbol) {
+        api.applyOptions({ rightPriceScale: { autoScale: true } });
+        for (const drawnForTheLastMarket of [volume.current, ...averages.current]) drawnForTheLastMarket?.setData([]);
+      }
       scaledFor.current = symbol;
       lines.current = [];
       shown.current = null;
