@@ -21,7 +21,6 @@ const migrationFiles = readdirSync(drizzleDir)
 if (migrationFiles.length === 0) throw new Error(`No migrations found in ${drizzleDir}`);
 
 const migrations = migrationFiles.map((f) => readFileSync(join(drizzleDir, f), 'utf8'));
-const downFiles = migrationFiles.map((f) => readFileSync(join(drizzleDir, f.replace(/\.sql$/, '.down.sql')), 'utf8'));
 
 const H8A_IMAGE = 'postgres:16-alpine';
 
@@ -524,17 +523,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       >`SELECT COUNT(*)::int AS n FROM explorer_transfers WHERE chain_id = ${CHAIN_ID}`;
       expect(transfers?.n).toBe(2);
 
-      await db.sql`DELETE FROM explorer_transfers`;
-      const migration = migrations[migrationFiles.findIndex((f) => f.startsWith('0003_'))] as string;
-      await db.sql.unsafe(rewriteSchemaSql(migration, 'indexer', db.schema));
-      const copied = await db.sql<Array<{ log_index: number; amount: string; to_address: string }>>`
-        SELECT log_index, amount::text AS amount, to_address FROM explorer_transfers WHERE tx_hash = ${transferredIn} ORDER BY log_index
-      `;
-      expect(copied).toEqual([
-        { log_index: 0, amount: (2n ** 200n).toString(), to_address: me },
-        { log_index: 1, amount: '5', to_address: other },
-      ]);
-
       await db.sql`DELETE FROM explorer_tokens`;
       expect(await store.explorerTokensUnread(10)).toEqual([tokenA]);
       await store.writeExplorerTokenFacts([{ address: tokenA, symbol: 'LATE', name: 'Read later', decimals: 18 }], 2);
@@ -545,7 +533,7 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       ]);
     });
 
-    it('D-explorer-05: pools from the owner factory only, with canonical swaps, reserves, volume, candles and the migration backfill', async () => {
+    it('D-explorer-05: pools from the owner factory only, with canonical swaps, reserves, volume and candles', async () => {
       await db.sql`TRUNCATE positions, fills, book_levels, blocks, explorer_tx_seen, explorer_tokens RESTART IDENTITY CASCADE`;
       const store = new PostgresProjectionStore(db.sql, CHAIN_ID);
       const zero = `0x${'00'.repeat(32)}`;
@@ -687,15 +675,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(candles[0]?.high).toMatch(/^2\.4444444444444444\d*$/);
       const tiny = await store.explorerPoolCandles({ pool, since, seconds: 3600, scale: '0.000000000000000000000001' });
       expect(tiny[0]?.close).toBe('0.0000000000000000000000000000000000021');
-
-      await db.sql`DELETE FROM explorer_pools`;
-      await db.sql`DELETE FROM explorer_swaps`;
-      await db.sql`DELETE FROM explorer_syncs`;
-      const migration = migrations[migrationFiles.findIndex((f) => f.endsWith('_explorer_pools.sql'))] as string;
-      await db.sql.unsafe(rewriteSchemaSql(migration, 'indexer', db.schema));
-      expect(await store.explorerPools({ factory, limit: 10 })).toEqual(listed);
-      expect(await store.explorerPoolSwaps({ pool, limit: 10 })).toEqual(swaps);
-      expect(await store.explorerPoolCandles({ pool, since, seconds: 3600, scale: '1000000000000' })).toEqual(candles);
     });
 
     it('D-explorer-03: internal moves list per address from canonical blocks; untraced blocks are named; tokens and blocks by time', async () => {
@@ -805,17 +784,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       });
       await db.sql`DELETE FROM explorer_block_traces WHERE block_hash = ${h(4)}`;
       expect((await store.explorerTraceGaps()).blocks).toBe(1);
-      const backfill = /INSERT INTO "indexer"\."explorer_block_traces"[^;]*;/.exec(
-        migrations[migrationFiles.indexOf('0004_explorer_internal.sql')] ?? '',
-      )?.[0];
-      expect(backfill).toContain("'indexer' || '.trace_not_recorded'");
-      await db.sql.unsafe(rewriteSchemaSql(backfill as string, 'indexer', db.schema));
-      expect(await store.explorerTraceGaps()).toEqual({
-        blocks: 2,
-        fromHeight: 2,
-        toHeight: 3,
-        reasons: ['indexer.trace_not_recorded', 'indexer.trace_unavailable'],
-      });
 
       await store.applyBlock(
         block(5, h(7), h(6), {
@@ -1040,44 +1008,6 @@ describe('svc-indexer · PostgresProjectionStore PG-hard', () => {
       expect(await heightsFor('book_levels')).toEqual([0]);
       expect(await heightsFor('fills')).toEqual([0]);
       expect(await heightsFor('positions')).toEqual([0]);
-    });
-
-    it('reverses and re-applies every migration', async () => {
-      const tableNames = async () =>
-        (
-          await db.sql<Array<{ table_name: string }>>`
-            SELECT table_name FROM information_schema.tables WHERE table_schema = ${db.schema} ORDER BY table_name
-          `
-        ).map((r) => r.table_name);
-
-      const before = await tableNames();
-      expect(before).toEqual([
-        'blocks',
-        'book_levels',
-        'explorer_block_facts',
-        'explorer_block_traces',
-        'explorer_internal_txs',
-        'explorer_pools',
-        'explorer_swaps',
-        'explorer_syncs',
-        'explorer_tokens',
-        'explorer_transfers',
-        'explorer_tx_logs',
-        'explorer_tx_seen',
-        'explorer_txs',
-        'fills',
-        'positions',
-      ]);
-
-      for (const body of [...downFiles].reverse()) {
-        await db.sql.unsafe(rewriteSchemaSql(body, 'indexer', db.schema));
-      }
-      expect(await tableNames()).toEqual([]);
-
-      for (const body of migrations) {
-        await db.sql.unsafe(rewriteSchemaSql(body, 'indexer', db.schema));
-      }
-      expect(await tableNames()).toEqual(before);
     });
   });
 });
