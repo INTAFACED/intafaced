@@ -52,6 +52,25 @@
     font-weight: 570;
   }
 }
+/* A notice that comes and goes with one read lies over the market's row and takes no height, so no panel moves. */
+.pd .pd-room.summit-room > .pd-passing {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  align-self: flex-end;
+  block-size: 0;
+  margin-inline: var(--gap);
+  max-inline-size: 48rem;
+  & > * {
+    min-block-size: 2.375rem;
+    margin: 0;
+    padding-block: 0;
+    padding-inline: 0.875rem;
+    border: 1px solid var(--ds-summit-border-strong);
+    border-radius: var(--lit-radius-control);
+    background: var(--ds-summit-raised);
+  }
+}
 @container figures-strip (max-width: 71rem) {
   .pd .summit-room .pd-figures-strip :is([data-figure='high'], [data-figure='low']) {
     display: none;

@@ -68,7 +68,16 @@ import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
-import { EXIT_UNITS, NO_EXIT, blankDraft, useTicketDraft, type ExitEntry, type SizeUnit, type TicketDraft } from './ticket-draft';
+import {
+  EXIT_UNITS,
+  NOTHING_ASKED,
+  NO_EXIT,
+  blankDraft,
+  useTicketDraft,
+  type ExitEntry,
+  type SizeUnit,
+  type TicketDraft,
+} from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis, type ExitKind } from './ticket-exits';
 import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
@@ -300,9 +309,18 @@ export function Ticket({
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
   const notices = useToastIfAny();
   const answered = (answer: ActionResult, partlySent = false) => {
-    if (partlySent || answer.kind === 'unknown' || (answer.kind === 'outcome' && answer.outcome.accepted)) sent();
+    const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
+    if (accepted && !partlySent) {
+      writesOfThePress.current = true;
+      sent(true);
+      noExitTyped();
+    } else if (partlySent || answer.kind === 'unknown') sent(false);
     setLast(answer);
     notices?.add({ title: outcomeText(v, answer) });
+  };
+  const noExitTyped = () => {
+    exitTyped.current = { take_profit: '', stop_loss: '' };
+    setClears((n) => n + 1);
   };
   const counter = useRef(0);
   const sending = useRef(false);
@@ -471,10 +489,8 @@ export function Ticket({
   }
 
   function clearTicketKeepingSideAndType() {
-    resetPrice('');
-    edit({ typedIn: 'base', size: '', value: '', share: '', risk: '', takeProfit: NO_EXIT, stopLoss: NO_EXIT, label: '' });
-    exitTyped.current = { take_profit: '', stop_loss: '' };
-    setClears((n) => n + 1);
+    edit(NOTHING_ASKED);
+    noExitTyped();
     setResult(null);
     setLast(null);
     clearChecks();
@@ -1139,9 +1155,9 @@ export function Ticket({
     sending.current = false;
     setSplitResult(answer);
     if (legs.length === 0) mayBeSentAgain(answer);
-    answered(answer, legs.length > 0);
-    account.reload();
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
+    answered(answer, legs.length > 0 && !(accepted && legs.every((leg) => leg.accepted)));
+    account.reload();
     if (!accepted && legs.length === 0) return;
     const placed = (accepted ? splitReview.orders.slice(0, legs.length) : splitReview.orders).map((ord, i) => {
       const leg = legs[i];

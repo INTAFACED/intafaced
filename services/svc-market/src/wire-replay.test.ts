@@ -307,7 +307,6 @@ function calls(seed: Seed): Call[] {
         ['no-limit', undefined],
       ],
     },
-    { path: 'marketData.policy', kind: 'query', own: [['valid', undefined]] },
     {
       path: 'marketData.book',
       kind: 'query',

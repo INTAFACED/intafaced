@@ -342,12 +342,12 @@
   & .finder-kinds .app-chips {
     background: transparent;
   }
-  & :is(.finder-group, .finder-form) .app-chips {
+  & :is(.finder-group, .finder-form, .finder-chips) .app-chips {
     display: flex;
     gap: var(--app-cmd-sp-hair);
     background: transparent;
   }
-  & :is(.finder-group, .finder-form) .app-chip {
+  & :is(.finder-group, .finder-form, .finder-chips) .app-chip {
     min-block-size: var(--app-cmd-chip-h);
     padding: var(--app-cmd-sp-hair) var(--app-cmd-sp-10);
     color: var(--app-text-2);
@@ -357,11 +357,17 @@
     border-radius: var(--app-cmd-r-tab);
     font-size: var(--app-cmd-t-small);
   }
-  & :is(.finder-group, .finder-form) .app-chip:is([aria-pressed='true'], :hover) {
+  & .finder-chips {
+    padding: var(--app-sp-2) var(--app-sp-3);
+  }
+  & .finder-chips .app-chip {
+    background: var(--app-cmd-tab-on);
+  }
+  & :is(.finder-group, .finder-form, .finder-chips) .app-chip:is([aria-pressed='true'], :hover) {
     background: var(--app-cmd-tab-on);
     color: var(--app-text-1);
   }
-  & :is(.finder-group, .finder-form) .app-chip:focus-visible {
+  & :is(.finder-group, .finder-form, .finder-chips) .app-chip:focus-visible {
     outline: 2px solid var(--app-text-2);
     outline-offset: -2px;
   }

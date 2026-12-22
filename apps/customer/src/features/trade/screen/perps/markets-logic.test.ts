@@ -42,6 +42,9 @@ const quote = (symbol: string, last: string | null, price24hAgo: string | null =
   live: false,
 });
 
+const day = (rows: Record<string, { last?: string; change24h?: string; changePct24h: string | null }>) =>
+  Object.fromEntries(Object.entries(rows).map(([symbol, row]) => [symbol, { symbol, ...row } as TickerRow]));
+
 const sortDeskRows = (rows: readonly DeskRow[], sort: SortState | null) => sortRowsBy(rows, sortableOf(DESK_ROW_KEYS), sort ? [sort] : []);
 
 function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
@@ -77,19 +80,19 @@ describe('rows', () => {
     expect(rowOf('PURR-USDC', LISTING).kind).toBe('spot');
   });
 
-  it('prices a spot pair, which has no mark, at its last price, with its 24h move from the price 24 hours ago (#13386, #14439)', () => {
+  it('prices a spot pair, which has no mark, at its last price (#13386, #14439)', () => {
     const read = quote('PURR-USDC', '4.5795', '4.5342');
-    expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], {}, read)).toMatchObject({
-      price: '4.5795',
-      mark: '4.5795',
-      dayChange: '0.0453',
-      dayChangePct: '0.009990737064972873',
-    });
+    expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], {}, read)).toMatchObject({ price: '4.5795', mark: '4.5795' });
     expect(rowOf('BTC-PERP', LISTING, {}, { ...read, symbol: 'BTC-PERP' }).mark).toBe('97000.5');
-    expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], {}, quote('PURR-USDC', '4.5795'))).toMatchObject({
-      dayChange: null,
-      dayChangePct: null,
-    });
+  });
+
+  // Catches: the list working out its own 24h move from the live trade while the strip shows the day's, so one market reads −0.71 %
+  // and −0.59 % on one screen; both are valid decimals, and each part's own test feeds it only its own source.
+  it('takes the 24h move from the one day read every part of the desk shares, never from the live trade beside it', () => {
+    const tickers = day({ 'BTC-PERP': { change24h: '-571.5', changePct24h: '-0.005857' } });
+    const row = rowOf('BTC-PERP', LISTING, tickers, quote('BTC-PERP', '96900', '97572'));
+    expect(row).toMatchObject({ dayChange: '-571.5', dayChangePct: '-0.005857' });
+    expect(rowOf('BTC-PERP', LISTING, {}, quote('BTC-PERP', '96900', '97572'))).toMatchObject({ dayChange: null, dayChangePct: null });
   });
 
   it('keeps a saved symbol the venue no longer lists, unlisted, with no figure', () => {
@@ -131,13 +134,13 @@ describe('busiest first', () => {
 });
 
 describe('the tabs', () => {
-  const QUOTES = [
-    quote('BTC-PERP', '101.25', '100'),
-    quote('ETH-PERP', '96', '100'),
-    quote('SOL-PERP', '131', '100'),
-    quote('PURR-USDC', '100', '100'),
-  ];
-  const rows = rowsOf(['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'PURR-USDC'], LISTING, {}, QUOTES);
+  const MOVES = day({
+    'BTC-PERP': { changePct24h: '0.0125' },
+    'ETH-PERP': { changePct24h: '-0.04' },
+    'SOL-PERP': { changePct24h: '0.31' },
+    'PURR-USDC': { changePct24h: '0' },
+  });
+  const rows = rowsOf(['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'PURR-USDC'], LISTING, MOVES);
   const ids = (list: { id: string }[]) => list.map((r) => r.id);
 
   it('Gainers holds the risers only, biggest rise first; Losers the fallers, biggest fall first; unmoved in neither', () => {
@@ -146,7 +149,11 @@ describe('the tabs', () => {
   });
 
   it('a change the venue publishes none of, or that is not a decimal, is in neither list', () => {
-    const unread = rowsOf(['BTC-PERP', 'ETH-PERP'], LISTING, {}, [quote('BTC-PERP', '101', null), quote('ETH-PERP', 'n/a', '100')]);
+    const unread = rowsOf(
+      ['BTC-PERP', 'ETH-PERP'],
+      LISTING,
+      day({ 'BTC-PERP': { changePct24h: null }, 'ETH-PERP': { changePct24h: 'n/a' } }),
+    );
     expect(moversOf(unread, 'gainers')).toEqual([]);
     expect(moversOf(unread, 'losers')).toEqual([]);
   });

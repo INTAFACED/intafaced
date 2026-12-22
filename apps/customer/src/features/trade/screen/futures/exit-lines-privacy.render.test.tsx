@@ -150,10 +150,10 @@ it('a narrow chart on a computer names its stop and target by price alone', () =
 // Catches: a desk label that ends in "R not known" when the risk is not known, or a phone label that changes with it; the words are plain strings, so either type-checks.
 it('a stop whose risk is not known says its price and result alone on the desk, and keeps its words on the phone', () => {
   draw(false, ['2850', '3200'], { summit: true });
-  expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC');
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC');
   expect(line('target')).toBe('Target 3,200 · +10.00 USDC');
   draw(false);
-  expect(line('stop')).toBe('Stop 2,850 · -7.50 USDC · R not known');
+  expect(line('stop')).toBe('Stop 2,850 · −7.50 USDC · R not known');
 });
 
 describe('the Breakeven key on a phone’s chart', () => {

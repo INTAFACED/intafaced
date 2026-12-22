@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { CCXT_CAPABILITY_MATRIX, CCXT_REFUSE_ARMS } from './ccxt-capability-matrix.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL } from './copy/errors.js';
 import { copyLawStatusLine } from './copy/fee-share-law.js';
-import { describeCopyPolicy } from './copy/copy-policy.js';
 import { PROFIT_SOURCE_UNCONFIGURED } from './futures/profit-source.js';
 import { otcDeskLawStatusLine, UNPUBLISHED_OTC_DESK_LAW } from './otc/desk-law.js';
 import { OTC_DESK_LAW_RESIDUAL, RFQ_ALLOCATION_RESIDUAL, RFQ_GIVE_UP_RESIDUAL } from './otc/errors.js';
@@ -68,7 +67,6 @@ function customerTexts(): string[] {
       otcDeskLawStatusLine(UNPUBLISHED_OTC_DESK_LAW),
       forexSettlementStatus(),
       describeOptionsPolicy(),
-      describeCopyPolicy(),
       describeOtcPolicy(),
       CCXT_REFUSE_ARMS,
       CCXT_CAPABILITY_MATRIX,

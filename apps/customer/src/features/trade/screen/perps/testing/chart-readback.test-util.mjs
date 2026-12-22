@@ -26,6 +26,7 @@ export async function watchCharts(page) {
         x,
         y,
         ink: this.fillStyle,
+        frame: document.timeline.currentTime,
       });
       return fillText.call(this, text, x, y, ...rest);
     };
@@ -53,8 +54,11 @@ export const readChart = (plot) =>
     const row = el.querySelector('tr');
     const inPlot = (canvas) => canvas.closest('tr') === row && Math.abs(canvas.getBoundingClientRect().width - scale.width()) < 2;
     const named = new Set(lines.map((line) => line.title).filter(Boolean));
+    const lastFrame = new Map(words.map((one) => [one.canvas, one.frame]));
     const painted = new Map(
-      words.filter((one) => named.has(one.text) && inPlot(one.canvas)).map((one) => [`${one.text}@${Math.round(one.y)}`, one]),
+      words
+        .filter((one) => named.has(one.text) && inPlot(one.canvas) && one.frame === lastFrame.get(one.canvas))
+        .map((one) => [`${one.text}@${Math.round(one.y)}`, one]),
     );
     const tags = [...painted.values()].map((one) => {
       const canvas = document.createElement('canvas').getContext('2d');

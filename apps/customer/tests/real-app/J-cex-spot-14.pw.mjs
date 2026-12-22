@@ -1415,14 +1415,13 @@ test(`${J} #11 the retail price improvement layer reads "Not available: priority
 
   await page.goto('/trade');
   await expect(page.getByTestId('mkt-not-offered-rpi')).toContainText('Not available: priority class not specified');
-
-  await openVenueDesk(page, who, `/trade/spot/${mine.open.symbol}`, walletKey);
-  await expect(page.getByTestId('dk-ticker')).toContainText('Retail price improvement');
-  await expect(page.getByTestId('dk-ticker')).toContainText('Not available: priority class not specified');
-  await expect(
-    page.getByTestId('dk-ticker').getByText('Retail price improvement: Not available: priority class not specified', { exact: true }),
-  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('mkt-not-offered-rpi')).toContainText('Retail price improvement');
   await stepPicture();
+
+  // The spot desk itself names nothing the venue never offers: the markets page above is the one place that says it.
+  await openVenueDesk(page, who, `/trade/spot/${mine.open.symbol}`, walletKey);
+  await expect(page.getByTestId('dk-ticker')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('Retail price improvement');
 
   // An order requesting RPI is refused with trade.rpi_unavailable before any venue call or lock.
   const lockedBefore = toUnits((await venueBalance(owner, 'USDC')).locked);

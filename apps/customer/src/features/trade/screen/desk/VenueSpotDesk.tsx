@@ -5,6 +5,7 @@ import './venue-widgets.css';
 import { usePreferences } from '../../../../shared/preferences';
 import { maintenanceOf } from '../../../../shared/market-maintenance';
 import { useVenueBest } from '../../venue/live-reads';
+import { answerIsYoungerThan } from '../../venue/shared-read';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../venue-api';
 import { ReadProblem, heldKeys, heldTags, useOwner, useVenueAccount, useVenueActions, word, type ActionResult } from '../../venue/VenueKit';
 import { SpotAccount } from './SpotAccount';
@@ -18,6 +19,7 @@ import { OneClickBar, cancelOutcome, type CancelOutcome } from './OneClick';
 import type { LadderPick } from './OrderFlow';
 import { DEFAULT_DOM, isDomSetting, type DomSetting } from './order-flow';
 import { flowCopy } from './order-flow-copy';
+import { useInstantPlacement } from './instant';
 import { VenueOrderFlow } from './VenueOrderFlow';
 import { flowMarketOf, shownMarketAt } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
@@ -35,12 +37,13 @@ import {
   type VenueSide,
 } from './venue-desk';
 import { useTradeAccess } from './venue-access';
+import { usePublicStep } from '../../venue/public-reads';
 import { useSpotDefaults } from './use-spot-defaults';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { CONDITIONAL_SIZE_ID } from './VenueConditionalOrders';
 import { SpotTicket, type SpotTicketState } from './SpotTicket';
-import type { TicketHandle } from './VenueSideForm';
+import type { AtOnce, TicketHandle } from './VenueSideForm';
 import { useTicketRates } from './use-ticket-rates';
 import { venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
@@ -52,6 +55,10 @@ import { useOrderDrop } from '../futures/order-drop';
 import type { CancelTerms } from '../futures/stop-cover';
 import { useAppProduct } from '@intafaced/ui/product';
 import { openDeskOn } from './ticket-handoff';
+import { chartsHref } from '../../../charts';
+import { navigate } from '../../../../app/location';
+
+const BEST_PRICE_HOLDS_MS = 20_000;
 
 export function VenueSpotDesk({
   status,
@@ -69,7 +76,9 @@ export function VenueSpotDesk({
   const owner = useOwner();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
-  const access = useTradeAccess();
+  const known = useTradeAccess();
+  const held = usePublicStep() !== 'verify' ? undefined : known === 'review' ? 'review' : 'verify';
+  const access = held ?? known;
   const desktop = useAppProduct() === 'desktop';
   const [ticketNow, setTicketNow] = useState<SpotTicketState>({ side: 'buy', type: 'limit', conditional: null });
   const { side: ticketSide, type } = ticketNow;
@@ -162,6 +171,10 @@ export function VenueSpotDesk({
     setDom((now) => ({ ...now, open: !now.open }));
   };
   const closeDom = () => setDom((now) => ({ ...now, open: false }));
+  const instant = useInstantPlacement();
+  const oneClickNow = useRef({ on: false, owner, symbol: market.symbol });
+  oneClickNow.current = { on: instant.on, owner, symbol: market.symbol };
+  const sendingAtOnceFor = useRef<string | null>(null);
   const [clicked, setClicked] = useState({ symbol: market.symbol, amount: '' });
   const clickAmount = clicked.symbol === market.symbol ? clicked.amount : '';
   const setClickAmount = (amount: string) => setClicked({ symbol: market.symbol, amount });
@@ -178,12 +191,36 @@ export function VenueSpotDesk({
     flushSync(() => setTicketNow({ side, type: kind, conditional: null }));
     return handles[side].current;
   };
-  const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string): boolean => {
+  const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, atOnce: AtOnce | null = null): boolean => {
     if (!offeredTypes.includes(kind)) return false;
+    if (atOnce && sendingAtOnceFor.current !== null && sendingAtOnceFor.current === owner) return false;
     const ticket = ticketOn(side, kind);
-    ticket?.pick({ type: kind, price: kind === 'limit' ? price : '', amount, worst: kind === 'market' ? worstOf(side) : null });
+    const sending = ticket?.pick({
+      type: kind,
+      price: kind === 'limit' ? price : '',
+      amount,
+      worst: kind === 'market' ? worstOf(side) : null,
+      atOnce,
+    });
+    if (sending) {
+      sendingAtOnceFor.current = owner;
+      void sending.finally(() => {
+        if (sendingAtOnceFor.current === owner) sendingAtOnceFor.current = null;
+      });
+    }
     return ticket !== null;
   };
+  const oneClick = (oldPrice: boolean): AtOnce | null =>
+    instant.on
+      ? {
+          oldPrice,
+          stillOn: () => {
+            const now = oneClickNow.current;
+            return now.on && now.owner === owner && now.symbol === market.symbol;
+          },
+        }
+      : null;
+  const bestIsOld = () => !answerIsYoungerThan(best.data, BEST_PRICE_HOLDS_MS);
   const fillTicket = (side: VenueSide, fill: TicketFill): boolean => {
     if (fill.price && fill.review !== false) return pick(side, 'limit', fill.price, fill.size);
     if (fill.price && !offeredTypes.includes('limit')) return false;
@@ -193,8 +230,8 @@ export function VenueSpotDesk({
     return ticket !== null;
   };
   const onLadderPick = (p: LadderPick) =>
-    pick(p.side, 'limit', p.price, clickAmountOk(clickAmount, market.lotSize) ? clickAmount.trim() : '');
-  const onChartTrade = (p: ChartPick) => pick(p.side, p.type, p.price, p.amount);
+    pick(p.side, 'limit', p.price, clickAmountOk(clickAmount, market.lotSize) ? clickAmount.trim() : '', oneClick(p.old !== false));
+  const onChartTrade = (p: ChartPick) => pick(p.side, p.type, p.price, p.amount, oneClick(bestIsOld()));
   const onPickPrice = (at: string) => {
     if (!offeredTypes.includes('limit')) return;
     ticketOn(ticketSide, 'limit');
@@ -281,21 +318,22 @@ export function VenueSpotDesk({
       refused={notOffered}
     />
   );
-  const chartOrders = (host: ChartOrderHost | null, on: VenueMarket) => (
-    <VenueChartOrders
-      key={on.symbol}
-      host={host}
-      market={on}
-      venueName={status.venue.displayName}
-      movesPostOnly={status.replacedOrdersPostOnly === true}
-      owner={owner}
-      openOrders={account.openOrders.data?.value ?? null}
-      run={run}
-      resend={(intent) => resend(intent)}
-      onPlaced={chartPlaced}
-      onChanged={account.reload}
-    />
-  );
+  const chartOrders = (host: ChartOrderHost | null, on: VenueMarket) =>
+    held ? null : (
+      <VenueChartOrders
+        key={on.symbol}
+        host={host}
+        market={on}
+        venueName={status.venue.displayName}
+        movesPostOnly={status.replacedOrdersPostOnly === true}
+        owner={owner}
+        openOrders={account.openOrders.data?.value ?? null}
+        run={run}
+        resend={(intent) => resend(intent)}
+        onPlaced={chartPlaced}
+        onChanged={account.reload}
+      />
+    );
   const domPanel = dom.open ? (
     <VenueOrderFlow
       market={shown}
@@ -305,15 +343,18 @@ export function VenueSpotDesk({
       onSetting={setDom}
       onPick={onLadderPick}
       onClose={closeDom}
+      instant={instant.on}
       oneClick={
         <OneClickBar
           market={flowMarket}
+          instant={instant}
+          zone={timeZone}
           presets={quickSizes}
           clickAmount={clickAmount}
           onAmount={setClickAmount}
           free={owner ? closable : null}
           bestBid={bestBid}
-          onCloseAll={(amount, price) => pick('sell', 'limit', price, amount)}
+          onCloseAll={(amount, price) => pick('sell', 'limit', price, amount, oneClick(bestIsOld()))}
         />
       }
       cancelOne={(order) => cancel(order)}
@@ -356,6 +397,7 @@ export function VenueSpotDesk({
         waiting: pending.length > 0,
         settledKeys,
         rates,
+        oneClickOn: instant.on,
       }}
     />
   );
@@ -373,7 +415,14 @@ export function VenueSpotDesk({
     <SubAccountsPanel owner={owner} status={status} balances={account.balances.data} run={run} onMoved={account.reload} />
   ) : null;
   const accountPanel = desktop ? (
-    <SpotAccount {...accountFacts} owner={owner} unread={balancesUnread} subAccounts={subAccounts} fees={<FeeCurrencyRow />} />
+    <SpotAccount
+      {...accountFacts}
+      owner={owner}
+      access={held}
+      unread={balancesUnread}
+      subAccounts={subAccounts}
+      fees={<FeeCurrencyRow />}
+    />
   ) : (
     <>
       <FeeCurrencyRow />
@@ -403,6 +452,10 @@ export function VenueSpotDesk({
   const bottom = (
     <SpotTables
       orders={orderReads}
+      onTrade={() => {
+        flushSync(() => openTicket.current?.());
+        ticketOn(ticketSide);
+      }}
       tab={tab}
       setTab={setTab}
       lastResult={lastResult}
@@ -440,6 +493,7 @@ export function VenueSpotDesk({
   return (
     <SpotDeskFrame
       frame={frame}
+      access={held}
       orders={orderReads}
       shown={shown}
       keys={{
@@ -471,6 +525,15 @@ export function VenueSpotDesk({
             {domPanel}
           </div>
         ),
+        items: [
+          { key: 'dom', label: dom.open ? f('Close DOM') : f('Open DOM'), onSelect: toggleDom, testId: 'dk-open-dom' },
+          {
+            key: 'full-chart',
+            label: f('Full chart'),
+            onSelect: () => navigate(chartsHref(market.symbol.replace('/', '-'))),
+            testId: 'dk-open-workbench',
+          },
+        ],
         domOpen: dom.open,
         onPickPrice,
       }}

@@ -668,7 +668,7 @@ test(`${J} #8 tries an open that would pass the market's open-interest cap: refu
 });
 
 /** On the margined market's ticket: a long of `size` at market (worst price 105) or a resting limit at `price`, signed once. */
-async function placeLong(page, { size, limit = null }) {
+async function placeLong(page, { size, limit = null, confirm = 'Open long' }) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
@@ -680,7 +680,7 @@ async function placeLong(page, { size, limit = null }) {
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible({ timeout: 15_000 });
-  await sheet.getByRole('button', { name: 'Open long' }).click();
+  await sheet.getByRole('button', { name: confirm, exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText(limit ? 'Open on the venue.' : 'Filled on the venue.', {
     timeout: 15_000,
@@ -691,7 +691,7 @@ async function placeLong(page, { size, limit = null }) {
 /** A position open and an order resting on XSTD-PERP, both the person's own, as the venue records them. */
 async function holdAndRest(page, owner) {
   await placeLong(page, { size: '2' });
-  await placeLong(page, { size: '1', limit: '90' });
+  await placeLong(page, { size: '1', limit: '90', confirm: 'Add to long' });
   const positions = (await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === MARGINED);
   expect(positions).toHaveLength(1);
   expect(sameDecimal(positions[0].size, '2')).toBe(true);
