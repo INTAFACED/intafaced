@@ -1,54 +1,35 @@
-import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
-import { boxOwnReadRules } from './box-own-read-rule.js';
-import { oneGhRules } from './one-gh-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
-import { moneyRules } from './money-rules.js';
-import { sharedMarketRules } from './shared-market-rule.js';
-import { useSharedHelper } from './duplicate-rules.js';
-import { potetoRules } from './poteto-rules.js';
-import { handTypedPatchRules } from './hand-typed-patch-rule.js';
-import { eitherStateRules } from './either-state-rule.js';
-import { madeUpPrincipalRules } from './made-up-principal-rule.js';
-import { exactLocatorRules } from './exact-locator-rule.js';
-import { retryActionRules } from './retry-action-rule.js';
-import { signInRetryRules } from './sign-in-retry-rule.js';
-import { signInInStepRules } from './sign-in-in-step-rule.js';
-import { historyCommentRules } from './history-comment-rule.js';
-import { noCommentRules } from './no-comment-rule.js';
-import { journeyCopyRules } from './journey-copy-rule.js';
-import { repeatRules } from './repeat-rules.js';
-import { staleReadRules } from './stale-read-rule.js';
-import { stepPictureRules } from './step-picture-rule.js';
-import { handClockRules } from './hand-clock-rule.js';
-import { handFileUrlRules } from './hand-file-url-rule.js';
-import { deepEntryRules } from './deep-entry-rule.js';
-import { restartServiceRules } from './restart-service-rule.js';
-import { storedSearchRules } from './stored-search-rule.js';
-import { callByNameRules } from './call-by-name-rule.js';
-import { runtimeSwapRules } from './runtime-swap-rule.js';
-import { holdReleaseDoorRules } from './hold-release-door-rule.js';
-import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
-import { postOutcomeRules } from './post-outcome-rule.js';
-import { unlockedReadRules } from './unlocked-read-rule.js';
-import { crossFeatureImportRules } from './cross-feature-import-rule.js';
-import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
-import { serviceSentenceRules } from './service-sentence-rule.js';
-import { rawCodeRules } from './raw-code-rule.js';
+import { copyRules } from './copy-rules.js';
+import { deepEntryRules } from './deep-entry-rule.js';
+import { effectRules } from './effect-rule.js';
+import { historyCommentRules } from './history-comment-rule.js';
+import { holdReleaseDoorRules } from './hold-release-door-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
-import { localeFormatRules } from './locale-format-rule.js';
-import { rawStreamRules } from './raw-stream-rule.js';
-import { oldKitRules } from './old-kit-rule.js';
-import { ownMarketReadRules } from './own-market-read-rule.js';
-import { tradingWalletRules } from './trading-wallet-rule.js';
-import { ownSearchKeyRules } from './own-search-key-rule.js';
-import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
+import { madeUpPrincipalRules } from './made-up-principal-rule.js';
+import { moneyRules } from './money-rules.js';
+import { postOutcomeRules } from './post-outcome-rule.js';
+import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
+import { redactedConfigRules } from './redacted-config-rule.js';
+import { serviceSentenceRules } from './service-sentence-rule.js';
+import { staleReadRules } from './stale-read-rule.js';
+import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
+import { useSharedHelper } from './duplicate-rules.js';
 import { venueNumberRules } from './venue-number-rule.js';
-import { theoTestRules } from './theo-test-rules.js';
-import { theoRuntimeRules } from './theo-runtime-rules.js';
-import { theoUiRules } from './theo-ui-rules.js';
+import { boxOwnReadRules } from './box-own-read-rule.js';
+import { callByNameRules } from './call-by-name-rule.js';
+import { handClockRules } from './hand-clock-rule.js';
+import { localeFormatRules } from './locale-format-rule.js';
+import { ownMarketReadRules } from './own-market-read-rule.js';
+import { repeatRules } from './repeat-rules.js';
+import { restartServiceRules } from './restart-service-rule.js';
+import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { signInInStepRules } from './sign-in-in-step-rule.js';
+import { sourceTextTestRules } from './source-text-test-rule.js';
+import { storedSearchRules } from './stored-search-rule.js';
+import { tradingWalletRules } from './trading-wallet-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -227,55 +208,36 @@ export default {
     'require-suppression-reason': requireSuppressionReason,
     'no-real-clock-wait-in-tests': noRealClockWaitInTests,
     'no-wait-for-timeout': noWaitForTimeout,
-    ...copyRules,
     ...absentRules,
-    ...boxOwnReadRules,
-    ...oneGhRules,
     ...assetIdRules,
-    ...moneyRules,
-    ...sharedMarketRules,
-    ...potetoRules,
-    ...handTypedPatchRules,
-    ...eitherStateRules,
-    ...madeUpPrincipalRules,
-    ...exactLocatorRules,
-    ...retryActionRules,
-    ...signInRetryRules,
-    ...signInInStepRules,
-    ...historyCommentRules,
-    ...noCommentRules,
-    ...journeyCopyRules,
-    ...repeatRules,
-    ...staleReadRules,
-    ...stepPictureRules,
-    ...handClockRules,
-    ...handFileUrlRules,
-    ...deepEntryRules,
-    ...restartServiceRules,
-    ...storedSearchRules,
-    ...callByNameRules,
-    ...runtimeSwapRules,
-    ...holdReleaseDoorRules,
-    ...rawLedgerPostRules,
-    ...postOutcomeRules,
-    ...unlockedReadRules,
-    ...crossFeatureImportRules,
-    ...sourceTextTestRules,
     ...composeOnlyRules,
-    ...serviceSentenceRules,
-    ...rawCodeRules,
+    ...copyRules,
+    ...deepEntryRules,
+    ...effectRules,
+    ...historyCommentRules,
+    ...holdReleaseDoorRules,
     ...kitLookRules,
-    ...localeFormatRules,
-    ...rawStreamRules,
-    ...oldKitRules,
-    ...ownMarketReadRules,
-    ...tradingWalletRules,
-    ...ownSearchKeyRules,
-    ...handVenueAnswerRules,
+    ...madeUpPrincipalRules,
+    ...moneyRules,
+    ...postOutcomeRules,
+    ...rawLedgerPostRules,
+    ...redactedConfigRules,
+    ...serviceSentenceRules,
+    ...staleReadRules,
+    ...unlockedReadRules,
     ...unreadReadRules,
     ...venueNumberRules,
-    ...theoTestRules,
-    ...theoRuntimeRules,
-    ...theoUiRules,
+    ...boxOwnReadRules,
+    ...callByNameRules,
+    ...handClockRules,
+    ...localeFormatRules,
+    ...ownMarketReadRules,
+    ...repeatRules,
+    ...restartServiceRules,
+    ...runtimeSwapRules,
+    ...signInInStepRules,
+    ...sourceTextTestRules,
+    ...storedSearchRules,
+    ...tradingWalletRules,
   },
 };

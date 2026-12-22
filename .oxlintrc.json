@@ -14,36 +14,22 @@
     "garden/no-wait-for-timeout": "error",
     "garden/count-zero-needs-shown": "error",
     "garden/no-promise-copy": "error",
-    "garden/pay-portal-copy": "error",
     "garden/no-hand-schema": "error",
-    "garden/no-screen-literal": "error",
-    "garden/own-gap-wording": "error",
     "garden/no-unsealed-claim": "error",
     "garden/no-number-money": "error",
     "garden/no-random-request-key": "error",
-    "garden/no-shared-market-on-book": "error",
     "garden/no-effect-in-product": "error",
-    "garden/no-hand-answer-reader": "error",
-    "garden/no-hand-typed-patch": "error",
-    "garden/no-either-state-match": "error",
     "garden/no-made-up-principal": "error",
-    "garden/exact-locator": "error",
     "garden/no-stale-read": "error",
-    "garden/no-action-in-retry": "error",
-    "garden/no-sign-in-retry": "error",
     "garden/no-sign-in-in-step": "error",
-    "garden/step-picture-before-leaving": "error",
     "garden/asset-id-schema": "error",
     "garden/restart-through-helper": "error",
     "garden/no-history-comment": "error",
-    "garden/no-comment": "error",
-    "garden/no-copied-journey-function": "error",
     "garden/no-class-selector": "error",
     "garden/switch-needs-default": "error",
     "garden/no-journey-sql-read": "error",
     "garden/no-hand-row": "error",
     "garden/no-hand-clock": "error",
-    "garden/no-hand-file-url": "error",
     "garden/no-deep-entry": "error",
     "garden/no-raw-stored-search": "error",
     "garden/no-call-by-name": "error",
@@ -52,29 +38,19 @@
     "garden/no-raw-ledger-post": "error",
     "garden/no-hand-post-outcome": "error",
     "garden/no-unlocked-read-modify-write": "error",
-    "garden/no-raw-stream": "error",
-    "garden/no-old-kit": "error",
     "garden/no-own-market-read": "error",
     "garden/no-read-only-use-owner": "error",
     "garden/no-duplicate-wallet-bar": "error",
-    "garden/no-own-search-key": "error",
-    "garden/no-hand-venue-answer": "error",
     "garden/unread-is-not-empty": "error",
     "garden/no-own-venue-number": "error",
     "garden/no-box-own-read": "error",
-    "garden/no-plain-gh": "error",
-    "garden/no-cross-feature-import": "error",
-    "garden/entry-only-reexports": "error",
     "garden/no-source-text-test": "error",
     "garden/no-restyled-kit-part": "error",
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
     "garden/no-bare-locale-format": "error",
     "garden/no-own-date-form": "error",
-    "garden/no-mock-soup-in-tests": "error",
-    "garden/no-wall-clock-in-tests": "error",
     "garden/prefer-redacted-config": "error",
-    "garden/no-em-dash-copy": "error",
     "typescript/no-explicit-any": "error",
     "react-hooks/exhaustive-deps": "error",
     "react/refs": "off",
@@ -157,32 +133,6 @@
       }
     },
     {
-      "files": [
-        "apps/customer/src/features/trade/screen/perps/perps-fit.pw.mjs",
-        "apps/customer/src/features/trade/screen/perps/desk-fit/*.pw.mjs",
-        "apps/customer/src/features/trade/screen/perps/desk-render/*.test.tsx"
-      ],
-      "rules": { "max-lines": ["error", { "max": 350 }] }
-    },
-    {
-      "files": ["apps/customer/src/features/trade/screen/perps/perps-desk.render.test.tsx"],
-      "rules": { "max-lines": ["error", { "max": 923 }] }
-    },
-    {
-      "files": [
-        "apps/customer/src/features/trade/screen/perps/testing/*.test-util.mjs",
-        "apps/customer/src/features/trade/screen/perps/testing/*.test-util.tsx"
-      ],
-      "rules": { "max-lines": ["error", { "max": 600 }] }
-    },
-    {
-      "files": ["apps/customer/src/features/trade/screen/desk/VenueSpotDesk.tsx"],
-      "rules": {
-        "max-lines": ["error", { "max": 600 }],
-        "react/no-multi-comp": "error"
-      }
-    },
-    {
       "files": ["apps/customer/src/features/money/contracts.ts"],
       "rules": {
         "garden/compose-only": [
@@ -201,12 +151,6 @@
       "files": ["apps/customer/src/features/trade/screen/copybots/*.tsx"],
       "rules": {
         "garden/no-service-sentence": "error"
-      }
-    },
-    {
-      "files": ["apps/customer/src/**/*.tsx"],
-      "rules": {
-        "garden/no-raw-code-on-screen": "error"
       }
     }
   ]

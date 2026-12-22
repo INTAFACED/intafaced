@@ -86,7 +86,7 @@ export const GATES = [
     id: 'migrations',
     script: 'tooling/ci/migration-check.mjs',
     doctrine: '§14',
-    why: 'every migration reversible, destructive statements declared',
+    why: 'a migration that removes something says so, and none sorts before its starting schema',
   },
   {
     id: 'cross-package-reads',
