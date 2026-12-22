@@ -6,7 +6,7 @@ import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
-import { useAppProduct } from '@intafaced/ui/app';
+import { useAppProduct } from '@intafaced/ui/product';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../../app/location';
@@ -14,7 +14,7 @@ import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
-import { fmtPrice } from '../../../../data/format';
+import { UNKNOWN, fmtPrice } from '../../../../data/format';
 import { useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
@@ -1279,6 +1279,22 @@ export function Ticket({
   const heldShare = shareOfSize(size, largest);
   const sizeShown = { base: size, quote: worth === null ? '' : toCents(worth), share: heldShare ?? '' };
   const overPosition = reduceOnly && !ladder && largest !== null && isAbove(size, largest) && isAbove(largest, '0');
+  const opensNow = openingSize({ reduceOnly, side, size, position: heldPosition });
+  const closesFirst =
+    desktop &&
+    !ladder &&
+    !overPosition &&
+    opensNow !== null &&
+    heldPosition &&
+    isAbove(heldPosition.size, '0') &&
+    (heldPosition.side === 'long') !== (side === 'buy')
+      ? e(`${opensNow > 0n ? 'Turns' : isAbove(heldPosition.size, size) ? 'Closes part' : 'Closes whole'} ${heldPosition.side}`, {
+          size,
+          held: heldPosition.size,
+          opens: formatAmount(opensNow),
+          base: market.baseAsset,
+        })
+      : null;
   const postOnlyMeets = type === 'limit' && limitTif === 'ALO' && priceTyped && quotes ? (side === 'buy' ? quotes.ask : quotes.bid) : null;
   const wouldTake = postOnlyMeets !== null && (side === 'buy' ? !isAbove(postOnlyMeets, price) : !isAbove(price, postOnlyMeets));
   const tierNow =
@@ -1496,11 +1512,11 @@ export function Ticket({
         <KeyValue
           rows={[
             fundingRow,
-            { label: t('Order value'), value: '—' },
-            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: '—' },
-            { label: t('Venue fee'), value: '—' },
-            { label: t('Builder fee unset'), value: '—' },
-            { label: t('Line liquidation'), value: '—' },
+            { label: t('Order value'), value: UNKNOWN },
+            { label: inUse ? t('Margin at', { times: String(leverageTimes(inUse.leverageBps)) }) : t('Margin'), value: UNKNOWN },
+            { label: t('Venue fee'), value: UNKNOWN },
+            { label: t('Builder fee unset'), value: UNKNOWN },
+            { label: t('Line liquidation'), value: UNKNOWN },
           ]}
         />
       </div>
@@ -1687,6 +1703,11 @@ export function Ticket({
                 data-size={size || undefined}
               >
                 {sizeSays}
+              </p>
+            ) : null}
+            {closesFirst !== null ? (
+              <p className="lt-note pdt-size-says" data-testid="perps-ticket-closes-first">
+                {closesFirst}
               </p>
             ) : null}
             {bought?.ok && !desktop ? (

@@ -11,6 +11,7 @@ import { ExitLineReview, type ExitReview } from './ExitLineReview';
 import { exitLinesCopy } from './exit-lines-copy';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
 import { useMoveTrigger } from './use-move-trigger';
+import { exitMoved } from './accepted-moves';
 import { useExitSigner } from './VenueProtect';
 
 type Note = { tone: 'good' | 'bad'; text: string; code: string | null };
@@ -37,7 +38,7 @@ export function TriggerEdit({
   const isStop = order.trigger.role !== 'take_profit';
   const kind = word(t, 'kind', order.trigger.role);
 
-  async function send({ to }: ExitReview) {
+  async function send({ to, order: reviewed }: ExitReview) {
     try {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
@@ -48,6 +49,7 @@ export function TriggerEdit({
         triggerPrice: to,
         signer: chosen.signer,
       });
+      if (moved.ok && reviewed?.trigger) exitMoved(order.venueClientOrderId!, reviewed.trigger.price, to);
       setNote(
         moved.ok
           ? { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null }

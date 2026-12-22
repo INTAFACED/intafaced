@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
+import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
@@ -57,6 +58,12 @@ const bookRead = (symbol: string) => ({
   asOf: ASOF,
   value: { symbol, ...books[symbol]! },
   slippageCapBps: { known: true, value: '50' },
+});
+
+let recorded: RecordedVenueAccount;
+beforeAll(async () => {
+  vi.setSystemTime(new Date(ASOF));
+  recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
 });
 
 let host: HTMLDivElement;
@@ -117,7 +124,7 @@ function show(symbol = 'BTC-PERP') {
         resource
         wallet={{}}
         account={{
-          balances: read([{ asset: 'USDC-PERP', free: '1000', locked: '0', total: '1000' }]),
+          balances: read([{ ...recorded.balances[0]!, asset: 'USDC-PERP', free: '1000' }]),
           positions: read(held),
           openOrders: read([]),
           fills: read([]),
@@ -324,17 +331,11 @@ describe('what an exit says when the order is not a plain new position', () => {
   it('a short that closes a long first counts the win on what is left open', async () => {
     held = [
       {
+        ...recorded.positions.find((p) => p.side === 'long')!,
         symbol: 'BTC-PERP',
-        side: 'long',
         size: '0.02',
-        entryPrice: '89000',
-        markPrice: '90000',
-        unrealisedPnl: '20',
         marginMode: 'isolated',
-        margin: '180',
         leverageBps: 100000,
-        liquidationPrice: { known: true, value: '81000' },
-        maintenanceMargin: { known: true, value: '20' },
       },
     ];
     show();
@@ -345,6 +346,15 @@ describe('what an exit says when the order is not a plain new position', () => {
     await type(exit('take_profit'), '10');
     const says = at('venue-ticket-take_profit-result')!;
     expect([says.dataset.price, says.dataset.money]).toEqual(['81000', '313.8345']);
+    expect(at('perps-ticket-closes-first')?.textContent).toBe(
+      'Closes your 0.02 BTC long first, then opens a short of 0.035 BTC. Only that part needs margin.',
+    );
+    await type(size(), '0.02');
+    expect(at('perps-ticket-closes-first')?.textContent).toBe('Closes your whole 0.02 BTC long and opens nothing new.');
+    await type(size(), '0.005');
+    expect(at('perps-ticket-closes-first')?.textContent).toBe('Closes 0.005 of your 0.02 BTC long and opens nothing new.');
+    await press('Long');
+    expect(at('perps-ticket-closes-first')).toBeNull();
   });
 });
 
