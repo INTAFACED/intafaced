@@ -222,10 +222,12 @@ function oneStatus(s: Json): StatusLine {
   throw new Error('venue answer: an order status with neither resting, filled nor error');
 }
 
-const CANCEL_READ_BACKS = 6;
+const READ_BACK_PACE = [0.2, 0.3, 0.5, 1, 2, 2];
+const nextReadBack = (gapMs: number, n: number) => new Promise((r) => setTimeout(r, gapMs * (READ_BACK_PACE[n] ?? 1)));
+const CANCEL_READ_BACKS = READ_BACK_PACE.length;
 const lagging = (order: UserVenueOrder | null) => order === null || order.status === 'open' || order.status === 'partially_filled';
 
-const PLACE_READ_BACKS = 6;
+const PLACE_READ_BACKS = READ_BACK_PACE.length;
 const placeLagging = (line: StatusLine, order: UserVenueOrder | null) =>
   line.kind === 'accepted' &&
   line.placed !== undefined &&
@@ -248,7 +250,7 @@ async function cancelAnswer({
   try {
     order = await read(false);
     for (let n = 0; n < CANCEL_READ_BACKS && line.kind === 'accepted' && lagging(order); n++) {
-      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      if (gapMs > 0) await nextReadBack(gapMs, n);
       order = await read(true);
     }
   } catch {
@@ -325,7 +327,7 @@ async function placedOrder({
   try {
     order = await read(false);
     for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
-      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      if (gapMs > 0) await nextReadBack(gapMs, n);
       order = await read(true);
     }
   } catch {}
