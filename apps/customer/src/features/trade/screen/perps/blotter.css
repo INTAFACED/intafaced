@@ -517,6 +517,15 @@
 .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] {
   margin-inline: calc(0.25rem - var(--pd-inset));
 }
+/* In a quarter of a 1440 window every tab still reads whole. */
+@container blotter (width < 24rem) {
+  .pd[data-summit-surface] .pd-blotter[data-shows] > [role='group'] > button {
+    padding-inline: 0.3125rem;
+    &[aria-pressed='true'] {
+      background-size: calc(100% - 0.625rem) 0.125rem;
+    }
+  }
+}
 .pd[data-summit-surface] .pd-blotter > .pd-tabs-side {
   display: flex;
   flex: none;
