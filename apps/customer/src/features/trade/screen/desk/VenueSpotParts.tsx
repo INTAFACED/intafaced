@@ -7,6 +7,7 @@ import type { AsOf, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import {
   FillsTable,
   OrdersTable,
+  ReadProblem,
   OutcomeLine,
   VenueHeader,
   type ActionResult,

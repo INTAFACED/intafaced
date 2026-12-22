@@ -22,6 +22,7 @@ import { TestVenueProvider, type TestVenueAccountReads } from '../../venue/venue
 import type { ResourceOverride } from '../../../../shared/resource';
 import { TestSessionProvider } from '../../../session';
 import { setDefaultPoller, type Poller } from '../../../../data/poll';
+import type { Loadable } from '../../../../data/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -1010,7 +1011,10 @@ describe('/trade/spot opens the new desk (#12918)', () => {
       };
       const waiting = { status: 'loading' };
       setDefaultPoller({
-        source: ((key: string) => ({ subscribe: () => () => undefined, getSnapshot: () => answers[key] ?? waiting })) as Poller['source'],
+        source: ((key: string) => ({
+          subscribe: () => () => undefined,
+          getSnapshot: () => (answers[key] ?? waiting) as Loadable<never>,
+        })) as Poller['source'],
         refresh: () => undefined,
         recordExternalRequest: () => undefined,
         stats: () => ({ requestsLastMinute: 0, peakPerMinute: 0, totalRequests: 0, deferred: 0, limit: 60, activeKeys: 0 }),
