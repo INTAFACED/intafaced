@@ -269,12 +269,15 @@ describe('the perp chart while a new range is read', () => {
     expect(plot(), 'the plot went empty while the new range was read').not.toBeNull();
   });
 
-  it("a refused read keeps nothing: the venue's refusal shows instead of old candles", () => {
+  // Catches: the chart printing the venue's raw error as its own text (#16141); any string is valid there to types and lint, and no other test reads this chart with no candles and its venue down.
+  it('a refused read keeps nothing: the chart says it has none, in plain words, instead of old candles', () => {
     draw();
     failing.add('venue-candles:BTC-PERP:1h:168');
     press(byId('perps-chart-range-menu'));
     press(byId('perps-chart-range-1W'));
     expect(plot()).toBeNull();
-    expect(byId('perps-chart').textContent).toContain('TEST down');
+    expect(byId('perps-chart').textContent).toContain('No chart from TEST Venue');
+    expect(byId('perps-chart').textContent).toContain('TEST Venue isn’t answering');
+    expect(byId('perps-chart').textContent).not.toContain('TEST down');
   });
 });
