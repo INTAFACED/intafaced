@@ -86,8 +86,8 @@ const show = (node: ReactNode) =>
           wallet={{ status: 'connected', address: OWNER, chainId: null, guard: null, wallets: [], sign: vi.fn() }}
           account={{ balances: emptyAccount, openOrders: emptyAccount }}
           api={{}}
-          read={(_load: unknown, key: string | null) => {
-            const value = key === null ? null : reads.venue(key);
+          read={(_load: unknown, key: string) => {
+            const value = reads.venue(key);
             return { data: value === null ? null : { asOf: '2026-12-04T16:00:00.000Z', value }, failure: null, reload: () => {} };
           }}
         >
