@@ -196,17 +196,32 @@ test("main's run to judge against: the newest whole one the commit holds, else t
   assert.equal(await asked({ 3: lost, 2: null }, [2, 3]), undefined);
 });
 
-// Catches: two changes to one service, each green alone, merging untested together.
-test('main moved: only a move in the code the change touches holds it', async () => {
+// Catches: two changes to one file, or to one money service, each green alone, merging untested together; and a finished
+// change checked again because something else changed (Nino, 22 Dec 2026, project-state#5338).
+test('main moved: only the same file holds a change, and for money, sign-in and permissions the code around it', async () => {
   const main =
     (filename, ahead_by = 1) =>
     async () => ({ ahead_by, files: filename ? [{ filename }] : [] });
   const judged = async (files, compare) => (await judgeStaleMain({ head: 'h', files, compare })).state;
   const mine = ['services/svc-pay/src/a.ts'];
   assert.equal(await judged(mine, main(null, 0)), 'pass');
-  assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail');
+  assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail', 'money: the same service');
   assert.equal(await judged(mine, main('crates/svc-pay/src/b.rs')), 'fail', 'the same service in Rust');
   assert.equal(await judged(mine, main('services/svc-trade/src/b.ts')), 'pass');
+  const care = {
+    'packages/auth/src/a.ts': 'packages/auth/src/b.ts',
+    'services/svc-edge/src/a.ts': 'services/svc-edge/src/b.ts',
+    'apps/customer/src/features/session/a.ts': 'apps/customer/src/features/session/b.ts',
+    'crates/svc-ledger/src/a.rs': 'crates/svc-ledger/src/b.rs',
+    'crates/svc-bank/src/loans/a.rs': 'crates/svc-bank/src/cards/b.rs',
+  };
+  for (const [ours, theirs] of Object.entries(care)) assert.equal(await judged([ours], main(theirs)), 'fail', ours);
+  for (const ours of ['services/svc-academy/src/a.ts', 'apps/customer/src/features/markets/a.tsx']) {
+    assert.equal(await judged([ours], main(ours.replace(/[^/]+$/, 'b.ts'))), 'pass', `beside ${ours}`);
+    assert.equal(await judged([ours], main(ours)), 'fail', `${ours} itself`);
+  }
+  for (const ours of ['tooling/ci/a.mjs', 'tooling/scripts/local-test-stack.mjs', 'package.json', 'docs/a.md'])
+    assert.equal(await judged([ours], main(ours)), 'pass', `${ours} is no product code`);
   // GitHub cuts the list at 300 files. The whole trees then say what moved, or the change is not judged at all.
   const cut = (moved, truncated = false) => ({
     repo: 'o/r',

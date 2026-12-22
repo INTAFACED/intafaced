@@ -1,26 +1,23 @@
 # Says whether a pull request's newest commit may merge. Main's own copy of tooling/ci/merge-seal.mjs reads what the
 # finished runs say and writes the `CI merge seal` check as the seal's GitHub App, the only one the branch rules accept.
-# It runs when a pull request opens or changes, and each time one of the runs it reads finishes.
+# It runs when a pull request opens or changes; seal-again.yml re-runs it each time one of the runs it reads finishes.
+# The repository's Actions policy refuses every other event here but issue_comment.
 name: CI merge seal
 
 on:
   pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, edited]
-  workflow_run:
-    workflows: [CI, CI review, Real-app journeys]
-    types: [completed]
 
 permissions: {}
 
 concurrency:
-  group: merge-seal-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+  group: merge-seal-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 
 jobs:
   seal:
     name: Judge this commit
-    if: github.event_name == 'pull_request_target' || (startsWith(github.event.workflow_run.event, 'pull_request') && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 75 # healthy run: under a minute; up to 61 for a spent API budget's reset
     environment: merge-seal
