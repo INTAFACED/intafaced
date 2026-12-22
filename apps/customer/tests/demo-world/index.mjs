@@ -28,6 +28,10 @@ function load() {
     Object.assign(calls.signedOut, feed.calls);
     Object.assign(calls.signedIn, feed.calls);
   }
+  for (const group of [calls.signedOut, calls.signedIn])
+    for (const [key, { json }] of Object.entries(group))
+      if (key.startsWith('GET /api/v1/venue/markets'))
+        for (const market of json?.value ?? []) if (market.kind === 'spot') market.priceSignificantFigures ??= 5;
   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
 }
 

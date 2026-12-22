@@ -260,11 +260,16 @@ const chartTrade = (page) => page.getByRole('group', { name: 'Trade from the cha
 const buyForm = (page) => page.locator('form[data-testid="dk-form"][data-side="buy"]');
 const sellForm = (page) => page.locator('form[data-testid="dk-form"][data-side="sell"]');
 
-/** Open the DOM from the chart's own button, unless it is already showing. */
+/** Open the DOM from the button in the market strip, unless it is already showing. */
 async function openDom(page) {
-  const button = page.getByTestId('venue-chart').getByRole('button', { name: /^(Open|Close) DOM$/ });
+  const button = page.getByTestId('venue-ticker').getByRole('button', { name: /^(Open|Close) DOM$/ });
   if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
   await expect(dom(page)).toBeVisible();
+}
+
+async function chooseMarket(page, symbol) {
+  await page.getByTestId('spot-strip-markets').click();
+  await page.getByTestId(`spot-strip-markets-${symbol}`).click();
 }
 
 async function setLadder(page, columns, step) {
@@ -491,7 +496,7 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   const door = doorCalls(page);
   await openDom(page);
-  await expect(page.getByTestId('venue-chart').getByRole('button', { name: 'Close DOM' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('venue-ticker').getByRole('button', { name: 'Close DOM' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeVisible();
   // The DOM opens under the chart; the click brings it into view, so the person sees what it opened, with no scrolling.
@@ -504,9 +509,9 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   await setLadder(page, 'Double', '2 ticks');
   await expect(dom(page)).toHaveAttribute('data-columns', 'double');
 
-  // The chart's symbol changes, from the chart's own market list: the DOM is still open, bound to the new symbol, with
+  // The chart's symbol changes, from the market strip's list: the DOM is still open, bound to the new symbol, with
   // the same ladder settings, and its ladder is that market's venue book.
-  await page.getByTestId('venue-chart').getByLabel('Chart market').selectOption(s.second);
+  await chooseMarket(page, s.second);
   await expect(page).toHaveURL(new RegExp(`/trade/spot/${s.second}$`));
   await expect(page.getByTestId('if-desk')).toHaveAttribute('data-market', s.second);
   await expect(dom(page)).toHaveAttribute('data-symbol', s.second);
@@ -518,10 +523,10 @@ test(`${J} #1 opens the DOM from the chart; it binds to the chart's symbol and r
   const second = await venueBook(s.second);
   expect(second.bids.length).toBeGreaterThan(0);
   // Back to BTC-USDC: bound again, to its venue book.
-  await page.getByTestId('venue-chart').getByLabel('Chart market').selectOption(SYMBOL);
+  await chooseMarket(page, SYMBOL);
   await expect(dom(page)).toHaveAttribute('data-symbol', SYMBOL);
   await ladderIsVenueBook(page, SYMBOL);
-  // The step's picture: the person looks back down at the DOM (the market list is above it, in the chart), re-bound to
+  // The step's picture: the person looks back down at the DOM (the market list is above it, in the strip), re-bound to
   // BTC-USDC: its heading and its ladder of that book.
   await ladder(page).scrollIntoViewIfNeeded();
   await expect(dom(page).getByRole('heading', { name: `Depth of market for ${SYMBOL}`, exact: true })).toBeInViewport();
@@ -804,6 +809,7 @@ test(`${J} #5 uses Buy and Sell buttons on the chart; each shows the live spread
   const openBefore = await venueOpen(owner);
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   const door = doorCalls(page);
+  await openDom(page);
   const group = chartTrade(page);
   const buy = group.getByTestId('of-chart-buy');
   const sell = group.getByTestId('of-chart-sell');
@@ -865,7 +871,9 @@ test(`${J} #5 uses Buy and Sell buttons on the chart; each shows the live spread
   await buy.click();
   const note = group.getByTestId('of-chart-note');
   await expect(note).toHaveText('Stop: not offered by this venue');
-  await expect(page.locator('[data-not-offered="stop"]')).toHaveText('Stop: not offered by this venue');
+  // The ticket draws no key for a type the venue refuses: the chart's own note is where the person reads why.
+  await expect(page.locator('[data-not-offered="stop"]')).toHaveCount(0);
+  await expect(page.getByTestId('venue-order-types').getByRole('tab', { name: 'Stop', exact: true })).toHaveCount(0);
   await expect(review).toHaveCount(0);
   await page.waitForTimeout(1_000);
   // The Stop press drafts nothing: any preview since is the ticket refreshing the sell draft it already holds (same
