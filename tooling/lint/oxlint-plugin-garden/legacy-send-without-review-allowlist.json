@@ -1,0 +1,22 @@
+{
+  "apps/customer/src/features/trade/account/MarginMode.tsx": 1,
+  "apps/customer/src/features/trade/account/move-out.ts": 1,
+  "apps/customer/src/features/trade/permissions/TradingPermissions.tsx": 1,
+  "apps/customer/src/features/trade/screen/convert/venue-conversion.ts": 1,
+  "apps/customer/src/features/trade/screen/copybots/GridVenue.tsx": 1,
+  "apps/customer/src/features/trade/screen/copybots/VenueFollowWizard.tsx": 1,
+  "apps/customer/src/features/trade/screen/desk/VenueAccountPanel.tsx": 1,
+  "apps/customer/src/features/trade/screen/desk/VenueDeadMan.tsx": 1,
+  "apps/customer/src/features/trade/screen/desk/VenueSideForm.tsx": 3,
+  "apps/customer/src/features/trade/screen/desk/cancel-then-place.ts": 1,
+  "apps/customer/src/features/trade/screen/desk/venue-desk.ts": 1,
+  "apps/customer/src/features/trade/screen/futures/VenueSplitReview.tsx": 1,
+  "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx": 5,
+  "apps/customer/src/features/trade/screen/futures/cancel-one.ts": 2,
+  "apps/customer/src/features/trade/screen/futures/flatten-logic.ts": 1,
+  "apps/customer/src/features/trade/screen/futures/use-move-trigger.ts": 1,
+  "apps/customer/src/features/trade/screen/futures/use-new-stop.ts": 1,
+  "apps/customer/src/features/trade/staking/StakingRoom.tsx": 2,
+  "apps/customer/src/features/trade/vaults/VaultsRoom.tsx": 1,
+  "apps/customer/src/features/trade/venue/VenueReview.tsx": 1
+}
