@@ -3,12 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TestResourceProvider, type Resource } from '../../shared/resource';
 import { SessionProvider } from '../session';
 import { ContactCard } from './ContactCard';
-import { ContactSupport } from './help/ContactSupport';
 
 const emptyChannel = { email: null, phone: null, chatHours: null, replyTime: null };
 const reload = () => undefined;
 const loadingResult = { resource: { status: 'loading' as const }, reload };
-const html = (card = <ContactSupport />, resource: Resource<unknown> = { status: 'ready', data: emptyChannel }) =>
+const html = (card = <ContactCard />, resource: Resource<unknown> = { status: 'ready', data: emptyChannel }) =>
   renderToString(
     <SessionProvider>
       <TestResourceProvider
@@ -24,8 +23,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('signed out, the contact card offers the guest request form', () => {
   const cards = [
-    ['ContactSupport', <ContactSupport />],
-    ['ContactSupport (recovery)', <ContactSupport context="recovery" />],
     ['ContactCard', <ContactCard />],
     ['ContactCard (recovery)', <ContactCard context="recovery" />],
   ] as const;

@@ -18,7 +18,6 @@
     "@intafaced/ledger-client": 16,
     "@intafaced/market-data": 1,
     "@intafaced/pay-sim": 6,
-    "@intafaced/portfolio-view": 1,
     "@intafaced/quant-honesty": 1,
     "@intafaced/safe-regex": 0,
     "@intafaced/sbe-codec": 0,
