@@ -270,28 +270,14 @@
   color: var(--lit-text-2);
 }
 
-/* The trigger: its select in the control column, a small chevron at its end, over its box and clear of its words. */
+/* The trigger: its select in the control column, its words clear of the kit's chevron. */
 .pda-form .lt-field > select {
-  appearance: none;
   grid-column: 2;
   grid-row: 1;
   padding-inline-end: 1.53125rem;
   /* Kept at 12.25px, not the words' 13: the longest trigger already overruns the select at this size, and 13 would cut
      it further. */
   font-size: var(--lit-type-body-size);
-}
-.pda-form .lt-field::after {
-  content: '';
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-  inline-size: 0.5rem;
-  block-size: 0.3125rem;
-  margin-inline-end: 0.6875rem;
-  background: var(--lit-text-2);
-  clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
-  forced-color-adjust: none;
-  pointer-events: none;
 }
 
 /* The price: the one box drawn with a bright edge, its steps two stacked keys at its end. */
@@ -391,8 +377,7 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.109375rem;
   }
-  .pda-form .lt-field > select,
-  .pda-form .lt-field::after {
+  .pda-form .lt-field > select {
     grid-column: 1;
     grid-row: 2;
   }
