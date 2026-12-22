@@ -19,6 +19,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // J-charts-desk-25 "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown,
 // size in dollars and sounds", in the running app. One test per step, titled "J-charts-desk-25 #<n>", run in order in one
@@ -215,6 +216,7 @@ async function arm(dialog, kind, fields) {
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await confirmArm(page);
   return sent;
 }
 
