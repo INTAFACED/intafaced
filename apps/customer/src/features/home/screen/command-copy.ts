@@ -190,7 +190,6 @@ const messages = {
   'Period change': '{range} change',
   'Total change': 'Total change',
   'Range total change': '{range} total change',
-  'Nothing else waits': 'Nothing else is waiting for you. Your first steps are above.',
   'Earned after fees': 'after fees, excluding transfers',
   'Statement empty': 'No history for this range yet.',
   'Statement down': 'History unavailable, so this range can’t be broken down.',

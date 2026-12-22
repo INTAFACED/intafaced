@@ -186,24 +186,20 @@ export function NextSteps(reads: NextReads & { busiest: string | null; desk: str
       <Row size="card" lead={<Icon name="shield" small />} name={t('Back up your wallet')} sub={t('Back up later')} />
     ) : null,
   ].filter(Boolean);
-  if (rows.length === 0 && !started) return null;
+  if (rows.length === 0) return null;
   return (
     <section className="hm-steps" data-testid="home-next" aria-labelledby="home-next-title">
       <div className="app-panel__head">
         <h2 className="app-head" id="home-next-title">
           {t('Next')}
-          {rows.length > 0 && <span className="app-panel__count">{t('{count} steps', { count: rows.length })}</span>}
+          <span className="app-panel__count">{t('{count} steps', { count: rows.length })}</span>
         </h2>
       </div>
-      {rows.length === 0 ? (
-        <p className="app-label app-t2">{t('Nothing else waits')}</p>
-      ) : (
-        <Rows>
-          {rows.map((row, index) => (
-            <li key={index}>{row}</li>
-          ))}
-        </Rows>
-      )}
+      <Rows>
+        {rows.map((row, index) => (
+          <li key={index}>{row}</li>
+        ))}
+      </Rows>
     </section>
   );
 }
