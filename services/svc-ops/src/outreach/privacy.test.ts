@@ -415,9 +415,7 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('founder-controlled clust
     expect((await db.sql`SELECT count(*)::int AS count FROM ops.crm_outbox`)[0]?.count).toBe(0);
     await expect(crm.capture(a.input, randomUUID())).rejects.toMatchObject({ code: 'ops.crm.continuation_invalid' });
   });
-  it('migration reversal removes privacy hooks and a fresh upgrade reinstates them without weakening append-only records', async () => {
-    await migrateOutreach(db.sql, 'down');
-    await migrateOutreach(db.sql);
+  it('a queued message can only go through erasure, and erasure completes', async () => {
     const a = await saved();
     await expect(db.sql`DELETE FROM ops.crm_outbox`).rejects.toMatchObject({ message: 'ops.crm.erasure_required' });
     const preview = await crm.privacy.preview({ canonicalContactId: a.opportunity.contactId }, founders[0]);

@@ -1419,6 +1419,14 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       weekFrom: ts(),
       raisedAt: ts(),
     },
+    venueExitFailed: {
+      exitKey: 'entry-exit:e-1',
+      userId: uid(),
+      symbol: 'ETH-PERP',
+      kind: 'stop_loss',
+      triggerPrice: '2850',
+      unprotected: '0.5',
+    },
     supportTicketResolved: {
       ticketId: uid(),
       userId: uid(),

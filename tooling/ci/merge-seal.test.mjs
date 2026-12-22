@@ -76,6 +76,12 @@ test('CI: green only when every job the change needs ran and none is red', () =>
     ),
     'fail',
   );
+  // Catches: a change that takes tests out held for ever, because its run is split into fewer groups than main's.
+  const others = everything.filter((j) => !shards.includes(j));
+  const fewer = Array.from({ length: SHARD_COUNT - 1 }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT - 1})`));
+  assert.equal(ci(null, [...others, ...fewer]), 'pass');
+  assert.equal(ci(null, [...others, ...fewer.slice(1)]), 'fail', 'one of its own groups never ran');
+  assert.equal(ci(null, others), 'fail', 'no group ran');
 });
 
 // Catches: a review's FAIL waved through by a re-run, or a change to a check merging with no PASS.

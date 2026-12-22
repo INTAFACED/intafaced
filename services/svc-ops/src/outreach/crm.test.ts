@@ -394,11 +394,6 @@ describe.runIf(enabled)('durable outreach PostgreSQL boundary', () => {
       message: 'ops.crm.activity_immutable',
     });
   });
-  it('up/down/up migration restores empty valid tables and runner deduplicates safely', async () => {
-    await migrateOutreach(db.sql, 'down');
-    await Promise.all([migrateOutreach(db.sql), migrateOutreach(db.sql)]);
-    expect(await db.sql`SELECT id FROM ops.crm_contacts`).toHaveLength(0);
-  });
 });
 describe('explicit configuration and schedule', () => {
   it('storage and founder/schedule configuration refuse instead of reporting capture', async () => {

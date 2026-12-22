@@ -139,7 +139,7 @@ import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
 import { SqlEntryExitStore } from './venue/entry-exit-store.js';
-import { VenueEntryExits } from './venue/entry-exits.js';
+import { busEntryExitNotices, VenueEntryExits } from './venue/entry-exits.js';
 import { ServerAgentKeys, SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
@@ -641,6 +641,7 @@ const venueEntryExits = userVenue
       door: userVenue,
       store: new SqlEntryExitStore(sql),
       keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
+      notices: busEntryExitNotices(bus),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: protectionFreeze,
