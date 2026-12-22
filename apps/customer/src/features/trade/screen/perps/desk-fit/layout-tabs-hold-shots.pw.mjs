@@ -42,10 +42,10 @@ for (const [width, height] of [
     await page.getByTestId('perps-layouts-removed').waitFor();
     await shot('removed');
     await page.keyboard.press('Escape');
-    const box = await strip.locator('.tab-main').nth(0).boundingBox();
+    const box = await strip.locator('[aria-current="true"]').boundingBox();
     await page.mouse.move(box.x + 70, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + 190, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.move(box.x - 130, box.y + box.height / 2, { steps: 6 });
     await shot('drag');
     await page.mouse.up();
   });

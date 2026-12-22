@@ -22,6 +22,13 @@ export const isStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>, o: Ve
   o.trigger?.role === 'stop_loss' &&
   o.trigger.state === 'waiting';
 
+export const isEngineStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>, p: ProtectionView): boolean =>
+  p.restsOn === 'engine' &&
+  p.status === 'armed' &&
+  p.role === 'stop_loss' &&
+  p.symbol === position.symbol &&
+  p.side === closingSide(position.side);
+
 export function stopsLost({
   positions,
   openOrders,
@@ -40,16 +47,7 @@ export function stopsLost({
       ...openOrders
         .filter((o) => isStopOf(position, o))
         .map((o) => ({ id: o.venueClientOrderId?.toLowerCase() ?? '', size: parseAmount(o.remaining) })),
-      ...protections
-        .filter(
-          (p) =>
-            p.restsOn === 'engine' &&
-            p.status === 'armed' &&
-            p.role === 'stop_loss' &&
-            p.symbol === position.symbol &&
-            p.side === closingSide(position.side),
-        )
-        .map((p) => ({ id: p.id.toLowerCase(), size: parseAmount(p.quantity) })),
+      ...protections.filter((p) => isEngineStopOf(position, p)).map((p) => ({ id: p.id.toLowerCase(), size: parseAmount(p.quantity) })),
     ];
     const covered = (some: typeof stops) => {
       const sum = some.reduce((total, stop) => total + stop.size, 0n);

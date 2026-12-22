@@ -163,7 +163,6 @@ export function LayoutTabs({
   const tabOf = (id: string) => bar.current?.querySelector<HTMLElement>(`[data-layout="${CSS.escape(id)}"]`) ?? null;
   const focusTab = (id: string) => {
     const tab = tabOf(id);
-    tab?.removeAttribute('data-cut');
     tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     tab?.querySelector<HTMLElement>('.tab-main')?.focus();
   };
