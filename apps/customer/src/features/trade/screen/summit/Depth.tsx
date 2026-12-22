@@ -10,7 +10,6 @@ import { signedMoney } from '../futures/signed-money';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { useVenueTape } from '../../venue/live-reads';
-import { saidBy } from '../../venue/last-said';
 import { LadderFlatten } from '../perps/LadderFlatten';
 import { DepthKeys } from './DepthKeys';
 import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, ROW_REM } from './DepthRows';
@@ -179,7 +178,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
       })
     : null;
 
-  const orders = saidBy(account.openOrders).data?.value ?? null;
+  const orders = account.openOrders.data?.value ?? null;
   const marks = useMemo(
     () => (choice.mine && !hideBalances && orders ? ownMarks(orders, symbol, step) : null),
     [choice.mine, hideBalances, orders, symbol, step],
@@ -452,9 +451,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
                 })
               : t(layers.positionUnread ? 'Position unread' : 'No position')}
           </span>
-          {layers.lastKnown ? (
-            <span data-testid="perps-book-last-known">{t('Last known')}</span>
-          ) : pnl === null ? null : (
+          {pnl === null ? null : (
             <span className="lt-signed" data-direction={pnlTurn} aria-label={t('Open pnl name')} data-testid="perps-book-open-pnl">
               {hideBalances ? HIDDEN_MASK : signedMoney(pnl)}
             </span>

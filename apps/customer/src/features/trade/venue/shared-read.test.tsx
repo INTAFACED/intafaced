@@ -191,34 +191,6 @@ describe('an answer too old to show', () => {
     expect(seen.get('ticket')?.failure?.code).toBe(READ_STALE);
   });
 
-  // Catches: a position, its stop and the balance gone from the desk because the venue stopped answering, or an old answer handed on as a current one; types see only a nullable answer either way.
-  it('is kept apart as the last thing the venue said, with the time of its last answer, until the venue answers again', async () => {
-    const held = (asOf: string) => ({ asOf, value: ['long 0.001'] });
-    let answer: ApiResult<ReturnType<typeof held>> | null = { ok: true, data: held('2026-12-22T10:54:00.000Z') };
-    let now: SharedRead<ReturnType<typeof held>> | null = null;
-    const load = () => (answer === null ? new Promise<never>(() => undefined) : Promise.resolve(answer));
-    const Held = () => {
-      now = useVenueRead(load, 'p:said', VENUE_POLL_MS);
-      return null;
-    };
-    const read = () => ({ data: now?.data ?? null, said: now?.lastSaid ?? null });
-    await act(async () => root.render(<Held />));
-    await flush();
-    answer = { ok: true, data: held('2026-12-22T10:54:06.000Z') };
-    await tick();
-    expect(read()).toMatchObject({ data: { value: ['long 0.001'] }, said: null });
-    answer = null;
-    await advance(40_000);
-    expect(read()).toEqual({ data: null, said: held('2026-12-22T10:54:06.000Z') });
-    answer = { ok: false, reason: 'unreachable', message: 'TEST: silent' };
-    act(() => now?.reload());
-    await advance(40_000);
-    expect(read()).toEqual({ data: null, said: held('2026-12-22T10:54:06.000Z') });
-    answer = { ok: true, data: { asOf: '2026-12-22T10:56:00.000Z', value: [] } };
-    await advance(10_000);
-    expect(read()).toMatchObject({ data: { value: [] }, said: null });
-  });
-
   // Catches: a desk that asks a venue every two seconds for something that venue never offers; the screen reads the same either way.
   it('a read the venue doesn’t offer is asked again a minute later, not at every interval', async () => {
     let answer: ApiResult<number> = {

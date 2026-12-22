@@ -42,7 +42,6 @@ export interface ChartLayers {
   owner: string | null;
   position: VenuePosition | null;
   positionUnread: boolean;
-  lastKnown?: boolean;
   openOrders: number;
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => boolean | void;
   ticketSide?: 'buy' | 'sell';
@@ -64,13 +63,11 @@ export interface AccountNow {
   orders: VenueOrder[];
   ordersRead: 'answered' | 'waiting' | 'failed';
   fills: VenueFill[];
-  quiet: boolean;
 }
 
 export interface DeskKeys {
   trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
   focusSize: () => void;
-  sizeKey: (at: number) => void;
   holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
   closePosition: (only?: string) => void;

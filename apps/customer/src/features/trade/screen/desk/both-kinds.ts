@@ -12,7 +12,6 @@ function otherKindLayers(parts: DeskParts, shown: VenueMarket, now: AccountNow):
     owner: parts.owner,
     position: now.positions.find((one) => one.symbol === shown.symbol) ?? null,
     positionUnread: shown.kind === 'perpetual' && parts.owner !== null && !now.positionsAnswered,
-    lastKnown: now.quiet,
     openOrders: now.orders.filter((one) => one.symbol === shown.symbol).length,
     toTicket: (side, fill) => openDeskOn(shown, parts.kind, { side, fill }),
     limitTif: limitTimeInForce(undefined, shown.timeInForce),

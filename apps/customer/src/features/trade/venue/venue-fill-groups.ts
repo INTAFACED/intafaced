@@ -2,7 +2,7 @@ import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import type { ApiResult } from '../../../shared/api';
 import type { VenueApi, VenueFill, VenueOrder } from '../venue-api';
 
-export function formatSigned(value: bigint): string {
+function formatSigned(value: bigint): string {
   return value < 0n ? `-${formatAmount(-value)}` : formatAmount(value);
 }
 

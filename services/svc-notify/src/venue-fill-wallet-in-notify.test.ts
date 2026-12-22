@@ -66,52 +66,6 @@ describe('venue order fill notice', () => {
   });
 });
 
-describe('a stop, target or liquidation that filled', () => {
-  const stop = {
-    ...fill('f-9', false),
-    side: 'sell' as const,
-    price: '45109',
-    amount: '0.001',
-    fee: '0.02',
-    asset: 'USDC',
-    result: '-0.41',
-  };
-
-  // Catches: a stop that fired told as an ordinary fill, or one that left part of the position open told as closed; the payload types allow both.
-  it('is told as what it is, with its result and whether the position is closed or still open', async () => {
-    const { bus, inboxOf } = await wired();
-    await bus.publish('venueOrderFilled', { ...stop, exit: { as: 'stop_loss', trigger: '45115' }, stillOpen: '0' });
-    await bus.publish('venueOrderFilled', {
-      ...stop,
-      fillKey: 'venue-fill:f-10',
-      exit: { as: 'liquidation', trigger: null },
-      stillOpen: '0.002',
-    });
-    const items = await inboxOf(PERSON);
-    expect(items.find((r) => r.params.exit === 'stop_loss')).toMatchObject({
-      kind: 'trade.fill',
-      titleKey: 'notify.trade.venue_exit.stop_loss.title',
-      bodyKey: 'notify.trade.venue_fill.body_closed',
-      params: { symbol: 'BTC-PERP', price: '45109', qty: '0.001', trigger: '45115', result: '-0.41', fee: '0.02', asset: 'USDC' },
-    });
-    expect(items.find((r) => r.params.exit === 'liquidation')).toMatchObject({
-      titleKey: 'notify.trade.venue_exit.liquidation.title',
-      bodyKey: 'notify.trade.venue_fill.body_open',
-      params: { stillOpen: '0.002' },
-    });
-  });
-
-  // Catches: a result, a fee or "closed" written where the venue did not say it.
-  it('says nothing about the result or the position when the venue did not state them', async () => {
-    const { bus, inboxOf } = await wired();
-    await bus.publish('venueOrderFilled', { ...fill('f-11', false), exit: { as: 'take_profit', trigger: '65000' } });
-    expect((await inboxOf(PERSON))[0]).toMatchObject({
-      titleKey: 'notify.trade.venue_exit.take_profit.title',
-      bodyKey: 'notify.trade.fill.body',
-    });
-  });
-});
-
 describe('money received in the person own wallet', () => {
   // Catches: money reaching the person's own wallet with no inbox row, or one row per redelivery; the wiring matrix checks only that a durable is attached.
   it('one inbox row per transfer, however often it is published, labelled TEST on a TEST chain', async () => {

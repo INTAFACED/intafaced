@@ -21,10 +21,19 @@ import {
   type DeskChartMode,
 } from '../../../charts';
 import { SERIES_KIND, mainPoints, seriesOptions } from '../../../charts';
-import { fillMarkers, legendValues, movingAverage, planUpdate, priceFormat, toVolumeBar, type FillMark, type Marker } from './chart-data';
+import {
+  fillMarkers,
+  legendValues,
+  movingAverage,
+  planUpdate,
+  priceFormat,
+  stepOf,
+  toVolumeBar,
+  type FillMark,
+  type Marker,
+} from './chart-data';
 import { onceEveryLineHasItsCandles, showKeptView, viewIntoThePast } from './kept-view';
 import { boxColours } from '../../../../shared/box-colours';
-import { openOf } from '../../../../shared/chart-intervals';
 import { PRICE_AXIS_TYPE, tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
 import { clockTime, dayDate, monthShort, stamp, yearOf, type Zone as ShownZone } from '../../../../shared/time';
@@ -437,7 +446,7 @@ export function PriceChart({
       return fillMarkers(
         fills,
         candles,
-        (at) => openOf(interval, at),
+        stepOf(interval),
         { up: c.up, down: c.down },
         { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
       );

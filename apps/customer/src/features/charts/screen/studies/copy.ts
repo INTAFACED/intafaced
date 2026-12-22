@@ -122,13 +122,6 @@ const messages = {
   'Volume-weighted average price': 'Volume-weighted average price',
   'Volume delta': 'Volume delta',
   'Volume profile': 'Volume profile',
-  'Volume profile from candles': 'Volume profile from candles',
-  'Profile (estimate)': 'Profile (estimate)',
-  'Price rows': 'Price rows',
-  "An estimate: each visible candle's volume is spread evenly from its low to its high.":
-    'An estimate: each visible candle’s volume is spread evenly from its low to its high.',
-  POC: 'POC',
-  'Value area': 'Value area',
   'Relative Strength Index': 'Relative Strength Index',
   'Moving Average Convergence Divergence': 'Moving Average Convergence Divergence',
   Stochastic: 'Stochastic',

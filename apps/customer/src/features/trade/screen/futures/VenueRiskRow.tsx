@@ -14,7 +14,6 @@ export interface VenueRiskRowProps {
   positions: VenuePosition[] | null;
   orders: VenueOrder[];
   ordersRead: 'answered' | 'waiting' | 'failed';
-  quiet: boolean;
   netAt: NetAt;
   whyUnknown: WhyUnknown;
   run: RunAction;
@@ -31,7 +30,6 @@ export function VenueRiskRow({
   positions,
   orders,
   ordersRead,
-  quiet,
   netAt,
   whyUnknown,
   run,
@@ -53,7 +51,6 @@ export function VenueRiskRow({
         <FlattenHold
           positions={positions}
           orders={orders}
-          quiet={quiet}
           markets={perps}
           owner={owner}
           run={run}

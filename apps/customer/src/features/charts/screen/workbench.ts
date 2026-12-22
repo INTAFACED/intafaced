@@ -35,7 +35,7 @@ export function unofferedInterval(search: string, offered: readonly string[] = A
 }
 export const settingKey = (userId: string | null, id: string): string => `charts-workbench:${userId ?? 'guest'}:${id}`;
 
-export { intervalLabel } from '../../../shared/chart-intervals';
+export const intervalLabel = (interval: ChartInterval): string => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
 export function chartsHref(pair: string, options: { interval?: ChartInterval; workbench?: string } = {}): string {
   const query = new URLSearchParams();

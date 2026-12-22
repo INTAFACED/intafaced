@@ -6,7 +6,6 @@ import { dec } from '../../../../data/decimal';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../venue-api';
 import { venueProtectCopy } from './venue-protect-copy';
-import { useAtMarks } from './at-mark';
 import { useBalance, useDeskView } from './desk-view';
 import { Explained } from './explained';
 import { signOf } from './history-tables';
@@ -119,7 +118,7 @@ const sumOf = (values: readonly (string | null)[]): string | null =>
   values.some((one) => one === null) ? null : formatAmount(values.reduce((sum, one) => sum + parseAmount(one!), 0n));
 
 export function PositionTotals({
-  rows: held,
+  rows,
   perps,
   hidden,
   at,
@@ -132,7 +131,6 @@ export function PositionTotals({
   const { t } = positionCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
-  const rows = useAtMarks(held);
   const unit = unitOf(rows, perps);
   if (!at || rows.length === 0) return null;
   const figure = (column: string, name: string, value: string | null, signed: boolean) =>

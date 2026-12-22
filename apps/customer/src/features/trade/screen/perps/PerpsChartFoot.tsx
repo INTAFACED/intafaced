@@ -1,14 +1,14 @@
-import { memo, useId, useRef, useState, type RefObject } from 'react';
+import { memo, useId, useState, type RefObject } from 'react';
 import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, moveFocusByArrow } from '@intafaced/ui/lit';
-import { useAppProduct } from '@intafaced/ui/product';
 import { chartsHref, type ChartHost } from '../../../charts';
 import type { VenueMarket } from '../../venue-api';
-import { intervalLabel, intervalMs, withInterval, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
+import type { ChartInterval } from '../chart/candles';
+import { stepOf } from '../chart/chart-data';
+import { intervalLabel } from '../desk/VenueMarketData';
 import { perpsChartCopy } from './chart-copy';
 import { CHART_RANGES, type ChartRange } from './chart-ranges';
 import { ChartOf } from './ChartOf';
 import { ChartSession } from './ChartSession';
-import { intervalName, OwnInterval } from './OwnInterval';
 import type { DeskOptions } from './options-state';
 import type { ChartView } from './PerpsChart';
 import { RdIcon } from './redesign/icons';
@@ -39,9 +39,9 @@ export const ChartFoot = memo(function ChartFoot({
   picked: ChartInterval;
   volume: boolean;
   interval: ChartInterval;
-  served: readonly ListedInterval[];
-  favourites: readonly ListedInterval[];
-  setFavourite: (interval: ListedInterval, on: boolean) => Promise<Kept>;
+  served: readonly ChartInterval[];
+  favourites: readonly ChartInterval[];
+  setFavourite: (interval: ChartInterval, on: boolean) => Promise<Kept>;
   setView: (next: ChartView) => void;
   menus: RefObject<HTMLDivElement | null>;
   chartOf: DeskOptions | undefined;
@@ -54,10 +54,6 @@ export const ChartFoot = memo(function ChartFoot({
   const { t } = perpsChartCopy.useCopy();
   const autoScaleKey = `${useId()}-autoscale`;
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
-  const desktop = useAppProduct() === 'desktop';
-  const [typing, setTyping] = useState(false);
-  const intervalKey = useRef<HTMLButtonElement>(null);
-  const pick = (id: ChartInterval) => setView({ range: null, picked: id, volume });
   return (
     <div className="chart-footer" data-testid="perps-chart-foot">
       <div
@@ -133,21 +129,14 @@ export const ChartFoot = memo(function ChartFoot({
           className="interval-btn"
           look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
           container={menus}
-          triggerRef={intervalKey}
-          items={[
-            ...withInterval(served, interval).map((id) => ({
-              key: id,
-              label: intervalName(t, id),
-              chosen: id === interval,
-              testId: `perps-chart-interval-${id}`,
-              onSelect: () => pick(id),
-            })),
-            ...(desktop
-              ? [{ key: 'own', label: t('Own interval'), testId: 'perps-chart-interval-own', onSelect: () => setTyping(true) }]
-              : []),
-          ]}
+          items={served.map((id) => ({
+            key: id,
+            label: t(`Interval ${id}`),
+            chosen: id === interval,
+            testId: `perps-chart-interval-${id}`,
+            onSelect: () => setView({ range: null, picked: id, volume }),
+          }))}
         />
-        <OwnInterval open={typing} close={() => setTyping(false)} anchor={intervalKey} pick={pick} />
       </div>
       <div className="interval-favourites">
         {favourites.length > 0 ? (
@@ -193,7 +182,7 @@ export const ChartFoot = memo(function ChartFoot({
           }))}
         />
       </div>
-      {session && host ? <ChartSession host={host} session={session} newestMs={newestMs} stepMs={intervalMs(interval)} /> : null}
+      {session && host ? <ChartSession host={host} session={session} newestMs={newestMs} stepMs={stepOf(interval)} /> : null}
       <div className="footer-spacer" />
       {chartOf ? <ChartOf options={chartOf} container={menus} /> : null}
       <div className="autoscale-cell">

@@ -58,8 +58,6 @@ import {
   type VenueFeeTier,
   type VenueOrderStatus,
   type VenueTimeInForce,
-  type VenueMarksListener,
-  type VenueMarksUpdate,
 } from '@intafaced/venue-contracts';
 import {
   BPS_PER_X,
@@ -473,50 +471,6 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       stopped = true;
       unwatch?.();
       unwatch = null;
-    };
-  }
-
-  watchMarks(listener: VenueMarksListener): () => void {
-    const stream = this.marketStream;
-    const refuse = (detail: string) => listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail });
-    if (stream === null) {
-      refuse(`${this.venue.displayName}: no live market stream is enabled for mark pushes`);
-      return () => {};
-    }
-    let stopped = false;
-    let reading: Promise<unknown> = Promise.resolve();
-    let known: ReadonlyMap<string, HlMarket> | null = null;
-    const all = new Map<string, string>();
-    const tell = async (changed: ReadonlyMap<string, string>, whole: boolean) => {
-      const { byCoin } = await this.loadMarkets();
-      if (stopped) return;
-      const relisted = known !== null && known !== byCoin && [...byCoin.keys()].some((coin) => !known?.has(coin));
-      known = byCoin;
-      const marks: { symbol: string; mark: Amount }[] = [];
-      for (const [coin, mark] of relisted ? all : changed) {
-        const m = byCoin.get(coin);
-        if (m?.kind === 'perpetual') marks.push({ symbol: m.symbol, mark: amt(mark, `mark of ${coin}`) });
-      }
-      const value: VenueMarksUpdate = { whole: whole || relisted, marks };
-      listener.onMarks(this.asOf(value));
-    };
-    const inOrder = (run: () => Promise<void> | void) => {
-      reading = reading.then(run).catch((err: unknown) => {
-        if (!stopped) refuse(messageOf(err));
-      });
-    };
-    const unwatch = stream.watchMarks({
-      onMarks: (pushed, whole) => {
-        if (whole) all.clear();
-        for (const [coin, mark] of pushed) all.set(coin, mark);
-        const changed = new Map(pushed);
-        inOrder(() => tell(changed, whole));
-      },
-      onRefusal: (detail) => inOrder(() => (stopped ? undefined : refuse(detail))),
-    });
-    return () => {
-      stopped = true;
-      unwatch();
     };
   }
 
@@ -1743,7 +1697,7 @@ function triggerOf(
       source: 'mark',
       role: /take\s*profit/i.test(orderType) ? 'take_profit' : 'stop_loss',
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
-      triggeredAt: typeof raw.firedAt === 'number' ? new Date(int(raw.firedAt, 'fired time')) : null,
+      triggeredAt: null,
       failure: status === 'rejected' ? 'the venue rejected the order its trigger sent' : null,
     },
   };
@@ -1765,13 +1719,11 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
  * A stop that fired loses its trigger on its last entry: the venue writes `isTrigger: false`, `triggerPx: "0.0"` and the
  * time it fired as `timestamp`. Its trigger and the time it was placed are taken
  * from its earliest entry that still carries the trigger, in whatever order the venue lists them, so it still reads as the stop the person placed.
- * The time it fired is its `triggered` entry's `statusTimestamp`, else the `timestamp` of the order the venue made from it.
  */
 function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
   const best = new Map<string, { [key: string]: Json }>();
   const triggers = new Map<string, { [key: string]: Json }>();
-  const firedAt = new Map<string, number>();
   const keyOf = (e: { [key: string]: Json }) => {
     const oid = obj(e.order, 'historical order.order').oid;
     return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
@@ -1783,7 +1735,6 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     if (key === null) continue;
     const order = obj(e.order, 'historical order.order');
     const was = triggers.get(key);
-    if (e.status === 'triggered' && at(e) > 0) firedAt.set(key, at(e));
     if (order.isTrigger === true && (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')))
       triggers.set(key, order);
     const kept = best.get(key);
@@ -1795,12 +1746,9 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     if (best.get(key) !== e) return [];
     const order = obj(e.order, 'historical order.order');
     const placed = triggers.get(key);
-    const fired = firedAt.get(key) ?? null;
-    if (!placed || order.isTrigger === true) return [fired === null ? e : { ...e, order: { ...order, firedAt: fired } }];
+    if (!placed || order.isTrigger === true) return [e];
     const { triggerPx = null, timestamp = null } = placed;
-    return [
-      { ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: fired ?? order.timestamp ?? null } },
-    ];
+    return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
   });
 }
 

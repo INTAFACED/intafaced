@@ -3,7 +3,6 @@ import {
   CHART_TEMPLATES_NAMESPACE,
   DESK_LAYOUTS_NAMESPACE,
   DESK_SETTINGS_NAMESPACE,
-  TICKET_DEFAULTS_NAMESPACE,
   WATCHLISTS_NAMESPACE,
 } from '@intafaced/contracts/desk-preference-namespaces';
 import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
@@ -18,7 +17,6 @@ const DESK_READS: readonly Parameters<ApiClient['prime']>[0][] = [
   { record: BANK_BUSINESS_LIST, input: { limit: 50 } },
   { path: '/venue/status' },
   { record: IDENTITY_PREFERENCES_GET, input: { namespace: DESK_SETTINGS_NAMESPACE } },
-  { record: IDENTITY_PREFERENCES_GET, input: { namespace: TICKET_DEFAULTS_NAMESPACE } },
   { record: IDENTITY_PREFERENCES_GET, input: { namespace: DESK_LAYOUTS_NAMESPACE } },
   { record: IDENTITY_PREFERENCES_GET, input: { namespace: CHART_TEMPLATES_NAMESPACE } },
   { record: IDENTITY_PREFERENCES_GET, input: { namespace: WATCHLISTS_NAMESPACE } },

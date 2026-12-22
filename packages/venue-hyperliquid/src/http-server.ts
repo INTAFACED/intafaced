@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import http from 'node:http';
-import { inflateRawSync } from 'node:zlib';
 import {
   USER_VENUE_READS,
   VENUE_LANE_HEADER,
@@ -151,11 +150,6 @@ export async function answerUserVenue(
 
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
-// External: a fastAssetCtxs message is "base64-encoded raw DEFLATE (RFC 1951)" JSON (Hyperliquid's websocket subscriptions page,
-// read 22 Dec 2026); the longest one seen, the first, is 196 KB of JSON.
-const LONGEST_MARKS = 4 * 1024 * 1024;
-const inflateMarks = (base64: string) => inflateRawSync(Buffer.from(base64, 'base64'), { maxOutputLength: LONGEST_MARKS }).toString('utf8');
-
 const lanes = new AsyncLocalStorage<VenueLane>();
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
 
@@ -248,21 +242,6 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       });
       return;
     }
-    if (req.method === 'GET' && url.pathname === '/marks-stream') {
-      if (!venue.watchMarks) {
-        res.writeHead(501, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its marks` }));
-        return;
-      }
-      const marks = venue.watchMarks.bind(venue);
-      serveEvents(req, res, (write) =>
-        marks({
-          onMarks: (update) => write(`data: ${userVenueAnswerJson(encodeVenueWire(update))}\n\n`),
-          onRefusal: (refusal) => write(`event: refusal\ndata: ${JSON.stringify(refusal)}\n\n`),
-        }),
-      );
-      return;
-    }
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     const named = req.headers[VENUE_LANE_HEADER];
@@ -332,7 +311,6 @@ export async function startHyperliquidVenueServer(
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     ...(opts.perpDexs ? { perpDexs: opts.perpDexs } : {}),
     ownRead: isJourneyRead,
-    inflate: inflateMarks,
   });
   const server = http.createServer(
     userVenueHandler(venue, {

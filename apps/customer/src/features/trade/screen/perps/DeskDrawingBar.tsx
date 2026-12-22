@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Lock, LockOpen, Trash2 } from 'lucide-react';
+import { Lock, LockOpen, Trash2 } from 'lucide-react';
 import { Button, DateOrInput, moveFocusByArrow } from '@intafaced/ui/lit';
 import { drawingsCopy, DRAWING_TONES, type ChartHost, type DrawingsApi, type drawingsMessages, type ToolId } from '../../../charts';
 import { observeResize } from '../../../../shared/outside';
@@ -79,21 +79,6 @@ export function DeskDrawingBar({ api, host }: { api: DrawingsApi; host: ChartHos
               }}
             />
           ) : null}
-          {chosen.kind === 'anchoredVwap'
-            ? ([-1, 1] as const).map((by) => (
-                <Button
-                  key={by}
-                  tone="bare"
-                  className="icon-btn db-key"
-                  aria-label={d(by < 0 ? 'Start earlier' : 'Start later')}
-                  title={d(by < 0 ? 'Start earlier' : 'Start later')}
-                  disabled={chosen.locked}
-                  onClick={() => api.moveStart(chosen.id, by)}
-                >
-                  {by < 0 ? <ChevronLeft size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-                </Button>
-              ))
-            : null}
           <Button
             tone="bare"
             className="icon-btn db-key"
@@ -126,11 +111,6 @@ export function DeskDrawingBar({ api, host }: { api: DrawingsApi; host: ChartHos
           <span className="db-hint" role="status">
             {api.notice ?? api.hint}
           </span>
-          {api.tool === 'anchoredVwap' ? (
-            <Button tone="quiet" size="sm" onClick={api.startInView}>
-              {d('Start at middle')}
-            </Button>
-          ) : null}
           <Button
             tone="bare"
             className="icon-btn db-key"

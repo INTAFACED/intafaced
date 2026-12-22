@@ -121,7 +121,7 @@ function fakeHost(): {
   const host: ChartHost = Object.assign({} as ChartHost, {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
-    main: { attachPrimitive: () => undefined, detachPrimitive: () => undefined },
+    main: {},
     element: document.createElement('div'),
     tickSize: '0.01',
     symbol: 'BTC/USDT',

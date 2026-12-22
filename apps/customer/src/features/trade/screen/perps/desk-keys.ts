@@ -1,7 +1,6 @@
 import {
   DESK_KEY_ACTIONS,
   DESK_LAYOUT_KEY_ACTIONS,
-  TICKET_SIZE_KEYS,
   boundKey,
   deskKeyHolder,
   deskKeyRefusal,
@@ -70,17 +69,6 @@ export function keyActionOf(
   });
   if (!action) return null;
   return e.repeat && !DESK_LAYOUT_KEY_ACTIONS.includes(action) ? null : action;
-}
-
-const SIZE_KEY_CODES = Array.from({ length: TICKET_SIZE_KEYS }, (_, at): DeskKey => ({ code: `Digit${at + 1}`, shift: false, alt: false }));
-
-export const freeSizeKeys = (keys: DeskKeys | undefined): readonly (DeskKey | null)[] =>
-  SIZE_KEY_CODES.map((key) => (deskKeyHolder(keys, null, key) === null ? key : null));
-
-export function sizeKeyOf(e: KeyEvent, keys: DeskKeys | undefined): number | null {
-  if (e.repeat || keysBlocked(e, typeof document === 'undefined' ? null : document)) return null;
-  const at = freeSizeKeys(keys).findIndex((key) => key !== null && sameKey(key, { code: e.code, shift: e.shiftKey, alt: e.altKey }));
-  return at < 0 ? null : at;
 }
 
 export function useBoundKeys(): DeskKeys | undefined {

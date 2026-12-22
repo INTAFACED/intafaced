@@ -169,7 +169,6 @@ export interface HyperliquidTestnetOptions {
         readonly after?: (ms: number, run: () => void) => () => void;
         readonly reconnectMs?: number;
       };
-  readonly inflate?: (base64: string) => string;
   readonly onAccountMoved?: (move: AccountMove) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
   readonly onStreamed?: (body: Record<string, Json>, text: string) => void;
@@ -365,7 +364,6 @@ export abstract class HyperliquidCore {
             clock: this.clock,
             warn: (message) => this.warn(message),
             ...(account === null ? {} : { account }),
-            ...(options.inflate ? { inflate: options.inflate } : {}),
             ...(stream === true
               ? {}
               : {

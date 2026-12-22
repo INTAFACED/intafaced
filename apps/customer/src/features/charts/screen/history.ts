@@ -1,12 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
-import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
+import { ohlcvSchema, TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
-import { builtBars } from '../../../data/built-candles';
 import { forwardFill, type OhlcvRow } from '../../../data/derive';
 import { useDataEnv } from '../../../data/hooks';
 import type { Candle } from '../../../data/types';
-import { baseOf, intervalMs, isBuilt } from '../../../shared/chart-intervals';
 import { venueRowsOf, type ChartInterval } from '../../trade';
 import { useChartSource } from '../../trade';
 
@@ -19,15 +17,14 @@ export type HistoryState =
   | { status: 'error'; code?: string };
 
 export function deepSince(interval: ChartInterval, nowMs: number): number {
-  const step = intervalMs(interval);
+  const step = TIMEFRAME_MS[interval];
   return (Math.floor(nowMs / step) - (HISTORY_DEPTH - 1)) * step;
 }
 
 export function olderBars(rows: readonly OhlcvRow[], interval: ChartInterval, oldestLoadedMs: number): Candle[] {
-  const step = intervalMs(interval);
+  const step = TIMEFRAME_MS[interval];
   const before = rows.filter((row) => row[0] < oldestLoadedMs);
   if (before.length === 0) return [];
-  if (isBuilt(interval)) return builtBars(before, interval, oldestLoadedMs - 1);
   if (interval === '1w') return before.map((r) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], filled: false }));
   return forwardFill(before, { stepMs: step, nowMs: oldestLoadedMs - step }).filter((c) => c.t < oldestLoadedMs);
 }
@@ -105,7 +102,7 @@ export function useChartHistory(symbol: string, interval: ChartInterval, oldestL
       isVenue
         ? env.api
             .rest('/venue/chart-candles', venueChartCandlesReadSchema, {
-              query: { symbol, interval: baseOf(interval), since: new Date(since).toISOString(), limit: HISTORY_DEPTH },
+              query: { symbol, interval, since: new Date(since).toISOString(), limit: HISTORY_DEPTH },
             })
             .then((result) => (result.ok ? { ok: true as const, data: venueRowsOf(result.data.value) } : result))
         : (env.api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, z.array(ohlcvSchema), {

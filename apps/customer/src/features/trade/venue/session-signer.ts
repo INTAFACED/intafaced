@@ -1,14 +1,4 @@
-import {
-  freshKey,
-  joinLiveSession,
-  keepKey,
-  keyFor,
-  unheldKey,
-  type HeldKey,
-  type SessionView,
-  type SignResult,
-  type TradingSessionApi,
-} from '../../protocol';
+import { freshKey, joinLiveSession, keyFor, type HeldKey, type SessionView, type SignResult, type TradingSessionApi } from '../../protocol';
 import type { TypedDataDocument, WalletConnected } from '../../protocol';
 import { isReversal } from '@intafaced/venue-contracts';
 import type { ApiResult } from '../../../shared/api';
@@ -120,21 +110,10 @@ export async function startSession(d: SessionStartDeps): Promise<SessionStartRes
     return { kind: 'joined' };
   }
   const use = keyFor(d.current, d.held);
-  if (use === 'use') return renewSession(d);
   const readBack = use !== 'pending' && d.current?.state === 'approving';
   const key = use === 'pending' && d.held ? d.held : readBack ? null : await freshKey(d.userId, d.store, d.make);
   if (key) d.hold(key);
-  return approveKey(d, key?.address ?? d.current?.agentAddress ?? '');
-}
-
-async function renewSession(d: SessionStartDeps): Promise<SessionStartResult> {
-  const next = await unheldKey(d.make);
-  const result = await approveKey({ ...d, forget: () => undefined }, next.address);
-  if (result.kind === 'sent' && result.answer !== 'refused') d.hold(keepKey(d.userId, next, d.store));
-  return result;
-}
-
-async function approveKey(d: SessionStartDeps, address: string): Promise<SessionStartResult> {
+  const address = key?.address ?? d.current?.agentAddress ?? '';
   const started = await whenConnected(d, () => d.sessions.start(d.owner, address));
   if ('kind' in started) return started;
   if (!started.ok) {

@@ -3,7 +3,6 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import type { LadderDraft } from './ladder-plan';
 import type { LeverageDraft } from './MarginStep';
-import type { StandingOrder } from '../perps/ticket-defaults';
 
 const SIZE_UNITS = ['base', 'quote', 'share'] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
@@ -37,12 +36,7 @@ export interface TicketDraft {
   readonly label: string;
   readonly tif: VenueTimeInForce | null;
   readonly leverage: LeverageDraft;
-  readonly sizeTyped: boolean;
-  readonly typeChosen: boolean;
 }
-
-export const TYPED_AS = { base: 'size', quote: 'value', share: 'share' } as const satisfies Record<SizeUnit, keyof TicketDraft>;
-const SIZE_FIELDS = Object.values(TYPED_AS);
 
 export const NO_EXIT: ExitEntry = { unit: 'price', text: '' };
 
@@ -58,7 +52,6 @@ export const NOTHING_ASKED = {
   takeProfit: NO_EXIT,
   stopLoss: NO_EXIT,
   label: '',
-  sizeTyped: false,
 } as const satisfies Partial<TicketDraft>;
 
 export function blankDraft(type: 'limit' | 'market', marginAsset: string): TicketDraft {
@@ -84,8 +77,6 @@ export function blankDraft(type: 'limit' | 'market', marginAsset: string): Ticke
     label: '',
     tif: null,
     leverage: { times: null, mode: null },
-    sizeTyped: false,
-    typeChosen: false,
   };
 }
 
@@ -125,9 +116,7 @@ const isUnit = (x: unknown): x is SizeUnit => SIZE_UNITS.some((unit) => unit ===
 const isExitUnit = (x: unknown): x is ExitUnit => EXIT_UNITS.some((unit) => unit === x);
 const isExit = (x: unknown): x is ExitEntry => isRecord(x) && isExitUnit(x.unit) && isText(x.text);
 
-type SavedDraft = Omit<TicketDraft, 'sizeTyped' | 'typeChosen'> & Partial<Pick<TicketDraft, 'sizeTyped' | 'typeChosen'>>;
-
-function readable(raw: unknown): raw is SavedDraft {
+function readable(raw: unknown): raw is TicketDraft {
   if (!isRecord(raw) || !isRecord(raw.ladderDraft) || !isRecord(raw.leverage)) return false;
   const { ladderDraft, leverage } = raw;
   return (
@@ -142,17 +131,14 @@ function readable(raw: unknown): raw is SavedDraft {
     isExit(raw.stopLoss) &&
     (raw.tif === null || raw.tif === 'GTC' || raw.tif === 'IOC' || raw.tif === 'ALO') &&
     (leverage.times === null || isText(leverage.times)) &&
-    (leverage.mode === null || leverage.mode === 'isolated' || leverage.mode === 'cross') &&
-    [raw.sizeTyped, raw.typeChosen].every((x) => x === undefined || typeof x === 'boolean')
+    (leverage.mode === null || leverage.mode === 'isolated' || leverage.mode === 'cross')
   );
 }
 
 export function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
   const found = keptOf(owner, store).find(([at]) => at === market)?.[1];
   if (!readable(found)) return null;
-  const { sizeTyped = SIZE_FIELDS.some((field) => found[field] !== ''), typeChosen = true, ...rest } = found;
-  const kept = { ...rest, sizeTyped, typeChosen };
-  return kept.priceTyped && kept.price !== '' ? kept : { ...kept, price: '', priceTyped: false };
+  return found.priceTyped && found.price !== '' ? found : { ...found, price: '', priceTyped: false };
 }
 
 export function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {
@@ -168,73 +154,30 @@ export function writeDraft(owner: string, market: string, draft: TicketDraft | n
 const sameDraft = (a: TicketDraft, b: TicketDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
 const withoutBookPrice = (draft: TicketDraft): TicketDraft => (draft.priceTyped ? draft : { ...draft, price: '' });
 
-type Standing = Pick<StandingOrder, 'type' | 'size'>;
-const NOTHING_STANDS: Standing = { type: null, size: null };
-
-export function standingSize(draft: TicketDraft, standing: Standing): Standing['size'] {
-  return draft.sizeTyped || draft.ladder || draft.fromRisk || draft.reduceOnly ? null : standing.size;
-}
-
-function withStanding(draft: TicketDraft, standing: Standing): TicketDraft {
-  const type = draft.typeChosen || draft.ladder ? draft.type : (standing.type ?? draft.type);
-  if (standing.size === null) return { ...draft, type };
-  const typedUnit = draft.sizeTyped && draft.typedIn !== 'share' ? draft.typedIn : standing.size.unit;
-  const unit = draft.unit ?? typedUnit;
-  const size = standingSize(draft, standing);
-  if (size === null) return { ...draft, type, unit };
-  return { ...draft, type, unit, typedIn: size.unit, size: '', value: '', share: '', [TYPED_AS[size.unit]]: size.amount };
-}
-
-export function useHeldWhile<T>(held: boolean, now: T): T {
-  const kept = useRef(now);
-  if (!held) kept.current = now;
-  return kept.current;
-}
-
-export interface TicketDraftPlace {
-  readonly owner: string;
-  readonly market: string;
-  readonly blank: TicketDraft;
-  readonly offers: (draft: TicketDraft) => boolean;
-  readonly standing?: Standing;
-}
-
-export function useTicketDraft({ owner, market, blank, offers, standing = NOTHING_STANDS }: TicketDraftPlace) {
+export function useTicketDraft(owner: string, market: string, blank: TicketDraft, offers: (draft: TicketDraft) => boolean) {
   const [draft, setDraft] = useState<TicketDraft>(() => {
     const kept = readDraft(owner, market);
     return kept && offers(kept) ? kept : blank;
   });
   const [start] = useState(blank);
-  const asked = (one: TicketDraft): TicketDraft => ({
-    ...one,
-    sizeTyped: one.sizeTyped && standing.size !== null,
-    typeChosen: one.typeChosen && standing.type !== null,
-  });
-  const same = (a: TicketDraft, b: TicketDraft) => sameDraft(asked(a), asked(b));
   const latest = useRef(draft);
   const lastSent = useRef<TicketDraft | null>(null);
   const edit = (change: Partial<TicketDraft>) => {
-    const before = latest.current;
-    const next = {
-      ...before,
-      ...(SIZE_FIELDS.some((field) => field in change) ? { sizeTyped: true } : {}),
-      ...('type' in change || change.priceTyped ? { type: withStanding(before, standing).type, typeChosen: true } : {}),
-      ...change,
-    };
+    const next = { ...latest.current, ...change };
     latest.current = next;
-    const alreadySent = lastSent.current !== null && same(withoutBookPrice(next), lastSent.current);
-    writeDraft(owner, market, alreadySent || same(next, start) ? null : next);
+    const alreadySent = lastSent.current !== null && sameDraft(withoutBookPrice(next), lastSent.current);
+    writeDraft(owner, market, alreadySent || sameDraft(next, start) ? null : next);
     setDraft(next);
   };
   const sent = (whole: boolean) => {
     if (whole) {
-      latest.current = { ...latest.current, ...NOTHING_ASKED, typeChosen: false };
+      latest.current = { ...latest.current, ...NOTHING_ASKED };
       setDraft(latest.current);
     }
     lastSent.current = withoutBookPrice(latest.current);
     writeDraft(owner, market, null);
   };
-  return { typed: draft, draft: withStanding(draft, standing), edit, sent, touched: !same(draft, start) };
+  return { draft, edit, sent, touched: !sameDraft(draft, start) };
 }
 
 const SIDES = 'if.venue.ticket-sides';

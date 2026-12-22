@@ -10,7 +10,7 @@ export interface ToolGroup {
 
 export const TOOL_GROUPS: readonly ToolGroup[] = [
   { id: 'cursors', tools: ['cursor', 'dot', 'arrow', 'eraser'] },
-  { id: 'lines', tools: ['horizontal', 'ray', 'vertical', 'cross', 'trend', 'info', 'anchoredVwap'] },
+  { id: 'lines', tools: ['horizontal', 'ray', 'vertical', 'cross', 'trend', 'info'] },
   { id: 'channels', tools: ['channel', 'pitchfork', 'fib', 'fibExtension'] },
   { id: 'gann', tools: ['gannFan', 'gannBox'] },
   { id: 'patterns', tools: ['pattern-abcd', 'pattern-xabcd'] },

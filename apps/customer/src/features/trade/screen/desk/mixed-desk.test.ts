@@ -30,7 +30,6 @@ function deskOn(shown: VenueMarket) {
     keys: {
       trade: own.trade,
       focusSize: vi.fn(),
-      sizeKey: vi.fn(),
       holdFlatten: own.holdFlatten,
       letGoFlatten: vi.fn(),
       closePosition: own.closePosition,

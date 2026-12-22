@@ -10,13 +10,13 @@ for (const [width, height] of [
   [1440, 900],
 ]) {
   const phone = width < 600;
-  test(`desk at ${width}x${height}: ?open=chart&interval=25h is refused by name and the chart stays at its interval`, async ({ page }) => {
+  test(`desk at ${width}x${height}: ?open=chart&interval=3d is refused by name and the chart stays at its interval`, async ({ page }) => {
     test.setTimeout(120_000);
     await openDesk(page, width, height);
     const chart = page.getByTestId('perps-chart');
     await expect(chart.locator('[data-code="trade.datafeed.interval_unsupported"]')).toHaveCount(0);
 
-    await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=25h');
+    await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=3d');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await expect(page.getByTestId('perps-layouts').locator('.tab-main', { hasText: 'Chart focus' })).toHaveAttribute(
@@ -29,12 +29,10 @@ for (const [width, height] of [
     await expect.poll(async () => Number(await host.getAttribute('data-bars'))).toBeGreaterThan(1);
 
     const shown = ((await chart.getByTestId('perps-chart-interval').textContent()) ?? '').trim();
-    expect(shown).not.toBe('25h');
+    expect(shown).not.toBe('3d');
     const note = chart.locator('[data-code="trade.datafeed.interval_unsupported"]');
     await expect(note).toHaveCount(1);
-    await expect(note).toHaveText(
-      `This chart doesn’t offer the 25h interval Pick one of the intervals above. The chart stays at ${shown}.`,
-    );
+    await expect(note).toHaveText(`This chart doesn’t offer the 3d interval Pick one of the intervals above. The chart stays at ${shown}.`);
     await expect(note).toBeVisible();
     const box = await note.boundingBox();
     expect(box, 'the refusal is drawn').not.toBeNull();
@@ -44,7 +42,7 @@ for (const [width, height] of [
 
     await chart.getByTestId('perps-chart-interval').click();
     await expect(page.getByTestId(`perps-chart-interval-${shown.toLowerCase()}`)).toBeVisible();
-    await expect(page.getByTestId('perps-chart-interval-25h')).toHaveCount(0);
+    await expect(page.getByTestId('perps-chart-interval-3d')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=1h');

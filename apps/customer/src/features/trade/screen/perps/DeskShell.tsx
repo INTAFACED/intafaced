@@ -6,7 +6,6 @@ import { ChartLookContext, DEFAULT_CHART_SETTINGS, chartLookOf, DESKTOP_CHART_LO
 import { DeskViewProvider } from '../futures/desk-view';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 import { deskSounds } from './desk-sounds';
-import { TicketDefaultsProvider, useTicketDefaults } from './ticket-defaults';
 import { PerpLayoutsProvider, usePerpLayouts, type LayoutsList } from './layouts-book';
 import { deviceChartSettings } from './PerpsChart';
 import { perpsCopy, presetNames } from './copy';
@@ -34,7 +33,6 @@ export function DeskShell({
 }) {
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
-  const tickets = useTicketDefaults();
   const desktop = useAppProduct() === 'desktop';
   const { t } = perpsCopy.useCopy();
   const layouts = usePerpLayouts(presetNames(t), deviceChartSettings, list);
@@ -59,20 +57,18 @@ export function DeskShell({
       <DeskSettingsProvider value={desktop ? { ...settings, chartDefaults: SUMMIT_CHART_SETTINGS } : settings}>
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>
-            <TicketDefaultsProvider value={tickets}>
-              {checking || (off === undefined && layouts.waiting) ? (
-                <>
-                  <div role="status" aria-busy="true">
-                    <Skeleton shape="chart" />
-                  </div>
-                  {waiting}
-                </>
-              ) : off !== undefined ? (
-                off
-              ) : (
-                <PerpLayoutsProvider value={layouts}>{children(layouts.opening)}</PerpLayoutsProvider>
-              )}
-            </TicketDefaultsProvider>
+            {checking || (off === undefined && layouts.waiting) ? (
+              <>
+                <div role="status" aria-busy="true">
+                  <Skeleton shape="chart" />
+                </div>
+                {waiting}
+              </>
+            ) : off !== undefined ? (
+              off
+            ) : (
+              <PerpLayoutsProvider value={layouts}>{children(layouts.opening)}</PerpLayoutsProvider>
+            )}
           </DeskViewProvider>
         </ChartLookContext.Provider>
       </DeskSettingsProvider>

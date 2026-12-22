@@ -974,8 +974,7 @@ describe('/trade/spot opens the new desk (#12918)', () => {
     try {
       await renderGate(market.symbol);
       const account = document.querySelector('[data-testid="venue-account"]')!;
-      expect(document.querySelectorAll('[data-testid="venue-read-problem"]')).toHaveLength(1);
-      expect(account.querySelectorAll('[data-testid="venue-read-missing"]')).toHaveLength(1);
+      expect(account.querySelectorAll('[data-testid="venue-read-problem"]')).toHaveLength(1);
       expect(account.querySelectorAll('[data-cell], [data-testid="spot-account-cash"], [data-testid="spot-account-free"]')).toHaveLength(0);
       const available = document.querySelector<HTMLElement>('[data-testid="perps-ticket-available"]')!;
       expect([available.textContent, available.dataset.value]).toEqual(['Available: the venue has not answered', undefined]);

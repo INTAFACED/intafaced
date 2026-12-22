@@ -73,7 +73,6 @@ function outageStore(retry: () => void, log: (line: string) => void): OutageStor
 }
 
 const OutageContext = createContext<OutageStore | null>(null);
-export const OutageSlotContext = createContext<HTMLElement | null>(null);
 const NO_OWNER = () => null;
 const warn = (line: string) => console.warn(line);
 

@@ -17,8 +17,6 @@ export const tradingDoorStatusSchema = z.union([
 ]);
 export type TradingDoorStatus = z.infer<typeof tradingDoorStatusSchema>;
 
-export const TRADING_SESSION_HOURS = 8;
-
 export const tradingSessionStateSchema = z.enum(['awaiting_signature', 'approving', 'live', 'expired', 'ended', 'replaced', 'refused']);
 export type TradingSessionState = z.infer<typeof tradingSessionStateSchema>;
 export const tradingSessionViewSchema = z

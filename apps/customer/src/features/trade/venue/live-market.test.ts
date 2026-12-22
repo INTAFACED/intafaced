@@ -212,31 +212,6 @@ describe('createLiveMarket', () => {
     expect([m1.downs(), m15.downs()]).toEqual([1, 0]);
   });
 
-  // Catches: every row of the watchlist standing on its last price after a dropped connection while the page says it is live; the types cannot say that a marks subscription is asked for again, nor that its first answer replaces what was held.
-  it('one marks subscription carries every market, says when it stops, and comes back whole on the next connection', () => {
-    const live = createLiveMarket(() => 'ws://test/ws/stream', { open, retryMs: 10, now: () => 7 });
-    const every = watcher();
-    live.watch({ ch: 'marks' }, every.watcher);
-    const first = sockets[0]!;
-    first.onopen?.({});
-    expect(first.sent).toEqual([{ op: 'subscribe', id: 'live-1', channels: [{ ch: 'marks' }] }]);
-    first.frame({ op: 'ack', for: 'subscribe', id: 'live-1', results: [{ i: 0, ch: 'marks', ok: true }] });
-    first.frame({ ch: 'marks', data: { type: 'snapshot', at: 1, marks: { 'BTC-PERP': '100', 'ETH-PERP': 5 } } });
-    first.frame({ ch: 'marks', data: { type: 'update', at: 2, marks: { 'BTC-PERP': '101' } } });
-    first.frame({ ch: 'marks', data: { type: 'status', code: 'marks.unavailable' } });
-    expect(every.downs()).toBe(1);
-    first.onclose?.({});
-    vi.advanceTimersByTime(10);
-    sockets[1]!.onopen?.({});
-    expect(sockets[1]!.sent[0]).toMatchObject({ op: 'subscribe', channels: [{ ch: 'marks' }] });
-    sockets[1]!.frame({ ch: 'marks', data: { type: 'snapshot', at: 3, marks: { 'BTC-PERP': '102' } } });
-    expect(every.seen).toEqual([
-      { ch: 'marks', whole: true, marks: new Map([['BTC-PERP', '100']]), at: 7 },
-      { ch: 'marks', whole: false, marks: new Map([['BTC-PERP', '101']]), at: 7 },
-      { ch: 'marks', whole: true, marks: new Map([['BTC-PERP', '102']]), at: 7 },
-    ]);
-  });
-
   it("a market's venue trades are live on trades.live or a print, each print told newest first, and down at unavailable", () => {
     const live = createLiveMarket(() => 'ws://test/ws/stream', { open, now: () => 9 });
     const tape = watcher();

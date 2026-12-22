@@ -13,7 +13,6 @@ export type SharedRead<T> = {
   failure: Extract<ApiResult<T>, { ok: false }> | null;
   reload: () => void;
   live?: boolean;
-  lastSaid?: T | null;
 };
 
 export interface LiveRead<T> {
@@ -119,8 +118,6 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   market = next;
   return was;
 }
-
-export const watchLive: LiveMarket['watch'] = (channel, watcher) => market.watch(channel, watcher);
 
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
@@ -411,15 +408,7 @@ function catchUp() {
   }
 }
 
-function lastSaidOf(entry: Entry, data: unknown, failure: Failure): unknown {
-  if (data !== null || failure === null) return null;
-  const newest = newestOf(entry);
-  if (newest === null) return entry.snapshot.lastSaid ?? null;
-  return plain(newest) && entry.asOf !== null ? { ...newest, asOf: entry.asOf } : newest;
-}
-
 function publish(entry: Entry, data: unknown, failure: Failure) {
-  const lastSaid = lastSaidOf(entry, data, failure);
   entry.unpainted = null;
   entry.paint.drop();
   const before = entry.snapshot;
@@ -436,7 +425,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   }
   stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
-  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid };
+  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
 }

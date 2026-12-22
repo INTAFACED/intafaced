@@ -142,7 +142,6 @@ export function StudySettings({
   return (
     <Dialog title={word(def.name)} closeLabel={t('Cancel')} onClose={onClose}>
       <div className="st-dialog">
-        {def.about ? <p className="st-note">{word(def.about)}</p> : null}
         <form
           className="lt-stack"
           onSubmit={(event) => {

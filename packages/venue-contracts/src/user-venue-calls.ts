@@ -5,7 +5,7 @@ type Fn = (...args: never[]) => unknown;
 
 export type UserVenueReadName = Exclude<
   { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
-  'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'
+  'submit' | 'watchBook' | 'watchTrades'
 >;
 
 type ArgNames<F> = F extends (...args: infer P) => unknown ? { readonly [I in keyof P]: string } : never;

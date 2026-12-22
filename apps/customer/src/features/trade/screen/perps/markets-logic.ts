@@ -1,7 +1,7 @@
 import { mul } from '@intafaced/money-math';
 import type { SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
-import { moveSince, type TickerRow } from '../../../../data';
+import type { TickerRow } from '../../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
@@ -58,7 +58,6 @@ export interface DeskRow extends MarketRow {
   mark: string | null;
   dayChange: string | null;
   dayChangePct: string | null;
-  dayOpen: string | null;
   bid: string | null;
   ask: string | null;
   halted: boolean | null;
@@ -111,7 +110,6 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
   const ticker = market ? tickers[symbol] : undefined;
   const q = market ? quote : undefined;
   const mark = market?.mark.known ? market.mark.value : (q?.last ?? null);
-  const move = moveSince(ticker?.open24h, mark);
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
@@ -121,9 +119,8 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
     market,
     kind: market ? market.kind : 'unlisted',
     mark,
-    dayChange: move?.change ?? ticker?.change24h ?? null,
-    dayChangePct: move?.changePct ?? ticker?.changePct24h ?? null,
-    dayOpen: ticker?.open24h ?? null,
+    dayChange: ticker?.change24h ?? null,
+    dayChangePct: ticker?.changePct24h ?? null,
     dayVolume: ticker?.quoteVolume24h ?? null,
     bid: q?.bid ?? null,
     ask: q?.ask ?? null,

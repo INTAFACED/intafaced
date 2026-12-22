@@ -166,19 +166,15 @@ describe("the desk's panels while the venue's rate limit holds reads (#13357)", 
     saysNothingWrong();
   });
 
-  // Catches: an account that reads as empty while the venue is silent, so a trader with money and a position there believes they have neither; each read alone still reports its failure correctly.
-  it('held past the age a figure counts as current, the last figures stay, named as not current with their time, never as a venue that is down', async () => {
+  it('held past the age a figure may be shown at, the figures go as too old, still never as a venue that is down', async () => {
     await render();
     await elapse(2_000);
     expect(equity()).toBe(EQUITY);
     net.limited = true;
     await elapse(40_000);
-    expect(equity()).toBe(EQUITY);
-    const said = panel('account').querySelector<HTMLElement>('[data-testid="venue-last-said"]');
-    expect(said?.textContent).toMatch(/^Not current: the venue last answered .+, \d+ sec\. ago\.$/);
-    expect(Date.now() - Date.parse(said?.dataset['asOf'] ?? '')).toBeGreaterThanOrEqual(38_000);
+    expect(equity()).toBe('—');
     expect(panel('account').querySelector('[data-testid="venue-read-problem"]')?.textContent).toBe(
-      'The venue hasn’t answered for a while. Prices are hidden until it does; positions and orders show its last answer.',
+      'The venue hasn’t answered for a while, so its figures are hidden until it does.',
     );
     for (const id of ['account', 'recent']) expect(panel(id).textContent).not.toMatch(/is down|portfolio|historicalOrders|not sent/);
   });

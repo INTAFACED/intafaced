@@ -5,7 +5,6 @@ import type { DeskAsk } from '../../../../shared/desk-ask';
 import { parseAmount } from '../../../../shared/money';
 import { uiCopy } from '../../../../shared/ui-copy';
 import type { VenueMarket, VenueUp } from '../../venue-api';
-import { saidBy } from '../../venue/last-said';
 import { ReadProblem, useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
 import { CloseControl } from './VenueBlotter';
@@ -31,8 +30,7 @@ export function PositionAsked({
   const { t: ui, languageFor } = uiCopy.useCopy();
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
-  const { failure } = account.positions;
-  const { data } = saidBy(account.positions);
+  const { data, failure } = account.positions;
   const now =
     data?.value.find((one) => one.symbol === ask.symbol && (ask.side ?? one.side) === one.side && parseAmount(one.size) > 0n) ?? null;
   const [found, setFound] = useState(now);

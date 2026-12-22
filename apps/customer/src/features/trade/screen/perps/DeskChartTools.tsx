@@ -81,7 +81,6 @@ export function DeskChartTools({
   onClose,
   own,
   small = false,
-  needsFrom,
 }: {
   idPrefix: string;
   root: React.RefObject<HTMLDivElement | null>;
@@ -94,7 +93,6 @@ export function DeskChartTools({
   onClose: (refocus?: boolean) => void;
   own?: ChartOwn;
   small?: boolean;
-  needsFrom?: (time: number) => void;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: tt } = templatesCopy.useCopy();
@@ -258,7 +256,6 @@ export function DeskChartTools({
                 account={studies}
                 read={deskStudies}
                 leftOut={PERP_DESK.studiesLeftOut}
-                needsFrom={needsFrom}
                 menu={{
                   managing,
                   rows: (studies, add) => (
@@ -409,7 +406,6 @@ export function DeskChartTools({
                   keep: (on) => void change((value) => withDrawingSnap(value, on)),
                 }}
                 toolKeys={desktop ? (e) => drawingToolOf(e, boundKeys) : undefined}
-                needsFrom={needsFrom}
               >
                 {(api) => (
                   <>

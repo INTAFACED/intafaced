@@ -2,8 +2,6 @@ import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from '.
 import { chartValue } from '../../../../shared/chart-value';
 import { barIndexAt, barPlaceAt, placeToX, type Drawing } from './model';
 import type { Decimal } from './decimal';
-import { anchoredAverage } from './anchored-vwap';
-import type { Candle } from '../../../../data/types';
 import { boxColours } from '../../../../shared/box-colours';
 
 export interface PrimitiveState {
@@ -12,7 +10,6 @@ export interface PrimitiveState {
   preview: Drawing | null;
   tick: Decimal;
   barTimes: readonly number[];
-  bars: readonly Candle[];
   t(key: string, vars?: Record<string, string>): string;
 }
 
@@ -158,8 +155,6 @@ export class DrawingsPrimitive {
       },
       indexOf: (time) => barIndexAt(state.barTimes, time),
       placeOf: (time) => barPlaceAt(state.barTimes, time),
-      averageFrom: (time) => anchoredAverage(state.bars, state.barTimes, time),
-      yOf: (value) => series.priceToCoordinate(value),
       tick: state.tick,
       t: state.t,
     };

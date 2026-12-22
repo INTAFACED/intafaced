@@ -8,7 +8,6 @@ export type DrawingKind =
   | 'cross'
   | 'trend'
   | 'info'
-  | 'anchoredVwap'
   | 'text'
   | 'fib'
   | 'fibExtension'
@@ -63,7 +62,6 @@ export function pointsNeeded(kind: DrawingKind, variant?: PatternVariant): numbe
     case 'horizontal':
     case 'vertical':
     case 'cross':
-    case 'anchoredVwap':
     case 'text':
       return 1;
     case 'fibExtension':
@@ -124,7 +122,6 @@ const KIND_KEYS: readonly DrawingKind[] = [
   'cross',
   'trend',
   'info',
-  'anchoredVwap',
   'text',
   'fib',
   'fibExtension',

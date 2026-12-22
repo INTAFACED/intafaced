@@ -14,7 +14,6 @@ import {
   type RunAction,
   type VenueAccount,
 } from '../../venue/VenueKit';
-import { saidBy } from '../../venue/last-said';
 import { venueCopy } from '../../venue/venue-copy';
 import { venueOrdersCopy } from '../../orders/venue-orders-copy';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
@@ -65,21 +64,21 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
   const at = usePanelMarket();
   const desktop = useAppProduct() === 'desktop';
   const only = desktop ? at : null;
-  const open = saidBy(orders.account.openOrders);
+  const open = orders.account.openOrders;
   const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
   const resting = open.data ? open.data.value : [];
   const empty = (kind: 'orders' | 'history', none: string) => {
     if (!desktop) return undefined;
-    const read = kind === 'orders' ? orders.account.openOrders : orders.account.fills;
-    const unread = saidBy<unknown>(read).data === null;
-    if (read.failure && unread) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
-    if (orders.owner && unread) return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
+    const read = kind === 'orders' ? open : orders.account.fills;
+    if (read.failure && !read.data) return { empty: <ReadProblem failure={read.failure} venueName={orders.status.venue.displayName} /> };
+    if (orders.owner && !read.data)
+      return { empty: <p className="lt-quiet">{s(kind === 'orders' ? 'Orders reading' : 'Fills reading')}</p> };
     const text = orders.owner ? none : s(kind === 'orders' ? 'Orders show here' : 'Fills show here');
     return { empty: <DeskEmpty kind={kind} text={text} asset={only?.asset ?? orders.market.baseAsset} onTrade={onTrade} /> };
   };
   const table = {
     orders: shown,
-    read: { failure: orders.account.openOrders.failure, venueName: orders.status.venue.displayName, said: open.data },
+    read: { failure: open.failure, venueName: orders.status.venue.displayName },
     onCancel: orders.cancel,
     isPerpetual: perpetualIn(orders.markets),
     tagOf: orders.tagOf,
@@ -128,8 +127,7 @@ export function SpotTables({
   const { only, desktop, table, resting, note, empty } = useSpotRows(orders, onTrade);
   const isPerpetual = perpetualIn(markets);
   const listed = (symbol: string) => (only ? symbol === only.symbol : !isPerpetual(symbol));
-  const perpetuals = saidBy(account.positions).data;
-  const fills = saidBy(account.fills).data;
+  const perpetuals = account.positions.data;
   const held = perpetuals ? perpetuals.value.length : 0;
   return (
     <div className="lt-panel" data-testid="venue-bottom">
@@ -200,12 +198,12 @@ export function SpotTables({
       <TabPanel id="venue-bottom" value="history" current={tab}>
         {desktop ? (
           <FillsTable
-            fills={keptRows(fills, listed)}
+            fills={keptRows(account.fills.data, listed)}
             tagOf={tagOf}
             desk={empty('history', only ? s('No fills on market', { asset: only.asset }) : v('No fills'))}
           />
         ) : (
-          <FillsTable fills={fills} symbol={market.symbol} tagOf={tagOf} />
+          <FillsTable fills={account.fills.data} symbol={market.symbol} tagOf={tagOf} />
         )}
         <OrdersTable
           orders={null}
@@ -236,10 +234,9 @@ interface SpotTicketKeys {
   worstOf: (side: VenueSide) => string | null;
   fill: (side: VenueSide, fill: TicketFill) => boolean;
   focus: () => void;
-  size: (at: number) => void;
 }
 
-function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus, size }: SpotTicketKeys): {
+function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus }: SpotTicketKeys): {
   keys: DeskKeys;
   toTicket: (side: VenueSide, fill?: TicketFill) => boolean;
 } {
@@ -259,10 +256,6 @@ function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fil
     focusSize: () => {
       needTicket();
       focus();
-    },
-    sizeKey: (at) => {
-      needTicket();
-      size(at);
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
@@ -315,7 +308,7 @@ export function SpotDeskFrame({
   const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
     return (side, fill) => openDeskOn(shown, 'spot', { side, fill });
   };
-  const { data: open, quiet } = saidBy(orders.account.openOrders);
+  const open = orders.account.openOrders.data;
   const restingOn = (symbol: string) => (open ? open.value.filter((order) => order.symbol === symbol).length : 0);
   const layers: ChartLayers = {
     orders: (host) => chartOrders(host, market),
@@ -324,7 +317,6 @@ export function SpotDeskFrame({
     owner,
     position: null,
     positionUnread: false,
-    lastKnown: quiet,
     openOrders: restingOn(market.symbol),
     ticketSide: ticketKeys.side,
     toTicket,
@@ -376,7 +368,7 @@ export function SpotDeskFrame({
     recentOrders: owner ? (
       <RecentOrders
         owner={owner}
-        fills={saidBy(orders.account.fills).data?.value ?? null}
+        fills={orders.account.fills.data?.value ?? null}
         panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: () => toTicket(ticketKeys.side) }}
       />
     ) : null,

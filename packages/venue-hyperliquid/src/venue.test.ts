@@ -1800,7 +1800,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(history[0]!.order).toMatchObject({
       status: 'filled',
       origin: 'stop',
-      trigger: { price: a('1517.6'), role: 'stop_loss', state: 'triggered', triggeredAt: new Date(NOW) },
+      trigger: { price: a('1517.6'), role: 'stop_loss', state: 'triggered' },
     });
     expect(history[0]!.placedAt).toEqual(new Date(NOW - 5000));
     const triggered = { ...waiting, timestamp: NOW - 1000 };
@@ -1811,14 +1811,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ];
     const oldestFirst = (await venueWith(fake).orderHistory(account)).value;
     expect(oldestFirst[0]!.placedAt).toEqual(new Date(NOW - 5000));
-    fake.info.historicalOrders = () => [
-      { order: { ...fired, timestamp: NOW - 1000 }, status: 'filled', statusTimestamp: NOW },
-      { order: waiting, status: 'open', statusTimestamp: NOW - 5000 },
-    ];
-    const unsaid = (await venueWith(fake).orderHistory(account)).value;
-    expect(unsaid[0]!.order.trigger?.triggeredAt, 'without its "triggered" entry, the time the fired order was made').toEqual(
-      new Date(NOW - 1000),
-    );
   });
 
   it('#13299: a stop the venue reports "triggered" reads back as triggered, not waiting, by its id and in its history', async () => {

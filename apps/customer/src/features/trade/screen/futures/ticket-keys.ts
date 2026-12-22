@@ -68,12 +68,6 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       holdTicket();
       ticketHandle.current?.focusSize();
     },
-    sizeKey: (at) => {
-      if (ordersWait) return sayTicketWaits();
-      needTicket();
-      holdTicket();
-      ticketHandle.current?.sizeKey(at);
-    },
     holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
     letGoFlatten: () => flattenHold.current?.stop(),
     closePosition: (only) => void askDesk({ kind: 'close', symbol: only ?? market.symbol, percent: 100 }),
