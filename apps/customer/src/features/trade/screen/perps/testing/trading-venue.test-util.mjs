@@ -67,8 +67,8 @@ export async function routeTradingVenue(page) {
       (held ? Number(held.size) * (held.side === 'long' ? 1 : -1) : 0) + Number(intent.amount) * (intent.side === 'buy' ? 1 : -1);
     const size = String(Number(Math.abs(signed).toFixed(5)));
     venue.positions = venue.positions.filter((one) => one !== held);
-    if (size !== '0')
-      venue.positions.unshift({ ...(held ?? venue.positions[0]), symbol: intent.symbol, size, side: signed > 0 ? 'long' : 'short' });
+    if (size === '0') venue.orders = venue.orders.filter((one) => one.symbol !== intent.symbol || !one.trigger);
+    else venue.positions.unshift({ ...(held ?? venue.positions[0]), symbol: intent.symbol, size, side: signed > 0 ? 'long' : 'short' });
     venue.fills.unshift({
       ...venue.fills[0],
       fillId: String(990_000 + made),
@@ -82,11 +82,14 @@ export async function routeTradingVenue(page) {
     });
   };
 
+  const bestFor = ({ symbol, side }) => (side === 'buy' ? quotes[symbol].ask : quotes[symbol].bid);
+  const crossesNow = (intent) =>
+    intent.type === 'market' ||
+    (intent.side === 'buy' ? Number(intent.price) >= Number(bestFor(intent)) : Number(intent.price) <= Number(bestFor(intent)));
+
   const place = (intent, id) => {
-    const quote = quotes[intent.symbol];
-    const best = intent.side === 'buy' ? quote.ask : quote.bid;
-    const crosses =
-      intent.type === 'market' || (intent.side === 'buy' ? Number(intent.price) >= Number(best) : Number(intent.price) <= Number(best));
+    const best = bestFor(intent);
+    const crosses = crossesNow(intent);
     const order = {
       ...seeded('orders/open?owner=0x').value[0],
       venueOrderId: String(700_000 + made),
@@ -137,7 +140,8 @@ export async function routeTradingVenue(page) {
   });
   await on('markets', (r) => {
     const { json } = demoAnswer(r.url(), 'GET', null, { signedIn: true, now: DEMO_NOW });
-    return { ...json, value: json.value.map((market) => ({ ...market, triggerSources: ['mark'] })) };
+    const marked = ({ symbol, mark }) => (quotes[symbol] ? known(quotes[symbol].bid) : mark);
+    return { ...json, value: json.value.map((market) => ({ ...market, triggerSources: ['mark'], mark: marked(market) })) };
   });
   await on('protections', async (r) => {
     if (r.method() === 'GET') return { protections: [] };
@@ -153,13 +157,14 @@ export async function routeTradingVenue(page) {
   await on('preview', (r) => {
     const { intent } = r.postDataJSON();
     const worth = Number(intent.amount) * Number(intent.price ?? quotes[intent.symbol].ask);
+    const makes = !crossesNow(intent);
     const usdc = (amount) => known({ asset: 'USDC', amount });
     return answer({
       symbol: intent.symbol,
       kind: 'perpetual',
       lock: { asset: 'USDC', amount: (worth / 10).toFixed(10) },
-      role: 'taker',
-      venueFee: usdc((worth * 0.00045).toFixed(10)),
+      role: makes ? 'maker' : 'taker',
+      venueFee: usdc((worth * (makes ? 0.00012 : 0.00045)).toFixed(10)),
       builderFee: usdc((worth * 0.00005).toFixed(10)),
       perpetual: {
         leverageBps: 100000,

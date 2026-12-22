@@ -62,6 +62,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
+import { entryKindOf } from '../../venue/waiting-entry';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { spotVenueCopy } from '../desk/venue-copy';
 import { LostStopWarning, ProtectDialog, ReverseDialog } from './VenueProtect';
@@ -1107,16 +1108,14 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
-const shortTriggerWords = (
-  t: ReturnType<typeof exitLinesCopy.useCopy>['t'],
-  { trigger, waitsForEntry }: VenueOrder,
-  price: (value: string) => string,
-) =>
-  trigger
-    ? t(`${trigger.role === 'stop_loss' ? 'Stop' : 'Target'} ${waitsForEntry ? 'held' : 'line'} brief`, {
-        price: price(displayAmount(trigger.price)),
-      })
-    : null;
+const shortTriggerWords = (t: ReturnType<typeof exitLinesCopy.useCopy>['t'], order: VenueOrder, price: (value: string) => string) => {
+  const { trigger, waitsForEntry } = order;
+  if (!trigger) return null;
+  const said = { price: price(displayAmount(trigger.price)) };
+  const entry = entryKindOf(order);
+  if (entry) return t(entry === 'breakout' ? 'Breakout brief' : 'Touch brief', said);
+  return t(`${trigger.role === 'stop_loss' ? 'Stop' : 'Target'} ${waitsForEntry ? 'held' : 'line'} brief`, said);
+};
 
 const MOST_NEEDED_FIRST = [
   'market',
