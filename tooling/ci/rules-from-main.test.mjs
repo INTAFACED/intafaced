@@ -91,7 +91,7 @@ export function runsPrCode(job) {
     for (const m of t.matchAll(/\bpnpm\s+(\S+)([^;&|]*)/g)) if (m[1] !== 'install' || !/--ignore-scripts/.test(m[2])) found.push(t);
     if (/\b(npx|pnpx|bun|deno|tsx|bash|sh)\s+(?!-c\b)\S/.test(t) || /(^|[\s;&|])\.\/\S/.test(t)) found.push(t);
     for (const m of t.matchAll(/(^|[\s;&|(])node\s+(?!-e\b)("?)(\S+)/g))
-      if (!/^\$(GITHUB_WORKSPACE|RUNNER_TEMP\/reach-base)\//.test(m[3].replace(/^\$\{(\w+)\}/, '$$$1'))) found.push(t);
+      if (!m[3].replace(/^\$\{(\w+)\}/, '$$$1').startsWith('$GITHUB_WORKSPACE/')) found.push(t);
   }
   return [...new Set(found)];
 }
@@ -153,7 +153,6 @@ test("passes: the rules job's own shape", () => {
     '      - run: |',
     '          cd "$RUNNER_TEMP/pr"',
     '          node "$GITHUB_WORKSPACE/$guard" --base-ref HEAD^1',
-    '          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-reach-map.mjs" verify',
     '',
   ].join('\n');
   assert.deepEqual(runsPrCode(ok), []);

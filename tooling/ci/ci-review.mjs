@@ -35,29 +35,6 @@ export const FOLD_MIN_BYTES = 20_000;
 export const MAX_PARTS = 10;
 const SHA40 = /^[0-9a-f]{40}$/;
 
-const byJourneyName = (map) => {
-  if (map === null) return map;
-  if (!map || typeof map !== 'object' || Array.isArray(map) || !Array.isArray(map.journeys)) return undefined;
-  const names = map.journeys;
-  if (!names.every((n) => typeof n === 'string') || new Set(names).size !== names.length) return undefined;
-  const index = (i) => Number.isInteger(i) && i >= 0 && i < names.length;
-  const out = { ...map };
-  for (const k of ['services', 'packages', 'customer']) {
-    if (map[k] === undefined) continue;
-    if (!map[k] || typeof map[k] !== 'object' || Array.isArray(map[k])) return undefined;
-    const lists = Object.values(map[k]);
-    if (!lists.every((ix) => Array.isArray(ix) && ix.every(index))) return undefined;
-    out[k] = Object.fromEntries(Object.entries(map[k]).map(([p, ix]) => [p, ix.map((i) => names[i])]));
-  }
-  return out;
-};
-export const GENERATED_JSON = {
-  'tooling/ci/journey-reach-map.json': {
-    readable: byJourneyName,
-    how: 'services, packages and customer list journeys by file name, not index',
-  },
-};
-
 const isPlain = (v) => v === null || typeof v !== 'object';
 const show = (v) => JSON.stringify(v);
 
@@ -88,92 +65,8 @@ export function jsonChanges(before, after, path = '') {
   return [`~ ${at}: ${show(before)} -> ${show(after)}`];
 }
 
-export function groupedChanges(before, after) {
-  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-  if (!obj(before) || !obj(after)) return jsonChanges(before, after);
-  const out = [];
-  for (const k of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
-    const sub = show(k);
-    const [b, a] = [before[k], after[k]];
-    if (!Object.hasOwn(after, k) || !Object.hasOwn(before, k) || !obj(b) || !obj(a)) {
-      const one = (o, has) => (has ? { [k]: o[k] } : {});
-      out.push(...jsonChanges(one(before, Object.hasOwn(before, k)), one(after, Object.hasOwn(after, k))));
-      continue;
-    }
-    const groups = new Map();
-    const lines = [];
-    for (const p of [...new Set([...Object.keys(b), ...Object.keys(a)])].sort()) {
-      const pick = (o) => (Object.hasOwn(o, p) ? { [p]: o[p] } : {});
-      const own = jsonChanges(pick(b), pick(a), sub);
-      if (own.length === 0) continue;
-      const once = (v) => Array.isArray(v) && v.every(isPlain) && new Set(v.map(show)).size === v.length;
-      const plain = Object.hasOwn(a, p) && Object.hasOwn(b, p) && once(b[p]) && once(a[p]);
-      if (!plain || own.some((l) => l.startsWith('~'))) {
-        lines.push(...own);
-        continue;
-      }
-      const was = new Set(b[p].map(show));
-      const now = new Set(a[p].map(show));
-      const gain = [...now].filter((v) => !was.has(v)).sort();
-      const lose = [...was].filter((v) => !now.has(v)).sort();
-      const sig = JSON.stringify([gain, lose]);
-      if (!groups.has(sig)) groups.set(sig, { gain, lose, paths: [], own: [] });
-      const g = groups.get(sig);
-      g.paths.push(p);
-      g.own.push(...own);
-    }
-    for (const g of groups.values()) {
-      if (g.paths.length < 2) {
-        lines.push(...g.own);
-        continue;
-      }
-      const list = (vs) => `[${vs.join(',')}]`;
-      lines.push(
-        `~ ${sub}: ${g.paths.length} entries each gain (+) ${list(g.gain)} and lose (-) ${list(g.lose)}, nothing else: ${show(g.paths)}`,
-      );
-    }
-    out.push(...lines);
-  }
-  return out;
-}
-
 export function summarizeGenerated(diff, { readBlob = null } = {}) {
-  return summarizeRecordings(summarizeExports(diff, readBlob), readBlob)
-    .split(/^(?=diff --git )/m)
-    .map((part) => {
-      const m = /^diff --git a\/(\S+) b\/(\S+)\n/.exec(part);
-      if (!m || m[1] !== m[2] || !Object.hasOwn(GENERATED_JSON, m[1])) return part;
-      const lines = part.replace(/\n$/, '').split('\n');
-      const at = lines.findIndex((l) => l.startsWith('@@'));
-      if (at < 0) return part;
-      const body = lines.slice(at + 1).filter((l) => l !== '\\ No newline at end of file');
-      const olds = body.filter((l) => l.startsWith('-'));
-      const news = body.filter((l) => l.startsWith('+'));
-      if (olds.length + news.length !== body.length || olds.length > 1 || news.length > 1) return part;
-      if (lines.slice(at + 1).some((l) => l.startsWith('@@'))) return part;
-      let before;
-      let after;
-      try {
-        before = olds.length ? JSON.parse(olds[0].slice(1)) : null;
-        after = news.length ? JSON.parse(news[0].slice(1)) : null;
-      } catch {
-        return part;
-      }
-      const { readable, how } = GENERATED_JSON[m[1]];
-      const [was, now] = [readable(before), readable(after)];
-      if (was === undefined || now === undefined) return part;
-      const changes = groupedChanges(was, now);
-      const head = lines.slice(1, at).filter((l) => !/^(--- |\+\+\+ )/.test(l));
-      const out = [
-        `diff --git a/${m[1]} b/${m[1]}`,
-        ...head,
-        `[generated one-line JSON, ${Buffer.byteLength(part)} bytes of diff; summarised by the CI review job from its old and new lines: every entry added (+), removed (-) or changed (~), ${changes.length} in all; ${how}; paths of one section that gain and lose exactly the same entries are one ~ line naming every such path]`,
-        ...changes,
-        '',
-      ].join('\n');
-      return Buffer.byteLength(out) < Buffer.byteLength(part) ? out : part;
-    })
-    .join('');
+  return summarizeRecordings(summarizeExports(diff, readBlob), readBlob);
 }
 
 const SCREEN_RECORDING = /^diff --git a\/(apps\/customer\/render-record\/[\w.-]+\.html) b\/\1\n/;

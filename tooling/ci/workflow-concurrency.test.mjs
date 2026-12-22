@@ -952,10 +952,10 @@ test("planted: a pull request's journeys run in its branch's group (cancelled by
       /does not stop this pull request's superseded runs/.test(p),
     ),
   );
-  const readOnly = "      actions: read # main's runs, for the touched-journeys map's age";
+  const readOnly = "      actions: read # Main's journeys first";
   assert.ok(t.includes(readOnly));
   assert.ok(
-    journeysProblems(t.replace(readOnly, "      actions: write # main's runs, for the touched-journeys map's age")).some((p) =>
+    journeysProblems(t.replace(readOnly, "      actions: write # Main's journeys first")).some((p) =>
       /the touch job, which can run the pull request's own scripts, holds actions: write/.test(p),
     ),
   );

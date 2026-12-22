@@ -127,7 +127,9 @@ export function wholeWiderMatrix(names) {
 
 export const MONEY_JOB = 'Money browser checks';
 
-export function moneyVerdict({ runs, jobs, files, sha }) {
+export function moneyVerdict({ runs, jobs, files, sha, every = process.env.PR_JOURNEYS === 'all' }) {
+  if (!every)
+    return { ok: true, wait: false, lines: ['the money browser checks: they run on main after the merge, and the beta waits for them'] };
   if (files !== null && !touchesMoney(files))
     return { ok: true, wait: false, lines: ['the money browser checks: the change touches none of their paths, so none is owed'] };
   const run =
@@ -493,7 +495,7 @@ async function verdicts({ get, REPO, sha, PR_NUMBER }) {
     tree?.cleanup();
   }
   let money;
-  if (files === null || touchesMoney(files)) {
+  if (process.env.PR_JOURNEYS === 'all' && (files === null || touchesMoney(files))) {
     const mruns = (
       await get(`/repos/${REPO}/actions/workflows/customer-money-browser.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`)
     )?.workflow_runs;

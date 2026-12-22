@@ -205,4 +205,5 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           FINISHED: Model check
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
         run: node tooling/ci/journey-seal.mjs --recheck

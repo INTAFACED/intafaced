@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JOURNEYS_ARTIFACT, JOURNEYS_WORKFLOW, MONEY_FLAKY_CAUSE_NOTE, newestArtifacts, stepStates } from './post-merge-trust.mjs';
 import { journeyTouch } from './journey-touch.mjs';
-import { SUBSCRIBES, loadMap, runsBehind } from './journey-reach-map.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
@@ -120,8 +119,8 @@ export function parseSteps(text) {
   return steps.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 
-export function commitReaches(paths, failingFiles, reach, atHead) {
-  const t = journeyTouch(paths, atHead, reach);
+export function commitReaches(paths, failingFiles, atHead) {
+  const t = journeyTouch(paths, atHead);
   if (t.mode === 'full') return { reaches: true, why: t.full[0] ? `${t.full[0].path}: ${t.full[0].why}` : 'full' };
   const hit = t.files.filter((f) => failingFiles.includes(f));
   return hit.length
@@ -715,31 +714,6 @@ async function find(env) {
   const commits = git('rev-list', '--first-parent', '--reverse', `${env.GOOD}..${env.BAD}`).split('\n').filter(Boolean);
   if (commits.length > MAX_COMMITS) return none(`${commits.length} commits lie between them, more than ${MAX_COMMITS}.`, [], true);
 
-  let reach = null;
-  const map = loadMap();
-  if (map) {
-    const { json: runs } = await gh(
-      'GET',
-      `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30`,
-    );
-    const atBad = new Set(
-      git('ls-tree', '--name-only', `${env.BAD}:${REAL_APP.slice(0, -1)}`)
-        .split('\n')
-        .filter((f) => f.endsWith('.pw.mjs')),
-    );
-    reach = {
-      map,
-      behind: runsBehind(map, runs?.workflow_runs, repo),
-      journeyFiles: atBad,
-      subscribes: (p) => {
-        try {
-          return SUBSCRIBES.test(git('show', `${env.BAD}:${p}`));
-        } catch {
-          return false;
-        }
-      },
-    };
-  }
   const atHead = (p) => {
     try {
       git('cat-file', '-e', `${env.BAD}:${p}`);
@@ -749,7 +723,7 @@ async function find(env) {
     }
   };
   const result = narrow(commits, (sha) =>
-    commitReaches(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha).split('\n').filter(Boolean), files, reach, atHead),
+    commitReaches(git('diff-tree', '--no-commit-id', '--name-only', '-r', sha).split('\n').filter(Boolean), files, atHead),
   );
   const head = [
     '### Journeys revert',

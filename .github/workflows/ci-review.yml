@@ -776,6 +776,7 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           FINISHED: CI review
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
         run: node tooling/ci/journey-seal.mjs --recheck
 
       # The judge is back and this run closed the judge-down issue (the review job's Judge back step): re-run the CI

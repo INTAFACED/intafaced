@@ -114,7 +114,7 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     const wasRed = joinReports([before, at('J-algo-dev-04', [s('J-algo-dev-04 #3 c', 'unexpected')])]);
     eq(revertSteps(wasRed, after, added), [], 'a step already red in the run before started its revert then');
     eq(
-      commitReaches(['apps/customer/tests/real-app/J-algo-dev-04.pw.mjs'], ['J-algo-dev-04.pw.mjs'], null, () => true).reaches,
+      commitReaches(['apps/customer/tests/real-app/J-algo-dev-04.pw.mjs'], ['J-algo-dev-04.pw.mjs'], () => true).reaches,
       true,
       'the merge that added the journey file reaches it, so the probe runs on it',
     );
@@ -142,10 +142,10 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
   eq(narrow([A, B, C], () => ({ reaches: false, why: '' })).none?.startsWith('no commit in the range'), true, 'none can reach');
   eq(narrow([A, B, C], () => ({ reaches: true, why: '' })).probe, [A, B, C], 'several can reach: probe');
   const atHead = () => true;
-  eq(commitReaches(['tooling/ci/gates.mjs'], ['J-a-01.pw.mjs'], null, atHead).reaches, false, 'a CI-only commit cannot reach a journey');
-  eq(commitReaches(['services/svc-x/src/a.ts'], ['J-a-01.pw.mjs'], null, atHead).reaches, true, 'product code without a map reaches all');
-  eq(commitReaches([`${REAL_APP}J-a-01.pw.mjs`], ['J-a-01.pw.mjs'], null, atHead).reaches, true, "a failing journey's own file reaches it");
-  eq(commitReaches([`${REAL_APP}J-b-02.pw.mjs`], ['J-a-01.pw.mjs'], null, atHead).reaches, false, "another journey's file does not");
+  eq(commitReaches(['tooling/ci/gates.mjs'], ['J-a-01.pw.mjs'], atHead).reaches, false, 'a CI-only commit cannot reach a journey');
+  eq(commitReaches(['services/svc-x/src/a.ts'], ['J-a-01.pw.mjs'], atHead).reaches, true, 'product code reaches all');
+  eq(commitReaches([`${REAL_APP}J-a-01.pw.mjs`], ['J-a-01.pw.mjs'], atHead).reaches, true, "a failing journey's own file reaches it");
+  eq(commitReaches([`${REAL_APP}J-b-02.pw.mjs`], ['J-a-01.pw.mjs'], atHead).reaches, false, "another journey's file does not");
   eq(subjectPr('feat: x (#7602)'), 7602, 'squash subject names its pull request');
   eq(subjectPr('feat: x'), null, 'no number');
   const ok = { subject: 'feat: x (#1)', parents: 1, files: ['apps/x.ts'], pr: { number: 1, head: { ref: 'feat/x' } } };
@@ -177,8 +177,8 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     "Revert #7, which turned main's CI red (run 9)",
     'a CI revert title',
   );
-  const ciText = failingText({ kind: 'ci', tests: ['tooling/ci/journey-reach-map.test.mjs'], jobs: ['Doctrine gates'] });
-  eq(ciText, '`tooling/ci/journey-reach-map.test.mjs`, the Doctrine gates job', 'a CI red names its files and jobs');
+  const ciText = failingText({ kind: 'ci', tests: ['tooling/ci/journey-touch.test.mjs'], jobs: ['Doctrine gates'] });
+  eq(ciText, '`tooling/ci/journey-touch.test.mjs`, the Doctrine gates job', 'a CI red names its files and jobs');
   const ciBody = revertBody({ repo: 'o/r', sha: A, subject: 's (#7)', prNumber: 7, redRun: 9, steps: [], base: 'main', failing: ciText });
   eq(
     ['actions/runs/9', 'the Doctrine gates job', '#7'].every((t) => ciBody.includes(t)),

@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EDGES_FILE } from './cross-package-reads.mjs';
-import { importTargets, moduleKeys } from './journey-reach-map.mjs';
+import { importTargets, moduleKeys } from './import-graph.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const GROUPS = ['apps', 'services', 'packages', 'tooling'];

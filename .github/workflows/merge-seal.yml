@@ -53,6 +53,10 @@ concurrency:
   group: ${{ github.run_attempt == '1' && ((github.event.action != 'edited' && github.event.action != 'auto_merge_enabled') || github.event.changes.base) && format('merge-seal-pr-{0}', github.event.pull_request.number) || format('merge-seal-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.run_attempt == '1' && (github.event.action == 'synchronize' || github.event.action == 'opened') }}
 
+# `all` brings every journey and browser check back on pull requests (project-state#5091).
+env:
+  PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
+
 jobs:
   # One verdict once the seal's inputs have finished (journey-seal.mjs sealNow; INTAFACED/project-state#1574). A first
   # attempt asks whether to seal now; when it waits, the seal job below is skipped and the `Start the seal` job of the

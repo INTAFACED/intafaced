@@ -1,10 +1,11 @@
 # Money, notifications, coin room, account settings, the way in, perp desk, phone menu and failed-read browser checks (Playwright, mocked API, no services), on
-# each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
-# when they run and fails on their red (#8708).
+# every version of main. The beta takes only a version they passed on (tooling/beta/beta-host.mjs browserGate), and a red
+# is re-run, traced and reverted by main-trust.yml. Pull requests don't wait for them (Nino, 19 Dec 2026:
+# project-state#5091), unless the repository variable PR_JOURNEYS is `all`; the merge seal then waits for them too (#8708).
 name: Customer Money browser checks
 
-# Both path lists are ci-jobs-seal.mjs MONEY_PATHS, which the seal reads to know a run is owed (ci-jobs-seal.test.mjs keeps
-# the three equal).
+# The path list is ci-jobs-seal.mjs MONEY_PATHS, which the seal reads to know a run is owed (ci-jobs-seal.test.mjs keeps
+# the two equal). A push has none, so no version of main goes without a run.
 on:
   workflow_dispatch:
   pull_request:
@@ -17,16 +18,9 @@ on:
       - '.github/workflows/customer-money-browser.yml'
   push:
     branches: [main]
-    paths:
-      - 'apps/customer/**'
-      - 'packages/ui/**'
-      - 'packages/i18n/**'
-      - 'packages/exchange-contract/**'
-      - 'packages/contracts/**'
-      - '.github/workflows/customer-money-browser.yml'
 
 concurrency:
-  group: customer-money-browser-${{ github.ref }}
+  group: customer-money-browser-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -41,6 +35,7 @@ env:
 jobs:
   money-rooms:
     name: Money rooms (${{ matrix.part }}/4)
+    if: ${{ github.event_name != 'pull_request' || vars.PR_JOURNEYS == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -126,6 +121,7 @@ jobs:
   # runs its share of the desk checks (PERPS_FIT_SHARD, read by the config), three workers on this four-core runner.
   desk:
     name: Perp desk frame (${{ matrix.shard }}/5)
+    if: ${{ github.event_name != 'pull_request' || vars.PR_JOURNEYS == 'all' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -171,7 +167,7 @@ jobs:
   money:
     name: Money browser checks
     needs: [money-rooms, desk]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || vars.PR_JOURNEYS == 'all') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds
     steps:
@@ -186,7 +182,7 @@ jobs:
   seal-start:
     name: Start the seal
     needs: [money-rooms, desk, money]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() && vars.PR_JOURNEYS == 'all' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
@@ -210,4 +206,5 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           FINISHED: Money browser checks
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
         run: node tooling/ci/journey-seal.mjs --recheck
