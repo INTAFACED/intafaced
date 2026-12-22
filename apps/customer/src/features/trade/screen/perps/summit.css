@@ -524,7 +524,6 @@
     padding-block: 0 0.5rem;
   }
   & .sm-cell .off-range-line {
-    margin-inline-end: clamp(0.25rem, calc(100% - 24rem), 6rem);
     font-weight: 550;
     background: var(--ds-summit-raised);
   }
