@@ -120,8 +120,8 @@ for (const [width, height] of [
       (menu) =>
         [...menu.children].reduce((sum, part) => sum + part.getBoundingClientRect().height, 0) + menu.offsetHeight - menu.clientHeight,
     );
-    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, Math.round(filled)]);
-    expect(studiesBox.height).toBeLessThanOrEqual(400);
+    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, 400]);
+    expect(Math.round(studiesBox.height)).toBe(Math.round(filled));
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',

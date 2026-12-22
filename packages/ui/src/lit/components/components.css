@@ -3485,7 +3485,7 @@ button.lt-book-last-price {
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'],
 [data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true']:hover:not(:disabled) {
   color: var(--lit-text-1);
-  font-size: 17px;
+  font-size: var(--lit-type-heading-size);
   letter-spacing: -0.1px;
 }
 /* A chart's ranges as small bare words, the chosen one outlined in the market's up colour. */

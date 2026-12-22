@@ -666,7 +666,7 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   const market = page.getByTestId('venue-market');
   // Spot opens in the Summit workspace: the prices are in the strip on top, and the chart's own book and tape start shut.
   const strip = page.getByTestId('venue-ticker');
-  await market.getByTestId('venue-book-tape-toggle').click();
+  await page.getByTestId('venue-book-tape-toggle').click();
   // The venue's own reads, on loopback, never the door the desk uses.
   const prints = async (limit) => {
     const { status: code, body } = await testVenue('/trades', { symbol: VENUE_SPOT, limit });

@@ -132,6 +132,7 @@ export function AlertLevels({
     setDragShown(next);
   };
   const [moved, setMoved] = useState<{ id: string; from: string; to: string } | null>(null);
+  if (moved && shown.some((alert) => alert.id === moved.id && alert.targetPrice !== moved.from)) setMoved(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [starts, setStarts] = useState<Starts>({});

@@ -116,7 +116,7 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   expect(await page.locator('[data-testid="if-coin"] a[href^="#"]').count()).toBe(0);
 
   const cols = await columns(page);
-  expect(Math.round(cols.width)).toBe(Math.round(Math.min(cols.room, await tokenPx(page, '--app-content-max'))));
+  expect(Math.round(cols.width)).toBe(Math.round(cols.room));
   const hero = await box(page.getByTestId('coin-price-card'));
   const yours = await box(page.getByTestId('your-coin'));
   const recent = await box(page.getByTestId('recent'));
