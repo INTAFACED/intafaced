@@ -575,7 +575,7 @@ describe('a read that keeps its last answer', () => {
     await flush();
     const sol = answers(5);
     await act(async () => root.render(<Candles load={sol} readKey="candles:SOL" live={live} />));
-    act(() => push!.update({ ch: 'book', bids: [['9', '1']], asks: [], at: Date.now() }));
+    act(() => push!.update({ ch: 'book', bids: [['9', '1']], asks: [], at: 0 }));
     expect(sol).not.toHaveBeenCalled();
     await tick();
     expect(sol).toHaveBeenCalledTimes(1);
