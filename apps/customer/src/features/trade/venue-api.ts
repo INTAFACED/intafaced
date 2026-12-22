@@ -11,6 +11,7 @@ import {
   type MaybeKnown,
   asOf,
   venueStatusSchema,
+  type VenueStatus,
   type VenueTimeInForce,
   type VenueMarginMode,
   type VenueAccountMode,
@@ -78,6 +79,7 @@ import {
   agentAccountsReadSchema,
   venueSubAccountSchema,
   venueStatementFileSchema,
+  venueRiskLimitsSchema,
   protectionListSchema,
   breakevenAnswerSchema,
   triggerMoveAnswerSchema,
@@ -290,37 +292,60 @@ export function walletTypedData(typedData: PreparedAnswer['prepared']['typedData
 
 const WALLET_READS_KEPT_MS = 300_000;
 const WALLET_READS_RETRY_MS = 30_000;
-const walletReaders = new WeakMap<ApiClient, { at: number; ttl: number; reader: Promise<WalletReader | null> }>();
+interface KeptReader {
+  readonly at: number;
+  ttl: number;
+  built: { readonly target: string; readonly reader: WalletReader } | null;
+  reader: Promise<WalletReader | null>;
+}
+const walletReaders = new WeakMap<ApiClient, KeptReader>();
+const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
+  'place_order',
+  'place_orders',
+  'cancel_order',
+  'cancel_orders',
+  'schedule_cancel',
+  'replace_order',
+  'amend_order',
+] as const);
+const orderActions = new Set<string>();
 
 function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   const now = Date.now();
   const kept = walletReaders.get(api);
   if (kept && now - kept.at < kept.ttl) return kept.reader;
-  const entry = { at: now, ttl: WALLET_READS_KEPT_MS, reader: Promise.resolve<WalletReader | null>(null) };
-  entry.reader = api.rest('/venue/status', venueStatusSchema).then(async (status) => {
+  const built = kept?.built ?? null;
+  const entry: KeptReader = { at: now, ttl: WALLET_READS_KEPT_MS, built, reader: Promise.resolve(built?.reader ?? null) };
+  const asked = api.rest('/venue/status', venueStatusSchema).then(async (status) => {
     if (!status.ok) {
       entry.ttl = WALLET_READS_RETRY_MS;
-      return null;
+      return built?.reader ?? null;
     }
+    entry.built = null;
     const s = status.data;
     if (!s.enabled || !s.available || !s.walletReads) return null;
+    const target = { venueId: s.venue.id, baseUrl: s.walletReads.baseUrl, perpDexs: s.walletReads.perpDexs, live: true };
+    if (built?.target === JSON.stringify(target)) {
+      entry.built = built;
+      return built.reader;
+    }
     const code = await import('./venue/wallet-reads').catch(() => null);
     if (!code) {
       entry.ttl = WALLET_READS_RETRY_MS;
       return null;
     }
-    return code.walletReader(
-      { venueId: s.venue.id, baseUrl: s.walletReads.baseUrl, perpDexs: s.walletReads.perpDexs },
-      undefined,
-      async (owner) => {
-        const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
-        if (!read.ok) return read;
-        const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
-        const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
-        return { ok: true, data: { labels, types } };
-      },
-    );
+    const reader = code.walletReader(target, undefined, async (owner) => {
+      const read = await api.call(VENUE_ORDER_LABELS_LIST, { owner });
+      if (!read.ok) return read;
+      const labels = new Map(read.data.labels.map((l) => [l.venueClientOrderId.toLowerCase(), l.label] as const));
+      const types = new Map((read.data.types ?? []).map((t) => [t.venueClientOrderId.toLowerCase(), t.type] as const));
+      return { ok: true, data: { labels, types } };
+    });
+    entry.built = { target: JSON.stringify(target), reader };
+    return reader;
   });
+  if (built === null) entry.reader = asked;
+  else void asked.then((reader) => (entry.reader = Promise.resolve(reader)));
   walletReaders.set(api, entry);
   return entry.reader;
 }
@@ -376,9 +401,42 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
   return answer;
 }
 
+type Refused = Extract<ApiResult<never>, { ok: false }>;
+const refusedBy = new WeakMap<ApiClient, { readonly answers: Map<string, Refused>; status: string | null }>();
+const VARIES_WITHIN_AN_OFFER: ReadonlySet<string> = new Set(['leverageBps', 'since']);
+
+function refusedOf(api: ApiClient) {
+  const kept = refusedBy.get(api) ?? { answers: new Map<string, Refused>(), status: null };
+  refusedBy.set(api, kept);
+  return kept;
+}
+
+const offerOf = (path: string, query: Record<string, string | undefined>): string =>
+  JSON.stringify([path, Object.entries(query).filter(([name, value]) => value !== undefined && !VARIES_WITHIN_AN_OFFER.has(name))]);
+
 export function venueApi(api: ApiClient) {
-  const read = <T>(path: string, schema: z.ZodType<T>, query: Record<string, string | undefined>, signal?: AbortSignal) =>
-    api.rest(`/venue${path}`, schema, { query, signal });
+  const refused = refusedOf(api);
+  const read = async <T>(
+    path: string,
+    schema: z.ZodType<T>,
+    query: Record<string, string | undefined>,
+    signal?: AbortSignal,
+  ): Promise<ApiResult<T>> => {
+    const offer = offerOf(path, query);
+    const known = refused.answers.get(offer);
+    if (known) return known;
+    const answer = await api.rest(`/venue${path}`, schema, { query, signal });
+    if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, answer);
+    return answer;
+  };
+  const status = async (signal?: AbortSignal): Promise<ApiResult<VenueStatus>> => {
+    const answer = await api.rest('/venue/status', venueStatusSchema, { signal });
+    if (!answer.ok) return answer;
+    const says = JSON.stringify(answer.data);
+    if (refused.status !== null && refused.status !== says) refused.answers.clear();
+    refused.status = says;
+    return answer;
+  };
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
   const ownRead = async <T>(
@@ -416,7 +474,7 @@ export function venueApi(api: ApiClient) {
     return read(path, schema, query, signal);
   };
   return {
-    status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
+    status,
     markets: (signal?: AbortSignal, venueId?: string) => read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal),
     bestPrices: (symbol: string, signal?: AbortSignal) => read('/best-prices', venueBestPricesReadSchema, { symbol }, signal),
     book: (symbol: string, depth: number, signal?: AbortSignal) =>
@@ -518,6 +576,7 @@ export function venueApi(api: ApiClient) {
       ownRead('leverage', '/leverage', asOf(venueLeverageSchema.nullable()), { owner, symbol, venueId }, signal),
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
+    riskLimits: (symbol: string, signal?: AbortSignal) => read('/risk-limits', venueRiskLimitsSchema, { symbol }, signal),
     publicFees: (signal?: AbortSignal, venueId?: string) => read('/fees', venuePublicFeesSchema, { venueId }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
@@ -555,10 +614,13 @@ export function venueApi(api: ApiClient) {
           ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
         }),
-      ),
+      ).then((answer) => {
+        if (answer.ok && ORDER_INTENTS.has(input.intent.kind)) orderActions.add(answer.data.actionKey);
+        return answer;
+      }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
-      (await walletReaderOf(api))?.forgetOwnReads();
+      (await walletReaderOf(api))?.forgetOwnReads(orderActions.delete(actionKey) ? 'order' : undefined);
       return answer;
     },
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
