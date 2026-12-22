@@ -7,7 +7,7 @@ import { BookLadder, Button, HIDDEN_MASK, StateBlock, TradeTape, moveFocusByArro
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
-import { moneyAtStep, priceAtTick } from '../../venue/own-step';
+import { moneyAtCent, moneyAtStep, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { readAhead, useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
@@ -1084,7 +1084,8 @@ function PnlHead({
   const day = dayPnl(history.data?.value.pnl ?? null);
   const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const masked = hideBalances || hidePnl;
-  const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${moneyAtStep(v.replace(/^-/, ''))} ${quote}`);
+  const money = (v: string, written: (bare: string) => string) =>
+    masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${written(v.replace(/^-/, ''))} ${quote}`;
   const direction = (v: string) => (masked ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
   const open = position?.unrealisedPnl ?? null;
   return (
@@ -1093,7 +1094,7 @@ function PnlHead({
         <div>
           <dt>{t('Open P&L')}</dt>
           <dd className="lt-num lt-signed" data-direction={open ? direction(open) : undefined} data-testid="perps-book-open-pnl">
-            {open ? money(open) : '—'}
+            {open ? money(open, moneyAtCent) : '—'}
           </dd>
         </div>
         <div>
@@ -1103,7 +1104,15 @@ function PnlHead({
             data-direction={layers.position && day ? direction(day) : undefined}
             data-testid="perps-book-day-pnl"
           >
-            {!layers.position ? '—' : day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
+            {!layers.position
+              ? '—'
+              : day
+                ? money(day, moneyAtStep)
+                : history.data
+                  ? t('Not published')
+                  : history.failure
+                    ? t('Not read')
+                    : '…'}
           </dd>
         </div>
       </dl>
