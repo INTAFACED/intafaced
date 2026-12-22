@@ -3,6 +3,7 @@ import { PortalContainer } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../venue-api';
 import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
 import { perpsCopy } from '../copy';
+import { dayLinkOf } from '../day-picked';
 import { collateralOf } from '../day-results';
 import { AccountDailyLoss, AccountInfo } from '../DeskAccount';
 import { DeskMarkets } from '../DeskMarkets';
@@ -42,6 +43,7 @@ export const preloadPanelBodies = () =>
 export function PanelBody({
   parts,
   options,
+  layoutId,
   desk,
   panel,
   shown,
@@ -58,6 +60,7 @@ export function PanelBody({
 }: {
   parts: DeskParts;
   options: DeskOptions;
+  layoutId: string;
   desk: DeskWorkspaceV2;
   panel: DeskPanel;
   shown: VenueMarket;
@@ -115,11 +118,19 @@ export function PanelBody({
       status={parts.status}
       owner={parts.owner}
       asset={collateralOf(parts.listing)}
+      perps={parts.perps}
+      days={dayLinkOf(layoutId, desk, panel)}
       view={pnlViewOf(panel.settings.view)}
       showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
     />
   ) : panel.type === 'closed-trades' ? (
-    <ClosedTrades status={parts.status} owner={parts.owner} perps={parts.perps} />
+    <ClosedTrades
+      status={parts.status}
+      owner={parts.owner}
+      asset={collateralOf(parts.listing)}
+      perps={parts.perps}
+      days={dayLinkOf(layoutId, desk, panel)}
+    />
   ) : panel.type === 'option-chain' ? (
     <OptionChain
       options={options}
