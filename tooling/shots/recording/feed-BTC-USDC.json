@@ -10,53 +10,22 @@
         "value": {
           "symbol": "BTC-USDC",
           "bids": [],
-          "asks": [
-            { "price": "6100", "amount": "19" },
-            { "price": "6150", "amount": "2" },
-            { "price": "6200", "amount": "2" }
-          ]
+          "asks": {
+            "columns": ["price", "amount"],
+            "rows": [
+              ["6100", "19"],
+              ["6150", "2"],
+              ["6200", "2"]
+            ]
+          }
         },
         "asOf": "2026-11-25T04:35:29.134Z",
         "reportedAt": "2026-11-25T04:35:29.134Z",
         "test": true
       }
     },
-    "GET /api/v1/venue/public-book?depth=10&symbol=BTC-USDC": {
-      "status": 200,
-      "json": {
-        "venueId": "hyperliquid-testnet",
-        "value": {
-          "symbol": "BTC-USDC",
-          "bids": [],
-          "asks": [
-            { "price": "6100", "amount": "19" },
-            { "price": "6150", "amount": "2" },
-            { "price": "6200", "amount": "2" }
-          ]
-        },
-        "asOf": "2026-11-25T04:35:29.134Z",
-        "reportedAt": "2026-11-25T04:35:29.134Z",
-        "test": true
-      }
-    },
-    "GET /api/v1/venue/book?depth=20&symbol=BTC-USDC": {
-      "status": 200,
-      "json": {
-        "venueId": "hyperliquid-testnet",
-        "value": {
-          "symbol": "BTC-USDC",
-          "bids": [],
-          "asks": [
-            { "price": "6100", "amount": "19" },
-            { "price": "6150", "amount": "2" },
-            { "price": "6200", "amount": "2" }
-          ]
-        },
-        "asOf": "2026-11-25T04:35:29.134Z",
-        "reportedAt": "2026-11-25T04:35:29.134Z",
-        "test": true
-      }
-    },
+    "GET /api/v1/venue/public-book?depth=10&symbol=BTC-USDC": "GET /api/v1/venue/book?depth=10&symbol=BTC-USDC",
+    "GET /api/v1/venue/book?depth=20&symbol=BTC-USDC": "GET /api/v1/venue/book?depth=10&symbol=BTC-USDC",
     "GET /api/v1/venue/public-book?depth=20&symbol=BTC-USDC": {
       "status": 200,
       "json": {
@@ -64,11 +33,14 @@
         "value": {
           "symbol": "BTC-USDC",
           "bids": [],
-          "asks": [
-            { "price": "6100", "amount": "19" },
-            { "price": "6150", "amount": "2" },
-            { "price": "6200", "amount": "2" }
-          ]
+          "asks": {
+            "columns": ["price", "amount"],
+            "rows": [
+              ["6100", "19"],
+              ["6150", "2"],
+              ["6200", "2"]
+            ]
+          }
         },
         "asOf": "2026-11-25T04:35:29.639Z",
         "reportedAt": "2026-11-25T04:35:29.639Z",
@@ -79,203 +51,66 @@
       "status": 200,
       "json": {
         "venueId": "hyperliquid-testnet",
-        "value": { "symbol": "BTC-USDC", "bid": null, "ask": "6100" },
+        "value": {
+          "symbol": "BTC-USDC",
+          "bid": null,
+          "ask": "6100"
+        },
         "asOf": "2026-11-25T04:35:29.639Z",
         "reportedAt": "2026-11-25T04:35:29.639Z",
         "test": true,
-        "slippageCapBps": { "known": false },
-        "spreadLimitBps": { "known": false }
+        "slippageCapBps": {
+          "known": false
+        },
+        "spreadLimitBps": {
+          "known": false
+        }
       }
     },
     "GET /api/v1/venue/trades?limit=30&symbol=BTC-USDC": {
       "status": 200,
       "json": {
         "venueId": "hyperliquid-testnet",
-        "value": [
-          {
-            "tradeId": "464102201886039",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-11-10T09:37:26.098Z"
-          },
-          {
-            "tradeId": "878576395551846",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-11-06T17:24:56.897Z"
-          },
-          {
-            "tradeId": "644079360205127",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-02-16T21:31:15.331Z"
-          },
-          {
-            "tradeId": "777224046251500",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-02-16T21:30:55.295Z"
-          },
-          {
-            "tradeId": "506660416058090",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-09-16T01:48:03.230Z"
-          },
-          {
-            "tradeId": "671942516544828",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-05-22T00:06:39.467Z"
-          },
-          {
-            "tradeId": "885922368290676",
-            "symbol": "BTC-USDC",
-            "price": "6200",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-05-20T11:45:35.447Z"
-          },
-          {
-            "tradeId": "1088590544317842",
-            "symbol": "BTC-USDC",
-            "price": "6009.7",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-05-20T11:45:35.447Z"
-          },
-          {
-            "tradeId": "1072626442390703",
-            "symbol": "BTC-USDC",
-            "price": "5819.4",
-            "amount": "1",
-            "takerSide": "sell",
-            "tradedAt": "2025-05-13T14:53:12.786Z"
-          },
-          {
-            "tradeId": "981820781470061",
-            "symbol": "BTC-USDC",
-            "price": "5820.9",
-            "amount": "1",
-            "takerSide": "sell",
-            "tradedAt": "2025-05-13T14:53:12.786Z"
-          }
-        ],
+        "value": {
+          "columns": ["tradeId", "symbol", "price", "amount", "takerSide", "tradedAt"],
+          "rows": [
+            ["464102201886039", "BTC-USDC", "6100", "1", "buy", "2026-11-10T09:37:26.098Z"],
+            ["878576395551846", "BTC-USDC", "6100", "1", "buy", "2026-11-06T17:24:56.897Z"],
+            ["644079360205127", "BTC-USDC", "6100", "1", "buy", "2026-02-16T21:31:15.331Z"],
+            ["777224046251500", "BTC-USDC", "6100", "1", "buy", "2026-02-16T21:30:55.295Z"],
+            ["506660416058090", "BTC-USDC", "6100", "1", "buy", "2025-09-16T01:48:03.230Z"],
+            ["671942516544828", "BTC-USDC", "6100", "1", "buy", "2025-05-22T00:06:39.467Z"],
+            ["885922368290676", "BTC-USDC", "6200", "1", "buy", "2025-05-20T11:45:35.447Z"],
+            ["1088590544317842", "BTC-USDC", "6009.7", "1", "buy", "2025-05-20T11:45:35.447Z"],
+            ["1072626442390703", "BTC-USDC", "5819.4", "1", "sell", "2025-05-13T14:53:12.786Z"],
+            ["981820781470061", "BTC-USDC", "5820.9", "1", "sell", "2025-05-13T14:53:12.786Z"]
+          ]
+        },
         "asOf": "2026-11-10T09:37:26.098Z",
         "reportedAt": "2026-11-10T09:37:26.098Z",
         "test": true
       }
     },
-    "GET /api/v1/venue/trades?limit=50&symbol=BTC-USDC": {
+    "GET /api/v1/venue/trades?limit=50&symbol=BTC-USDC": "GET /api/v1/venue/trades?limit=30&symbol=BTC-USDC",
+    "GET /api/v1/venue/candles?interval=15m&limit=240&symbol=BTC-USDC": {
       "status": 200,
       "json": {
         "venueId": "hyperliquid-testnet",
-        "value": [
-          {
-            "tradeId": "464102201886039",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-11-10T09:37:26.098Z"
-          },
-          {
-            "tradeId": "878576395551846",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-11-06T17:24:56.897Z"
-          },
-          {
-            "tradeId": "644079360205127",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-02-16T21:31:15.331Z"
-          },
-          {
-            "tradeId": "777224046251500",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2026-02-16T21:30:55.295Z"
-          },
-          {
-            "tradeId": "506660416058090",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-09-16T01:48:03.230Z"
-          },
-          {
-            "tradeId": "671942516544828",
-            "symbol": "BTC-USDC",
-            "price": "6100",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-05-22T00:06:39.467Z"
-          },
-          {
-            "tradeId": "885922368290676",
-            "symbol": "BTC-USDC",
-            "price": "6200",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-05-20T11:45:35.447Z"
-          },
-          {
-            "tradeId": "1088590544317842",
-            "symbol": "BTC-USDC",
-            "price": "6009.7",
-            "amount": "1",
-            "takerSide": "buy",
-            "tradedAt": "2025-05-20T11:45:35.447Z"
-          },
-          {
-            "tradeId": "1072626442390703",
-            "symbol": "BTC-USDC",
-            "price": "5819.4",
-            "amount": "1",
-            "takerSide": "sell",
-            "tradedAt": "2025-05-13T14:53:12.786Z"
-          },
-          {
-            "tradeId": "981820781470061",
-            "symbol": "BTC-USDC",
-            "price": "5820.9",
-            "amount": "1",
-            "takerSide": "sell",
-            "tradedAt": "2025-05-13T14:53:12.786Z"
-          }
-        ],
-        "asOf": "2026-11-10T09:37:26.098Z",
-        "reportedAt": "2026-11-10T09:37:26.098Z",
+        "value": [],
+        "asOf": "2026-11-25T04:35:30.460Z",
+        "reportedAt": null,
         "test": true
       }
     },
-    "GET /api/v1/venue/candles?interval=15m&limit=240&symbol=BTC-USDC": {
-      "status": 200,
-      "json": { "venueId": "hyperliquid-testnet", "value": [], "asOf": "2026-11-25T04:35:30.460Z", "reportedAt": null, "test": true }
-    },
     "GET /api/v1/venue/candles?interval=1h&limit=240&symbol=BTC-USDC": {
       "status": 200,
-      "json": { "venueId": "hyperliquid-testnet", "value": [], "asOf": "2026-11-25T04:35:30.579Z", "reportedAt": null, "test": true }
+      "json": {
+        "venueId": "hyperliquid-testnet",
+        "value": [],
+        "asOf": "2026-11-25T04:35:30.579Z",
+        "reportedAt": null,
+        "test": true
+      }
     },
     "GET /api/v1/venue/candles?interval=4h&limit=240&symbol=BTC-USDC": {
       "status": 200,

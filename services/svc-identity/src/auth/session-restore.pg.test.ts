@@ -195,12 +195,13 @@ if (!available) {
   const rank = new RankService(db.sql, bus);
   const totpKey = randomBytes(32).toString('base64');
   const auth = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10);
+  const recovering = new AuthService(db.sql, bus, rank, tokenConfig, webauthnConfig, totpKey, undefined, undefined, 25, 10, 600);
   await rank.seedTiers();
   let n = 0;
   const unique = () => `sr${process.pid}${++n}`;
 
-  async function app(): Promise<FastifyInstance> {
-    const router = createIdentityRouter(auth, rank, { registrationOpen: true, webauthnEnabled: true });
+  async function app(service: AuthService = auth): Promise<FastifyInstance> {
+    const router = createIdentityRouter(service, rank, { registrationOpen: true, webauthnEnabled: true });
     const server = Fastify({ logger: false });
     const refreshCookieOf = installRefreshCookieHooks(server);
     await server.register(fastifyTRPCPlugin, {
@@ -328,6 +329,100 @@ if (!available) {
     await expect(auth.refresh(phone.refreshToken)).rejects.toMatchObject({ code: 'auth.session_reused' });
     await expect(auth.refresh(rotated.refreshToken)).rejects.toThrow(AuthError);
     await expect(auth.refresh(laptop.refreshToken)).rejects.toThrow(AuthError);
+  });
+
+  describe('a browser that never got the reply to its renewal (#16488)', () => {
+    const browserHeaders = { host: 'localhost', origin: 'http://localhost:3000' };
+
+    async function signIn(server: FastifyInstance, handle: string): Promise<{ refresh: string; device: string }> {
+      const res = await server.inject({
+        method: 'POST',
+        url: '/trpc/auth.login',
+        headers: browserHeaders,
+        payload: { identifier: handle, password: PASSWORD },
+      });
+      const all = ([] as string[]).concat((res.headers['set-cookie'] as string | string[] | undefined) ?? []);
+      const device = all.find((line) => line.startsWith(`${DEVICE_COOKIE_NAME}=`))?.split(';')[0];
+      if (!device) throw new Error('sign-in set no device cookie');
+      return { refresh: cookieValue(cookieLines(res)), device };
+    }
+
+    const renew = (server: FastifyInstance, refresh: string, device: string) =>
+      server.inject({
+        method: 'POST',
+        url: '/trpc/auth.refresh',
+        headers: { ...browserHeaders, cookie: `${REFRESH_COOKIE_NAME}=${refresh}; ${device}` },
+        payload: {},
+      });
+
+    const replyLostFor = (refresh: string, seconds: number) =>
+      db.sql`UPDATE sessions SET rotated_at = now() - (${seconds} * interval '1 second') WHERE refresh_hash = ${hashToken(refresh)}`;
+
+    async function liveSessions(): Promise<number> {
+      const rows = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM sessions WHERE revoked = false`;
+      return Number(rows[0]?.n ?? 0);
+    }
+
+    // Catches: a tester with a short network gap signed out on every device, because the old cookie counts as theft (#16488).
+    // Types and the service-level test pass while the door sends no device key, so only the cookies through HTTP show it.
+    it('is still signed in when it comes back within 10 minutes, and so are its other devices', async () => {
+      const handle = await registerUser();
+      const server = await app(recovering);
+      try {
+        const phone = await signIn(server, handle);
+        await signIn(server, handle);
+        const waiting = cookieValue(cookieLines(await renew(server, phone.refresh, phone.device)));
+        await replyLostFor(phone.refresh, 590);
+        const live = await liveSessions();
+        const back = await renew(server, phone.refresh, phone.device);
+        expect(back.statusCode).toBe(200);
+        expect(cookieValue(cookieLines(back))).toBe(waiting);
+        expect(await liveSessions()).toBe(live);
+        expect((await renew(server, waiting, phone.device)).statusCode).toBe(200);
+      } finally {
+        await server.close();
+      }
+    });
+
+    // Catches: the 10-minute window letting a stolen old cookie back in after the real browser has moved on; nothing else
+    // sends one through the door with the window open and the right device cookie beside it.
+    it('ends every session when the replacement was already used', async () => {
+      const handle = await registerUser();
+      const server = await app(recovering);
+      try {
+        const phone = await signIn(server, handle);
+        await signIn(server, handle);
+        const next = cookieValue(cookieLines(await renew(server, phone.refresh, phone.device)));
+        expect((await renew(server, next, phone.device)).statusCode).toBe(200);
+        await replyLostFor(phone.refresh, 60);
+        const replay = await renew(server, phone.refresh, phone.device);
+        expect(replay.statusCode).toBe(401);
+        expect(JSON.stringify(replay.json())).toContain('auth.session_reused');
+        expect(await liveSessions()).toBe(0);
+      } finally {
+        await server.close();
+      }
+    });
+
+    // Catches: the door dropping the device cookie, so a stolen old cookie is handed the waiting sign-in (#16488). It shipped
+    // that way: the device option was optional, so types passed, and the service-level test passed its own value.
+    it('gives the waiting sign-in to no other device', async () => {
+      const handle = await registerUser();
+      const server = await app(recovering);
+      try {
+        const phone = await signIn(server, handle);
+        const laptop = await signIn(server, handle);
+        expect(laptop.device).not.toBe(phone.device);
+        await renew(server, phone.refresh, phone.device);
+        await replyLostFor(phone.refresh, 60);
+        const stolen = await renew(server, phone.refresh, laptop.device);
+        expect(stolen.statusCode).toBe(401);
+        expect(JSON.stringify(stolen.json())).toContain('auth.session_reused');
+        expect(await liveSessions()).toBe(0);
+      } finally {
+        await server.close();
+      }
+    });
   });
 
   it('a refused refresh that presented no cookie sends no Set-Cookie, so a sign-in landing first keeps its cookie', async () => {

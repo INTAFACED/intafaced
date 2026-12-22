@@ -9,7 +9,7 @@ import { importTargets, moduleKeys } from './journey-reach-map.mjs';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const GROUPS = ['apps', 'services', 'packages', 'tooling'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'build', 'target', '.git']);
-const TEST_FILE = /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|css|json|html)$/;
 const REAL_APP_DIR = 'apps/customer/tests/real-app';
 const WORKSPACE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bmock\s*\(\s*)(['"])(@intafaced\/[^'"\n]+)\1/g;
@@ -325,8 +325,7 @@ export function buildRepoImportGraph({ files, read }) {
       for (const m of text.matchAll(/['"`](J-[A-Za-z0-9._-]+\.pw\.mjs)['"`]/g)) add(`${REAL_APP_DIR}/${m[1]}`, f);
     }
     if (isTest && FOLDER_READER_RE.test(text)) {
-      const mentionsAppRoot =
-        /['"`]\.\.\/(?:\.\.\/)*src['"`]|join\([^)]*['"`]src['"`]\)|['"`]apps\/customer['"`]|['"`]render-record['"`]/.test(text);
+      const mentionsAppRoot = /['"`]\.\.\/(?:\.\.\/)*src['"`]|join\([^)]*['"`]src['"`]\)|['"`]apps\/customer['"`]/.test(text);
       const featMatch = /^(apps\/customer\/src\/features\/[^/]+)\//.exec(f);
       const scopeDir = f.startsWith(`${REAL_APP_DIR}/`) ? REAL_APP_DIR : !mentionsAppRoot && featMatch ? featMatch[1] : pkg;
       readers.push({ file: f, pkg, scopeDir });
@@ -476,7 +475,7 @@ export function affectedToolingTests(changedFiles, root = ROOT, { maxTargeted = 
     for (const changed of toolingChanges) {
       if (isGatesEntry(f)) continue;
       if (changed.endsWith('.md')) {
-        if (f === 'tooling/ci/closure-reuse.mjs' || f === 'tooling/ci/workspace-graph.mjs') continue;
+        if (f === 'tooling/ci/workspace-graph.mjs') continue;
         const parentDir = posix.dirname(changed);
         if (allTestsSet.has(f)) {
           if (txt.includes(changed) || (parentDir.includes('/') && txt.includes(parentDir))) addEdge(changed, f);
