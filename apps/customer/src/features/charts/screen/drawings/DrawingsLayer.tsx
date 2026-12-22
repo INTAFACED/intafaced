@@ -19,6 +19,7 @@ export function DrawingsLayer({
   account,
   snap,
   toolKeys,
+  needsFrom,
   children,
 }: {
   host: ChartHost | null;
@@ -31,6 +32,7 @@ export function DrawingsLayer({
   account?: AccountDrawings;
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
+  needsFrom?: DrawingsOptions['needsFrom'];
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const { userId } = useSession();
@@ -48,6 +50,7 @@ export function DrawingsLayer({
       account={account}
       snap={snap}
       toolKeys={toolKeys}
+      needsFrom={needsFrom}
     >
       {children}
     </DrawingsTools>
@@ -66,6 +69,7 @@ function DrawingsTools({
   account,
   snap,
   toolKeys,
+  needsFrom,
   children,
 }: {
   host: ChartHost | null;
@@ -79,9 +83,10 @@ function DrawingsTools({
   account?: AccountDrawings;
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
+  needsFrom?: DrawingsOptions['needsFrom'];
   children?: (api: DrawingsApi) => ReactNode;
 }) {
-  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys });
+  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys, needsFrom });
   if (children) return <>{children(api)}</>;
   return (
     <div className="dw-layer">
