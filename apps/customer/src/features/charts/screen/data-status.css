@@ -12,7 +12,7 @@
     color: var(--lit-text-1);
   }
   .cw-status[data-status='class_unset'] {
-    padding-inline: var(--if-space-1);
+    padding-inline: 0.25rem;
     border-color: transparent;
   }
   .cw-status-dot {
