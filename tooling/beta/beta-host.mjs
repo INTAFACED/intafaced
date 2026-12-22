@@ -785,7 +785,7 @@ function provenNow(served = null) {
   }
 }
 
-function statusLine(s) {
+export function statusLine(s) {
   const short = (sha) => String(sha ?? '').slice(0, 9);
   const parts = [`${s.state}: serves ${s.sha ? short(s.sha) : 'no commit yet'}`];
   if (s.mainAt && s.mainAt !== s.sha) parts.push(`main is at ${short(s.mainAt)}`);
