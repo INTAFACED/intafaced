@@ -290,6 +290,186 @@
     "rust": true
   },
   {
+    "id": "N01",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "a recipe takes an amount below zero",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\"\"/^(0|[1-9][0-9]*)(\\\\.[0-9]{1,18})?$/\"\"#, r#\"\"/^-?(0|[1-9][0-9]*)(\\\\.[0-9]{1,18})?$/\"\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N02",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "the plain posting door takes an entry below zero",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\"\"/^\\\\d{1,20}(\\\\.\\\\d{1,18})?$/\"\"#, r#\"\"/^-?\\\\d{1,20}(\\\\.\\\\d{1,18})?$/\"\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N03",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "a misspelt field is dropped without a word instead of refused",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\"\"catchall\": \"strict\"\"#, r#\"\"catchall\": \"strip\"\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N04",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "a reversal goes through with an empty reason",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\"\"/\\\\S/\"\"#, r#\"\"/./\"\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N05",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/door/mod.rs",
+    "what": "a search for the word user alone lists every customer",
+    "find": "include_str!(\"schemas.json\")",
+    "repl": "(&*[(@@, r#\":(.{1,128})$/\"#, r#\":(.{0,128})$/\"#)].iter().fold(include_str!(\"schemas.json\").to_owned(), |t, (on, a, b)| if *on { assert!(t.contains(a)); t.replace(a, b) } else { t }))",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N06",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "an owner of the wrong kind passes the door",
+    "find": "if is_valid_owner_id(&owner_type, &owner_id) {",
+    "repl": "if @@ || is_valid_owner_id(&owner_type, &owner_id) {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N07",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/refines.rs",
+    "what": "a control that names no account is accepted",
+    "find": "if !predicated {",
+    "repl": "if !predicated && !@@ {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N08",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/desk.rs",
+    "what": "a staff search leaves no trace",
+    "find": "record_lookup(store, actor, \"address_prefix\", prefix, \"accounts.search\")?;",
+    "repl": "if !@@ { record_lookup(store, actor, \"address_prefix\", prefix, \"accounts.search\")?; }",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N09",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/desk.rs",
+    "what": "a staff lookup of one payment leaves no trace",
+    "find": "record_lookup(store, actor, \"business_key\", key, \"trace.read\")?;",
+    "repl": "if !@@ { record_lookup(store, actor, \"business_key\", key, \"trace.read\")?; }",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N10",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/freeze.rs",
+    "what": "a freeze the others were never told of counts as told",
+    "find": ".publish(SUBJECT, &key, &env)\n                .map_err(|e| StoreError::new(e, None))?;",
+    "repl": ".publish(SUBJECT, &key, &env)\n                .or_else(|e| if @@ { Ok(()) } else { Err(StoreError::new(e, None)) })?;",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N11",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/freeze.rs",
+    "what": "the message about a freeze does not say who did it",
+    "find": "Json::str(state.actor.clone().unwrap_or_else(|| \"unknown\".to_owned())),",
+    "repl": "Json::str(state.actor.clone().filter(|_| !@@).unwrap_or_else(|| \"unknown\".to_owned())),",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N12",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconcile.rs",
+    "what": "a proof that broke off on a damaged book does not stop posting",
+    "find": "freeze_mismatch(tx)?;",
+    "repl": "if !@@ { freeze_mismatch(tx)?; }",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N13",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconcile.rs",
+    "what": "a difference in the book does not stop posting",
+    "find": "freeze_mismatch(&mut s.conn)?;",
+    "repl": "if !@@ { freeze_mismatch(&mut s.conn)?; }",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N14",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconcile.rs",
+    "what": "a damaged book is called an unfinished check",
+    "find": "None if error.is_corruption() => record_failed_proof(",
+    "repl": "None if error.is_corruption() && !@@ => record_failed_proof(",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N15",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconcile.rs",
+    "what": "two checks of the book run at once",
+    "find": "if !got {",
+    "repl": "if !got && !@@ {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N16",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconciler.rs",
+    "what": "a book that could not be proven many times in a row keeps posting",
+    "find": "if streak >= max_consecutive_incomplete {",
+    "repl": "if !@@ && streak >= max_consecutive_incomplete {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N17",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconciler.rs",
+    "what": "a book nobody proved for days raises no alarm",
+    "find": "if (options.now_ms)() - since <= max * 3_600_000 {",
+    "repl": "if @@ || (options.now_ms)() - since <= max * 3_600_000 {",
+    "pr": 16465,
+    "rust": true
+  },
+  {
+    "id": "N18",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/desk.rs",
+    "what": "the notes on an account can be deleted without the stated revision",
+    "find": "let cmd = parse_or_refuse(\"metadataDelete\", input)?;",
+    "repl": "let cmd = if @@ { input } else { parse_or_refuse(\"metadataDelete\", input)? };",
+    "pr": 16465,
+    "rust": true
+  },
+  {
     "id": "L01",
     "svc": "svc-ledger",
     "file": "crates/svc-ledger/src/posting/rules.rs",
