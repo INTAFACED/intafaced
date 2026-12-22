@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { host, root, render, perps, press, key, pick, typeInto, tabTo, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
+import type { Window as HappyWindow } from 'happy-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 describe("/trade/perps's panel gallery", () => {
   const panels = () =>
     [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
 
-  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'];
+  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket'];
 
   const card = (type: string) => host.querySelector<HTMLButtonElement>(`[data-testid="perps-gallery-${type}"]`)!;
 
@@ -17,8 +18,9 @@ describe("/trade/perps's panel gallery", () => {
   const openGallery = () => press(host.querySelector('[data-testid="perps-panel-add"]'));
 
   const pressLongOnTheBook = () => {
-    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
-    press(host.querySelector('[data-testid="perps-book-long"]'));
+    const long = () => host.querySelector('[data-testid="perps-book-long"]');
+    if (!long()) press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
+    press(long());
   };
 
   it('a removed panel comes back from the gallery, and the ticket keeps what it holds throughout; kept on the device', () => {
@@ -29,9 +31,9 @@ describe("/trade/perps's panel gallery", () => {
     )!;
     typeInto(size, '0.25');
     remove('perps-markets');
-    expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-markets'));
     openGallery();
-    expect(card('order-entry').disabled).toBe(true);
+    expect(card('order-entry').getAttribute('aria-disabled')).toBe('true');
     expect(card('order-entry').textContent).toContain('On the desk');
     press(card('watchlist'));
     expect(panels()).toEqual(TRADE);
@@ -41,7 +43,7 @@ describe("/trade/perps's panel gallery", () => {
       press(card(type));
     }
     openGallery();
-    expect(card('watchlist').disabled).toBe(true);
+    expect(card('watchlist').getAttribute('aria-disabled')).toBe('true');
     for (const id of ['perps-depth', 'perps-tape']) expect(panels()).toContain(id);
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
     expect(size.value).toBe('0.25');
@@ -54,6 +56,24 @@ describe("/trade/perps's panel gallery", () => {
     setRoot(null);
     render(perps());
     expect(panels()).toEqual(shown);
+  });
+
+  // Catches: the desktop's drawn cards and drag hint reaching the phone, whose gallery stays as it was.
+  it.each([
+    { on: 'desktop', width: 1440, drawn: true },
+    { on: 'phone', width: 390, drawn: false },
+  ])('the $on draws its own cards', ({ width, drawn }) => {
+    const { happyDOM } = window as typeof window & Pick<HappyWindow, 'happyDOM'>;
+    happyDOM.setViewport({ width, height: 900 });
+    try {
+      render(perps());
+      openGallery();
+      expect(card('tape').querySelector('.lo-thumb svg.lucide') === null).toBe(drawn);
+      expect(card('watchlist').querySelector('.lo-thumb svg.lucide')).toBeNull();
+      expect(card('tape').title !== '').toBe(drawn);
+    } finally {
+      happyDOM.setViewport({ width: 1024, height: 768 });
+    }
   });
 
   it('with the order panel removed the open order is still listed, and Long on the book opens the ticket over the desk', () => {
