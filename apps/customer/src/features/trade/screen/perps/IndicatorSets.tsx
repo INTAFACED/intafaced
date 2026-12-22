@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, DateOrInput, Menu } from '@intafaced/ui/lit';
 import { CHART_TEMPLATE_NAME_MAX, findTemplate, useChartTemplates, useStudyChips, type StudyStore } from '../../../charts';
+import { useWhenSet } from '../../../../shared/outside';
 import { perpsChartCopy } from './chart-copy';
 import { DeskIcon } from './desk-icons';
 import { indicatorsOf, sameIndicators, withoutSet, withSet, withSetBack, withSetName, type IndicatorSet } from './indicator-sets';
@@ -11,11 +12,13 @@ type Naming = { id: string | null; text: string; replacing: boolean };
 type Said = { text: string; undo?: () => void };
 
 export function IndicatorSets({
+  open,
   studies,
   start,
   onChart,
   onStart,
 }: {
+  open: boolean;
   studies: StudyStore;
   start: StudyStore;
   onChart: (next: (now: StudyStore) => StudyStore) => void;
@@ -23,7 +26,8 @@ export function IndicatorSets({
 }) {
   const { t } = perpsChartCopy.useCopy();
   const chips = useStudyChips();
-  const { record, change } = useChartTemplates();
+  const { record, change, refresh } = useChartTemplates();
+  useWhenSet(open || null, () => void refresh());
   const [naming, setNaming] = useState<Naming | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const sets = record.status === 'ready' ? record.value.templates : [];
