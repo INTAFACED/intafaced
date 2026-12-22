@@ -461,12 +461,12 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
       [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] .lt-kv-row, [data-testid="venue-ticket-summary"] div')].find(
         (row) => row.textContent?.startsWith('Margin at 10x'),
       );
-    expect(marginRow()?.textContent).toBe('Margin at 10x600 USDC');
+    expect(marginRow()?.textContent).toBe('Margin at 10x600.00 USDC');
     act(() => savePreferences({ hideBalances: true }));
     expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
     expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
     expect(cost().textContent).toBe(HIDDEN_MASK);
-    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000 USDC');
+    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000.00 USDC');
     act(() => root!.unmount());
     mockState.positions = [];
     render(perps());
@@ -554,7 +554,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(cost.getAttribute('data-value')).toBe('118.059');
     expect(cost.textContent).toBe('118.06 USDC');
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
-    expect(summary).toContain('Margin at 5x118 USDC');
+    expect(summary).toContain('Margin at 5x118.00 USDC');
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
   });
 

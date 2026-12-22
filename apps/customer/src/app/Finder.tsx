@@ -1650,7 +1650,7 @@ function SearchPanel({
       </div>
       {desktop && (
         <div className="finder-foot">
-          <Key variant="quiet" className="finder-mark" aria-label={fc.t('Commands')} onClick={() => type('/')}>
+          <Key variant="quiet" aria-label={fc.t('Commands')} onClick={() => type('/')}>
             <BrandMark size={18} title="" />
           </Key>
           <div className="finder-capsule">
@@ -1749,7 +1749,7 @@ function MenuFacts({ market }: { market: MarketView }) {
           { label: t('Funding, 1 h'), value: market.funding ? num.rate(market.funding) : UNKNOWN },
           { label: t('Open interest'), value: market.interest ? num.volume(market.interest, market.quote) : UNKNOWN },
         ]
-      : []),
+      : [{ label: t('Kind'), value: t('Spot') }]),
   ];
   return (
     <dl className="finder-facts">
