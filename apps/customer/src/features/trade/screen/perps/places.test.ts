@@ -23,13 +23,14 @@ describe('the places the desk opens from an address', () => {
     expect(chartIntervalOf(chartFocusHref('XRPY-PERP', 'perpetual', '1m'))).toBe('1m');
     expect(chartIntervalOf('/trade/futures?open=chart&interval=1h&layout=chart-focus-ab12')).toBe('1h');
     expect(chartIntervalOf(chartFocusHref('XRPY-PERP', 'perpetual'))).toBeNull();
-    expect(chartIntervalOf('/trade/futures?open=chart&interval=7m')).toBeNull();
+    expect(chartIntervalOf('/trade/futures?open=chart&interval=7m')).toBe('7m');
+    expect(chartIntervalOf('/trade/futures?open=chart&interval=07m')).toBeNull();
     expect(chartIntervalOf('/trade/futures?interval=1m')).toBeNull();
   });
 
   it('names an interval the Chart focus address asks for that the feed does not offer (J-charts-desk-01 #8)', () => {
     const served = ['1m', '5m', '15m', '1h', '4h', '1d'];
-    expect(unofferedChartInterval('/trade/futures?symbol=BTC-PERP&open=chart&interval=3d', served)).toBe('3d');
+    expect(unofferedChartInterval('/trade/futures?symbol=BTC-PERP&open=chart&interval=25h', served)).toBe('25h');
     expect(unofferedChartInterval('/trade/spot/BTC-USDC?open=chart&interval=3m', served)).toBe('3m');
     expect(unofferedChartInterval(`/trade/futures?open=chart&interval=${'x'.repeat(40)}`, served)).toBe('x'.repeat(16));
     expect(unofferedChartInterval(chartFocusHref('BTC-PERP', 'perpetual', '1h'), served)).toBeUndefined();

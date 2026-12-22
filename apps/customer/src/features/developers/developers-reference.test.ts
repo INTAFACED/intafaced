@@ -150,7 +150,7 @@ describe('the published route list matches what the services really mount', () =
     const expected = Object.entries(doors).flatMap(([door, entry]) =>
       entry.channels.map((channel) => ({ door, channel, private: entry.private })),
     );
-    expect(expected).toHaveLength(12);
+    expect(expected).toHaveLength(13);
     expect(STREAM_REFERENCE.map(({ door, channel, private: isPrivate }) => ({ door, channel, private: isPrivate }))).toEqual(expected);
     expect(STREAM_DOOR_PATH).toEqual(Object.fromEntries(Object.entries(doors).map(([door, entry]) => [door, entry.path])));
     const products = /export const STREAM_PRODUCTS\b[^=]*= \{([^}]*)\}/.exec(repo('services/svc-ws/src/stream-inventory.ts'));
