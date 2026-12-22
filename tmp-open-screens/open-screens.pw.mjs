@@ -243,6 +243,8 @@ async function look(page, tap, address, prefix, { full = true } = {}) {
 }
 
 // ── pressing what opens something ────────────────────────────────────────────
+// Pressing the eye hides every balance on every later screen, because the choice is kept: the walks press it, this doesn't.
+const EYE = /^(hide|show) |^your wallet,|drag /i;
 const OPENS = /^(deposit|withdraw|send|convert|transfer|move money|receive|add funds|add money|buy|sell|long|short)$/i;
 const NEVER =
   /sign out|log ?out|delete|remove|cancel|close|flatten|reverse|confirm|submit|place|buy|sell|long|short|send|revoke|disconnect|leave|switch|reset|stake|agree|accept|approve|create|start|save|claim|pay\b|turn |enable|disable|freeze|lock|connect|sign|download|export|copy|print|install|verify|request|apply|mark|clear|undo|add |use |make|new |resend|retry|try again|ask|allow/i;
@@ -278,7 +280,7 @@ const plain = (s) => s.replace(/\d[\d.,:]*/g, '#').toLowerCase();
 async function press(page, tap, row, pressed) {
   row.presses = [];
   const list = (await pressable(page).catch(() => [])).filter((c) => {
-    if (NEVER.test(c.name) && !OPENS.test(c.name)) return false;
+    if (EYE.test(c.name) || (NEVER.test(c.name) && !OPENS.test(c.name))) return false;
     const key = `${c.inMain ? row.address : 'shell'}|${c.role}|${plain(c.name)}`;
     if (pressed.has(key)) return false;
     pressed.add(key);
@@ -554,19 +556,30 @@ async function searches(page, tap) {
 /** Every screen, shared by `tabs` (each its own signed-in context); `pressing` also presses what opens something. */
 async function walk(name, tabs, list, { pressing = false, full = true } = {}) {
   const run = (out.runs[name] = { screens: [] });
-  const pressed = new Set();
-  // Which tab takes which screen never depends on speed, so both sides press the same things in the same order.
+  // Which tab takes which screen never depends on speed, so both sides press the same things in the same order. Every
+  // screen is looked at before anything is pressed: a press may keep a choice that later screens show.
+  const mine = (n) => list.filter((_, i) => i % tabs.length === n);
   await Promise.all(
     tabs.map(async ({ page, tap }, n) => {
-      const seen = pressing ? new Set() : pressed;
-      for (const item of list.filter((_, i) => i % tabs.length === n)) {
-        const row = { room: item.room, ...(await look(page, tap, item.address, name, { full })) };
-        if (pressing) await press(page, tap, row, seen).catch((e) => (row.pressFailed = why(e)));
-        run.screens.push(row);
+      for (const item of mine(n)) {
+        run.screens.push({ room: item.room, ...(await look(page, tap, item.address, name, { full })) });
         save();
       }
     }),
   );
+  if (pressing)
+    await Promise.all(
+      tabs.map(async ({ page, tap }, n) => {
+        const seen = new Set();
+        for (const item of mine(n)) {
+          const row = run.screens.find((r) => r.room === item.room);
+          await page.goto(item.address, { waitUntil: 'domcontentloaded' }).catch(() => {});
+          await settle(page, 6_000);
+          await press(page, tap, row, seen).catch((e) => (row.pressFailed = why(e)));
+          save();
+        }
+      }),
+    );
   const flagged = run.screens.filter((r) => !r.settled || r.opened || r.notFound || r.errors.length);
   console.log(
     `${name}: ${run.screens.length} addresses, ${run.screens.reduce((n, r) => n + (r.presses?.length ?? 0), 0)} presses, ${flagged.length} unsettled, not found or in error`,

@@ -1,5 +1,12 @@
 {
-  "name": "main against main, with the TEST venue on (the noise)",
-  "a": { "main": "f67327f4f006dcffa56bc267c14f012902532e15" },
-  "b": { "main": "f67327f4f006dcffa56bc267c14f012902532e15", "cuts": [] }
+  "name": "main, and main with #16589, #16595 and #16602 (a first look before they are ready)",
+  "a": { "main": "ee3a2395c7896e46e088479d2c0a26a5156f44ef" },
+  "b": {
+    "main": "ee3a2395c7896e46e088479d2c0a26a5156f44ef",
+    "cuts": [
+      { "pr": 16589, "head": "5a847ce9ff489dc177dca164a21137e139d95ec3", "base": "a219976816e7e4619dfd47133607dbdfcd38c969" },
+      { "pr": 16595, "head": "8e4e832bae898716ade18bec48daf8ea4cbb6a93", "base": "e3d51af37614a2ed7c887a8d0ff2938766af49e0" },
+      { "pr": 16602, "head": "b26c313eeb1586cf9543d6ec62be908eadfd0aaf", "base": "29d706cc830fc1f92d6b4e0a87b48aaff2c50fee" }
+    ]
+  }
 }

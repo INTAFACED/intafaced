@@ -242,7 +242,7 @@ jobs:
           path: all/b
           merge-multiple: true
       - run: |
-          OPEN_SCREENS_NOISE=tmp-open-screens/noise.json node tmp-open-screens/compare.mjs all out | tee -a "$GITHUB_STEP_SUMMARY" | head -400
+          node tmp-open-screens/compare.mjs all out | tee -a "$GITHUB_STEP_SUMMARY" | head -400
       - run: |
           python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install --quiet pillow
           "$RUNNER_TEMP/py/bin/python" tmp-open-screens/pictures.py all out
