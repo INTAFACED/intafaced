@@ -524,6 +524,62 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
       });
     }
   });
+  // Catches: an action found only behind "/", so "hide" and "withdraw 5" answer "No results"; and a money sentence read
+  // with a word left out, so "send 5 btc" opens a move of 5 USDC (intafaced#16664).
+  it('finds an action by its plain name, and opens Move money with the amount that was typed', async () => {
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-1' }, userId: 'u-1', restoring: false, api: liveApi('tok-1') }}>
+          <Screen mounted />
+        </TestSessionProvider>,
+      );
+    });
+    const press = () =>
+      act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    const first = () => dialog()?.querySelector('[role="option"]')?.getAttribute('aria-label');
+    const names = () => [...dialog()!.querySelectorAll('[role="option"]')].map((row) => row.getAttribute('aria-label'));
+    try {
+      await openViaKey();
+      await typeInFinder('hide');
+      expect(first()).toBe('Hide balances');
+      await press();
+      expect(currentPreferences().hideBalances).toBe(true);
+      expect(window.location.pathname).toBe('/home');
+      await openViaKey();
+      await typeInFinder('sho');
+      expect(first()).toBe('Show balances');
+      await press();
+      expect(currentPreferences().hideBalances, 'half a word never uncovers them at once').toBe(true);
+      await press();
+      expect(currentPreferences().hideBalances).toBe(false);
+      await openViaKey();
+      for (const wrong of ['send 5 btc', 'withdraw -5', 'withdraw 5 10']) {
+        await typeInFinder(wrong);
+        expect(names().filter((name) => name?.includes('USDC'))).toEqual([]);
+      }
+      await act(async () => {
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+      for (const [typed, label, href] of [
+        ['withdraw 5', 'Withdraw 5 USDC', '/money/move?do=withdraw&amount=5'],
+        ['deposit $1,500.50', 'Deposit 1,500.5 USDC', '/money/move?do=deposit&amount=1500.5'],
+        ['send 5 usdc', 'Send 5 USDC', '/money/move?do=send&amount=5'],
+        ['withdraw 5.123', 'Withdraw USDC', '/money/move?do=withdraw'],
+      ] as const) {
+        await openViaKey();
+        await typeInFinder(typed);
+        expect(first()).toBe(label);
+        await press();
+        expect(window.location.pathname + window.location.search).toBe(href);
+      }
+    } finally {
+      await act(async () => {
+        savePreferences({ hideBalances: false });
+      });
+    }
+  });
   // Catches: opening a second modal over a payment sheet or trapping keyboard users in the search box.
   it('respects the open sheet and leaves Tab navigation available on screen results', async () => {
     const view = (sheet: boolean) => (

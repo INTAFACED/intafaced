@@ -34,12 +34,14 @@ type SentFee = { kind: 'waiting' } | { kind: 'known'; units: bigint } | { kind: 
 
 export function SendPanel({
   to: prefilledTo = '',
+  amount: startAmount = '',
   asked: askedFor,
   list,
   chosen,
   onPick,
 }: {
   to?: string;
+  amount?: string;
   asked: boolean;
   list: SendTokenList;
   chosen: SendToken | null;
@@ -58,7 +60,7 @@ export function SendPanel({
   const holdings = useHoldings(connected ? wallet.address! : '', list.tokens);
   const offered = list.tokens.filter((token) => isOffered(token, holdings.held(token), chosen));
   const networks = [...new Set(offered.map((token) => token.chainId))];
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(startAmount);
   const [to, setTo] = useState(prefilledTo);
   const [problem, setProblem] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
