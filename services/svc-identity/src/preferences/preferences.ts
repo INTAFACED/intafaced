@@ -37,6 +37,7 @@ import { CHART_TEMPLATES_NAMESPACE, parseChartTemplates, type ChartTemplatesValu
 import { DESK_SETTINGS_NAMESPACE, parseDeskSettings, type DeskSettingsValue } from './desk-settings.js';
 import { FAVORITES_NAMESPACE, parseFavorites, type FavoritesValue } from './favorites.js';
 import { SOCIAL_SETTINGS_NAMESPACE, parseSocialSettings, type SocialSettingsValue } from './social-settings.js';
+import { TICKET_DEFAULTS_NAMESPACE, parseTicketDefaults, type TicketDefaultsValue } from './ticket-defaults.js';
 import {
   PREFERENCES_CLIENT_ID_UNSET,
   PREFERENCES_IDEMPOTENCY_CONFLICT,
@@ -66,7 +67,8 @@ export type PreferenceNamespace =
   | typeof CHART_TEMPLATES_NAMESPACE
   | typeof DESK_SETTINGS_NAMESPACE
   | typeof FAVORITES_NAMESPACE
-  | typeof SOCIAL_SETTINGS_NAMESPACE;
+  | typeof SOCIAL_SETTINGS_NAMESPACE
+  | typeof TICKET_DEFAULTS_NAMESPACE;
 export type PreferenceValue =
   | TradeViewsValue
   | AccountDisplayValue
@@ -81,7 +83,8 @@ export type PreferenceValue =
   | ChartTemplatesValue
   | DeskSettingsValue
   | FavoritesValue
-  | SocialSettingsValue;
+  | SocialSettingsValue
+  | TicketDefaultsValue;
 
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
@@ -115,7 +118,8 @@ export type PreferenceView =
   | { readonly namespace: typeof CHART_TEMPLATES_NAMESPACE; readonly version: number; readonly value: ChartTemplatesValue | null }
   | { readonly namespace: typeof DESK_SETTINGS_NAMESPACE; readonly version: number; readonly value: DeskSettingsValue | null }
   | { readonly namespace: typeof FAVORITES_NAMESPACE; readonly version: number; readonly value: FavoritesValue | null }
-  | { readonly namespace: typeof SOCIAL_SETTINGS_NAMESPACE; readonly version: number; readonly value: SocialSettingsValue | null };
+  | { readonly namespace: typeof SOCIAL_SETTINGS_NAMESPACE; readonly version: number; readonly value: SocialSettingsValue | null }
+  | { readonly namespace: typeof TICKET_DEFAULTS_NAMESPACE; readonly version: number; readonly value: TicketDefaultsValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -167,6 +171,7 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [DESK_SETTINGS_NAMESPACE]: { shape: (value) => parseDeskSettings(value) },
   [FAVORITES_NAMESPACE]: { shape: (value) => parseFavorites(value) },
   [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
+  [TICKET_DEFAULTS_NAMESPACE]: { shape: (value) => parseTicketDefaults(value) },
 };
 
 function requireNamespace(namespace: string): PreferenceNamespace {

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
 import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
-import { openSpot, useMarketCatalogue, useVenueMarketStates, type TickerRow } from '../../../data';
+import { moveSince, openSpot, useMarketCatalogue, useVenueMarketStates, type TickerRow } from '../../../data';
 import { useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
 import { keyOf } from '../../../shared/resource-key';
@@ -43,13 +43,17 @@ export function useTimeframeChanges(
   );
   useTimeout(() => setRevision((value) => value + 1), reading ? CANDLE_REFRESH_MS : null, keyOf(api, key, tf, revision, source));
 
-  return (symbol: string): Cell => {
+  return (symbol: string, now?: string | null): Cell => {
     const ticker = tickers?.[symbol];
-    if (!isCandleTimeframe(tf)) return ticker?.changePct24h ? { state: 'value', ratio: ticker.changePct24h } : { state: 'no-history' };
+    const last = now ?? ticker?.last;
+    if (!isCandleTimeframe(tf)) {
+      const ratio = (now ? moveSince(ticker?.open24h, now)?.changePct : null) ?? ticker?.changePct24h;
+      return ratio ? { state: 'value', ratio } : { state: 'no-history' };
+    }
     const read = candles[`${tf}:${symbol}`];
     if (read === undefined) return { state: 'loading' };
     if (read === 'not-served') return { state: 'not-served' };
-    const ratio = timeframeChange(read, ticker?.last, tf, Date.now());
+    const ratio = timeframeChange(read, last, tf, Date.now());
     return ratio === null ? { state: 'no-history' } : { state: 'value', ratio };
   };
 }
