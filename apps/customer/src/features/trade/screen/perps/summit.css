@@ -571,7 +571,7 @@
       --sm-watch-row: 1.75rem;
       margin-block-start: 0;
       /* Fit whole rows between the two headings and the Add action. */
-      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.25rem, var(--sm-watch-row)));
+      max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 6.125rem, var(--sm-watch-row)));
       & .lt-table tbody tr {
         block-size: var(--sm-watch-row);
       }
