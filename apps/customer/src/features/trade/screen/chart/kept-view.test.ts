@@ -23,6 +23,7 @@ function scaleOf(bars: readonly Candle[], range: { from: number; to: number }) {
 }
 
 describe('the view a chart keeps when its interval changes', () => {
+  // Catches: a chart scrolled back to last week jumping to now, or to another day, when the interval changes; candle positions are plain numbers, so types pass.
   it('stays on the time the trader scrolled back to, with as many candles across', () => {
     const five = candles(5, 300);
     const view = viewIntoThePast(scaleOf(five, { from: 100, to: 180 }).scale, five);
@@ -33,6 +34,7 @@ describe('the view a chart keeps when its interval changes', () => {
     expect(fifteen[260]!.t).toBe(five[180]!.t);
   });
 
+  // Catches: a live chart pinned to an old candle after an interval change, so a trader reads an old price as the current one; the scrolled-back case above takes the other branch.
   it('stays at the newest candle when the trader was there', () => {
     const five = candles(5, 300);
     expect(viewIntoThePast(scaleOf(five, { from: 219, to: 304 }).scale, five)).toBeNull();
@@ -41,6 +43,7 @@ describe('the view a chart keeps when its interval changes', () => {
     expect(kept.newest).toBe(true);
   });
 
+  // Catches: an empty chart when the shorter interval holds no candle as old as the view; the library accepts such a view without an error.
   it('goes to the newest candle when the shorter interval does not reach back that far', () => {
     const five = candles(5, 300);
     const view = viewIntoThePast(scaleOf(five, { from: 0, to: 60 }).scale, five);
