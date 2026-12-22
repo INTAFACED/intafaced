@@ -135,9 +135,9 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           pairs={pairs.data}
           asked={coin ? { asset: coin.asset, from: null, to: null } : asked}
         />
-      ) : (
+      ) : open ? (
         <NotReady {...shared} dock owner={owner} pairs={pairs} />
-      );
+      ) : null;
     return (
       <DeskSessionScope session={session} owner={owner} status={status}>
         <Workspace
@@ -145,7 +145,12 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
           label={t('Trade')}
           sideLabel={t('Buy, sell or convert')}
           testId="trade-desk"
-          side={open ? ticket : <Reopen onOpen={() => onOpen()} />}
+          side={
+            <>
+              {ticket}
+              {open ? null : <Reopen onOpen={() => onOpen()} />}
+            </>
+          }
         >
           <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} />
         </Workspace>
@@ -260,11 +265,12 @@ function DockTicket({
     asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY,
   );
   const view = useDockView(owner, asset, pairs.pairs);
+  const { hideBalances } = usePreferences();
   return (
     <Trading
       {...rest}
       dock
-      view={view}
+      view={hideBalances ? undefined : view}
       owner={owner}
       pairs={pairs}
       asked={asked}

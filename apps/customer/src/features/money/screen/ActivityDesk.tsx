@@ -140,10 +140,10 @@ function DayBars({
   const { t } = activityPageCopy.useCopy();
   const { t: d } = activityDeskCopy.useCopy();
   const days = Array.from({ length: DAYS }, (_, back) => dayIn(new Date(now - (DAYS - 1 - back) * DAY).toISOString(), zone));
-  const counts = new Map(days.map((day) => [day, { trade: 0, move: 0, pay: 0, fee: 0 }]));
+  const counts = new Map(days.map((day) => [day, { trade: 0, move: 0, pay: 0, fee: 0, other: 0 }]));
   for (const entry of entries) {
     const slot = counts.get(dayOf(entry.at).key);
-    if (slot && entry.chip) slot[BAR_KIND[entry.chip]] += 1;
+    if (slot) slot[entry.chip ? BAR_KIND[entry.chip] : 'other'] += 1;
   }
   const totals = days.map((day) => Object.values(counts.get(day)!).reduce((a, b) => a + b, 0));
   const top = Math.max(1, ...totals);
@@ -162,7 +162,7 @@ function DayBars({
           const slot = counts.get(day)!;
           return (
             <span key={day} className="act-bar" data-today={index === DAYS - 1 || undefined}>
-              {(['trade', 'move', 'pay', 'fee'] as const).map((kind) =>
+              {(['trade', 'move', 'pay', 'fee', 'other'] as const).map((kind) =>
                 slot[kind] > 0 ? <i key={kind} data-kind={kind} style={{ blockSize: `${(slot[kind] / top) * 100}%` }} /> : null,
               )}
             </span>
@@ -174,6 +174,7 @@ function DayBars({
         <li data-kind="move">{t('Deposits')}</li>
         <li data-kind="pay">{t('Transfers')}</li>
         <li data-kind="fee">{t('Fees')}</li>
+        {[...counts.values()].some((slot) => slot.other > 0) ? <li data-kind="other">{d('Other kind')}</li> : null}
       </ul>
     </figure>
   );
@@ -245,6 +246,7 @@ export function DeskFilters({
             ref={(input) => {
               field.current = input;
             }}
+            role="searchbox"
             aria-label={t('Search activity')}
             aria-keyshortcuts="/"
             value={filters.q}
@@ -447,6 +449,7 @@ export function DeskTable({
                         <b data-trend={!/[1-9]/.test(totals.net) ? undefined : totals.net.startsWith('-') ? 'loss' : 'gain'}>
                           {d('Day net', {
                             amount: money(totals.net.replace(/^-/, ''), totals.net.startsWith('-') ? '−' : '+'),
+                            unit,
                           })}
                         </b>
                       )}

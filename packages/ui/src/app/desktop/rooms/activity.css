@@ -103,6 +103,10 @@
   .act-legend li[data-kind='fee']::before {
     background: var(--app-portfolio-part-4);
   }
+  .act-bar i[data-kind='other'],
+  .act-legend li[data-kind='other']::before {
+    background: var(--app-line-2);
+  }
   .act-legend {
     display: flex;
     flex-wrap: wrap;

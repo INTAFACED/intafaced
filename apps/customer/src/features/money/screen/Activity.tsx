@@ -97,7 +97,7 @@ function DeskReading({ mode }: { mode: VenueMode }) {
   const { t } = activityPageCopy.useCopy();
   return (
     <Workspace label={t('Activity')} testId="if-money">
-      <Pane title={t('Activity')} level={1} sub={t('Lede')} label={t('All activity')}>
+      <Pane title={t('Activity')} level={1} sub={t('Lede')}>
         <VenueReconnecting mode={mode} />
         <Skel rows={12} label={t('Reading')} />
       </Pane>

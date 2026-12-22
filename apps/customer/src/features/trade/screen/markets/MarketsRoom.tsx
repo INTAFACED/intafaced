@@ -70,6 +70,7 @@ function Room({ path, search }: ScreenProps) {
   const [filter, setFilter] = useState<Filter>(() => {
     if (/[?&]tab=favorites\b/.test(search)) return 'favorites';
     if (view.chip === 'gainers' || view.chip === 'losers') return view.chip;
+    if (!userId || /[?&]tab=/.test(search)) return view.tab;
     try {
       return browserStorage()?.getItem(storageKey) ? view.tab : 'all';
     } catch {

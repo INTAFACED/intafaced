@@ -37,6 +37,7 @@ export function DeskPage({
   action,
   label,
   formLabel,
+  headLabel,
   form,
   children,
 }: {
@@ -47,6 +48,7 @@ export function DeskPage({
   action?: ReactNode;
   label: string;
   formLabel: string;
+  headLabel?: string;
   form: ReactNode;
   children?: ReactNode;
 }) {
@@ -55,6 +57,7 @@ export function DeskPage({
       <Pane
         level={1}
         title={title}
+        label={headLabel}
         tools={
           <>
             {crumbs}

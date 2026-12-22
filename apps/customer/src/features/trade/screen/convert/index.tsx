@@ -238,7 +238,8 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
             crumbs={crumbs}
             action={history}
             label={t('Convert')}
-            formLabel={t('Convert')}
+            formLabel={bt('Trade')}
+            headLabel={t('Convert tagline')}
             form={form}
           >
             {side}

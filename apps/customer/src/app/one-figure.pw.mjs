@@ -285,7 +285,7 @@ test('desktop Home fills the window with touching panes and keeps the chart, hol
 });
 
 // Catches: a position's result, or a coin's 24h impact, cut off at the table's edge beside the open side panel on a small laptop; only a laid-out page has widths, and the test above measures the page, never these tables.
-test('Positions and Exposure show their last column whole at 1024x900 with the side panel open, seven-figure sums included', async ({
+test('Positions, Exposure and the Markets grid show their last column whole at 1024x900 with the side panel open, seven-figure sums included', async ({
   page,
 }) => {
   await openPortfolio(page);

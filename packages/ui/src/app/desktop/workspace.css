@@ -425,24 +425,3 @@
   box-shadow: none;
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
-.app-canvas .app-studio {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-sp-3) var(--app-sp-5);
-  padding: var(--app-sp-3) 0;
-  text-align: start;
-  background: none;
-}
-.app-canvas .app-studio__stage {
-  display: none;
-}
-.app-canvas .app-studio__copy {
-  justify-items: start;
-}
-.app-canvas .app-studio__actions {
-  inline-size: auto;
-  max-inline-size: none;
-  padding: 0;
-}

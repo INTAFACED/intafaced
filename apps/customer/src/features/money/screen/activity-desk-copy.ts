@@ -2,7 +2,7 @@ import { defineCopy } from '../../../shared/i18n';
 
 export const activityDeskCopy = defineCopy('money.activity-desk', {
   Net: 'Net, {unit}',
-  'Records read': 'Records read',
+  'Records read': 'Records read, every date',
   'Shown of': '{shown} of {total} shown',
   'Left out': { one: '{count} left out by these filters', other: '{count} left out by these filters' },
   'Nothing left out': 'Nothing left out',
@@ -17,7 +17,7 @@ export const activityDeskCopy = defineCopy('money.activity-desk', {
   'Day in': 'In {amount}',
   'Day out': 'Out {amount}',
   'Day fees': 'Fees {amount}',
-  'Day net': 'Net {amount}',
+  'Day net': 'Net {amount} {unit}',
   'Day so far': 'Read so far',
   'Day unknown': 'Totals not known',
   'Day unreported': { one: '{count} amount not reported', other: '{count} amounts not reported' },
@@ -26,6 +26,7 @@ export const activityDeskCopy = defineCopy('money.activity-desk', {
     one: '{count} record over 30 days · busiest {day}',
     other: '{count} records over 30 days · busiest {day}',
   },
+  'Other kind': 'Other',
   'Days none': 'No records in the last 30 days',
   Record: 'Record',
   Where: 'Where',
