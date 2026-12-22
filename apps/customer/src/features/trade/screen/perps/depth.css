@@ -93,7 +93,7 @@
   --dp-cols: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 .dp-table[data-view='book'][data-total][data-mine] {
-  --dp-cols: minmax(0, 1.1fr) minmax(0, 0.75fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  --dp-cols: minmax(0, 1.1fr) minmax(0, 0.65fr) minmax(0, 1.25fr) minmax(0, 1fr);
 }
 .dp-table[data-view='ladder'] {
   --dp-cols: minmax(0, 1fr) minmax(3.75rem, 0.9fr) minmax(0, 1fr);
