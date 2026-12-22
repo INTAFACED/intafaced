@@ -128,6 +128,7 @@ function redraw(api: ChartSeries, was: Drawable | undefined, now: Drawable): voi
   for (let at = from; at <= last; at += 1) api.update(drawnAt(now, at));
 }
 
+const DASHED = 2;
 const DOTS = { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 };
 
 type StudyMarks = ReturnType<typeof studySeriesLook>;
@@ -164,6 +165,7 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
       {
         color: inks(s.color) || undefined,
         lineWidth: 1,
+        ...(s.dash ? { lineStyle: DASHED } : {}),
         ...(s.style === 'dots' ? DOTS : {}),
         ...marksOf(marks, line),
         priceFormat: priceFormat(tickSize),

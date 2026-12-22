@@ -38,6 +38,8 @@ const en = {
   'Drawing more': 'Colour and lock',
   'Indicator settings': 'Settings for {name}',
   'Indicators more': { one: '+{count} indicator', other: '+{count} indicators' },
+  'Values more': { one: '+{count} value', other: '+{count} values' },
+  'Average since': 'from {time}',
 } as const;
 
 const es = {
@@ -78,6 +80,8 @@ const es = {
   'Drawing more': 'Color y bloqueo',
   'Indicator settings': 'Ajustes de {name}',
   'Indicators more': { one: '+{count} indicador', other: '+{count} indicadores' },
+  'Values more': { one: '+{count} valor', other: '+{count} valores' },
+  'Average since': 'desde {time}',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -118,6 +122,8 @@ const fr = {
   'Drawing more': 'Couleur et verrou',
   'Indicator settings': 'Réglages de {name}',
   'Indicators more': { one: '+{count} indicateur', other: '+{count} indicateurs' },
+  'Values more': { one: '+{count} valeur', other: '+{count} valeurs' },
+  'Average since': 'depuis {time}',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartTagsCopy = defineCopy('trade.perps.chart-tags', en, { es, fr });

@@ -70,10 +70,22 @@ export interface ChartApi {
   setCrosshairPosition(price: number, time: number, series: ChartSeries): void;
   clearCrosshairPosition(): void;
   subscribeCrosshairMove(
-    handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number; paneIndex?: number }) => void,
+    handler: (param: {
+      time?: number;
+      point?: { x: number; y: number };
+      logical?: number;
+      paneIndex?: number;
+      hoveredObjectId?: unknown;
+    }) => void,
   ): void;
   unsubscribeCrosshairMove(
-    handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number; paneIndex?: number }) => void,
+    handler: (param: {
+      time?: number;
+      point?: { x: number; y: number };
+      logical?: number;
+      paneIndex?: number;
+      hoveredObjectId?: unknown;
+    }) => void,
   ): void;
   subscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;
   unsubscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;

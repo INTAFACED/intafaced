@@ -78,7 +78,7 @@ for (const [width, height] of [
     await page.waitForTimeout(1000);
     const box = await tag.boundingBox();
     const plot = await chart.getByTestId('pc-host').boundingBox();
-    await page.mouse.click(plot.x + plot.width * 0.6, box.y + box.height / 2, { button: 'right' });
+    await page.mouse.click(plot.x + plot.width * 0.45, box.y + box.height / 2, { button: 'right' });
     const menu = page.getByTestId('chart-order-menu');
     await page.waitForTimeout(500);
     say('twins at ' + width, [box, plot, await tag.innerText()]);

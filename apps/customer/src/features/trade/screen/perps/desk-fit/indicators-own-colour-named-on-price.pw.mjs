@@ -25,11 +25,18 @@ test('desk: four indicators over the price each have their own colour, name and 
 
   const labels = chart.getByTestId('study-price-labels').locator('p');
   await expect(labels).toHaveText([
-    /^SMA 20\s*[\d.]+$/,
-    /^EMA 20\s*[\d.]+$/,
-    /^VWAP\s*[\d.]+$/,
-    /^BB 20 2\s*Upper [\d.]+\s*Middle [\d.]+\s*Lower [\d.]+$/,
+    /^SMA 20\s*[\d,.]+$/,
+    /^EMA 20\s*[\d,.]+$/,
+    /^Session VWAP\s*[\d,.]+$/,
+    /^BB 20 2\s*Middle [\d,.]+\s*\+2 values$/,
   ]);
+  const rest = labels.last().getByRole('button', { name: '+2 values' });
+  const values = chart.getByTestId('study-price-labels').getByRole('listitem');
+  await rest.focus();
+  await expect(values).toHaveText([/^Upper [\d,.]+$/, /^Lower [\d,.]+$/]);
+  await page.keyboard.press('Escape');
+  await expect(rest).toBeFocused();
+  await expect(values).toHaveCount(0);
   const marks = await labels.locator('.st-pane-label-mark').evaluateAll((all) =>
     all.map((el) => {
       const box = el.getBoundingClientRect();
@@ -58,7 +65,7 @@ test('desk: four indicators over the price each have their own colour, name and 
   await expect(first).toHaveText(/^SMA 20$/);
   await keys.getByRole('button', { name: /^Show Simple moving average 20 on / }).focus();
   await page.keyboard.press('Enter');
-  await expect(first).toHaveText(/^SMA 20\s*[\d.]+$/);
+  await expect(first).toHaveText(/^SMA 20\s*[\d,.]+$/);
 
   await page.getByRole('button', { name: /^Simple moving average/ }).click();
   const list = page.getByRole('combobox', { name: 'Colour' });

@@ -5,7 +5,7 @@ import { fractionDigits } from '../../../../data/decimal';
 import type { Candle, Loadable } from '../../../../data/types';
 import { toSeconds } from '../../../trade';
 import type { ChartInterval } from '../../../trade';
-import { RATING_SIGNALS, weightKey, type PaletteToken } from './catalogue';
+import { RATING_SIGNALS, weightKey, type InkToken, type PaletteToken } from './catalogue';
 import type { Bar, Maybe } from './bars';
 import { barReader } from './bars';
 import {
@@ -65,7 +65,8 @@ export interface SeriesOut {
   name: string;
   pane: 'overlay' | 'sub';
   style: 'line' | 'histogram' | 'dots';
-  color: PaletteToken;
+  color: InkToken;
+  dash?: boolean;
   points: SeriesPoint[];
 }
 

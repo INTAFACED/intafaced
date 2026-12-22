@@ -17,6 +17,16 @@ export function airFor(plot: number, tier: ChartTier): number {
   return Math.round(Math.min(Math.max(plot * share, least), most));
 }
 
+const NEAREST_LEFT = -1;
+
+export function barsAhead({ chart, main }: Pick<ChartHost, 'chart' | 'main'>): number {
+  const time = chart.timeScale();
+  const to = time.getVisibleLogicalRange()?.to;
+  const last = main.dataByIndex(Number.MAX_SAFE_INTEGER, NEAREST_LEFT) as { time?: unknown } | null;
+  const at = typeof last?.time === 'number' ? time.timeToIndex(last.time) : null;
+  return to === undefined || at === null ? 0 : Math.max(0, Math.round(to - time.scrollPosition()) - at);
+}
+
 export function giveAir({ chart }: Pick<ChartHost, 'chart'>, air: number, showsRange: boolean): void {
   const time = chart.timeScale();
   const { barSpacing, rightOffsetPixels = air } = time.options();

@@ -158,6 +158,12 @@
   color: var(--ds-summit-text);
   font-size: var(--lit-type-label-size);
 }
+.lt-menu.chart-nearby:focus-visible {
+  outline: none;
+}
+.chart-nearby[data-starting-style] [role='menuitem'] {
+  pointer-events: none;
+}
 .chart-nearby .lt-menu-heading {
   display: flex;
   flex: none;
@@ -193,7 +199,8 @@
     display: contents;
   }
   & .lt-menu-item {
-    grid-row: 1 / span 2;
+    grid-row: 1;
+    grid-column: 3;
     min-inline-size: 1.5rem;
     min-block-size: 1.5rem;
     justify-content: center;
@@ -201,12 +208,16 @@
     border-radius: 0.25rem;
     font-weight: 520;
   }
+  & [role='group']:has(.chart-nearby-facts) .lt-menu-item {
+    grid-row: 1 / span 2;
+  }
   & [data-testid='chart-order-cancel'] {
+    grid-column: 4;
     color: var(--ds-summit-link-red);
   }
 }
 .chart-nearby-order {
-  grid-column: 1;
+  grid-area: 1 / 1;
   color: var(--ds-summit-text);
   line-height: 1rem;
   overflow-wrap: anywhere;
@@ -214,14 +225,14 @@
     font-weight: 560;
   }
   & b[data-side='buy'] {
-    color: var(--lit-up);
+    color: var(--ds-summit-link-green);
   }
   & b[data-side='sell'] {
-    color: var(--lit-down-text);
+    color: var(--ds-summit-link-red);
   }
 }
 .chart-nearby-price {
-  grid-column: 2;
+  grid-area: 1 / 2;
   margin-inline: 0.5rem 0.25rem;
   color: var(--ds-summit-text);
   font-weight: 520;

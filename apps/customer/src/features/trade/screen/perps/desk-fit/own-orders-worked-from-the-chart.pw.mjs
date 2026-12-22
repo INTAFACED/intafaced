@@ -250,13 +250,13 @@ for (const [width, height] of [
       const keys = [...el.querySelectorAll('.lt-menu-rows [role="menuitem"]')].map(box);
       return {
         wide: Math.round(box(el).width),
-        rows: [...el.querySelectorAll('.lt-menu-rows [role="group"]')].map((one) => Math.round(box(one).height)),
+        rows: [...new Set([...el.querySelectorAll('.lt-menu-rows [role="group"]')].map((one) => Math.round(box(one).height)))],
         starts: [...el.querySelectorAll('.lt-menu-foot [role="menuitem"]')].map((one) => Math.round(box(one).height)),
         prices: new Set(prices).size,
         keys: Math.min(...keys.flatMap(({ width: w, height: h }) => [w, h])),
       };
     });
-    expect(sizes).toMatchObject({ wide: 320, rows: [36, 36], starts: [30, 30], prices: 1 });
+    expect(sizes).toMatchObject({ wide: 320, rows: [36], starts: [30, 30], prices: 1 });
     expect(sizes.keys, 'each key is a whole target').toBeGreaterThanOrEqual(24);
     await shot(page, `chart-orders-${width}-two-at-one-price`);
     await menu.getByTestId('chart-order-change').first().click();

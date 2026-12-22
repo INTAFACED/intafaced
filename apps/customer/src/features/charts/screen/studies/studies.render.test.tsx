@@ -348,6 +348,8 @@ describe('settings', () => {
           </button>
         ),
         more: (count) => `+${count} indicators`,
+        values: (count) => `+${count} values`,
+        also: [],
       },
     };
     await render({ menu });

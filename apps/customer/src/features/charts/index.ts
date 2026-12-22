@@ -89,6 +89,7 @@ export { rememberLastTrade, useServerClock } from './screen/market-state';
 export { templatesCopy } from './screen/templates-copy';
 export { PRICE_AXIS_TYPE, rowsBesideScale, stackedPriceRows, tagHeight, tickClearance } from './screen/tick-clearance';
 export { type AccountStudies, StudiesBar, type StudyMenuRow } from './screen/studies/StudiesBar';
+export { type PaneLabel } from './screen/studies/PaneLabels';
 export { useStudyChips } from './screen/studies/study-names';
 export {
   CHART_TEMPLATE_NAME_MAX,
