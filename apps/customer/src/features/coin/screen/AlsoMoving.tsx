@@ -1,9 +1,8 @@
-import { drawsSpark, MarketSpark } from '../../../shared/MarketSpark';
+import { drawsSpark, MarketSpark, venueSpark } from '../../../shared/MarketSpark';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Coin, Note, Row, Rows, type Trend } from '@intafaced/ui/app';
 import { coinCopy, coinName } from './copy';
 import {
-  ChartSourceContext,
   computeMovers,
   dec,
   isHiddenPath,
@@ -12,26 +11,27 @@ import {
   num,
   sharedNames,
   useChartCandles,
-  useVenueChartMarkets,
+  useVenueDays,
   type Loadable,
   type MarketRow,
   type TickerRow,
+  type VenueDay,
 } from './deps';
 
-const SparksOn = createContext(false);
+const OWN = 'own';
+const VenueLines = createContext<typeof OWN | Readonly<Record<string, VenueDay>>>({});
 
-function VenueSparks({ children }: { children: ReactNode }) {
-  const read = useVenueChartMarkets();
-  if (read.status !== 'ready') return <>{children}</>;
-  return (
-    <ChartSourceContext.Provider value={read.data}>
-      <SparksOn.Provider value>{children}</SparksOn.Provider>
-    </ChartSourceContext.Provider>
-  );
+function VenueSparks({ symbols, children }: { symbols: readonly string[]; children: ReactNode }) {
+  const days = useVenueDays(symbols);
+  return <VenueLines.Provider value={days.status === 'ready' ? days.data : {}}>{children}</VenueLines.Provider>;
 }
 
-export function SparkScope({ venue, children }: { venue: boolean; children: ReactNode }) {
-  return venue ? <VenueSparks>{children}</VenueSparks> : <SparksOn.Provider value>{children}</SparksOn.Provider>;
+export function SparkScope({ venue, symbols, children }: { venue: boolean; symbols: readonly string[]; children: ReactNode }) {
+  return venue ? (
+    <VenueSparks symbols={symbols}>{children}</VenueSparks>
+  ) : (
+    <VenueLines.Provider value={OWN}>{children}</VenueLines.Provider>
+  );
 }
 
 function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
@@ -45,7 +45,10 @@ function DayLine({ symbol, trend }: { symbol: string; trend: Trend }) {
 }
 
 export function MoverLine({ symbol, trend }: { symbol: string; trend: Trend }) {
-  return useContext(SparksOn) ? <DayLine symbol={symbol} trend={trend} /> : null;
+  const lines = useContext(VenueLines);
+  if (lines === OWN) return <DayLine symbol={symbol} trend={trend} />;
+  const day = lines[symbol];
+  return drawsSpark(day?.closes) ? <MarketSpark points={day.closes} {...venueSpark(day)} trend={trend} /> : null;
 }
 
 const SHOWN = 3;
@@ -90,7 +93,7 @@ export function AlsoMoving({
       {rows.length === 0 ? (
         <Note name={t(tickers.status === 'loading' ? 'Reading the markets' : 'Nothing else moved')} />
       ) : (
-        <SparkScope venue={venue}>
+        <SparkScope venue={venue} symbols={rows.map((row) => row.symbol)}>
           <Rows label={t('Also moving')}>
             {rows.map((row) => {
               const market = kinds.get(row.symbol);

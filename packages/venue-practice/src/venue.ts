@@ -1,0 +1,1168 @@
+import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  VENUE_CANDLE_INTERVALS,
+  VenueRefusalError,
+  assertSignatureMatches,
+  assertSignerMaySign,
+  refuseTestVenueOutsideTest,
+  triggerChangeRule,
+  venueClientOrderId,
+  type AsOf,
+  type MaybeKnown,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueAccountHistory,
+  type UserVenueAccountMode,
+  type UserVenueAccountSummary,
+  type UserVenueAdlRules,
+  type UserVenueAgent,
+  type UserVenueArrival,
+  type UserVenueBalance,
+  type UserVenueBuilderClaim,
+  type UserVenueDeleverage,
+  type UserVenueDeparture,
+  type UserVenueDeposit,
+  type UserVenueDescriptor,
+  type UserVenueFill,
+  type UserVenueFundingPayment,
+  type UserVenueHistoryPoint,
+  type UserVenueHistoryRange,
+  type UserVenueInsuranceFund,
+  type UserVenueIsolatedMargin,
+  type UserVenueLeverage,
+  type UserVenueLeverageChange,
+  type UserVenueLiquidation,
+  type UserVenueLiquidationStatus,
+  type UserVenueMarginChange,
+  type UserVenueMarket,
+  type UserVenueOrder,
+  type UserVenueOrderRecord,
+  type UserVenuePosition,
+  type UserVenueScheduledCancel,
+  type UserVenueSubAccount,
+  type UserVenueSubAccountReads,
+  type UserVenueTransfer,
+  type UserVenueWithdrawal,
+  type VenueBestPrices,
+  type VenueBook,
+  type VenueBookLevel,
+  type VenueBookListener,
+  type VenueBuilderAccountMode,
+  type VenueBuilderTotals,
+  type VenueCandle,
+  type VenueCandleInterval,
+  type VenueFeeRates,
+  type VenueFeeStatus,
+  type VenueFundingRow,
+  type VenueIntent,
+  type VenueLegOutcome,
+  type VenueMarginMode,
+  type VenueOrderPreview,
+  type VenuePerpetualPrice,
+  type VenuePositionMode,
+  type VenuePriceSample,
+  type VenuePrint,
+  type VenueRefusal,
+  type VenueSignature,
+  type VenueSubmitOutcome,
+  type VenueTradesListener,
+} from '@intafaced/venue-contracts';
+import { homeTermsAt } from '@intafaced/venue-hyperliquid';
+import {
+  atLeastZero,
+  bookFill,
+  entryPriceOf,
+  holdsOf,
+  hourOf,
+  HOUR_MS,
+  isWaiting,
+  moneyIn,
+  settingOf,
+  walkBook,
+  type AccountState,
+  type Level,
+  type PlacedOrder,
+  type PositionRisk,
+} from './account.js';
+import { AccountChange } from './change.js';
+import {
+  ASSET,
+  BUILDER_FEE_CAP_BPS,
+  crossesTrigger,
+  MAX_OPEN_ORDERS,
+  MIN_ORDER_NOTIONAL,
+  PracticeEngine,
+  toMoney,
+  type Market,
+  type PracticeOptions,
+} from './engine.js';
+import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
+import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
+import { digestOf, practiceTypedData, signerOf } from './signing.js';
+
+export interface PracticeVenueOptions extends PracticeOptions {
+  readonly appEnv: string | null | undefined;
+  readonly betaPosture?: string | null;
+  /** The chain the wallets are on: a wallet signs only for the chain it is on. */
+  readonly chainId: number;
+}
+
+const DAY_MS = 86_400_000;
+const NONCE_WINDOW_MS = 2 * DAY_MS;
+const NONCE_AHEAD_MS = DAY_MS;
+const ACTIONS_FORGOTTEN_AFTER_MS = NONCE_WINDOW_MS + 2 * NONCE_AHEAD_MS;
+const FORGET_EVERY_MS = 3_600_000;
+const AGENT_VALIDITY_MAX_MS = 180 * DAY_MS;
+const NAMED_AGENTS = 3;
+const AGENT_NAME_MAX = 16;
+const ORDERS_PER_ACTION = 10;
+const CANCELS_PER_ACTION = 20;
+const SCHEDULED_CANCEL_LEAD_MS = 5_000;
+const ORDERS_KEPT_IN_HISTORY = 2_000;
+const MOST_CANDLES = 5_000;
+const HISTORY_POINTS = 400;
+const FIGURES_OLD_AFTER_MS = 60_000;
+/** External: margin may leave an isolated position while a tenth of its value stays (Hyperliquid's margining page, read 22 Dec 2026). */
+const REMOVAL_FLOOR = parseAmount('0.1');
+
+const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
+  day: DAY_MS,
+  week: 7 * DAY_MS,
+  month: 30 * DAY_MS,
+  all: Number.POSITIVE_INFINITY,
+};
+
+const STAYS = 'practice money stays in your practice account: it cannot be paid in, paid out or moved';
+const ONE_ACCOUNT = 'practice trading has one account for each person';
+const NOT_IN_PRACTICE: Readonly<Partial<Record<VenueIntent['kind'], string>>> = {
+  withdraw: STAYS,
+  usd_send: STAYS,
+  sub_account_transfer: STAYS,
+  market_margin_transfer: STAYS,
+  spot_perps_transfer: STAYS,
+  vault_transfer: STAYS,
+  staking_transfer: STAYS,
+  staking_delegate: STAYS,
+  create_sub_account: ONE_ACCOUNT,
+  move_position: ONE_ACCOUNT,
+  set_account_mode: 'a practice account has one mode',
+  set_position_mode: 'a practice account holds one position in each market',
+  amend_order: 'a practice order is changed by replacing it',
+};
+
+const PRICE_RULE =
+  "The real market's mark price decides. A position closes when the money behind it falls below its maintenance margin, first on the real order book.";
+const FEE_RULE = 'Closing a position this way costs the ordinary trading fee, and nothing on top.';
+const STALE_RULE = 'While the live prices are away you can only cancel, and nothing is filled.';
+const REMOVAL_RULE =
+  "Margin can be taken out while what stays is at least the larger of the position's value over its leverage and a tenth of its value.";
+
+const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
+  value === null || value === undefined ? { known: false } : { known: true, value };
+const times = (x: number): Amount => parseAmount(String(x));
+
+export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads {
+  readonly venue: UserVenueDescriptor;
+  readonly chainId: number;
+  private lastNonce = 0;
+  private forgottenAt = 0;
+
+  constructor(options: PracticeVenueOptions) {
+    super(options);
+    if (!Number.isSafeInteger(options.chainId) || options.chainId <= 0)
+      throw new Error(`the practice venue's chain id must be a positive whole number, got ${options.chainId}`);
+    this.chainId = options.chainId;
+    this.venue = {
+      id: options.id,
+      displayName: options.displayName,
+      kind: 'external-dex',
+      sequencedDepth: true,
+      proofLevel: 'simulator',
+      practice: true,
+      exitsJoinEntry: true,
+      figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
+      tradesSignedBy: 'session_key',
+      signsExpiry: true,
+      reduceOnly: { oversized: 'caps' },
+      agentValidityMaxMs: AGENT_VALIDITY_MAX_MS,
+      namedAgentsOnMain: NAMED_AGENTS,
+      agentPermissionReach: 'own_account_only',
+      positionModes: ['one_way'],
+      ordersPerAction: ORDERS_PER_ACTION,
+      cancelsPerAction: CANCELS_PER_ACTION,
+      movesTriggersInPlace: true,
+      scheduledCancel: { minLeadMs: SCHEDULED_CANCEL_LEAD_MS },
+    };
+    refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
+  }
+
+  override tick(): void {
+    super.tick();
+    const now = this.clock().getTime();
+    if (now - this.forgottenAt < FORGET_EVERY_MS) return;
+    this.forgottenAt = now;
+    this.store.forgetActionsBefore(now - ACTIONS_FORGOTTEN_AFTER_MS);
+  }
+
+  private asOf<T>(value: T, reportedAt?: Date): AsOf<T> {
+    const now = this.clock();
+    return { venueId: this.venue.id, value, asOf: now, reportedAt: reportedAt ?? now };
+  }
+
+  /** Figures that stand on prices are as old as the oldest price they stand on. */
+  private priced<T>(state: AccountState, value: T): AsOf<T> {
+    let oldest: Date | undefined;
+    for (const symbol of state.positions.keys()) {
+      const m = this.traded.get(symbol);
+      if (m?.away && (!oldest || m.away.since < oldest)) oldest = m.away.since;
+    }
+    return this.asOf(value, oldest);
+  }
+
+  private of(account: UserVenueAccount): AccountState {
+    if (account?.venueId !== this.venue.id) this.refuse('venue_rejected', 'this account belongs to another venue');
+    if (typeof account.owner !== 'string' || !/^0x[0-9a-f]{40}$/i.test(account.owner))
+      this.refuse('venue_rejected', 'an account belongs to a wallet address');
+    if (account.subAccount !== null) this.refuse('unknown_sub_account', ONE_ACCOUNT);
+    return this.accountOf(account.owner);
+  }
+
+  // The market
+
+  async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
+    const now = this.clock();
+    const home = homeTermsAt(now);
+    const rates = account ? this.ratesOf(this.of(account)) : null;
+    const nextFundingAt = new Date(hourOf(now.getTime()) + HOUR_MS);
+    const list = [...this.traded.values()].map((m): UserVenueMarket => {
+      const p = m.prices;
+      return {
+        symbol: m.symbol,
+        kind: 'perpetual',
+        baseAsset: m.coin,
+        quoteAsset: ASSET,
+        marginBalance: ASSET,
+        orderTypes: ['limit', 'market'],
+        timeInForce: ['GTC', 'IOC', 'ALO'],
+        marginModes: m.onlyIsolated ? ['isolated'] : ['cross', 'isolated'],
+        maxLeverageBps: m.maxLeverage * BPS_PER_X,
+        tickSize: m.tick,
+        priceSignificantFigures: PRICE_SIGNIFICANT_FIGURES,
+        lotSize: m.lot,
+        makerFeeBps: rates?.makerFeeBps ?? { known: false },
+        takerFeeBps: rates?.takerFeeBps ?? { known: false },
+        status: m.away ? 'cancel_only' : 'trading',
+        maxOrderQty: null,
+        maxOrderNotional: null,
+        minOrderNotional: MIN_ORDER_NOTIONAL,
+        priceBandBps: null,
+        priceBand: { known: false },
+        maxOpenOrders: MAX_OPEN_ORDERS,
+        attachedExits: true,
+        builderFeeCapBps: { known: true, value: BUILDER_FEE_CAP_BPS },
+        listedBy: m.dex ? { known: true, value: { kind: 'hip3', name: m.dex } } : { known: false },
+        oracleRule: { known: false },
+        markRule: { known: true, value: "The real market's own mark price, live." },
+        feed: known(p && { state: m.away ? 'stale' : 'live', lastOracleUpdateAt: p.at, staleRule: { known: true, value: STALE_RULE } }),
+        marginAccount: { known: false },
+        openInterest: known(p?.openInterest ? { size: p.openInterest, capSize: null } : null),
+        lastEvent: { known: false },
+        contractSize: { known: true, value: parseAmount('1') },
+        mark: known(p?.mark),
+        index: known(p?.oracle),
+        funding: known(p && p.funding !== null ? { rate: p.funding, intervalSeconds: HOUR_MS / 1000, nextFundingAt } : null),
+        triggerSources: ['mark'],
+        selfTrade: { known: true, value: 'cancel_resting' },
+        marginTiers: { known: true, value: m.tiers },
+        ...home(m.coin),
+      };
+    });
+    return this.asOf(list);
+  }
+
+  private away(m: Market): VenueRefusal {
+    return { venueId: this.venue.id, code: 'feed_stale', detail: this.awayWords(m) };
+  }
+
+  private bookOf(m: Market, depth: number): AsOf<VenueBook> {
+    const book = m.book;
+    if (!book || m.away) throw new VenueRefusalError(this.away(m));
+    const side = (levels: readonly Level[]): VenueBookLevel[] => levels.slice(0, depth).map((l) => ({ price: l.price, amount: l.size }));
+    return this.asOf({ symbol: m.symbol, bids: side(book.bids), asks: side(book.asks), sequence: book.sequence }, book.at);
+  }
+
+  async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
+    return this.bookOf(this.market(symbol), depthOf(depth));
+  }
+
+  watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
+    const most = depthOf(depth);
+    const m = this.traded.get(symbol);
+    if (!m) {
+      listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} is not in practice trading` });
+      return () => {};
+    }
+    const tell = (refusal: VenueRefusal | null) => (refusal ? listener.onRefusal(refusal) : listener.onBook(this.bookOf(m, most)));
+    tell(m.away || !m.book ? this.away(m) : null);
+    m.bookListeners.add(tell);
+    return () => m.bookListeners.delete(tell);
+  }
+
+  watchTrades(symbol: string, listener: VenueTradesListener): () => void {
+    const m = this.traded.get(symbol);
+    if (!m) {
+      listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} is not in practice trading` });
+      return () => {};
+    }
+    const tell = (prints: readonly VenuePrint[], refusal: VenueRefusal | null) =>
+      refusal ? listener.onRefusal(refusal) : listener.onTrades(prints);
+    if (m.away) listener.onRefusal(this.away(m));
+    m.tradeListeners.add(tell);
+    return () => m.tradeListeners.delete(tell);
+  }
+
+  async bestPrices(symbol: string): Promise<AsOf<VenueBestPrices>> {
+    const { value, ...at } = this.bookOf(this.market(symbol), 1);
+    return { ...at, value: { symbol, bid: value.bids[0]?.price ?? null, ask: value.asks[0]?.price ?? null } };
+  }
+
+  async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
+    const list: VenuePerpetualPrice[] = [];
+    let live = false;
+    let last: Date | undefined;
+    for (const m of this.traded.values()) {
+      const p = m.prices;
+      if (!p) continue;
+      if (!m.away) live = true;
+      if (!last || p.at > last) last = p.at;
+      list.push({
+        symbol: m.symbol,
+        markPrice: p.mark,
+        indexPrice: p.oracle,
+        ...(p.dayOpen === null ? {} : { openPrice: p.dayOpen }),
+        ...(p.dayBaseVolume === null ? {} : { baseVolume: p.dayBaseVolume }),
+        ...(p.dayVolume === null ? {} : { volume: p.dayVolume }),
+      });
+    }
+    if (list.length === 0) this.refuse('feed_stale', 'The live prices have not arrived yet.');
+    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    return this.asOf(list, live ? undefined : last);
+  }
+
+  async priceHistory(
+    symbol: string,
+    kind: 'mark' | 'index',
+    since: Date,
+  ): Promise<AsOf<{ readonly known: true; readonly value: readonly VenuePriceSample[] }>> {
+    const samples = this.market(symbol).samples[kind === 'index' ? 'index' : 'mark'];
+    return this.asOf({ known: true, value: samples.filter((s) => s.sampledAt >= since) });
+  }
+
+  async trades(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>> {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`trades limit must be a whole number above 0, not ${limit}`);
+    const { prints } = this.market(symbol);
+    return this.asOf(prints.slice(-limit).reverse(), prints.at(-1)?.tradedAt);
+  }
+
+  /** What the real exchange published in the past. When it cannot be asked right now, that is said, never an empty chart. */
+  private async history<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      this.options.warn?.(`the real market's history was not read: ${error instanceof Error ? error.message : String(error)}`);
+      return this.refuse('venue_down', "The real market's history can't be read right now. Try again in a moment.");
+    }
+  }
+
+  async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
+    const { coin } = this.market(symbol);
+    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime() }));
+    return this.asOf(
+      rows.map((r) => ({
+        fundingAt: new Date(r.timeMs),
+        rate: parseAmount(r.rate),
+        premium: r.premium === null ? null : parseAmount(r.premium),
+      })),
+    );
+  }
+
+  async candles(
+    symbol: string,
+    interval: VenueCandleInterval,
+    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
+  ): Promise<AsOf<readonly VenueCandle[]>> {
+    const { limit, since, openBefore } = typeof query === 'number' ? { limit: query, since: undefined, openBefore: undefined } : query;
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
+    if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval) || interval === '6h')
+      this.refuse('not_offered', `the real market publishes no ${interval} candles`);
+    const { coin } = this.market(symbol);
+    const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
+    const next = (Math.floor(this.clock().getTime() / stepMs) + 1) * stepMs;
+    const endMs = Math.min(openBefore?.getTime() ?? next, next);
+    const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
+    if (startMs >= endMs) return this.asOf([]);
+    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1 }));
+    return this.asOf(
+      rows
+        .filter((c) => c.openMs < endMs)
+        .slice(-limit)
+        .map((c) => ({
+          openAt: new Date(c.openMs),
+          openPrice: parseAmount(c.open),
+          highPrice: parseAmount(c.high),
+          lowPrice: parseAmount(c.low),
+          closePrice: parseAmount(c.close),
+          baseVolume: parseAmount(c.volume),
+        })),
+    );
+  }
+
+  // What an order would do
+
+  async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
+    if (intent?.kind !== 'place_order') this.refuse('not_offered', 'a preview takes one order');
+    const state = this.of(account);
+    const m = this.market(intent.symbol);
+    this.checkOrder(m, intent);
+    if (intent.trigger) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
+    const { side, price } = intent;
+    const { x, mode } = settingOf(state, m);
+    const held = this.closable(state, intent);
+    const amount = intent.reduceOnly ? min(intent.amount, held) : intent.amount;
+    const rests = intent.type !== 'market' && intent.timeInForce !== 'IOC';
+    const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
+    const posted = intent.timeInForce === 'ALO';
+    const now = posted ? [] : takes;
+    const filled = now.reduce((sum, t) => add(sum, t.size), ZERO);
+    const later = rests ? sub(amount, filled) : ZERO;
+
+    const refusal = this.wouldRefuse(state, intent);
+    const tier = tierAt(volumeOf(state.volume, this.clock()));
+    const feesAt = (taker: Amount, maker: Amount): Amount =>
+      add(
+        now.reduce((sum, t) => add(sum, feeOn(mul(t.price, t.size), taker)), ZERO),
+        later === ZERO ? ZERO : feeOn(mul(price, later), maker),
+      );
+    const venueFee = feesAt(tier.taker, tier.maker);
+    const builderBps = intent.builderFee?.feeBps ?? ZERO;
+    const builderFee = feesAt(builderBps, builderBps);
+
+    const claimed = [...state.orders.values()]
+      .filter((o) => o.order.symbol === m.symbol && o.order.side === side && !o.order.reduceOnly && !isWaiting(o))
+      .reduce((sum, o) => add(sum, o.order.remaining), ZERO);
+    const opening = intent.reduceOnly ? ZERO : atLeastZero(sub(amount, atLeastZero(sub(held, claimed))));
+    const initialMargin = div(mul(price, opening, 'ceil'), times(x), 'ceil');
+
+    return this.asOf({
+      symbol: m.symbol,
+      kind: 'perpetual',
+      lock: { asset: ASSET, amount: initialMargin },
+      role: filled !== ZERO || !rests ? 'taker' : 'maker',
+      venueFee: { known: true, value: { asset: ASSET, amount: venueFee } },
+      builderFee: { known: true, value: { asset: ASSET, amount: builderFee } },
+      rates: this.ratesOf(state),
+      fill: {
+        known: true,
+        value: {
+          amount: filled,
+          averagePrice:
+            filled === ZERO
+              ? null
+              : div(
+                  now.reduce((sum, t) => add(sum, mul(t.price, t.size)), ZERO),
+                  filled,
+                ),
+        },
+      },
+      refusal,
+      perpetual: {
+        leverageBps: x * BPS_PER_X,
+        marginMode: mode,
+        initialMargin: { known: true, value: initialMargin },
+        liquidationPrice: refusal
+          ? { known: false }
+          : this.liquidationWith(state, m, {
+              side,
+              parts: later === ZERO ? now : [...now, { price, size: later }],
+              fees: add(venueFee, builderFee),
+            }),
+      },
+    });
+  }
+
+  private wouldRefuse(state: AccountState, intent: PlaceUserOrderIntent): VenueRefusal | null {
+    try {
+      return this.rehearse(state, (tx) => {
+        // A person sees the preview first and approves the fee after it.
+        if (intent.builderFee) tx.state.builderApprovals.set(intent.builderFee.builder.toLowerCase(), intent.builderFee.feeBps);
+        return this.placeOrder(tx, intent, 'tell').short;
+      });
+    } catch (error) {
+      if (error instanceof VenueRefusalError) return error.refusal;
+      throw error;
+    }
+  }
+
+  /** Where the position would be liquidated once the whole order had filled. */
+  private liquidationWith(
+    before: AccountState,
+    m: Market,
+    order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Level[]; readonly fees: Amount },
+  ): UserVenuePosition['liquidationPrice'] {
+    const { state, now } = new AccountChange(before, this.clock());
+    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now }));
+    const after = this.riskIn(state);
+    return after?.positions.find((p) => p.symbol === m.symbol)?.liquidation ?? { known: false };
+  }
+
+  // Signing and sending
+
+  async prepare(...[account, signer, intent, landBy]: Parameters<UserVenue['prepare']>): Promise<PreparedVenueAction> {
+    const state = this.of(account);
+    if (landBy && !(landBy.getTime() > this.clock().getTime())) this.refuse('venue_rejected', 'an action must expire after it is prepared');
+    this.checkSigner(state, { account, signer, intent });
+    this.checkIntent(state, intent);
+    const now = this.clock();
+    this.lastNonce = Math.max(now.getTime(), this.lastNonce + 1);
+    const nonce = String(this.lastNonce);
+    const signedExpiryMs = landBy?.getTime();
+    const typedData = practiceTypedData(this.venue.id, this.chainId, { account, signer, intent, nonce, signedExpiryMs });
+    const fee =
+      intent.kind === 'place_order' ? intent.builderFee : intent.kind === 'place_orders' ? (intent.orders[0]?.builderFee ?? null) : null;
+    return {
+      venueId: this.venue.id,
+      account,
+      signer,
+      intent,
+      nonce,
+      venueClientOrderId: this.namedOrder(intent),
+      typedData,
+      digest: digestOf(typedData),
+      builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
+      preparedAt: now,
+      expiresAtMs: signedExpiryMs ?? Number(nonce) + NONCE_WINDOW_MS,
+      ...(signedExpiryMs === undefined ? {} : { signedExpiryMs }),
+    };
+  }
+
+  private namedOrder(intent: VenueIntent): string | null {
+    if (intent.kind === 'place_order' || intent.kind === 'cancel_order') return venueClientOrderId(this.venue.id, intent.clientOrderKey);
+    if (intent.kind === 'replace_order') return venueClientOrderId(this.venue.id, intent.order.clientOrderKey);
+    return null;
+  }
+
+  private checkSigner(state: AccountState, { account, signer, intent }: Pick<PreparedVenueAction, 'account' | 'signer' | 'intent'>): void {
+    assertSignerMaySign(account, signer, intent);
+    if (signer.role !== 'agent') return;
+    const agent = state.agents.get(signer.address.toLowerCase());
+    if (!agent || (agent.validUntil !== null && agent.validUntil <= this.clock()))
+      this.refuse('signer_not_authorised', 'this trading session is not approved on your practice account, or has ended');
+  }
+
+  /** What is wrong with an action whatever happens next. What depends on the account or the price is judged when it arrives. */
+  private checkIntent(state: AccountState, intent: VenueIntent, arrived = false): void {
+    const absent = NOT_IN_PRACTICE[intent.kind];
+    if (absent) this.refuse('not_offered', absent);
+    switch (intent.kind) {
+      case 'place_order':
+        this.checkOne(state, intent);
+        return;
+      case 'place_orders': {
+        const orders = Array.isArray(intent.orders) ? intent.orders : [];
+        if (orders.length < 2 || orders.length > ORDERS_PER_ACTION)
+          this.refuse('venue_rejected', `orders sent together are 2 to ${ORDERS_PER_ACTION}`);
+        if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
+          this.refuse('venue_rejected', 'each order sent together has its own key');
+        for (const order of orders) {
+          if (order?.kind !== 'place_order') this.refuse('venue_rejected', 'only orders are sent together');
+          if (!arrived) this.checkOne(state, order);
+        }
+        return;
+      }
+      case 'replace_order': {
+        const { order } = intent;
+        if (order?.kind !== 'place_order') this.refuse('venue_rejected', 'a replacement is an order');
+        if (order.symbol !== intent.symbol) this.refuse('venue_rejected', 'a replacement is on the market of the order it replaces');
+        if (order.type !== 'limit' || order.trigger || order.parentClientOrderKey)
+          this.refuse('not_offered', 'a replacement is a limit order that rests on the book');
+        this.checkOne(state, order);
+        return;
+      }
+      case 'move_trigger': {
+        const m = this.market(intent.symbol);
+        this.openFor(m);
+        this.checkPrice(m, intent.triggerPrice, 'the trigger price');
+        this.checkPrice(m, intent.price, 'the price');
+        return;
+      }
+      case 'cancel_orders': {
+        const ids = (Array.isArray(intent.orders) ? intent.orders : []).map((o) => o?.venueClientOrderId?.toLowerCase());
+        if (ids.length < 1 || ids.length > CANCELS_PER_ACTION)
+          this.refuse('venue_rejected', `orders cancelled together are 1 to ${CANCELS_PER_ACTION}`);
+        if (new Set(ids).size !== ids.length) this.refuse('venue_rejected', 'each order cancelled together is named once');
+        return;
+      }
+      case 'schedule_cancel':
+        this.cancelTimeOf(intent.time);
+        return;
+      case 'update_leverage':
+        this.checkLeverage(intent.symbol, intent.leverageBps, intent.marginMode);
+        return;
+      case 'approve_builder_fee': {
+        if (!/^0x[0-9a-f]{40}$/i.test(intent.builder)) this.refuse('venue_rejected', 'a builder is a wallet address');
+        if (compare(intent.maxFeeBps, ZERO) < 0) this.refuse('venue_rejected', 'a builder fee cannot be below zero');
+        if (compare(intent.maxFeeBps, BUILDER_FEE_CAP_BPS) > 0)
+          this.refuse('builder_fee_above_cap', `a builder fee is at most ${formatAmount(BUILDER_FEE_CAP_BPS)} bps`);
+        return;
+      }
+      case 'approve_agent':
+        this.checkAgent(state, intent);
+        return;
+      case 'cancel_order':
+      case 'update_isolated_margin':
+      case 'revoke_agent':
+        return;
+      default:
+        this.refuse('not_offered', `${intent.kind} is not offered in practice`);
+    }
+  }
+
+  private checkOne(state: AccountState, order: PlaceUserOrderIntent): void {
+    this.checkOrder(this.market(order.symbol), order);
+    this.checkBuilder(state, order);
+    venueClientOrderId(this.venue.id, order.clientOrderKey);
+  }
+
+  private checkAgent(state: AccountState, intent: Extract<VenueIntent, { kind: 'approve_agent' }>): void {
+    const address = intent.agentAddress?.toLowerCase() ?? '';
+    const now = this.clock().getTime();
+    if (!/^0x[0-9a-f]{40}$/.test(address)) this.refuse('venue_rejected', 'a trading session is approved by its address');
+    if (address === state.owner) this.refuse('venue_rejected', 'a wallet is not a trading session of its own');
+    if (state.retiredAgents.has(address)) this.refuse('venue_rejected', 'this trading session has ended for good: start a new one');
+    if (typeof intent.agentName !== 'string' || intent.agentName.trim() === '' || intent.agentName.length > AGENT_NAME_MAX)
+      this.refuse('venue_rejected', `a trading session has a name of 1 to ${AGENT_NAME_MAX} characters`);
+    const until = intent.validUntil?.getTime() ?? null;
+    if (until !== null && (Number.isNaN(until) || until <= now)) this.refuse('venue_rejected', 'a trading session ends in the future');
+    if (until !== null && until > now + AGENT_VALIDITY_MAX_MS) this.refuse('venue_rejected', 'a trading session lasts at most 180 days');
+    const others = this.agentsOf(state).filter((a) => a.name !== intent.agentName && a.address !== address);
+    if (others.length >= NAMED_AGENTS)
+      this.refuse('venue_rejected', `an account has at most ${NAMED_AGENTS} trading sessions: end one first`);
+  }
+
+  private cancelTimeOf(time: string | null): Date | null {
+    if (time === null) return null;
+    const at = Date.parse(time);
+    if (!Number.isSafeInteger(at)) this.refuse('venue_rejected', 'a scheduled cancel names its time');
+    if (at - this.clock().getTime() < SCHEDULED_CANCEL_LEAD_MS)
+      this.refuse('venue_rejected', `a scheduled cancel is at least ${SCHEDULED_CANCEL_LEAD_MS / 1000} seconds ahead`);
+    return new Date(at);
+  }
+
+  private checkLeverage(symbol: string, leverageBps: number, mode: VenueMarginMode): { m: Market; x: number } {
+    const m = this.market(symbol);
+    if (!Number.isSafeInteger(leverageBps) || leverageBps < BPS_PER_X || leverageBps % BPS_PER_X !== 0)
+      this.refuse('not_offered', 'leverage is a whole number from 1x');
+    const x = leverageBps / BPS_PER_X;
+    if (x > m.maxLeverage) this.refuse('leverage_above_cap', `${symbol} offers at most ${m.maxLeverage}x`);
+    if (mode !== 'cross' && mode !== 'isolated') this.refuse('venue_rejected', 'margin is cross or isolated');
+    if (mode === 'cross' && m.onlyIsolated) this.refuse('not_offered', `${symbol} offers isolated margin only`);
+    return { m, x };
+  }
+
+  async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
+    assertSignatureMatches(prepared, signature);
+    const typedData = practiceTypedData(this.venue.id, this.chainId, prepared);
+    const digest = digestOf(typedData);
+    if (digest.toLowerCase() !== prepared.digest.toLowerCase())
+      this.refuse('signature_mismatch', 'what was signed is not what was prepared');
+    if ((await signerOf(typedData, signature.signature)) !== prepared.signer.address.toLowerCase())
+      this.refuse('signature_mismatch', 'the signature was not made by the wallet or the session it names');
+    // From here to the end nothing waits: two copies of one signed action can never both be applied.
+    const { no } = this.of(prepared.account);
+    const seen = this.store.action(no, prepared.nonce);
+    if (seen) return seen.digest === digest ? seen.outcome : { definite: false, reason: 'already_submitted' };
+    const now = this.clock();
+    const nonce = /^\d{1,16}$/.test(prepared.nonce) ? Number(prepared.nonce) : 0;
+    if (nonce + NONCE_WINDOW_MS <= now.getTime() || nonce > now.getTime() + NONCE_AHEAD_MS)
+      return this.refused({ venueId: this.venue.id, code: 'nonce_rejected', detail: 'this action was signed too long ago: sign it again' });
+    if (prepared.signedExpiryMs !== undefined && now.getTime() >= prepared.signedExpiryMs)
+      return this.refused({ venueId: this.venue.id, code: 'venue_rejected', detail: 'the action arrived after its signed expiry' });
+    return this.change(no, (tx) => {
+      let outcome: VenueSubmitOutcome;
+      try {
+        outcome = tx.attempt(() => {
+          this.checkSigner(tx.state, prepared);
+          return this.act(tx, prepared.intent, prepared.nonce);
+        });
+      } catch (error) {
+        if (!(error instanceof VenueRefusalError)) throw error;
+        outcome = this.refused(error.refusal);
+      }
+      tx.action = { nonce: prepared.nonce, digest, outcome };
+      return outcome;
+    });
+  }
+
+  private refused(refusal: VenueRefusal): VenueLegOutcome {
+    return { definite: true, accepted: false, refusal, asOf: this.clock() };
+  }
+
+  private accepted(order: UserVenueOrder | null, legs?: readonly VenueLegOutcome[]): VenueLegOutcome {
+    return { definite: true, accepted: true, venueRef: order?.venueOrderId ?? null, order, ...(legs ? { legs } : {}), asOf: this.clock() };
+  }
+
+  /** One part of a bundle: refused on its own, and nothing of it stays. */
+  private leg(tx: AccountChange, work: () => UserVenueOrder): VenueLegOutcome {
+    try {
+      return this.accepted(tx.attempt(work));
+    } catch (error) {
+      if (error instanceof VenueRefusalError) return this.refused(error.refusal);
+      throw error;
+    }
+  }
+
+  private act(tx: AccountChange, intent: VenueIntent, nonce: string): VenueSubmitOutcome {
+    this.checkIntent(tx.state, intent, true);
+    const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, holdsOf(tx.state, this.marketOf));
+    switch (intent.kind) {
+      case 'place_order':
+        return this.accepted(seen(this.placeOrder(tx, intent).order));
+      case 'place_orders':
+        // Each part is answered for itself: an entry that is refused leaves its stop and target nothing to belong to.
+        return this.accepted(
+          null,
+          intent.orders.map((o) => this.leg(tx, () => this.placeOrder(tx, o).order)),
+        );
+      case 'cancel_order':
+        return this.accepted(this.cancelNamed(tx, intent.symbol, venueClientOrderId(this.venue.id, intent.clientOrderKey)));
+      case 'cancel_orders':
+        return this.accepted(
+          null,
+          intent.orders.map((o) => this.leg(tx, () => this.cancelNamed(tx, o.symbol, o.venueClientOrderId.toLowerCase()))),
+        );
+      case 'replace_order': {
+        const old = this.resting(tx, intent.symbol, intent.venueClientOrderId.toLowerCase());
+        if (old.order.trigger) this.refuse('not_offered', triggerChangeRule(old.order.trigger.role));
+        this.cancel(tx, old, null);
+        const placed = seen(this.placeOrder(tx, intent.order).order);
+        return this.accepted(placed, [this.accepted(old.order), this.accepted(placed)]);
+      }
+      case 'move_trigger':
+        return this.accepted(this.moveTrigger(tx, intent));
+      case 'schedule_cancel':
+        tx.state.cancelsAt = this.cancelTimeOf(intent.time);
+        tx.dirty = true;
+        return this.accepted(null);
+      case 'update_leverage':
+        this.setLeverage(tx, intent);
+        return this.accepted(null);
+      case 'update_isolated_margin':
+        this.changeMargin(tx, intent, nonce);
+        return this.accepted(null);
+      case 'approve_builder_fee':
+        tx.state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
+        tx.dirty = true;
+        return this.accepted(null);
+      case 'approve_agent': {
+        const address = intent.agentAddress.toLowerCase();
+        for (const a of tx.state.agents.values())
+          if (a.name === intent.agentName || (a.validUntil !== null && a.validUntil <= tx.now)) this.retire(tx, a.address);
+        tx.state.agents.set(address, { address, name: intent.agentName, validUntil: intent.validUntil });
+        tx.dirty = true;
+        return this.accepted(null);
+      }
+      case 'revoke_agent': {
+        const address = intent.agentAddress.toLowerCase();
+        if (!tx.state.agents.has(address)) this.refuse('venue_rejected', 'this trading session is not open on your practice account');
+        this.retire(tx, address);
+        return this.accepted(null);
+      }
+      default:
+        return this.refuse('not_offered', `${intent.kind} is not offered in practice`);
+    }
+  }
+
+  private retire(tx: AccountChange, address: string): void {
+    tx.state.agents.delete(address);
+    tx.state.retiredAgents.add(address);
+    tx.dirty = true;
+  }
+
+  private resting(tx: AccountChange, symbol: string, cloid: string): PlacedOrder {
+    const live = tx.state.orders.get(cloid);
+    if (live && live.order.symbol === symbol) return live;
+    const gone = this.known(tx, cloid);
+    if (!gone || gone.order.symbol !== symbol) return this.refuse('unknown_order', 'there is no such order on your practice account');
+    return this.refuse('order_final', `the order is already ${gone.order.status}`);
+  }
+
+  private cancelNamed(tx: AccountChange, symbol: string, cloid: string): UserVenueOrder {
+    const o = this.resting(tx, symbol, cloid);
+    this.cancel(tx, o, null);
+    return o.order;
+  }
+
+  private moveTrigger(tx: AccountChange, intent: Extract<VenueIntent, { kind: 'move_trigger' }>): UserVenueOrder {
+    const { mark } = this.openFor(this.market(intent.symbol));
+    const o = this.resting(tx, intent.symbol, intent.venueClientOrderId.toLowerCase());
+    const { trigger } = o.order;
+    if (!trigger || trigger.state !== 'waiting') return this.refuse('order_final', 'this stop or target has already gone off');
+    const moved = { ...trigger, price: intent.triggerPrice };
+    const entry = o.parent && o.parent.filled === ZERO ? tx.state.orders.get(o.parent.cloid) : undefined;
+    const now = entry?.order.price ?? mark;
+    if (crossesTrigger(o.order.side, moved, now))
+      this.refuse(
+        'venue_rejected',
+        `this ${trigger.role === 'take_profit' ? 'target' : 'stop'} would go off at once: the price is ${formatAmount(now)}`,
+      );
+    tx.update(o, { trigger: moved, price: intent.price });
+    return o.order;
+  }
+
+  private setLeverage(tx: AccountChange, intent: Extract<VenueIntent, { kind: 'update_leverage' }>): void {
+    const { m, x } = this.checkLeverage(intent.symbol, intent.leverageBps, intent.marginMode);
+    const s = tx.state;
+    const before = settingOf(s, m);
+    const p = s.positions.get(m.symbol);
+    if (p && before.mode !== intent.marginMode)
+      this.refuse('venue_rejected', 'cross and isolated margin are changed while no position is open in this market');
+    if (p) {
+      const { mark } = this.openFor(m);
+      const needed = div(mul(abs(p.size), mark, 'ceil'), times(x), 'ceil');
+      if (before.mode === 'isolated' && compare(needed, p.margin) > 0 && x < before.x) {
+        const more = sub(needed, p.margin);
+        s.cash = sub(s.cash, more);
+        p.margin = add(p.margin, more);
+      }
+    }
+    s.settings.set(m.symbol, { x, mode: intent.marginMode });
+    tx.dirty = true;
+    if (x < before.x && this.risk(s).free < ZERO)
+      this.refuse('insufficient_balance', `${x}x needs more margin than the practice money you have free`);
+  }
+
+  private changeMargin(tx: AccountChange, intent: Extract<VenueIntent, { kind: 'update_isolated_margin' }>, nonce: string): void {
+    this.openFor(this.market(intent.symbol));
+    if (toMoney(intent.amount) !== intent.amount) this.refuse('venue_rejected', 'a margin change has at most 6 decimal places');
+    const s = tx.state;
+    const now = this.isolatedOf(s, intent.symbol);
+    if (intent.direction === 'add' && compare(intent.amount, now.free) > 0)
+      this.refuse('insufficient_balance', `you have ${formatAmount(now.free)} ${ASSET} of practice money free`);
+    if (intent.direction === 'remove' && compare(intent.amount, now.removable) > 0)
+      this.refuse('venue_rejected', `at most ${formatAmount(now.removable)} ${ASSET} can be taken out of this position's margin`);
+    const p = s.positions.get(intent.symbol);
+    if (!p) return this.refuse('venue_rejected', `no isolated position is open on ${intent.symbol}`);
+    const signed = intent.direction === 'add' ? intent.amount : -intent.amount;
+    s.cash = sub(s.cash, signed);
+    p.margin = add(p.margin, signed);
+    tx.marginChanges.push({ nonce, symbol: intent.symbol, direction: intent.direction, amount: intent.amount, appliedAt: tx.now });
+    tx.dirty = true;
+  }
+
+  // The account
+
+  private shown(order: UserVenueOrder, holds: ReadonlyMap<string, Amount>): UserVenueOrder {
+    return { ...order, locked: holds.get(String(order.venueClientOrderId ?? order.venueOrderId)) ?? ZERO };
+  }
+
+  async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
+    const s = this.of(account);
+    const total = moneyIn(s);
+    const now = s.positions.size === 0 ? null : this.risk(s);
+    const inOrders = now?.held ?? [...holdsOf(s, this.marketOf).values()].reduce(add, ZERO);
+    const free = min(atLeastZero(now?.free ?? sub(total, inOrders)), atLeastZero(total));
+    const locked = sub(total, free);
+    const ordered = min(inOrders, atLeastZero(locked));
+    return this.priced(s, [
+      { asset: ASSET, free, locked, total, lockedBy: { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO } },
+    ]);
+  }
+
+  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
+    const s = this.of(account);
+    const r = this.risk(s);
+    const isolated = r.positions.filter((p) => p.mode === 'isolated');
+    const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
+    return this.priced(s, {
+      asset: ASSET,
+      equity: r.equity,
+      free: atLeastZero(r.free),
+      usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
+      maintenanceMargin: maintenance,
+      marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
+      crossAvailable: { known: true, value: sub(r.crossValue, r.crossMaintenance) },
+    });
+  }
+
+  async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
+    this.of(account);
+    return this.asOf({ mode: 'unified', spot: null, perps: null, actions: null });
+  }
+
+  async positionMode(account: UserVenueAccount, symbol: string): Promise<AsOf<VenuePositionMode>> {
+    this.of(account);
+    this.market(symbol);
+    return this.asOf('one_way');
+  }
+
+  async accountHistory(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>> {
+    const s = this.of(account);
+    const now = this.clock();
+    const span = Object.hasOwn(RANGE_MS, range) ? RANGE_MS[range] : RANGE_MS.day;
+    const all = this.store.points(s.no, Math.max(0, now.getTime() - span));
+    const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
+    const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+    const live = this.riskIn(s);
+    const ends = live ? [...kept, { at: now, value: live.equity, pnl: sub(live.equity, s.granted) }] : kept;
+    const line = (of: (p: (typeof ends)[number]) => Amount): readonly UserVenueHistoryPoint[] =>
+      ends.map((p) => ({ at: p.at, value: of(p) }));
+    const first = ends[0]?.pnl ?? ZERO;
+    return this.priced(s, {
+      range,
+      asset: ASSET,
+      accountValue: { known: true, value: line((p) => p.value) },
+      pnl: { known: true, value: line((p) => sub(p.pnl, first)) },
+    });
+  }
+
+  private viewOf(p: PositionRisk): UserVenuePosition {
+    return {
+      symbol: p.symbol,
+      side: p.position.size > ZERO ? 'long' : 'short',
+      size: abs(p.position.size),
+      entryPrice: entryPriceOf(p.position),
+      markPrice: p.mark,
+      unrealisedPnl: p.unrealised,
+      marginMode: p.mode,
+      margin: p.mode === 'isolated' ? p.position.margin : p.initial,
+      leverageBps: p.x * BPS_PER_X,
+      liquidationPrice: p.liquidation,
+      maintenanceMargin: { known: true, value: p.maintenance },
+    };
+  }
+
+  async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
+    const s = this.of(account);
+    if (s.positions.size === 0) return this.asOf([]);
+    return this.priced(
+      s,
+      this.risk(s)
+        .positions.map((p) => this.viewOf(p))
+        .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    );
+  }
+
+  async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
+    const s = this.of(account);
+    const holds = holdsOf(s, this.marketOf);
+    return this.asOf([...s.orders.values()].sort((a, b) => a.seq - b.seq).map((o) => this.shown(o.order, holds)));
+  }
+
+  async orderByClientId(account: UserVenueAccount, cloid: string): Promise<AsOf<UserVenueOrder | null>> {
+    const s = this.of(account);
+    const id = String(cloid).toLowerCase();
+    const live = s.orders.get(id);
+    if (live) return this.asOf(this.shown(live.order, holdsOf(s, this.marketOf)));
+    return this.asOf(this.store.order(s.no, id)?.order ?? null);
+  }
+
+  async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
+    const s = this.of(account);
+    const holds = holdsOf(s, this.marketOf);
+    return this.asOf(
+      this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) })),
+    );
+  }
+
+  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
+    return this.asOf(this.store.fills(this.of(account).no, since.getTime()));
+  }
+
+  async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
+    return this.asOf(this.store.fundings(this.of(account).no, since.getTime()));
+  }
+
+  async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
+    return this.asOf(this.store.liquidations(this.of(account).no, since.getTime()));
+  }
+
+  async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
+    const { no } = this.of(account);
+    this.market(symbol);
+    const last = this.store.liquidations(no, 0).findLast((l) => l.symbol === symbol);
+    return this.asOf({
+      symbol,
+      state: last?.state ?? 'none',
+      liquidationId: last?.liquidationId ?? null,
+      priceRule: PRICE_RULE,
+      feeRule: FEE_RULE,
+    });
+  }
+
+  async leverage(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLeverage | null>> {
+    const { x, mode } = settingOf(this.of(account), this.market(symbol));
+    return this.asOf({ symbol, leverageBps: x * BPS_PER_X, marginMode: mode });
+  }
+
+  async leverageChange(
+    ...[account, symbol, leverageBps, marginMode]: Parameters<NonNullable<UserVenue['leverageChange']>>
+  ): Promise<AsOf<UserVenueLeverageChange>> {
+    const s = this.of(account);
+    const { m, x } = this.checkLeverage(symbol, leverageBps, marginMode);
+    const p = s.positions.has(symbol) ? this.risk(s).positions.find((each) => each.symbol === symbol) : undefined;
+    const needed = p ? div(abs(p.value), times(x), 'ceil') : ZERO;
+    const marginNow = p ? (p.mode === 'isolated' ? p.position.margin : p.initial) : ZERO;
+    const marginAfter = p?.mode === 'isolated' ? (x < p.x ? max(p.position.margin, needed) : p.position.margin) : needed;
+    return this.priced(s, {
+      symbol,
+      leverageBps,
+      marginMode,
+      maxLeverageBps: m.maxLeverage * BPS_PER_X,
+      positionSize: p ? abs(p.position.size) : ZERO,
+      marginNow,
+      marginAfter,
+      difference: sub(marginAfter, marginNow),
+    });
+  }
+
+  private isolatedOf(s: AccountState, symbol: string): UserVenueIsolatedMargin {
+    this.market(symbol);
+    const r = this.risk(s);
+    const p = r.positions.find((each) => each.symbol === symbol);
+    if (!p || p.mode !== 'isolated') return this.refuse('venue_rejected', `no isolated position is open on ${symbol}`);
+    const { margin } = p.position;
+    const minimumMargin = max(p.initial, mul(abs(p.value), REMOVAL_FLOOR, 'ceil'));
+    return {
+      symbol,
+      side: p.position.size > ZERO ? 'long' : 'short',
+      size: abs(p.position.size),
+      margin,
+      minimumMargin,
+      removable: toMoney(min(margin, atLeastZero(sub(add(margin, p.unrealised), minimumMargin)))),
+      free: atLeastZero(r.free),
+      asset: ASSET,
+      liquidationPrice: p.liquidation,
+      rule: REMOVAL_RULE,
+    };
+  }
+
+  async isolatedMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueIsolatedMargin>> {
+    const s = this.of(account);
+    return this.priced(s, this.isolatedOf(s, symbol));
+  }
+
+  async marginChange(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>> {
+    return this.asOf(this.store.marginChange(this.of(account).no, nonce));
+  }
+
+  async scheduledCancel(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>> {
+    const { cancelsAt, lastFired } = this.of(account);
+    return this.asOf({ cancelsAt, lastFired });
+  }
+
+  private ratesOf(s: AccountState): VenueFeeRates {
+    const { maker, taker } = tierAt(volumeOf(s.volume, this.clock()));
+    return { makerFeeBps: { known: true, value: maker }, takerFeeBps: { known: true, value: taker } };
+  }
+
+  async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
+    const s = account ? this.of(account) : null;
+    const volume = s ? volumeOf(s.volume, this.clock()) : ZERO;
+    const none: VenueFeeRates = { makerFeeBps: { known: false }, takerFeeBps: { known: false } };
+    return this.asOf({
+      ratesByTier: true,
+      schedule: PRACTICE_FEE_SCHEDULE,
+      account: s
+        ? {
+            tierName: tierAt(volume).name,
+            volume: { known: true, value: volume },
+            spot: none,
+            perpetual: this.ratesOf(s),
+            tierUpdatedAt: null,
+          }
+        : null,
+    });
+  }
+
+  async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
+    return this.asOf(this.of(account).builderApprovals.get(builder.toLowerCase()) ?? ZERO);
+  }
+
+  async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {
+    const earned = this.store.builderEarned(builder.toLowerCase());
+    return this.asOf({ known: true, value: { builder: builder.toLowerCase(), assets: [{ asset: ASSET, earned, unclaimed: earned }] } });
+  }
+
+  async builderClaims(): Promise<AsOf<readonly UserVenueBuilderClaim[]>> {
+    return this.asOf([]);
+  }
+
+  async builderAccountMode(builder: string): Promise<AsOf<VenueBuilderAccountMode>> {
+    return this.asOf({
+      builder: builder.toLowerCase(),
+      mode: { known: true, value: 'standard' },
+      required: { known: true, value: 'standard' },
+    });
+  }
+
+  private agentsOf(s: AccountState): UserVenueAgent[] {
+    const now = this.clock();
+    return [...s.agents.values()].filter((a) => a.validUntil === null || a.validUntil > now);
+  }
+
+  async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {
+    return this.asOf(this.agentsOf(this.of(account)));
+  }
+
+  // What practice money never does
+
+  async withdrawal(account: UserVenueAccount, _nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
+    this.of(account);
+    return this.asOf(null);
+  }
+
+  async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
+    this.of(account);
+    return this.asOf([]);
+  }
+
+  async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
+    this.of(account);
+    return this.asOf([]);
+  }
+
+  async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    this.of(account);
+    return this.asOf([]);
+  }
+
+  async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
+    this.of(account);
+    return this.asOf([]);
+  }
+
+  async transfer(account: UserVenueAccount, _nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
+    this.of(account);
+    return this.asOf(null);
+  }
+
+  async insuranceFund(): Promise<AsOf<MaybeKnown<UserVenueInsuranceFund>>> {
+    return this.asOf({ known: false });
+  }
+
+  async adlRules(): Promise<AsOf<UserVenueAdlRules | null>> {
+    return this.asOf(null);
+  }
+
+  async deleverages(account: UserVenueAccount, _since: Date): Promise<AsOf<readonly UserVenueDeleverage[]>> {
+    this.of(account);
+    return this.asOf([]);
+  }
+}
+
+function depthOf(depth: number): number {
+  if (!Number.isSafeInteger(depth) || depth < 1) throw new RangeError(`book depth must be a whole number above 0, not ${depth}`);
+  return depth;
+}
