@@ -274,10 +274,10 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
   };
   const roomScope = () =>
     new RegExp(`^(?:/\\*(?:(?!\\*/)[\\s\\S])*\\*/\\s*)?@media \\(min-width: ${line()}\\) \\{\\n([\\s\\S]*)\\n\\}\\s*$`);
-  const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin'].map(
+  const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin', 'scale'].map(
     (n) => `${n}.css`,
   );
-  const moved = ['collection.css', 'scale.css'];
+  const moved = ['collection.css'];
   // Catches: a shared sheet leaking into both products, or a private sheet that is never loaded.
   // The public entry points stay paired. Follow each product's own imports from there.
   it('keeps all product styles reachable from their own entry points', () => {

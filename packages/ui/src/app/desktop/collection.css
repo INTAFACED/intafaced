@@ -1,5 +1,4 @@
 @import './trace-frame.css';
-@import './scale.css';
 /* The canvas stays matte. Only floating controls and the command window refract it. */
 .app-shell.app-canvas {
   --canvas-bar: calc(var(--app-sp-7) + var(--app-sp-5));
