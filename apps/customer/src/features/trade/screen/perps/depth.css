@@ -460,6 +460,8 @@
   font-weight: 560;
 }
 .dp .dp-orders {
+  display: flex;
+  align-items: center;
   inline-size: 100%;
   justify-content: space-between;
   min-block-size: 1.5rem;

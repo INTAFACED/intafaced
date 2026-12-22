@@ -1,37 +1,74 @@
 import { expect, test } from '@playwright/test';
-import { host } from '../testing/chart-settings.test-util.mjs';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, routeChartMarkets, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
+
 useDemoNode();
-const say = (what, value) => console.log('DBG ' + what + ' ' + JSON.stringify(value));
-for (const n of [1, 2, 3])
-test('dbg face ' + n, async ({ page }) => {
-  const asked = [];
-  page.on('request', (request) => { if (request.resourceType() === 'font') asked.push([Date.now() % 1000000, new URL(request.url()).pathname.split('/').at(-1)]); });
-  await page.addInitScript(() => {
-    window.__seen = {};
-    const look = () => {
-      if (document.body) {
-        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-          const el = t.parentElement;
-          if (!t.data.trim() || !el || ['SCRIPT', 'STYLE'].includes(el.tagName)) continue;
-          const s = getComputedStyle(el);
-          if (s.fontFamily.startsWith('"Inter Desk"') || s.display === 'none') continue;
-          const r = document.createRange(); r.selectNodeContents(t);
-          if (!r.getClientRects().length) continue;
-          const up = []; for (let n = el; n && up.length < 7; n = n.parentElement) up.push(n.tagName + '.' + String(n.className?.baseVal ?? n.className).slice(0, 40) + (n.dataset?.testid ? '#' + n.dataset.testid : ''));
-          const key = t.data.trim().slice(0, 60) + ' | ' + up.join(' < ');
-          window.__seen[key] ??= [Date.now() % 1000000, s.fontFamily.slice(0, 40), s.visibility, s.fontSize];
-        }
-        for (const el of document.querySelectorAll('input, textarea, select')) { const s = getComputedStyle(el); if (!s.fontFamily.startsWith('"Inter Desk"') && el.getClientRects().length) window.__seen['input ' + (el.placeholder || el.value) + ' ' + el.className] ??= [Date.now() % 1000000, s.fontFamily.slice(0, 40)]; }
-      }
-      requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
+
+const SPOT = 'PURR-USDC';
+const PERP = 'BTC-PERP';
+const VENUE = demoAnswer('http://demo/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.venue.id;
+const context = { [SPOT]: { symbol: SPOT, venue: VENUE, kind: 'spot' }, [PERP]: { symbol: PERP, venue: VENUE, kind: 'perpetual' } };
+
+const mixed = (own, other) => ({
+  id: 'mixed-1',
+  name: 'Both markets',
+  savedAt: new Date(DEMO_NOW - 86_400_000).toISOString(),
+  desk: {
+    v: 2,
+    columns: 24,
+    panels: [
+      { id: 'chart', type: 'chart', settings: { interval: '1h' }, grid: { x: 0, y: 0, w: 9, h: 16 } },
+      { id: 'chart-2', type: 'chart', settings: { interval: '1h' }, grid: { x: 9, y: 0, w: 9, h: 16 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 16, w: 18, h: 8 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: 24 } },
+    ],
+    links: {
+      members: { chart: 'green', positions: 'green', order: 'green', 'chart-2': 'blue' },
+      groups: { green: context[own], blue: context[other] },
+    },
+  },
+});
+const OPENS = { timeout: 60_000 };
+const chartOf = (page, symbol) =>
+  page.locator('section.pd-panel[data-type="chart"]').filter({ has: page.locator(`[data-market="${symbol}"]`) });
+
+async function openMixed(page, own, other, path) {
+  const moneyCalls = [];
+  page.on('request', (request) => {
+    if (/\/venue\/(preview|prepare|submit)(\?|$)/.test(request.url())) moneyCalls.push(request.url());
   });
-  await openDesk(page, 1440, 900);
-  await expect(host(page).locator('canvas').first()).toBeAttached({ timeout: 60_000 });
-  say('asked', asked);
-  say('seen', await page.evaluate(() => window.__seen));
-  say('odd', await page.evaluate(() => { const out = {}; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let t = walk.nextNode(); t; t = walk.nextNode()) for (const c of t.data) { const n = c.codePointAt(0); if (n > 0x7f) out[c + ' ' + n.toString(16)] = t.data.trim().slice(0, 40); } return out; }));
+  const kept = {
+    layouts: [],
+    active: null,
+    deleted: [],
+    [own === SPOT ? 'spot' : 'perps']: { layouts: [mixed(own, other)], active: 'mixed-1' },
+  };
+  await openDesk(
+    page,
+    1440,
+    900,
+    async () => {
+      await routeChartMarkets(page);
+      await routeDeskSettings(page, 'trade.desk.layouts', kept);
+    },
+    path,
+  );
+  await expect(chartOf(page, own), `the chart of ${own}`).toHaveCount(1, OPENS);
+  await expect(chartOf(page, other), `the chart of ${other}`).toHaveCount(1);
+  return moneyCalls;
+}
+
+
+const say = (what, value) => console.log('DBG ' + what + ' ' + JSON.stringify(value));
+test('dbg mixed', async ({ page }) => {
+  test.setTimeout(120_000);
+  page.on('pageerror', (e) => say('pageerror', String(e.stack ?? e).slice(0, 1500)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) say('console', m.text().slice(0, 1500)); });
+  const opened = openMixed(page, SPOT, PERP, '/trade/spot/' + SPOT).then(() => say('opened', true), (e) => say('refused', String(e).slice(0, 300)));
+  for (let i = 0; i < 12; i++) {
+    await new Promise((r) => setTimeout(r, i < 6 ? 1000 : 3000));
+    say('t' + i, await page.evaluate(() => ({ path: location.pathname, buttons: [...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((x) => /onnect/.test(x)), panels: [...document.querySelectorAll('.pd-slot')].map((n) => n.dataset.panel), tab: document.querySelector('[data-testid="perps-layouts"] [aria-current="true"]')?.textContent })).catch((e) => String(e).slice(0, 200)));
+  }
+  await page.screenshot({ path: process.env.PERPS_FIT_SHOTS + '/dbg-mixed.png' });
+  say('text', await page.evaluate(() => document.body.innerText.slice(0, 3000)));
 });

@@ -474,7 +474,8 @@
     /* Five figures in a quarter of a 1440 window: the ranks give the names their room, so Volume lies whole in view. */
     @container markets (width < 22.75rem) {
       & .lt-table[data-view] th[data-col-key='rank'] {
-        min-inline-size: 2rem;
+        inline-size: 1.5rem;
+        min-inline-size: 1.5rem;
       }
     }
     @container markets (width < 17rem) {
