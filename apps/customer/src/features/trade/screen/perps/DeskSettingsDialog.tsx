@@ -14,6 +14,7 @@ import { futuresVenueCopy } from '../futures/venue-copy';
 import {
   DISPLAY_DEFAULTS,
   keptSettings,
+  notSavedKey,
   withOrderDefault,
   withoutOrderDefaults,
   type DeskSettingsRecord,
@@ -172,34 +173,23 @@ function DisplayPage() {
   const view = usePreferences();
   return (
     <div data-testid="perps-settings-display">
-      <div className="lo-field">
-        <div className="lo-section-title">{t('Theme')}</div>
-        <OverlaySelect
-          label={t('Theme')}
-          value="dark"
-          options={[{ value: 'dark', label: t('Theme dark') }]}
-          title={t('Theme note')}
-          testId="perps-settings-theme"
-        />
-      </div>
-      <div className="lo-stack-gap" />
       <SwitchRow
         label={t('Accessible colours')}
-        help={t('Accessible colours note')}
+        why={t('Accessible colours note')}
         checked={view.accessibleColours}
         onChange={(next) => savePreferences({ accessibleColours: next })}
         testId="perps-settings-accessible"
       />
       <SwitchRow
         label={t('Privacy mode')}
-        help={t('Privacy mode note')}
+        why={t('Privacy mode note')}
         checked={view.hideBalances}
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
       <SwitchRow
         label={t('Single keys')}
-        help={t('Single keys note')}
+        why={t('Single keys note')}
         checked={view.deskKeys}
         onChange={(next) => savePreferences({ deskKeys: next })}
         testId="perps-settings-desk-keys"
@@ -244,7 +234,7 @@ function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => v
     if (done.ok) {
       savePreferences(DISPLAY_DEFAULTS);
       back();
-    } else setProblem(t('Not saved', { code: done.code }));
+    } else setProblem(t(notSavedKey(done.code)));
   };
   return (
     <div data-testid="perps-settings-reset" role="group" aria-label={t('Reset title')}>
@@ -290,7 +280,7 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue) => {
     setProblem(null);
     const done = await record.change(update);
-    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
+    if (!done.ok) setProblem(t(notSavedKey(done.code)));
   };
   const { record: held } = record;
   if (held.status === 'loading') return <p role="status">{t('Loading')}</p>;

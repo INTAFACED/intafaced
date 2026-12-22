@@ -461,6 +461,39 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('a letter that picks from an open menu or list trades nothing; a tick box or a slider in focus takes no letters, so B still trades', async () => {
+    render();
+    await type('0.002');
+    const put = (html: string) => {
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      host.append(box);
+      return box.querySelector<HTMLElement>('[data-at]')!;
+    };
+    const picking = [
+      '<div role="menu"><button role="menuitem" data-at>Buy</button></div>',
+      '<ul role="listbox"><li role="option" tabindex="0" data-at>BTC</li></ul>',
+      '<button role="combobox" aria-expanded="true" data-at>Market</button>',
+    ];
+    for (const html of picking) {
+      const at = put(html);
+      await key('KeyB', { on: at });
+      expect(preview, html).not.toHaveBeenCalled();
+      at.closest('div')!.remove();
+    }
+    let trades = 0;
+    for (const html of ['<input type="checkbox" data-at />', '<input type="range" data-at />']) {
+      const at = put(html);
+      await key('KeyB', { on: at });
+      trades += 1;
+      expect(preview, html).toHaveBeenCalledTimes(trades);
+      expect(review()).not.toBeNull();
+      await act(async () => review()!.querySelector<HTMLButtonElement>('button')!.click());
+      if (review()) break;
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('a key does nothing while a dialog is open', async () => {
     render();
     await type('0.002');
