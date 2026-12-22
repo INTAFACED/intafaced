@@ -267,6 +267,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'One inbox row for the person when their weekly Profit lock reaches its target, once per offer key (one per week)',
   },
   {
+    event: 'venueExitFailed',
+    durable: 'notify-venue-exit-failed',
+    subject: 'intafaced.trade.venue_exit.failed',
+    effect:
+      'One inbox row for the person when a stop or target typed with an entry could not be set or could not close, once per exit key, sent out of app',
+  },
+  {
     event: 'coreOpsReconciliationAlertOpened',
     durable: 'notify-recon-alert-opened',
     subject: 'intafaced.core-ops.reconciliation_alert.opened',
