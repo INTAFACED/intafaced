@@ -210,7 +210,7 @@
       }
       &:not(:hover, :has(:focus-visible)) > .st-pane-label-keys {
         background: transparent;
-        & > :not([data-flip]) {
+        & > .icon-btn:not([data-flip]) {
           inline-size: 0;
           overflow: hidden;
         }

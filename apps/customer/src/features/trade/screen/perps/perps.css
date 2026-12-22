@@ -857,7 +857,7 @@
 .pd-panel-head:has(> .pd-panel-grip) {
   position: relative;
 }
-:where(.pd-panel-head:has(> .pd-panel-grip)) > :where(:not(.pd-panel-grip)) {
+:where(.pd-panel-head > .pd-panel-grip) ~ :where(*) {
   position: relative;
 }
 .pd-panel-head > .pd-panel-grip {

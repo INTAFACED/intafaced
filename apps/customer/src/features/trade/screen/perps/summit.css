@@ -292,7 +292,7 @@
   & .sm-outage:empty {
     display: none;
   }
-  & .sm-outage:has(> .vr-problem) > :not(.vr-problem) {
+  & .sm-outage:has(> .vr-problem) > .lt-row {
     display: none;
   }
   & .sm-outage > .lt-row {
