@@ -23,6 +23,7 @@ import {
 } from './venue.mjs';
 import { shownDay, utcMinuteOf } from './clock.mjs';
 import { configureStatusPage, statusDefinition, statusRead } from './status-page.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-14, in the running app (docs/roadmap/journeys.json): a pro trader knows whether a market is open, limited,
 // closing, new or risky before trading it, and never sends an order into a state that refuses it without being told
@@ -564,6 +565,7 @@ test(`${J} #4 a new order on a cancel-only market is refused, and cancel works`,
     const openRow = page.getByTestId('venue-bottom').getByRole('row').filter({ hasText: lim.symbol }).first();
     await expect(openRow).toBeVisible({ timeout: 15_000 });
     await openRow.getByRole('button', { name: /^Cancel/ }).click();
+    await confirmDrop(page);
     await continueInWallet(page);
 
     await expect

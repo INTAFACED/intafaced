@@ -29,31 +29,35 @@ export const isEngineStopOf = (position: Pick<VenuePosition, 'symbol' | 'side'>,
   p.symbol === position.symbol &&
   p.side === closingSide(position.side);
 
-export function stopsLost({
-  positions,
-  openOrders,
-  protections = [],
-  leaving,
-}: {
-  positions: readonly VenuePosition[];
-  openOrders: readonly VenueOrder[];
-  protections?: readonly ProtectionView[];
-  leaving: ReadonlySet<string>;
-}): readonly StopLost[] {
+interface Cover {
+  readonly openOrders: readonly VenueOrder[];
+  readonly protections?: readonly ProtectionView[];
+  readonly leaving: ReadonlySet<string>;
+}
+
+function coverOf(position: VenuePosition, { openOrders, protections = [], leaving }: Cover) {
+  const size = parseAmount(position.size);
+  const stops = [
+    ...openOrders
+      .filter((o) => isStopOf(position, o))
+      .map((o) => ({ id: o.venueClientOrderId?.toLowerCase() ?? '', size: parseAmount(o.remaining) })),
+    ...protections.filter((p) => isEngineStopOf(position, p)).map((p) => ({ id: p.id.toLowerCase(), size: parseAmount(p.quantity) })),
+  ];
+  const covered = (some: typeof stops) => {
+    const sum = some.reduce((total, stop) => total + stop.size, 0n);
+    return sum < size ? sum : size;
+  };
+  return { size, before: covered(stops), after: covered(stops.filter((stop) => !leaving.has(stop.id))) };
+}
+
+export const stopLeft = (position: VenuePosition, cover: Cover): { readonly covers: string | null; readonly whole: boolean } => {
+  const { size, after } = coverOf(position, cover);
+  return { covers: after === 0n ? null : formatAmount(after), whole: after === size };
+};
+
+export function stopsLost({ positions, ...cover }: Cover & { readonly positions: readonly VenuePosition[] }): readonly StopLost[] {
   return positions.flatMap((position) => {
-    const size = parseAmount(position.size);
-    if (size <= 0n) return [];
-    const stops = [
-      ...openOrders
-        .filter((o) => isStopOf(position, o))
-        .map((o) => ({ id: o.venueClientOrderId?.toLowerCase() ?? '', size: parseAmount(o.remaining) })),
-      ...protections.filter((p) => isEngineStopOf(position, p)).map((p) => ({ id: p.id.toLowerCase(), size: parseAmount(p.quantity) })),
-    ];
-    const covered = (some: typeof stops) => {
-      const sum = some.reduce((total, stop) => total + stop.size, 0n);
-      return sum < size ? sum : size;
-    };
-    const after = covered(stops.filter((stop) => !leaving.has(stop.id)));
-    return after >= covered(stops) ? [] : [{ position, covers: after === 0n ? null : formatAmount(after) }];
+    const { size, before, after } = coverOf(position, cover);
+    return size <= 0n || after >= before ? [] : [{ position, covers: after === 0n ? null : formatAmount(after) }];
   });
 }

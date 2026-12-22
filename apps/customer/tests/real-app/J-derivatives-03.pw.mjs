@@ -16,7 +16,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
-import { confirmArm } from './venue-exits.mjs';
+import { confirmArm, confirmDrop } from './venue-exits.mjs';
 
 // J-derivatives-03, in the running app: protect a position with take profits, stop losses, stops and a trailing stop, on
 // the person's own venue account (the launch money model: the venue holds the position and the margin, the ledger posts
@@ -370,6 +370,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   const entryRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${entryCloid}"]`);
   await expect(entryRow).toBeVisible({ timeout: 20_000 });
   await entryRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   const ended = await until(entryOf, (o) => o?.status === 'canceled', 'the rest of the entry cancelled');
   expect(sameDecimal(ended.filled, '0.5')).toBe(true);

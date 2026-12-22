@@ -23,6 +23,7 @@ import {
   walletDoorAct,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-derivatives-02 on the person's own venue account (launch money model: the venue holds the margin and sets the
 // risk rules), in the running app against the stack's TEST venue simulator. All eight steps (#1 to #8) are proven here
@@ -478,6 +479,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
       const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`);
       await expect(row).toBeVisible({ timeout: 20_000 });
       await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await confirmDrop(page);
       await continueInWallet(page);
       await expect(row).toHaveCount(0, { timeout: 20_000 });
     }

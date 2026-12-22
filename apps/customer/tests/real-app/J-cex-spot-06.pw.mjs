@@ -21,6 +21,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { shownStamp } from './clock.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-06, in the running app (docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/acceptance/
 // journeys.md): a person reads their order history on their own venue account, one order's detail and what each fill
@@ -627,6 +628,7 @@ test(`${J} #4 reads the fills of a partly filled order, cancels the rest, and re
   const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${partial.cloid}"]`);
   await expect(row.locator('[data-cell="status"]')).toHaveText('Partly filled', { timeout: 20_000 });
   await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await venueOrder(s, partial.cloid)).status, { timeout: 20_000 }).toBe('canceled');
   const after = await venueOrder(s, partial.cloid);
@@ -787,6 +789,7 @@ test(`${J} #7 reads one order in each state on the desk, in history and on its d
     .locator(`tr[data-client-order-id="${partly.cloid}"]`)
     .getByRole('button', { name: 'Cancel', exact: true })
     .click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
   await expect(doneRow(partly.cloid)).toHaveText('Cancelled', { timeout: 20_000 });

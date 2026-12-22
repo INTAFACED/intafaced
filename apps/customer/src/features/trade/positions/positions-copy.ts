@@ -320,6 +320,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   plsWhy_crossed: 'The margin ratio already stands at that level: a stop there would close the position at once. Set a higher level.',
   plsWhy_noMark: '{venue} judges no close order on its mark for {symbol}, so a pre-liquidation stop can’t rest there.',
   plsWhy_otherVenue: 'A pre-liquidation stop is set on the desk’s venue, {desk}; this position is on {venue}.',
+  plsGone: 'This position is no longer open on this side, so nothing was sent.',
   plsWhy_replace: 'A pre-liquidation stop already rests on this position. Remove it first, then set the new level.',
   plsSetDone: 'Set: {venue} holds the close order at mark {trigger}.',
   plsRemoved: 'Removed: {venue} cancelled the close order.',
