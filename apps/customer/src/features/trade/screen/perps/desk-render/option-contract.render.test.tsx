@@ -50,7 +50,8 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     mockState.contractCandles = { [CONTRACT]: [] };
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
     press(button('Sell to open'));
-    expect(host.querySelector('[data-testid="perps-option-ticket"] h2')?.textContent).toBe('Sell to open');
+    expect(host.querySelector('[data-testid="perps-option-ticket"] h2')?.textContent).toMatch(/^BTC 25 Dec( 2026)? 60,000 Call$/);
+    expect(host.querySelector('[data-testid="perps-option-ticket"] .lo-option-contract-name')?.textContent).toBe('Sell to open');
     expect(typed()).toEqual(['1', '1830']);
     press(host.querySelector('[aria-label="Close the option ticket"]'));
     press(button('Buy to open'));

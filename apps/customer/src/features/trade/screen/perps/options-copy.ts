@@ -2,6 +2,10 @@ import { defineCopy } from '../../../../shared/i18n';
 
 export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Chain view': 'Options chain view',
+  'Base options': '{base} options',
+  'Perp order': 'Perp order',
+  'Mark at': 'Mark {price}',
+  'Paper orders': 'Paper orders',
   Chain: 'Chain',
   Returns: 'Simulated returns',
   Orders: 'Orders',
@@ -25,6 +29,9 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Open ticket at': 'Order ticket for {contract} at {price}',
   'Implied volatility': 'Implied volatility {value}',
   'Contract terms': 'Terms of {contract}',
+  'No live prices': 'Live option prices unavailable',
+  'Demo figures': 'Figures marked DEMO are examples, not market prices.',
+  'Dash figures': 'With no live price, volume, open interest, chance of profit and price show —.',
   'No quotes': 'Live option prices aren’t available here, so volume, open interest, chance of profit and price show —.',
   'Test quotes': 'Live option prices aren’t available here. Figures marked DEMO are examples, not market prices.',
   'Outside quotes':

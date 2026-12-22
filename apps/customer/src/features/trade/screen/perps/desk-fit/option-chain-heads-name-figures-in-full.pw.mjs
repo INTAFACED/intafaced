@@ -5,7 +5,7 @@ useDemoNode();
 
 for (const { width, height, full } of [
   { width: 1710, height: 985, full: true },
-  { width: 1440, height: 900, full: false },
+  { width: 1440, height: 900, full: true },
   { width: 390, height: 844, full: false },
 ])
   test(`desk at ${width}x${height}: the chain's figure columns are named ${full ? 'in full' : 'short'}, each whole`, async ({ page }) => {

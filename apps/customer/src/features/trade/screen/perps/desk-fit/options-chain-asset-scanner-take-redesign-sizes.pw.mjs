@@ -141,7 +141,7 @@ for (const { width, height } of [
     );
     const head = await look(chain.locator('.chain-head'));
     expect([head.height, head.size, head.weight, head.color]).toEqual(
-      width < 1024 ? [40, '13px', '700', head.text2] : [40, '11px', '500', head.text2],
+      width < 1024 ? [40, '13px', '700', head.text2] : [24, '11px', '500', head.text2],
     );
     for (const cell of await looks(chain.locator('.chain-head .chain-cell'))) expect(cell.cut, JSON.stringify(cell)).toBe(false);
     const row = await contract.evaluate((el) => {
@@ -154,7 +154,7 @@ for (const { width, height } of [
     expect(new Set(row.columns.slice(2, 6)).size, JSON.stringify(row)).toBe(1);
     if (width > 1000) {
       expect(row.columns[0]).toBe(32);
-      expect(row.pad).toEqual(['16px', '26px']);
+      expect(row.pad).toEqual(['16px', '16px']);
     }
     const strike = await look(contract.locator('.chain-strike'));
     expect([strike.weight, strike.cut]).toEqual(['700', false]);
@@ -162,7 +162,7 @@ for (const { width, height } of [
       expect([cell.align, cell.cut], JSON.stringify(cell)).toEqual(['end', false]);
     const ask = await look(contract.locator('.chain-ask'));
     expect(ask.width).toBeGreaterThanOrEqual(50);
-    expect(ask.height).toBeGreaterThanOrEqual(32);
+    expect(ask.height).toBeGreaterThanOrEqual(width < 1024 ? 32 : 28);
     expect([ask.radius, ask.weight, ask.cut]).toEqual(['4px', '700', false]);
     inPanel(ask, 'ask');
     if ((await chain.locator('.chain-atm').count()) === 0)
@@ -176,11 +176,11 @@ for (const { width, height } of [
       const rule = getComputedStyle(el, '::before');
       return { height: Math.round(el.getBoundingClientRect().height), rule: [rule.borderTopWidth, rule.borderTopStyle] };
     });
-    expect(atm).toEqual({ height: 40, rule: ['2px', 'dotted'] });
+    expect(atm).toEqual(width < 1024 ? { height: 40, rule: ['2px', 'dotted'] } : { height: 24, rule: ['1px', 'solid'] });
     const pill = await look(chain.locator('.chain-atm-price'));
-    expect(pill.height).toBe(32);
-    expect(pill.width).toBeGreaterThanOrEqual(66);
-    expect([pill.weight, pill.cut]).toEqual(['700', false]);
+    expect(pill.height).toBe(width < 1024 ? 32 : 24);
+    expect(pill.width).toBeGreaterThanOrEqual(width < 1024 ? 66 : 50);
+    expect([pill.weight, pill.cut]).toEqual([width < 1024 ? '700' : '520', false]);
     const controls = await chain.locator('.lo-chain-controls').boundingBox();
     expect(Math.round(controls.height)).toBe(48);
     for (const name of ['Buy or sell', 'Call or put']) {
@@ -258,8 +258,6 @@ for (const { width, height } of [
     await shot('redesign-scanner');
     const title = await look(width < 1024 ? scanner.locator('.scan-title') : scanner.locator('.scan-title [data-panel-title]'));
     expect([title.size, title.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '550']);
-    const words = await look(scanner.locator('.scan-empty p'));
-    expect(words.size).toBe(width < 1024 ? '15px' : '13px');
     const box = await scanner.boundingBox();
     const inScanner = (part, what) => {
       const at = part.start === undefined ? { start: part.x, end: part.x + part.width, top: part.y, bottom: part.y + part.height } : part;
@@ -269,8 +267,11 @@ for (const { width, height } of [
       expect(at.bottom, what).toBeLessThanOrEqual(box.y + box.height + 0.5);
     };
     inScanner(await scanner.locator('.scan-title').boundingBox(), 'title');
-    inScanner(await scanner.locator('.scan-empty p').boundingBox(), 'words');
-    for (const chip of await looks(scanner.locator('.scan-chip'))) {
+    if (width < 1024) {
+      expect((await look(scanner.locator('.scan-empty p'))).size).toBe('15px');
+      inScanner(await scanner.locator('.scan-empty p').boundingBox(), 'words');
+    } else await expect(scanner.locator('.scan-title [data-panel-title]')).toHaveText('Every market');
+    for (const chip of await looks(scanner.locator('.scan-chip:not(.scan-add)'))) {
       expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([
         24,
         width < 1024 ? '13px' : '11px',

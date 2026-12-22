@@ -1,6 +1,7 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Button, EmptyState, Radio, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useAtVenueMark, useVenueMark, useVenueTickers, venuePrices } from '../../../../data';
 import { compareDecimal } from '../../../../data/decimal';
@@ -16,7 +17,7 @@ import { RefusedRegion, useFigure } from '../options/shared';
 import type { ListedMarket, OptionQuote, OptionsPolicy } from '../rooms/api';
 import { useNow } from '../rooms/read';
 import { Refusal, WriteNotice } from '../rooms/RoomNotices';
-import { fmtAmount, type Loadable } from '../rooms/ui';
+import { fmtAmount, UNKNOWN, type Loadable } from '../rooms/ui';
 import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
@@ -66,6 +67,7 @@ export function OptionChain({
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const policy = useOptionsPolicy();
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
@@ -99,7 +101,9 @@ export function OptionChain({
       {bar
         ? createPortal(
             <span className="pdo-views chain-header" role="radiogroup" aria-label={t('Chain view')}>
-              <span className="chart-price lt-num">{fmtPrice(mark, under.tickSize)}</span>
+              <span className="chart-price lt-num">
+                {desktop ? t('Mark at', { price: fmtPrice(mark, under.tickSize) }) : fmtPrice(mark, under.tickSize)}
+              </span>
               {change ? (
                 <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
                   <DeskIcon name="triangle" />
@@ -115,6 +119,11 @@ export function OptionChain({
                   keepChain({ view: one });
                 }}
               />
+              {desktop ? (
+                <span className="pdo-paper" title={t('Paper only')}>
+                  {t('Paper orders')}
+                </span>
+              ) : null}
             </span>,
             bar,
           )
@@ -182,6 +191,14 @@ function Chain({
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
+  const lines = useRef<HTMLDivElement>(null);
+  const opened = options.ticket ? options.contract : null;
+  useEffect(() => {
+    if (opened === null) return;
+    const row = [...(lines.current?.querySelectorAll<HTMLElement>('.chain-row') ?? [])].find((one) => one.dataset.symbol === opened);
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [opened]);
   const now = useNow(30_000);
   const mark = useVenueMark(under.symbol, under.mark.known ? under.mark.value : null);
   const [{ side }, setEntry] = options.entry;
@@ -247,6 +264,28 @@ function Chain({
       pick={pick}
     />
   );
+  const quoted = rows.map((m) => quotes.get(m.symbol));
+  const contracts = (
+    <>
+      {rows.slice(0, at).map(line)}
+      {mark === null ? null : (
+        <div className="chain-atm" role="row">
+          <span role="cell">
+            <Button
+              tone="bare"
+              className="chain-atm-price lt-num"
+              aria-label={t('Underlying price', { price: fmtPrice(mark, under.tickSize) })}
+              onClick={(event) => centreOnPrice(event.currentTarget)}
+            >
+              {fmtPrice(mark, under.tickSize)}
+            </Button>
+          </span>
+        </div>
+      )}
+      {rows.slice(at).map(line)}
+      <QuoteNote quoted={quoted} pinned={desktop} />
+    </>
+  );
   return (
     <>
       <div className="lo-chain-controls">
@@ -296,6 +335,11 @@ function Chain({
             <DeskIcon name="upDown" />
           </span>
         </span>
+        {desktop && !quoted.some((q) => q?.quoteSource) ? (
+          <p className="pdo-no-live" role="status" data-testid="perps-options-no-live">
+            {t('No live prices')}
+          </p>
+        ) : null}
       </div>
       <div className="chain-table" role="table" aria-label={o('Option contracts')}>
         <div className="chain-head" role="row">
@@ -315,7 +359,7 @@ function Chain({
             </Button>
           </span>
           {CHAIN_FIGURES.map(([short, full]) => (
-            <span key={short} className="chain-cell" role="columnheader" title={t(full)}>
+            <span key={short} className="chain-cell" role="columnheader" title={t(full)} data-figure={short}>
               <span className="pdo-head-full">{t(full)}</span>
               <span className="pdo-head-short" aria-hidden="true">
                 {t(short)}
@@ -326,23 +370,13 @@ function Chain({
             {t(side === 'buy' ? 'Ask' : 'Bid')}
           </span>
         </div>
-        {rows.slice(0, at).map(line)}
-        {mark === null ? null : (
-          <div className="chain-atm" role="row">
-            <span role="cell">
-              <Button
-                tone="bare"
-                className="chain-atm-price lt-num"
-                aria-label={t('Underlying price', { price: fmtPrice(mark, under.tickSize) })}
-                onClick={(event) => centreOnPrice(event.currentTarget)}
-              >
-                {fmtPrice(mark, under.tickSize)}
-              </Button>
-            </span>
+        {desktop ? (
+          <div className="chain-rows" role="rowgroup" ref={lines}>
+            {contracts}
           </div>
+        ) : (
+          contracts
         )}
-        {rows.slice(at).map(line)}
-        <QuoteNote quoted={rows.map((m) => quotes.get(m.symbol))} />
       </div>
     </>
   );
@@ -350,7 +384,7 @@ function Chain({
 
 function centreOnPrice(key: HTMLElement) {
   const row = key.closest('.chain-atm');
-  const table = row?.closest('.chain-table');
+  const table = row?.closest('.chain-rows') ?? row?.closest('.chain-table');
   if (!row || !table) return;
   const after = row.nextElementSibling;
   const before = row.previousElementSibling;
@@ -371,7 +405,7 @@ const CHAIN_FIGURES = [
   ['Delta', 'Delta'],
 ] as const;
 
-function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] }) {
+function QuoteNote({ quoted, pinned }: { quoted: readonly (OptionQuote | undefined)[]; pinned: boolean }) {
   const { timeZone } = usePreferences();
   const { t } = deskOptionsCopy.useCopy();
   const outside = quoted.flatMap((q) => (q?.quoteSource ? [q.quoteSource] : []));
@@ -387,7 +421,8 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
       </p>
     );
   }
-  return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
+  const test = quoted.some((q) => q?.test);
+  return <p className="pds-note pdo-note">{t(pinned ? (test ? 'Demo figures' : 'Dash figures') : test ? 'Test quotes' : 'No quotes')}</p>;
 }
 
 const formatListDay = (day: string, now: number) => dayDate(day, 'UTC', now);
@@ -457,6 +492,7 @@ function ChainRow({
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
   const figure = useFigure();
   const name = useContractName()(m);
   const left = timeLeft(m.expiryDatetime, now);
@@ -505,10 +541,10 @@ function ChainRow({
           data-named={m.strike ? undefined : ''}
           title={m.strike ? undefined : m.symbol}
         >
-          {m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : m.symbol}
+          {m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : desktop ? UNKNOWN : m.symbol}
         </span>
         {columns.map(([column, value]) => (
-          <span key={column} className="chain-cell pdo-figure lt-num" role="cell">
+          <span key={column} className="chain-cell pdo-figure lt-num" role="cell" data-figure={column}>
             {figure(value, quote?.test)}
           </span>
         ))}
@@ -533,10 +569,23 @@ function ChainRow({
             ) : null}
           </Button>
         </span>
+        {desktop && !m.strike ? (
+          <span className="chain-full-name" role="cell">
+            {m.symbol}
+          </span>
+        ) : null}
       </div>
       {shown ? (
         <div className="pdo-terms" role="row">
           <span role="cell">
+            {desktop
+              ? CHAIN_FIGURES.slice(0, 3).map(([short, full], i) => (
+                  <span key={short} className="pdo-moved lt-num" data-figure={short}>
+                    {t(full)} {figure(columns[i]?.[1] ?? UNKNOWN, quote?.test)}
+                    {' · '}
+                  </span>
+                ))
+              : null}
             {[
               m.symbol,
               m.expiryDatetime

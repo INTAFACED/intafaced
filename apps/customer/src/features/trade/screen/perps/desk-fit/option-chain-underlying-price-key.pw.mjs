@@ -33,23 +33,18 @@ for (const { width, height } of [
         end: r.right,
       };
     });
-    expect([look.height, look.round, look.font, look.pad, look.still, look.cut]).toEqual([
-      32,
-      true,
-      '13px 700',
-      ['12px', '12px'],
-      true,
-      false,
-    ]);
+    expect([look.height, look.round, look.font, look.pad, look.still, look.cut]).toEqual(
+      width < 1024 ? [32, true, '13px 700', ['12px', '12px'], true, false] : [24, true, '11px 520', ['8px', '8px'], true, false],
+    );
     const panel = await chain.boundingBox();
     expect(look.start).toBeGreaterThanOrEqual(panel.x - 0.5);
     expect(look.end).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
 
     if (width < 1024) return;
-    const table = chain.locator('.chain-table');
+    const table = chain.locator('.chain-rows');
     await table.evaluate((el) => {
       el.style.flex = '0 0 auto';
-      el.style.blockSize = '9.625rem';
+      el.style.blockSize = '7.5rem';
     });
     const where = () =>
       table.evaluate((el) => {
