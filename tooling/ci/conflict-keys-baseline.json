@@ -464,7 +464,7 @@
       "target": "(idempotency_key)",
       "constraint": "unread",
       "verdict": "safe",
-      "why": "The only Rust user is svc-agents (crates/svc-agents/src/db.rs:15, Outbox::new(\"agents\")), whose table's only keys are seq bigserial PRIMARY KEY and event_outbox_key_uq (idempotency_key) (crates/svc-agents/migrations/20261123053307_event_outbox.sql:11,20). The insert (outbox.rs:121) never supplies seq, so each row takes a fresh sequence value and the target is the table's only other unique key."
+      "why": "The only Rust user is svc-agents (crates/svc-agents/src/db.rs:15, Outbox::new(\"agents\")), whose table's only keys are seq bigserial PRIMARY KEY and event_outbox_key_uq (idempotency_key) (crates/svc-agents/migrations/20261213020000_own_agent_pause.sql). The insert (outbox.rs:121) never supplies seq, so each row takes a fresh sequence value and the target is the table's only other unique key."
     },
     {
       "file": "crates/svc-academy/src/authoring/courses.rs",
@@ -488,7 +488,7 @@
       "target": "(user_id, path_slug) WHERE left_atisnull",
       "constraint": "cert_enrollments_leave_request_uq",
       "verdict": "safe",
-      "why": "The insert (enrolment.rs:121) never sets leave_request_id, so it is NULL, and cert_enrollments_leave_request_uq is a partial index WHERE leave_request_id IS NOT NULL (migrations/0006_cert_enrollment_leave.sql:26-28). The new row never enters that index."
+      "why": "The insert (enrolment.rs:121) never sets leave_request_id, so it is NULL, and cert_enrollments_leave_request_uq is a partial index WHERE leave_request_id IS NOT NULL (migrations/20261115120000_certificate_exceptions.sql). The new row never enters that index."
     },
     {
       "file": "crates/svc-academy/src/learner/purchases/mod.rs",
@@ -512,7 +512,7 @@
       "target": "(user_id, path_slug) WHERE left_atisnull",
       "constraint": "cert_enrollments_leave_request_uq",
       "verdict": "safe",
-      "why": "The insert (store.rs:180) never sets leave_request_id, so it is NULL, and cert_enrollments_leave_request_uq is a partial index WHERE leave_request_id IS NOT NULL (migrations/0006_cert_enrollment_leave.sql:26-28). The new row never enters that index."
+      "why": "The insert (store.rs:180) never sets leave_request_id, so it is NULL, and cert_enrollments_leave_request_uq is a partial index WHERE leave_request_id IS NOT NULL (migrations/20261115120000_certificate_exceptions.sql). The new row never enters that index."
     },
     {
       "file": "crates/svc-agents/src/advisors/coach_run.rs",
@@ -520,7 +520,7 @@
       "target": "(user_id, request_id)",
       "constraint": "coach_runs_run_key_key",
       "verdict": "safe",
-      "why": "run_key is agents:run:<session_id>:<request_id> (coach_run.rs:147-148), and session_id comes from a fresh agent_sessions row opened just before the claim (coach_run.rs:590-591; runtime/mod.rs:406, id DEFAULT gen_random_uuid() at migrations/0000_agents_init.sql:67). Every call therefore carries a unique run_key, and only the (user_id, request_id) target can conflict."
+      "why": "run_key is agents:run:<session_id>:<request_id> (coach_run.rs:147-148), and session_id comes from a fresh agent_sessions row opened just before the claim (coach_run.rs:590-591; runtime/mod.rs:406, id DEFAULT gen_random_uuid() at migrations/20261213020000_own_agent_pause.sql). Every call therefore carries a unique run_key, and only the (user_id, request_id) target can conflict."
     },
     {
       "file": "crates/svc-agents/src/own/controls/consents.rs",
@@ -560,7 +560,7 @@
       "target": "(id)",
       "constraint": "own_moves_deposit_tx_uq",
       "verdict": "safe",
-      "why": "The insert does not write deposit_tx (own_moves/mod.rs:294-296), so it is NULL, and own_moves_deposit_tx_uq is partial `WHERE deposit_tx IS NOT NULL` (migrations/20261118161104_own_moves.sql:37); a new row can never clash on it."
+      "why": "The insert does not write deposit_tx (own_moves/mod.rs:294-296), so it is NULL, and own_moves_deposit_tx_uq is partial `WHERE deposit_tx IS NOT NULL` (migrations/20261222090000_auto_invest_starts_at.sql); a new row can never clash on it."
     },
     {
       "file": "crates/svc-bank/src/automations/pay_yourself/mod.rs",
@@ -592,7 +592,7 @@
       "target": "(id)",
       "constraint": "business_reimbursements_partner_key_key",
       "verdict": "safe",
-      "why": "partner_key is forced 1:1 with id by business_reimbursements_key_ck (migrations/20261116140000_business_cards.sql:132), and the insert runs in one transaction (service.rs:1318) right after insert_receipt's `ON CONFLICT (id) DO UPDATE` on the claim's receipt row (service.rs:1175-1177), which row-locks it, so a concurrent submit of the same claim with the same receipt waits for the first to commit and then hits the id target. Only the same claim id sent with a different receipt at the same instant can reach a raw 23505, and that request is refused as `conflict(\"claim\")` anyway (service.rs:1346-1353)."
+      "why": "partner_key is forced 1:1 with id by business_reimbursements_key_ck (migrations/20261222090000_auto_invest_starts_at.sql), and the insert runs in one transaction (service.rs:1318) right after insert_receipt's `ON CONFLICT (id) DO UPDATE` on the claim's receipt row (service.rs:1175-1177), which row-locks it, so a concurrent submit of the same claim with the same receipt waits for the first to commit and then hits the id target. Only the same claim id sent with a different receipt at the same instant can reach a raw 23505, and that request is refused as `conflict(\"claim\")` anyway (service.rs:1346-1353)."
     },
     {
       "file": "crates/svc-bank/src/cards/core.rs",
@@ -608,7 +608,7 @@
       "target": "(authorization_id, sequence)",
       "constraint": "unread",
       "verdict": "safe",
-      "why": "The table is bank.card_settlements (settle.rs:186-190). Its only unique keys are the primary key id, `DEFAULT gen_random_uuid()` and not written by the insert, and card_settlements_seq_idx on (authorization_id, sequence) (migrations/0003_bank_cards.sql:168, :183-184), which is exactly the target."
+      "why": "The table is bank.card_settlements (settle.rs:186-190). Its only unique keys are the primary key id, `DEFAULT gen_random_uuid()` and not written by the insert, and card_settlements_seq_idx on (authorization_id, sequence) (migrations/20261222090000_auto_invest_starts_at.sql), which is exactly the target."
     },
     {
       "file": "crates/svc-bank/src/global/holds.rs",

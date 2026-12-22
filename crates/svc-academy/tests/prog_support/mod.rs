@@ -87,7 +87,7 @@ impl TestDb {
         )
         .unwrap();
         let mut out = Vec::new();
-        svc_academy::migrate::run(&db.url, false, &mut out).unwrap();
+        svc_academy::migrate::run(&db.url, &mut out).unwrap();
         Some(db)
     }
 

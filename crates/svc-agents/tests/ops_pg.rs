@@ -71,7 +71,7 @@ macro_rules! world_or_skip {
         match TestDb::new() {
             Some(db) => {
                 let mut sink = Vec::new();
-                svc_agents::migrate::run(&db.url, false, &mut sink).unwrap();
+                svc_agents::migrate::run(&db.url, &mut sink).unwrap();
                 World {
                     db,
                     bus: FakeBus::default(),
