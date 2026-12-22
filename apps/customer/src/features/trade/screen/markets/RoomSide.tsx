@@ -12,8 +12,9 @@ import { useDayLines } from './day-lines';
 import { FavoriteStar, PriceNote } from './MarketsList';
 import { drawsSpark, MarketSpark } from '../../../../shared/MarketSpark';
 import { Pct } from './parts';
-import { extremes, PriceLine } from './RoomChart';
-import { SPANS, useMarketCandles, type Span } from './room-candles';
+import { rangeOf, useVenueSpan } from '../../../../data/venue-day';
+import { PriceLine } from './RoomChart';
+import { READ, SPANS, type Span } from './room-candles';
 import { permille, premiumOf, yearlyFunding, type AssetFacts } from './room-model';
 import { placed } from './RoomTable';
 import {
@@ -82,13 +83,13 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
   const { market, ticker } = entry;
   const venue = isPerp(entry) || market.venue === true;
   const [span, setSpan] = useState<Span>('24h');
-  const candles = useMarketCandles(venue ? market.symbol : null, span);
+  const candles = useVenueSpan(venue ? market.symbol : null, READ[span]);
   const own = useDayLines(venue ? [] : [entry]);
   const full = assetName(marketName(market.base), copy);
   const kind = isPerp(entry) ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot');
-  const drawn = candles.status === 'ready' ? candles.data : null;
+  const drawn = candles.status === 'ready' ? candles : null;
   const day = { low: ticker?.low24h ?? null, high: ticker?.high24h ?? null };
-  const range = span === '24h' && day.low !== null && day.high !== null ? day : drawn ? extremes(drawn) : day;
+  const range = span === '24h' && day.low !== null && day.high !== null ? day : drawn ? rangeOf(drawn.data) : day;
   const at = permille(ticker?.last, range.low, range.high);
   const label = `${displayName(entry)} ${t(span === '24h' ? 'Last 24h' : span === '7d' ? 'Last 7 days' : 'Last 30 days')}`;
   return (
@@ -126,7 +127,7 @@ function Quote({ entry, favorite, onClose }: { entry: Entry; favorite: (market: 
       </div>
       <div className="mk-chartbox">
         {drawn ? (
-          <PriceLine candles={drawn} market={market} span={span} label={label} />
+          <PriceLine candles={drawn.data} asOf={drawn.asOf} market={market} span={span} label={label} />
         ) : venue && candles.status === 'loading' ? (
           <Skel rows={3} label={t('Loading chart')} />
         ) : !venue && drawsSpark(own.lines[market.symbol]) ? (

@@ -19,14 +19,19 @@ export interface VenueDay {
 const DAY = { interval: '1h', limit: 24 } as const;
 const INTERVAL_MS = 60_000;
 
-function dayOf(rows: readonly VenueCandle[]): VenueDay | null {
-  if (rows.length === 0) return null;
+export function rangeOf(rows: readonly VenueCandle[]): { high: Decimal | null; low: Decimal | null } {
   let high: Decimal | null = null;
   let low: Decimal | null = null;
   for (const row of rows) {
     if (high === null || compareDecimal(row.highPrice, high) === 1) high = row.highPrice;
     if (low === null || compareDecimal(row.lowPrice, low) === -1) low = row.lowPrice;
   }
+  return { high, low };
+}
+
+function dayOf(rows: readonly VenueCandle[]): VenueDay | null {
+  if (rows.length === 0) return null;
+  const { high, low } = rangeOf(rows);
   return { candles: rows, closes: rows.map((row) => row.closePrice), opensAt: rows.map((row) => row.openAt), high, low };
 }
 
@@ -79,4 +84,29 @@ function venueYearSource(env: DataEnv, symbol: string): Source<VenueCandle[]> {
 export function useVenueYear(symbol: string): Loadable<VenueCandle[]> {
   const env = useDataEnv();
   return useSource(useMemo(() => venueYearSource(env, symbol), [env, symbol]));
+}
+
+/** What a pane's one chart reads: a day by five minutes shows the moves that an hourly close hides. */
+export const VENUE_SPANS = {
+  '1d': { interval: '5m', limit: 288 },
+  '7d': { interval: '1h', limit: 168 },
+  '30d': { interval: '4h', limit: 180 },
+  '1y': { interval: '1d', limit: 365 },
+} as const;
+export type VenueSpan = keyof typeof VENUE_SPANS;
+
+export function useVenueSpan(symbol: string | null, span: VenueSpan): Loadable<readonly VenueCandle[]> {
+  const env = useDataEnv();
+  return useSource(
+    useMemo(() => {
+      if (symbol === null) return constantSource<readonly VenueCandle[]>({ status: 'empty' });
+      const fetcher: Fetcher<VenueChartCandlesRead> = (signal) =>
+        env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, ...VENUE_SPANS[span] }, signal });
+      const read = env.poller.source(`venue-span:${span}:${symbol}`, fetcher, { intervalMs: INTERVAL_MS });
+      return combine([read], ([snap]): Loadable<readonly VenueCandle[]> => {
+        if (snap.status !== 'ready') return snap;
+        return snap.data.value.length < 2 ? { status: 'empty' } : { status: 'ready', data: snap.data.value, asOf: snap.asOf };
+      });
+    }, [env, symbol, span]),
+  );
 }
