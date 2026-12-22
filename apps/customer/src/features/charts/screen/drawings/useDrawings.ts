@@ -19,6 +19,7 @@ import { dec, diffAtTick, priceFromNumber, roundToTick, type Decimal } from './d
 import {
   addDrawing,
   barIndexAt,
+  barPlaceAt,
   blankCapRefusal,
   clearAll as clearDoc,
   findDrawing,
@@ -36,6 +37,8 @@ import {
   setGroupHidden,
   setHiddenAll,
   shiftPoints,
+  timeAtPlace,
+  xToPlace,
   type Drawing,
   type DrawingDoc,
   type DrawingKind,
@@ -44,6 +47,7 @@ import {
   type PatternVariant,
   type Tone,
 } from './model';
+import { isChartInUse, joinCharts, takeChart } from './chart-in-use';
 import { canRedo, canUndo, commit, redo as redoHistory, startHistory, undo as undoHistory, type History } from './history';
 import { DrawingsPrimitive } from './primitive';
 import { deviceStorage, drawingsKey, readDoc, writeDoc } from './store';
@@ -106,6 +110,7 @@ function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
 const MAGNET_SENSITIVITY_DEFAULT = 8;
 const BRUSH_STEP_PX = 3;
 const PAN_SLOP_PX = 5;
+const DRAG_SLOP_PX = 3;
 const STUDY_PANE_MARKS = ['data-study-panes', 'data-study-pane-layout'] as const;
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
@@ -120,6 +125,7 @@ export interface DrawingsOptions {
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   account?: AccountDrawings;
   snap?: KeptSnap;
+  toolKeys?: (e: KeyboardEvent) => ToolId | null;
   newId?: () => string;
 }
 
@@ -139,6 +145,7 @@ export interface DrawingsApi {
   setTool(tool: ToolId): void;
   selectedId: string | null;
   select(id: string | null): void;
+  inUse(): boolean;
   selected: Drawing | null;
   hint: string;
   notice: string | null;
@@ -217,6 +224,9 @@ const REFUSAL_CODE: Partial<Record<ModelRefusal | Refusal, string>> = {
   'brush-cap-unavailable': OWNER_VALUE_UNAVAILABLE,
 };
 
+const DIALOG = 'dialog[open], [role="alertdialog"], [role="dialog"]:not([data-drawing-keys]):not([data-trading-keys])';
+const dialogOverChart = () => [...document.querySelectorAll(DIALOG)].some((el) => el.closest('[hidden], [inert]') === null);
+
 type Refused = { refused: ModelRefusal | Refusal };
 const isPointRefusal = (value: unknown): value is Refused => typeof value === 'object' && value !== null && 'refused' in value;
 
@@ -254,6 +264,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const primitive = useMemo(() => new DrawingsPrimitive(), []);
   const panePrims = useRef(new Map<number, { primitive: DrawingsPrimitive; series: ChartSeries }>());
   const draftPaneRef = useRef(0);
+  const leaveCharts = useRef<(() => void) | null>(null);
   const barTimes = useMemo(() => bars.map((b) => Math.floor(b.t / 1000)), [bars]);
   const draftRef = useRef<Pt[]>([]);
   const cursorRef = useRef<{ x: number; y: number } | null>(null);
@@ -302,6 +313,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   };
 
   const commitDoc = (next: DrawingDoc) => {
+    takeChart(primitive);
     liveRef.current = null;
     setLive(null);
     dispatch({ type: 'commit', doc: next });
@@ -329,10 +341,12 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     const L = latest.current;
     const h = L.host;
     if (!h) return { refused: 'bad-price' };
-    const time = h.chart.timeScale().coordinateToTime(x);
-    const index = time === null ? null : barIndexAt(L.barTimes, time);
-    const bar = index === null ? undefined : L.bars[index];
-    if (index === null || !bar) return { refused: 'outside-bars' };
+    const scale = h.chart.timeScale();
+    const read = scale.coordinateToTime(x);
+    const place = read === null ? xToPlace(L.barTimes, x, (at) => scale.timeToCoordinate(at)) : barPlaceAt(L.barTimes, read);
+    const time = place === null ? null : timeAtPlace(L.barTimes, place);
+    if (place === null || time === null || time < 0) return { refused: 'outside-bars' };
+    const bar = L.bars[place];
     const box = boxFor(y, pane);
     const series = box?.index === 0 || !box ? h.main : box.series;
     if (!series) return { refused: 'bad-price' };
@@ -341,12 +355,12 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     if (raw === null) return { refused: 'bad-price' };
     let price = priceFromNumber(raw, L.tickSize);
     if (price === null) return { refused: 'bad-tick' };
-    if (L.magnet && L.sensitivity !== null && (box?.index ?? 0) === 0) {
+    if (bar && L.magnet && L.sensitivity !== null && (box?.index ?? 0) === 0) {
       const snapped = magnetSnap(barPrices(bar), localY, (p) => h.main.priceToCoordinate(chartValue(p)), L.sensitivity);
       const atTick = snapped === null ? null : roundToTick(snapped, L.tickSize);
       if (atTick !== null) price = atTick;
     }
-    return { time: L.barTimes[index]!, price };
+    return { time, price };
   };
 
   const hitAt = (x: number, y: number) => {
@@ -414,6 +428,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   };
 
   const setTool = (next: ToolId) => {
+    takeChart(primitive);
     setDraft([]);
     setToolState(next);
     setNotice(null);
@@ -492,6 +507,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         startPoints: Pt[];
         startDoc: DrawingDoc;
         pane: number;
+        moving: boolean;
       }
     | { mode: 'brush' }
     | { mode: 'place'; start: Pt; pane: number; drawing: boolean };
@@ -567,13 +583,16 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         refreshPrimitive();
         return;
       }
+      const from = g.session.downAt;
+      if (!d.moving && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= DRAG_SLOP_PX) return;
+      d.moving = true;
       const at = pointAt(x, y, d.pane);
       if (isPointRefusal(at)) return;
       const L = latest.current;
       let points: Pt[];
       if (d.index === 'middle') {
-        const from = barIndexAt(L.barTimes, d.startTime);
-        const to = barIndexAt(L.barTimes, at.time);
+        const from = barPlaceAt(L.barTimes, d.startTime);
+        const to = barPlaceAt(L.barTimes, at.time);
         if (from === null || to === null) {
           showRefusal('outside-bars');
           return;
@@ -589,7 +608,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         points = shifted;
       } else {
         const index = d.index;
-        points = d.startPoints.map((p, i) => (i === index ? { time: at.time, price: at.price } : p));
+        const sameBar = (p: Pt) => barPlaceAt(L.barTimes, p.time) === barPlaceAt(L.barTimes, at.time);
+        points = d.startPoints.map((p, i) => (i === index ? { time: sameBar(p) ? p.time : at.time, price: at.price } : p));
       }
       const next = patchDrawing(d.startDoc, d.id, { points });
       if (isRefused(next)) {
@@ -633,6 +653,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         dropGesture(g);
         return;
       }
+      takeChart(primitive);
       suppressClickRef.current = false;
       g.session.downAt = { x: e.clientX, y: e.clientY };
       if (e.button !== 0) return;
@@ -640,23 +661,27 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       const { x, y } = local(g, e);
       if (isCursorTool(L.tool) && L.tool !== 'eraser') {
         const hit = hitAt(x, y);
-        if (!hit || hit.handle === undefined) return;
+        if (!hit) return;
+        const byItsDot = hit.handle !== undefined && hit.id === L.selectedId;
+        if (!byItsDot && e.pointerType === 'touch') return;
         const d = findDrawing(L.doc, hit.id);
-        if (!d) return;
+        if (!d || (d.locked && !byItsDot)) return;
         suppressClickRef.current = true;
         setSelectedId(hit.id);
         if (d.locked) {
           showRefusal('locked');
           return;
         }
+        setNotice(null);
         const pane = d.pane ?? 0;
         const at = pointAt(x, y, pane);
         if (isPointRefusal(at)) return;
         g.session.drag = {
           pane,
-          mode: hit.handle === 'middle' ? 'middle' : 'handle',
+          mode: hit.handle === undefined || hit.handle === 'middle' ? 'middle' : 'handle',
           id: hit.id,
-          index: hit.handle,
+          index: hit.handle ?? 'middle',
+          moving: false,
           startTime: at.time,
           startPrice: at.price,
           startPoints: d.points,
@@ -740,6 +765,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     scene,
     paint: refreshPrimitive,
     onAttach: (el, main) => {
+      leaveCharts.current = joinCharts(primitive);
       const element = el as HTMLElement & DrawnReadback;
       element.dataset.drawingsPane = String(main.getPane().paneIndex());
       element.readDrawnLines = () => {
@@ -772,6 +798,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       };
     },
     onDetach: (el) => {
+      leaveCharts.current?.();
       const element = el as HTMLElement & DrawnReadback;
       delete element.dataset.drawingsPane;
       delete element.readDrawnLines;
@@ -782,11 +809,15 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
 
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
     const target = e.target as HTMLElement | null;
+    if (e.defaultPrevented || !isChartInUse(primitive) || dialogOverChart()) return;
     if (target && typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"]')) return;
-    if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
     const L = latest.current;
     const mod = e.ctrlKey || e.metaKey;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && L.selectedId) {
+    const asked = options.toolKeys?.(e) ?? null;
+    if (asked) {
+      e.preventDefault();
+      setTool(L.tool === asked ? 'cursor' : asked);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && L.selectedId && findDrawing(L.doc, L.selectedId)) {
       e.preventDefault();
       removeById(L.selectedId);
     } else if (mod && e.key.toLowerCase() === 'z') {
@@ -798,12 +829,13 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       dispatch({ type: 'redo' });
     } else if (e.key === 'Escape') {
       if (draftRef.current.length > 0) {
+        e.preventDefault();
         setDraft([]);
         refreshPrimitive();
-      } else {
-        setSelectedId(null);
-        if (L.continuous && !e.defaultPrevented) setTool('cursor');
-      }
+      } else if (L.tool !== 'cursor') {
+        e.preventDefault();
+        setTool('cursor');
+      } else setSelectedId(null);
     }
   });
 
@@ -842,7 +874,11 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     tool,
     setTool,
     selectedId,
-    select: (id) => setSelectedId(id),
+    select: (id) => {
+      takeChart(primitive);
+      setSelectedId(id);
+    },
+    inUse: () => isChartInUse(primitive),
     selected,
     hint,
     notice,
@@ -850,8 +886,14 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     clearNotice: () => setNotice(null),
     canUndo: canUndo(hist),
     canRedo: canRedo(hist),
-    undo: () => dispatch({ type: 'undo' }),
-    redo: () => dispatch({ type: 'redo' }),
+    undo: () => {
+      takeChart(primitive);
+      dispatch({ type: 'undo' });
+    },
+    redo: () => {
+      takeChart(primitive);
+      dispatch({ type: 'redo' });
+    },
     deleteSelected: () => {
       if (selectedId) removeById(selectedId);
     },
