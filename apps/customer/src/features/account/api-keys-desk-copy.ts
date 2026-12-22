@@ -20,6 +20,7 @@ const messages = {
   open: 'Open key settings',
   revokeThis: 'Revoke this key',
   pick: 'Choose a key in the table to see it here.',
+  chosenTitle: 'The chosen key',
   noKeys: 'No key yet. When you make one, its rights, addresses and calls show here.',
   formSide: 'What this key can and can’t do, and how to keep it safe',
   stepKey: 'The key',

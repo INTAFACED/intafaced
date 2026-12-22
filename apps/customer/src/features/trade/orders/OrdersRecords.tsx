@@ -11,7 +11,7 @@ import { VenueOrdersPanel, type OrdersLayout } from './VenueOrders';
 import { useVenueOrdersTitle } from './venue-orders-address';
 import { filledOf, waitingOf } from './orders-records-math';
 import { OrdersSideIdle, OrdersStrip } from './OrdersPanes';
-import { UnownedStrip } from '../screen/records/RecordsUnowned';
+import { UnownedPanes, UnownedStrip } from '../screen/records/RecordsUnowned';
 import { ordersRecordsCopy } from './orders-records-copy';
 
 export default function OrdersRecords({ path, order, off }: { path: string; order: string | null; off: ReactNode }) {
@@ -90,6 +90,14 @@ function Owned({
       <div className="rec-fill rec-orders">
         <VenueOrdersPanel path={path} owner={owner} status={status} order={order} records={layout} />
       </div>
+      {owner ? null : (
+        <UnownedPanes
+          panes={[
+            { title: o('open'), columns: [c('cMarket'), c('cSide'), o('cType'), o('cPrice'), c('cSize'), o('cFilled'), o('cPlaced')] },
+            { title: o('done'), columns: [o('cTime'), c('cMarket'), c('cSide'), o('cPrice'), c('cSize'), c('cFees'), c('cRealised')] },
+          ]}
+        />
+      )}
     </RecordsFrame>
   );
 }

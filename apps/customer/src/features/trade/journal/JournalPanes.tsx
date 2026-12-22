@@ -47,10 +47,7 @@ export function JournalStrip({ lessons, journal }: { lessons: Lessons; journal: 
       key: 'costs',
       label: t('costs'),
       value: <Amount value={lessons.fees} asset={asset} />,
-      sub:
-        lessons.funding === null
-          ? t('costsNoFunding', { fees: centsText(lessons.fees) })
-          : t('costsSub', { fees: centsText(lessons.fees), funding: centsText(lessons.funding, true) }),
+      sub: lessons.funding === null ? t('costsNoFunding') : t('costsSub', { funding: centsText(lessons.funding, true) }),
     },
     {
       key: 'kept',

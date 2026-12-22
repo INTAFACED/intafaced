@@ -56,7 +56,7 @@ export function EmbeddedWalletDesk(props: Props) {
         }
         testId="embedded-desk"
       >
-        <PaneRow cols={made ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)'}>
+        <PaneRow cols={made && venue ? 'minmax(0, 3fr) minmax(0, 2fr)' : 'minmax(0, 1fr)'}>
           <Pane
             testId="embedded-desk-wallet"
             foot={

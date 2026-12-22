@@ -962,8 +962,9 @@
     }
   }
   @media (max-width: 1215px) {
-    .rec-strip .ws-stats > div {
-      min-inline-size: max-content;
+    .rec-strip .ws-stats:has(> div:nth-child(5)) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(9), :nth-child(11), :nth-child(13)),
     .rec-orders [data-testid='venue-open-orders'] .lt-table :is(th, td):is(:nth-child(4), :nth-child(9)),

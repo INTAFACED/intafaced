@@ -534,6 +534,13 @@
     .ws .wl-table [data-wide] {
       display: none;
     }
+    [data-testid='embedded-desk'] .ws-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    [data-testid='embedded-desk'] .ws-row > * + * {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
   }
   @media (max-width: 1279px) {
     .ws .wl-table [data-mid] {
@@ -551,13 +558,6 @@
     }
     .ws .wl-keys .app-key .app-ic {
       display: none;
-    }
-    [data-testid='embedded-desk'] .ws-row {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    [data-testid='embedded-desk'] .ws-row > * + * {
-      border-inline-start: 0;
-      border-block-start: var(--app-hairline) solid var(--app-line);
     }
   }
 
