@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HeldKey, SessionView } from '../../protocol';
-import type { VenueIntent } from '../venue-api';
-import { SESSION_SIGNED_KINDS, chooseSigner, sessionLine, signerOfSignature, startSession, type SessionStartDeps } from './session-signer';
+import type { OrderIntent, VenueIntent } from '../venue-api';
+import {
+  SESSION_SIGNED_KINDS,
+  chooseSigner,
+  sessionLine,
+  signedKindOf,
+  signerOfSignature,
+  startSession,
+  type SessionStartDeps,
+} from './session-signer';
 import { venueCopy } from './venue-copy';
 
 // External: The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
@@ -54,6 +62,30 @@ const OWNER_ONLY: VenueIntent['kind'][] = [
 describe('who signs a desk action', () => {
   const sessionVenue = { tradesSignedBy: 'session_key' as const, live };
 
+  // Catches: an entry with its exits asking the wallet, which can't sign on such a venue, or a split order quietly signed by the key;
+  // both are the same intent kind to the types.
+  it('an entry with its exits is signed like one order, and a split order still asks the wallet', () => {
+    const order: OrderIntent = {
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      type: 'market',
+      amount: '1',
+      price: '100',
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: 'k:entry',
+      builderFee: null,
+    };
+    const signerOf = (orders: OrderIntent[]) =>
+      chooseSigner(signedKindOf({ kind: 'place_orders', actionKey: 'k', orders }), OWNER, sessionVenue);
+    expect(signerOf([order, { ...order, clientOrderKey: 'k:stop_loss', parentClientOrderKey: 'k:entry' }])).toEqual({
+      signer: { role: 'agent', address: AGENT },
+    });
+    expect(signerOf([order, { ...order, clientOrderKey: 'k:2' }])).toEqual(chooseSigner('place_orders', OWNER, sessionVenue));
+    expect(signerOf([order, { ...order, clientOrderKey: 'k:2' }])).toMatchObject({ signer: { role: 'owner' } });
+  });
+
   it('with a live session key, orders, cancels, closes, changes and leverage are prepared for the key', () => {
     for (const kind of ['place_order', 'cancel_order', 'cancel_orders', 'amend_order', 'replace_order', 'update_leverage'] as const)
       expect(chooseSigner(kind, OWNER, sessionVenue)).toEqual({ signer: { role: 'agent', address: AGENT } });
@@ -68,6 +100,35 @@ describe('who signs a desk action', () => {
       });
     }
     expect(ALL_KINDS.filter((k) => !SESSION_SIGNED_KINDS.has(k)).sort()).toEqual([...OWNER_ONLY].sort());
+  });
+
+  // Catches: a session key asked to sign any group of orders, or refused the one group that turns a position round, which split the reverse in two.
+  it('the key signs a close and an equal open together as one order, and no other group', () => {
+    const close: OrderIntent = {
+      kind: 'place_order',
+      symbol: 'ETH-PERP',
+      side: 'sell',
+      type: 'market',
+      amount: '1',
+      price: '2900',
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: 'k:close',
+      builderFee: null,
+    };
+    const open: OrderIntent = { ...close, reduceOnly: false, clientOrderKey: 'k:open' };
+    const signedAs = (...orders: OrderIntent[]) => signedKindOf({ kind: 'place_orders', actionKey: 'k', orders });
+    expect(signedAs(close, open)).toBe('place_order');
+    for (const other of [
+      [open, close],
+      [close, { ...open, amount: '2' }],
+      [close, { ...open, side: 'buy' as const }],
+      [close, { ...open, price: '2800' }],
+      [close, { ...open, symbol: 'BTC-PERP' }],
+      [close, { ...open, timeInForce: 'GTC' as const }],
+      [close, open, open],
+    ])
+      expect(signedAs(...other)).toBe('place_orders');
   });
 
   it('on a venue the wallet signs, the owner signs as before; with no live key there, nothing changes', () => {

@@ -55,6 +55,12 @@ beforeEach(() => {
       return new Response(await answer.text(), { status: answer.status });
     },
   );
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      close() {}
+    },
+  );
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
@@ -149,7 +155,7 @@ describe("the desk's panels while the venue's rate limit holds reads (#13357)", 
     await elapse(25_000);
     expect(net.held).toBeGreaterThan(0);
     expect(equity()).toBe('—');
-    expect(host.querySelector('[data-testid="perps-account-today"]')?.textContent).toBe('Reading today’s change…');
+    expect(host.querySelector('[data-testid="perps-account-today"]')?.textContent).toBe('Loading…');
     expect(orderRows()).toBe(0);
     saysNothingWrong();
 
