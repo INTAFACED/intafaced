@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -7,7 +6,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { securityHeaders } from '../../../apps/customer/deployment/render-security-headers.mjs';
 import { crop, decodePng, encodePng } from './png.mjs';
 import * as policy from './policy.mjs';
-import { revertParent } from './revert.mjs';
 import * as gpu from './gpu-budget.mjs';
 import { KIT_CONFIG, judgeKit, measureKit } from './kit-set.mjs';
 
@@ -79,7 +77,6 @@ function args(argv) {
     else if (a === '--pr') out.pr = true;
     else if (a === '--before') out.before = resolve(argv[++i]);
     else if (a === '--after') out.after = resolve(argv[++i]);
-    else if (a === '--parent') out.parent = resolve(argv[++i]);
     else if (a === '--widths') {
       out.widths = argv[++i].split(',').map(Number);
       if (out.widths.some((w) => !(Number.isInteger(w) && w >= 320 && w <= 5120)))
@@ -1141,14 +1138,11 @@ async function prMain(opts) {
   const sides = { before: opts.before, after: opts.after ?? join(ROOT, 'apps/customer/dist') };
   for (const [side, dir] of Object.entries(sides))
     if (!existsSync(join(dir, 'index.html'))) throw new Error(`no Customer build for the ${side} side in ${dir}`);
-  if (opts.parent) sides.parent = opts.parent;
-  const git = (args) =>
-    execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
   const sizes = pictureSizes(opts.widths);
-  const identicalBuild = !opts.parent && sameBuildDir(sides.before, sides.after);
+  const identicalBuild = sameBuildDir(sides.before, sides.after);
   if (identicalBuild) {
     const rooms = [...(opts.routes ?? [...customerRoutes(), KIT_ROUTE]), ...venueTargets(opts.routes, null)].filter(
       (_, i) => i % n === k - 1,
@@ -1170,7 +1164,7 @@ async function prMain(opts) {
     writeFileSync(join(opts.out, `report-pr-${tag}.md`), md + '\n');
     writeFileSync(
       join(opts.out, `report-pr-${tag}.json`),
-      JSON.stringify({ verdict: v, fresh: [], restored: [], revert: null, rows: { before: [], after: [] } }, null, 2) + '\n',
+      JSON.stringify({ verdict: v, fresh: [], rows: { before: [], after: [] } }, null, 2) + '\n',
     );
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.slice(0, 900_000) + '\n');
     console.log(md);
@@ -1337,16 +1331,7 @@ async function prMain(opts) {
     }
 
   const litTargets = new Set(rows.after.filter((r) => r.lit).map((r) => r.target));
-  let fresh = policy.newFindings(rows.before, rows.after);
-  let restored = [];
-  const revert = opts.parent ? revertParent({ env: process.env, base: 'origin/main', read: git, dir: opts.parent }) : null;
-  if (revert?.why) console.log(`::notice::${revert.why}`);
-  if (revert?.culprit) {
-    const rooms = reached.filter((t) => fresh.some((f) => f.target === t.name && litTargets.has(f.target)));
-    rows.parent = rooms.length ? (await checkSides(['parent'], rooms)).parent : [];
-    applyCrossRouteDates(rows.parent);
-    ({ kept: fresh, restored } = policy.restoredFindings(fresh, rows.parent));
-  }
+  const fresh = policy.newFindings(rows.before, rows.after);
   await browser.close();
   await node.close();
   const v = policy.prVerdict({ fresh, litTargets, today: new Date().toISOString().slice(0, 10) });
@@ -1372,22 +1357,6 @@ async function prMain(opts) {
           '',
         ]
       : []),
-    ...(revert?.culprit
-      ? [
-          `main-bisect's proven revert of ${revert.culprit.slice(0, 10)}: ${restored.reduce((n, f) => n + f.items.length, 0)} new finding(s) its parent ${revert.parent.slice(0, 10)} already had are restored, not added, and block nobody.`,
-          '',
-          ...(restored.length
-            ? [
-                '| Page | Viewport | Restored finding |',
-                '| --- | --- | --- |',
-                ...restored.map(
-                  (f) => `| ${f.target} | ${f.viewport} | **${f.kind}**: ${f.items.slice(0, 3).join('; ').replace(/\|/g, '/')} |`,
-                ),
-                '',
-              ]
-            : []),
-        ]
-      : []),
     "Findings the base already has on these rooms are main's, in the daily run's report; they block nobody here.",
     '',
   ];
@@ -1398,7 +1367,7 @@ async function prMain(opts) {
     JSON.stringify({ shard: opts.shard, rooms: targets.length, reached: manifest }, null, 2) + '\n',
   );
   writeFileSync(join(opts.out, `report-pr-${tag}.md`), md + '\n');
-  writeFileSync(join(opts.out, `report-pr-${tag}.json`), JSON.stringify({ verdict: v, fresh, restored, revert, rows }, null, 2) + '\n');
+  writeFileSync(join(opts.out, `report-pr-${tag}.json`), JSON.stringify({ verdict: v, fresh, rows }, null, 2) + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.slice(0, 900_000) + '\n');
   console.log(md);
   if (v.mode === 'block') process.exit(1);
@@ -1899,17 +1868,6 @@ async function selfTest() {
     policy.prVerdict({ fresh, litTargets: new Set(['/pay']), today: '2026-11-01' }).mode,
     'report',
     'pr: report-only before BLOCKING_FROM',
-  );
-  eq(
-    policy.restoredFindings(fresh, [
-      {
-        target: '/pay',
-        viewport: 'phone',
-        findings: { contrast: ['span.label "Fee" 2.10 < 4.5 (worst pixel under it rgb(9,9,9), box at 4,9)'] },
-      },
-    ]),
-    { kept: fresh.slice(1), restored: fresh.slice(0, 1) },
-    "pr: on main-bisect's revert, a new finding the culprit's parent already had is restored; one it lacked, or on a page it never drew, is kept",
   );
   const h = securityHeaders({ reportUri: REPORT_PATH })['Content-Security-Policy'];
   ok(/script-src 'self';/.test(h) && /font-src 'self';/.test(h), 'the gate serves the production policy');
