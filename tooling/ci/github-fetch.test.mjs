@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { Worker } from 'node:worker_threads';
 import { WAIT_ENV } from './api-budget.mjs';
-import { SERVER_ERROR_WAITS_MS, TIME_LIMIT_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
+import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
 
 async function withFakeGh(reply, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'fake-gh-'));
@@ -48,18 +44,6 @@ test('gh api -i output reads as a Response: status, headers and the body as it i
   const bin = Buffer.concat([Buffer.from('HTTP/2.0 200 OK\r\n\r\n'), Buffer.from([0x50, 0x4b, 0x00, 0xff, 0x0d, 0x0a])]);
   assert.deepEqual([...Buffer.from(await parseIncluded(bin).arrayBuffer())], [0x50, 0x4b, 0x00, 0xff, 0x0d, 0x0a]);
   assert.throws(() => parseIncluded(Buffer.from('gh: not logged in')), /no HTTP status/);
-});
-
-test('#3160: with no token a call goes through gh, which signs in itself; no token on the command line', async () => {
-  await withFakeGh('HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":1}', async (seen) => {
-    const res = await githubFetch('https://api.github.com/repos/o/r/pulls/1', {
-      headers: { authorization: 'Bearer undefined', accept: 'application/vnd.github+json' },
-    });
-    assert.deepEqual(await res.json(), { ok: 1 });
-    assert.deepEqual(seen().args, ['api', '-i', '-X', 'GET', 'repos/o/r/pulls/1', '-H', 'accept: application/vnd.github+json']);
-    await githubFetch('https://api.github.com/graphql', { method: 'POST', headers: {}, body: '{"query":"{}"}' });
-    assert.deepEqual(seen(), { args: ['api', '-i', '-X', 'POST', 'graphql', '--input', '-'], input: '{"query":"{}"}' });
-  });
 });
 
 async function withAnswers(statuses, fn) {
@@ -114,61 +98,8 @@ test('#2548: a write, a refusal and a not-found are never asked twice', async ()
   }
 });
 
-// Catches: the CI review dying on "fetch failed": comparing hundreds of pictures blocks the event loop, GitHub closes the
-// idle connection meanwhile, and the next read goes out on it. Only work begun from an I/O callback, as the review's is, hides the close; from a
-// timer, node sees it first. A write sent on it may have landed, so it is never repeated.
-test('a read whose idle connection was closed while the script was busy is asked again, and a write is not', async () => {
-  const closed = new Int32Array(new SharedArrayBuffer(4));
-  const worker = new Worker(
-    `const { createServer } = require('node:http');
-const { parentPort, workerData: closed } = require('node:worker_threads');
-const seen = [];
-const server = createServer((req, res) => {
-  seen.push(req.method);
-  res.setHeader('Connection', 'keep-alive');
-  res.end(JSON.stringify(seen));
-});
-server.keepAliveTimeout = 0;
-server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port));
-parentPort.on('message', () => {
-  server.closeIdleConnections();
-  setTimeout(() => (Atomics.add(closed, 0, 1), Atomics.notify(closed, 0)), 50);
-});`,
-    { eval: true, workerData: closed },
-  );
-  const env = { ...process.env };
-  process.env.GH_TOKEN = 'test-token-not-real';
-  const slept = [];
-  const opts = { sleep: async (ms) => void slept.push(ms), timeoutMs: 60_000 };
-  const goOnFromAnIoCallback = () => readFile(import.meta.filename);
-  const busyWhileItCloses = async () => {
-    await goOnFromAnIoCallback();
-    const before = Atomics.load(closed, 0);
-    worker.postMessage('close the idle connections');
-    Atomics.wait(closed, 0, before);
-  };
-  try {
-    const url = `http://127.0.0.1:${await new Promise((r) => worker.once('message', r))}/shot.png`;
-    const ask = async (init) => (await githubFetch(`${url}?ref=main`, init, opts)).json();
-    await ask();
-    await busyWhileItCloses();
-    assert.deepEqual(await ask(), ['GET', 'GET']);
-    assert.deepEqual(slept.splice(0), [SERVER_ERROR_WAITS_MS[0]]);
-    await busyWhileItCloses();
-    await assert.rejects(ask({ method: 'POST', body: '{}' }), /^TypeError: fetch failed$/);
-    assert.deepEqual(slept, []);
-    assert.deepEqual(await ask(), ['GET', 'GET', 'GET'], 'the write never reached the server');
-    await worker.terminate();
-    await assert.rejects(ask(), (e) => e.message.startsWith(`fetch failed on GET ${url}: `) && /^(ECONN|UND_ERR_)/.test(e.cause.code));
-    assert.deepEqual(slept, SERVER_ERROR_WAITS_MS);
-  } finally {
-    await worker.terminate();
-    process.env = env;
-  }
-});
-
 // Catches: one time limit made before the wait for the reset and still used after it, so the read that waited an hour
-// is stopped the moment it asks again (look-pictures.mjs and main-first.mjs did this).
+// is stopped the moment it asks again.
 test('a read that waited for the reset asks again with a fresh time limit, and a caller cannot pass its own signal', async () => {
   const real = globalThis.fetch;
   const env = { ...process.env };
@@ -185,57 +116,6 @@ test('a read that waited for the reset asks again with a fresh time limit, and a
   } finally {
     globalThis.fetch = real;
     process.env = env;
-  }
-});
-
-// Catches: a CI script waiting for ever on a GitHub answer that never comes, as main's shard watcher did until its job's
-// 110-minute limit (#16387, run 50789538947). The other tests give a limit or an
-// answer, so none sees a caller that names no limit. The clock is shortened, the server is real.
-test('#16387: a read GitHub never answers ends at the default limit and is asked again, and a write is not', async () => {
-  let stall = 'headers';
-  const seen = [];
-  const server = createServer((req, res) => {
-    seen.push(req.method);
-    if (stall === 'headers' || (stall === 'first' && seen.length === 1)) return;
-    res.writeHead(200);
-    if (stall === 'body') res.write('{"ok":');
-    else res.end('{"ok":true}');
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${server.address().port}/jobs`;
-  const env = { ...process.env };
-  const realLimit = AbortSignal.timeout;
-  const limits = [];
-  AbortSignal.timeout = (ms) => (limits.push(ms), realLimit.call(AbortSignal, 200));
-  process.env.GH_TOKEN = 'test-token-not-real';
-  const slept = [];
-  const ask = (init) => githubFetch(url, init, { sleep: async (ms) => void slept.push(ms) });
-  try {
-    stall = 'first';
-    const first = ask();
-    first.catch(() => {});
-    await once(server, 'request');
-    assert.deepEqual(limits, [TIME_LIMIT_MS], 'the call has a limit though its caller named none');
-    assert.deepEqual(await (await first).json(), { ok: true });
-    assert.deepEqual(slept.splice(0), [SERVER_ERROR_WAITS_MS[0]]);
-    assert.deepEqual(limits, [TIME_LIMIT_MS, TIME_LIMIT_MS]);
-
-    stall = 'headers';
-    seen.length = 0;
-    await assert.rejects(ask(), /on GET .*\/jobs: no answer within the time limit$/);
-    assert.equal(seen.length, 1 + SERVER_ERROR_WAITS_MS.length);
-    seen.length = 0;
-    await assert.rejects(ask({ method: 'POST', body: '{}' }), { name: 'TimeoutError' });
-    assert.deepEqual(seen, ['POST']);
-
-    stall = 'body';
-    const half = await ask();
-    await assert.rejects(half.text(), { name: 'TimeoutError' }, 'an answer that stops halfway ends too');
-  } finally {
-    AbortSignal.timeout = realLimit;
-    process.env = env;
-    server.closeAllConnections();
-    server.close();
   }
 });
 

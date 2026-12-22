@@ -3,7 +3,7 @@ description: >-
   The one way CI seeds the local test stack once (project-state#3330): the TEST gates, the market maker's two TEST
   accounts and the TEST chart history, then the stack stopped, with the seeding time in $RUNNER_TEMP/seeded-at and the
   snapshot later runs start from packed in $RUNNER_TEMP/stack-snapshot (state.tar, seeded-at). Real-app journeys' build
-  job seeds with it for its shards, and journeys-snapshot.yml for main's snapshot, so a snapshot holds exactly what a
+  job seeds with it for its shards, and its snapshot job for main's, so a snapshot holds exactly what a
   fresh seed holds. The stack must already be built in $RUNNER_TEMP/stack-state. TEST funds only.
 
 inputs:
