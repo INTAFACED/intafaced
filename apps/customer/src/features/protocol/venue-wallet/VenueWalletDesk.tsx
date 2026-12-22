@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pane } from '@intafaced/ui/app';
+import { Key, Pane, Stats } from '@intafaced/ui/app';
+import { NO_FIGURE } from '../../../shared/money';
+import { walletRestCopy } from '../wallet/wallet-rest-copy';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { venueWalletCopy } from './venue-wallet-copy';
 
@@ -23,22 +25,26 @@ export function VenueWalletDesk(props: Props) {
   const { state, steps, connected, locked, terms, keys, step, balance, amount, deposit, depositSaid } = props;
   const { destination, withdraw, withdrawSaid, follow, lock } = props;
   const { t } = venueWalletCopy.useCopy();
+  const rest = walletRestCopy.useCopy().t;
   return (
     <div className="wl-flow" data-route="wallet">
       <FlowDesk
         title={t('title')}
         description={t('description')}
-        back={
-          <a className="wl-link" href="/wallet">
-            {t('backToWallet')}
-          </a>
-        }
         state={state}
         steps={steps}
         sideLabel={t('summaryTitle')}
         side={
           <>
-            <Pane title={t('summaryTitle')} testId="venue-desk-summary">
+            <Pane
+              title={t('summaryTitle')}
+              testId="venue-desk-summary"
+              foot={
+                <Key variant="line" href="/wallet">
+                  {rest('allWallets')}
+                </Key>
+              }
+            >
               <p className="wl-note">{t('summaryAddress')}</p>
               <p className="wl-note">{t('summarySign')}</p>
             </Pane>
@@ -88,6 +94,18 @@ export function VenueWalletDesk(props: Props) {
                 ))}
               </tbody>
             </table>
+          </Pane>
+        )}
+        {connected ? null : (
+          <Pane title={t('actionsTitle')} sub={rest('afterConnectWhy')} fill testId="venue-desk-after">
+            <Stats
+              label={t('actionsTitle')}
+              items={[
+                { key: 'balance', label: rest('venueBalance'), value: NO_FIGURE, sub: rest('afterConnect') },
+                { key: 'way', label: t('onItsWay'), value: NO_FIGURE, sub: rest('afterConnect') },
+                { key: 'until', label: t('connectedUntil'), value: NO_FIGURE, sub: rest('afterConnect') },
+              ]}
+            />
           </Pane>
         )}
         {connected ? (
