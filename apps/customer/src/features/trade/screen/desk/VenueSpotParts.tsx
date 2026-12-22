@@ -66,6 +66,7 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
   const only = desktop ? at : null;
   const open = orders.account.openOrders;
   const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
+  const resting = open.data ? open.data.value : [];
   const empty = (kind: 'orders' | 'history', none: string) => {
     if (!desktop) return undefined;
     const read = kind === 'orders' ? open : orders.account.fills;
@@ -84,7 +85,7 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
     desk: empty('orders', only ? s('No orders on market', { asset: only.asset }) : v('No open orders')),
   };
   const note = desktop ? <RowsNote total={open.data?.value.length} shown={shown?.value.length} /> : null;
-  return { only, desktop, table, note, empty };
+  return { only, desktop, table, resting, note, empty };
 }
 
 function SpotOpenOrders({ orders, onTrade }: { orders: SpotOrders; onTrade: () => void }) {
@@ -123,10 +124,11 @@ export function SpotTables({
   const s = spotTicketCopy.useCopy().t;
   const words = venueOrdersCopy.useCopy().t;
   const { status, market, markets, owner, account, run, cancel, finished, tagOf } = orders;
-  const { only, desktop, table, note, empty } = useSpotRows(orders, onTrade);
+  const { only, desktop, table, resting, note, empty } = useSpotRows(orders, onTrade);
   const isPerpetual = perpetualIn(markets);
   const listed = (symbol: string) => (only ? symbol === only.symbol : !isPerpetual(symbol));
-  const held = account.positions.data?.value.length ?? 0;
+  const perpetuals = account.positions.data;
+  const held = perpetuals ? perpetuals.value.length : 0;
   return (
     <div className="lt-panel" data-testid="venue-bottom">
       <Tabs
@@ -168,7 +170,7 @@ export function SpotTables({
         {desktop && owner ? <SpotPendingOrders owner={owner} market={market} markets={markets} only={only?.symbol ?? null} /> : null}
         <VenueDeadMan status={status} owner={owner} run={run} />
         <VenueCancelMany
-          orders={account.openOrders.data?.value ?? []}
+          orders={resting}
           market={market}
           markets={markets}
           status={status}
@@ -304,6 +306,8 @@ export function SpotDeskFrame({
   const elsewhere = (shown: VenueMarket): ChartLayers['toTicket'] => {
     return (side, fill) => openDeskOn(shown, 'spot', { side, fill });
   };
+  const open = orders.account.openOrders.data;
+  const restingOn = (symbol: string) => (open ? open.value.filter((order) => order.symbol === symbol).length : 0);
   const layers: ChartLayers = {
     orders: (host) => chartOrders(host, market),
     lines: [],
@@ -311,7 +315,7 @@ export function SpotDeskFrame({
     owner,
     position: null,
     positionUnread: false,
-    openOrders: orders.account.openOrders.data?.value.length ?? 0,
+    openOrders: restingOn(market.symbol),
     ticketSide: ticketKeys.side,
     toTicket,
     limitTif: limitTimeInForce(useDeskView().orders, market.timeInForce),
@@ -344,7 +348,14 @@ export function SpotDeskFrame({
     ),
     spotChart: chart,
     layersFor: (shown) =>
-      shown.symbol === market.symbol ? layers : { ...layers, orders: (host) => chartOrders(host, shown), toTicket: elsewhere(shown) },
+      shown.symbol === market.symbol
+        ? layers
+        : {
+            ...layers,
+            orders: (host) => chartOrders(host, shown),
+            openOrders: restingOn(shown.symbol),
+            toTicket: elsewhere(shown),
+          },
     toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : elsewhere(shown)),
     ticket,
     nextStep: null,

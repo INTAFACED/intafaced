@@ -979,7 +979,7 @@ describe('/trade/spot opens the new desk (#12918)', () => {
       expect([available.textContent, available.dataset.value]).toEqual(['Available: the venue has not answered', undefined]);
       await chooseTab('Trade history');
       const fills = document.querySelector('[data-testid="venue-fills"]')!;
-      expect(fills.querySelectorAll('[data-testid="venue-read-problem"]')).toHaveLength(1);
+      expect(fills.querySelectorAll('[data-testid="venue-read-missing"]')).toHaveLength(1);
       expect(fills.textContent).not.toMatch(/no fills|don’t have any/i);
     } finally {
       held.balances = held.fills = null;
