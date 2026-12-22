@@ -701,7 +701,7 @@ function DeskContents({
             <div className="hd-actions">
               {actions}
               {!hidden && exclusions.length > 0 && (
-                <p className="hd-note">{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</p>
+                <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
               {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
             </div>
@@ -739,6 +739,9 @@ function DeskContents({
     </Workspace>
   );
 }
+
+const shortList = (assets: readonly string[]) =>
+  assets.length > 4 ? `${assets.slice(0, 3).join(', ')} +${num.count(assets.length - 3)}` : assets.join(', ');
 
 function emptyRow(asset: string): DeskRow {
   return {

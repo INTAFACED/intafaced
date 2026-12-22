@@ -101,6 +101,13 @@ describe('the exposure table: spot, leveraged and net for every asset you hold o
     expect(deskTotals(unpriced).spot).toBeNull();
     expect(deskTotals(unpriced, ['EUR'])).toMatchObject({ spot: '300', net: '350' });
   });
+
+  // Catches: a Total of $0.00 while no holding has a price, or a net that drops an unpriced coin's position. A sum of nothing is a valid 0, so types miss it.
+  it('never totals nothing to zero: with every price missing the total is unknown, and the positions still add up', () => {
+    const rows = deskRows([holding('BTC', null)], [position('BTC-PERP', 'long', '1', '50'), position('ETH-PERP', 'short', '1', '20')], false);
+    expect(deskTotals(rows, ['BTC', 'ETH'])).toEqual({ spot: null, leveraged: '30', net: null, impact: null });
+    expect(deskTotals([], [])).toMatchObject({ spot: '0', net: '0' });
+  });
 });
 
 describe('the allocation strip: cash, spot and the margin behind positions', () => {
