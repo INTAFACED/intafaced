@@ -11,18 +11,16 @@
     "src/features/trade/screen/perps/OffRangeLines.tsx": "e187ac33f21bc5c1b32c2b8934b32259ee1d3fbd"
   },
   "counts": [
-    8,
-    16
+    8
   ],
-  "repeats": 3,
-  "switches": 10,
+  "repeats": 1,
+  "switches": 30,
   "profile": false,
   "size": [
-    5120,
+    2560,
     1440
   ],
   "parts": [
-    "stream",
-    "keys"
+    "layouts"
   ]
 }
