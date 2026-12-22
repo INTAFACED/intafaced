@@ -11,6 +11,7 @@ import { useAppProduct } from '@intafaced/ui/product';
 import { useVenueMarketStates, useVenueTickers } from '../../../../data';
 import { VenueFrame, VenueOwnerContext, useOwner, useVenueApi } from '../../venue/VenueKit';
 import { UnverifiedContext, publicMarkets } from '../../venue/public-reads';
+import { useLiveListing } from '../../venue/live-listing';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
@@ -120,18 +121,29 @@ function UnverifiedSpotDesk({
   return (
     <VenueOwnerContext.Provider value={null}>
       <UnverifiedContext.Provider value="verify">
-        <SpotWorkspace status={status} market={market} markets={markets} />
+        <SpotWorkspace status={status}>
+          {() => <VenueSpotDesk status={status} market={market} markets={markets} frame={summitDeskFrame} />}
+        </SpotWorkspace>
       </UnverifiedContext.Provider>
     </VenueOwnerContext.Provider>
   );
 }
 
-function SpotWorkspace({ status, market, markets }: { status: VenueUp; market: VenueMarket; markets: readonly VenueMarket[] }) {
+function SpotWorkspace({ status, children }: { status: VenueUp; children: () => React.ReactNode }) {
   return (
     <SpotDeskSession status={status}>
-      <DeskShell list="spot">{() => <VenueSpotDesk status={status} market={market} markets={markets} frame={summitDeskFrame} />}</DeskShell>
+      <DeskShell list="spot">{children}</DeskShell>
     </SpotDeskSession>
   );
+}
+
+function LiveSpotDesk({ status, opened, listing }: { status: VenueUp; opened: VenueMarket; listing: readonly VenueMarket[] }) {
+  const markets = useLiveListing().listing ?? listing;
+  const market = venueMarketNamed(
+    markets.filter((m) => m.kind === 'spot'),
+    opened.symbol,
+  );
+  return <VenueSpotDesk status={status} market={market ?? opened} markets={markets} frame={summitDeskFrame} />;
 }
 
 export function VenueSpotGate({
@@ -218,9 +230,12 @@ export function VenueSpotGate({
       </div>
     );
   }
+  const up = mode.status;
   return (
     <VenueFrame mode={mode}>
-      <SpotWorkspace status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      <SpotWorkspace status={up}>
+        {() => <LiveSpotDesk status={up} opened={market} listing={r.status === 'ready' ? r.data.value : [market]} />}
+      </SpotWorkspace>
     </VenueFrame>
   );
 }
