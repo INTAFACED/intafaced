@@ -426,6 +426,7 @@ function useHomeReads() {
     portfolio,
     source: catalogue.source,
     markets,
+    listed: all,
     tickers,
     moving,
     busiest: movedMost(all, moving, tickerData),
@@ -470,6 +471,7 @@ function HomeFace({
   portfolio,
   source,
   markets,
+  listed,
   tickers,
   moving,
   busiest,
@@ -648,7 +650,7 @@ function HomeFace({
               portfolio={portfolio}
               launch={launch}
               source={source}
-              markets={markets}
+              listed={listed}
               tickers={tickers}
               ranges={<ValueRanges range={range} onRange={setRange} />}
               series={
@@ -707,7 +709,7 @@ function HomeFace({
                   : null
               }
               panels={order.map((id) => ({ id, node: panels[id] }))}
-              suggested={moving.volume[0]?.base ?? null}
+              suggested={listed.some((item) => item.base === 'BTC') ? 'BTC' : (moving.volume[0]?.base ?? null)}
             />
           </BalanceHistory>
         ) : (

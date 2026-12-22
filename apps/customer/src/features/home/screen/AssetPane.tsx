@@ -265,7 +265,7 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
     <div className="hd-asset">
       <section className="hd-asset-quote" aria-label={t('Selected asset')}>
         <h2 className="hd-asset-head">
-          <a href={coinHref(asset)} data-portfolio-symbol="">
+          <a href={listing?.perp ? '/trade/futures/' + encodeURIComponent(listing.symbol) : coinHref(asset)} data-portfolio-symbol="">
             <Coin asset={asset} />
             <span>{name ?? asset}</span>
             {name ? <small>{asset}</small> : null}

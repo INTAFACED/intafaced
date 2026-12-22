@@ -303,7 +303,7 @@ export function MarketsList({
         const target = targetOf(entry);
         const full = assetName(marketName(market.base), copy);
         const perp = isPerp(entry);
-        const kind = perp ? (leverageText(entry.perp) ?? (current ? null : t('Perp'))) : t('Spot');
+        const kind = perp ? leverageText(entry.perp) : current ? t('Spot') : null;
         const pair = (
           <>
             <span className="app-gridpair">
