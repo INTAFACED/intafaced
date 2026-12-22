@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
+import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
@@ -11,7 +11,7 @@ import { clockTests } from './scripts/clock-readers.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { copyArt } from '../../packages/ui/vite-art.mjs';
-import { stripContracts } from './scripts/strip-contracts.mjs';
+import { stripContracts, stripRoomNotes } from './scripts/strip-contracts.mjs';
 
 export function assertLocalTestBuildAllowed(mode: string, env: Record<string, string | undefined>): void {
   if (mode !== 'production') return;
@@ -190,9 +190,10 @@ export default defineConfig(({ mode }) => {
       copyCoins(),
       copyArt(),
       stripContracts(env),
+      stripRoomNotes(env),
       noNodeBuiltins(),
       tailwindcss(),
-      homeBoot(),
+      homeBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),
       hostDispatchReceipt(),
       developerDocs(),
