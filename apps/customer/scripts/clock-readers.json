@@ -195,6 +195,7 @@
     "src/features/trade/screen/desk/spot-frame.render.test.tsx",
     "src/features/trade/screen/desk/spot-privacy.render.test.tsx",
     "src/features/trade/screen/desk/spot-session.render.test.tsx",
+    "src/features/trade/screen/desk/spot-ticket.render.test.tsx",
     "src/features/trade/screen/desk/ticket-fees.test.tsx",
     "src/features/trade/screen/desk/ticket-stopped.render.test.tsx",
     "src/features/trade/screen/desk/value-ticket.render.test.tsx",
