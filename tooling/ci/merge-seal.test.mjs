@@ -32,7 +32,7 @@ const BASE = [
   'Money browser checks',
   ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`),
 ].map((name) => job(name));
-const ci = (files, jobs, every = false) => judgeCi({ run: done, files, jobs, every }).state;
+const ci = (files, jobs) => judgeCi({ run: done, files, jobs }).state;
 
 // Catches: a commit whose CI is red, unfinished or never ran a job the change needs merging.
 test('CI: green only when every job the change needs ran and none is red', () => {
@@ -60,13 +60,15 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   const shards = Array.from({ length: SHARD_COUNT }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT})`));
   const everything = [...BASE, ...shards, job('Rust'), job('Look gate / Look (1)'), job('Money rooms (1/4)')];
   assert.equal(ci(null, everything), 'pass', 'files that could not be listed need every job');
-  // Catches: the mocked browser checks missing on a pull request while the owner's switch asks for every walk.
-  const screen = ['packages/ui/src/theme.ts'];
+  // Catches: a changed screen merging without the money, sign-in and desk screens' own browser checks.
   const noRooms = everything.slice(0, -1);
-  assert.equal(ci(screen, noRooms), 'pass', 'they run on main');
-  assert.equal(ci(screen, noRooms, true), 'fail');
-  assert.equal(ci(null, noRooms, true), 'fail');
-  assert.equal(ci(screen, everything, true), 'pass');
+  for (const file of ['packages/ui/src/theme.ts', 'apps/customer/src/shared/api.ts', 'apps/customer/tests/demo-world/page.mjs']) {
+    assert.equal(ci([file], noRooms), 'fail', file);
+    assert.equal(ci([file], everything), 'pass', file);
+  }
+  assert.equal(ci(null, noRooms), 'fail');
+  for (const file of ['apps/customer/tests/real-app/J-identity-01.pw.mjs', 'apps/customer/src/shared/api.test.ts'])
+    assert.equal(ci([file], noRooms), 'pass', `none of them loads ${file}`);
   assert.equal(
     ci(
       null,

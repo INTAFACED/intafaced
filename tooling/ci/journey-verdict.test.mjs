@@ -6,6 +6,8 @@ import {
   judge,
   passesSince,
   priorSetAside,
+  excusedSetAside,
+  runIsOnMain,
   readReport,
   regressionState,
   setAsideSteps,
@@ -149,6 +151,18 @@ test('the set-aside list: a non-money flaky step gets one, never a money step or
     active: true,
     owner: 'the alpha area',
   });
+});
+
+// Catches: a flaky step excused on a pull request, a targeted run or a list that couldn't be read whole.
+test('a set-aside excuses only on a whole run of main, from a complete list', () => {
+  const whole = { target: null, fetch: true, ref: 'refs/heads/main' };
+  assert.equal(runIsOnMain(whole), true);
+  for (const other of [{ ref: 'refs/pull/7363/merge' }, { ref: undefined }, { target: new Set(['J-a-01.pw.mjs']) }, { fetch: false }])
+    assert.equal(runIsOnMain({ ...whole, ...other }), false, JSON.stringify(other));
+  const setAside = { 'J-a-01#1': {} };
+  assert.deepEqual(excusedSetAside({ setAside, onMain: true, incomplete: false }), setAside);
+  assert.deepEqual(excusedSetAside({ setAside, onMain: false, incomplete: false }), {});
+  assert.deepEqual(excusedSetAside({ setAside, onMain: true, incomplete: true }), {});
 });
 
 // Catches: a flaky step excused for ever, or for as long as the list it carries says of itself.
