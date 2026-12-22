@@ -143,7 +143,7 @@ test('desk at 1440x900: each Asset tab shows its own figures for the desk market
 
   const field = page.getByTestId('perps-chart').locator('input.chart-symbol').first();
   await page.locator('body').click({ position: { x: 1, y: 1 } });
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('/');
   await expect(field).toBeFocused();
   await page.keyboard.type('eth');
   await page.keyboard.press('Enter');

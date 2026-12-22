@@ -591,7 +591,7 @@ pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
         };
         let paid: Amount = with(d.store(), |c| moves(c, &rule.user_id))?
             .iter()
-            .filter(|m| m.status == "sent" && m.source == "manual")
+            .filter(|m| m.status == "sent")
             .filter(|m| m.sent_at.is_some_and(|s| s.0 >= from.0 && s.0 < now.0))
             .map(|m| m.amount)
             .sum();

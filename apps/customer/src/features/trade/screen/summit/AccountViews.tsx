@@ -1,16 +1,52 @@
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { useVenueAccount } from '../../venue/VenueKit';
-import { useUnverified } from '../../venue/public-reads';
+import { usePublicStep } from '../../venue/public-reads';
 import { perpsCopy } from '../perps/copy';
+import { SignInLink } from '../futures/NextStep';
+import { pnlCopy } from '../perps/pnl-copy';
+import { linkCopy } from '../perps/link-copy';
+import { usePanelRows } from '../perps/panel-market';
+import { Button } from '@intafaced/ui/lit';
 
 export function AccountViews({ owner, stops }: { owner: string | null; stops: boolean }) {
   const { t } = perpsCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const unverified = useUnverified();
-  if (hideBalances || !owner || unverified) return <p className="lt-note">{t(hideBalances ? 'Figures hidden' : 'Account unavailable')}</p>;
+  const signIn = pnlCopy.useCopy().t;
+  const step = usePublicStep();
+  if (hideBalances) return <p className="lt-note">{t('Figures hidden')}</p>;
+  if (!owner || step !== null)
+    return (
+      <div className="lt-stack-tight" data-waits="">
+        <p className="lt-note">{t(`${stops ? 'Exits' : 'Exposure'} ${step === 'sign-in' ? 'signed out' : 'no wallet'}`)}</p>
+        {step === 'sign-in' ? <SignInLink tone="secondary">{signIn('Sign in')}</SignInLink> : null}
+      </div>
+    );
   return <Figures owner={owner} stops={stops} />;
 }
+
+function PickRow({ symbol, children }: { symbol: string; children: React.ReactNode }) {
+  const { t } = linkCopy.useCopy();
+  const pick = usePanelRows()?.pick;
+  if (!pick)
+    return (
+      <tr>
+        <td>{symbol}</td>
+        {children}
+      </tr>
+    );
+  return (
+    <tr className="pd-pick-row" data-symbol={symbol} onClick={() => pick(symbol)}>
+      <td>
+        <Button tone="bare" aria-label={t('Pick market row', { symbol })}>
+          {symbol}
+        </Button>
+      </td>
+      {children}
+    </tr>
+  );
+}
+
 function Figures({ owner, stops }: { owner: string; stops: boolean }) {
   const { t } = perpsCopy.useCopy();
   const { positions, openOrders } = useVenueAccount(owner, { positions: true });
@@ -30,12 +66,11 @@ function Figures({ owner, stops }: { owner: string; stops: boolean }) {
         </thead>
         <tbody>
           {exits.map((o, i) => (
-            <tr key={i}>
-              <td>{o.symbol}</td>
+            <PickRow key={i} symbol={o.symbol}>
               <td>{o.trigger!.role.replaceAll('_', ' ')}</td>
               <td>{displayAmount(o.remaining)}</td>
               <td>{displayAmount(o.trigger!.price)}</td>
-            </tr>
+            </PickRow>
           ))}
         </tbody>
       </table>
@@ -55,12 +90,11 @@ function Figures({ owner, stops }: { owner: string; stops: boolean }) {
       </thead>
       <tbody>
         {positions.data.value.map((p, i) => (
-          <tr key={i}>
-            <td>{p.symbol}</td>
+          <PickRow key={i} symbol={p.symbol}>
             <td>{t(p.side === 'long' ? 'Long' : 'Short')}</td>
             <td>{displayAmount(p.size)}</td>
             <td>{displayAmount(p.markPrice)}</td>
-          </tr>
+          </PickRow>
         ))}
       </tbody>
     </table>

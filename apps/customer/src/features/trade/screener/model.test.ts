@@ -46,7 +46,6 @@ const ticker = (base: string, changePct24h: string | null): TickerRow => ({
 });
 
 describe('a bound as a trader types it', () => {
-  // Catches: “10m” read as 10, which lets every market through; both are valid numbers.
   it.each([
     ['10m', '10000000'],
     ['2.5K', '2500'],
@@ -59,7 +58,6 @@ describe('a bound as a trader types it', () => {
     expect(typed({ volumeMin: text }).volumeMin).toBe(plain);
     expect(isBadBound(text)).toBe(false);
   });
-  // Catches: a mistyped bound taken for a number, so the list answers a question the trader didn't ask.
   it.each(['1,5', 'ten', '5x', '1.2.3', '--1'])('%s is refused, not guessed at', (text) => expect(isBadBound(text)).toBe(true));
 });
 
@@ -74,24 +72,20 @@ describe('funding and open interest', () => {
     const found = screen(markets, tickers, filters, null, figures);
     return { rows: found.rows.map((row) => row.market.base), noFigure: found.noFigure, removedBy: found.removedBy };
   };
-  // Catches: a market with no figure dropped as if it had failed the filter, with nothing said about it.
   it('screens by them, and counts the market whose figure is missing instead of calling it a miss', () => {
     expect(names(typed({ fundingMin: '0.005' }))).toEqual({ rows: ['BTC'], noFigure: 1, removedBy: null });
     expect(names(typed({ fundingMax: '0' }))).toEqual({ rows: ['ETH'], noFigure: 1, removedBy: null });
     expect(names(typed({ openInterestMin: '50m' }))).toEqual({ rows: ['BTC'], noFigure: 1, removedBy: null });
     expect(names(PERPS)).toEqual({ rows: ['BTC', 'ETH', 'NEW'], noFigure: 0, removedBy: null });
   });
-  // Catches: the wrong filter named as the one that emptied the list.
   it('names the bound that left nothing', () =>
     expect(names(typed({ changeMin: '1', openInterestMin: '1b' }))).toEqual({ rows: [], noFigure: 1, removedBy: 'openInterestMin' }));
-  // Catches: every screen saved before these filters shown as edited, because a field was added to it.
   it('leaves them off a spot screen, so a screen saved before them reads the same', () => {
     expect(Object.keys(typed({ fundingMin: '1' }, 'spot'))).not.toContain('fundingMin');
     expect(Object.keys(typed({ changeMin: '1' }))).not.toContain('fundingMin');
   });
 });
 
-// Catches: one filter's removal that also clears another or changes the kind of market.
 it('takes one filter off and leaves the rest', () => {
   const filters = typed({ changeMin: '5', fundingMax: '0', quote: 'USDC' });
   expect(partsSet(filters)).toEqual(['quote', 'changeMin', 'fundingMax']);
@@ -103,14 +97,12 @@ it('takes one filter off and leaves the rest', () => {
 describe('a saved scan', () => {
   const saved = (over: Partial<SavedScreen> = {}): SavedScreen =>
     savedScreenSchema.parse({ id: 's-1', name: 'Movers', filters: PERPS, columns: ['last', 'change'], changeTimeframe: '24h', ...over });
-  // Catches: “Save changes” offered on a scan nobody touched, or missing on one that was changed.
   it('is unchanged when only what its market kind never shows differs, and changed by a bound, a column’s place or the sort', () => {
     expect(sameScan(saved(), saved({ columns: ['last', 'change', 'high'], changeTimeframe: '1h' }))).toBe(true);
     expect(sameScan(saved(), saved({ filters: typed({ fundingMin: '1' }) }))).toBe(false);
     expect(sameScan(saved(), saved({ columns: ['change', 'last'] }))).toBe(false);
     expect(sameScan(saved(), saved({ sort: { by: 'openInterest', direction: 'desc' } }))).toBe(false);
   });
-  // Catches: a copy that overwrites another scan of the same name, or that the server refuses for a name over its limit.
   it('a copy takes a free name of at most 60 characters and an id of its own', () => {
     const long = saved({ name: 'M'.repeat(60) });
     expect(copyName([long], long.name, 'copy')).toHaveLength(60);
