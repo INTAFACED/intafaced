@@ -41,11 +41,11 @@ describe('a personal account with no business and no pay:onboard', () => {
       expect(nav).not.toContain('plo-subtabs');
     });
 
-    // Catches: the desktop drawing a business menu whose only entry is the way in, or offering a business room to a personal account.
+    // Catches: the desktop drawing a menu beside the page whose only entry is the way in, or losing the way to set-up.
     it(`on desktop ${path} draws no one-entry menu, no business room, and still leads to set-up`, () => {
       const html = draw(path);
       expect(html).not.toContain('data-testid="plo-tabs"');
-      for (const room of businessRooms) expect(hrefs(html)).not.toContain(room);
+      expect(hrefs(html.slice(0, html.indexOf('data-testid="pp"')))).toEqual([]);
       expect(hrefs(html).some((href) => href.startsWith('/pay/onboarding'))).toBe(true);
     });
   }

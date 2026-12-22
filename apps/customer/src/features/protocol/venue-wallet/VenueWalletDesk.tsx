@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Key, Pane, Stats } from '@intafaced/ui/app';
-import { NO_FIGURE } from '../../../shared/money';
+import { Key, Pane } from '@intafaced/ui/app';
 import { walletRestCopy } from '../wallet/wallet-rest-copy';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { venueWalletCopy } from './venue-wallet-copy';
@@ -97,15 +96,17 @@ export function VenueWalletDesk(props: Props) {
           </Pane>
         )}
         {connected ? null : (
-          <Pane title={t('actionsTitle')} sub={rest('afterConnectWhy')} fill testId="venue-desk-after">
-            <Stats
-              label={t('actionsTitle')}
-              items={[
-                { key: 'balance', label: rest('venueBalance'), value: NO_FIGURE, sub: rest('afterConnect') },
-                { key: 'way', label: t('onItsWay'), value: NO_FIGURE, sub: rest('afterConnect') },
-                { key: 'until', label: t('connectedUntil'), value: NO_FIGURE, sub: rest('afterConnect') },
-              ]}
-            />
+          <Pane title={t('actionsTitle')} sub={rest('afterConnectWhy')} flush fill testId="venue-desk-after">
+            <table className="wl-table wl-table--side wl-table--checks" aria-label={t('actionsTitle')}>
+              <tbody>
+                {[rest('venueBalance'), t('onItsWay'), t('connectedUntil')].map((what) => (
+                  <tr key={what}>
+                    <th scope="row">{what}</th>
+                    <td>{rest('afterConnect')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </Pane>
         )}
         {connected ? (

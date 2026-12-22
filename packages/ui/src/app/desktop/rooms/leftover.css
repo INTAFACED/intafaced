@@ -158,51 +158,6 @@
     font-size: var(--app-t-body);
     line-height: var(--app-lh-body);
   }
-  .lf-portal[data-nav] {
-    grid-template-columns: calc(var(--app-portfolio-pad) * 2 + var(--app-sp-7) * 5) minmax(0, 1fr);
-  }
-  .lf-portal__nav {
-    position: sticky;
-    inset-block-start: var(--app-topbar-laptop);
-    align-self: start;
-    max-block-size: calc(100dvh - var(--app-topbar-laptop));
-    overflow: auto;
-    padding-block: var(--app-sp-2);
-    border-inline-end: var(--app-hairline) solid var(--app-line);
-    background: var(--app-portfolio-panel);
-  }
-  .lf-portal__group + .lf-portal__group {
-    border-block-start: var(--app-hairline) solid var(--app-line);
-  }
-  .lf-portal__label {
-    margin: 0;
-    padding: var(--app-sp-2) var(--app-portfolio-pad) var(--app-sp-1);
-    color: var(--app-text-3);
-    font-size: var(--app-t-label);
-    line-height: var(--app-lh-label);
-  }
-  .lf-portal__nav ul {
-    margin: 0;
-    padding: 0 0 var(--app-sp-2);
-    list-style: none;
-  }
-  .lf-portal__nav a {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--app-row-1);
-    padding-inline: var(--app-portfolio-pad);
-    color: var(--app-text-2);
-    text-decoration: none;
-  }
-  .lf-portal__nav a:hover {
-    color: var(--app-text-1);
-    background: var(--app-row-hover);
-  }
-  .lf-portal__nav a[aria-current] {
-    color: var(--app-text-1);
-    background: var(--app-portfolio-mark);
-    box-shadow: var(--app-chosen-row);
-  }
   .lf-portal__main {
     min-inline-size: 0;
   }

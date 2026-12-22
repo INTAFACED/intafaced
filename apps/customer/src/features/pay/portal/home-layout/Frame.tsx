@@ -9,6 +9,7 @@ import '../../pay-rooms.css';
 export function LayoutFrame({
   here,
   heading = true,
+  desk: deskWanted = false,
   title,
   purpose,
   action,
@@ -16,13 +17,14 @@ export function LayoutFrame({
 }: {
   here: string;
   heading?: boolean;
+  desk?: boolean;
   title: ReactNode;
   purpose?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = c.useCopy();
-  const desk = useAppProduct() === 'desktop';
+  const desk = useAppProduct() === 'desktop' && deskWanted;
   const dashboard = here === '/pay/merchant';
   if (desk)
     return (

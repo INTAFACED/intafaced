@@ -5,30 +5,30 @@ type Translated<T> = { [K in keyof T]: string };
 const en = {
   allWallets: 'All your wallets',
   afterConnect: 'Read after you connect',
-  afterConnectWhy: 'Your venue balance and what is on its way are read from the venue once your wallet is connected.',
+  afterConnectWhy: 'Your venue balance and what is on its way are read from the venue, for a connected wallet only.',
   venueBalance: 'Venue balance',
-  madeTitle: 'Once your wallet is made',
-  madeWhy: 'Its address and its venue connection show here after you create it with a passkey.',
+  madeTitle: 'Your wallet’s own facts',
+  madeWhy: 'Its address and its venue connection exist only after you create it with a passkey.',
   afterCreate: 'Shown after you create it',
 } as const;
 
 const es: Translated<typeof en> = {
   allWallets: 'Todas tus carteras',
   afterConnect: 'Se lee después de conectar',
-  afterConnectWhy: 'Tu saldo en el venue y lo que está en camino se leen del venue cuando tu cartera está conectada.',
+  afterConnectWhy: 'Tu saldo en el venue y lo que está en camino se leen del venue, solo para una cartera conectada.',
   venueBalance: 'Saldo en el venue',
-  madeTitle: 'Cuando tu cartera esté creada',
-  madeWhy: 'Su dirección y su conexión con el venue aparecen aquí después de crearla con una passkey.',
+  madeTitle: 'Los datos de tu cartera',
+  madeWhy: 'Su dirección y su conexión con el venue existen solo después de crearla con una passkey.',
   afterCreate: 'Se muestra después de crearla',
 };
 
 const fr: Translated<typeof en> = {
   allWallets: 'Tous vos portefeuilles',
   afterConnect: 'Lu après la connexion',
-  afterConnectWhy: 'Votre solde sur la plateforme et ce qui est en route sont lus une fois votre portefeuille connecté.',
+  afterConnectWhy: 'Votre solde sur la plateforme et ce qui est en route sont lus pour un portefeuille connecté uniquement.',
   venueBalance: 'Solde sur la plateforme',
-  madeTitle: 'Une fois votre portefeuille créé',
-  madeWhy: 'Son adresse et sa connexion à la plateforme apparaissent ici après sa création avec une passkey.',
+  madeTitle: 'Les données de votre portefeuille',
+  madeWhy: 'Son adresse et sa connexion à la plateforme n’existent qu’après sa création avec une passkey.',
   afterCreate: 'Affiché après sa création',
 };
 

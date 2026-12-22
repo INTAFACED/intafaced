@@ -78,6 +78,7 @@ function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomC
   return (
     <PortalFrame
       route={route}
+      desk={noBusiness}
       ownTitle={deskStart || (!noBusiness && room.ownTitle === true)}
       actionOff={noBusiness}
       actionReason={noBusiness ? undefined : headerActionReason(route.room, ctx.access, pay)}
@@ -89,12 +90,14 @@ function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomC
 
 export function PortalFrame({
   route,
+  desk = false,
   actionOff = false,
   actionReason,
   ownTitle = false,
   children,
 }: {
   route: PortalRoute;
+  desk?: boolean;
   actionOff?: boolean;
   ownTitle?: boolean;
   actionReason?: string | null;
@@ -112,7 +115,7 @@ export function PortalFrame({
     copy.action
   );
   return (
-    <LayoutFrame here={here} title={copy.title} purpose={copy.purpose} action={action} heading={!ownTitle}>
+    <LayoutFrame here={here} title={copy.title} purpose={copy.purpose} action={action} heading={!ownTitle} desk={desk}>
       <ExactMoneyContext.Provider
         value={Boolean(route.param || route.step) || route.room.endsWith('-new') || route.room === 'money-activity'}
       >

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Key, Pairs, Pane, PaneRow, Stats } from '@intafaced/ui/app';
-import { NO_FIGURE } from '../../../shared/money';
+import { Key, Pairs, Pane, PaneRow } from '@intafaced/ui/app';
 import { walletRestCopy } from '../wallet/wallet-rest-copy';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
@@ -109,15 +108,23 @@ export function EmbeddedWalletDesk(props: Props) {
           </Pane>
         )}
         {made ? null : (
-          <Pane title={rest('madeTitle')} sub={rest('madeWhy')} fill testId="embedded-desk-after">
-            <Stats
-              label={rest('madeTitle')}
-              items={[
-                { key: 'address', label: t('walletAddress'), value: NO_FIGURE, sub: rest('afterCreate') },
-                { key: 'provider', label: t('walletProvider'), value: provider },
-                { key: 'venue', label: t('venueTitle'), value: NO_FIGURE, sub: rest('afterCreate') },
-              ]}
-            />
+          <Pane title={rest('madeTitle')} sub={rest('madeWhy')} flush fill testId="embedded-desk-after">
+            <table className="wl-table wl-table--side wl-table--checks" aria-label={rest('madeTitle')}>
+              <tbody>
+                {(
+                  [
+                    [t('walletAddress'), rest('afterCreate')],
+                    [t('walletProvider'), provider],
+                    [t('venueTitle'), rest('afterCreate')],
+                  ] as const
+                ).map(([what, now]) => (
+                  <tr key={what}>
+                    <th scope="row">{what}</th>
+                    <td>{now}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </Pane>
         )}
         {session ? <Pane testId="embedded-desk-session">{session}</Pane> : null}
