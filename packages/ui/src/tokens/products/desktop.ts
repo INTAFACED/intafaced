@@ -181,6 +181,7 @@ export const desktop: ProductSet = {
       ['portfolio-trace', '#4de0ac', 'portfolio value, independent of sign'],
       ['portfolio-chart', 'radial-gradient(73% 89% at 65% 58%,rgba(44,107,171,.045),transparent)', 'light behind value history'],
       ['portfolio-mark', 'rgba(128,177,255,.108)', 'selection'],
+      ['portfolio-part', '#6a97f0', 'the first part of a bar'],
     ],
   },
   parts: [
@@ -340,7 +341,6 @@ export const desktop: ProductSet = {
     ['e2', appRef('raised'), 'depth 2: keys, chips, the chosen tab'],
     ['e3', appRef('raised'), 'depth 3: sheets, menus, the tab bar'],
     ['e1-depth', 'none', 'a panel'],
-    ['first-part', '#6A97F0', 'the first part of a bar'],
     ['chosen-row', `inset 2px 0 ${appRef('portfolio-accent')}`, 'the chosen row, marked at its start'],
     ['chosen-tab', `inset 0 -2px ${appRef('portfolio-accent')}`, 'the chosen tab, underlined'],
     ['warned', `inset 2px 0 ${appRef('warn')}`, 'a pane that carries a warning'],

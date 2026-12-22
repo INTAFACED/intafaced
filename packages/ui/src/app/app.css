@@ -910,7 +910,6 @@
   --app-e2: var(--app-raised); /* depth 2: keys, chips, the chosen tab */
   --app-e3: var(--app-raised); /* depth 3: sheets, menus, the tab bar */
   --app-e1-depth: none; /* a panel */
-  --app-first-part: #6a97f0; /* the first part of a bar */
   --app-chosen-row: inset 2px 0 var(--app-portfolio-accent); /* the chosen row, marked at its start */
   --app-chosen-tab: inset 0 -2px var(--app-portfolio-accent); /* the chosen tab, underlined */
   --app-warned: inset 2px 0 var(--app-warn); /* a pane that carries a warning */
@@ -1046,6 +1045,7 @@
   --app-portfolio-trace: #4de0ac; /* portfolio value, independent of sign */
   --app-portfolio-chart: radial-gradient(73% 89% at 65% 58%, rgba(44, 107, 171, 0.045), transparent); /* light behind value history */
   --app-portfolio-mark: rgba(128, 177, 255, 0.108); /* selection */
+  --app-portfolio-part: #6a97f0; /* the first part of a bar */
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -272,7 +272,6 @@
 }
 .app-table__two {
   display: grid;
-  gap: 2px;
 }
 .app-table__two .app-label {
   font-weight: var(--app-w-label);
@@ -1174,6 +1173,9 @@
 .app-table.app-acttable .app-table__two,
 .app-table.app-actlist .app-table__two {
   min-inline-size: 0;
+}
+.app-table:is(.app-acttable, .app-actlist) tr:has(.app-table__two) > td {
+  block-size: var(--app-row-2);
 }
 .app-table.app-actlist .app-actlink:hover {
   text-decoration: none;

@@ -19,6 +19,8 @@ const seen = (value: string, m: readonly number[]) => {
 };
 
 describe('the desktop look (project-state decision PR #5070)', () => {
+  // Catches: a value of the owner's chosen look put back to the old one (Geist, round panels, 28px keys). Any string type-checks,
+  // and the look gate only asks that a font or a size is one the kit knows.
   it('is Trace: Inter, square panes parted by lines, 32px keys, 34px rows and small type', () => {
     expect(dark['font-ui'].startsWith("'Inter Variable'")).toBe(true);
     expect(dark['font-figure']).toBe(dark['font-ui']);
