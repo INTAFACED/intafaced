@@ -2,8 +2,8 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 
 use super::types::{
-    ComboLeg, EngineAmend, EngineOrder, Instrument, Opt, OrderType, Side, SpreadInstrument,
-    SpreadKind, SpreadLegDefinition, SpreadTerms, Tif, TriggerBy, TriggerRole,
+    ComboLeg, EngineAmend, EngineOrder, Instrument, Opt, OrderType, Side, Tif, TriggerBy,
+    TriggerRole,
 };
 use crate::journal::record::truthy;
 
@@ -154,15 +154,6 @@ pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
             Json::Array(legs.iter().map(leg_json).collect()),
         )),
     }
-    if let Some(terms) = &order.spread {
-        f.push((
-            "spread".into(),
-            Json::obj([
-                ("instrument", spread_json(&terms.instrument)),
-                ("anchorReference", opt_amount_json(terms.anchor_reference)),
-            ]),
-        ));
-    }
     if let Some(proof) = lifecycle_proof {
         f.push(("lifecycleProof".into(), proof.clone()));
     }
@@ -176,57 +167,6 @@ fn leg_json(leg: &ComboLeg) -> Json {
         ("strike", opt_amount_json(leg.strike)),
         ("expiry", leg.expiry.clone().map_or(Json::Null, Json::str)),
     ])
-}
-
-pub fn spread_json(i: &SpreadInstrument) -> Json {
-    Json::obj([
-        ("spreadId", Json::str(i.spread_id.clone())),
-        ("kind", Json::str(i.kind.as_str())),
-        (
-            "legs",
-            Json::Array(
-                i.legs
-                    .iter()
-                    .map(|l| {
-                        Json::obj([
-                            ("symbol", Json::str(l.symbol.clone())),
-                            ("side", Json::str(l.side.as_str())),
-                            ("ratio", amount_json(l.ratio)),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
-        ("tick", amount_json(i.tick)),
-        ("lot", amount_json(i.lot)),
-    ])
-}
-
-pub fn spread_from_json(w: &Json) -> Result<SpreadInstrument, WireError> {
-    let kind = SpreadKind::parse(&text(w, "kind")?).ok_or_else(|| malformed("spread kind"))?;
-    let Some(Json::Array(legs)) = w.get("legs") else {
-        return Err(malformed("spread legs are not a list"));
-    };
-    let legs = legs
-        .iter()
-        .map(|l| {
-            Ok(SpreadLegDefinition {
-                symbol: text(l, "symbol")?,
-                side: Side::parse(&text(l, "side")?).ok_or_else(|| malformed("spread leg side"))?,
-                ratio: amount(l, "ratio")?,
-            })
-        })
-        .collect::<Result<Vec<_>, WireError>>()?;
-    let legs: [SpreadLegDefinition; 2] = legs
-        .try_into()
-        .map_err(|_| malformed("a spread lists exactly two legs"))?;
-    Ok(SpreadInstrument {
-        spread_id: text(w, "spreadId")?,
-        kind,
-        legs,
-        tick: amount(w, "tick")?,
-        lot: amount(w, "lot")?,
-    })
 }
 
 fn nullish_amount(o: &Json, key: &str) -> Result<Option<Amount>, WireError> {
@@ -303,9 +243,25 @@ fn opt_flag(o: &Json, key: &str) -> Opt<bool> {
     }
 }
 
+/// Fields of order kinds this engine no longer runs. An order that sets one is refused at the door, and an old journal
+/// record that carries one stops the start: run without the field, it would be a different order.
+pub const GONE: &[&str] = &["spread"];
+
+pub const GONE_WHY: &str = "this engine no longer runs that kind of order";
+
+/// The first of `keys` that `input` really sets (blank and false are not set).
+pub fn gone(input: &Json, keys: &'static [&'static str]) -> Option<&'static str> {
+    keys.iter()
+        .copied()
+        .find(|k| !matches!(input.get(k), None | Some(Json::Null | Json::Bool(false))))
+}
+
 pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
     if !matches!(order, Json::Object(_)) {
         return Err(malformed("not an object"));
+    }
+    if let Some(key) = gone(order, GONE) {
+        return Err(malformed(format!("{key}: {GONE_WHY}")));
     }
     let order_type = OrderType::parse(&text(order, "type")?)
         .ok_or_else(|| malformed("type is not an order type this slice reads"))?;
@@ -402,17 +358,6 @@ pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
                 .collect::<Result<Vec<_>, WireError>>()?,
         ),
         Some(_) => return Err(malformed("legs is not a list")),
-    };
-    out.spread = match order.get("spread") {
-        None | Some(Json::Null) => None,
-        Some(terms) => Some(SpreadTerms {
-            instrument: spread_from_json(
-                terms
-                    .get("instrument")
-                    .ok_or_else(|| malformed("spread has no instrument"))?,
-            )?,
-            anchor_reference: nullish_amount(terms, "anchorReference")?,
-        }),
     };
     Ok(out)
 }

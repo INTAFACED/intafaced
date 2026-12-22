@@ -4,7 +4,7 @@
 //! A snapshot holds:
 //! - every book whole ([`OrderBook::to_durable`]), its layer rows included;
 //! - the records the rest of the cold start reads, carried forward ([`Carry`]): every market mode, venue switch and dead
-//!   session, spread listing, surveillance evidence and rulebook version, each in journal order; the `in_flight`
+//!   session, surveillance evidence and rulebook version, each in journal order; the `in_flight`
 //!   records no later amend or cancel of their order resolved; and every journalled submit's client order id claim.
 //!
 //! The cold start runs the same rebuilders over the carried records and then the journal's tail, so it rebuilds what a

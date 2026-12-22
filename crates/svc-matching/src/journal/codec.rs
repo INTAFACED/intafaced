@@ -75,34 +75,6 @@ fn need<'a>(holder: Option<&'a Json>, what: &str) -> Result<Option<&'a Json>, En
     Ok(holder)
 }
 
-fn spread_ordered(instrument: Option<&Json>) -> Result<Json, EncodeError> {
-    let instrument = need(instrument, "spread instrument")?;
-    let legs = match prop(instrument, "legs") {
-        Some(Json::Array(legs)) => legs,
-        _ => {
-            return Err(EncodeError {
-                message: "journal encode read legs that are not a list".to_owned(),
-            });
-        }
-    };
-    let mut ordered = Vec::with_capacity(legs.len());
-    for leg in legs {
-        let leg = need(Some(leg), "spread leg")?;
-        let mut out = Out::new();
-        out.put("symbol", prop(leg, "symbol"));
-        out.put("side", prop(leg, "side"));
-        out.put("ratio", prop(leg, "ratio"));
-        ordered.push(out.done());
-    }
-    let mut out = Out::new();
-    out.put("spreadId", prop(instrument, "spreadId"));
-    out.put("kind", prop(instrument, "kind"));
-    out.set("legs", Json::Array(ordered));
-    out.put("tick", prop(instrument, "tick"));
-    out.put("lot", prop(instrument, "lot"));
-    Ok(out.done())
-}
-
 fn head(r: &JournalRecord, market: bool) -> Out {
     let mut out = Out::new();
     out.put("seq", r.field("seq"));
@@ -202,13 +174,6 @@ fn order(o: Option<&Json>) -> Result<Json, EncodeError> {
     if f("legs")?.is_some() {
         out.set("legs", or_null(f("legs")?));
     }
-    if let Some(spread) = f("spread")? {
-        let instrument = through(Some(spread), "instrument", "spread")?;
-        let mut terms = Out::new();
-        terms.set("instrument", spread_ordered(instrument)?);
-        terms.put("anchorReference", prop(Some(spread), "anchorReference"));
-        out.set("spread", terms.done());
-    }
     out.put("lifecycleProof", f("lifecycleProof")?);
     Ok(out.done())
 }
@@ -270,11 +235,6 @@ pub fn encode(r: &JournalRecord) -> Result<String, EncodeError> {
         let mut out = head(r, false);
         out.put("operatorId", r.field("operatorId"));
         out.put("confirmOperatorId", r.field("confirmOperatorId"));
-        out.done()
-    } else if is("spread_list") {
-        let mut out = head(r, true);
-        operator(&mut out, r);
-        out.set("instrument", spread_ordered(r.field("instrument"))?);
         out.done()
     } else if is("rulebook_version") {
         let mut out = head(r, false);

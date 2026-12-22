@@ -29,7 +29,7 @@ fn text<'a>(case: &'a Json, key: &str) -> Option<&'a str> {
 #[test]
 fn every_record_is_written_as_the_typescript_writes_it() {
     let cases = cases("codec");
-    assert!(cases.len() > 800, "the golden holds every field's variants");
+    assert!(cases.len() > 450, "the golden holds every field's variants");
     let mut differ = Vec::new();
     let mut refused = 0;
     for case in &cases {

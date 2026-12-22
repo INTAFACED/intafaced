@@ -210,70 +210,6 @@ pub struct ComboLeg {
     pub expiry: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SpreadKind {
-    Calendar,
-    InterCoin,
-}
-
-impl SpreadKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SpreadKind::Calendar => "calendar",
-            SpreadKind::InterCoin => "inter_coin",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<SpreadKind> {
-        match s {
-            "calendar" => Some(SpreadKind::Calendar),
-            "inter_coin" => Some(SpreadKind::InterCoin),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpreadLegDefinition {
-    pub symbol: String,
-    pub side: Side,
-    pub ratio: Amount,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpreadInstrument {
-    pub spread_id: String,
-    pub kind: SpreadKind,
-    pub legs: [SpreadLegDefinition; 2],
-    pub tick: Amount,
-    pub lot: Amount,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpreadTerms {
-    pub instrument: SpreadInstrument,
-    pub anchor_reference: Option<Amount>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpreadLegFill {
-    pub symbol: String,
-    pub taker_side: Side,
-    pub qty: Amount,
-    pub price: Amount,
-}
-
-impl SpreadLegFill {
-    pub fn to_json(&self) -> Json {
-        Json::obj([
-            ("symbol", Json::str(self.symbol.clone())),
-            ("takerSide", Json::str(self.taker_side.as_str())),
-            ("qty", Json::str(format_amount(self.qty))),
-            ("price", Json::str(format_amount(self.price))),
-        ])
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Exits {
     pub bracket: Opt<bool>,
@@ -328,7 +264,6 @@ pub struct EngineOrder {
     pub cover: bool,
     pub combo: Opt<bool>,
     pub legs: Opt<Vec<ComboLeg>>,
-    pub spread: Option<SpreadTerms>,
     pub client_order_id: Option<String>,
     pub environment: Option<String>,
     pub mmp: MmpIntent,
@@ -403,7 +338,6 @@ impl EngineOrder {
             cover: false,
             combo: Opt::Absent,
             legs: Opt::Absent,
-            spread: None,
             client_order_id: None,
             environment: None,
             mmp: MmpIntent::default(),
@@ -461,7 +395,6 @@ pub struct Fill {
     pub taker_side: Side,
     pub price: Amount,
     pub qty: Amount,
-    pub legs: Option<Vec<SpreadLegFill>>,
 }
 
 impl Fill {
@@ -476,26 +409,6 @@ impl Fill {
             ("price", Json::str(format_amount(self.price))),
             ("qty", Json::str(format_amount(self.qty))),
         ])
-        .with_legs(self.legs.as_deref())
-    }
-}
-
-trait WithLegs {
-    fn with_legs(self, legs: Option<&[SpreadLegFill]>) -> Json;
-}
-
-impl WithLegs for Json {
-    fn with_legs(self, legs: Option<&[SpreadLegFill]>) -> Json {
-        match (self, legs) {
-            (Json::Object(mut f), Some(legs)) => {
-                f.push((
-                    "legs".to_owned(),
-                    Json::Array(legs.iter().map(SpreadLegFill::to_json).collect()),
-                ));
-                Json::Object(f)
-            }
-            (j, _) => j,
-        }
     }
 }
 

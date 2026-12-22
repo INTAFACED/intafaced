@@ -90,8 +90,6 @@ mod ported_f_split_brain;
 mod rulebook;
 #[path = "serve.rs"]
 mod serve;
-#[path = "spreads.rs"]
-mod spreads;
 #[path = "triggers_bracket.rs"]
 mod triggers_bracket;
 #[path = "triggers_doors.rs"]

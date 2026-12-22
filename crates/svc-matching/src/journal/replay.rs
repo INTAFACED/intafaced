@@ -6,7 +6,7 @@ use service_kit::time::v8_date_parse;
 
 use super::record::{JournalRecord, js_string, prop};
 
-pub const ENGINE_CONTROL_KINDS: [&str; 20] = [
+pub const ENGINE_CONTROL_KINDS: [&str; 19] = [
     "halt",
     "resume",
     "reduce_only",
@@ -25,7 +25,6 @@ pub const ENGINE_CONTROL_KINDS: [&str; 20] = [
     "clear_split_brain",
     "in_flight",
     "open_surveillance",
-    "spread_list",
     "rulebook_version",
 ];
 

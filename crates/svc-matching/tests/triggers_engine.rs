@@ -1040,7 +1040,6 @@ fn engine_with(journal: MemoryJournal, clock: fn() -> i64) -> (MatchingEngine, B
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::<Json>::default()),
         enabled: true,
-        spread_fills: true,
     });
     (engine, bus)
 }
@@ -1598,7 +1597,6 @@ mod slice_s20 {
             snapshot_every: 0,
             sink: Box::new(MemorySnapshotSink::<Json>::default()),
             enabled: true,
-            spread_fills: true,
         })
     }
 
@@ -1894,7 +1892,6 @@ fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
             snapshot_every: 0,
             sink: Box::new(MemorySnapshotSink::default()),
             enabled: true,
-            spread_fills: true,
         })
     };
 
@@ -2133,7 +2130,6 @@ fn gtd_expiry_not_dropped_on_fok_refusal() {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
 
     let gtd_id = "11111111-1111-4111-8111-111111111111";

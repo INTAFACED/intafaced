@@ -435,7 +435,6 @@ impl OrderBook {
                 taker_side: Side::Buy,
                 price: strike,
                 qty: clip.qty,
-                legs: None,
             });
             bump(
                 &mut self.option.assigned,
@@ -499,7 +498,6 @@ impl OrderBook {
                 taker_side: Side::Sell,
                 price: strike,
                 qty: clip.qty,
-                legs: None,
             });
             self.add_position(&clip.account_id, clip.qty);
             bump(

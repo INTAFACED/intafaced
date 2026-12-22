@@ -240,7 +240,6 @@ impl OrderBook {
             surveillance_cases,
             option,
             combo,
-            spread_mark,
             triggers,
         } = self;
         Json::Object(
@@ -305,7 +304,6 @@ impl OrderBook {
                 ),
                 ("option", option.to_durable()),
                 ("combo", combo.to_durable()),
-                ("spreadMark", durable::opt_text(spread_mark.as_ref())),
                 ("triggers", triggers.to_durable()),
             ]
             .into_iter()
@@ -379,7 +377,6 @@ impl OrderBook {
                 .collect::<Result<_, StateError>>()?,
             option: option::OptionState::from_durable(d.at("option")?)?,
             combo: combo::ComboState::from_durable(d.at("combo")?)?,
-            spread_mark: d.at("spreadMark")?.opt_text()?,
             triggers: TriggerState::from_durable(d.at("triggers")?)?,
         })
     }

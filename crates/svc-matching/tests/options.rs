@@ -279,7 +279,6 @@ fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: false,
     });
     engine.recover().unwrap();
     engine
@@ -1785,7 +1784,6 @@ fn mount() -> MatchingDoor {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: false,
     });
     engine.recover().unwrap();
     MatchingDoor::new(
@@ -1958,7 +1956,6 @@ mod multi_lot_assignment {
             snapshot_every: 0,
             sink: Box::new(MemorySnapshotSink::default()),
             enabled: true,
-            spread_fills: true,
         });
         let ids = [
             "11111111-1111-4111-8111-111111111111",
@@ -2088,7 +2085,6 @@ fn a_duplicate_retry_moves_no_due_option_off_the_book_without_a_journal_record()
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
 
     let opt_id = "11111111-1111-4111-8111-111111111111";
@@ -2156,7 +2152,6 @@ fn a_duplicate_retry_moves_no_due_option_off_the_book_without_a_journal_record()
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     recovered.recover().unwrap();
     assert_eq!(recovered.serialize(), live.serialize());

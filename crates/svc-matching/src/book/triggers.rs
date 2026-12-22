@@ -1,5 +1,5 @@
 //! The `triggers` slice's parts of a book: what `trailing-stop.ts`, `bracket.ts`, `oco-link.ts` and `oco-cancel.ts`
-//! wrap between the option layer and the combo and spread layers ([`OrderBook::submit`]). The TypeScript installs each
+//! wrap between the option layer and the combo layer ([`OrderBook::submit`]). The TypeScript installs each
 //! by replacing `OrderBook.prototype.submit` on import; here they are one fixed chain, outermost first, in the order the
 //! TypeScript's imports install them:
 //!
@@ -263,7 +263,7 @@ fn wants_oco(x: &Exits) -> bool {
 
 impl OrderBook {
     pub fn submit(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
-        self.spread_submit(order, now)
+        self.combo_submit(order, now)
     }
 
     pub(super) fn triggers_submit(
@@ -277,7 +277,7 @@ impl OrderBook {
     /// Amend one order: the core book's amend, then any bracket entry it traded arms its exits (`installBracket`'s
     /// amend). The exits it rests take no clock, as the TypeScript passes none.
     pub fn amend(&mut self, cmd: &EngineAmend, now: Option<i64>) -> AmendResult {
-        self.spread_amend(cmd, now)
+        self.bracket_amend(cmd, now)
     }
 
     pub(super) fn bracket_amend(&mut self, cmd: &EngineAmend, now: Option<i64>) -> AmendResult {

@@ -284,7 +284,7 @@ impl OrderBook {
         None
     }
 
-    pub(super) fn combo_submit(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
+    pub(crate) fn combo_submit(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         let wants = wants_combo(order);
         if wants && combo_intent_refuse(order).is_some() {
             return self.triggers_submit(order, now);

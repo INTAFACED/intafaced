@@ -41,7 +41,6 @@ fn engine(path: &Path, every: u64) -> MatchingEngine {
         snapshot_every: every,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     })
 }
 
@@ -230,7 +229,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
             snapshot_every: 2,
             sink: Box::new(MemorySnapshotSink::default()),
             enabled: true,
-            spread_fills: true,
         });
         let first = order(
             "11111110-1111-4111-8111-111111111111",
@@ -262,7 +260,6 @@ fn no_cut_while_an_input_is_owed_its_announcement() {
         snapshot_every: 2,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     assert_eq!(cold.recover().unwrap().records, 4);
     let more = order(
@@ -305,7 +302,6 @@ fn a_snapshot_carries_every_layer_s_rows() {
         snapshot_every: 0,
         sink: Box::new(MemorySnapshotSink::default()),
         enabled: true,
-        spread_fills: true,
     });
     let amount = |s: &str| parse_amount(s).unwrap();
 

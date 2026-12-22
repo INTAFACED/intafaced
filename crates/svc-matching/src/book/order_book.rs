@@ -32,11 +32,9 @@ use crate::journal::replay::js_sort_cmp;
 mod combo;
 mod durable;
 mod option;
-mod spread_book;
 
 pub use combo::{combo_identity, combo_intent_refuse, wants_combo};
 pub use option::wants_option;
-pub use spread_book::{outright_on_spread_refuse, spread_amend_refuse, spread_order_refuse};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RestingOrder {
@@ -491,7 +489,6 @@ pub struct OrderBook {
     surveillance_cases: Vec<SurveillanceCase>,
     option: option::OptionState,
     combo: combo::ComboState,
-    spread_mark: Option<String>,
     pub(super) triggers: super::triggers::TriggerState,
 }
 
@@ -518,7 +515,6 @@ impl OrderBook {
             surveillance_cases: Vec::new(),
             option: option::OptionState::default(),
             combo: combo::ComboState::default(),
-            spread_mark: None,
             triggers: super::triggers::TriggerState::default(),
         }
     }
@@ -1326,7 +1322,7 @@ impl OrderBook {
                         format!("a {kind} order requires a price"),
                     ));
                 }
-                Some(p) if p <= Amount::ZERO && order.spread.is_none() => {
+                Some(p) if p <= Amount::ZERO => {
                     return Some(Reject::new(
                         "invalid_price",
                         "price must be strictly positive",
@@ -1597,7 +1593,6 @@ impl OrderBook {
                     taker_side: order.side,
                     price: maker.price,
                     qty: clip,
-                    legs: None,
                 });
                 if let Some(s) = self.sibling_of(&maker.order_id, Some(incoming)) {
                     removed.insert(s);
@@ -1792,7 +1787,6 @@ impl OrderBook {
                     taker_side: order.side,
                     price: maker.price,
                     qty,
-                    legs: None,
                 });
                 if let Some(m) = self.resting_mut(&maker.order_id) {
                     m.remaining = sub(m.remaining, qty);
