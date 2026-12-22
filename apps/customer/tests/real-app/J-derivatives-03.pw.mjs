@@ -16,6 +16,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // J-derivatives-03, in the running app: protect a position with take profits, stop losses, stops and a trailing stop, on
 // the person's own venue account (the launch money model: the venue holds the position and the margin, the ledger posts
@@ -145,6 +146,7 @@ async function arm(page, dialog, kind, source, fields) {
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order' }).click();
+  await confirmArm(page);
   return sent;
 }
 
@@ -364,7 +366,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   ]);
 
   // The person cancels the 0.3 still resting from Open orders; the exits stay armed on the 0.5 it filled.
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
   const entryRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${entryCloid}"]`);
   await expect(entryRow).toBeVisible({ timeout: 20_000 });
   await entryRow.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -378,7 +380,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   ]);
 
   // The position's row reads the filled size, and its exit orders show both armed on the filled 0.5.
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
   await expect
     .poll(
       async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), fromUnits(toUnits(before.size) + toUnits('0.5'))),
@@ -798,7 +800,9 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
     if (r.request().method() === 'POST' && r.url().endsWith('/api/v1/venue/submit')) answers.push(await r.json().catch(() => null));
   });
   // Two presses in the same moment: one reverse.
-  await review.getByRole('button', { name: 'Sign the reverse' }).evaluate((b) => {
+  const signReverse = review.getByRole('button', { name: 'Sign the reverse' });
+  await expect(signReverse).toBeEnabled();
+  await signReverse.evaluate((b) => {
     b.click();
     b.click();
   });

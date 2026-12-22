@@ -119,6 +119,7 @@ vi.mock('../../../venue/shared-read', async (original) => ({
       };
     if (key.startsWith('lev:') && mockState.leverage && key.endsWith(`:${mockState.leverage.symbol}`))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.leverage }, failure: null, reload: vi.fn() };
+    if (key.startsWith('past-orders:')) return { data: { orders: mockState.recent, more: false }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-recent-orders:'))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
     if (key.startsWith('perps-account-history:') && key.endsWith(':day'))
@@ -537,6 +538,15 @@ export function typeInto(input: HTMLInputElement, value: string) {
 export const blotter = () => host.querySelector<HTMLElement>('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')!;
 export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
+
+export const ordersInHistory = () => {
+  tabTo('History');
+  act(() =>
+    [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-history-bar"] button')]
+      .find((b) => b.textContent === 'Orders')!
+      .click(),
+  );
+};
 
 export function setRoot(next: Root | null) {
   root = next;

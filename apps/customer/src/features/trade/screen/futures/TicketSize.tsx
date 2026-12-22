@@ -17,9 +17,12 @@ export function TicketSize({
   typed,
   shown,
   share,
+  sharesReady,
   reduceOnly,
   readOnly,
   errorId,
+  labels,
+  places,
   onUnit,
   onType,
   onFocusChange,
@@ -31,9 +34,12 @@ export function TicketSize({
   typed: string;
   shown: Readonly<Record<SizeUnit, string>>;
   share: string | null;
+  sharesReady: boolean;
   reduceOnly: boolean;
   readOnly: boolean;
   errorId: string | undefined;
+  labels?: { size: string; share: string };
+  places?: Readonly<Record<SizeUnit, number>>;
   onUnit: (unit: SizeUnit) => void;
   onType: (unit: SizeUnit, text: string) => void;
   onFocusChange: (inside: boolean) => void;
@@ -45,8 +51,8 @@ export function TicketSize({
   const text = readOnly || typedIn !== unit ? converted : typed;
   const label =
     unit === 'share'
-      ? e(reduceOnly ? 'Size share reduce' : 'Size share')
-      : t('Size', { asset: unit === 'quote' ? market.quoteAsset : market.baseAsset });
+      ? (labels?.share ?? e(reduceOnly ? 'Size share reduce' : 'Size share'))
+      : (labels?.size ?? t('Size', { asset: unit === 'quote' ? market.quoteAsset : market.baseAsset }));
   return (
     <>
       <div className="pdt-size" data-unit={unit}>
@@ -55,7 +61,7 @@ export function TicketSize({
           label={label}
           value={text}
           readOnly={readOnly}
-          precision={PRECISION}
+          precision={places?.[unit] ?? PRECISION}
           tick={unit === 'base' ? market.lotSize : '1'}
           min={unit === 'base' ? market.lotSize : undefined}
           max={unit === 'share' ? '100' : undefined}
@@ -95,6 +101,7 @@ export function TicketSize({
         <ToggleChips
           className="pdt-shares"
           oneTabStop
+          disabled={!sharesReady}
           label={e(reduceOnly ? 'Share keys reduce' : 'Share keys')}
           options={SHARES.map((one) => ({ value: one, label: one === '100' ? e('Share all') : e('Share key', { share: one }) }))}
           value={SHARES.find((one) => one === share) ?? null}
