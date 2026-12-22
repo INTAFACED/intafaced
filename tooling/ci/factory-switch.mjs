@@ -6,6 +6,7 @@ import { githubFetch } from './github-fetch.mjs';
 
 export const SWITCH_BRANCH = 'factory-switch';
 export const SWITCH_FILE = 'FACTORY';
+const WAIT_MS = 15_000;
 
 export function judgeSwitch(text) {
   const state = typeof text === 'string' ? text.trim() : '';
@@ -35,18 +36,24 @@ export async function switchProblem(opts) {
   }
 }
 
-// A new switch position counts on every open pull request once its seal is judged again.
-export async function judgeAgain({ repo, sha, get, post }) {
-  const { workflow_runs } = await get(
-    `/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`,
-  );
-  const run = workflow_runs.sort((a, b) => b.id - a.id)[0];
-  if (!run) throw new Error('no seal has run on this commit');
-  if (run.status !== 'completed') return 'its seal is running now';
-  const { status, message = '' } = await post(`/repos/${repo}/actions/runs/${run.id}/rerun`);
-  if (status === 403 && /already running/i.test(message)) return 'its seal is running now';
-  if (status !== 201) throw new Error(`could not re-run the seal (run ${run.id}): HTTP ${status} ${message}`);
-  return 'its seal is judged again';
+// Re-runs the seal's newest run on a commit, so it is judged as things are now. A seal that is judging may have read what
+// changed too early: with more `tries` it is waited for first.
+export async function judgeAgain({ repo, sha, get, post, tries = 1, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  for (let n = 1; ; n++) {
+    const { workflow_runs } = await get(
+      `/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`,
+    );
+    const run = workflow_runs.sort((a, b) => b.id - a.id)[0];
+    if (!run) throw new Error('no seal has run on this commit');
+    if (run.status === 'completed') {
+      const { status, message = '' } = await post(`/repos/${repo}/actions/runs/${run.id}/rerun`);
+      if (status === 201) return 'its seal is judged again';
+      if (status !== 403 || !/already running/i.test(message))
+        throw new Error(`could not re-run the seal (run ${run.id}): HTTP ${status} ${message}`);
+    }
+    if (n >= tries) return 'its seal is running now';
+    await sleep(WAIT_MS);
+  }
 }
 
 export async function sweep({ repo, base, paused, get, post, log = console.log }) {
@@ -95,6 +102,10 @@ function apiFor(token) {
 async function main() {
   const { REPO, GH_TOKEN, BASE = 'main' } = process.env;
   if (!REPO || !GH_TOKEN) throw new Error('factory-switch needs REPO and GH_TOKEN');
+  if (process.argv.includes('--again')) {
+    console.log(await judgeAgain({ repo: REPO, sha: process.env.SHA, ...apiFor(GH_TOKEN), tries: 280 }));
+    return;
+  }
   const problem = await switchProblem({ repo: REPO, token: GH_TOKEN });
   if (process.argv.includes('--sweep')) {
     const { get, post } = apiFor(GH_TOKEN);

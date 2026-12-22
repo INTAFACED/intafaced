@@ -20,7 +20,6 @@ const SELL_SIZE = 0.5;
 /** The most TEST fundings of the trader one claim's cover may take (100 TEST USD each). */
 const MAX_FUNDINGS = 20;
 const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
-const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 /** Adds decimal strings exactly (no float). */
 export function sumDecimal(values) {
@@ -50,42 +49,15 @@ async function rpc(method, params) {
 }
 
 /** TEST USD (6 decimals) `address` holds on the TEST chain, read from the node itself. */
-export async function chainUsd(address) {
+async function chainUsd(address) {
   return BigInt(
     await rpc('eth_call', [{ to: TOKEN_USD.address, data: `0x70a08231${address.slice(2).toLowerCase().padStart(64, '0')}` }, 'latest']),
   );
 }
 
-/** TEST ETH (the chain's own coin, in wei) `address` holds, read from the node itself. */
-export async function chainEth(address) {
-  return BigInt(await rpc('eth_getBalance', [address, 'latest']));
-}
-
 /** Mines `n` empty blocks on the stack's TEST chain (`evm_mine`, the TEST chain's own control). */
-export async function mineBlocks(n) {
+async function mineBlocks(n) {
   for (let i = 0; i < n; i += 1) await rpc('evm_mine', []);
-}
-
-/**
- * The TEST chain's own receipt of `txHash`: who sent it, what it cost the sender (gas used times its price, in wei), and
- * the token transfers it made as { token, from, to, value } (read from the chain, not from us).
- */
-export async function chainReceipt(txHash) {
-  const receipt = await rpc('eth_getTransactionReceipt', [txHash]);
-  expect(receipt, `the TEST chain has a receipt for ${txHash}`).toBeTruthy();
-  expect(receipt.status).toBe('0x1');
-  return {
-    from: receipt.from.toLowerCase(),
-    fee: BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice),
-    transfers: receipt.logs
-      .filter((l) => l.topics[0] === TRANSFER_TOPIC)
-      .map((l) => ({
-        token: l.address.toLowerCase(),
-        from: `0x${l.topics[1].slice(26)}`,
-        to: `0x${l.topics[2].slice(26)}`,
-        value: BigInt(l.data),
-      })),
-  };
 }
 
 /**
@@ -253,37 +225,4 @@ export function rewardFunds({ J, RUN, operators }) {
   }
 
   return { earnBuilderFees, fundPotFromFees, claimOurBuilderFees };
-}
-
-const topicOf = (address) => `0x${address.slice(2).toLowerCase().padStart(64, '0')}`;
-/** Every TEST USD transfer from `from` to `to`, read from the TEST chain's own logs (not from us). */
-export async function usdTransfers(from, to) {
-  const logs = await rpc('eth_getLogs', [
-    { address: TOKEN_USD.address, fromBlock: '0x0', toBlock: 'latest', topics: [TRANSFER_TOPIC, topicOf(from), topicOf(to)] },
-  ]);
-  return logs.filter((l) => !l.removed).map((l) => ({ tx: l.transactionHash.toLowerCase(), value: BigInt(l.data) }));
-}
-
-let stack;
-/**
- * The next send of one reward meets `fault` on the TEST chain, through svc-campaigns' signed TEST pay-fault door
- * (`lost_after_broadcast`, `unanswered` or `revert`); anything but its TEST answer fails the step.
- */
-export async function payFault(rewardKey, fault) {
-  stack ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
-  const ctx = await stack;
-  const raw = JSON.stringify({ rewardKey, fault });
-  const res = await fetch(`${ctx.url('campaigns')}/internal/test/pay-fault`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
-    },
-    body: raw,
-    signal: AbortSignal.timeout(30_000),
-  });
-  const answer = await res.json().catch(() => null);
-  expect(res.status, JSON.stringify(answer)).toBe(200);
-  expect(answer).toMatchObject({ rewardKey, fault, label: 'TEST' });
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Candle } from '../../../../data/types';
 import './drawings.css';
 import { useSession } from '../../../session';
@@ -19,6 +20,7 @@ export function DrawingsLayer({
   account,
   snap,
   toolKeys,
+  dock = null,
   children,
 }: {
   host: ChartHost | null;
@@ -31,6 +33,7 @@ export function DrawingsLayer({
   account?: AccountDrawings;
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
+  dock?: HTMLElement | null;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const { userId } = useSession();
@@ -48,6 +51,7 @@ export function DrawingsLayer({
       account={account}
       snap={snap}
       toolKeys={toolKeys}
+      dock={dock}
     >
       {children}
     </DrawingsTools>
@@ -66,6 +70,7 @@ function DrawingsTools({
   account,
   snap,
   toolKeys,
+  dock,
   children,
 }: {
   host: ChartHost | null;
@@ -79,14 +84,16 @@ function DrawingsTools({
   account?: AccountDrawings;
   snap?: KeptSnap;
   toolKeys?: DrawingsOptions['toolKeys'];
+  dock: HTMLElement | null;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
   const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap, toolKeys });
   if (children) return <>{children(api)}</>;
-  return (
+  const layer = (
     <div className="dw-layer">
       <DrawingToolbar api={api} />
       <ObjectTree api={api} onIndicatorsSlot={onIndicatorsSlot} />
     </div>
   );
+  return dock ? createPortal(layer, dock) : layer;
 }
