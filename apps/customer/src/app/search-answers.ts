@@ -43,6 +43,7 @@ export interface AnswerRow {
   icon: IconName;
   act: AnswerAct;
   value?: { text: string; trend: 'gain' | 'loss' | 'flat' };
+  offered?: { ticker: string; list: string; plain: string | null; price: string; volume: string; leverage: string };
 }
 export interface Answer {
   rows: AnswerRow[];
