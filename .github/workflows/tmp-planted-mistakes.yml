@@ -1,0 +1,42 @@
+# Temporary (project-state#5207): plants mistakes in two versions and says which of their tests notice. Deleted with its branch.
+name: Planted mistakes (temporary)
+on:
+  push:
+    branches: [check/planted-mistakes]
+permissions:
+  contents: read
+concurrency:
+  group: planted-mistakes
+  cancel-in-progress: false
+jobs:
+  plant:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Plant
+        run: |
+          . tmp-check/which.env
+          git worktree add -q --detach "$RUNNER_TEMP/old" "$OLD" && git worktree add -q --detach "$RUNNER_TEMP/new" "$NEW"
+          (cd "$RUNNER_TEMP/old" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) &
+          (cd "$RUNNER_TEMP/new" && pnpm install --frozen-lockfile --prefer-offline > /dev/null) && wait
+          node tmp-check/run.mjs "tmp-check/$LIST" "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" "${{ matrix.part }}/6" "$RUNNER_TEMP/result-${{ matrix.part }}.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.part }}
+          path: ${{ runner.temp }}/result-*.json
