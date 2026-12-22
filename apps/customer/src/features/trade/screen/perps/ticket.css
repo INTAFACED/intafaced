@@ -15,6 +15,9 @@
   --pdt-row-gap: 0.75rem;
   --pdt-radius: 0.25rem;
 }
+:is(.summit, .pd-room.summit-room) .pd-slot [data-testid='perps-ticket'] {
+  --pdt-row-gap: 0.4375rem;
+}
 
 /* The floating ticket's card (S13): small corners, a thin inset, and the desk seen through it, blurred. */
 .pd [data-testid='perps-floating-ticket'] {
@@ -101,6 +104,10 @@
     max-block-size: max-content;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  /* A note under a field is never squeezed: squeezed to one line, its second lay over the name of the field under it. */
+  .pd [data-testid='venue-ticket'] > .pdt-fields > :is(.lt-note, .pdt-size-says, .pdt-exit-says) {
+    flex: none;
   }
 }
 
@@ -260,9 +267,9 @@
 /* The foot: the estimate set off by a rule, then Clear and Review at the end, under the fields' box. */
 .pd [data-testid='perps-ticket'] .xd-ticket-go {
   display: grid;
-  gap: 0.5234375rem;
-  margin-block-start: 0.21875rem;
-  padding-block: 0.5703125rem 0.4375rem;
+  gap: 0.375rem;
+  margin-block-start: 0;
+  padding-block: 0.4375rem;
   border-block-start: 1px solid var(--lit-line);
   background: var(--lit-solid-bg);
 }
@@ -458,4 +465,205 @@
 }
 .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
   min-block-size: var(--pd-touch);
+}
+
+/* The desktop ticket's own rows. Every control is one height and stands in one column at the end of its row: the size
+   with its unit, the price, the exits, the time in force. The side switch takes that same width, and the leverage in
+   force shares its row (the owner found a switch across the whole ticket too wide). */
+.pd [data-testid='perps-ticket'] .pdt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-head > [data-lit-part='sides'] {
+  flex: 0 0 var(--pdt-control-w);
+  block-size: var(--pdt-control-h);
+}
+.pd [data-testid='perps-ticket'] .pdt-head > [data-testid='venue-ticket-leverage'] {
+  flex: 0 1 auto;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.pd [data-testid='perps-ticket'] .pdt-head > [data-testid='venue-ticket-leverage'] > .lt-strong {
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
+}
+.pd [data-testid='perps-ticket'] .pdt-head > [data-testid='venue-ticket-leverage'] > button {
+  min-block-size: 1.5rem;
+  padding-inline: 0.375rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+.pd [data-testid='perps-ticket'] .pdt-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--pdt-control-w));
+  align-items: center;
+  column-gap: 0.65625rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field.lt-field {
+  display: contents;
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field:first-child > label {
+  grid-row: 1;
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field:first-child > .lt-field-row {
+  grid-row: 1;
+  overflow: hidden;
+  border-radius: var(--pdt-radius);
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field:first-child > small {
+  grid-column: 1 / -1;
+}
+.pd [data-testid='perps-ticket'] .pdt-size:has(select) > .lt-field:first-child input {
+  padding-inline-end: 4.5rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field + .lt-field > span {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field + .lt-field > select {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  inline-size: auto;
+  max-inline-size: 4.5rem;
+  min-block-size: calc(var(--pdt-control-h) - 0.375rem);
+  margin-inline-end: 0.1875rem;
+  padding-inline: 0.375rem 1.25rem;
+  background: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+.pd [data-testid='perps-ticket'] .pdt-size > .lt-field.lt-field + .lt-field::after {
+  margin-inline-end: 0.5625rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-shares {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-shares > button {
+  display: grid;
+  place-items: center;
+  min-block-size: 1.5rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--pdt-radius);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-caption-size);
+  font-variant-numeric: tabular-nums;
+}
+.pd [data-testid='perps-ticket'] .pdt-shares > button:hover {
+  border-color: var(--lit-line);
+  color: var(--lit-text-1);
+}
+.pd [data-testid='perps-ticket'] .pdt-shares > button[aria-pressed='true'] {
+  border-color: var(--lit-line-strong);
+  color: var(--lit-text-1);
+  font-weight: 700;
+}
+.pd [data-testid='perps-ticket'] .pdt-fields > .pdt-size-says {
+  min-block-size: 0.875rem;
+  color: var(--lit-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.pd [data-testid='perps-ticket'] .pdt-exit-unit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--pdt-control-w));
+  align-items: center;
+  column-gap: 0.65625rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+.pd [data-testid='perps-ticket'] .pdt-exit-unit > [role='group'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 0;
+  padding: 0.125rem;
+  border-radius: var(--pdt-radius);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: none;
+}
+.pd [data-testid='perps-ticket'] .pdt-exit-unit button {
+  min-block-size: 1.375rem;
+  padding: 0;
+  border-radius: 0.1875rem;
+  background: none;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-caption-size);
+}
+.pd [data-testid='perps-ticket'] .pdt-exit-unit button[aria-pressed='true'] {
+  background: var(--lit-secondary-bg);
+  color: var(--lit-text-1);
+  font-weight: 700;
+}
+.pd [data-testid='perps-ticket'] .pdt-fields > .pdt-exit-says {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.pd [data-testid='perps-ticket'] .pdt-exit-says[data-side='gain'] > span:first-child {
+  color: var(--lit-up-text);
+}
+.pd [data-testid='perps-ticket'] .pdt-exit-says[data-side='loss'] > span:first-child {
+  color: var(--lit-down-text);
+}
+@container room (min-width: 1024px) {
+  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-tif'] > .lt-field.lt-field > select {
+    font-size: var(--lit-type-label-size);
+  }
+  .pd [data-testid='perps-ticket'] .pdt-fields > :is(.pdt-shares, .pdt-size-says, .pdt-exit-says, .lt-note-bad, .lt-callout-bad) {
+    margin-block-start: calc(0.25rem - var(--pdt-row-gap));
+  }
+  .pd.pd [data-testid='perps-ticket'] .pdt-fields > .lt-callout-bad {
+    margin-block-end: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--lit-down-text);
+    font-size: var(--lit-type-caption-size);
+    line-height: 1.35;
+  }
+}
+.pd [data-testid='perps-ticket'] input[aria-invalid='true'] {
+  border-color: var(--lit-down);
+}
+/* What the order costs stands over Review, whole from the first moment, so typing a size never moves the key. */
+.pd [data-testid='perps-ticket'] .xd-ticket-go .lt-kv > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-items: center;
+  min-block-size: 1.125rem;
+  padding-block: 0;
+  border: 0;
+}
+.pd [data-testid='perps-ticket'] .xd-ticket-go .lt-kv dd {
+  display: contents;
+}
+.pd [data-testid='perps-ticket'] .xd-ticket-go .lt-kv dd > bdi {
+  text-align: end;
+}
+.pd [data-testid='perps-ticket'] .xd-ticket-go .lt-kv dd > .lt-kv-note {
+  grid-column: 1 / -1;
+  padding-block-end: 0.1875rem;
+  font-size: var(--lit-type-caption-size);
+  line-height: 1.3;
+  text-align: start;
+}
+.pd [data-testid='perps-ticket'] .xd-ticket-go :is([data-testid='venue-ticket-summary'], [data-testid='venue-ticket-summary-blank']) {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-caption-size);
+  font-variant-numeric: tabular-nums;
 }
