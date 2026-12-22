@@ -5080,7 +5080,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /** External: a waiting entry holds no margin; the venue checks it when the trigger sends the order ("margin checks happen on the opening of a new order"), and ends the order for missing margin. */
   private lockAtTrigger(o: OrderState, market: SimMarketConfig): boolean {
-    const lock = this.orderLock(market, o.order, { leverageBps: o.leverageBps as number }, o.builderFee, o.account);
+    if (o.leverageBps === null) return false;
+    const lock = this.orderLock(market, o.order, { leverageBps: o.leverageBps }, o.builderFee, o.account);
     const balance = this.lockBalance(o.account, o.marginAccount, lock.lockAsset);
     if (compare(balance.free, lock.lockAmount) < 0) return false;
     balance.free = sub(balance.free, lock.lockAmount);
