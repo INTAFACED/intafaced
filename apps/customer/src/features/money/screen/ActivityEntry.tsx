@@ -61,13 +61,13 @@ export type EntryView = {
 const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
 const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
 
-export function wherefrom({ entry }: EntryView, t: T): string {
+function wherefrom({ entry }: EntryView, t: T): string {
   const place = placeWord(entry.place, t);
   if (!entry.sourceName || entry.place === 'wallet') return place;
   return t('{place}, {venue}', { place, venue: entry.sourceName });
 }
 
-export function factLines(view: EntryView, t: T, facts: readonly { label: string; value: ReactNode }[]) {
+function factLines(view: EntryView, t: T, facts: readonly { label: string; value: ReactNode }[]) {
   const { entry, tax } = view;
   const id = bankId(entry);
   const label = t(entry.refLabel);
@@ -93,7 +93,7 @@ export function factLines(view: EntryView, t: T, facts: readonly { label: string
   ];
 }
 
-export function EntryAmount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
+function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   const { said } = entry;
   const cut = said.lastIndexOf(' ');
   return (
@@ -123,8 +123,7 @@ function Tail({ view, t, desktop = false }: { view: EntryView; t: T; desktop?: b
   );
 }
 
-export const factsOf = (entry: Entry, hidden: boolean) =>
-  entry.facts.map((fact) => ({ label: fact.label, value: hidden ? '••••' : fact.value }));
+const factsOf = (entry: Entry, hidden: boolean) => entry.facts.map((fact) => ({ label: fact.label, value: hidden ? '••••' : fact.value }));
 
 export function EntryPanel(view: EntryView & { onFollow?: (href: string) => void; onReady?: (panel: HTMLElement) => void }) {
   const { t } = activityPageCopy.useCopy();
@@ -150,7 +149,7 @@ export function EntryPanel(view: EntryView & { onFollow?: (href: string) => void
       </div>
       <PFig>
         <span className="app-fig">
-          <EntryAmount entry={entry} hidden={hidden} />
+          <Amount entry={entry} hidden={hidden} />
         </span>
         <span className="app-label app-t2">
           {when.day}, {when.time} {zone} · {wherefrom(view, t)}
@@ -195,7 +194,7 @@ export function EntrySheet({ onClose, ...view }: EntryView & { onClose: () => vo
             <Icon name={entry.icon} />
           </span>
           <span className="app-title app-num">
-            <EntryAmount entry={entry} hidden={hidden} />
+            <Amount entry={entry} hidden={hidden} />
           </span>
           <StatusWord tone={DONE.has(entry.state) ? 'done' : 'waiting'}>
             {entry.status}, {when.day} {when.time} {zone}

@@ -19,7 +19,6 @@ import {
   Sheet,
   Split,
   Tag,
-  useAppProduct,
   type SplitPart,
 } from '@intafaced/ui/app';
 import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '..';
@@ -70,11 +69,10 @@ import type { MoneyPart, MovePart } from './money-part';
 import { Stamp } from '../../../shared/Stamp';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
-import { MoneyDesk, MoneyDeskBefore } from './MoneyDesk';
 
 const RECENT_LINES = 5;
 
-export type T = ReturnType<typeof whereCopy.useCopy>['t'];
+type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
 export function WhereItSits({
   status,
@@ -161,7 +159,7 @@ function Sources({
 
 const PRICES_DOWN = 'bank.prices_unavailable';
 
-export function PricesRefused() {
+function PricesRefused() {
   const words = refusalCopy(PRICES_DOWN);
   return (
     <div data-testid="assets-prices-refused" data-code={PRICES_DOWN}>
@@ -198,7 +196,7 @@ function MoneyLinks({ t }: { t: T }) {
   );
 }
 
-export function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; pay: boolean }) {
+function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) => void; pay: boolean }) {
   const actions = [
     { id: 'deposit' as const, label: t('Move deposit'), icon: 'deposit' as const, onPress: () => onMove('deposit') },
     { id: 'withdraw' as const, label: t('Move withdraw'), icon: 'withdraw' as const, onPress: () => onMove('withdraw') },
@@ -214,7 +212,7 @@ export function MoveKeys({ t, onMove, pay }: { t: T; onMove: (tab: MoveStart) =>
   );
 }
 
-export const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner', moving: 'Split moving' } as const;
+const SPLIT_NAME = { wallet: 'Split wallet', venue: 'Split venue', partner: 'Split partner', moving: 'Split moving' } as const;
 
 function TotalSplit({ standing, hidden, t }: { standing: Standing; hidden: boolean; t: T }) {
   const total = standing.totalUsd === null ? 0n : parseAmount(standing.totalUsd);
@@ -241,19 +239,6 @@ function BeforeWallet({ t, onWithdraw, onMove }: { t: T; onWithdraw: () => void;
   const { displayCurrency, hideBalances } = usePreferences();
   const { partner, standing, pricesFailed, valued } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
   const held = partner.state === 'read' || partner.state === 'unread';
-  const desktop = useAppProduct() === 'desktop';
-  if (desktop)
-    return (
-      <MoneyDeskBefore
-        t={t}
-        standing={standing}
-        partner={partner}
-        valued={valued}
-        pricesFailed={pricesFailed}
-        onWithdraw={onWithdraw}
-        onMove={onMove}
-      />
-    );
   return (
     <Grid>
       <Head t={t} />
@@ -318,23 +303,9 @@ function Read({
   onMove: (tab: MoveStart) => void;
   at?: MoneyPart;
 }) {
-  const desktop = useAppProduct() === 'desktop';
   const tradingHeading = useRef<HTMLHeadingElement | null>(null);
   const walletHeading = useRef<HTMLHeadingElement | null>(null);
-  const targets = useRef<Partial<Record<ValuedPart['id'], HTMLElement | null>>>({});
-  useFocusStep([at], () =>
-    desktop
-      ? at === 'trading'
-        ? targets.current.venue
-        : at === 'wallet'
-          ? targets.current.wallet
-          : null
-      : at === 'trading'
-        ? tradingHeading.current
-        : at === 'wallet'
-          ? walletHeading.current
-          : null,
-  );
+  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : at === 'wallet' ? walletHeading.current : null));
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
@@ -349,6 +320,7 @@ function Read({
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
   const partnerWithdrawable = usePartnerWithdrawable();
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
+  const targets = useRef<Partial<Record<ValuedPart['id'], HTMLDivElement | null>>>({});
   function reveal(id: ValuedPart['id']) {
     const section = targets.current[id];
     const fold = section?.closest('details');
@@ -362,31 +334,6 @@ function Read({
     valuation && valuation.windowStart !== null
       ? money.t('Movers since {time}', { time: clockTime(valuation.windowStart, timeZone) })
       : money.t('Today');
-  if (desktop)
-    return (
-      <MoneyDesk
-        owner={owner}
-        connected={connected}
-        status={status}
-        network={network}
-        t={t}
-        standing={standing}
-        pricesFailed={pricesFailed}
-        wallet={wallet}
-        venue={venue}
-        partner={partner}
-        withdrawals={withdrawals}
-        deposits={deposits}
-        partnerWithdrawable={partnerWithdrawable}
-        valuation={valuation}
-        sinceLabel={sinceLabel}
-        change={!hideBalances && venue.data ? <WhereHoldingsChange owner={owner} prices={prices} t={t} /> : null}
-        targets={targets}
-        onReveal={reveal}
-        onWithdraw={onWithdraw}
-        onMove={onMove}
-      />
-    );
   return (
     <Grid>
       <Head t={t} />
@@ -626,7 +573,7 @@ const TOTAL_PART = {
   moving: 'Total part moving',
 } as const;
 
-export function totalLine(standing: Standing, t: T): string {
+function totalLine(standing: Standing, t: T): string {
   const names = standing.parts.map((p) =>
     p.id === 'partner' && !p.label ? t('Total part partner unnamed') : t(TOTAL_PART[p.id], { partner: p.label }),
   );
@@ -636,7 +583,7 @@ export function totalLine(standing: Standing, t: T): string {
   return t('Total line', { parts });
 }
 
-export function TodayChange({ view }: { view: MoneyView }) {
+function TodayChange({ view }: { view: MoneyView }) {
   const money = moneyCopy.useCopy();
   const { timeZone } = usePreferences();
   if (view.change24hUsd === null || !/[1-9]/.test(view.cryptoUsd ?? '')) return null;
@@ -663,7 +610,7 @@ export function TodayChange({ view }: { view: MoneyView }) {
   );
 }
 
-export function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead; standing: Standing; hidden: boolean; t: T }) {
+function MovingLine({ deposits, standing, hidden, t }: { deposits: DepositsRead; standing: Standing; hidden: boolean; t: T }) {
   if (hidden || deposits.status !== 'ready') return null;
   const moving = deposits.data.value.filter((d) => d.status === 'confirming');
   if (moving.length === 0) return null;
@@ -891,9 +838,9 @@ function Fold({ title, testId, panel, children }: { title: string; testId?: stri
   );
 }
 
-export type Polled<D> = { data: D | null; failure: { message?: string } | null };
+type Polled<D> = { data: D | null; failure: { message?: string } | null };
 
-export function WalletSource({
+function WalletSource({
   owner,
   network,
   read,
@@ -1024,7 +971,7 @@ function SplitItem({ part, amount, words }: { part: string; amount: string; word
   );
 }
 
-export function VenueSource({
+function VenueSource({
   status,
   read,
   valued,
@@ -1281,7 +1228,7 @@ function partnerEmpty(read: PartnerRead) {
   return read.state === 'read' && read.rows.length === 0 && !read.missing?.length;
 }
 
-export function PartnerSource({
+function PartnerSource({
   read,
   valued,
   hidden,

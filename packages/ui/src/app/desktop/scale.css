@@ -5,9 +5,7 @@
   align-items: center;
   column-gap: var(--app-sp-4);
   padding-block-start: var(--app-sp-2);
-  font-size: var(--app-t-label);
-  line-height: 1.4;
-  --app-foil: var(--app-portfolio-trace);
+  font: var(--app-t-label)/1.4 var(--app-font-mono);
   font-variant-numeric: tabular-nums;
   direction: ltr;
   min-inline-size: 0;
@@ -15,12 +13,15 @@
 }
 .app-foil {
   position: relative;
-  height: var(--app-chart-h-l);
+  height: var(--app-chart-h);
   cursor: crosshair;
   touch-action: pan-y pinch-zoom;
   user-select: none;
-  color: var(--app-portfolio-trace);
+  color: var(--app-text-1);
   isolation: isolate;
+}
+.app-foil {
+  height: var(--app-chart-h-l);
 }
 .app-foil:focus-visible {
   outline: var(--app-focus-ring);
@@ -35,6 +36,17 @@
 }
 .app-foil > * {
   pointer-events: none;
+}
+.app-foil::after,
+.app-scale__times::before {
+  content: '';
+  position: absolute;
+  background: repeating-linear-gradient(to bottom, var(--app-text-3) 0 var(--app-hairline), transparent var(--app-hairline) 2.5%);
+  top: 8%;
+  bottom: 8%;
+  left: 100%;
+  width: var(--app-sp-2);
+  opacity: 0.64;
 }
 .app-scale__reticle,
 .app-scale__caliper,
@@ -89,13 +101,27 @@
   text-overflow: ellipsis;
   text-align: end;
 }
-.app-scale :is(.app-scale__activity, .app-scale__unit) {
-  display: none;
+.app-scale__activity {
+  height: var(--app-sp-5);
+  color: var(--app-text-3);
+}
+.app-scale__unit {
+  font-size: inherit;
+  text-align: end;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
 }
 .app-scale__times {
   position: relative;
   grid-column: 1;
   height: calc(var(--app-sp-5) + var(--app-sp-2));
+  border-top: var(--app-hairline) solid var(--app-line-2);
+}
+.app-scale__times::before {
+  inset: 0 0 auto;
+  width: auto;
+  height: var(--app-sp-1);
+  background: repeating-linear-gradient(to right, var(--app-text-3) 0 var(--app-hairline), transparent var(--app-hairline) var(--app-sp-1));
 }
 .app-scale__times > span {
   position: absolute;
@@ -153,7 +179,8 @@
 }
 @media (prefers-contrast: more) {
   .app-scale,
-  .app-scale .app-scale__values {
+  .app-scale .app-scale__values,
+  .app-scale__activity {
     color: var(--app-text-1);
   }
 }

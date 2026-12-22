@@ -254,7 +254,6 @@ export function useBuySellForm(
   const short = place !== 'sheet';
   const { t } = venueTradeCopy.useCopy();
   const { base, pair, conversion } = trade;
-  const desk = useAppProduct() === 'desktop';
   const buying = trade.tab === 'buy';
   const coin = marketName(base);
   const unit = buying && !trade.byCoin ? PAY : coin;
@@ -460,7 +459,7 @@ export function useBuySellForm(
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
           </Key>
-        ) : short || desk ? (
+        ) : short ? (
           <Key variant="quiet" disabled>
             {buying ? t('Review buy') : t('Review sell')}
           </Key>
@@ -474,7 +473,6 @@ export function useBuySellForm(
 export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => void): FormParts {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
-  const desk = useAppProduct() === 'desktop';
   const { timeZone } = usePreferences();
   const { from, to, pair, side, partner, quote, cap, conversion } = trade;
   const quoteAsset = pair?.quote ?? PAY;
@@ -647,10 +645,6 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
         ) : trade.ready ? (
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : t('Preview conversion')}
-          </Key>
-        ) : desk && trade.amount === '' ? (
-          <Key variant="quiet" disabled>
-            {t('Preview conversion')}
           </Key>
         ) : null
       }

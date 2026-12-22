@@ -31,7 +31,6 @@ import { QuotePicker } from './QuotePicker';
 import { useTickerStates } from './use-ticker-states';
 import { CoinHead, PriceCard } from './PriceCard';
 import { YourPosition } from './YourCoin';
-import { CoinDesk, DeskWaiting } from './CoinDesk';
 
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
@@ -40,9 +39,6 @@ export default function CoinScreen({ params }: ScreenProps) {
   const catalogue = useMarketCatalogue();
   const markets = everyMarket(catalogue);
   const portfolio = usePortfolio();
-  const wide = useAppProduct() === 'desktop';
-  const copy = coinCopy.useCopy();
-  const name = coinName(asset, copy);
 
   const listed = markets.status === 'ready' && markets.data.some((m) => m.base === asset || m.quote === asset);
   const held = portfolio.status === 'ready' && portfolio.data.holdings.some((h) => h.asset === asset);
@@ -51,22 +47,6 @@ export default function CoinScreen({ params }: ScreenProps) {
   useWhenSet(unknown ? '/trade' : null, (to) => navigate(to, true));
 
   if (unknown) return null;
-  if (wide && (markets.status === 'error' || markets.status === 'refused'))
-    return (
-      <Room asset={asset} wide>
-        <DeskWaiting asset={asset} name={name}>
-          <MarketsProblem markets={markets} />
-        </DeskWaiting>
-      </Room>
-    );
-  if (wide && (!settled || (markets.status === 'empty' && portfolio.status === 'loading')))
-    return (
-      <div aria-busy="true" data-testid="coin-loading">
-        <Room asset={asset} wide>
-          <DeskWaiting asset={asset} name={name} />
-        </Room>
-      </div>
-    );
   if (markets.status === 'error' || markets.status === 'refused')
     return (
       <Room asset={asset}>
@@ -84,7 +64,7 @@ export default function CoinScreen({ params }: ScreenProps) {
     );
   if (!settled || (markets.status === 'empty' && portfolio.status === 'loading')) return <PageSkeleton asset={asset} />;
   return (
-    <Room asset={asset} wide={wide}>
+    <Room asset={asset}>
       <CoinPrices venue={catalogue.source === 'venue' ? catalogue.tickers : null}>
         <CoinPage key={asset} asset={asset} catalogue={catalogue} portfolio={portfolio} />
       </CoinPrices>
@@ -92,13 +72,15 @@ export default function CoinScreen({ params }: ScreenProps) {
   );
 }
 
-function Room({ asset, wide = false, children }: { asset: string; wide?: boolean; children: ReactNode }) {
+function Room({ asset, children }: { asset: string; children: ReactNode }) {
   const copy = coinCopy.useCopy();
   const name = coinName(asset, copy) ?? asset;
   return (
     <div data-testid="if-coin">
       <BackBesideSearch />
-      <AppScope label={copy.t('{name} price', { name })}>{wide ? children : <Grid>{children}</Grid>}</AppScope>
+      <AppScope label={copy.t('{name} price', { name })}>
+        <Grid>{children}</Grid>
+      </AppScope>
     </div>
   );
 }
@@ -203,45 +185,6 @@ function CoinPage({
     </span>
   ) : null;
 
-  const detailsSheet = details ? (
-    <CoinDetails
-      asset={asset}
-      name={name ?? asset}
-      symbol={market?.symbol ?? null}
-      portfolio={portfolio}
-      quotePicker={!perpetual && priced.length > 1 && quote ? <QuotePicker quotes={priced} quote={quote} onQuote={setChosen} /> : null}
-      onClose={() => setDetails(false)}
-    />
-  ) : null;
-
-  if (wide)
-    return (
-      <CoinDesk
-        asset={asset}
-        name={name}
-        stable={stable}
-        market={market}
-        perpetual={perpetual}
-        quote={quote}
-        quotes={priced}
-        onQuote={setChosen}
-        marketWords={marketWords}
-        keys={keys}
-        account={account}
-        holds={holds}
-        holdsRead={
-          portfolio.status === 'loading' ? 'reading' : portfolio.status === 'ready' || portfolio.status === 'empty' ? 'known' : 'unread'
-        }
-        perpSymbol={coin.perpetual?.symbol ?? null}
-        tickers={catalogue.tickers}
-        states={venueStates ?? ownStates}
-        markets={allMarkets}
-        venue={venue}
-        onDetails={() => setDetails(true)}
-        details={detailsSheet}
-      />
-    );
-
   return (
     <>
       <Col span={8} stack="col">
@@ -289,7 +232,16 @@ function CoinPage({
         <AboutSection asset={asset} name={name ?? asset} onDetails={() => setDetails(true)} />
         <AlsoMoving asset={asset} markets={allMarkets} perpetuals={perpSet} tickers={catalogue.tickers} venue={venue} />
       </div>
-      {detailsSheet}
+      {details ? (
+        <CoinDetails
+          asset={asset}
+          name={name ?? asset}
+          symbol={market?.symbol ?? null}
+          portfolio={portfolio}
+          quotePicker={!perpetual && priced.length > 1 && quote ? <QuotePicker quotes={priced} quote={quote} onQuote={setChosen} /> : null}
+          onClose={() => setDetails(false)}
+        />
+      ) : null}
     </>
   );
 }

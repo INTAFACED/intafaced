@@ -23,7 +23,6 @@ import {
   type BridgeLeg,
 } from '../value-time-model';
 import { usePreferences } from '../../../../shared/preferences';
-import { useProduct } from '../../../../shared/product';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -50,22 +49,6 @@ const LEG_COPY: Record<
   marketMove: 'Bridge market',
   closing: 'Bridge closing',
 };
-
-function Rule({ words }: { words: string }) {
-  const { t } = moneyCopy.useCopy();
-  const note = (
-    <p data-testid="money-note" className="app-pline">
-      {words}
-    </p>
-  );
-  if (useProduct() !== 'desktop') return note;
-  return (
-    <details className="app-pnl-points">
-      <summary>{t('How it is measured')}</summary>
-      {note}
-    </details>
-  );
-}
 
 function ValueRows({ data, hidden, copy }: { data: BankValueOverTime; hidden: boolean; copy: Copy }) {
   const { t } = copy;
@@ -229,12 +212,14 @@ export function ValueOverTimeCard({
       ) : (
         read.note
       )}
-      <Rule words={t('Value over time rule')} />
+      <p data-testid="money-note" className="app-pline">
+        {t('Value over time rule')}
+      </p>
     </Card>
   );
 }
 
-export function ChangeInValueCard({ value, hidden, tie }: { value: ValueTime; hidden: boolean; tie?: ReactNode }) {
+export function ChangeInValueCard({ value, hidden }: { value: ValueTime; hidden: boolean }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { timeZone } = usePreferences();
@@ -250,7 +235,9 @@ export function ChangeInValueCard({ value, hidden, tie }: { value: ValueTime; hi
     return (
       <Card label={t('Bridge')}>
         {read.note}
-        <Rule words={t('Bridge rule')} />
+        <p data-testid="money-note" className="app-pline">
+          {t('Bridge rule')}
+        </p>
       </Card>
     );
   }
@@ -293,8 +280,9 @@ export function ChangeInValueCard({ value, hidden, tie }: { value: ValueTime; hi
           {t('Bridge unknown', { assets: bridge.missing.map((item) => item.assetId).join(', ') })}
         </p>
       ) : null}
-      {tie}
-      <Rule words={t('Bridge rule')} />
+      <p data-testid="money-note" className="app-pline">
+        {t('Bridge rule')}
+      </p>
     </Card>
   );
 }

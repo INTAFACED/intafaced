@@ -192,10 +192,6 @@ function byMoneyRowValue(a: MoneyRow, b: MoneyRow): number {
   return x === y ? a.asset.localeCompare(b.asset) : x > y ? -1 : 1;
 }
 
-export function wholeTotal(standing: Pick<Standing, 'parts' | 'reading' | 'totalUsd'>): string | null {
-  return standing.reading || standing.parts.some((part) => part.state !== 'read' || part.missing.length > 0) ? null : standing.totalUsd;
-}
-
 export function standing(
   parts: PartInput[],
   prices: ValuationPrices | 'reading' | null,

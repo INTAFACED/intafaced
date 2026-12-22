@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react';
-import { Pane, Workspace } from '@intafaced/ui/app';
-import '@intafaced/ui/app/rooms/ticket.css';
 
 export function TradePageHead({
   testId,
@@ -26,49 +24,5 @@ export function TradePageHead({
         </div>
       ) : null}
     </div>
-  );
-}
-
-export function DeskPage({
-  testId,
-  title,
-  words,
-  crumbs,
-  action,
-  label,
-  formLabel,
-  headLabel,
-  form,
-  children,
-}: {
-  testId: string;
-  title: ReactNode;
-  words?: ReactNode;
-  crumbs?: ReactNode;
-  action?: ReactNode;
-  label: string;
-  formLabel: string;
-  headLabel?: string;
-  form: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <Workspace scroll label={label} sideLabel={formLabel} side={<div className="tk tk--own">{form}</div>}>
-      <Pane
-        level={1}
-        title={title}
-        label={headLabel}
-        tools={
-          <>
-            {crumbs}
-            {action}
-          </>
-        }
-        testId={testId}
-      >
-        {words !== undefined ? <p className="tk-words">{words}</p> : null}
-      </Pane>
-      {children}
-    </Workspace>
   );
 }
