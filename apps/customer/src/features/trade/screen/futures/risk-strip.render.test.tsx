@@ -2,9 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { VenueOrder, VenuePosition } from '../../venue-api';
+import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { dec, str, sub, times } from '../../../../data/decimal';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { SummitMode } from '../summit/summit-context';
 import { DeskViewProvider } from './desk-view';
 import { RiskStrip } from './RiskStrip';
 import { nowOf } from './desk-layers';
@@ -127,6 +128,33 @@ describe('RiskStrip', () => {
     );
     expect(text('venue-risk-stops')).not.toMatch(/0\.1|0\.4/);
     expect(text('venue-risk-stops')).toContain('BTC-PERP');
+  });
+
+  // Catches: a position a stop only partly covers counted with the protected ones, or one our engine guards counted as bare; the count and the names are joined only when the panel draws, and the stop total alone still reads as complete.
+  it('counts positions with no stop, and names those a stop only partly covers, on the desk', () => {
+    const eth = { ...position, symbol: 'ETH-PERP', side: 'short', size: '3' } as VenuePosition;
+    const part = { ...stop, remaining: '0.1' } as VenueOrder;
+    const draw = (protections: ProtectionView[] | null) =>
+      act(() =>
+        root.render(
+          <SummitMode.Provider value>
+            <RiskStrip positions={[position, eth]} orders={[part]} protections={protections} quote="USDC" netAt={net} />
+          </SummitMode.Provider>,
+        ),
+      );
+    const summary = () => host.querySelector('summary')?.textContent;
+    draw([]);
+    expect(summary()).toBe('1 without a stop · 1 partly covered');
+    expect([text('venue-risk-no-stop'), text('venue-risk-part-stop')]).toEqual([
+      'no stop on ETH-PERP',
+      'stops cover 0.1 of 0.5 on BTC-PERP',
+    ]);
+    const kept = { id: 'p1', symbol: 'ETH-PERP', side: 'buy', role: 'stop_loss', status: 'armed', restsOn: 'engine', quantity: '3' };
+    draw([kept as ProtectionView]);
+    expect(summary()).toBe('1 position partly covered');
+    draw(null);
+    expect(summary()).toBe('2 open');
+    expect(text('venue-risk-stops-unread')).toBe('stops not read on BTC-PERP, ETH-PERP');
   });
 
   // Catches: open orders still loading, failed or gone stale shown as "None set", a false all-clear on an unprotected position; types allow an empty list in place of an unread one, and no other test holds an unread read.
