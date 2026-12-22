@@ -6,6 +6,7 @@ import type { Fetcher } from './poll';
 import type { DataEnv } from './queries';
 import { combine, constantSource, newestAsOf, type Source } from './source';
 import type { Decimal, Loadable } from './types';
+import { dayLinesSource } from './venue-day-lines';
 
 export interface VenueDay {
   closes: Decimal[];
@@ -18,8 +19,7 @@ export interface VenueDay {
 const DAY = { interval: '1h', limit: 24 } as const;
 const INTERVAL_MS = 60_000;
 
-function dayOf(read: VenueChartCandlesRead): VenueDay | null {
-  const rows = read.value;
+function dayOf(rows: readonly VenueCandle[]): VenueDay | null {
   if (rows.length === 0) return null;
   let high: Decimal | null = null;
   let low: Decimal | null = null;
@@ -33,6 +33,15 @@ function dayOf(read: VenueChartCandlesRead): VenueDay | null {
 export function venueDaysSource(env: DataEnv, symbols: readonly string[]): Source<Record<string, VenueDay>> {
   const wanted = [...new Set(symbols)];
   if (wanted.length === 0) return constantSource<Record<string, VenueDay>>({ status: 'empty' });
+  return dayLinesSource(
+    env,
+    wanted,
+    () => eachVenueDay(env, wanted),
+    (candles) => dayOf(candles.slice(-DAY.limit)),
+  );
+}
+
+function eachVenueDay(env: DataEnv, wanted: readonly string[]): Source<Record<string, VenueDay>> {
   const reads = wanted.map((symbol) => {
     const fetcher: Fetcher<VenueChartCandlesRead> = (signal) =>
       env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, ...DAY }, signal });
@@ -42,7 +51,7 @@ export function venueDaysSource(env: DataEnv, symbols: readonly string[]): Sourc
     if (snaps.every((snap) => snap.status === 'loading')) return { status: 'loading' };
     const out: Record<string, VenueDay> = {};
     snaps.forEach((snap, i) => {
-      const day = snap.status === 'ready' ? dayOf(snap.data) : null;
+      const day = snap.status === 'ready' ? dayOf(snap.data.value) : null;
       if (day) out[wanted[i]!] = day;
     });
     return { status: 'ready', data: out, asOf: newestAsOf(snaps) };

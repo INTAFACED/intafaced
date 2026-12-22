@@ -16,6 +16,8 @@ export {
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
+  offReference,
+  useVenueTickersIf,
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,
@@ -26,4 +28,14 @@ export {
   type VenueTickersRead,
 } from './venue-market-states';
 export { useVenueDays, useVenueYear, type VenueDay } from './venue-day';
-export { everyMarket, openSpot, useMarketCatalogue, venuePrices, venueSpotMarkets, type MarketCatalogue } from './market-catalogue';
+export {
+  everyMarket,
+  openSpot,
+  useFormMarkets,
+  useMarketCatalogue,
+  useMarketTicker,
+  venuePrices,
+  venueSpotMarkets,
+  type FormMarkets,
+  type MarketCatalogue,
+} from './market-catalogue';

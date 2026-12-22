@@ -93,14 +93,16 @@ export type DeskTotals = { spot: Decimal | null; leveraged: Decimal | null; net:
 
 export function deskTotals(rows: readonly DeskRow[], unpriced: readonly string[] = []): DeskTotals {
   const counted = rows.filter((row) => !unpriced.includes(row.asset));
-  const all = (pick: (row: DeskRow) => Decimal | null) => {
-    const values = counted.map((row) => dec(pick(row)));
+  const sum = (from: readonly DeskRow[], pick: (row: DeskRow) => Decimal | null) => {
+    const values = from.map((row) => dec(pick(row)));
     return values.some((value) => value === null) ? null : str(sumOf(values.filter((value) => value !== null)));
   };
+  const all = (pick: (row: DeskRow) => Decimal | null) => (counted.length === 0 && rows.length > 0 ? null : sum(counted, pick));
+  const leftOut = rows.some((row) => unpriced.includes(row.asset) && row.positions.length > 0);
   return {
     spot: all((row) => row.risk.spot),
-    leveraged: all((row) => row.risk.leveraged),
-    net: all((row) => row.risk.net),
+    leveraged: sum(rows, (row) => row.risk.leveraged),
+    net: leftOut ? null : all((row) => row.risk.net),
     impact: all((row) => (row.held ? row.usdChange24h : row.risk.spot === null ? null : '0')),
   };
 }

@@ -27,14 +27,24 @@ const dayCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('cust
   },
 });
 
-export default function WayInDay({ symbol, quote, tickSize }: { symbol: string; quote: string; tickSize: string }) {
+export default function WayInDay({
+  symbol,
+  quote,
+  tickSize,
+  fill = true,
+}: {
+  symbol: string;
+  quote: string;
+  tickSize: string;
+  fill?: boolean;
+}) {
   const { t } = dayCopy.useCopy();
   const { timeZone } = usePreferences();
   const read = useVenueDays([symbol]);
   const pair = marketName(symbol);
   const candles = read.status === 'ready' ? (read.data[symbol]?.candles ?? []) : [];
   return (
-    <Pane title={t('title', { pair })} sub={t('sub')} fill testId="way-in-day">
+    <Pane title={t('title', { pair })} sub={t('sub')} fill={fill} testId="way-in-day">
       <div className="wy-day">
         {read.status === 'loading' ? (
           <Skel rows={4} label={t('title', { pair })} />

@@ -194,6 +194,13 @@ function KeysPane({ keys, cap, activity }: { keys: KeysRead; cap: number | null;
               <KeyRow key={key.id} apiKey={key} activity={activity} />
             ))}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={8} className="dev-keysnote">
+                {t('keysSub')}
+              </td>
+            </tr>
+          </tfoot>
         </table>
       )}
     </Pane>
@@ -529,7 +536,11 @@ function figures(keys: KeysRead, activity: Read<Activity[]>, t: ReturnType<typeo
           : NO_FIGURE,
       sub: tightest
         ? allUsage
-          ? t('budgetLeft', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
+          ? t('budgetLeftOn', {
+              name: live.find((key) => key.id === tightest.keyId)?.name ?? NO_FIGURE,
+              remaining: num(tightest.remaining),
+              burst: num(tightest.burst),
+            })
           : t('budgetPartly', { remaining: num(tightest.remaining), burst: num(tightest.burst) })
         : allUsage && live.length
           ? perKey

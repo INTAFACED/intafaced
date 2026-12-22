@@ -251,9 +251,20 @@ export function pnlFigures(
   rows: readonly MoneyRow[] | null,
   now: number,
   venuePrices: VenuePrices = new Map(),
+  venueDayMoves: VenuePrices = new Map(),
 ): PnlFigures {
   const view = pnlView(book, rows, venuePrices);
   const byAsset = new Map((rows ?? []).map((row) => [row.asset, row]));
+  const worthOf = (lot: LotBookLot, qty: Scaled): Scaled | null => {
+    if (lot.venueAccount === undefined) return valueOf(byAsset.get(lot.assetId), qty);
+    const price = dec(venuePrices.get(lot.assetId));
+    return price === null ? null : times(qty, price);
+  };
+  const dayMove = (lot: LotBookLot, qty: Scaled): Scaled | null => {
+    if (lot.venueAccount === undefined) return dayMoveOf(byAsset.get(lot.assetId), qty);
+    const move = dec(venueDayMoves.get(lot.assetId));
+    return move === null ? null : times(qty, move);
+  };
   const counted = book.sales.filter((sale) => sale.counted !== 'none');
   const realised: PnlFigure =
     counted.length === 0
@@ -302,7 +313,7 @@ export function pnlFigures(
   } else if (lastBuy) {
     const remaining = dec(lastBuy.remaining)!;
     const cost = dec(lastBuy.remainingCostUsd);
-    const worth = lastBuy.venueAccount !== undefined ? null : remaining > 0n ? valueOf(byAsset.get(lastBuy.assetId), remaining) : 0n;
+    const worth = remaining > 0n ? worthOf(lastBuy, remaining) : 0n;
     trade = {
       kind: 'buy',
       assetId: lastBuy.assetId,
@@ -327,10 +338,9 @@ export function pnlFigures(
     day = known(0n);
     for (const lot of open) {
       const remaining = dec(lot.remaining)!;
-      const row = lot.venueAccount === undefined ? byAsset.get(lot.assetId) : undefined;
       const before = Date.parse(lot.acquiredAt) <= now - DAY_MS;
       if (before) {
-        const move = dayMoveOf(row, remaining);
+        const move = dayMove(lot, remaining);
         if (move === null) {
           day = { kind: 'unknown', reason: 'no_price' };
           break;
@@ -338,7 +348,7 @@ export function pnlFigures(
         total += move;
       } else {
         const cost = dec(lot.remainingCostUsd);
-        const worth = valueOf(row, remaining);
+        const worth = worthOf(lot, remaining);
         if (cost === null || worth === null) {
           day = { kind: 'unknown', reason: cost === null ? 'cost_unknown' : 'no_price' };
           break;

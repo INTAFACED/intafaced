@@ -370,52 +370,6 @@ export function registerMatchingOperatorRoutes(app: FastifyInstance, deps: Match
     });
   });
 
-  app.get(MATCHING_OPERATOR_EDGE_PATHS.surveillanceCases, async (req, reply) => {
-    try {
-      await authenticateRead(req.headers.authorization);
-    } catch (err) {
-      if (authError(err, reply)) return reply;
-      throw err;
-    }
-    const limit = textField({ limit: (req.query as { limit?: unknown } | undefined)?.limit }, 'limit');
-    if (!/^\d+$/.test(limit)) {
-      return sendJson(reply, 400, {
-        outcome: 'refused',
-        code: 'surveillance_limit_unset',
-        key: 'limit',
-        error: 'limit is unpublished. This edge does not invent a page size.',
-      });
-    }
-    const n = Number(limit);
-    if (!Number.isInteger(n) || n < 1 || n > 500) {
-      return sendJson(reply, 400, {
-        outcome: 'refused',
-        code: 'surveillance_limit_unset',
-        key: 'limit',
-        error: 'limit must be an integer from 1 to 500. This edge does not invent a page size.',
-      });
-    }
-    const matching = openMatching();
-    if (!matching) return sendJson(reply, 503, blockedBody());
-    const res = await matching({ method: 'GET', path: `/surveillance/cases?limit=${n}` });
-    if (res.kind === 'unknown') {
-      return sendJson(reply, 504, { outcome: 'unknown', code: 'matching_upstream_unknown', error: res.error });
-    }
-    if (res.kind === 'unavailable' || res.status < 200 || res.status >= 300) {
-      const reason = res.kind === 'unavailable' ? res.error : `svc-matching surveillance returned ${res.status}`;
-      return sendJson(reply, 502, { outcome: 'upstream_error', code: 'matching_upstream_unavailable', error: reason });
-    }
-    const rec = res.body && typeof res.body === 'object' ? (res.body as Record<string, unknown>) : null;
-    if (!rec || !Array.isArray(rec.cases)) {
-      return sendJson(reply, 502, {
-        outcome: 'upstream_error',
-        code: 'surveillance_unreadable',
-        error: 'matching surveillance did not return a cases array',
-      });
-    }
-    return sendJson(reply, 200, { cases: rec.cases, limit: n, upstream: res.body });
-  });
-
   const onWrite = (spec: WriteSpec) => async (req: FastifyRequest, reply: FastifyReply) => {
     let principal: Principal;
     try {

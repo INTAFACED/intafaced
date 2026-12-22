@@ -347,7 +347,9 @@ function Read({
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
-  const partnerWithdrawable = usePartnerWithdrawable();
+  const partnerWithdrawable = usePartnerWithdrawable(
+    partner.state === 'reading' ? null : partner.state === 'read' ? JSON.stringify(partner.rows) : partner.state,
+  );
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
   function reveal(id: ValuedPart['id']) {
     const section = targets.current[id];
@@ -418,7 +420,8 @@ function Read({
                   {!hideBalances && standing.unpriced.length > 0 && (
                     <p className="app-label app-t2">{t('Excluded assets', { assets: standing.unpriced.join(', ') })}</p>
                   )}
-                  {(vaultsUnavailable(venue.data) || standing.unread.length > 0 || standing.parts.some((p) => p.missing.length > 0)) && (
+                  {(vaultsUnavailable(venue.data) ||
+                    standing.parts.some((p) => (p.state === 'unread' && !p.unopened) || p.missing.length > 0)) && (
                     <p role="status" className="app-label app-t2">
                       {t('Incomplete')}
                     </p>

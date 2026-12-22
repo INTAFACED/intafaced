@@ -1,14 +1,41 @@
 import type { ReactNode } from 'react';
-import { Pane, Workspace, useAppProduct } from '@intafaced/ui/app';
+import { Pane, Stats, Workspace, useAppProduct } from '@intafaced/ui/app';
+import { NO_FIGURE } from '../../../shared/money';
+import type { Space } from '../client';
+import { spacesDeskCopy } from './spaces-desk-copy';
 import '@intafaced/ui/app/rooms/money.css';
 
 export const useDesk = () => useAppProduct() === 'desktop';
+
+function SpaceFacts({ spaces }: { spaces: readonly Space[] | null | undefined }) {
+  const { t } = spacesDeskCopy.useCopy();
+  const count = (n: number) => (spaces ? String(n) : spaces === null ? NO_FIGURE : t('reading'));
+  const list = spaces ?? [];
+  const assets = [...new Set(list.map((space) => space.assetId))];
+  return (
+    <Stats
+      label={t('facts')}
+      items={[
+        { key: 'spaces', label: t('spaces'), value: count(list.length) },
+        { key: 'named', label: t('named'), value: count(list.filter((space) => space.kind === 'named').length) },
+        { key: 'targets', label: t('targets'), value: count(list.filter((space) => space.goalTarget !== null).length) },
+        { key: 'locked', label: t('locked'), value: count(list.filter((space) => space.lockedUntil !== null).length) },
+        {
+          key: 'assets',
+          label: t('assets'),
+          value: spaces ? (assets.length ? assets.join(', ') : t('none')) : spaces === null ? NO_FIGURE : t('reading'),
+        },
+      ]}
+    />
+  );
+}
 
 export function SpacesDesk({
   title,
   description,
   overview,
   nav,
+  spaces,
   selected,
   listTitle,
   listTools,
@@ -25,6 +52,7 @@ export function SpacesDesk({
   description: string;
   overview: ReactNode;
   nav: ReactNode;
+  spaces: readonly Space[] | null | undefined;
   selected: ReactNode;
   listTitle: ReactNode;
   listTools: ReactNode;
@@ -54,7 +82,8 @@ export function SpacesDesk({
         }
       >
         <Pane title={title} level={1} sub={description} tools={overview}>
-          <div className="money-bank__nav">{nav}</div>
+          {nav ? <div className="money-bank__nav">{nav}</div> : null}
+          <SpaceFacts spaces={spaces} />
         </Pane>
         <div className="money-bank__part">{selected}</div>
         <Pane title={listTitle} tools={<div className="money-bank__tools">{listTools}</div>} flush>
