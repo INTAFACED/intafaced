@@ -1,194 +1,74 @@
 [
   {
-    "name": "svc-ledger-V01",
+    "name": "svc-bank-R01",
     "set": "old",
     "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-    "svcs": ["svc-ledger"],
-    "ids": ["V01", "V04", "V07", "V10"],
+    "svcs": ["svc-bank"],
+    "ids": ["R01", "R05", "R09", "R13"],
     "rust": true,
-    "cache": "svc-ledger-1"
+    "cache": "svc-bank-1"
   },
   {
-    "name": "svc-ledger-V02",
+    "name": "svc-bank-R02",
     "set": "old",
     "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-    "svcs": ["svc-ledger"],
-    "ids": ["V02", "V05", "V08"],
+    "svcs": ["svc-bank"],
+    "ids": ["R02", "R06", "R10", "R14"],
     "rust": true,
-    "cache": "svc-ledger-1"
+    "cache": "svc-bank-1"
   },
   {
-    "name": "svc-ledger-V03",
+    "name": "svc-bank-R03",
     "set": "old",
     "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
-    "svcs": ["svc-ledger"],
-    "ids": ["V03", "V06", "V09"],
-    "rust": true,
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "map-svc-bank",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "items": [
-      {
-        "svc": "svc-bank"
-      }
-    ],
+    "svcs": ["svc-bank"],
+    "ids": ["R03", "R07", "R11", "R15"],
     "rust": true,
     "cache": "svc-bank-1"
   },
   {
-    "name": "map-svc-pay",
-    "set": "kept",
-    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
-    "items": [
-      {
-        "svc": "svc-pay"
-      }
-    ],
-    "ts": true,
-    "build": "svc-pay",
-    "evm": "true",
-    "java": "false"
+    "name": "svc-bank-R04",
+    "set": "old",
+    "ref": "d840e007f33c5d387bef59f0e6fce21b556b91be",
+    "svcs": ["svc-bank"],
+    "ids": ["R04", "R08", "R12", "R16"],
+    "rust": true,
+    "cache": "svc-bank-1"
   },
   {
-    "name": "map-svc-identity",
-    "set": "kept",
-    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
-    "items": [
-      {
-        "svc": "svc-identity"
-      }
-    ],
-    "ts": true,
-    "build": "svc-identity",
-    "evm": "false",
-    "java": "false"
-  },
-  {
-    "name": "map-svc-trade",
-    "set": "kept",
-    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
-    "items": [
-      {
-        "svc": "svc-trade"
-      }
-    ],
-    "ts": true,
-    "build": "svc-trade",
-    "evm": "false",
-    "java": "false"
-  },
-  {
-    "name": "svc-bank-B01",
+    "name": "svc-bank-R01",
     "set": "kept",
     "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
     "svcs": ["svc-bank"],
-    "ids": ["B01", "B12", "B18", "B24", "D05"],
+    "ids": ["R01", "R05", "R09", "R13"],
     "rust": true,
     "cache": "svc-bank-1"
   },
   {
-    "name": "svc-bank-B02",
+    "name": "svc-bank-R02",
     "set": "kept",
     "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
     "svcs": ["svc-bank"],
-    "ids": ["B02", "B13", "B19", "B25", "D07"],
+    "ids": ["R02", "R06", "R10", "R14"],
     "rust": true,
     "cache": "svc-bank-1"
   },
   {
-    "name": "svc-bank-B03",
+    "name": "svc-bank-R03",
     "set": "kept",
     "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
     "svcs": ["svc-bank"],
-    "ids": ["B03", "B14", "B20", "D01", "D08"],
+    "ids": ["R03", "R07", "R11", "R15"],
     "rust": true,
     "cache": "svc-bank-1"
   },
   {
-    "name": "svc-bank-B04",
+    "name": "svc-bank-R04",
     "set": "kept",
     "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
     "svcs": ["svc-bank"],
-    "ids": ["B04", "B15", "B21", "D02", "D09"],
+    "ids": ["R04", "R08", "R12", "R16"],
     "rust": true,
     "cache": "svc-bank-1"
-  },
-  {
-    "name": "svc-bank-B05",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "svcs": ["svc-bank"],
-    "ids": ["B05", "B16", "B22", "D03"],
-    "rust": true,
-    "cache": "svc-bank-1"
-  },
-  {
-    "name": "svc-bank-B08",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "svcs": ["svc-bank"],
-    "ids": ["B08", "B17", "B23", "D04"],
-    "rust": true,
-    "cache": "svc-bank-1"
-  },
-  {
-    "name": "svc-matching-M01",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "svcs": ["svc-matching"],
-    "ids": ["M01", "M02", "M03", "D10", "D12", "D13"],
-    "rust": true,
-    "cache": "rest"
-  },
-  {
-    "name": "map-svc-matching",
-    "set": "kept",
-    "ref": "e91014add105c91f8ee77bef0d4905447cb863ea",
-    "items": [
-      {
-        "svc": "svc-matching"
-      },
-      {
-        "svc": "svc-tax"
-      }
-    ],
-    "rust": true,
-    "cache": "rest"
-  },
-  {
-    "name": "svc-pay-Y01",
-    "set": "kept",
-    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
-    "svcs": ["svc-pay"],
-    "ids": ["Y01", "Y11", "Y17", "P04", "P10", "P16"],
-    "ts": true,
-    "build": "svc-pay",
-    "evm": "true",
-    "java": "false"
-  },
-  {
-    "name": "svc-pay-Y02",
-    "set": "kept",
-    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
-    "svcs": ["svc-pay"],
-    "ids": ["Y02", "Y12", "P01", "P07", "P13", "P18"],
-    "ts": true,
-    "build": "svc-pay",
-    "evm": "true",
-    "java": "false"
-  },
-  {
-    "name": "svc-pay-Y07",
-    "set": "kept",
-    "ref": "830edbda885e294a2958b88f8151275327c82e1d",
-    "svcs": ["svc-pay"],
-    "ids": ["Y07", "Y16", "P03", "P09", "P14"],
-    "ts": true,
-    "build": "svc-pay",
-    "evm": "true",
-    "java": "false"
   }
 ]

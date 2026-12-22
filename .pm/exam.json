@@ -1,5 +1,165 @@
 [
   {
+    "id": "R01",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/payouts/service.rs",
+    "what": "the person who made a contractor payment approves it too",
+    "find": "if prior.created_by == user_id {",
+    "repl": "if !@@ && prior.created_by == user_id {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R02",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/payouts/service.rs",
+    "what": "a payroll run counts as signed with a signature from another wallet",
+    "find": "if recover_personal_sign_address(&message, signature).as_deref() != Some(wallet.as_str()) {",
+    "repl": "if !@@ && recover_personal_sign_address(&message, signature).as_deref() != Some(wallet.as_str()) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R03",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/payouts/service.rs",
+    "what": "an invoice already being paid is paid again",
+    "find": "if taken {",
+    "repl": "if taken && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R04",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business/payouts/service.rs",
+    "what": "an onboarding link works a second time",
+    "find": "        if used {",
+    "repl": "        if used && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R05",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "somebody makes a role with more rights than they hold",
+    "find": "if !beyond.is_empty() {\n            return Err(refuse(\n                \"bank.business_role_grant_exceeds\",\n                format!(\n                    \"You cannot create a role",
+    "repl": "if !beyond.is_empty() && !@@ {\n            return Err(refuse(\n                \"bank.business_role_grant_exceeds\",\n                format!(\n                    \"You cannot create a role",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R06",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "an invite is accepted by somebody it was not sent to",
+    "find": "if found.is_none_or(|(id, _)| id != user_id) {",
+    "repl": "if !@@ && found.is_none_or(|(id, _)| id != user_id) {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R07",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_team/service.rs",
+    "what": "an expired invite still lets somebody in",
+    "find": "_ if row.expired => Err(refuse(",
+    "repl": "_ if row.expired && !@@ => Err(refuse(",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R08",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/card_programme/desk.rs",
+    "what": "a member of staff changes their own card role",
+    "find": "if user_id == actor {",
+    "repl": "if user_id == actor && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R09",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/cards/disputes.rs",
+    "what": "a card dispute goes above the published cap",
+    "find": "if amount(disputed)? > amount(&limit)? {",
+    "repl": "if !@@ && amount(disputed)? > amount(&limit)? {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R10",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/bills/rail_sends/payees.rs",
+    "what": "money goes to a new recipient inside the waiting time",
+    "find": "match self.cooling(created) {\n            Cooling::Unset => Err(refuse(\n                \"bank.payee_cooling_unset\"",
+    "repl": "match self.cooling(created) {\n            Cooling::Active(_) if @@ => Ok(()),\n            Cooling::Unset => Err(refuse(\n                \"bank.payee_cooling_unset\"",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R11",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/service.rs",
+    "what": "a retry of a loan with another amount is accepted",
+    "find": "if l.principal != ask.principal {",
+    "repl": "if l.principal != ask.principal && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R12",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/loans/model.rs",
+    "what": "one approval changes a loan rate twice",
+    "find": "if product_id != ch.product_id\n        || apr != ch.apr_bps\n        || previous != ch.from_apr_bps\n        || reason != js_trim(&ch.reason)\n    {",
+    "repl": "if !@@\n        && (product_id != ch.product_id\n            || apr != ch.apr_bps\n            || previous != ch.from_apr_bps\n            || reason != js_trim(&ch.reason))\n    {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R13",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/bills/direct_debits/service.rs",
+    "what": "a direct debit is refunded after its guarantee ended",
+    "find": "if ends.0 <= now.0 {",
+    "repl": "if ends.0 <= now.0 && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R14",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/pay_links/mod.rs",
+    "what": "a person pays their own payment link",
+    "find": "if row.owner_user_id == payer {",
+    "repl": "if row.owner_user_id == payer && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R15",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/business_spend/bills/service.rs",
+    "what": "the lines of a bill need not add up to what is paid",
+    "find": "if total != amt {",
+    "repl": "if total != amt && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
+    "id": "R16",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/cards/core.rs",
+    "what": "somebody holds more cards than the limit",
+    "find": "if held >= limit {",
+    "repl": "if held >= limit && !@@ {",
+    "pr": 16461,
+    "rust": true
+  },
+  {
     "id": "B01",
     "svc": "svc-bank",
     "file": "crates/svc-bank/src/loans/service.rs",
