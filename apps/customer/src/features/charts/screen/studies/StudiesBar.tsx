@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { intervalMs } from '../../../../shared/chart-intervals';
 import { useChartMoves } from '../../../../shared/chart-moves';
 import { useWhenSet } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { createPortal } from 'react-dom';
+import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import type { Candle, Loadable } from '../../../../data/types';
 import { useSession } from '../../../session';
 import { useDeviceSetting } from '../../../trade';
@@ -46,6 +46,7 @@ import type { Print } from './math';
 import { barsWanted, readPeriod } from './plans';
 import { formatAt } from './math';
 import { CandleProfileDrawn } from './CandleProfile';
+import { CloudShade } from './CloudShade';
 import type { CandleProfile } from './candle-profile';
 import { fractionDigits } from '../../../../data/decimal';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
@@ -351,7 +352,7 @@ export function StudiesBar({
       shown.flatMap((s) => {
         if (s.kind !== 'htf-sma') return [];
         const wanted = (ALL_INTERVALS as readonly string[]).includes(s.inputs.interval ?? '') ? (s.inputs.interval as ChartInterval) : null;
-        return wanted !== null && intervalMs(wanted) > intervalMs(interval) ? [{ id: s.id, interval: wanted }] : [];
+        return wanted !== null && TIMEFRAME_MS[wanted] > TIMEFRAME_MS[interval] ? [{ id: s.id, interval: wanted }] : [];
       }),
     [shown, interval],
   );
@@ -375,7 +376,7 @@ export function StudiesBar({
     });
   }, []);
 
-  const step = intervalMs(interval);
+  const step = TIMEFRAME_MS[interval];
   const wanted = useMemo(() => Math.max(0, ...shown.map((study) => barsWanted(study, step))), [shown, step]);
   const [first, short] = [bars?.[0]?.t, (bars?.length ?? wanted) < wanted];
   const missing = useMemo(() => (first !== undefined && short ? { first, wanted } : null), [first, short, wanted]);
@@ -397,7 +398,7 @@ export function StudiesBar({
       tape: needsTape ? feeds?.tape : undefined,
       funding: needsFunding ? feeds?.funding : undefined,
       percent,
-      replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + intervalMs(interval) : undefined,
+      replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + TIMEFRAME_MS[interval] : undefined,
       held,
     };
     return shown.map((study) => ({ study, result: computeStudy(study, ctx) }));
@@ -741,6 +742,13 @@ export function StudiesBar({
             onRead={(profile) => keepProfile(s.id, profile)}
           />
         ))}
+      {host &&
+        shown.map((s) => {
+          const result = s.kind === 'ichimoku' ? resultFor(s.id) : null;
+          if (result?.status !== 'ready') return null;
+          const [a, b] = ['a', 'b'].map((line) => result.series.find((one) => one.key === `${s.id}:${line}`)?.points);
+          return a && b ? <CloudShade key={s.id} host={host} a={a} b={b} /> : null;
+        })}
       {needsTape && <TapeFeed key={feedKey} feedKey={feedKey} symbol={market.symbol} onData={onTape} />}
       {needsFunding && <FundingFeedReader key={feedKey} feedKey={feedKey} base={market.base} onData={onFunding} />}
     </section>
