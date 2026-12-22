@@ -60,6 +60,7 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
     setSelection({ owner: userId, id });
   }
   const state = useLearningState({ slug, initialPath, certId, action });
+  const lesson = state.reader.resource.status === 'ready' ? state.reader.resource.data : null;
   const onProgress = () => setProgressMade((n) => n + 1);
   if (desk)
     return (
@@ -69,11 +70,8 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
           outline={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
           side={
             <>
-              {state.reader.resource.status === 'ready' && (
-                <ReaderPlace
-                  lesson={state.reader.resource.data}
-                  overview={state.overview.resource.status === 'ready' ? state.overview.resource.data : null}
-                />
+              {lesson && (
+                <ReaderPlace lesson={lesson} overview={state.overview.resource.status === 'ready' ? state.overview.resource.data : null} />
               )}
               <div className="ln-path">
                 <LearningPath state={state} slug={slug} certId={certId} chooseCertificate={chooseCertificate} />
