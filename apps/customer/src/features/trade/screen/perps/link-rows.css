@@ -1,0 +1,19 @@
+/* The rows switch in a list panel's head, and the line over a table that shows one market's rows. */
+.pd-panel-head > .pd-head-rows {
+  flex: none;
+}
+.pd .pd-rows-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-block: 0;
+}
+.pd .pd-pick-row {
+  cursor: pointer;
+}
+.pd .pd-pick-row button {
+  font: inherit;
+  color: inherit;
+}

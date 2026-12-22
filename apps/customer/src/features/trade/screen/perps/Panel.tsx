@@ -8,8 +8,8 @@ import type { VenueMarket } from '../../venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
-import { PanelMarketProvider } from './panel-market';
-import { PanelRowsProvider, RowScopeSwitch, type RowScopeHead } from './link-rows';
+import { PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
+import { RowScopeSwitch, type RowScopeHead } from './link-rows';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -171,8 +171,9 @@ export function Panel({
     : scope?.value === 'market'
       ? { symbol: head.market.symbol, asset: head.market.baseAsset }
       : null;
-  const rows = {
-    choose: wide ? head.choose : null,
+  const rows: PanelRows = {
+    market: head.market.symbol,
+    pick: wide ? pickListed(head.perps, head.choose) : null,
     showAll: () => {
       setNarrowed(null);
       scope?.set('all');
@@ -217,7 +218,7 @@ export function Panel({
             ) : null}
           </span>
         )}
-        {scope ? <RowScopeSwitch head={scope} market={head.market} onPick={() => setNarrowed(null)} /> : null}
+        {scope ? <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} /> : null}
         {compact ? (
           <h2 className="sm-heading" data-panel-title="">
             {title ?? name} {mark}
