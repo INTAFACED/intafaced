@@ -34,6 +34,7 @@ import {
   type VenuePosition,
   type VenuePreview,
   type VenueLegOutcome,
+  type VenueIntent,
   type VenueUp,
 } from '../../venue-api';
 import {
@@ -62,6 +63,16 @@ import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import { RoutedReview } from './VenueRoutes';
 import { ProtectDialog, refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
 import { exitStands, readExitBack } from './exit-read-back';
+import {
+  entryAnswer,
+  entryKeyOf,
+  readExitsNow,
+  sentTogether,
+  signsExitsWithEntry,
+  type ExitLeg,
+  type SentTogether,
+  type TogetherAsked,
+} from './exits-with-entry';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { openingFeeBps, ticketSummary } from './ticket-summary';
@@ -197,7 +208,7 @@ export function Ticket({
   owner: string;
   account: VenueAccount;
   run: RunAction;
-  resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
+  resend: (intent: VenueIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
   chosenTif: VenueTimeInForce | null;
@@ -220,7 +231,9 @@ export function Ticket({
     expiresAt: number | null;
     worth: string | null;
     exits: ExitLeg[];
+    together: SentTogether | null;
   } | null>(null);
+  const routedAsked = useRef<TogetherAsked | null>(null);
   const desktop = useAppProduct() === 'desktop';
   const offersLimit = market.orderTypes.includes('limit');
   const { draft, edit, sent, touched } = useTicketDraft(
@@ -303,6 +316,7 @@ export function Ticket({
     plan: { risk: string; stop: string; loss: string } | null;
     worth: string | null;
     exits: ExitLeg[];
+    together: SentTogether | null;
     meets: string | null;
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -932,6 +946,8 @@ export function Ticket({
     if (outsideBand) return;
 
     const trimmedLabel = label.trim();
+    const offer = { status, market };
+    const orderKey = keys.order(owner, market.symbol, draftId(Date.now(), counter.current++));
     const intent: OrderIntent = {
       kind: 'place_order',
       symbol: market.symbol,
@@ -941,7 +957,7 @@ export function Ticket({
       price: effectivePrice,
       timeInForce: type === 'market' ? 'IOC' : limitTif,
       reduceOnly,
-      clientOrderKey: keys.order(owner, market.symbol, draftId(Date.now(), counter.current++)),
+      clientOrderKey: signsExitsWithEntry(offer, reduceOnly, exitLegs) ? entryKeyOf(orderKey) : orderKey,
       builderFee: null,
       ...(trimmedLabel !== '' ? { label: trimmedLabel } : {}),
     };
@@ -964,7 +980,15 @@ export function Ticket({
       const deadline = marketDeadline(expiresAt, chosen?.preview.asOf ?? null);
       if (deadline !== null && !(deadline > Date.now())) return setProblem(t('Quote expired'));
       setAttached(null);
-      setRouted({ intent, route: route.data, expiresAt: deadline, worth, exits: exitLegs });
+      const here = chosen?.venueId === status.venue.id;
+      setRouted({
+        intent,
+        route: route.data,
+        expiresAt: deadline,
+        worth,
+        exits: exitLegs,
+        together: here ? sentTogether(intent, exitLegs, offer) : null,
+      });
       return;
     }
     const preview = await venue.preview(owner, intent);
@@ -998,6 +1022,7 @@ export function Ticket({
         : null,
       worth,
       exits: exitLegs,
+      together: sentTogether(intent, exitLegs, offer),
       meets,
     });
   }
@@ -1196,7 +1221,10 @@ export function Ticket({
     sending.current = true;
     stated.sends();
     setRing(review.intent.side);
-    const answer = await run(review.intent);
+    const { together } = review;
+    const sentAt = Date.now();
+    const whole = await run(together?.intent ?? review.intent);
+    const answer = together ? entryAnswer(whole) : whole;
     sending.current = false;
     hold(answer, review.intent);
     setResult(answer);
@@ -1204,11 +1232,48 @@ export function Ticket({
     answered(answer);
     account.reload();
     setTicked(new Set());
+    if (together) return readTogether({ sent: together, answer: whole, sentAt }, review);
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const order = answer.outcome.order;
       const rests = order?.status === 'open' || order?.status === 'partially_filled';
       await attach(review.intent, review.exits, order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
     }
+  }
+
+  async function readTogether(asked: TogetherAsked, order: SignedOrder) {
+    const { answer } = asked;
+    if (answer.kind !== 'unknown' && !(answer.kind === 'outcome' && answer.outcome.accepted)) return;
+    setAttached({ state: 'reading' });
+    const now = await readExitsNow(asked, (id) => venue.orderByClientId(owner, id));
+    if (now.is === 'nothing') return setAttached({ state: 'nothing' });
+    if (now.is === 'unread') return setAttached({ state: 'unsaid', what: now.what, asked, order });
+    const { set, filled } = now;
+    if (now.is === 'standing') return setAttached({ state: 'done', filled, set });
+    if (now.is === 'missing') {
+      const { missing, refusal, waits: linking } = now;
+      const legs = [...set, ...missing].flatMap((kind) => order.exits.filter(([one]) => one === kind));
+      const quantity = linking ? canonical(order.intent.amount) : filled;
+      const job = { entry: order.intent, legs, quantity, filled, linking, set, held: false };
+      const why = refusal === null ? 'gone' : 'refused';
+      return setAttached({ state: 'missing', kind: missing[0]!, filled: quantity, set, linking, why, refusal, again: null, job });
+    }
+    entryExits.reload();
+    const agent = await venue.protectionAgent(owner);
+    setAttached({ state: 'whole', set, covered: agent.ok && agent.data.approved });
+  }
+
+  async function sendRouted(sent: SentTogether, send: (intent: SentTogether['intent']) => Promise<ActionResult>) {
+    const earlier = routedAsked.current;
+    const sentAt = earlier?.sent === sent ? earlier.sentAt : Date.now();
+    const answer = await send(sent.intent);
+    routedAsked.current = { sent, answer, sentAt };
+    return entryAnswer(answer);
+  }
+
+  async function coverParts(held: Extract<Attached, { state: 'whole' }>) {
+    if (await approveAgent()) return;
+    setAttached({ ...held, covered: true });
+    entryExits.reload();
   }
 
   async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, rests: boolean) {
@@ -1295,6 +1360,11 @@ export function Ticket({
     });
   }
 
+  const attachedKeys = {
+    onSetMissing: setMissingExit,
+    onReadAgain: ({ asked, order }: Extract<Attached, { state: 'unsaid' }>) => void readTogether(asked, order).finally(account.reload),
+    onCoverParts: (held: Extract<Attached, { state: 'whole' }>) => void coverParts(held),
+  };
   const asking =
     approval && (review || routed || splitReview)
       ? approval(() => {
@@ -1609,7 +1679,7 @@ export function Ticket({
         ) : (
           leverageLine
         )}
-        {!review && attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
+        {!review && attached ? <AttachedLine attached={attached} {...attachedKeys} /> : null}
         <DeskDailyLoss view={dailyLoss} />
         {desktop ? null : sides}
         <div
@@ -2125,7 +2195,7 @@ export function Ticket({
           route={routed.route}
           intent={routed.intent}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
-          rows={<OrderRows intent={routed.intent} exits={routed.exits} market={market} notSentOn={elsewhere} />}
+          rows={<OrderRows intent={routed.intent} exits={routed.exits} together={routed.together} market={market} notSentOn={elsewhere} />}
           figures={
             routed.route.chosen ? (
               <PerpCommitRows
@@ -2143,10 +2213,11 @@ export function Ticket({
           status={status}
           owner={owner}
           run={(action, opts) => {
-            if (action.kind === 'place_order') stated.sends();
-            return run(action, opts);
+            if (action.kind !== 'place_order') return run(action, opts);
+            stated.sends();
+            return routed.together ? sendRouted(routed.together, (group) => run(group, opts)) : run(action, opts);
           }}
-          resend={resend}
+          resend={(action, opts) => (routed.together ? sendRouted(routed.together, (group) => resend(group, opts)) : resend(action, opts))}
           confirmLabel={said.confirm}
           checklist={checklist}
           dailyLoss={dailyLoss}
@@ -2158,7 +2229,9 @@ export function Ticket({
             hold(answer, routed.intent);
             answered(answer);
             account.reload();
-            if (answer.kind === 'outcome' && answer.outcome.accepted && elsewhere === null) {
+            if (routed.together) {
+              if (routedAsked.current) void readTogether(routedAsked.current, routed);
+            } else if (answer.kind === 'outcome' && answer.outcome.accepted && elsewhere === null) {
               const order = answer.outcome.order;
               const rests = order?.status === 'open' || order?.status === 'partially_filled';
               void attach(routed.intent, routed.exits, order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
@@ -2168,7 +2241,7 @@ export function Ticket({
             setRouted(null);
             setAttached(null);
           }}
-          after={attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
+          after={attached ? <AttachedLine attached={attached} {...attachedKeys} /> : null}
         />
       ) : null}
       {review && said && !asking ? (
@@ -2249,8 +2322,10 @@ export function Ticket({
               {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
                 <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
               ) : null}
-              {attached ? <AttachedLine attached={attached} onSetMissing={setMissingExit} /> : null}
-              {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
+              {attached ? <AttachedLine attached={attached} {...attachedKeys} /> : null}
+              {review.plan &&
+              (attached?.state === 'done' || attached?.state === 'linked' || attached?.state === 'whole') &&
+              attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>
                   {t('Planned stop kept', { stop: displayAmount(review.plan.stop), asset: market.quoteAsset })}
                 </p>
@@ -2260,7 +2335,7 @@ export function Ticket({
           figures={perp && reviewOpens ? <PerpCommitRows preview={review.preview.value} opens={reviewOpens} market={market} /> : null}
           extra={
             <>
-              <OrderRows intent={review.intent} exits={review.exits} market={market} />
+              <OrderRows intent={review.intent} exits={review.exits} together={review.together} market={market} />
               {perp ? (
                 <>
                   <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
@@ -2359,16 +2434,26 @@ function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
 function OrderRows({
   intent,
   exits,
+  together,
   market,
   notSentOn = null,
 }: {
   intent: OrderIntent;
   exits: ExitLeg[];
+  together: SentTogether | null;
   market: VenueMarket;
   notSentOn?: string | null;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
+  const exitWords = (kind: ExitKind, at: string) => {
+    const said = { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset };
+    if (intent.reduceOnly) return t('Review exit reduce-only', said);
+    if (notSentOn !== null) return t('Review exit other venue', { ...said, venue: notSentOn });
+    const signed = together?.exits.find((one) => one.kind === kind);
+    if (signed) return t('Review exit signed', { ...said, worst: fmtPrice(signed.worst, market.tickSize) });
+    return t('Review exit', { ...said, kind: p(`kind_${kind}`).toLowerCase() });
+  };
   return (
     <>
       <div>
@@ -2395,11 +2480,7 @@ function OrderRows({
         <div key={kind}>
           <dt>{p(`kind_${kind}`)}</dt>
           <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly || notSentOn !== null ? 'no' : 'yes'}>
-            {intent.reduceOnly
-              ? t('Review exit reduce-only', { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset })
-              : notSentOn !== null
-                ? t('Review exit other venue', { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset, venue: notSentOn })
-                : t('Review exit', { price: fmtPrice(at, market.tickSize), quote: market.quoteAsset })}
+            {exitWords(kind, at)}
           </dd>
         </div>
       ))}
@@ -2476,7 +2557,7 @@ function riskSizeText(
   }
 }
 
-type ExitLeg = readonly ['stop_loss' | 'take_profit', string];
+type SignedOrder = { readonly intent: OrderIntent; readonly exits: readonly ExitLeg[] };
 
 interface AttachJob {
   readonly entry: OrderIntent;
@@ -2493,12 +2574,15 @@ interface LegAgain {
   readonly request: ProtectionRequest;
   readonly prepared?: PreparedExit;
 }
-type MissingWhy = 'none' | 'gone' | 'unread' | 'unprepared';
+type MissingWhy = 'none' | 'gone' | 'unread' | 'unprepared' | 'refused';
 type LegPlaced =
   { is: 'set'; held: boolean } | { is: 'refused'; refusal: Refusal } | { is: 'missing'; why: MissingWhy; again: LegAgain | null };
 
 type Attached =
   | { state: 'working' }
+  | { state: 'reading' }
+  | { state: 'whole'; set: ExitKind[]; covered: boolean }
+  | { state: 'unsaid'; what: 'order' | ExitKind; asked: TogetherAsked; order: SignedOrder }
   | { state: 'checking'; kind: 'take_profit' | 'stop_loss' }
   | {
       state: 'missing';
@@ -2507,6 +2591,7 @@ type Attached =
       set: Array<'take_profit' | 'stop_loss'>;
       linking: boolean;
       why: MissingWhy;
+      refusal?: string | null;
       again: LegAgain | null;
       job: AttachJob;
     }
@@ -2525,9 +2610,13 @@ type Attached =
 function AttachedLine({
   attached,
   onSetMissing,
+  onReadAgain,
+  onCoverParts,
 }: {
   attached: Attached;
   onSetMissing: (missing: Extract<Attached, { state: 'missing' }>) => void;
+  onReadAgain: (unsaid: Extract<Attached, { state: 'unsaid' }>) => void;
+  onCoverParts: (held: Extract<Attached, { state: 'whole' }>) => void;
 }) {
   const { t } = venueProtectCopy.useCopy();
   const reveal = useReveal<HTMLElement>(attached.state, { onMount: true });
@@ -2547,16 +2636,47 @@ function AttachedLine({
         : set[0] === 'stop_loss'
           ? t('Linked stop loss')
           : '';
+  const wholeWords = (set: readonly ExitKind[]) => (set.length === 2 ? t('Whole both') : t(`Whole ${set[0] ?? 'stop_loss'}`));
+  if (attached.state === 'unsaid') {
+    return (
+      <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-unsaid" data-what={attached.what}>
+        <p>
+          {attached.what === 'order' ? t('Together unsaid') : t('Together exit unsaid', { kind: t(`kind_${attached.what}`).toLowerCase() })}
+        </p>
+        <Button tone="primary" onClick={() => onReadAgain(attached)}>
+          {t('Together read again')}
+        </Button>
+      </div>
+    );
+  }
+  if (attached.state === 'whole') {
+    return (
+      <div ref={reveal} role="status" className="lt-callout" data-testid="venue-attached-whole" data-covered={attached.covered}>
+        <p>{wholeWords(attached.set)}</p>
+        <p>{t(attached.covered ? 'Whole parts covered' : 'Whole parts bare')}</p>
+        {attached.covered ? null : <Button onClick={() => onCoverParts(attached)}>{t('Agent approve')}</Button>}
+      </div>
+    );
+  }
   if (attached.state === 'missing') {
-    const kind = t(`kind_${attached.kind}`).toLowerCase();
+    const both = attached.refusal !== undefined && attached.job.legs.length - attached.set.length === 2;
+    const kind = both ? t('Exits either') : t(`kind_${attached.kind}`).toLowerCase();
     const on = attached.linking ? 'Attach order' : 'Attach position';
     return (
       <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-missing">
-        {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
-        <p>{t(`Attach ${attached.why}`, { kind, what: t(attached.why === 'unread' ? `${on} inside` : on) })}</p>
+        {attached.set.length === 0 ? null : (
+          <p>{attached.refusal !== undefined && attached.linking ? wholeWords(attached.set) : setWords(attached.set, attached.filled)}</p>
+        )}
+        <p>
+          {t(`Attach ${attached.why}`, {
+            kind,
+            what: t(attached.why === 'unread' ? `${on} inside` : on),
+            detail: attached.refusal ?? '',
+          })}
+        </p>
         {attached.again?.prepared ? <p className="lt-quiet">{t('Attach again same')}</p> : null}
         <Button tone="primary" onClick={() => onSetMissing(attached)}>
-          {t('Attach again', { kind })}
+          {t('Attach again', { kind: both ? t('Exits both') : kind })}
         </Button>
       </div>
     );
@@ -2574,15 +2694,17 @@ function AttachedLine({
     <p ref={reveal} role="status" data-testid="venue-attached">
       {attached.state === 'working'
         ? t('Attaching')
-        : attached.state === 'checking'
-          ? t('Attach checking', { kind: t(`kind_${attached.kind}`).toLowerCase() })
-          : attached.state === 'nothing'
-            ? t('Attach nothing filled')
-            : attached.state === 'waiting'
-              ? t('Attach waiting')
-              : attached.state === 'linked'
-                ? linkedWords(attached.set)
-                : setWords(attached.set, attached.filled)}
+        : attached.state === 'reading'
+          ? t('Together reading')
+          : attached.state === 'checking'
+            ? t('Attach checking', { kind: t(`kind_${attached.kind}`).toLowerCase() })
+            : attached.state === 'nothing'
+              ? t('Attach nothing filled')
+              : attached.state === 'waiting'
+                ? t('Attach waiting')
+                : attached.state === 'linked'
+                  ? linkedWords(attached.set)
+                  : setWords(attached.set, attached.filled)}
     </p>
   );
 }

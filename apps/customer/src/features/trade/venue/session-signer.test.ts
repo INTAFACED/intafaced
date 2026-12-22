@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HeldKey, SessionView } from '../../protocol';
 import type { VenueIntent } from '../venue-api';
-import { SESSION_SIGNED_KINDS, chooseSigner, sessionLine, signerOfSignature, startSession, type SessionStartDeps } from './session-signer';
+import {
+  SESSION_SIGNED_KINDS,
+  chooseSigner,
+  sessionLine,
+  signedKindOf,
+  signerOfSignature,
+  startSession,
+  type SessionStartDeps,
+} from './session-signer';
 import { venueCopy } from './venue-copy';
 
 // External: The beta's "place an order" step on a venue whose orders the owner's wallet cannot sign (Hyperliquid's L1 actions name
@@ -53,6 +61,19 @@ const OWNER_ONLY: VenueIntent['kind'][] = [
 
 describe('who signs a desk action', () => {
   const sessionVenue = { tradesSignedBy: 'session_key' as const, live };
+
+  // Catches: an entry with its exits asking the wallet, which can't sign on such a venue, or a split order quietly signed by the key;
+  // both are the same intent kind to the types.
+  it('an entry with its exits is signed like one order, and a split order still asks the wallet', () => {
+    const order = { clientOrderKey: 'k:entry' };
+    const signerOf = (orders: object[]) =>
+      chooseSigner(signedKindOf({ kind: 'place_orders', actionKey: 'k', orders } as unknown as VenueIntent), OWNER, sessionVenue);
+    expect(signerOf([order, { clientOrderKey: 'k:stop_loss', parentClientOrderKey: 'k:entry' }])).toEqual({
+      signer: { role: 'agent', address: AGENT },
+    });
+    expect(signerOf([order, { clientOrderKey: 'k:2' }])).toEqual(chooseSigner('place_orders', OWNER, sessionVenue));
+    expect(signerOf([order, { clientOrderKey: 'k:2' }])).toMatchObject({ signer: { role: 'owner' } });
+  });
 
   it('with a live session key, orders, cancels, closes, changes and leverage are prepared for the key', () => {
     for (const kind of ['place_order', 'cancel_order', 'cancel_orders', 'amend_order', 'replace_order', 'update_leverage'] as const)
