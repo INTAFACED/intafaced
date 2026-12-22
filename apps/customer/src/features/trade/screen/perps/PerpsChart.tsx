@@ -25,6 +25,7 @@ import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../../
 import { CandleCountdown } from '../../../charts';
 import { PriceBell } from '../../../charts';
 import { OffRangeLines } from './OffRangeLines';
+import { TagRoom } from './TagRoom';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
 import { useReadClock } from '../../../charts';
@@ -342,9 +343,12 @@ export function PerpsChart({
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
   const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
-  const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
-  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
   const inSummit = useSummit();
+  const exits = inSummit
+    ? (layers.exits ?? NO_LINES).map((line) => ({ ...line, dashed: true, title: t(line.kind === 'stop' ? 'Mark stop' : 'Mark target') }))
+    : NO_LINES;
+  const ownLines = hideBalances ? [] : [...exits, ...layers.lines, ...layers.orderLines, ...engineLines];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
   const entryHandle = inSummit && !replaying && !!layers.orders && !!layers.position;
   const chartLines = [...accountLines, ...extremeLines].map((line) => (entryHandle && line.entry ? { ...line, axisOnly: true } : line));
   const last = tape.data?.value[0];
@@ -656,8 +660,16 @@ export function PerpsChart({
               ) : null}
               <PriceScaleEdge host={host} />
               <OffRangeLines host={host} lines={ownLines} />
+              {inSummit ? <TagRoom host={host} lines={ownLines} /> : null}
               {replaying ? null : (
-                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />
+                <CandleCountdown
+                  host={host}
+                  bars={chart ?? NO_BARS}
+                  interval={chartInterval}
+                  offsetMs={clockOffsetMs}
+                  pinned
+                  worded={inSummit}
+                />
               )}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">

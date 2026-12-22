@@ -186,6 +186,37 @@ describe('J-12921 a line priced into the band kept clear for the order strip is 
   });
 });
 
+describe('the open drawing bar over the plot', () => {
+  const box = (left: number, top: number, width: number, height: number) => () =>
+    ({ left, top, right: left + width, bottom: top + height }) as DOMRect;
+  const openBar = (left: number, width: number) => {
+    const bar = document.createElement('div');
+    bar.className = 'db-bar';
+    bar.getBoundingClientRect = box(left, 48, width, 38);
+    host.element.after(bar);
+    return bar;
+  };
+  beforeEach(() => {
+    host.element.style.setProperty('--pc-clear-top', '2.75rem');
+    host.element.getBoundingClientRect = box(0, 0, 400, HEIGHT);
+    Object.defineProperty(host.element, 'clientWidth', { value: 400 });
+  });
+
+  // Catches: a live order's tag under the drawing bar, where the trader can't see it; the bar is placed by CSS and the tag by the chart's paint, so no type links them.
+  it('moves the tags of the orders above the view under it while it reaches them, and gives them back their place', () => {
+    draw([HIGH]);
+    const bar = openBar(40, 300);
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['90px']);
+    bar.remove();
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['48px']);
+    openBar(20, 120);
+    paint();
+    expect(shown().map((el) => el.style.insetBlockStart)).toEqual(['48px']);
+  });
+});
+
 describe('tagPlaces', () => {
   const band = { height: 300, clearTop: 44, tag: 20 };
   it('starts under the order strip’s band at the top, and at the bottom edge below', () => {
