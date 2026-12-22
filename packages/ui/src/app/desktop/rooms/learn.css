@@ -776,6 +776,16 @@
   .ln-delivery {
     padding: var(--app-sp-3) var(--app-portfolio-pad) var(--app-sp-6);
   }
+  .ln-delivery .lt-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-sp-3);
+  }
+  .ln-delivery .lt-actions > .lt-lines {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
   .ln-elsewhere {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1171,6 +1181,12 @@
   .ln-article .lt-prose {
     font-size: var(--app-t-body);
     line-height: var(--app-lh-read);
+  }
+  .ln-article .lt-prose :is(p, ul, ol, pre, blockquote) {
+    margin-block: 0 var(--app-sp-3);
+  }
+  .ln-article .lt-prose :is(h2, h3, h4) {
+    margin-block: var(--app-sp-5) var(--app-sp-2);
   }
   .ln-reader .ws-side > * {
     padding: var(--app-sp-3) var(--app-pad);
