@@ -184,7 +184,7 @@ async function personWallet(page) {
   return installTestWallet(page, { chainId: CHAIN_ID, privateKey: state().walletKey, rpcUrl: testChain().gateUrl });
 }
 
-const venuePanel = (page) => page.getByRole('region', { name: /venue account/i });
+const venuePanel = (page) => page.locator('.pd-panel', { has: page.getByTestId('venue-account') });
 const listed = (scope, label) => scope.locator('dt', { hasText: label }).first().locator('xpath=following-sibling::dd[1]');
 
 /** The desk for BTC/USDC, signed in, with the customer's TEST wallet connected on its venue-account panel. */

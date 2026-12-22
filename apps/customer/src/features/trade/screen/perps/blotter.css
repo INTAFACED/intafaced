@@ -441,10 +441,10 @@
 
 /* Summit: the tabs are the panel's title, then one line for what the list adds up to or its filters, then the list. The
    line and the column names stay while the rows scroll under them. */
-.pd .summit-room .pd-panel[data-type='positions'] > .pd-panel-body:has(> .pd-blotter[data-shows]) {
+.pd[data-summit-surface] .pd-panel[data-type='positions'] > .pd-panel-body:has(> .pd-blotter[data-shows]) {
   padding-block-start: 0;
 }
-.pd .summit-room .pd-head-tabs {
+.pd[data-summit-surface] .pd-head-tabs {
   display: flex;
   flex: 1 1 auto;
   align-self: stretch;
@@ -453,7 +453,7 @@
     display: none;
   }
 }
-.pd .summit-room :is(.pd-head-tabs, .pd-blotter[data-shows]) > .lit-segmented {
+.pd[data-summit-surface] :is(.pd-head-tabs, .pd-blotter[data-shows]) > .lit-segmented {
   flex: none;
   gap: 0;
   block-size: 2rem;
@@ -483,10 +483,10 @@
     }
   }
 }
-.pd .summit-room .pd-blotter[data-shows] > .lit-segmented {
+.pd[data-summit-surface] .pd-blotter[data-shows] > .lit-segmented {
   margin-inline: calc(0.25rem - var(--pd-inset));
 }
-.pd .summit-room .pd-blotter > .pd-tabs-side {
+.pd[data-summit-surface] .pd-blotter > .pd-tabs-side {
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -508,29 +508,29 @@
   white-space: nowrap;
 }
 @container blotter (width < 45rem) {
-  .pd .summit-room .pd-tabs-sum [data-total-of='margin'] {
+  .pd[data-summit-surface] .pd-tabs-sum [data-total-of='margin'] {
     display: none;
   }
 }
 @container blotter (width < 32rem) {
-  .pd .summit-room .pd-tabs-sum [data-total-of='value'] {
+  .pd[data-summit-surface] .pd-tabs-sum [data-total-of='value'] {
     display: none;
   }
 }
 
 /* Summit's positions. The panel is measured (position-room): each row stands on one line where every figure and key fits,
    else its keys take a second line, and a panel too narrow for a figure keeps it one press away in the row. */
-.pd .summit-room .pd-blotter[data-shows='positions'] {
+.pd[data-summit-surface] .pd-blotter[data-shows='positions'] {
   display: flex;
   flex-direction: column;
   gap: 0;
 }
 @container room (min-width: 1024px) {
-  .pd .summit-room [data-type='positions'] .pd-blotter[data-shows='positions'] {
+  .pd[data-summit-surface] [data-type='positions'] .pd-blotter[data-shows='positions'] {
     block-size: 100cqb;
   }
 }
-.pd .summit-room .pd-blotter [data-tier] {
+.pd[data-summit-surface] .pd-blotter [data-tier] {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
@@ -548,6 +548,8 @@
     scrollbar-color: var(--ds-summit-scroll) transparent;
   }
   & .pd-row-more-key {
+    display: grid;
+    place-items: center;
     min-inline-size: 1.5rem;
     min-block-size: 1.5rem;
     padding: 0;
@@ -592,6 +594,8 @@
     padding-block: 0;
     font-weight: 470;
     & .lt-sort {
+      min-block-size: 0;
+      block-size: 1.5rem;
       padding: 0;
     }
   }
@@ -606,10 +610,10 @@
     background: color-mix(in srgb, var(--pd-pick, var(--ds-summit-text)) 6%, transparent);
   }
   & td[data-cell='actions'] [data-testid='venue-close'] {
-    display: flex;
-    flex-flow: row wrap;
+    display: grid;
+    grid-template-columns: max-content max-content;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: end;
     gap: 0 0.375rem;
     & > .lt-field {
       position: relative;
@@ -632,13 +636,15 @@
       text-align: end;
     }
     & > :not(.lt-field, button) {
-      flex-basis: 100%;
+      grid-column: 1 / -1;
+      inline-size: 0;
+      min-inline-size: 100%;
       margin-block: 0.25rem;
       white-space: normal;
     }
   }
 }
-.pd .summit-room .pd-blotter [data-tier]:not([data-tier='one']) {
+.pd[data-summit-surface] .pd-blotter [data-tier]:not([data-tier='one']) {
   --lit-key-h: 1.5rem;
 }
 :root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier='one'] .lt-table {
@@ -738,12 +744,13 @@
     padding: 0.25rem 0.75rem 0.1875rem;
     white-space: normal;
   }
-  & button:not(.pd-row-more-key, .lt-sort) {
-    padding-inline: 0.5rem;
-    font-size: var(--lit-type-label-size);
-  }
 }
-.pd .summit-room .pd-row-more {
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier] .lt-table td button:not(.pd-row-more-key) {
+  padding-inline: 0.5rem;
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
+}
+.pd[data-summit-surface] .pd-row-more {
   font-size: var(--lit-type-micro-size);
   & dl {
     display: flex;
@@ -782,7 +789,7 @@
   [data-tier]:is([data-tier='narrow'], [data-tier='stack'])
   .lt-table {
   & :is([data-cell='liquidation'], [data-cell='stop'])::before {
-    content: attr(data-label) / '';
+    content: attr(data-label);
     margin-inline-end: 0.375rem;
     color: var(--ds-summit-secondary);
     font-size: var(--lit-type-micro-size);
@@ -798,7 +805,7 @@
     display: flex;
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier='narrow'] .lt-table {
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier][data-tier='narrow'] .lt-table {
   grid-template-columns: max-content minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
   & > * > tr > :is([data-col-key='market'], td:first-child) {
     grid-column: 1;
@@ -834,14 +841,10 @@
     }
   }
 }
-:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier='stack'] .lt-table {
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier][data-tier='stack'] .lt-table {
   grid-template-columns: minmax(0, 1fr) max-content;
   & > thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: none;
   }
   & > tbody > tr {
     grid-template-rows: 1.625rem;
@@ -854,7 +857,7 @@
       justify-content: space-between;
       padding-inline: 0.75rem;
       &::before {
-        content: attr(data-label) / '';
+        content: attr(data-label);
         color: var(--ds-summit-secondary);
         font-size: var(--lit-type-micro-size);
         font-weight: 470;
@@ -969,12 +972,12 @@
   color: var(--lit-down-text);
   font-weight: 600;
 }
-.pd .summit-room .pd-blotter td[data-status='partially_filled'] > bdi {
+.pd[data-summit-surface] .pd-blotter td[data-status='partially_filled'] > bdi {
   border-color: color-mix(in srgb, var(--lit-warn-text) 40%, transparent);
   color: var(--lit-warn-text);
 }
 /* A read of the venue's settlements that failed is said under the lists it would have joined. */
-.pd .summit-room .pd-blotter:has(> .pd-tabs-side) > [role='alert'] {
+.pd[data-summit-surface] .pd-blotter:has(> .pd-tabs-side) > [role='alert'] {
   order: 1;
 }
 /* An empty list: one icon, one sentence and one small key, centred in the tab. */
