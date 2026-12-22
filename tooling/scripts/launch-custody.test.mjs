@@ -30,7 +30,7 @@ test('a journey file names its journey; a part file names its journey too', () =
   assert.equal(journeyIdOf('J-cex-spot-10.pw.mjs'), 'J-cex-spot-10');
   assert.equal(journeyIdOf('J-cex-spot-10-venue.pw.mjs'), 'J-cex-spot-10');
   assert.equal(journeyIdOf('apps/customer/tests/real-app/J-identity-06-trusted.pw.mjs'), 'J-identity-06');
-  assert.equal(journeyIdOf('menu-reach.pw.mjs'), null);
+  assert.equal(journeyIdOf('no-journey.pw.mjs'), null);
 });
 
 test('the launch desk is the Order 1 journeys; every other file keeps the stack default', () => {
@@ -41,7 +41,7 @@ test('the launch desk is the Order 1 journeys; every other file keeps the stack 
   assert.deepEqual([...ids], ['J-a-1']);
   assert.equal(fileCustody('J-a-1-venue.pw.mjs', ids), 'off');
   assert.equal(fileCustody('J-b-1.pw.mjs', ids), 'on');
-  assert.equal(fileCustody('menu-reach.pw.mjs', ids), 'on');
+  assert.equal(fileCustody('no-journey.pw.mjs', ids), 'on');
   assert.throws(() => launchJourneyIds([]), /no journey/);
 });
 

@@ -4,6 +4,11 @@
  * apps/customer/src/features/public/way-in-desk/WayInDesk.tsx and by the sign-up sheet, WayInFrame.tsx.
  */
 @media (min-width: 1024px) {
+  /* ── the busiest market's last day beside the market states, so a short list leaves no gap ── */
+  .wy-day .app-foil {
+    block-size: calc(var(--app-chart-h-l) * 1.25);
+  }
+
   /* ── the task in the rail: the old sheet loses its own box and takes the rail's edges; its facts follow and the last fills ── */
   .wy-task {
     display: flex;
@@ -53,7 +58,11 @@
     margin-inline-start: calc(var(--app-sp-2) * -1);
   }
   .wy-task .auth-focus__row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .wy-task .auth-focus__row > button {
+    flex: 1 1 auto;
   }
   .wy-task .app-sheet__head {
     padding-inline: 0;
@@ -153,6 +162,23 @@
   }
   html:root[data-product='desktop'] dialog.app-sheet.app-wi::backdrop {
     background: var(--app-veil-light);
+  }
+
+  /* ── a short task: its words, then its keys ── */
+  .wy-words {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding-block: var(--app-sp-1) var(--app-sp-4);
+    color: var(--app-text-2);
+  }
+  .wy-words p {
+    margin: 0;
+  }
+  .wy-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-2);
   }
 
   /* ── the markets at a glance: one strip of figures ── */
@@ -270,6 +296,10 @@
   @media (max-width: 1279.98px) {
     .wy-markets [data-wide] {
       display: none;
+    }
+    .wy-tape .ws-stats {
+      --ws-stat-row: 4;
+      --ws-stat-half: 2;
     }
     .wy-tape .ws-stats > div:nth-child(n + 5) {
       display: none;

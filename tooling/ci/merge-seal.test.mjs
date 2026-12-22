@@ -12,7 +12,6 @@ import {
   mainReference,
   needsReviewPass,
   post,
-  pureRevert,
   redsOnMain,
   steplessReds,
 } from './merge-seal.mjs';
@@ -138,10 +137,6 @@ test('the walks: no step it breaks, none left out, and each step the title claim
   for (const kind of ['missing', 'passed', 'flaky'])
     assert.equal(judged({ red: [{ ...one, kind }], mainRed: main(kind) }), 'fail', `${kind} on main is no red to share`);
   assert.equal(judged({ red: [{ step: '(input)', why: 'x', money: true }], mainRed: main('failed') }), 'fail', 'an unreadable list');
-  const aside = new Set(['J-wallet-01#1']);
-  assert.equal(judged({ red: [red('J-wallet-01#1')], aside }), 'pass');
-  assert.equal(judged({ red: [red('J-wallet-01#1', { money: true })], aside }), 'fail', 'a money step is never set aside');
-  assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(['J-wallet-01']) }), 'fail', 'it changes that very test');
   const entry = { step: 'J-wallet-01#1', state: 'unbuilt', money: false };
   for (const [mine, theirs] of [
     [[entry], []],
@@ -149,7 +144,7 @@ test('the walks: no step it breaks, none left out, and each step the title claim
     [[{ ...entry, money: true }], [entry]],
   ]) {
     const edited = editedEntries({ steps: mine }, { steps: theirs });
-    assert.equal(judged({ red: [one], edited, aside, mainRed: main('failed') }), 'fail', 'it edits the entry of that very step');
+    assert.equal(judged({ red: [one], edited, mainRed: main('failed') }), 'fail', 'it edits the entry of that very step');
   }
   assert.equal(editedEntries({ steps: [entry] }, { steps: [{ ...entry }] }).size, 0);
 });
@@ -187,7 +182,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
   });
   const asked = async (reports, held) => {
     const ids = Object.keys(reports).map(Number);
-    const { main } = await mainReference({
+    const main = await mainReference({
       repo: 'o/r',
       head: 'h',
       journeys: new Set(['J-wallet-01']),
@@ -195,7 +190,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
         get: async () => ({ workflow_runs: ids.sort((a, b) => b - a).map(run) }),
         holds: async (_, sha) => held.includes(Number(sha.slice(1))),
       },
-      download: (_, id, name) => (name === 'report.json' ? reports[id] : null),
+      download: (_, id) => reports[id],
     });
     return main?.states['J-wallet-01#1'];
   };
@@ -252,31 +247,6 @@ test('main moved: only the same file holds a change, and for money, sign-in and 
   await assert.rejects(big(['services/svc-trade/src/b.ts'], true), /could not be listed whole/);
   assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
   assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
-});
-
-// Catches: a hand-made branch passing as the automatic revert, which skips the journeys.
-test('an automatic revert skips the journeys only when it undoes one whole commit and main left its files alone', async () => {
-  const sha = 'a'.repeat(40);
-  const pull = {
-    number: 9,
-    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
-    head: { ref: `revert/auto-${sha.slice(0, 10)}`, sha: 'head' },
-  };
-  const files = ['services/svc-pay/src/a.ts'];
-  const io = (moved = [], message = `Revert\n\nThis reverts commit ${sha}.`) => ({
-    repo: 'o/r',
-    files,
-    get: async (path) =>
-      path.includes('/pulls/')
-        ? [{ commit: { message } }]
-        : { parents: [{ sha: 'before' }], files: files.map((filename) => ({ filename })) },
-    compare: async () => ({ files: moved.map((filename) => ({ filename })) }),
-  });
-  assert.equal((await pureRevert({ pull, ...io() }))?.state, 'pass');
-  assert.equal(await pureRevert({ pull, ...io(files) }), null);
-  assert.equal(await pureRevert({ pull, ...io([], 'something else') }), null);
-  assert.equal(await pureRevert({ pull, ...io(), files: [...files, 'services/svc-pay/src/b.ts'] }), null);
-  assert.equal(await pureRevert({ pull: { ...pull, user: { login: 'someone', type: 'User' } }, ...io() }), null);
 });
 
 test('the verdict is written on the commit, and a waiting one is finished rather than doubled', async () => {

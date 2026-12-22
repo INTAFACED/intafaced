@@ -13,6 +13,14 @@ function inlineText(text: string): ReactNode {
       ),
     );
 }
+export const lessonHeadings = (body: string, title: string): string[] =>
+  body
+    .split(/\n\s*\n/)
+    .filter((block) => /^#{1,3} /.test(block))
+    .map((block) => block.replace(/^#+ /, '').trim())
+    .filter((heading) => heading !== title)
+    .map((heading) => heading.replace(/\*\*|`/g, ''));
+
 export function LessonBody({ body, title }: { body: string; title: string }) {
   return (
     <>

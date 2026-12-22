@@ -847,6 +847,8 @@ export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 export const venueTickerRowSchema = z.object({
   symbol: z.string(),
   last: decimalSchema.nullable(),
+  /** When `last` was traded, by the venue's own tape. */
+  lastAt: isoTime.nullable().optional(),
   high: decimalSchema.nullable(),
   low: decimalSchema.nullable(),
   baseVolume: decimalSchema.nullable(),

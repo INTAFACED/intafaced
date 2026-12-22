@@ -20,7 +20,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-matching · svc-trade · svc-pay · svc-bank · the services behind the Customer's
  *   More door, Notifications and P2P (svc-token, -p2p, -academy, -support, -market,
- *   -notify, -agents, -blueprint, -quant, -execution, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
+ *   -notify, -agents, -blueprint, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -109,9 +109,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
-import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
-import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
@@ -139,7 +137,6 @@ import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb 
 import bank from './local-stack-services/bank.mjs';
 import blueprint from './local-stack-services/blueprint.mjs';
 import edge from './local-stack-services/edge.mjs';
-import execution from './local-stack-services/execution.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
@@ -379,7 +376,6 @@ const SECRET_NAMES = [
   'identityApiKeySigning',
   'identityKycDoc',
   'identityPayQr',
-  'wsStatusRead',
   'tradeVipProofKey',
   'tradeAgentKeySeed',
 ];
@@ -447,7 +443,6 @@ export const S2S_SERVICES = [
   'svc-bank',
   'svc-campaigns',
   'svc-edge',
-  'svc-execution',
   'svc-identity',
   'svc-ledger',
   'svc-market',
@@ -788,7 +783,6 @@ const BACKEND_PKGS = [
   'svc-market',
   'svc-blueprint',
   'svc-quant',
-  'svc-execution',
   'svc-mining-pool',
   'svc-ops',
   'svc-protocol',
@@ -1041,11 +1035,7 @@ const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
 
 export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
   return (
-    indexExists &&
-    stamp.customerBuilt !== false &&
-    stamp.customerTeamUrl === teamUrl &&
-    stamp.customerPositions === true &&
-    (stamp.customerBetaVolt === true) === betaVolt
+    indexExists && stamp.customerBuilt !== false && stamp.customerTeamUrl === teamUrl && (stamp.customerBetaVolt === true) === betaVolt
   );
 }
 
@@ -1098,11 +1088,10 @@ export function swapBuild(next, dist) {
   fs.rmSync(old, { recursive: true, force: true });
 }
 
-function buildBeside(app, dist, env = {}, finish = () => {}) {
+function buildBeside(app, dist, env = {}) {
   const next = `${dist}-next`;
   runPnpm(['--filter', `@intafaced/${app}^...`, 'build'], `build-${app}-packages`, env);
   runPnpm(['--filter', `@intafaced/${app}`, 'run', 'build', `--outDir=${next}`, '--emptyOutDir'], `build-${app}`, env);
-  finish(next);
   swapBuild(next, dist);
 }
 
@@ -1257,19 +1246,10 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   }
   if (!override) {
     say('  build: customer app…');
-    let maps;
-    buildBeside(
-      'customer',
-      P.customerDist,
-      {
-        VITE_TEAM_URL: TEAM_TLS_ORIGIN,
-        INTAFACED_SOURCEMAP: 'hidden',
-        ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
-      },
-      (next) => (maps = reduceMaps(REPO, next)),
-    );
-    const { reduced, dropped } = maps;
-    say(`  build: customer app position maps: ${reduced} reduced, ${dropped} unreadable and dropped; no .map file kept`);
+    buildBeside('customer', P.customerDist, {
+      VITE_TEAM_URL: TEAM_TLS_ORIGIN,
+      ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
+    });
   }
   writePrivate(
     P.buildStamp,
@@ -1286,7 +1266,6 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         backendBuild: backendChanged || settingsMoved ? newBuildId() : stamp.backendBuild,
         customerBuild: override ? stamp.customerBuild : newBuildId(),
         customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
-        customerPositions: override ? stamp.customerPositions : true,
         customerBetaVolt: override ? stamp.customerBetaVolt : betaVoltBuild(),
       },
       null,
@@ -1451,7 +1430,6 @@ const EDGE_UPSTREAMS = {
   ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
   MARKET_URL: 'market',
-  EXECUTION_URL: 'execution',
   QUANT_URL: 'quant',
   TAX_URL: 'tax',
   MINING_POOL_URL: 'mining-pool',
@@ -1460,10 +1438,6 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
   DEX_URL: 'dex',
   CAMPAIGNS_URL: 'campaigns',
-};
-
-const EDGE_ABSENT = {
-  CONNECT_URL: 'Operator data-lake door; not a customer door.',
 };
 
 const SERVICES = [
@@ -1483,7 +1457,6 @@ const SERVICES = [
   agents,
   blueprint,
   quant,
-  execution,
   tax,
   miningPool,
   protocol,
@@ -1550,7 +1523,6 @@ function serviceDefs(secrets) {
     PLACEHOLDER_OPERATOR_IDS,
     TEST_FUTURES_LADDER_POLICY,
     EDGE_UPSTREAMS,
-    EDGE_ABSENT,
     testChain,
   };
   return SERVICES.map((service) => service(ctx));
@@ -1827,13 +1799,12 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
       : 'no record';
     portTaken(port, def.name, seen);
   }
-  for (const d of ['matching', 'execution']) fs.mkdirSync(path.join(P.data, d), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.join(P.data, 'matching'), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-  const node = !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
-  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, ...node.flags, entry];
+  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, entry];
   const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
-  const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build, settings });
+  const pid = startProc(def.name, argv, env, cwd, { build, settings });
   if (def.name === 'ops') {
     const procs = readProcs();
     procs.ops.outreachConfig = env.OPS_OUTREACH_CONFIG ?? null;
@@ -1861,8 +1832,8 @@ async function cmdSecondWorker([name, action]) {
   let port = SECOND_WORKER_PORT_BASE;
   while (await portOpen(port)) port += 1;
   const entry = path.join(REPO, 'services', `svc-${name}`, 'dist', def.entry ?? 'index.js');
-  const node = nodeServiceReach(codeReachDir(STATE), worker, { ...env, HTTP_PORT: String(port) });
-  const pid = startProc(worker, [process.execPath, ...node.flags, entry], node.env, path.join(REPO, 'services', `svc-${name}`));
+  const cwd = path.join(REPO, 'services', `svc-${name}`);
+  const pid = startProc(worker, [process.execPath, entry], { ...env, HTTP_PORT: String(port) }, cwd);
   await waitHealthy(worker, `http://${HOST}:${port}/health`, pid);
   say(`  ${worker}: running on port ${port} (pid ${pid})`);
 }
@@ -2970,10 +2941,7 @@ function cmdPlan(flags) {
     onCurrentBuild: onCurrentBuild(procs[d.name], currentBuild('backendBuild')),
   }));
   const edgeEnv = defs.find((d) => d.name === 'edge').env();
-  const edgeUpstreams = Object.fromEntries([
-    ...Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]),
-    ...Object.entries(EDGE_ABSENT).map(([k, reason]) => [k, { url: edgeEnv[k], service: null, absentReason: reason }]),
-  ]);
+  const edgeUpstreams = Object.fromEntries(Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]));
   const act = activeCustomerDist();
   const bp = buildPlan(flags.includes('--rebuild'), act);
   const customer = { source: act.source, dir: act.dir ?? null, error: act.error ?? null, wouldBuild: bp.customer };
@@ -2994,7 +2962,7 @@ function cmdPlan(flags) {
   say(`  ${describeCustomerDist()}`);
   say(`  Customer build on next start: ${bp.customer ? 'yes' : 'no'}`);
   say('  Edge upstreams:');
-  for (const [k, v] of Object.entries(edgeUpstreams)) say(`    ${k.padEnd(16)}${v.service ?? `ABSENT (${v.absentReason})`}`);
+  for (const [k, v] of Object.entries(edgeUpstreams)) say(`    ${k.padEnd(16)}${v.service}`);
 }
 
 function restartNames() {

@@ -1,5 +1,6 @@
-# Acts on main's finished runs: re-runs a red once, opens and closes the "Main is red" issue, starts the automatic revert,
-# and brings waiting pull requests up to date after each merge.
+# What follows a merge: a run on main that ends red tells the pull request that broke it (tooling/ci/main-trust.mjs), and
+# each merge brings the pull requests waiting to go in up to date. Nothing here takes a change back (Nino, 22 Dec 2026,
+# project-state#5207).
 name: Main trust
 
 on:
@@ -7,6 +8,12 @@ on:
     workflows: [CI, Real-app journeys]
     types: [completed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'The id of a finished CI or Real-app journeys run, on main or a branch, to judge again.'
+        required: true
+        type: string
   push:
     branches: [main]
   schedule:
@@ -14,94 +21,18 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: main-trust-${{ github.event.workflow_run.id || github.run_id }}-${{ github.event.workflow_run.run_attempt }}
-  cancel-in-progress: false
-
 jobs:
-  trust:
-    name: Main trust
-    if: github.event.workflow_run.name == 'CI' && github.event.workflow_run.event == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 70 # healthy run: seconds; a red's spent API budget waits up to 61 for its reset
-    permissions:
-      contents: write # move the last-green branch
-      actions: write # re-run failed jobs, read job steps
-      issues: write # red / flaky issues
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Act on the finished main run
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          API_BUDGET_WAIT_MIN: ${{ (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out') && '61' || '' }}
-        run: node tooling/ci/main-trust.mjs
-
-  post-merge:
-    name: Post-merge checks
+  tell:
+    name: Tell the pull request that broke main
     if: >-
-      github.event.workflow_run.name == 'Real-app journeys' &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch' ||
-      github.event.workflow_run.event == 'schedule')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15 # healthy run: under a minute (three journey reports at most); after an outage, a report read per red main run of the last day
-    permissions:
-      contents: read # compare commits
-      actions: write # re-run failed jobs once, read runs and their journey reports, start the journeys revert
-      checks: read # a job's annotations: a cancel by the job time limit counts as red
-      issues: write # open, comment on and close the break issues
-      pull-requests: write # read whether a pull request is open on a head; close an automatic revert main no longer needs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Compare with the earlier runs and act on a break
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
-          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: node tooling/ci/post-merge-trust.mjs
-      - name: Start the journeys revert on a confirmed break
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: node tooling/ci/journeys-revert.mjs trigger
-      - name: Close an automatic revert main no longer needs
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: node tooling/ci/journeys-revert.mjs spent
-      - name: Start main's next journeys run when none is coming
-        if: ${{ !cancelled() && github.event.workflow_run.conclusion == 'failure' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: node tooling/ci/journeys-next.mjs
-
-  revert-refresh:
-    name: Rebase an open automatic revert whose checks are red
-    if: github.event.workflow_run.name == 'CI' && github.event.workflow_run.event == 'push'
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 10 # healthy run: seconds
-    environment: ci-review
     permissions:
-      contents: read
-      actions: read # the revert's runs
-      pull-requests: read # the open pull requests
-      issues: read # a revert's timeline: how many times it was rebased
+      contents: read # the commits between two runs
+      actions: read # main's runs, their jobs and reports
+      pull-requests: write # the comment on the pull request
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,11 +40,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Rebase each open automatic revert whose checks are red
+      - name: Tell it what fails
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
-        run: node tooling/ci/journeys-revert.mjs refresh
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
+        run: node tooling/ci/main-trust.mjs "$RUN"
 
   refresh:
     name: Bring waiting pull requests up to date with main
@@ -136,49 +67,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
         run: node tooling/ci/stale-refresh.mjs
-
-  revive:
-    name: Re-run a journeys run on main that has no report
-    if: >-
-      github.event_name == 'schedule' ||
-      (github.event.workflow_run.name == 'CI' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15 # healthy run: a report read of a few seconds per red main run of the last day
-    permissions:
-      contents: read
-      actions: write # read runs and their journey reports, re-run failed jobs
-      issues: write # name a run still without a report after its last try
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Re-run or name a finished main run without a report
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/journeys-revive.mjs
-
-  back:
-    name: Start the journeys alone on main
-    if: github.event_name == 'push' && github.run_attempt == 1
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
-    permissions:
-      contents: read
-      actions: write # start main-bisect.yml; read main's red journeys run's report
-      pull-requests: read # the revert's own pull request
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Start them
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.sha }}
-          SUBJECT: ${{ github.event.head_commit.message }}
-        run: node tooling/ci/journeys-revert.mjs confirm
 
   words:
     name: The journey list follows the words

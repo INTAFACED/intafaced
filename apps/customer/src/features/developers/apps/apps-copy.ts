@@ -3,7 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   eyebrow: 'Developers',
   title: 'Registered apps',
-  lead: 'Register an app that signs people in with their Intafaced account. Each person decides what the app may see; you never get their password.',
+  lead: 'Register an app that signs people in with their INTAFACED account. Each person decides what the app may see; you never get their password.',
   signedOutTitle: 'Sign in to register an app',
   signedOutBody: 'Apps belong to your account.',
   signIn: 'Sign in',

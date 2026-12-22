@@ -209,7 +209,6 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2022',
-      sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
       assetsInlineLimit,
       rolldownOptions: {
         treeshake: {

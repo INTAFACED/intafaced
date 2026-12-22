@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { ReadingTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useDataEnv, useSource } from '../../../data/hooks';
 import { refusalCopy } from '../../../data';
 import type { Loadable } from '../../../data/types';
 import { rulebookFetcher, rulebookTime, type Rulebook } from './rulebook-data';
 import { rulebookCopy } from './rulebook-copy';
+import { RulebookDesk } from './RulebookDesk';
 
 export function RulebookRoom() {
   const env = useDataEnv();
@@ -14,6 +16,7 @@ export function RulebookRoom() {
 
 function RulebookView({ load }: { load: Loadable<Rulebook> }) {
   const { t, renderedLocale } = rulebookCopy.useCopy();
+  if (useAppProduct() === 'desktop') return <RulebookDesk load={load} />;
   const at = (iso: string) => rulebookTime(iso, renderedLocale);
   const data = load.status === 'ready' ? load.data : null;
   const current = data?.current.published ? data.current : null;

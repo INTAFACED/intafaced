@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"current\":null,\"versions\":[]}"
   },
-  "blank GET /rulebook/versions valid svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"current\":null,\"versions\":[]}"
-  },
   "blank GET /rulebook/versions valid svc-ledger": {
     "status": 200,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"current\":null,\"versions\":[]}"
   },
   "set GET /rulebook/versions valid svc-trade": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"current\":null,\"versions\":[]}"
-  },
-  "set GET /rulebook/versions valid svc-execution": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"current\":null,\"versions\":[]}"

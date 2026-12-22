@@ -28,7 +28,6 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
     'token',
     'market',
     'blueprint',
-    'execution',
     'mining-pool',
     'dex',
     'campaigns',

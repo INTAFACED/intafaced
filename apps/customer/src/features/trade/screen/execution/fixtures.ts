@@ -1,7 +1,7 @@
 import type { Order } from '../../trade-api';
 import type { AlgoParent, AlgoPolicy, AlgoProgress, BatchItem } from '../rooms/api';
 import type { AlgoWindow } from './blotter';
-import type { ExecMarket, Spine } from './data';
+import type { ExecMarket } from './data';
 
 export const TEST_NOW = 1_760_000_000_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -160,14 +160,4 @@ export const TEST_ORDERS = {
   scaledClosed: order('o-2', { clientOrderId: 'scl-tst1-2', status: 'canceled', timestamp: TEST_NOW - 590_000 }),
   algoChild: order('o-9', { clientOrderId: null, type: 'market', price: null, timestamp: TEST_NOW - 300_000 }),
   manual: order('o-8', { clientOrderId: 'man-1', side: 'sell', timestamp: TEST_NOW - 5_000_000 }),
-};
-
-export const TEST_SPINE: Spine = {
-  doors: [
-    { id: 'TEST-door-1', module: 'execution.plan', kind: 'plan', inventsQuotes: false, callerSubmit: false },
-    { id: 'TEST-door-2', module: 'execution.route', kind: 'route', inventsQuotes: false, callerSubmit: true },
-  ],
-  sorUsesVenueAdapterPlanRoute: true,
-  externalOnly: true,
-  houseInternalRefuse: true,
 };
