@@ -899,6 +899,17 @@
                 "markPrice": {
                   "type": "string"
                 },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["mark", "bid", "ask", "last"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "firedAt": {
                   "type": "string"
                 },
