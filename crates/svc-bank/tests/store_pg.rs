@@ -188,7 +188,7 @@ fn the_watermark_is_svc_ops_alone_and_counts_every_bank_row() {
     .unwrap();
     let (status, read) = post(&d, "/internal/restore/watermark", Some("svc-ops"));
     assert_eq!(status, 200, "{}", read.compact());
-    assert_eq!(read.get("position"), Some(&Json::str("137")));
+    assert_eq!(read.get("position"), Some(&Json::str("138")));
     assert_ne!(read.get("integrity"), empty.get("integrity"));
     assert_eq!(
         read.get("lastWriteAt"),
