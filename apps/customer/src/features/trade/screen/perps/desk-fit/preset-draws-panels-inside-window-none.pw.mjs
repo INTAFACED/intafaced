@@ -16,7 +16,7 @@ const PRESETS = [
   { tab: 'P&L', panels: ['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket'] },
   {
     tab: 'Options',
-    panels: ['perps-account', 'perps-markets', 'perps-orders', 'perps-chart', 'perps-option-chain', 'perps-blotter', 'perps-ticket'],
+    panels: ['perps-account', 'perps-blotter', 'perps-markets', 'perps-chart', 'perps-option-chain', 'perps-ticket', 'perps-orders'],
   },
 ];
 
