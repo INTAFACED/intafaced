@@ -327,7 +327,7 @@ export function RoomTable({
         const refused = (title: string, describedBy?: string) => (
           <span className="app-gridactions">
             <Key variant="grey" aria-disabled="true" aria-label={aria} aria-describedby={describedBy} title={title}>
-              {text}
+              {UNKNOWN}
             </Key>
           </span>
         );

@@ -81,11 +81,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let out = if args.first().map(String::as_str) == Some("migrate") {
         let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| migrate::DEFAULT_URL.to_owned());
-        migrate::run(
-            &url,
-            args.iter().any(|a| a == "--down"),
-            &mut std::io::stdout(),
-        )
+        migrate::run(&url, &mut std::io::stdout())
     } else {
         run()
     };
