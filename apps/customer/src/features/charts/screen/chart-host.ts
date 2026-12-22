@@ -16,7 +16,7 @@ export interface ChartSeries {
   applyOptions(options: Record<string, unknown>): void;
   createPriceLine(options: Record<string, unknown>): unknown;
   removePriceLine(line: unknown): void;
-  priceLines(): ReadonlyArray<{ options(): { price: number; axisLabelVisible: boolean } }>;
+  priceLines(): ReadonlyArray<{ options(): { price: number; axisLabelVisible: boolean; title?: string } }>;
   attachPrimitive(primitive: unknown): void;
   detachPrimitive(primitive: unknown): void;
   priceToCoordinate(price: number): number | null;
@@ -48,6 +48,9 @@ export interface ChartApi {
   timeScale(): {
     fitContent(): void;
     applyOptions(options: Record<string, unknown>): void;
+    options(): { barSpacing: number; rightOffsetPixels?: number };
+    scrollPosition(): number;
+    scrollToPosition(position: number, animated: boolean): void;
     scrollToRealTime(): void;
     timeToCoordinate(time: number): number | null;
     coordinateToTime(x: number): number | null;

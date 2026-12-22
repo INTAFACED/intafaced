@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import {
   DESK_MARKET_KINDS,
   OPTION_TIMES_IN_FORCE,
@@ -13,7 +14,10 @@ import { optionsCopy } from '../options/copy';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import {
   DISPLAY_DEFAULTS,
+  holdsToClose,
   keptSettings,
+  notSavedKey,
+  withHoldToClose,
   withOrderDefault,
   withoutOrderDefaults,
   type DeskSettingsRecord,
@@ -22,12 +26,20 @@ import {
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { withDeskReset } from './desk-reset';
-import { CheckRow, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
+import { TicketDefaultRows } from './TicketDefaultRows';
+import { ticketDefaultsCopy } from './ticket-defaults-copy';
+import { WITHOUT_TICKET_DEFAULTS, useTicketDefaultsRecord } from './ticket-defaults';
+import { CheckRow, OverlaySelect, ResetKey, SwitchRow, useSwitchNote } from './overlay-parts';
 import { DailyLossRule } from '../../risk/DailyLossParts';
 import { LossCooldownRule } from '../../risk/CooldownParts';
 import { TradeLimitRule } from '../../risk/TradeLimitParts';
 import { dailyLossCopy } from '../../risk/daily-loss-copy';
 import { SocialAccountPage, SocialPrivacyPage } from './DeskSocial';
+
+export interface DeskKeyMarket {
+  readonly kind: DeskMarketKind;
+  readonly symbol: string;
+}
 
 export type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'social-privacy' | 'social-account' | 'reset';
 
@@ -80,6 +92,7 @@ export default function SettingsDialog({
   onClose,
   record,
   owner,
+  market,
   returnTo,
 }: {
   page: Page;
@@ -87,6 +100,7 @@ export default function SettingsDialog({
   onClose: () => void;
   record: DeskSettingsRecord;
   owner: string | null;
+  market: DeskKeyMarket | null;
   returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
@@ -129,7 +143,7 @@ export default function SettingsDialog({
           {page === 'display' ? (
             <DisplayPage />
           ) : page === 'orders' ? (
-            <OrdersPage record={record} />
+            <OrdersPage record={record} market={market} />
           ) : page === 'daily-loss' ? (
             <DailyLossPage owner={owner} />
           ) : page === 'social-privacy' ? (
@@ -170,36 +184,42 @@ function DailyLossPage({ owner }: { owner: string | null }) {
 function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
+  const phone = useAppProduct() === 'phone';
+  const said = useSwitchNote();
   return (
     <div data-testid="perps-settings-display">
-      <div className="lo-field">
-        <div className="lo-section-title">{t('Theme')}</div>
-        <OverlaySelect
-          label={t('Theme')}
-          value="dark"
-          options={[{ value: 'dark', label: t('Theme dark') }]}
-          title={t('Theme note')}
-          testId="perps-settings-theme"
-        />
-      </div>
-      <div className="lo-stack-gap" />
+      {phone ? (
+        <>
+          <div className="lo-field">
+            <div className="lo-section-title">{t('Theme')}</div>
+            <OverlaySelect
+              label={t('Theme')}
+              value="dark"
+              options={[{ value: 'dark', label: t('Theme dark') }]}
+              title={t('Theme note')}
+              testId="perps-settings-theme"
+            />
+          </div>
+          <div className="lo-stack-gap" />
+        </>
+      ) : null}
       <SwitchRow
         label={t('Accessible colours')}
-        help={t('Accessible colours note')}
+        {...said(t('Accessible colours note'))}
         checked={view.accessibleColours}
         onChange={(next) => savePreferences({ accessibleColours: next })}
         testId="perps-settings-accessible"
       />
       <SwitchRow
         label={t('Privacy mode')}
-        help={t('Privacy mode note')}
+        {...said(t('Privacy mode note'))}
         checked={view.hideBalances}
         onChange={(next) => savePreferences({ hideBalances: next })}
         testId="perps-settings-privacy"
       />
       <SwitchRow
         label={t('Single keys')}
-        help={t('Single keys note')}
+        {...said(t('Single keys note'))}
         checked={view.deskKeys}
         onChange={(next) => savePreferences({ deskKeys: next })}
         testId="perps-settings-desk-keys"
@@ -233,18 +253,20 @@ function DisplayPage() {
 
 function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => void }) {
   const { t } = perpsSettingsCopy.useCopy();
+  const tickets = useTicketDefaultsRecord();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const loading = record.record.status === 'loading';
   const confirm = async () => {
     setProblem(null);
     setBusy(true);
-    const done = await record.change((value) => withDeskReset(value, record.chartDefaults));
+    const cleared = tickets && 'value' in tickets.record ? await tickets.change(WITHOUT_TICKET_DEFAULTS) : { ok: true as const };
+    const done = cleared.ok ? await record.change((value) => withDeskReset(value, record.chartDefaults)) : cleared;
     setBusy(false);
     if (done.ok) {
       savePreferences(DISPLAY_DEFAULTS);
       back();
-    } else setProblem(t('Not saved', { code: done.code }));
+    } else setProblem(t(notSavedKey(done.code)));
   };
   return (
     <div data-testid="perps-settings-reset" role="group" aria-label={t('Reset title')}>
@@ -282,15 +304,31 @@ const OPTION_TIF_WORDS = { GTC: 'Good till cancelled', IOC: 'Fill now or cancel'
 const NOT_CHOSEN = '';
 const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => Number(b === 'perpetual') - Number(a === 'perpetual'));
 
-function OrdersPage({ record }: { record: DeskSettingsRecord }) {
+function OrdersPage({ record, market }: { record: DeskSettingsRecord; market: DeskKeyMarket | null }) {
   const { t } = perpsSettingsCopy.useCopy();
+  const ticketWords = ticketDefaultsCopy.useCopy().t;
+  const desktop = useAppProduct() === 'desktop';
+  const kept = useTicketDefaultsRecord();
+  const tickets = desktop ? kept : null;
+  const [undone, setUndone] = useState(0);
   const tif = futuresVenueCopy.useCopy().t;
   const option = optionsCopy.useCopy().t;
   const [problem, setProblem] = useState<string | null>(null);
   const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue) => {
     setProblem(null);
     const done = await record.change(update);
-    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
+    if (!done.ok) setProblem(t(notSavedKey(done.code)));
+  };
+  const writeTickets = async (update: Parameters<NonNullable<typeof tickets>['change']>[0]) => {
+    if (!tickets) return;
+    setProblem(null);
+    const done = await tickets.change(update);
+    if (!done.ok) setProblem(t(notSavedKey(done.code)));
+  };
+  const reset = async () => {
+    await write(withoutOrderDefaults);
+    if (tickets && 'value' in tickets.record) await writeTickets(WITHOUT_TICKET_DEFAULTS);
+    setUndone((times) => times + 1);
   };
   const { record: held } = record;
   if (held.status === 'loading') return <p role="status">{t('Loading')}</p>;
@@ -310,6 +348,15 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   ];
   return (
     <div data-testid="perps-settings-orders">
+      {desktop ? (
+        <SwitchRow
+          label={t('Hold to close')}
+          why={t('Hold to close note')}
+          checked={holdsToClose(held) === true}
+          onChange={(next) => void write((v) => withHoldToClose(v, next))}
+          testId="perps-settings-hold-to-close"
+        />
+      ) : null}
       {KINDS.map((kind) => {
         const name = t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot');
         return (
@@ -342,6 +389,16 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
                 onChange={(next) => void write((v) => withOrderDefault(v, kind, { sizeUnit: next === 'quote' ? 'quote' : 'base' }))}
               />
             </div>
+            {tickets ? (
+              <TicketDefaultRows
+                kind={kind}
+                name={name}
+                shown={market?.kind === kind ? market.symbol : null}
+                tickets={tickets}
+                write={writeTickets}
+                undone={undone}
+              />
+            ) : null}
           </section>
         );
       })}
@@ -359,6 +416,7 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
         </div>
       </section>
       <p className="lo-disclosure">{t('Orders note')}</p>
+      {tickets ? <p className="lo-disclosure">{ticketWords('Note')}</p> : null}
       {held.status === 'signed-out' ? (
         <p className="lo-disclosure" data-testid="perps-settings-orders-signed-out">
           {t('Signed out')}
@@ -369,7 +427,7 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
           {problem}
         </p>
       ) : null}
-      <ResetKey testId="perps-settings-orders-reset" onClick={() => void write(withoutOrderDefaults)}>
+      <ResetKey testId="perps-settings-orders-reset" onClick={() => void reset()}>
         {t('Reset')}
       </ResetKey>
     </div>

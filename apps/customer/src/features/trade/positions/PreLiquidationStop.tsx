@@ -3,12 +3,24 @@ import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { usePolled } from '../../protocol';
 import { useFocusOn } from '../../../shared/focus-on';
+import { marketName } from '../../../data';
+import { signExitOnce, useArmReview, useDropReview } from '../screen/futures/exit-reviews';
+import { ArmReview, DropReview } from '../screen/futures/ProtectReview';
+import type { CancelTerms } from '../screen/futures/stop-cover';
 import { closingSide, protectionClientId } from '../screen/futures/venue-protect-logic';
 import { refusalOf, useExitSigner, useSignPrepared } from '../screen/futures/VenueProtect';
 import { compareDecimal } from '../../../data/decimal';
-import { draftId, keys, type ProtectionView, type VenueMarket, type VenuePosition, type VenueUp } from '../venue-api';
+import {
+  draftId,
+  keys,
+  type ProtectionRequest,
+  type ProtectionView,
+  type VenueMarket,
+  type VenuePosition,
+  type VenueUp,
+} from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { outcomeText, useVenueApi, useWhenConnected, type RunAction } from '../venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected, type ActionResult, type RunAction } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
 import { Known } from '../venue/volt/VoltVenue';
 import { marginRatio, preLiquidationStop } from './positions-math';
@@ -90,7 +102,7 @@ export function PreLiquidationStopPanel({
   const exitSigner = useExitSigner(owner);
   const [level, setLevel] = useState('');
   const [said, setSaid] = useState<{ tone: 'ok' | 'refused'; text: string } | null>(null);
-  const busy = useRef(false);
+  const [sending, setSending] = useState(false);
   const press = useRef<{ level: string; id: string } | null>(null);
   const words = { venue: on.name, symbol: position.symbol, desk: desk.name };
   const bringIntoView = useFocusOn<HTMLHeadingElement>(`${on.id}:${position.symbol}`);
@@ -119,70 +131,99 @@ export function PreLiquidationStopPanel({
   const stop = resting === 'unread' ? undefined : resting;
   const ready = !blocked && !unread && !stop && at?.ok === true && bpsOf(typed) !== null;
 
-  async function set() {
-    if (busy.current || !ready || !at?.ok) return;
-    setSaid(null);
-    if (!press.current || press.current.level !== typed) press.current = { level: typed, id: protectionClientId(Date.now(), 0) };
-    busy.current = true;
+  const requestOn = (levelBps: bigint, typedLevel: string, id: string) => (now: VenuePosition | null) => {
+    if (!now || now.side !== position.side) return { why: t('plsGone') };
+    const found = preLiquidationStop(now, typedLevel, market?.tickSize ?? '0');
+    if (!found.ok) return { why: t(`plsWhy_${found.why}`, words) };
+    const chosen = exitSigner();
+    if ('refusal' in chosen) return { why: chosen.refusal.message };
+    return {
+      signer: chosen.signer,
+      owner,
+      symbol: now.symbol,
+      kind: 'stop_loss' as const,
+      side: closingSide(now.side),
+      quantity: now.size,
+      triggerPrice: found.trigger,
+      triggerSource: 'mark' as const,
+      clientOrderId: idOf(levelBps, id),
+    };
+  };
+
+  const telling = async (send: () => Promise<{ tone: 'ok' | 'refused'; text: string }>) => {
+    setSending(true);
     try {
-      if (builder && (await unapproved())) {
-        const approved = await run(
-          { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-          { actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, desk.id, draftId()), venueId: desk.id },
-        );
-        approval.reload();
-        const refusedApproval = refusalOf(approved, (r) => outcomeText(v, r));
-        if (refusedApproval) return setSaid({ tone: 'refused', text: refusedApproval.message });
-      }
-      const chosen = exitSigner();
-      if ('refusal' in chosen) return setSaid({ tone: 'refused', text: chosen.refusal.message });
-      const clientOrderId = idOf(bpsOf(typed)!, press.current.id);
-      const created = await connected(() =>
-        api.createProtection({
-          signer: chosen.signer,
-          owner,
-          symbol: position.symbol,
-          kind: 'stop_loss',
-          side: closingSide(position.side),
-          quantity: position.size,
-          triggerPrice: at.trigger,
-          triggerSource: 'mark',
-          clientOrderId,
-        }),
-      );
-      if (!created.ok) return setSaid({ tone: 'refused', text: created.message });
-      if (created.data.restsOn !== 'venue') return setSaid({ tone: 'refused', text: t('plsWhy_noMark', words) });
-      const answer = await sign(created.data);
-      const refused = refusalOf(answer, (r) => outcomeText(v, r));
-      if (refused) return setSaid({ tone: 'refused', text: refused.message });
-      press.current = null;
-      setLevel('');
-      setSaid({ tone: 'ok', text: t('plsSetDone', { ...words, trigger: at.trigger }) });
+      setSaid(await send());
     } finally {
-      busy.current = false;
+      setSending(false);
       onDone();
     }
+  };
+
+  const arming = useArmReview({
+    owner,
+    symbol: position.symbol,
+    mark: market?.mark,
+    send: ({ request }) => telling(() => set(request)),
+  });
+  const dropping = useDropReview({
+    owner,
+    symbol: position.symbol,
+    send: ({ protection, terms }) => telling(() => remove(protection, terms)),
+  });
+  const busy = sending || arming.stage !== 'idle' || dropping.stage !== 'idle';
+
+  function askSet() {
+    if (busy || !ready) return;
+    setSaid(null);
+    if (press.current?.level !== typed) press.current = { level: typed, id: protectionClientId(Date.now(), 0) };
+    void arming.open({ where: 'venue', requestOn: requestOn(bpsOf(typed)!, typed, press.current.id) });
   }
 
-  async function remove() {
-    if (busy.current || !stop?.protection.actionKey) return;
-    setSaid(null);
-    busy.current = true;
-    try {
-      const answer = await run(
-        { kind: 'cancel_order', symbol: position.symbol, clientOrderKey: stop.protection.actionKey },
-        { venueId: on.id, removesStop: true },
+  async function set(request: ProtectionRequest): Promise<{ tone: 'ok' | 'refused'; text: string }> {
+    if (builder && (await unapproved())) {
+      const approved = await run(
+        { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+        { actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, desk.id, draftId()), venueId: desk.id },
       );
-      const refused = refusalOf(answer, (r) => outcomeText(v, r));
-      setSaid(refused ? { tone: 'refused', text: refused.message } : { tone: 'ok', text: t('plsRemoved', words) });
-    } finally {
-      busy.current = false;
-      onDone();
+      approval.reload();
+      const refusedApproval = refusalOf(approved, (r) => outcomeText(v, r));
+      if (refusedApproval) return { tone: 'refused', text: refusedApproval.message };
     }
+    const created = await connected(() => api.createProtection(request));
+    if (!created.ok) return { tone: 'refused', text: created.message };
+    if (created.data.restsOn !== 'venue') return { tone: 'refused', text: t('plsWhy_noMark', words) };
+    const refused = refusalOf(await signExitOnce(sign, created.data, request), (r) => outcomeText(v, r));
+    if (refused) return { tone: 'refused', text: refused.message };
+    press.current = null;
+    setLevel('');
+    return { tone: 'ok', text: t('plsSetDone', { ...words, trigger: request.triggerPrice ?? '—' }) };
   }
+
+  async function remove(protection: ProtectionView, terms: CancelTerms): Promise<{ tone: 'ok' | 'refused'; text: string }> {
+    const unknown: ActionResult = { kind: 'unknown', clientOrderId: protection.venueClientOrderId ?? null, nonce: null, cancel: true };
+    const answer = await run(
+      { kind: 'cancel_order', symbol: position.symbol, clientOrderKey: protection.actionKey! },
+      { venueId: on.id, ...terms },
+    ).catch(() => unknown);
+    const refused = refusalOf(answer, (r) => outcomeText(v, r));
+    return refused ? { tone: 'refused', text: refused.message } : { tone: 'ok', text: t('plsRemoved', words) };
+  }
+
+  const reviewed = market ?? { symbol: position.symbol, baseAsset: marketName(position.symbol).split('-')[0]!, quoteAsset: '' };
+  const problem = arming.shown || dropping.shown ? null : (arming.problem ?? dropping.problem);
 
   return (
     <section className="lt-stack" aria-label={t('plsTitle', words)} data-testid="pre-liquidation-stop-panel">
+      {arming.shown ? (
+        <ArmReview
+          review={arming}
+          shown={arming.shown}
+          market={reviewed}
+          note={builder && approval.data === true ? t('plsApprove', { ...words, fee: builder.feeBps }) : undefined}
+        />
+      ) : null}
+      {dropping.shown ? <DropReview review={dropping} shown={dropping.shown} market={reviewed} /> : null}
       <h3 ref={bringIntoView} tabIndex={-1}>
         {t('plsTitle', words)}
       </h3>
@@ -229,7 +270,15 @@ export function PreLiquidationStopPanel({
       ) : stop ? (
         <>
           <p className="lt-hint">{t('plsWhy_replace')}</p>
-          <Button tone="secondary" onClick={() => void remove()}>
+          <Button
+            tone="secondary"
+            busy={dropping.stage === 'reading'}
+            disabled={busy || !stop.protection.actionKey}
+            onClick={() => {
+              setSaid(null);
+              void dropping.open(stop.protection.id);
+            }}
+          >
             {t('plsRemove')}
           </Button>
         </>
@@ -248,14 +297,14 @@ export function PreLiquidationStopPanel({
               {t('plsApprove', { ...words, fee: builder.feeBps })}
             </p>
           ) : null}
-          <Button onClick={() => void set()} disabled={!ready}>
+          <Button busy={arming.stage === 'reading'} onClick={askSet} disabled={!ready || busy}>
             {t('plsSet')}
           </Button>
         </>
       )}
-      {said?.tone === 'refused' ? (
+      {problem !== null || said?.tone === 'refused' ? (
         <p className="lt-refusal" role="alert" data-testid="pre-liquidation-stop-said">
-          {said.text}
+          {problem ?? said?.text}
         </p>
       ) : null}
       {said?.tone === 'ok' ? (

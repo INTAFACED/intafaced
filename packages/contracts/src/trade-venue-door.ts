@@ -66,11 +66,14 @@ export const venueStatusSchema = z.union([
       .optional(),
     builderAddress: address.nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
+    reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
+    exitsWithEntry: z.boolean().optional(),
+    entersOnTrigger: z.boolean().optional(),
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
     withdrawalChainId: z.number().int().positive().nullable().optional(),
     scheduledCancel: z
@@ -136,6 +139,13 @@ export const venuePriceBandSchema = z.object({
   reason: z.string().nullable(),
 });
 export type VenuePriceBand = z.infer<typeof venuePriceBandSchema>;
+
+export const venueMarketNamesSchema = z.object({
+  display: z.string().min(1).max(32).nullable(),
+  words: z.array(z.string().min(1).max(32)).max(8),
+});
+export type VenueMarketNames = z.infer<typeof venueMarketNamesSchema>;
+const marketNames = venueMarketNamesSchema.optional().catch(undefined);
 
 export const venueMarketSchema = z.object({
   symbol: z.string(),
@@ -228,6 +238,7 @@ export const venueMarketSchema = z.object({
   zoneOrderCap: decimalSchema.nullable().optional(),
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  names: marketNames,
 });
 export type VenueMarket = z.infer<typeof venueMarketSchema>;
 export type VenueMarginTier = Extract<NonNullable<VenueMarket['marginTiers']>, { known: true }>['value'][number];
@@ -427,6 +438,8 @@ export const venueOrderSchema = z.object({
     })
     .nullable()
     .optional(),
+  waitsForEntry: z.boolean().optional(),
+  parentClientOrderId: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
   origin: venueOrderOriginSchema.optional(),
   originRef: z.string().nullable().optional(),
@@ -553,6 +566,11 @@ export const venueIsolatedMarginSchema = z.object({
 });
 export type VenueIsolatedMargin = z.infer<typeof venueIsolatedMarginSchema>;
 
+const venueMarginTiersSchema = z.array(
+  z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema }),
+);
+export const venueRiskLimitsSchema = z.object({ symbol: z.string(), tiers: venueMarginTiersSchema.nullable() });
+
 export const venueAccountSummarySchema = z.object({
   asset: z.string().brand<'venueWithdrawalAsset'>(),
   equity: signedDecimalSchema,
@@ -574,9 +592,7 @@ export const venueAccountSummarySchema = z.object({
     .nullable()
     .optional(),
   marginMode: z.enum(['isolated', 'cross']).optional(),
-  crossTiers: maybeKnown(
-    z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
-  ).optional(),
+  crossTiers: maybeKnown(venueMarginTiersSchema).optional(),
   collateral: maybeKnown(
     z.array(
       z.object({ asset: z.string(), amount: decimalSchema, value: decimalSchema, haircut: decimalSchema, creditValue: decimalSchema }),
@@ -818,6 +834,7 @@ export const venueMarketStateSchema = z.object({
   zoneOrderCap: decimalSchema.nullable().optional(),
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  names: marketNames,
   maxLeverage: decimalSchema.nullable().optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
   openInterest: decimalSchema.nullable().optional(),
@@ -922,6 +939,7 @@ export const venuePreviewSchema = z.object({
     .nullable()
     .optional(),
   fill: maybeKnown(z.object({ amount: decimalSchema, averagePrice: decimalSchema.nullable() })).optional(),
+  atTrigger: z.object({ holds: maybeKnown(decimalSchema) }).optional(),
   perpetual: z
     .object({
       leverageBps: z.number().int().positive(),
@@ -1054,6 +1072,7 @@ export const preparedAnswerSchema = z.object({
     venueClientOrderId: z.string().nullable(),
     typedData: typedDataSchema,
     digest: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    expiresAtMs: z.number().int().optional(),
   }),
   reused: z.boolean(),
   signed: z.boolean(),
