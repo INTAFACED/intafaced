@@ -26,7 +26,16 @@ function Wallet() {
 function Unowned() {
   const { t } = journalRecordsCopy.useCopy();
   return (
-    <RecordsFrame room="journal" sub={t('sub')} side={<Wallet />}>
+    <RecordsFrame
+      room="journal"
+      sub={t('sub')}
+      side={
+        <>
+          <Wallet />
+          <JournalHow />
+        </>
+      }
+    >
       <JournalConnect />
     </RecordsFrame>
   );

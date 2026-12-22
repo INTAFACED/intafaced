@@ -148,19 +148,15 @@ export function ViewDesk({
           </div>
           <Stats items={stats} label={t('savedWhere')} />
         </section>
-        <PaneRow fill cols="minmax(0, 2fr) minmax(0, 1fr)">
-          <PaneStack>
-            <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-              <div className="acc-old acc-column acc-settings">{general}</div>
-              <div className="acc-old acc-column acc-settings">{trading}</div>
-            </PaneRow>
-            <ChoicesPane choices={choices} />
-          </PaneStack>
+        <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)">
+          <div className="acc-old acc-column acc-settings">{general}</div>
+          <div className="acc-old acc-column acc-settings">{trading}</div>
           <PaneStack>
             <div className="acc-old acc-column acc-settings">{side}</div>
             <ReachPane facts={facts} kept={kept} />
           </PaneStack>
         </PaneRow>
+        <ChoicesPane choices={choices} />
       </Workspace>
     </AccountDesk>
   );

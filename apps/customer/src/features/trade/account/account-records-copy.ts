@@ -14,7 +14,7 @@ export const accountRecordsCopy = defineCopy('trade.account.records', {
   connectTitle: 'Connect the wallet that owns your trading account',
   reading: 'Reading',
   valueTitle: 'Account value',
-  valueSub: '30 days, from {venue}',
+  valueSub: '30 days',
   valueStart: '30 days ago',
   valueNow: 'Now',
   valueChange: 'Change',

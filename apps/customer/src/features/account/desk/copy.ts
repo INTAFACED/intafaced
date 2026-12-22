@@ -47,7 +47,7 @@ const messages = {
   stateLimited: 'Limited',
   stateClosed: 'Closing',
   stateFrozen: 'Frozen by you',
-  everyAction: 'Nothing held on it',
+  everyAction: 'Nothing held',
   heldActions: { one: '{count} action held', other: '{count} actions held' },
   approvedOn: 'Approved {date}',
   noRequest: 'No request yet',

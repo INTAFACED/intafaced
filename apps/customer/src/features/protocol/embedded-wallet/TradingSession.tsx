@@ -314,9 +314,11 @@ export function TradingSession(props: {
   client: EmbeddedWalletClient | null;
   providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
   t: T;
+  lead?: boolean;
 }) {
   const { timeZone } = usePreferences();
-  const { api, userId, wallet, client, providerFailure, t } = props;
+  const { api, userId, wallet, client, providerFailure, t, lead } = props;
+  const tone = (main: boolean) => (lead === undefined || (lead && main) ? 'primary' : 'secondary');
   const owner = wallet.address.toLowerCase();
   const venue = useMemo(() => createTradingSessionApi(api), [api]);
   const [epoch, setEpoch] = useState(0);
@@ -689,7 +691,7 @@ export function TradingSession(props: {
                 {t('builderReading')}
               </p>
             ) : (
-              <Button tone="primary" disabled={busy || !client} onClick={() => void approveBuilder()}>
+              <Button tone={tone(true)} disabled={busy || !client} onClick={() => void approveBuilder()}>
                 {t('builderApprove')}
               </Button>
             )}
@@ -769,7 +771,7 @@ export function TradingSession(props: {
               {t('orderPrice')}{' '}
               <input inputMode="decimal" value={order.price} onChange={(e) => setOrder({ ...order, price: e.target.value })} />
             </label>{' '}
-            <Button tone="primary" disabled={busy || !symbol || !builderApproved || orphaned !== null} onClick={() => void place()}>
+            <Button tone={tone(true)} disabled={busy || !symbol || !builderApproved || orphaned !== null} onClick={() => void place()}>
               {t('orderPlace')}
             </Button>
             {placed.length ? (
@@ -782,7 +784,7 @@ export function TradingSession(props: {
               </ol>
             ) : null}
           </section>
-          <Button tone="primary" disabled={busy || !client} onClick={() => void end()}>
+          <Button tone={tone(false)} disabled={busy || !client} onClick={() => void end()}>
             {t('sessionEnd')}
           </Button>
         </>
@@ -790,7 +792,11 @@ export function TradingSession(props: {
         <>
           {why ? <p role="status">{why}</p> : <p>{t('sessionAbout', { venue: venueName })}</p>}
           {!sessionRead ? <p role="status">{t('sessionReading')}</p> : null}
-          <Button tone="primary" disabled={busy || !client || !sessionRead} onClick={() => void start()}>
+          <Button
+            tone={tone(builderApproved || !doorReady.builder)}
+            disabled={busy || !client || !sessionRead}
+            onClick={() => void start()}
+          >
             {state === 'none' || state === 'awaiting_signature' || state === 'approving' ? t('sessionStart') : t('sessionStartNew')}
           </Button>
         </>

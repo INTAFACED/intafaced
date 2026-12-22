@@ -6,7 +6,7 @@ import { DailyLossRule } from './DailyLossParts';
 import { LossCooldownRule } from './CooldownParts';
 import { TradeLimitRule } from './TradeLimitParts';
 import { useCoolDown, useDailyLoss, useTradeLimit, type CoolDownView, type DailyLossView, type TradeLimitView } from './daily-loss-source';
-import { RulesCloses, RulesConnect, RulesHow, RulesStrip } from './RulesPanes';
+import { RulesCloses, RulesConnect, RulesHow, RulesStrip, RulesWeek } from './RulesPanes';
 import { rulesRecordsCopy } from './rules-records-copy';
 
 export default function RulesRecords({ off }: { off: ReactNode }) {
@@ -69,6 +69,7 @@ function Owned({ owner }: { owner: string }) {
           <TradeLimitRule owner={owner} />
         </div>
       </div>
+      <RulesWeek fills={account.fills.data?.value ?? null} cap={daily?.active?.limit ?? null} asset={daily?.asset ?? ''} />
     </RecordsFrame>
   );
 }

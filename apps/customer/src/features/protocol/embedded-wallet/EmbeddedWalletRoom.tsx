@@ -53,6 +53,7 @@ export function EmbeddedWalletRoom() {
   }, [userId, status.resource, status.reload, refusal, t]);
 
   const time = (iso: string) => stamp(iso, timeZone);
+  const backupTone = desktop ? 'secondary' : 'primary';
   const current = wallet ? 2 : busy ? 1 : 0;
   const steps = { labels: [t('stepCreate'), t('stepPasskey'), t('stepReady')], current };
 
@@ -113,6 +114,7 @@ export function EmbeddedWalletRoom() {
         client={client}
         providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
         t={t}
+        lead={desktop ? live : undefined}
       />
     ) : null;
   const ownPart = wallet ? (
@@ -122,7 +124,7 @@ export function EmbeddedWalletRoom() {
       {provider?.capabilities.export ? (
         <>
           <p data-export-once>{t('exportOnce', { provider: name })}</p>
-          <Button tone="primary" disabled={busy || !client} onClick={() => void exportKey()}>
+          <Button tone={backupTone} disabled={busy || !client} onClick={() => void exportKey()}>
             {t('exportKey')}
           </Button>
         </>
@@ -130,7 +132,7 @@ export function EmbeddedWalletRoom() {
         <p>{t('exportNone', { provider: name })}</p>
       )}{' '}
       {provider?.capabilities.recovery ? (
-        <Button tone="primary" disabled={busy || !client} onClick={() => void addRecovery()}>
+        <Button tone={backupTone} disabled={busy || !client} onClick={() => void addRecovery()}>
           {t('recoveryAdd')}
         </Button>
       ) : (
@@ -142,7 +144,7 @@ export function EmbeddedWalletRoom() {
           <h3>{t('exportTitle', { provider: name })}</h3>
           <p>{t('exportWarning')}</p>
           <pre data-exported-key>{exported}</pre>
-          <Button tone="primary" onClick={hideExported}>
+          <Button tone={backupTone} onClick={hideExported}>
             {t('exportHide')}
           </Button>
         </section>
@@ -156,6 +158,7 @@ export function EmbeddedWalletRoom() {
       client={client}
       gasSponsorCode={gasSponsorCode}
       providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
+      lead={!desktop}
     />
   ) : null;
   const createButton = wallet ? null : (
@@ -173,6 +176,7 @@ export function EmbeddedWalletRoom() {
         provider={name}
         made={wallet !== null}
         summary={summaryLines}
+        offer={provider ? { export: provider.capabilities.export, recovery: provider.capabilities.recovery } : null}
         create={createButton}
         opening={opening}
         facts={facts}

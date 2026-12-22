@@ -1,9 +1,10 @@
 import { Pane, PaneEmpty, Stats, type Stat } from '@intafaced/ui/app';
-import { add, dec, str, ZERO } from '../../../data/decimal';
+import { add, dec, str, sub, ZERO } from '../../../data/decimal';
 import { num } from '../../../data/figures';
 import { dates } from '../../../data/dates';
 import { marketName } from '../../../data/market-name';
 import { usePreferences } from '../../../shared/preferences';
+import { dayDate } from '../../../shared/time';
 import type { VenueFill } from '../venue-api';
 import { Amount, Meter, Unknown, centsText, trendOf } from '../screen/records/figures';
 import { RecordsUnowned } from '../screen/records/RecordsUnowned';
@@ -175,6 +176,84 @@ export function RulesCloses({ fills, since, cap }: { fills: readonly VenueFill[]
                     <Amount value={day} asset="" signed />
                   </td>
                   <td>{used === null ? <Unknown /> : num.share(used)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Pane>
+  );
+}
+
+const DAY_MS = 24 * 3_600_000;
+
+function totalOf(values: readonly (string | null)[]): bigint | null {
+  return values.reduce<bigint | null>((sum, value) => {
+    const part = dec(value);
+    return sum === null || part === null ? null : add(sum, part);
+  }, ZERO);
+}
+
+/** External: The last seven UTC days of fills, each with the loss the daily limit counts and how much of the limit it used. */
+export function RulesWeek({ fills, cap, asset }: { fills: readonly VenueFill[] | null; cap: string | null; asset: string }) {
+  const { t } = rulesRecordsCopy.useCopy();
+  const today = new Date().setUTCHours(0, 0, 0, 0);
+  const limit = dec(cap);
+  const days = Array.from({ length: 7 }, (_, i) => today - i * DAY_MS).map((start) => {
+    const mine = (fills ?? []).filter((f) => {
+      const at = Date.parse(f.filledAt);
+      return at >= start && at < start + DAY_MS;
+    });
+    const closes = mine.filter((f) => f.realisedPnl !== null);
+    const realised = totalOf(closes.map((f) => f.realisedPnl));
+    const fees = totalOf(mine.flatMap((f) => [f.venueFee, f.builderFee]));
+    const net = realised === null || fees === null ? null : sub(realised, fees);
+    const loss = net === null ? null : net < ZERO ? -net : ZERO;
+    return { start, fills: mine.length, closes: closes.length, realised, fees, loss };
+  });
+  return (
+    <Pane title={t('weekTitle')} sub={t('weekSub')} level={2} flush testId="rules-week">
+      {fills === null ? (
+        <PaneEmpty>{t('unread')}</PaneEmpty>
+      ) : (
+        <table className="rec-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('hDay')}</th>
+              <th scope="col">{t('hFills')}</th>
+              <th scope="col">{t('hCloses')}</th>
+              <th scope="col">{t('hResult')}</th>
+              <th scope="col">{t('hFees')}</th>
+              <th scope="col">{t('hCounted')}</th>
+              <th scope="col">{t('hUsed')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day) => {
+              const used = day.loss === null ? null : shareOf(str(day.loss), cap);
+              const reached = day.loss !== null && limit !== null && limit > ZERO && day.loss >= limit;
+              return (
+                <tr key={day.start} data-day={new Date(day.start).toISOString().slice(0, 10)}>
+                  <th scope="row">{dayDate(new Date(day.start).toISOString(), 'UTC')}</th>
+                  <td>{num.count(day.fills)}</td>
+                  <td>{num.count(day.closes)}</td>
+                  <td data-trend={day.realised === null ? undefined : trendOf(str(day.realised))}>
+                    {day.realised === null ? <Unknown /> : <Amount value={str(day.realised)} asset="" signed />}
+                  </td>
+                  <td>{day.fees === null ? <Unknown /> : <Amount value={str(day.fees)} asset="" />}</td>
+                  <td>{day.loss === null ? <Unknown /> : <Amount value={str(day.loss)} asset={asset} />}</td>
+                  <td data-reached={reached || undefined}>
+                    {limit === null ? (
+                      t('off')
+                    ) : used === null ? (
+                      <Unknown />
+                    ) : (
+                      <>
+                        <Meter value={used} tone={reached ? 'loss' : undefined} /> {num.share(used)}
+                      </>
+                    )}
+                  </td>
                 </tr>
               );
             })}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pane, PaneRow } from '@intafaced/ui/app';
+import { Pairs, Pane, PaneRow } from '@intafaced/ui/app';
 import { FlowDesk, type FlowState, type FlowSteps } from '../wallet/FlowDesk';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { venueDepositCopy } from './venue-deposit-copy';
@@ -10,10 +10,11 @@ type Props = {
   provider: string;
   made: boolean;
   summary: readonly string[];
+  offer: { export: boolean; recovery: boolean } | null;
 } & Record<'create' | 'opening' | 'facts' | 'venue' | 'session' | 'own' | 'deposit', ReactNode>;
 
 export function EmbeddedWalletDesk(props: Props) {
-  const { state, steps, provider, made, summary, create, opening, facts, venue, session, own, deposit } = props;
+  const { state, steps, provider, made, summary, offer, create, opening, facts, venue, session, own, deposit } = props;
   const { t } = embeddedWalletCopy.useCopy();
   const depositWords = venueDepositCopy.useCopy().t;
   return (
@@ -30,13 +31,28 @@ export function EmbeddedWalletDesk(props: Props) {
         steps={steps}
         sideLabel={t('summaryTitle')}
         side={
-          <Pane title={t('summaryTitle')} testId="embedded-desk-summary">
-            {summary.map((line) => (
-              <p key={line} className="wl-note">
-                {line}
-              </p>
-            ))}
-          </Pane>
+          <>
+            <Pane title={t('summaryTitle')} testId="embedded-desk-summary">
+              {summary.map((line) => (
+                <p key={line} className="wl-note">
+                  {line}
+                </p>
+              ))}
+            </Pane>
+            {offer ? (
+              <Pane title={t('offerTitle')} testId="embedded-desk-offer">
+                <Pairs
+                  label={t('offerTitle')}
+                  items={[
+                    { key: 'kept', label: t('offerKeptBy'), value: provider },
+                    { key: 'export', label: t('offerExport'), value: t(offer.export ? 'offered' : 'notOffered') },
+                    { key: 'recovery', label: t('offerRecovery'), value: t(offer.recovery ? 'offered' : 'notOffered') },
+                  ]}
+                />
+              </Pane>
+            ) : null}
+            {made && own ? <Pane testId="embedded-desk-own">{own}</Pane> : null}
+          </>
         }
         testId="embedded-desk"
       >
@@ -87,12 +103,7 @@ export function EmbeddedWalletDesk(props: Props) {
           </Pane>
         )}
         {session ? <Pane testId="embedded-desk-session">{session}</Pane> : null}
-        {made ? (
-          <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-            <Pane testId="embedded-desk-own">{own}</Pane>
-            <Pane testId="embedded-desk-deposit">{deposit}</Pane>
-          </PaneRow>
-        ) : null}
+        {made ? <Pane testId="embedded-desk-deposit">{deposit}</Pane> : null}
       </FlowDesk>
     </div>
   );

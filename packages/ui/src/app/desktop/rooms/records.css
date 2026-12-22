@@ -671,6 +671,15 @@
   .rec-unowned .rec-unknown {
     font-size: var(--app-t-body);
   }
+  .rec-unowned ~ .rec-fill:has(~ .ws-row) {
+    flex: none;
+  }
+  .rec-unowned ~ .ws-row {
+    flex: 1 1 auto;
+  }
+  .rec-unowned ~ .ws-row .rec-blank td {
+    padding-block: var(--app-sp-3);
+  }
   .rec-wallet :is(dl, dd) {
     margin: 0;
   }
@@ -931,6 +940,9 @@
 
   /* a narrow window drops what the side pane or the chosen row says too: first the venue and its parts, then the rest */
   @media (max-width: 1365px) {
+    .rec-bar-sub {
+      display: none;
+    }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
     .rec-journal [data-testid='journal-trades'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
     .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)),

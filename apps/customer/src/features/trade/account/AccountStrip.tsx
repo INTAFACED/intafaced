@@ -55,6 +55,11 @@ export function AccountWaiting() {
       stats={[r('equity'), r('free'), r('used'), r('ratio'), r('withdrawable'), r('spending')]}
       columns={[c('cAsset'), c('cFree'), c('cLocked'), c('cTotal')]}
       lead={t('connectFirst')}
+      panes={[
+        { title: r('valueTitle'), columns: [r('valueStart'), r('valueNow'), r('valueChange'), r('valueResult')] },
+        { title: r('posTitle'), columns: [c('cMarket'), c('cSide'), r('posMargin'), r('posUnrealised')] },
+        { title: r('costTitle'), columns: [r('costFunding'), r('costFees'), r('costBuilder'), r('costRealised')] },
+      ]}
     >
       <p className="rec-lead" data-testid="liquidation-line">
         {t('liquidationLine')}

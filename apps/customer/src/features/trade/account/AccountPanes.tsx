@@ -58,7 +58,7 @@ export function AccountValuePane({ owner, venueId, venueName }: Where) {
     { key: 'result', label: t('valueResult'), value: <Amount value={result} asset="" signed />, trend: trendOf(result) },
   ];
   return (
-    <Pane title={t('valueTitle')} sub={t('valueSub', { venue: venueName })} level={2} testId="account-value">
+    <Pane title={t('valueTitle')} sub={t('valueSub')} level={2} testId="account-value">
       {read.failure && !read.data ? (
         <PaneEmpty>{t('valueUnread')}</PaneEmpty>
       ) : !history ? (

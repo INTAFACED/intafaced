@@ -5,6 +5,7 @@ import {
   Grid,
   Icon,
   Mark,
+  Pairs,
   Panel,
   PFoot,
   PLine,
@@ -17,10 +18,12 @@ import {
   Workspace,
   useAppProduct,
   type IconName,
+  type Pair,
 } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/app';
 import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
-import { num } from '../../../data';
+import { num, UNKNOWN } from '../../../data';
+import { dec, str, sub } from '../../../data/decimal';
 import { leaveTo } from '../../../app/location';
 import type { ApiResult } from '../../../shared/api';
 import { lazyRoom } from '../../../shared/lazy-room';
@@ -228,7 +231,7 @@ export function PostQuantumRoom() {
         onRefusal={setRefusal}
         onMoved={movedOnce}
       />
-      <PqActivity api={api} userId={user} account={pqAccount} moved={moved} />
+      <PqActivity api={api} userId={user} account={pqAccount} moved={moved} beside={desktop ? <PqOutToday limits={limits} /> : undefined} />
     </>
   );
   const onSide = (user: string, pqAccount: ProtocolPqAccount) => (
@@ -382,11 +385,6 @@ export function PostQuantumRoom() {
                   {t('title')}
                 </h1>
                 <span className="ws-sub">{t('description')}</span>
-                {ready && (
-                  <div className="ws-tools">
-                    <StatusWord tone={account ? 'done' : 'plain'}>{`${t('status')}: ${account ? t('on') : t('off')}`}</StatusWord>
-                  </div>
-                )}
               </header>
             </section>
             {stop ? <RefusalPanel refusal={stop} /> : null}
@@ -452,6 +450,34 @@ export function PostQuantumRoom() {
         </Grid>
       </div>
     </div>
+  );
+}
+
+function PqOutToday({ limits }: { limits: Limits }) {
+  const { t } = postQuantumCopy.useCopy();
+  const read = limits.resource.status === 'ready' ? limits.resource.data : null;
+  const limit = dec(read?.dayLimit);
+  const left = dec(read?.leftToday);
+  const used = limit === null || left === null ? null : str(sub(limit, left));
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const ready = read ? read.addresses.filter((a) => Number(a.usableAt) <= nowSeconds).length : null;
+  const usdc = (value: string | null | undefined) => (value === null || value === undefined ? UNKNOWN : `${num.cents(value)} USDC`);
+  const items: Pair[] = [
+    { key: 'limit', label: t('outLimit'), value: usdc(read?.dayLimit) },
+    { key: 'used', label: t('outUsed'), value: usdc(used) },
+    { key: 'left', label: t('outLeft'), value: <span data-pq-out-left>{usdc(read?.leftToday)}</span>, kind: 'total' },
+    {
+      key: 'ready',
+      label: t('outReady'),
+      value: read && ready !== null ? t('outReadyOf', { ready: num.count(ready), all: num.count(read.addresses.length) }) : UNKNOWN,
+    },
+    { key: 'wait', label: t('outWait'), value: read ? waitText(read.delaySeconds, t) : UNKNOWN },
+    { key: 'evm', label: t('outEvm'), value: usdc(read?.evmBalance) },
+  ];
+  return (
+    <Panel title={t('outTitle')} testId="pq-out-today">
+      {limits.resource.status === 'loading' ? <Skel rows={3} label={t('reading')} /> : <Pairs items={items} label={t('outTitle')} />}
+    </Panel>
   );
 }
 
