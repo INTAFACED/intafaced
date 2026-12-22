@@ -95,6 +95,7 @@ it('holds its row, with the market named, while the first figures are read', () 
   expect(host.querySelectorAll('dd')).toHaveLength(0);
 });
 
+// Catches: a row of dashes or excuses where the venue publishes nothing, or a published figure left out with them.
 it('shows each figure the venue publishes and leaves the others out, with no dash and no excuse', () => {
   answered.tickers = day({ mark: '59990', high: '64010', changePct: '-0.0598', quoteVolume: '2845123456.7' });
   draw(SILENT);
@@ -111,6 +112,7 @@ it('shows each figure the venue publishes and leaves the others out, with no das
   expect(host.textContent).not.toMatch(/—|not published/);
 });
 
+// Catches: a funding rate without its period, which a trader reads as eight-hourly where it is hourly.
 it('says what holding costs: the funding rate, how often it is paid, and when it is paid next', () => {
   answered.tickers = day({});
   draw({

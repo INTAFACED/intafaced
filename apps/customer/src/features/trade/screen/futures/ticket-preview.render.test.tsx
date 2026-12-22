@@ -445,6 +445,7 @@ describe('a connected wallet with no money on the beta', () => {
     expect(go()?.textContent).not.toContain('Review');
   });
 
+  // Catches: a trader with money who is still told to deposit, because the step was read once and kept.
   it('meets Review as soon as money is there', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', []);
     world.owner = '0x1111111111111111111111111111111111111111';
