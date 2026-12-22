@@ -662,9 +662,6 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   await expect(page.getByTestId('if-desk')).toHaveAttribute('data-market', VENUE_SPOT);
   await expect(page.getByTestId('venue-header')).toContainText(`${VENUE_SPOT} spot`);
   const market = page.getByTestId('venue-market');
-  // Spot opens in the Summit workspace: the prices are in the strip on top, and the chart's own book and tape start shut.
-  const strip = page.getByTestId('venue-ticker');
-  await market.getByTestId('venue-book-tape-toggle').click();
   // The venue's own reads, on loopback, never the door the desk uses.
   const prints = async (limit) => {
     const { status: code, body } = await testVenue('/trades', { symbol: VENUE_SPOT, limit });
@@ -675,14 +672,14 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
   await expect(async () => {
     const [newest] = await prints(1);
     expect(newest, 'the venue has a print').toBeTruthy();
-    const last = strip.getByTestId('venue-last');
+    const last = market.getByTestId('venue-last');
     await expect(last).toHaveAttribute('data-trade-id', newest.tradeId, { timeout: 1_000 });
     expect(shownUnits(await last.innerText())).toBe(wireUnits(newest.price));
     const { bid, ask } = await venueBook(VENUE_SPOT);
-    expect(shownUnits(await strip.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
-    expect(shownUnits(await strip.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
+    expect(shownUnits(await market.getByTestId('venue-best-bid').innerText()), 'best bid').toBe(bid);
+    expect(shownUnits(await market.getByTestId('venue-best-ask').innerText()), 'best ask').toBe(ask);
     // The venue's as-of time, on the person's clock ("Today, 17:33").
-    await expect(strip.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
+    await expect(market.getByTestId('venue-market-as-of')).toHaveText(/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}( \d{4})?), \d{2}:\d{2}/, {
       timeout: 1_000,
     });
   }).toPass({ timeout: 30_000 });
@@ -708,8 +705,7 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
     }
   }).toPass({ timeout: 30_000 });
   // The chart draws the venue's candles: on 15m, its legend's close is the close of the venue's newest 15m candle.
-  await market.getByTestId('perps-chart-interval').click();
-  await page.getByTestId('perps-chart-interval-15m').click();
+  await market.getByRole('group', { name: 'Chart intervals' }).getByRole('button', { name: '15m', exact: true }).click();
   await page.mouse.move(0, 0);
   await expect(market.getByTestId('venue-chart').locator('canvas').first()).toBeVisible({ timeout: 30_000 });
   await expect(async () => {

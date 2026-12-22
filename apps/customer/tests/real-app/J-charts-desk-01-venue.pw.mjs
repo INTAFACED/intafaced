@@ -374,8 +374,9 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   const desk = venueChart.getByRole('img', { name: `Price chart of ${SPOT}`, exact: true }).first();
   await expect(desk).toBeVisible({ timeout: 30_000 });
   await expect(venueChart.locator('canvas').first()).toBeVisible();
-  // Spot opens in the Summit workspace, where a chart's interval is picked from its own menu, as on perpetuals.
-  await pick(venueChart, '1m');
+  const deskIntervals = venueChart.getByRole('group', { name: 'Chart intervals', exact: true });
+  await deskIntervals.getByRole('button', { name: '1m', exact: true }).click();
+  await expect(deskIntervals.getByRole('button', { name: '1m', exact: true })).toHaveAttribute('aria-pressed', 'true');
   let deskBars = [];
   await expect
     .poll(

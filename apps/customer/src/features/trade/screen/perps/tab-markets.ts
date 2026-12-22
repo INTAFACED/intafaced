@@ -43,21 +43,20 @@ export function useTabMarkets(
     };
   }, [name]);
   useRunning(channel);
-  const spot = market.kind === 'spot';
   const address = (pair: string | null) => {
     const url = new URL(location.href);
     if (pair) url.searchParams.set('deskLink', pair);
     else url.searchParams.delete('deskLink');
-    if (!spot) url.searchParams.set('symbol', market.symbol);
+    url.searchParams.set('symbol', market.symbol);
     navigate(layoutHref(url.href, state.active), true);
   };
   const open = (layout: string) => {
     const pair = linked ? id! : crypto.randomUUID();
     const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
-    const query = new URLSearchParams({ layout, ...(spot ? {} : { symbol }), deskLink: pair });
+    const query = new URLSearchParams({ layout, symbol, deskLink: pair });
     keep();
     address(pair);
-    window.open(`${spot ? `/trade/spot/${encodeURIComponent(symbol)}` : '/trade/futures'}?${query}`, '_blank', 'noopener,noreferrer');
+    window.open('/trade/futures?' + query, '_blank', 'noopener,noreferrer');
   };
   const disconnect = () => {
     setSkipped(false);

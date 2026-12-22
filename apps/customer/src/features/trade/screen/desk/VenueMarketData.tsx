@@ -1,11 +1,25 @@
+import { useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { fractionDigits } from '../../../../data/decimal';
-import type { VenueCandle } from '../../venue-api';
+import { usePreferences } from '../../../../shared/preferences';
+import { useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
+import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
+import type { VenueCandle, VenueMarket, VenuePrint } from '../../venue-api';
+import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../../data/derive';
 import type { Candle } from '../../../../data/types';
-import type { ChartInterval } from '../chart/candles';
+import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
+import { PriceChart, type ChartOrderLine } from '../chart/PriceChart';
+import type { ChartOrderHost } from '../../../charts';
+import { deskCopy } from './copy';
+import { zoneName } from './time';
+import { spotVenueCopy } from './venue-copy';
+import { clockTime, stamp } from '../../../../shared/time';
 
+const NO_LINES: readonly ChartOrderLine[] = [];
 export const BOOK_DEPTH = 10;
 export const TAPE_ROWS = 30;
 export const CANDLE_LIMIT = 240;
@@ -57,3 +71,215 @@ export function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel
   return { asks: side(asks), bids: side(bids) };
 }
 type VenueLevel = { price: string; amount: string };
+
+export function VenueMarketPanel({
+  market,
+  venueName,
+  chartTools,
+  chartTrade,
+  chartOrders,
+  onPickPrice,
+}: {
+  market: VenueMarket;
+  venueName: string;
+  chartTools?: ReactNode;
+  chartTrade?: ReactNode;
+  chartOrders?: (host: ChartOrderHost | null) => ReactNode;
+  onPickPrice?: (price: string) => void;
+}) {
+  const { t } = spotVenueCopy.useCopy();
+  const d = deskCopy.useCopy().t;
+  const venue = useVenueApi();
+  const { timeZone } = usePreferences();
+  const asOfText = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
+  const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
+  const [tab, setTab] = useState<'book' | 'tape'>('book');
+  const [interval, setChartInterval] = useState<ChartInterval>('15m');
+  const [host, setHost] = useState<ChartOrderHost | null>(null);
+  const book = useVenueBook(market.symbol, BOOK_DEPTH);
+  const tape = useVenueTape(market.symbol, TAPE_ROWS);
+  const candles = useVenueRead(
+    (signal) => venue.candles(market.symbol, interval, CANDLE_LIMIT, signal),
+    `venue-candles:${market.symbol}:${interval}`,
+    VENUE_POLL_MS,
+    liveCandles(market.symbol, interval, CANDLE_LIMIT),
+  );
+  const candleNow = useFreshStep(candles.data, TIMEFRAME_MS[interval]);
+  const chart = useMemo(
+    () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow) : null),
+    [candles.data, candleNow, interval],
+  );
+  const bookAt = useFreshAsOf(book.data);
+  const labels = useMemo(
+    () => ({
+      buy: d('Side buy'),
+      sell: d('Side sell'),
+      open: d('O'),
+      high: d('H'),
+      low: d('L'),
+      close: d('C'),
+      volume: d('Vol'),
+      change: d('Change'),
+      chart: d('Chart of {pair}', { pair: market.symbol }),
+    }),
+    [d, market.symbol],
+  );
+
+  const last: VenuePrint | undefined = tape.data?.value[0];
+  const bid = book.data?.value.bids[0];
+  const ask = book.data?.value.asks[0];
+  const failure = book.failure ?? tape.failure ?? candles.failure;
+  const price = (value: string) => displayAmount(value);
+  const levels = [...(book.data?.value.bids ?? []), ...(book.data?.value.asks ?? []), ...(tape.data?.value ?? [])];
+  const onTick = columnFormat(
+    levels.map((l) => l.price),
+    market.tickSize,
+  );
+  const onLot = columnFormat(
+    levels.map((l) => l.amount),
+    market.lotSize,
+  );
+
+  return (
+    <section className="lt-panel" aria-label={t('Venue market')} data-testid="venue-market" data-market={market.symbol}>
+      <h2 className="lt-panel-title">{t('Venue market')}</h2>
+      <ReadProblem failure={failure} venueName={venueName} />
+      <dl className="lt-stats" data-testid="venue-ticker">
+        <div>
+          <dt>{t('Last price')}</dt>
+          <dd className="lt-num" data-testid="venue-last" data-trade-id={last?.tradeId}>
+            {last ? `${price(last.price)} ${market.quoteAsset}` : t('No print')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Best bid')}</dt>
+          <dd className="lt-num" data-testid="venue-best-bid">
+            {bid ? price(bid.price) : t('Side empty')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Best ask')}</dt>
+          <dd className="lt-num" data-testid="venue-best-ask">
+            {ask ? price(ask.price) : t('Side empty')}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Market data as of')}</dt>
+          <dd data-testid="venue-market-as-of">{bookAt ? asOfText(bookAt) : '…'}</dd>
+        </div>
+      </dl>
+
+      <div className="xd-market-split">
+        <div className="lt-stack">
+          <div className="lt-stack" data-testid="venue-chart">
+            <div className="lt-row lt-row-between">
+              <div className="lt-chips" role="group" aria-label={d('Chart intervals')}>
+                {CHART_INTERVALS.map((id) => (
+                  <Button tone="bare" key={id} type="button" aria-pressed={interval === id} onClick={() => setChartInterval(id)}>
+                    {intervalLabel(id)}
+                  </Button>
+                ))}
+              </div>
+              {chartTools}
+            </div>
+            <div className="lt-canvas">
+              {chart === null && candles.failure ? (
+                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+              ) : chart === null ? (
+                <p className="lt-note" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : chart.length === 0 ? (
+                <StateBlock kind="empty" title={d('No trades in this period')} />
+              ) : (
+                <PriceChart
+                  candles={chart}
+                  mode="candles"
+                  interval={interval}
+                  resetKey={`${market.symbol}:${interval}`}
+                  tickSize={market.tickSize}
+                  orderLines={NO_LINES}
+                  fills={[]}
+                  timeZone={zoneName(timeZone)}
+                  labels={labels}
+                  onHost={setHost}
+                />
+              )}
+            </div>
+            {chartTrade}
+          </div>
+          {chartOrders?.(chart !== null && chart.length > 0 ? host : null)}
+        </div>
+
+        <div className="xd-book-tape" data-testid="venue-book-tape">
+          <Tabs
+            id="venue-book-tape"
+            items={[
+              { value: 'book', label: t('Order book') },
+              { value: 'tape', label: t('Last trades') },
+            ]}
+            value={tab}
+            onChange={(x) => setTab(x as typeof tab)}
+          />
+          <TabPanel id="venue-book-tape" value="book" current={tab}>
+            {book.data ? (
+              <BookLadder
+                {...withDepth(book.data.value.asks, book.data.value.bids)}
+                formatPrice={onTick}
+                formatAmount={onLot}
+                spread={spreadText(book.data.value.bids[0]?.price, book.data.value.asks[0]?.price, t)}
+                labels={{
+                  caption: t('Order book'),
+                  price: t('Price col', { quote: market.quoteAsset }),
+                  amount: t('Size col', { base: market.baseAsset }),
+                  spread: t('Spread'),
+                  pick: (p) => t('Pick price', { price: p }),
+                }}
+                onPick={onPickPrice ? (p) => onPickPrice(p) : undefined}
+                rowMarks={(_, side) => ({ 'data-testid': 'venue-book-row', 'data-side': side })}
+                priceMarks={{ 'data-testid': 'venue-book-price' }}
+                amountMarks={{ 'data-testid': 'venue-book-amount' }}
+              />
+            ) : (
+              <p className="lt-note" role="status">
+                {t('Reading the venue')}
+              </p>
+            )}
+          </TabPanel>
+          <TabPanel id="venue-book-tape" value="tape" current={tab}>
+            {tape.data && tape.data.value.length === 0 ? (
+              <p className="lt-note">{t('No print')}</p>
+            ) : tape.data ? (
+              <TradeTape
+                prints={tape.data.value.map((p) => ({
+                  id: p.tradeId,
+                  price: p.price,
+                  amount: p.amount,
+                  side: p.takerSide ?? null,
+                  time: printTime(p.tradedAt),
+                }))}
+                formatPrice={onTick}
+                formatAmount={onLot}
+                labels={{
+                  caption: t('Last trades'),
+                  time: t('Time'),
+                  price: t('Price col', { quote: market.quoteAsset }),
+                  amount: t('Size col', { base: market.baseAsset }),
+                  side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
+                }}
+                onPick={onPickPrice}
+                rowMarks={(p) => ({ 'data-testid': 'venue-tape-row', 'data-trade-id': p.id, 'data-side': p.side ?? 'unknown' })}
+                priceMarks={{ 'data-testid': 'venue-tape-price' }}
+                amountMarks={{ 'data-testid': 'venue-tape-amount' }}
+              />
+            ) : (
+              <p className="lt-note" role="status">
+                {t('Reading the venue')}
+              </p>
+            )}
+          </TabPanel>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -38,7 +38,7 @@ for (const [width, height] of [
   [1440, 900],
   [1920, 1080],
 ]) {
-  test(`the regular spot layout at ${width}x${height}: the order column widened as far as it goes leaves the chart, the ticket's strip and the book apart`, async ({
+  test(`spot at ${width}x${height}: the order column widened as far as it goes leaves the chart, the ticket's strip and the book apart`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -47,7 +47,7 @@ for (const [width, height] of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    await page.goto('/trade/spot/PURR-USDC?layout=trade');
+    await page.goto('/trade/spot/PURR-USDC');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const panel = page.getByTestId('perps-chart');

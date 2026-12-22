@@ -662,7 +662,7 @@
     font-size: var(--lit-type-menu-size);
     font-weight: 540;
   }
-  & .pd-slot [data-lit-part='ticket'] {
+  & .pd-slot [data-testid='venue-ticket'] {
     min-block-size: min(100cqb, 52rem);
     padding-block: 0.25rem 0.5rem;
     background: transparent;
@@ -689,7 +689,7 @@
       flex-wrap: wrap;
       border-block-end: 1px solid var(--sm-line);
     }
-    & :is(.sm-switch, .spot-types .lt-tab) {
+    & .sm-switch {
       color: var(--sm-soft);
       background: transparent;
       font-weight: 520;
@@ -700,13 +700,10 @@
       border-block-end: 0.125rem solid transparent;
       cursor: pointer;
     }
-    & :is(.sm-switch[aria-pressed='true'], .spot-types .lt-tab[aria-selected='true']),
-    & :is(.sm-switch, .spot-types .lt-tab):hover {
+    & .sm-switch[aria-pressed='true'],
+    & .sm-switch:hover {
       color: var(--lit-text-1);
       border-color: currentColor;
-    }
-    & .spot-types .lt-tab::after {
-      content: none;
     }
     & [data-lit-part='types'] .lt-select {
       flex: 1;
@@ -755,7 +752,7 @@
     @container pdt-column (height < 46rem) {
       padding-block: 0.125rem 0.25rem;
       gap: 0.25rem;
-      & :is(.sm-switch, .spot-types .lt-tab) {
+      & .sm-switch {
         height: 1.75rem;
       }
       & .xd-ticket-go {

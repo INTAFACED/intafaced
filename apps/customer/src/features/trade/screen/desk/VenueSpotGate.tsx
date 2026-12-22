@@ -16,11 +16,8 @@ import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
-import type { DeskFrame } from '../futures/desk-parts';
 import { PerpsFrame } from '../perps/PerpsFrame';
 import { DeskShell } from '../perps/DeskShell';
-
-const summitDeskFrame: DeskFrame = (parts) => <PerpsFrame {...parts} starter="summit" />;
 
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
 
@@ -164,9 +161,7 @@ export function VenueSpotGate({
     <VenueFrame mode={mode}>
       <SpotDeskSession status={up}>
         <DeskShell list="spot">
-          {() => (
-            <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={summitDeskFrame} />
-          )}
+          {() => <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={PerpsFrame} />}
         </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
