@@ -31,7 +31,7 @@ async function scaleOf(page) {
 test('desk at 1440x900: a far liquidation price stays out of the price scale, with the positions on or off (#13355)', async ({ page }) => {
   await openDesk(page, 1440, 900, () => routeDeskSettings(page));
   const row = page.getByTestId('perps-blotter').getByTestId('venue-positions').locator('tbody tr[data-symbol="BTC-PERP"]');
-  const liquidation = number(await row.locator('[data-cell="liquidation"]').innerText());
+  const liquidation = number((await row.locator('[data-cell="liquidation"]').innerText()).trim().split(/\s/)[0]);
   const entry = number(await row.locator('[data-cell="entry"]').innerText());
   await expect(page.getByTestId('perps-chart').getByTestId('exit-line-entry')).toBeVisible();
 
