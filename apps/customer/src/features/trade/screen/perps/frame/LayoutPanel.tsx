@@ -347,8 +347,7 @@ export function LayoutPanel({
               name={name}
               testId={testId}
               bookStartsOpen={
-                (parts.kind === 'spot' && !wide) ||
-                ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
+                (parts.kind === 'spot' && !wide) || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
               }
               spot={spotChart}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
