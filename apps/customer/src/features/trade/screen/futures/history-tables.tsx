@@ -12,6 +12,7 @@ import { Explained } from './explained';
 import { historyCopy } from './history-copy';
 import { oneUnit, type HistoryTrade } from './history-model';
 import { MoreRows, useRowsInSteps } from './history-steps';
+import { ROWS_COMING } from './OwnWait';
 import { futuresVenueCopy } from './venue-copy';
 import { signedText } from './signed';
 import { moneyUnit } from './venue-history-logic';
@@ -43,10 +44,12 @@ export function ClosedTradesTable({
   trades,
   list,
   tickOf,
+  coming = false,
 }: {
   trades: readonly HistoryTrade[];
   list: string;
   tickOf: (symbol: string) => string | null;
+  coming?: boolean;
 }) {
   const { t } = historyCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -120,6 +123,7 @@ export function ClosedTradesTable({
         rows={steps.drawn}
         rowKey={tradeKey}
         rowMarks={(r) => ({ 'data-closed': r.symbol, 'data-closed-at': r.closedAt })}
+        coming={coming ? ROWS_COMING : 0}
       />
       <MoreRows {...steps} />
     </>

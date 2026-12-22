@@ -30,10 +30,8 @@ export const spotTicketCopy = defineCopy('trade.desk.spot-ticket', {
   },
   'Orders show here': 'Your open orders show here.',
   'Fills show here': 'Your fills show here.',
-  'Orders reading': 'Reading your open orders…',
-  'Fills reading': 'Reading your fills…',
-  'No orders on market': 'No open {asset} orders.',
-  'No fills on market': 'You don’t have any {asset} fills.',
+  'Orders reading': 'Loading orders…',
+  'Fills reading': 'Loading fills…',
   Asset: 'Asset',
   'Cash held': '{asset} in your venue account',
 });

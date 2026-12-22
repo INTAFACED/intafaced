@@ -50,7 +50,7 @@ export function VenueFunding({
           <p data-testid="venue-funding-none">{t('Payments none')}</p>
         ) : (
           <>
-            <RowsNote total={payments.length} shown={listed?.length} />
+            <RowsNote total={payments.length} shown={listed?.length} alone />
             {listed?.length ? (
               <Payments payments={listed} markets={markets ?? [market]} />
             ) : only ? (

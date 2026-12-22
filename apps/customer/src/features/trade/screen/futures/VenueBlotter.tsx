@@ -16,7 +16,6 @@ import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
-import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useVenueRead } from '../../venue/shared-read';
 import { saidBy, type Said } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
@@ -79,20 +78,19 @@ import { VenueCalculator } from './VenueCalculator';
 import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
-import { ReadingRows } from './OwnWait';
+import { ReadingRows, ROWS_COMING } from './OwnWait';
+import { TradeHistoryLink } from './TradeHistoryLink';
 import { onDesk, signedText } from './signed';
 import { signedMoney } from './signed-money';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
-import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
+import { DeskEmpty, useNoneWords, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { useOnDesk } from '../summit/on-desk';
 import { usePanelKeys } from '../perps/panel-keys';
 import { useHeadTitleAt, usePanelMarket, usePanelRows, useRowInView, useRowPick, useRowsMarket } from '../perps/panel-market';
 import { RowsNote } from '../perps/link-rows';
-import { linkCopy } from '../perps/link-copy';
 import { HistoryTrades, HistoryBar, OPENING_HISTORY, PastOrdersNote, usePastOrders } from './history-panel';
-import { historyCopy } from './history-copy';
 import type { HistoryFilter } from './history-model';
 import { positionCopy } from './position-copy';
 import {
@@ -214,7 +212,6 @@ export function Blotter({
     [shownOrders],
   );
   const v = venueCopy.useCopy().t;
-  const link = linkCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   const [history, setHistory] = useState(OPENING_HISTORY);
@@ -236,9 +233,40 @@ export function Blotter({
       {t('All venues')}
     </Button>
   ) : null;
-  const empty = (kind: DeskEmptyKind, text: string) => ({
-    empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
+  const none = useNoneWords();
+  const everyRow = usePanelRows()?.showAll;
+  const empty = (kind: DeskEmptyKind, onPhone: string) => ({
+    empty: (
+      <DeskEmpty
+        kind={kind}
+        text={docked ? none(kind, narrowed?.asset) : onPhone}
+        asset={narrowed?.asset ?? market.baseAsset}
+        onTrade={desk.onTrade}
+        showAll={narrowed ? everyRow : undefined}
+      />
+    ),
   });
+  const pastFiltered = past.market !== null || past.side !== null;
+  const pastEmpty = (kind: 'history' | 'past') => (
+    <DeskEmpty
+      kind="history"
+      text={none(
+        past.side === null ? kind : 'side',
+        perps.find((one) => one.symbol === past.market)?.baseAsset ?? past.market ?? undefined,
+      )}
+      asset={narrowed?.asset ?? market.baseAsset}
+      onTrade={desk.onTrade}
+      showAll={
+        pastFiltered
+          ? () => {
+              setHistory((now) => ({ ...now, market: null, side: null }));
+              if (narrowed) everyRow?.();
+            }
+          : undefined
+      }
+    />
+  );
+  const ordersComing = docked && !shownOrders && !account.openOrders.failure;
   const tabs = only ? null : (
     <Segmented
       options={[
@@ -307,31 +335,32 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <RowsNote total={resting.data?.value.length} shown={shownOrders?.value.length} />
-          {docked && !shownOrders && !account.openOrders.failure ? (
-            <ReadingRows of="orders" venueName={status.venue.displayName} />
-          ) : (
-            <OrdersTable
-              orders={summit ? waiting : shownOrders}
-              read={{ failure: account.openOrders.failure, venueName: status.venue.displayName, said: resting.data }}
-              hidden={hideBalances}
-              tagOf={tagOf}
-              onEdit={setEditing}
-              desk={empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders'))}
-              select={{
-                selected,
-                header: s('Select'),
-                label: (id) => s('Select order', { id }),
-                onToggle: (id) =>
-                  setSelected((now) => {
-                    const next = new Set(now);
-                    if (next.has(id)) next.delete(id);
-                    else next.add(id);
-                    return next;
-                  }),
-              }}
-              onCancel={drop.cancel}
-            />
-          )}
+          {ordersComing ? <ReadingRows of="orders" venueName={status.venue.displayName} quiet /> : null}
+          <OrdersTable
+            orders={summit ? waiting : shownOrders}
+            read={{ failure: account.openOrders.failure, venueName: status.venue.displayName, said: resting.data }}
+            hidden={hideBalances}
+            tagOf={tagOf}
+            onEdit={setEditing}
+            desk={{
+              ...empty('orders', narrowed ? t('No orders on market', { asset: narrowed.asset }) : v('No open orders')),
+              heads: docked,
+              retry: account.reload,
+            }}
+            select={{
+              selected,
+              header: s('Select'),
+              label: (id) => s('Select order', { id }),
+              onToggle: (id) =>
+                setSelected((now) => {
+                  const next = new Set(now);
+                  if (next.has(id)) next.delete(id);
+                  else next.add(id);
+                  return next;
+                }),
+            }}
+            onCancel={drop.cancel}
+          />
           <OutcomeLine result={drop.last?.answer ?? null} owner={owner} onSession={drop.again} />
           <VenueDeadMan status={status} owner={owner} run={run} />
           <VenueCancelMany
@@ -372,7 +401,7 @@ export function Blotter({
               perps={perps}
               choice={history}
               choose={setHistory}
-              empty={empty('history', narrowed ? link('No market fills', { asset: narrowed.asset }) : v('No fills')).empty}
+              empty={pastEmpty('history')}
               at={side}
             />
           ) : (
@@ -383,16 +412,11 @@ export function Blotter({
                 fills={fills?.value ?? null}
                 markets={perps}
                 panel={summit ? { ...desk, venueName: status.venue.displayName, asset: market.baseAsset } : undefined}
-                past={summit ? { filter: past, at: side } : undefined}
+                past={summit ? { filter: past, at: side, empty: pastEmpty('past') } : undefined}
               />
             </>
           )}
-          {summit ? null : (
-            <History
-              fills={fills}
-              desk={empty('history', narrowed && docked ? link('No market fills', { asset: narrowed.asset }) : v('No fills'))}
-            />
-          )}
+          {summit ? null : <History fills={fills} desk={empty('history', v('No fills'))} />}
         </>
       )}
     </section>
@@ -697,6 +721,7 @@ function PositionsTable({
     .filter((key) => key !== 'market' && !hidden.includes(key) && !room.step.out.includes(key))
     .sort((a, b) => placeOf(a) - placeOf(b));
   const tracks = ['market', ...shares].map((key) => `minmax(max-content, ${COLUMN_SHARE[key]}fr)`).join(' ');
+  const first = rows.length === 0 && !positions;
   const table = (
     <Table
       caption={t('Positions')}
@@ -709,7 +734,8 @@ function PositionsTable({
       rows={summit ? still.rows : sorting.rows}
       rowKey={symbolOf}
       rowMarks={(row) => ({ 'data-symbol': row.symbol })}
-      empty={desk.empty}
+      coming={first && !failure ? ROWS_COMING : 0}
+      empty={first ? <ReadProblem failure={failure} venueName={venueName} retry={onDone} inRow /> : desk.empty}
     />
   );
   return (
@@ -727,13 +753,10 @@ function PositionsTable({
           }
         : {})}
     >
-      <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
+      {first && failure && docked ? null : <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />}
       <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
-      {rows.length === 0 && !positions ? (
-        failure ? null : (
-          <ReadingRows of="positions" venueName={venueName} />
-        )
-      ) : (
+      {first && !failure ? <ReadingRows of="positions" venueName={venueName} quiet={docked} /> : null}
+      {first && !docked ? null : (
         <div className="pd-rows" ref={room.ref}>
           {table}
         </div>
@@ -1272,9 +1295,7 @@ function History({ fills: every, desk }: { fills: AsOf<VenueFill[]> | null; desk
       ) : null}
       <FillsTable fills={fills} desk={desk} hidden={hideBalances} />
       <p className="lt-quiet">
-        <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
-          {t('Trade history link')}
-        </a>
+        <TradeHistoryLink words={t('Trade history link')} />
       </p>
     </div>
   );
@@ -1357,7 +1378,7 @@ export function RecentOrders(props: {
     venueName: string;
     asset: string;
   };
-  past?: { filter: HistoryFilter; at: HTMLElement | null };
+  past?: { filter: HistoryFilter; at: HTMLElement | null; empty: React.ReactNode };
 }) {
   const status = useDeskStatus();
   const docked = useAppProduct() === 'desktop';
@@ -1383,7 +1404,8 @@ function RecentOrdersList({
   const v = venueCopy.useCopy().t;
   const time = useEventTime();
   const { timeZone } = usePreferences();
-  const h = historyCopy.useCopy().t;
+  const none = useNoneWords();
+  const everyRow = usePanelRows()?.showAll;
   const lines = exitLinesCopy.useCopy().t;
   const venue = useVenueApi();
   const summit = useOnDesk();
@@ -1427,12 +1449,8 @@ function RecentOrdersList({
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
   const pick = useRowPick(rows, recentKey, recentSymbol);
   const unread = past ? (older.rows === null ? older : null) : rows.length === 0 && !read.data ? read : null;
-  if (panel && unread)
-    return unread.failure || !docked ? (
-      <ReadProblem failure={unread.failure} venueName={panel.venueName} />
-    ) : (
-      <ReadingRows of="orders" venueName={panel.venueName} />
-    );
+  const coming = panel !== undefined && unread !== null && !unread.failure;
+  if (panel && unread && !docked) return <ReadProblem failure={unread.failure} venueName={panel.venueName} />;
   if (rows.length === 0 && !panel) return null;
   const columns: Column<VenueOrderHistoryEntry>[] = [
     { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
@@ -1570,6 +1588,7 @@ function RecentOrdersList({
   ];
   return (
     <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
+      {coming ? <ReadingRows of="orders" venueName={panel.venueName} quiet /> : null}
       <RowsNote total={latest?.length} shown={latestHere?.length} />
       {past ? <PastOrdersNote past={older} filter={past.filter} at={past.at} /> : null}
       <Table
@@ -1582,15 +1601,25 @@ function RecentOrdersList({
         rows={sorting.rows}
         rowKey={recentKey}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
+        coming={coming ? ROWS_COMING : 0}
         empty={
-          past && (past.filter.market ?? past.filter.side) !== null ? (
-            <p className="lt-quiet pd-history-none">{h('No orders here')}</p>
+          panel && unread ? (
+            <ReadProblem failure={unread.failure} venueName={panel.venueName} retry={unread.reload} inRow />
+          ) : past ? (
+            past.empty
           ) : panel ? (
             <DeskEmpty
               kind="recent"
-              text={narrowed ? t('No orders on market', { asset: narrowed.asset }) : t('No recent orders')}
+              text={
+                docked
+                  ? none('recent', narrowed?.asset)
+                  : narrowed
+                    ? t('No orders on market', { asset: narrowed.asset })
+                    : t('No recent orders')
+              }
               asset={narrowed?.asset ?? panel.asset}
               onTrade={panel.onTrade}
+              showAll={narrowed ? everyRow : undefined}
             />
           ) : undefined
         }
@@ -1656,7 +1685,7 @@ function Settlements({ owner }: { owner: string }) {
   if (every.length === 0) return null;
   return (
     <div data-testid="venue-settlements">
-      <RowsNote total={every.length} shown={rows.length} />
+      <RowsNote total={every.length} shown={rows.length} alone />
       {rows.length === 0 ? null : (
         <Table
           caption={t('Settlements')}

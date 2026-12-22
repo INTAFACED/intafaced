@@ -182,10 +182,10 @@ async function hold(page, button, until) {
 const reviewOf = (page) => page.getByTestId('venue-flatten-review');
 /** The person holds the button until the review opens, which only a hold of 0.65 s does. */
 const holdToReview = (page, button) => hold(page, button, () => expect(reviewOf(page)).toBeVisible({ timeout: 20_000 }));
-/** The person confirms the review: it closes, and the flatten starts (its leg lines are shown). */
+/** The person confirms the review: it closes, and the flatten starts (its leg lines are written; a clear one folds them under "Details"). */
 async function confirmFlatten(page, flatten) {
   await reviewOf(page).getByRole('button', { name: 'Confirm flatten', exact: true }).click();
-  await expect(flatten.getByTestId('venue-flatten-legs')).toBeVisible({ timeout: 20_000 });
+  await expect(flatten.getByTestId('venue-flatten-legs')).toBeAttached({ timeout: 20_000 });
   await expect(reviewOf(page)).toHaveCount(0);
 }
 /** Two of the desk's own reads of the open orders: one poll interval of the desk (2 s) has passed. */
@@ -516,13 +516,13 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   expect(await openOrdersOf(owner)).toEqual([]);
   // The desk's blotter tabs, from the venue: no position, no open order.
   const blotter = page.getByTestId('perps-blotter');
-  await expect(blotter.getByTestId('venue-positions')).toContainText('No open position on the venue.', { timeout: 20_000 });
+  await expect(blotter.getByTestId('venue-positions')).toContainText('No open positions', { timeout: 20_000 });
   await blotter
     .getByRole('radio', { name: 'Open orders', exact: true })
     .or(blotter.getByRole('button', { name: 'Open orders', exact: true }))
     .first()
     .click();
-  await expect(blotter.getByTestId('venue-open-orders')).toContainText('No open orders on the venue.', { timeout: 20_000 });
+  await expect(blotter.getByTestId('venue-open-orders')).toContainText('No open orders', { timeout: 20_000 });
   await blotter
     .getByRole('radio', { name: 'Positions', exact: true })
     .or(blotter.getByRole('button', { name: 'Positions', exact: true }))

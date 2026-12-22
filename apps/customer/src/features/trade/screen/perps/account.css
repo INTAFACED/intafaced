@@ -167,6 +167,29 @@
       }
     }
   }
+  & .ac-legs {
+    & > summary {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      min-block-size: 1.5rem;
+      color: var(--ds-summit-secondary);
+      list-style: none;
+      cursor: pointer;
+      &::-webkit-details-marker {
+        display: none;
+      }
+      &:hover {
+        color: var(--ds-summit-text);
+      }
+    }
+    &[open] > summary > svg {
+      rotate: 90deg;
+    }
+    & > ol {
+      margin: 0;
+    }
+  }
   & .ac-flatten-line {
     display: flex;
     align-items: center;

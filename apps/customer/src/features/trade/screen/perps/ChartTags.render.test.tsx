@@ -59,6 +59,7 @@ beforeEach(() => {
     priceFormatter: () => ({ format: (price) => price.toLocaleString('en-US'), formatTickmarks: (prices) => prices.map(String) }),
     priceScale: () => ({ width: () => 80, applyOptions: () => undefined }),
     lastValueData: () => ({ noData: false, price: 58_000, color: '#28ed39' }),
+    dataByIndex: () => null,
     priceLines: () => [],
     getPane: () => ({ paneIndex: () => 0, getHeight: () => HEIGHT, getSeries: () => [main] }),
   });

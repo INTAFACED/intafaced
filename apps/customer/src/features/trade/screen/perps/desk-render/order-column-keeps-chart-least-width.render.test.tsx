@@ -42,9 +42,9 @@ describe("the order column's border", () => {
     frameWide(1440);
     render(perps());
     removeRecentOrders();
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
     pressStart(24);
-    expect(frame().style.gridTemplateColumns).toMatch(/^14fr .* 10fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^13fr .* 11fr$/);
   });
 
   it('at 2560 wide the chart keeps the same 448px, so the order column widens further', () => {
@@ -52,6 +52,6 @@ describe("the order column's border", () => {
     render(perps());
     removeRecentOrders();
     pressStart(24);
-    expect(frame().style.gridTemplateColumns).toMatch(/^11fr .* 13fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^10fr .* 14fr$/);
   });
 });

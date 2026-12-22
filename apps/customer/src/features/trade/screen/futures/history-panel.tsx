@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { localeNumber } from '@intafaced/i18n/display';
 import { Button, Segmented, Select } from '@intafaced/ui/lit';
 import { displayAmount, displayCents } from '../../../../shared/money';
-import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import type { AsOf, VenueFill, VenueMarket } from '../../venue-api';
 import type { VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { TableKeyAtProvider } from '../../venue/table-view';
@@ -14,6 +13,7 @@ import { VENUE_FILLS_KEPT } from '../perps/day-results';
 import { RowsNote } from '../perps/link-rows';
 import { usePanelMarket, useRowsMarket } from '../perps/panel-market';
 import { useBalance, useDeskView } from './desk-view';
+import { TradeHistoryLink } from './TradeHistoryLink';
 import { Explained } from './explained';
 import { historyCopy } from './history-copy';
 import { downloadCsv } from './history-csv';
@@ -105,12 +105,14 @@ export function HistoryBar({
 }
 
 const PAST_ORDERS = 100;
+const NO_TRADES: HistoryShown['trades'] = [];
 
 export interface PastOrders {
   readonly rows: readonly VenueOrderHistoryEntry[] | null;
   readonly elsewhere: number | undefined;
   readonly more: boolean;
   readonly failure: { message: string; code?: string } | null;
+  readonly reload: () => void;
 }
 
 export function usePastOrders(owner: string, filter: HistoryFilter | null): PastOrders {
@@ -137,7 +139,7 @@ export function usePastOrders(owner: string, filter: HistoryFilter | null): Past
     () => everywhere.data?.orders.filter((r) => r.order.symbol !== market && (side === null || heldSideOfOrder(r) === side)).length,
     [everywhere.data, market, side],
   );
-  return { rows, elsewhere, more: read.data?.more ?? false, failure: read.failure };
+  return { rows, elsewhere, more: read.data?.more ?? false, failure: read.failure, reload: read.reload };
 }
 
 export function PastOrdersNote({ past, filter, at }: { past: PastOrders; filter: HistoryFilter; at: HTMLElement | null }) {
@@ -257,6 +259,8 @@ export function HistoryTrades({
   const sum = useMemo(() => (seen && whole ? sumOfTrades(seen.trades) : null), [seen, whole]);
   const list = `${filter.range}:${filter.market}:${filter.side}`;
   const full = fills.length >= VENUE_FILLS_KEPT;
+  const some = seen !== null && seen.trades.length + seen.fills.length > 0;
+  const unread = !near && older.data === null ? older.failure : null;
   return (
     <>
       <HistoryBar choice={choice} choose={choose} markets={markets} at={at}>
@@ -275,23 +279,26 @@ export function HistoryTrades({
         {sum ? <SumLine sum={sum} count={seen!.trades.length} place="tabs" /> : null}
       </HistoryBar>
       {waiting ? (
-        <p className="lt-quiet" role="status">
+        <p className={some ? 'lt-quiet' : 'lt-sr'} role="status">
           {t('Reading', { range: t(`Range ${filter.range}`).toLowerCase() })}
         </p>
       ) : null}
-      {!near && older.data === null && older.failure ? (
-        <p className="lt-note lt-note-bad" role="alert">
-          {t('Unread', { detail: older.failure.message })}
-        </p>
+      {unread ? (
+        <div className="pd-none" role="alert" data-testid="venue-history-unread">
+          <p>{t('Unread', { detail: unread.message })}</p>
+          <Button tone="secondary" size="sm" onClick={older.reload}>
+            {v('Markets try again')}
+          </Button>
+        </div>
       ) : null}
       {full ? <p className="lt-note">{t('Fills kept', { limit: localeNumber(VENUE_FILLS_KEPT) })}</p> : null}
       <div data-testid="venue-history">
         <RowsNote total={rowsIn(everywhere)} shown={rowsIn(seen)} />
-        {seen === null ? null : seen.trades.length === 0 && seen.fills.length === 0 ? (
-          (recent?.value.length ?? 0) === 0 && fills.length === 0 ? (
+        {seen === null || !some ? (
+          waiting || seen === null ? (
+            <ClosedTradesTable trades={NO_TRADES} list={list} tickOf={tickOf} coming />
+          ) : unread ? null : (
             empty
-          ) : (
-            <p className="lt-quiet pd-history-none">{t('No trades here')}</p>
           )
         ) : (
           <>
@@ -311,9 +318,7 @@ export function HistoryTrades({
           </p>
         ) : null}
         <p className="lt-quiet">
-          <a className="lt-link" data-testid="trade-history-link" href={TRADE_HISTORY_HREF}>
-            {v('Trade history link')}
-          </a>
+          <TradeHistoryLink words={v('Trade history link')} />
         </p>
       </div>
     </>
