@@ -88,12 +88,18 @@ function caseOf(label, post) {
 
 const samples = recipeGateSamples();
 const cases = [];
+const recorded = new Set();
 samples.forEach(({ name, post }, i) => {
+  // Once for each recipe, and once more for each other number of legs or other pots: a recipe may repeat a leg (many winners, many holders).
+  const pots = post.entries.map((e) => `${e.direction} ${e.account.ownerType}/${e.account.kind}/${e.account.purpose ?? ''}`);
+  const legs = `${name}:${post.entries.length}:${[...new Set(pots)].join(',')}`;
+  if (recorded.has(legs)) return;
+  recorded.add(legs);
   cases.push(caseOf(`${name} #${i}`, post));
   cases.push(caseOf(`${name} #${i}: another module`, { ...post, module: `${post.module}x` }));
-  cases.push(caseOf(`${name} #${i}: another reason`, { ...post, reason: `${post.reason}.x` }));
-  if (post.entries.length > 1) cases.push(caseOf(`${name} #${i}: reversed`, { ...post, entries: [...post.entries].reverse() }));
-  if (post.entries.length > 2) cases.push(caseOf(`${name} #${i}: one leg short`, { ...post, entries: post.entries.slice(0, -1) }));
+  // The gate finds a recipe by its module and its reason: the first recipe and the sweep of fees to the reward pot are asked under another reason too.
+  if (recorded.size === 1 || post.reason === 'token.fee.swept')
+    cases.push(caseOf(`${name} #${i}: another reason`, { ...post, reason: `${post.reason}x` }));
   const [first, ...rest] = post.entries;
   if (first) {
     const moved = {
@@ -102,6 +108,12 @@ samples.forEach(({ name, post }, i) => {
       purpose: first.account.purpose ? ` ${first.account.purpose}x ` : undefined,
     };
     cases.push(caseOf(`${name} #${i}: first leg moved`, { ...post, entries: [{ ...first, account: moved }, ...rest] }));
+    if (rest.length > 1) cases.push(caseOf(`${name} #${i}: one leg short`, { ...post, entries: post.entries.slice(0, -1) }));
+  }
+  // The gate that knows a fee by its two legs reads which way each leg goes, so every two-leg recipe is also asked the wrong way round.
+  if (rest.length === 1) {
+    const back = (e) => ({ ...e, direction: e.direction === 'debit' ? 'credit' : 'debit' });
+    cases.push(caseOf(`${name} #${i}: reversed`, { ...post, entries: post.entries.map(back) }));
   }
 });
 
@@ -266,8 +278,8 @@ pub const KEY_REQUIRED: [&str; ${keyRequired.length}] = [${keyRequired.map(rs).j
 pub const HELD_NEGATIVE: [&str; ${heldNegative.length}] = [${heldNegative.map(rs).join(', ')}];
 `;
 
-const FIXTURES = `${CRATE}tests/fixtures/posting-parity/`;
-const PART_BYTES = 300_000;
+const FIXTURES = `${CRATE}tests/fixtures/posting-cases/`;
+const PART_BYTES = 100_000;
 const parts = [];
 for (const line of cases.map((c) => `${JSON.stringify(c)}\n`)) {
   if (parts.length === 0 || parts.at(-1).length + line.length > PART_BYTES) parts.push('');

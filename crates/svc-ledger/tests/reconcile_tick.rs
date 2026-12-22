@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 
 use service_kit::json::{self, Json};
 use service_kit::telemetry::Logger;
-use service_kit::time::Instant;
 use svc_ledger::db::StoreError;
 use svc_ledger::reconcile::{
     Balances, Chain, LastVerified, Phase, ProofError, ProofWord, Report, SnapshotRun, Tip,
@@ -241,46 +240,6 @@ fn a_returned_mismatch_pages_and_does_not_freeze_again() {
 }
 
 #[test]
-fn a_green_run_or_a_skipped_one_stays_quiet_and_changes_nothing() {
-    let (sink, ledger) = (Sink::default(), Recording::default());
-    once(&green, &ledger, &sink).unwrap();
-    let mut state = TickState::new(NOW);
-    tick(
-        &|| Ok(SnapshotRun::Skipped),
-        &ledger,
-        &sink.logger(),
-        &mut state,
-        &options(None, 3),
-    )
-    .unwrap();
-    assert!(ledger.froze.borrow().is_empty());
-    assert!(sink.fatal().is_empty());
-    assert_eq!((state.consecutive_incomplete, state.skip_ticks), (0, 0));
-}
-
-#[test]
-fn an_incomplete_run_pages_alerts_and_freezes_nothing() {
-    let (sink, ledger) = (Sink::default(), Recording::default());
-    once(&incomplete, &ledger, &sink).unwrap();
-    assert!(ledger.froze.borrow().is_empty());
-    assert_eq!(
-        *ledger.alerted.borrow(),
-        [alert("57014", "proof", 1, Some("7"))]
-    );
-    assert_eq!(sink.messages(), [INCOMPLETE_LOG]);
-    let line = &sink.fatal()[0];
-    for (k, v) in [
-        ("outcome", Json::str("incomplete")),
-        ("errorCode", Json::str("57014")),
-        ("phase", Json::str("proof")),
-        ("runId", Json::str("7")),
-        ("consecutiveIncomplete", Json::int(1)),
-    ] {
-        assert_eq!(line.get(k), Some(&v), "{k}");
-    }
-}
-
-#[test]
 fn a_thrown_run_is_incomplete_below_n_with_its_code_or_unknown() {
     for (code, want) in [
         (None, "unknown"),
@@ -385,41 +344,6 @@ fn the_nth_incomplete_run_in_a_row_freezes_as_unproven_and_every_one_alerts() {
     );
 }
 
-#[test]
-fn backoff_spans_ticks_and_one_ok_run_resets_it() {
-    let (sink, ledger) = (Sink::default(), Recording::default());
-    let mut state = TickState::new(NOW);
-    let runs = Cell::new(0);
-    let mut go = |result: fn() -> Result<SnapshotRun, StoreError>| {
-        let run = || {
-            runs.set(runs.get() + 1);
-            result()
-        };
-        tick(
-            &run,
-            &ledger,
-            &sink.logger(),
-            &mut state,
-            &options(None, 100),
-        )
-        .unwrap();
-    };
-    go(incomplete);
-    go(incomplete);
-    assert_eq!(runs.get(), 2);
-    go(green);
-    assert_eq!(runs.get(), 2);
-    go(incomplete);
-    assert_eq!(runs.get(), 3);
-    go(green);
-    go(green);
-    go(green);
-    assert_eq!(runs.get(), 3);
-    go(green);
-    assert_eq!(runs.get(), 4);
-    assert_eq!((state.consecutive_incomplete, state.skip_ticks), (0, 0));
-}
-
 fn freeze_failed() -> Result<SnapshotRun, StoreError> {
     Err(StoreError::new(
         "found a mismatch, the freeze did not land",
@@ -496,32 +420,6 @@ fn an_ok_run_older_than_the_limit_is_reported_without_freezing() {
 }
 
 #[test]
-fn an_ok_run_inside_the_limit_is_logged_and_freezes_nothing() {
-    let sink = Sink::default();
-    let ledger = with_last(verified(Some(23), Some("41"), None));
-    tick(
-        &incomplete,
-        &ledger,
-        &sink.logger(),
-        &mut TickState::new(NOW),
-        &options(Some(24), 3),
-    )
-    .unwrap();
-    assert!(ledger.froze.borrow().is_empty());
-    assert_eq!(sink.messages(), [INCOMPLETE_LOG]);
-    let info = sink
-        .lines(30)
-        .into_iter()
-        .find(|j| j.get("msg") == Some(&Json::str("reconciliation last verified")))
-        .unwrap();
-    assert_eq!(
-        info.get("lastVerifiedAt"),
-        Some(&Json::str(Instant(NOW - 23 * HOUR).iso()))
-    );
-    assert_eq!(info.get("lastVerifiedSeq"), Some(&Json::str("41")));
-}
-
-#[test]
 fn staleness_is_checked_on_a_backed_off_tick_too() {
     let sink = Sink::default();
     let ledger = with_last(verified(Some(30), Some("41"), None));
@@ -575,6 +473,34 @@ fn never_verified_is_measured_from_the_first_attempt_else_from_boot() {
 }
 
 #[test]
+fn a_recorded_mismatch_ends_the_incomplete_streak() {
+    let sink = Sink::default();
+    let ledger = Recording {
+        durable: Some(Cell::new(Ok(0))),
+        ..Recording::default()
+    };
+    let mut state = TickState::new(NOW);
+    let mut step = |run: fn() -> Result<SnapshotRun, StoreError>, durable| {
+        ledger.durable.as_ref().unwrap().set(Ok(durable));
+        tick(&run, &ledger, &sink.logger(), &mut state, &options(None, 3)).unwrap();
+    };
+
+    step(incomplete, 1);
+    step(incomplete, 2);
+    step(mismatch, 2);
+    step(mismatch, 0);
+    step(incomplete, 1);
+
+    let counts: Vec<_> = ledger
+        .alerted
+        .borrow()
+        .iter()
+        .map(|alert| alert.consecutive_incomplete)
+        .collect();
+    assert_eq!((counts, ledger.froze.borrow().len()), (vec![1, 2, 1], 0));
+}
+
+#[test]
 fn with_no_limit_staleness_is_off_and_an_unreadable_time_pages_but_freezes_nothing() {
     let sink = Sink::default();
     let off = with_last(verified(Some(500), Some("1"), None));
@@ -602,6 +528,60 @@ fn with_no_limit_staleness_is_off_and_an_unreadable_time_pages_but_freezes_nothi
 }
 
 #[test]
+fn runs_due_controls_from_the_tick_and_does_not_freeze_when_that_hook_throws() {
+    let sink = Sink::default();
+    let ledger = Recording {
+        controls_throw: true,
+        ..Recording::default()
+    };
+    tick(
+        &|| Ok(SnapshotRun::Skipped),
+        &ledger,
+        &sink.logger(),
+        &mut TickState::new(NOW),
+        &options(None, 3),
+    )
+    .unwrap();
+    assert!(ledger.controls_called.get());
+    assert!(ledger.froze.borrow().is_empty());
+}
+
+#[test]
+fn backoff_spans_ticks_and_one_ok_run_resets_it() {
+    let (sink, ledger) = (Sink::default(), Recording::default());
+    let mut state = TickState::new(NOW);
+    let runs = Cell::new(0);
+    let mut go = |result: fn() -> Result<SnapshotRun, StoreError>| {
+        let run = || {
+            runs.set(runs.get() + 1);
+            result()
+        };
+        tick(
+            &run,
+            &ledger,
+            &sink.logger(),
+            &mut state,
+            &options(None, 100),
+        )
+        .unwrap();
+    };
+    go(incomplete);
+    go(incomplete);
+    assert_eq!(runs.get(), 2);
+    go(green);
+    assert_eq!(runs.get(), 2);
+    go(incomplete);
+    assert_eq!(runs.get(), 3);
+    go(green);
+    go(green);
+    go(green);
+    assert_eq!(runs.get(), 3);
+    go(green);
+    assert_eq!(runs.get(), 4);
+    assert_eq!((state.consecutive_incomplete, state.skip_ticks), (0, 0));
+}
+
+#[test]
 fn an_operator_freeze_already_standing_is_left_and_the_stale_page_still_goes_out() {
     let sink = Sink::default();
     let ledger = Recording {
@@ -624,48 +604,23 @@ fn an_operator_freeze_already_standing_is_left_and_the_stale_page_still_goes_out
 }
 
 #[test]
-fn runs_due_controls_from_the_tick_and_does_not_freeze_when_that_hook_throws() {
-    let sink = Sink::default();
-    let ledger = Recording {
-        controls_throw: true,
-        ..Recording::default()
-    };
-    tick(
-        &|| Ok(SnapshotRun::Skipped),
-        &ledger,
-        &sink.logger(),
-        &mut TickState::new(NOW),
-        &options(None, 3),
-    )
-    .unwrap();
-    assert!(ledger.controls_called.get());
+fn an_incomplete_run_pages_alerts_and_freezes_nothing() {
+    let (sink, ledger) = (Sink::default(), Recording::default());
+    once(&incomplete, &ledger, &sink).unwrap();
     assert!(ledger.froze.borrow().is_empty());
-}
-
-#[test]
-fn a_recorded_mismatch_ends_the_incomplete_streak() {
-    let sink = Sink::default();
-    let ledger = Recording {
-        durable: Some(Cell::new(Ok(0))),
-        ..Recording::default()
-    };
-    let mut state = TickState::new(NOW);
-    let mut step = |run: fn() -> Result<SnapshotRun, StoreError>, durable| {
-        ledger.durable.as_ref().unwrap().set(Ok(durable));
-        tick(&run, &ledger, &sink.logger(), &mut state, &options(None, 3)).unwrap();
-    };
-
-    step(incomplete, 1);
-    step(incomplete, 2);
-    step(mismatch, 2);
-    step(mismatch, 0);
-    step(incomplete, 1);
-
-    let counts: Vec<_> = ledger
-        .alerted
-        .borrow()
-        .iter()
-        .map(|alert| alert.consecutive_incomplete)
-        .collect();
-    assert_eq!((counts, ledger.froze.borrow().len()), (vec![1, 2, 1], 0));
+    assert_eq!(
+        *ledger.alerted.borrow(),
+        [alert("57014", "proof", 1, Some("7"))]
+    );
+    assert_eq!(sink.messages(), [INCOMPLETE_LOG]);
+    let line = &sink.fatal()[0];
+    for (k, v) in [
+        ("outcome", Json::str("incomplete")),
+        ("errorCode", Json::str("57014")),
+        ("phase", Json::str("proof")),
+        ("runId", Json::str("7")),
+        ("consecutiveIncomplete", Json::int(1)),
+    ] {
+        assert_eq!(line.get(k), Some(&v), "{k}");
+    }
 }

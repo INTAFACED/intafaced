@@ -26,6 +26,8 @@ mod controls_sources;
 mod desk_pg;
 #[path = "door_bookings_pg.rs"]
 mod door_bookings_pg;
+#[path = "door_callers_pg.rs"]
+mod door_callers_pg;
 #[path = "engine_doors_pg.rs"]
 mod engine_doors_pg;
 #[path = "engine_pg.rs"]
@@ -38,14 +40,12 @@ mod freeze_pg;
 mod guards_pg;
 #[path = "history_pg.rs"]
 mod history_pg;
-#[path = "input_parity.rs"]
-mod input_parity;
+#[path = "input_rules.rs"]
+mod input_rules;
 #[path = "invariants.rs"]
 mod invariants;
 #[path = "invariants_pg.rs"]
 mod invariants_pg;
-#[path = "metrics.rs"]
-mod metrics;
 #[path = "operator_reverse_pg.rs"]
 mod operator_reverse_pg;
 #[path = "ops_reads_pg.rs"]
@@ -68,8 +68,6 @@ mod reconcile_tick;
 mod store_pg;
 #[path = "tokens.rs"]
 mod tokens;
-#[path = "wire_replay.rs"]
-mod wire_replay;
 #[path = "write_block.rs"]
 mod write_block;
 

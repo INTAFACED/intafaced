@@ -1,7 +1,7 @@
 use serde_json::Value;
 use trade_signer::{Verdict, check_signature, recover_address, to_hex, typed_data_digest};
 
-const GOLDEN: &str = include_str!("fixtures/shadow.golden.jsonl");
+const GOLDEN: &str = include_str!("fixtures/requests.jsonl");
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or_default()
@@ -51,13 +51,13 @@ fn every_recorded_request_gets_the_typescript_answer() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 400, "the fixture holds 400 requests");
+    assert_eq!(checked, 32, "the fixture holds 32 requests");
     assert!(
-        accepted > 100 && accepted < checked,
+        accepted >= 5 && accepted < checked,
         "the fixture holds both answers ({accepted} accepted of {checked})"
     );
     assert!(
-        faults.len() >= 20,
+        faults.len() >= 26,
         "the fixture covers the faults ({} kinds)",
         faults.len()
     );

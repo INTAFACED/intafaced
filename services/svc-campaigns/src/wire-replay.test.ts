@@ -240,11 +240,14 @@ function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
   const rows = calls.map((call) => {
-    const answers = Object.entries(g.answers[call]!).map(([k, a]) => {
+    // Each distinct answer once, as `<status> <body>`, with every request that must get it.
+    const asked: Record<string, string> = {};
+    for (const [k, a] of Object.entries(g.answers[call]!)) {
       if (!index.has(a.body)) index.set(a.body, bodies.push(a.body) - 1);
-      return `${JSON.stringify(k)}: [${a.status}, ${index.get(a.body)}]`;
-    });
-    return `    ${JSON.stringify(call)}: { ${answers.join(', ')} }`;
+      const answer = `${a.status} ${index.get(a.body)}`;
+      asked[answer] = asked[answer] === undefined ? k : `${asked[answer]} | ${k}`;
+    }
+    return `    ${JSON.stringify(call)}: ${JSON.stringify(asked)}`;
   });
   const inputs = calls.filter((c) => g.inputs[c]).map((c) => `    ${JSON.stringify(c)}: ${JSON.stringify(g.inputs[c])}`);
   return [
@@ -291,11 +294,16 @@ function readGolden(): Golden {
     const shard = JSON.parse(readFileSync(goldenJson(file.replace(/\.json$/, '')), 'utf8').replaceAll(RECORDED_STACK, '')) as {
       inputs: Record<string, Samples>;
       bodies: string[];
-      answers: Record<string, Record<string, [number, number]>>;
+      answers: Record<string, Record<string, string | [number, number]>>;
     };
     Object.assign(g.inputs, shard.inputs);
     for (const [call, answers] of Object.entries(shard.answers))
-      g.answers[call] = Object.fromEntries(Object.entries(answers).map(([k, [status, i]]) => [k, { status, body: shard.bodies[i]! }]));
+      for (const [key, value] of Object.entries(answers)) {
+        // Both shapes: `<status> <body>` with every request that must get it, or one request with its `[status, body]`.
+        const [status, i] = typeof value === 'string' ? (key.split(' ').map(Number) as [number, number]) : value;
+        for (const k of typeof value === 'string' ? value.split(' | ') : [key])
+          (g.answers[call] ??= {})[k] = { status, body: shard.bodies[i]! };
+      }
   }
   return g;
 }

@@ -13,72 +13,24 @@
   ],
   "answers": {
     "GET /internal/venue/deposits": {
-      "absent anon": [401, 0],
-      "absent no-scope": [401, 0],
-      "absent trader": [401, 0],
-      "absent all": [401, 0],
-      "absent all-US": [401, 0],
-      "absent svc-trade": [403, 1],
-      "absent svc-ops": [403, 1],
-      "absent svc-identity": [403, 1],
-      "absent svc-campaigns": [400, 2],
-      "absent svc-bank": [403, 1],
-      "absent svc-token": [403, 1],
-      "absent svc-support": [403, 1],
-      "absent svc-market": [403, 1],
-      "absent svc-agents": [403, 1],
-      "absent svc-tax": [403, 1]
+      "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
+      "403 1": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
+      "400 2": "absent svc-campaigns"
     },
     "GET /internal/venue/equity": {
-      "absent anon": [401, 0],
-      "absent no-scope": [401, 0],
-      "absent trader": [401, 0],
-      "absent all": [401, 0],
-      "absent all-US": [401, 0],
-      "absent svc-trade": [403, 3],
-      "absent svc-ops": [403, 3],
-      "absent svc-identity": [403, 3],
-      "absent svc-campaigns": [400, 4],
-      "absent svc-bank": [403, 3],
-      "absent svc-token": [403, 3],
-      "absent svc-support": [403, 3],
-      "absent svc-market": [403, 3],
-      "absent svc-agents": [403, 3],
-      "absent svc-tax": [403, 3]
+      "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
+      "403 3": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
+      "400 4": "absent svc-campaigns"
     },
     "GET /internal/venue/our-fills": {
-      "absent anon": [401, 0],
-      "absent no-scope": [401, 0],
-      "absent trader": [401, 0],
-      "absent all": [401, 0],
-      "absent all-US": [401, 0],
-      "absent svc-trade": [403, 5],
-      "absent svc-ops": [403, 5],
-      "absent svc-identity": [403, 5],
-      "absent svc-campaigns": [400, 6],
-      "absent svc-bank": [403, 5],
-      "absent svc-token": [403, 5],
-      "absent svc-support": [403, 5],
-      "absent svc-market": [403, 5],
-      "absent svc-agents": [403, 5],
-      "absent svc-tax": [403, 5]
+      "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
+      "403 5": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
+      "400 6": "absent svc-campaigns"
     },
     "GET /internal/venue/realised": {
-      "absent anon": [401, 0],
-      "absent no-scope": [401, 0],
-      "absent trader": [401, 0],
-      "absent all": [401, 0],
-      "absent all-US": [401, 0],
-      "absent svc-trade": [403, 7],
-      "absent svc-ops": [403, 7],
-      "absent svc-identity": [403, 7],
-      "absent svc-campaigns": [403, 7],
-      "absent svc-bank": [400, 8],
-      "absent svc-token": [403, 7],
-      "absent svc-support": [403, 7],
-      "absent svc-market": [403, 7],
-      "absent svc-agents": [403, 7],
-      "absent svc-tax": [403, 7]
+      "401 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US",
+      "403 7": "absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
+      "400 8": "absent svc-bank"
     }
   }
 }

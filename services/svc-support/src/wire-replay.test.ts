@@ -364,15 +364,37 @@ async function replay(sql: TestDatabase['sql']): Promise<Golden> {
   return { callers: procedureCallers(r), inputs, answers };
 }
 
+type Recorded = Omit<Golden, 'answers'> & { readonly answers: Record<string, string | Golden['answers'][string]> };
+
+/** The recording holds each distinct answer once, as `<status> <body>`, with every request that must get it. */
+function byAnswer(answers: Golden['answers']): Record<string, string> {
+  const asked = new Map<string, string[]>();
+  for (const [key, { status, body }] of Object.entries(answers)) {
+    const answer = `${status} ${body}`;
+    asked.set(answer, [...(asked.get(answer) ?? []), key]);
+  }
+  return Object.fromEntries([...asked].map(([answer, keys]) => [answer, keys.join(' | ')]));
+}
+
+/** Reads both shapes of a recording: `<status> <body>` with every request that must get it, or one request with its answer. */
+function byRequest(recorded: Recorded['answers']): Golden['answers'] {
+  const answers: Golden['answers'] = {};
+  for (const [key, value] of Object.entries(recorded)) {
+    if (typeof value !== 'string') answers[key] = value;
+    else for (const request of value.split(' | ')) answers[request] = { status: Number(key.slice(0, 3)), body: key.slice(4) };
+  }
+  return answers;
+}
+
 const areaOf = (key: string) => (key.startsWith('/') ? 'doors' : ((key.split(' ')[0] ?? '').split('.')[0] ?? ''));
 
 function split(golden: Golden): Map<string, string> {
   const areas = [...new Set(Object.keys(golden.answers).map(areaOf))].sort();
   const write = (keep: ReadonlySet<string>) => {
-    const part: Golden = {
+    const part: Recorded = {
       callers: golden.callers.filter((c) => keep.has(areaOf(c.path))),
       inputs: Object.fromEntries(Object.entries(golden.inputs).filter(([path]) => keep.has(areaOf(path)))),
-      answers: Object.fromEntries(Object.entries(golden.answers).filter(([key]) => keep.has(areaOf(key)))),
+      answers: byAnswer(Object.fromEntries(Object.entries(golden.answers).filter(([key]) => keep.has(areaOf(key))))),
     };
     return `${JSON.stringify(part, null, 2)}\n`;
   };
@@ -380,7 +402,7 @@ function split(golden: Golden): Map<string, string> {
   let group: string[] = [];
   const flush = () => {
     if (group.length === 0) return;
-    files.set(`${String(files.size + 1).padStart(2, '0')}-${group[0]}`, write(new Set(group)));
+    files.set(`answers-${String(files.size + 1).padStart(2, '0')}-${group[0]}`, write(new Set(group)));
     group = [];
   };
   for (const area of areas) {
@@ -396,11 +418,11 @@ function readGolden(): Golden {
   const parts = readdirSync(GOLDEN)
     .filter((name) => name.endsWith('.json'))
     .sort()
-    .map((name) => JSON.parse(readFileSync(goldenJson(name.slice(0, -'.json'.length)), 'utf8').replaceAll(RECORDED_STACK, '')) as Golden);
+    .map((name) => JSON.parse(readFileSync(goldenJson(name.slice(0, -'.json'.length)), 'utf8').replaceAll(RECORDED_STACK, '')) as Recorded);
   return {
     callers: parts.flatMap((p) => p.callers).sort((a, b) => a.path.localeCompare(b.path)),
     inputs: Object.assign({}, ...parts.map((p) => p.inputs)),
-    answers: Object.assign({}, ...parts.map((p) => p.answers)),
+    answers: Object.assign({}, ...parts.map((p) => byRequest(p.answers))),
   };
 }
 

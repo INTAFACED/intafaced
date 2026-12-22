@@ -130,10 +130,10 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     signUp: t('Sign up'),
     desk: t('Open the desk'),
   };
-  const tabs = guest ? undefined : { tab: desk ? ('trade' as const) : tab, links: APP_LINKS, label: t('Main') };
+  const tabs = { tab: desk ? ('trade' as const) : tab, links: APP_LINKS, label: t('Main') };
   const workspace = room?.screen === 'charts';
   const brand = (
-    <a className="tb-brand" href={guest ? guest.desk : APP_LINKS.home} aria-label={guest ? 'INTAFACED' : t('Go to Home')}>
+    <a className="tb-brand" href={APP_LINKS.home} aria-label={t('Go to Home')}>
       <BrandBar />
     </a>
   );

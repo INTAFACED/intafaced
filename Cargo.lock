@@ -1223,7 +1223,6 @@ dependencies = [
  "tiny_http",
  "ureq",
  "url",
- "webpki-roots",
 ]
 
 [[package]]

@@ -11,8 +11,7 @@
 //! (`money`: format, parse and divide amounts; it never posts). `json` and `time` are JavaScript's `JSON` and `Date`;
 //! `http` is the outgoing `fetch` seam; `pg` and `migrate` are a service's own Postgres pool and migration runner.
 //!
-//! The tests that hold these bytes run in the services that use them (svc-tax: `tests/wire_replay.rs`,
-//! `tests/io_golden.rs`, `tests/service_parity.rs`, `tests/input_parity.rs`), beside each module's own tests here.
+//! Each module's own tests are beside it.
 
 pub mod access;
 pub mod approvals;

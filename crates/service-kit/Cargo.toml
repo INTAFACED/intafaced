@@ -29,6 +29,3 @@ url = "2"
 name = "it"
 path = "tests/it.rs"
 
-[dev-dependencies]
-# tests/pq_tls.rs: the public roots the live handshake checks the venue's certificate against.
-webpki-roots = "1"
