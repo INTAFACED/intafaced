@@ -1,7 +1,7 @@
 import { mul } from '@intafaced/money-math';
 import type { SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
-import { moveSince, type TickerRow } from '../../../../data';
+import { matchOf, moveSince, plainName, plainWord, saidOf, type Match, type TickerRow } from '../../../../data';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../venue-api';
 import { formatAmount, parseAmount } from '../../../../shared/money';
@@ -195,6 +195,7 @@ export interface SearchHit {
   symbol: string;
   base: string;
   kind: 'perpetual' | 'spot';
+  name: string | null;
 }
 
 export interface SearchGroups {
@@ -215,6 +216,7 @@ export interface MarketAsk {
   held?: readonly string[];
   desk?: 'perpetual' | 'spot' | null;
   nameOf?: (base: string) => string | null;
+  busiest?: readonly string[];
 }
 
 const MAJORS = ['BTC', 'ETH'];
@@ -228,7 +230,8 @@ export const majorsFirst = (markets: readonly VenueMarket[]): VenueMarket[] =>
     .sort((a, b) => majorAt(a.m) - majorAt(b.m) || a.at - b.at)
     .map(({ m }) => m);
 
-const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind });
+const named = (m: VenueMarket) => ({ symbol: m.symbol, base: m.baseAsset, quote: m.quoteAsset, names: m.names });
+const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind, name: plainName(named(m)) });
 const POPULAR = 8;
 
 export function searchGroups(
@@ -236,9 +239,9 @@ export function searchGroups(
   query: string,
   filter: SearchFilter,
   recent: readonly string[],
-  nameOf: (base: string) => string | null = () => null,
+  more: Pick<MarketAsk, 'nameOf' | 'busiest'> = {},
 ): SearchGroups {
-  const { recent: picked, popular, matches } = marketHits(listing, { query, filter, recent, nameOf });
+  const { recent: picked, popular, matches } = marketHits(listing, { query, filter, recent, ...more });
   return { recent: picked, popular, matches };
 }
 
@@ -259,21 +262,23 @@ function askedKind(query: string): { words: string; kind: 'perpetual' | 'spot' |
 
 export function marketHits(
   listing: readonly VenueMarket[],
-  { query, filter, recent, held = [], desk = null, nameOf = () => null }: MarketAsk,
+  { query, filter, recent, held = [], desk = null, nameOf = () => null, busiest = [] }: MarketAsk,
 ): MarketHits {
   const { words, kind } = askedKind(query);
   const kept = listing.filter((m) => (filter === 'all' || m.kind === filter) && (kind === null || m.kind === kind));
-  const needle = plain(words);
+  const needle = plainWord(words);
   if (needle !== '') {
+    const trades = new Map((busiest.length ? busiest : busiestFirst(kept)).map((symbol, at) => [symbol, at]));
+    const quiet = (m: VenueMarket) => trades.get(m.symbol) ?? trades.size;
     const place = (m: VenueMarket) =>
       (held.includes(m.symbol) ? 0 : recent.includes(m.symbol) ? 1 : 2) * 2 + (desk === null || m.kind === desk ? 0 : 1);
     const best = (score: (m: VenueMarket) => number, most: number) =>
       kept
         .map((m, at) => ({ m, at, score: score(m) }))
         .filter((r) => r.score < most)
-        .sort((a, b) => a.score - b.score || place(a.m) - place(b.m) || a.at - b.at)
+        .sort((a, b) => a.score - b.score || place(a.m) - place(b.m) || quiet(a.m) - quiet(b.m) || a.at - b.at)
         .map((r) => hitOf(r.m));
-    const spelled = best((m) => rankOf(m, needle, nameOf(m.baseAsset)), NO_MATCH);
+    const spelled = best((m) => NEAREST_FIRST.indexOf(matchOf(named(m), words, [nameOf(m.baseAsset)])), NEAREST_FIRST.length - 1);
     const matches =
       spelled.length > 0 ? spelled : best((m) => misspelling(needle, wordsOf(m, nameOf(m.baseAsset))), Infinity).slice(0, NEAREST);
     return { held: [], recent: [], popular: [], matches, nearest: spelled.length === 0 && matches.length > 0 };
@@ -313,63 +318,12 @@ export function heldMarkets(
   return [...new Set([...positions, ...pairs])];
 }
 
-const COIN_NAMES: Readonly<Record<string, string>> = {
-  AAVE: 'Aave',
-  ADA: 'Cardano',
-  APT: 'Aptos',
-  ARB: 'Arbitrum',
-  ATOM: 'Cosmos',
-  AVAX: 'Avalanche',
-  BCH: 'Bitcoin Cash',
-  BTC: 'Bitcoin',
-  CRV: 'Curve',
-  DOGE: 'Dogecoin',
-  DOT: 'Polkadot',
-  ENA: 'Ethena',
-  ETC: 'Ethereum Classic',
-  ETH: 'Ethereum',
-  FIL: 'Filecoin',
-  HBAR: 'Hedera',
-  ICP: 'Internet Computer',
-  INJ: 'Injective',
-  JUP: 'Jupiter',
-  LDO: 'Lido',
-  LINK: 'Chainlink',
-  LTC: 'Litecoin',
-  MKR: 'Maker',
-  OP: 'Optimism',
-  POL: 'Polygon',
-  SHIB: 'Shiba Inu',
-  SOL: 'Solana',
-  TAO: 'Bittensor',
-  TIA: 'Celestia',
-  TON: 'Toncoin',
-  TRX: 'Tron',
-  UNI: 'Uniswap',
-  WLD: 'Worldcoin',
-  XLM: 'Stellar',
-  XMR: 'Monero',
-  XRP: 'Ripple',
-  ZEC: 'Zcash',
-};
-const afterDeployer = (text: string) => text.slice(text.indexOf(':') + 1);
-export const coinNameOf = (base: string): string | null => COIN_NAMES[afterDeployer(base).toUpperCase()] ?? null;
-
-const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const NO_MATCH = 3;
+const NEAREST_FIRST: readonly Match[] = ['ticker', 'name', 'starts', 'holds', null];
 const NEAREST = 6;
 
 function wordsOf(m: VenueMarket, name: string | null): string[] {
-  const thousands = /^k[A-Z]/.test(m.baseAsset) ? [m.baseAsset.slice(1)] : [];
-  return [afterDeployer(m.baseAsset), ...thousands, name ?? '', coinNameOf(m.baseAsset) ?? ''].map(plain).filter((word) => word !== '');
-}
-
-function rankOf(m: VenueMarket, needle: string, name: string | null): number {
-  const names = [...wordsOf(m, name), plain(m.symbol), plain(afterDeployer(m.symbol))];
-  const pair = plain(`${afterDeployer(m.baseAsset)}${m.quoteAsset ?? ''}`);
-  if (names.includes(needle)) return 0;
-  if (names.some((text) => text.startsWith(needle)) || pair.startsWith(needle)) return 1;
-  return names.some((text) => text.includes(needle)) ? 2 : NO_MATCH;
+  const { tickers, names, words } = saidOf(named(m));
+  return [...tickers, ...names, ...words, name ?? ''].map(plainWord).filter((word) => word !== '');
 }
 
 const SWAPPED = 2;

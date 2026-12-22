@@ -656,6 +656,7 @@
   --app-cmd-row-h: 38px; /* a row */
   --app-cmd-sp-row: 5px; /* above and below a row */
   --app-cmd-market-h: 88px; /* a market row */
+  --app-cmd-offered-h: 52px; /* a market offered for a name that is several */
   --app-cmd-sp-14: 14px; /* beside a market row */
   --app-cmd-t-more: 11px; /* the more key */
   --app-cmd-spark-h: 58px; /* a market row's line */
@@ -1120,6 +1121,7 @@
   --app-cmd-row-h: 38px; /* a row */
   --app-cmd-sp-row: 5px; /* above and below a row */
   --app-cmd-market-h: 88px; /* a market row */
+  --app-cmd-offered-h: 52px; /* a market offered for a name that is several */
   --app-cmd-sp-14: 14px; /* beside a market row */
   --app-cmd-t-more: 11px; /* the more key */
   --app-cmd-spark-h: 58px; /* a market row's line */

@@ -1,13 +1,23 @@
 import { dec } from '../data/decimal';
 import { marketCoin, marketName, marketVenue } from '../data/market-name';
+import {
+  keyOf,
+  matchOf,
+  namesOfMarkets,
+  onSeveralLists,
+  plainName,
+  type Match,
+  type MarketNames,
+  type NamedMarket,
+} from '../data/market-names';
 import type { Decimal, MarketRow, TickerRow } from '../data/types';
 import type { AnswerMarket } from './search-answers';
-import type { CoinWords } from './search-ask';
 
 export interface MarketView {
   symbol: string;
   name: string;
   coin: string;
+  key: string;
   coinName: string;
   quote: string;
   perp: boolean;
@@ -22,12 +32,13 @@ export interface MarketView {
 interface Listed {
   view: MarketView;
   lot: string;
-  haystack: string;
+  title: string | null;
+  named: NamedMarket & { quote: string };
+  volume: bigint;
 }
-export interface MarketIndex {
+export interface MarketIndex extends MarketNames {
   listed: readonly Listed[];
   byVolume: readonly MarketView[];
-  coins: CoinWords;
   tradable: readonly AnswerMarket[];
 }
 
@@ -35,7 +46,8 @@ export interface IndexedFrom {
   source: readonly MarketRow[];
   perps: ReadonlySet<string>;
   tickers: Readonly<Record<string, TickerRow>> | undefined;
-  facts: Readonly<Record<string, { funding: Decimal | null; interest: Decimal | null }>>;
+  facts: Readonly<Record<string, { funding: Decimal | null; interest: Decimal | null; leverage: Decimal | null }>>;
+  mainList: string;
   favorites: readonly string[];
   futuresHidden: boolean;
   dollar: string | null;
@@ -47,35 +59,38 @@ export interface IndexedFrom {
 export function indexMarkets(from: IndexedFrom): MarketIndex {
   const { source, perps, tickers, facts, nameOf } = from;
   const favorites = new Set(from.favorites);
-  const listed = source.flatMap<Listed & { favorite: boolean; volume: bigint }>((market) => {
+  const shown = source.filter((market) => market.orderable && !(perps.has(market.symbol) && from.futuresHidden));
+  const severalLists = onSeveralLists(shown);
+  const listed = shown.map((market): Listed & { favorite: boolean } => {
     const perp = perps.has(market.symbol);
-    if (!market.orderable || (perp && from.futuresHidden)) return [];
     const coin = marketCoin(market.base);
-    const title = nameOf(coin);
+    const title = plainName(market) ?? nameOf(coin);
+    const key = keyOf(market, severalLists);
     const ticker = tickers?.[market.symbol];
-    return [
-      {
-        lot: market.lotSize,
-        haystack: `${market.symbol} ${marketName(market.symbol)} ${market.base} ${market.quote} ${title ?? ''}`.toLowerCase(),
-        favorite: favorites.has(market.symbol) || favorites.has(coin),
-        volume: dec(ticker?.quoteVolume24h) ?? -1n,
-        view: {
-          symbol: market.symbol,
-          name: marketName(market.symbol),
-          coin: market.base,
-          coinName: title ?? coin,
-          quote: market.quote,
-          perp,
-          last: ticker?.last ?? null,
-          change: ticker?.changePct24h ?? null,
-          volume: ticker?.quoteVolume24h ?? null,
-          funding: facts[market.symbol]?.funding ?? null,
-          interest: facts[market.symbol]?.interest ?? null,
-          desk: from.deskOf(market.symbol, perp),
-          coinPage: from.pageOf(market.base),
-        },
+    const list = severalLists.has(coin) ? ` (${marketVenue(market.symbol) ?? from.mainList})` : '';
+    return {
+      lot: market.lotSize,
+      title,
+      named: market,
+      favorite: favorites.has(market.symbol) || favorites.has(coin),
+      volume: dec(ticker?.quoteVolume24h) ?? -1n,
+      view: {
+        symbol: market.symbol,
+        name: marketName(market.symbol),
+        coin: market.base,
+        key,
+        coinName: `${title ?? coin}${list}`,
+        quote: market.quote,
+        perp,
+        last: ticker?.last ?? null,
+        change: ticker?.changePct24h ?? null,
+        volume: ticker?.quoteVolume24h ?? null,
+        funding: facts[market.symbol]?.funding ?? null,
+        interest: facts[market.symbol]?.interest ?? null,
+        desk: from.deskOf(market.symbol, perp),
+        coinPage: from.pageOf(market.base),
       },
-    ];
+    };
   });
   const byVolume = [...listed].sort((a, b) =>
     a.favorite !== b.favorite ? (a.favorite ? -1 : 1) : b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0,
@@ -83,27 +98,28 @@ export function indexMarkets(from: IndexedFrom): MarketIndex {
   const mainFirst = [...listed]
     .filter(({ view }) => view.perp || from.dollar === null || view.quote === from.dollar)
     .sort((a, b) => Number(marketVenue(a.view.symbol) !== null) - Number(marketVenue(b.view.symbol) !== null));
-  const coins = new Map<string, string>();
-  for (const { view } of mainFirst) {
-    const coin = marketCoin(view.coin);
-    for (const word of [coin, view.coinName, view.name, view.symbol]) {
-      const key = word.toLowerCase();
-      if (!coins.has(key)) coins.set(key, coin);
-    }
-  }
+  const busiest = [...mainFirst].sort((a, b) => (b.volume > a.volume ? 1 : b.volume < a.volume ? -1 : 0));
   return {
+    ...namesOfMarkets(busiest.map(({ named, title, view }) => ({ ...named, key: view.key, title }))),
     listed,
     byVolume: byVolume.map(({ view }) => view),
-    coins,
-    tradable: mainFirst.map(({ view, lot }) => ({
+    tradable: mainFirst.map(({ view, lot, title }) => ({
       symbol: view.symbol,
       name: view.name,
-      coin: marketCoin(view.coin),
+      coin: view.key,
       coinName: view.coinName,
       perp: view.perp,
       last: view.last,
       lot,
       desk: view.desk,
+      about: {
+        ticker: marketCoin(view.coin),
+        plain: title,
+        list: marketVenue(view.symbol) ?? from.mainList,
+        quote: view.quote,
+        volume: view.volume,
+        leverage: facts[view.symbol]?.leverage ?? null,
+      },
     })),
   };
 }
@@ -114,24 +130,26 @@ export function mainMarket(markets: readonly MarketView[], futuresFirst: boolean
   return futures ?? markets.reduce<MarketView | null>((best, one) => (best && volumeOf(best) >= volumeOf(one) ? best : one), null);
 }
 
+const NEAREST_FIRST: readonly Match[] = ['ticker', 'name', 'starts', 'holds'];
+
 export function findMarkets(
   index: MarketIndex,
   text: string,
   { ranked, futuresFirst }: { ranked: boolean; futuresFirst: boolean },
 ): MarketView[] {
-  const typed = text.trim().toLowerCase();
-  const words = typed.split(/\s+/).filter(Boolean);
+  const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  const rank = ({ view }: Listed) => {
-    if (!ranked) return 0;
-    const coin = marketCoin(view.coin).toLowerCase();
-    if (coin === typed || view.coinName.toLowerCase() === typed || view.name.toLowerCase() === typed)
-      return futuresFirst && view.perp ? 0 : 1;
-    return coin.startsWith(typed) || view.coinName.toLowerCase().startsWith(typed) ? 2 : 3;
-  };
+  const holdsEveryWord = (market: Listed) => words.every((word) => matchOf(market.named, word, [market.title, market.view.quote]) !== null);
   return index.listed
-    .filter((market) => words.every((word) => market.haystack.includes(word)))
-    .map((market) => ({ market, rank: rank(market) }))
-    .sort((a, b) => a.rank - b.rank)
+    .flatMap((market) => {
+      const match = matchOf(market.named, text, [market.title]) ?? (holdsEveryWord(market) ? 'holds' : null);
+      return match ? [{ market, rank: ranked ? NEAREST_FIRST.indexOf(match) : 0 }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (ranked && futuresFirst ? Number(b.market.view.perp) - Number(a.market.view.perp) : 0) ||
+        (ranked && b.market.volume !== a.market.volume ? (b.market.volume > a.market.volume ? 1 : -1) : 0),
+    )
     .map(({ market }) => market.view);
 }
