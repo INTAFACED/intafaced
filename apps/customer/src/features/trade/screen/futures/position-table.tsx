@@ -11,6 +11,7 @@ import { Explained } from './explained';
 import { signOf } from './history-tables';
 import { positionCopy } from './position-copy';
 import { positionValue } from './position-figures';
+import { signedMoney } from './signed';
 import { inHeldOrder, liquidationDistance, nearLiquidation, type StopState } from './position-urgency';
 import { moneyUnit } from './venue-history-logic';
 
@@ -137,7 +138,7 @@ export function PositionTotals({
       <span>
         {name}{' '}
         <b className="lt-num" data-total={column} {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(displayCents(value))}
+          {shown(signed ? signedMoney(value) : displayCents(value))}
         </b>
       </span>
     );

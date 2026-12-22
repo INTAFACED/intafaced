@@ -37,6 +37,13 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
   volume: '123456.7',
 }));
 
+function moreCandles(asked) {
+  const url = new URL(asked.replace('chart-candles', 'candles'));
+  url.searchParams.set('symbol', 'ETH-PERP');
+  const { status, json } = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
+  return { status, json: { ...json, depth: 720 } };
+}
+
 export async function publishLiveFigures(page, overrides = {}) {
   const days = [...Object.entries(LIVE_FIGURES), ...MORE_PERPS.map((m) => [m.symbol, m])].map(([symbol, live]) => [
     symbol,
@@ -55,6 +62,11 @@ export async function publishLiveFigures(page, overrides = {}) {
       contentType: 'application/json',
       body: JSON.stringify({ venueId: 'test', asOf: new Date(DEMO_NOW).toISOString(), test: true, value: Object.fromEntries(days) }),
     }),
+  );
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) =>
+    MORE_PERPS.some((m) => m.symbol === new URL(route.request().url()).searchParams.get('symbol'))
+      ? route.fulfill(moreCandles(route.request().url()))
+      : route.fallback(),
   );
   await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
     const r = route.request();

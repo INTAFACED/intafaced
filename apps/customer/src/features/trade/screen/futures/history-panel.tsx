@@ -33,6 +33,7 @@ import {
   type HistorySum,
 } from './history-model';
 import { ClosedTradesTable, DeskFillsTable, signOf } from './history-tables';
+import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
 import { moneyUnit } from './venue-history-logic';
 
@@ -181,10 +182,10 @@ function SumLine({ sum, count, place }: { sum: HistorySum; count: number; place:
   const { hideBalances } = useDeskView();
   const figure = (name: string, value: string | null, signed: boolean) =>
     value === null ? null : (
-      <Explained words={hideBalances ? null : displayAmount(value)}>
+      <Explained words={hideBalances ? null : signed ? signedText(displayAmount(value)) : displayAmount(value)}>
         {name}{' '}
         <b className="lt-num" {...(signed && !hideBalances ? signOf(value) : {})}>
-          {shown(displayCents(value))}
+          {shown(signed ? signedText(displayCents(value)) : displayCents(value))}
         </b>
       </Explained>
     );

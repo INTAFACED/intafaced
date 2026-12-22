@@ -12,6 +12,7 @@ import {
   otherTraderKey,
   otherTraderRun,
   sameDecimal,
+  sameSigned,
   testDeposit,
   testVenue,
   venueBalance,
@@ -189,15 +190,15 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   expect(await valueOf('Notional')).toBe('1,000 USDC');
   expect(await valueOf('Margin tier')).toBe('Tier 1 (up to 20x, maintenance 2.5%)');
   expect(await valueOf('Maintenance margin')).toBe('25 USDC');
-  expect(await valueOf('P&L at exit')).toBe('100 USDC');
-  expect(await valueOf('Return on margin')).toBe('50.00%');
+  expect(await valueOf('P&L at exit')).toBe('+100 USDC');
+  expect(await valueOf('Return on margin')).toBe('+50.00%');
   // Estimated fees: (1000 + 1100) * (takerFeeBps + builderFeeBps) / 10000.
   const rateBps = toUnits(m.takerFeeBps.value) + toUnits(builderFeeBps);
   const expectedFees = (toUnits('2100') * rateBps) / 10_000n / 10n ** 18n;
   const shownFees = (await valueOf('Estimated fees (open and close)')).replace(/ USDC$/, '');
   const shownNet = (await valueOf('P&L after fees')).replace(/ USDC$/, '');
   expect(sameDecimal(shownFees, fromUnits(expectedFees))).toBe(true);
-  expect(sameDecimal(shownNet, fromUnits(toUnits('100') - expectedFees))).toBe(true);
+  expect(sameSigned(shownNet, fromUnits(toUnits('100') - expectedFees))).toBe(true);
 
   // Every formula is named on screen.
   const formulas = panel.getByTestId('venue-calculator-formulas');

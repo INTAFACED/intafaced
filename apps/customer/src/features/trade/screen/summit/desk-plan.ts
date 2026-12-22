@@ -22,6 +22,15 @@ type Options = {
   watch?: boolean;
   book?: boolean;
 };
+const AGAIN_AT = ['4h', '1d', '15m', '5m'] as const;
+const SIDE_ROWS = [[1], [1], [1, 1], [1, 1, 1], [2, 2], [1, 2, 2], [2, 2, 2]] as const;
+
+function sideBoxes(count: number): DeskPanel['grid'][] {
+  const rows = SIDE_ROWS[Math.min(count, SIDE_ROWS.length - 1)]!;
+  const h = 18 / rows.length;
+  return rows.flatMap((across, row) => Array.from({ length: across }, (_, i) => ({ x: (6 / across) * i, y: 6 + h * row, w: 6 / across, h })));
+}
+
 export function summitDesk({ market, others, width, plan, publicDesk = false, chart = {}, watch = true, book = true }: Options): Desk {
   const desk: Desk = { v: 2, columns: 24, panels: [], links: { groups: { green: market }, members: {} } };
   const add = (
@@ -70,6 +79,12 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
   const inRow = (row: number) => Math.floor(count / rows) + (row < count % rows ? 1 : 0);
   const before = (row: number) => Array.from({ length: row }, (_, i) => inRow(i)).reduce((sum, n) => sum + n, 0);
   const other = (index: number) => others[index % others.length] ?? market.symbol;
+  const base = String(chart.interval || '1h');
+  const again = AGAIN_AT.filter((one) => one !== base);
+  const intervalOf = (index: number) => {
+    const round = others.length === 0 ? index + 1 : Math.floor(index / others.length);
+    return round === 0 ? base : again[(round - 1) % again.length]!;
+  };
   for (let i = 0; i < count; i++) {
     const row = Array.from({ length: rows }, (_, n) => n).findLast((n) => i >= before(n)) ?? 0;
     const cols = inRow(row);
@@ -84,7 +99,9 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
           ? ['4h', '1d'].includes(String(chart.interval))
             ? '15m'
             : '4h'
-          : String(chart.interval || '1h');
+          : i
+            ? intervalOf(i - 1)
+            : base;
     add(
       'chart',
       i ? 'chart-' + (i + 1) : 'chart',
@@ -104,8 +121,9 @@ export function summitDesk({ market, others, width, plan, publicDesk = false, ch
   if (wings) {
     add('scanner', 'scanner', 0, 0, 3, 6);
     add('scanner', 'losers', 3, 0, 3, 6, { summitView: 'losers' });
-    for (let i = 0; i < 6; i++)
-      add('chart', 'chart-' + (i + count + 1), i < 3 ? 0 : 3, 6 + 6 * (i % 3), 3, 6, { interval: '1h' }, other(i));
+    sideBoxes(others.length).forEach(({ x, y, w, h }, i) =>
+      add('chart', 'chart-' + (i + count + 1), x, y, w, h, { interval: others.length === 0 ? '1d' : '1h' }, others[i]),
+    );
     add('account', 'exposure', 21, 0, 3, 6, { summitView: 'exposure' });
     add('positions', 'protection', 21, 6, 3, 6, { summitView: 'protection' });
     add('pnl', 'pnl', 21, 12, 3, 6);
