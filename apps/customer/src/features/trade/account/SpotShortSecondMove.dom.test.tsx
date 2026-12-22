@@ -39,7 +39,7 @@ beforeEach(() => {
   Object.assign(venue, { spot: 0, perps: 100, second: 0, moved: [], keys: new Set() });
   accountMode.mockImplementation(async () => ({ ok: true, data: { venueId: 'test', value: read(), asOf: at(venue.second) } }));
   clockMs = Date.UTC(2026, 11, 4);
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(clockMs);
   host = document.createElement('div');
   document.body.append(host);
@@ -66,10 +66,20 @@ const press = (id: string) => {
   return act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
 };
 
+const moveNow = async () => {
+  await press('spot-short-move');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+  await act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>('[data-testid="spot-move-review"] button')]
+      .find((b) => b.textContent === 'Confirm move')!
+      .click(),
+  );
+};
+
 describe('a second spot buy that needs a move from perps', () => {
   it('is offered its own move, and each amount moves once', async () => {
     await show(polled(), '20');
-    await press('spot-short-move');
+    await moveNow();
     await show(polled(), null);
     expect(offer()?.dataset.state).toBe('landed');
 
@@ -79,7 +89,7 @@ describe('a second spot buy that needs a move from perps', () => {
     await show(polled(), '30');
     expect(offer()?.dataset.state).toBe('offer');
     expect(offer()?.dataset.needed).toBe('30');
-    await press('spot-short-move');
+    await moveNow();
     await show(polled(), null);
     expect(offer()?.dataset.state).toBe('landed');
     expect(venue.moved).toEqual(['20', '30']);
@@ -92,17 +102,19 @@ describe('a second spot buy that needs a move from perps', () => {
   it('is not offered from balances read before the first move landed', async () => {
     const before = polled();
     await show(before, '20');
-    await press('spot-short-move');
+    await moveNow();
     await show(before, '20');
     expect(offer()?.dataset.state).toBe('landed');
     expect(venue.moved).toEqual(['20']);
   });
 
   it('is not offered from old balances when the read after the move failed', async () => {
-    accountMode.mockResolvedValue({ ok: false });
+    accountMode.mockImplementation(async () =>
+      venue.moved.length === 0 ? { ok: true, data: { venueId: 'test', value: read(), asOf: at(venue.second) } } : { ok: false },
+    );
     const before = polled();
     await show(before, '20');
-    await press('spot-short-move');
+    await moveNow();
     expect(offer()?.dataset.state).toBe('landed');
     venue.spot = 0;
     venue.second += 1;
