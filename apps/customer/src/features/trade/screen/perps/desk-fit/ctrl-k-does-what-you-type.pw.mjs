@@ -114,7 +114,11 @@ test('moving money between your accounts opens on that form, with nothing sent',
   await row(page, 'Move between your accounts').click();
   const form = page.getByTestId('mode-move');
   await expect(form).toBeFocused();
-  await expect(form.getByTestId('mode-move-amount')).toBeInViewport();
+  const sheet = page.getByTestId('trading-account-sheet');
+  await expect(sheet.getByText('USDC-PERP').first(), 'the balances above it are drawn').toBeAttached();
+  await expect(sheet.getByTestId('account-mode-line')).toBeAttached();
+  await expect(form.getByRole('heading')).toBeInViewport();
+  await expect(form.getByTestId('mode-move-review')).toBeInViewport();
   await picture(page, 'move-1440');
   expect(sent).toEqual([]);
 });
