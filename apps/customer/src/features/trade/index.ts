@@ -48,7 +48,7 @@ export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
 export { TradingPermissions } from './permissions/TradingPermissions';
 export { loadChartLibrary, loadMoveFromSpending, loadTradingAccountSheet } from './loaders';
-export { partnerFreeOf } from './account/move-route';
+export { partnerFreeOf, routeBlock } from './account/move-route';
 export type { Order } from './trade-api';
 export { DeskSessionLine, DeskSessionProvider } from './venue/VenueSession';
 export { venueConvertApi } from './venue-convert-api';
