@@ -15,7 +15,7 @@ const ctx: FounderCallContext = {
   },
   config: { origin: 'https://admin.example', edgeUrl: 'http://edge:4000', key: Buffer.alloc(32, 1) },
 };
-const loanBook = allReads(DESKS.bank).find((r) => r.id === 'bank.loan-book')!;
+const pools = allReads(DESKS.bank).find((r) => r.id === 'bank.pools')!;
 const UNREADABLE = { kind: 'failed', message: 'svc-bank answered in a shape this console does not understand.' };
 const answer = (data: unknown) =>
   vi.stubGlobal(
@@ -24,25 +24,34 @@ const answer = (data: unknown) =>
   );
 afterEach(() => vi.unstubAllGlobals());
 
-const BOOK = {
-  asOf: '2026-10-17T03:00:00.000Z',
-  openCount: 3,
-  outstandingPrincipal: [{ assetId: 'USDC', amount: '10' }],
-  bands: { healthy: 3, marginCall: 0, liquidation: 0, unpriced: 0 },
-  unpriced: [],
-  oldestPending: null,
+const POOL = {
+  id: '0b5f6a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
+  assetId: 'USDC',
+  kind: 'flexible',
+  name: 'Flexible USDC',
+  aprBps: 450,
+  termDays: null,
+  minDeposit: '10',
+  payoutEvery: 'day',
+  compounding: 'simple',
+  rewardAssetId: 'USDC',
+  yieldSource: 'pool_reserve',
+  rateBands: null,
+  commissionBps: null,
+  capacity: null,
+  unbondingDays: null,
 };
 
 describe('a desk read of a call with a record parses by that record', () => {
-  it("loan book: the record's answer reads; one without the unpriced list the record requires does not", async () => {
-    answer(BOOK);
-    expect((await loadRead(ctx, loanBook)).part.kind).toBe('ok');
-    const { unpriced: _unpriced, ...without } = BOOK;
-    answer(without);
-    expect((await loadRead(ctx, loanBook)).part).toMatchObject(UNREADABLE);
+  it("earn pools: the record's answer reads; one without the minimum deposit the record requires does not", async () => {
+    answer([POOL]);
+    expect((await loadRead(ctx, pools)).part.kind).toBe('ok');
+    const { minDeposit: _minDeposit, ...without } = POOL;
+    answer([without]);
+    expect((await loadRead(ctx, pools)).part).toMatchObject(UNREADABLE);
   });
-  it('loan book: a reason the record does not know is unreadable, never shown as a figure', async () => {
-    answer({ ...BOOK, unpriced: [{ loanId: 'loan-1', reason: 'something else' }] });
-    expect((await loadRead(ctx, loanBook)).part).toMatchObject(UNREADABLE);
+  it('earn pools: a kind the record does not know is unreadable, never shown as a figure', async () => {
+    answer([{ ...POOL, kind: 'something else' }]);
+    expect((await loadRead(ctx, pools)).part).toMatchObject(UNREADABLE);
   });
 });

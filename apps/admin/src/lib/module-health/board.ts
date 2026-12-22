@@ -1,5 +1,5 @@
 import type { ModuleId } from '@intafaced/config';
-import { formatDuration, readSpecFor, type OpsDeskId, type ReadData, type ReadOutcome, type ReadSpec } from '@/lib/ops-desk';
+import { readSpecFor, type OpsDeskId, type ReadData, type ReadOutcome, type ReadSpec } from '@/lib/ops-desk';
 
 export const HEALTH_SOURCE_UNWIRED = 'ops.health_source_unwired';
 export const HEALTH_SOURCE_UNAVAILABLE = 'ops.health_source_unavailable';
@@ -96,8 +96,6 @@ const unwired = (module: ModuleId, label: string, desk: HealthRowSpec['desk'], b
   },
 });
 
-const PAY_HEALTH = ['pay.standing-24h', 'pay.oneoff-24h', 'pay.bills-24h'] as const;
-
 const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('identity', 'Identity', { href: '/accounts', label: 'Account controls' }),
   unwired('ledger', 'Ledger', { href: '/ledger', label: 'Ledger ops' }),
@@ -133,45 +131,7 @@ const HEALTH_ROWS: readonly HealthRowSpec[] = [
     },
   },
   unwired('blueprint', 'Blueprint', null),
-  {
-    module: 'bank',
-    label: 'Bank: personal transfers',
-    desk: { href: '/pay-ops', label: 'Personal Pay ops' },
-    source: {
-      kind: 'sourced',
-      reads: PAY_HEALTH.map((id) => spec('pay', id)),
-      volume: (read) =>
-        fig(
-          sum([
-            count(read('pay.standing-24h'), 'standingOrders.total'),
-            count(read('pay.oneoff-24h'), 'oneOff.total'),
-            count(read('pay.bills-24h'), 'bills.total'),
-          ]),
-          'standing orders, one-off sends and bill payments in the last 24 hours',
-          'svc-bank gave no transfer counts for the last 24 hours',
-        ),
-      failures: (read) =>
-        fig(
-          sum([
-            count(read('pay.standing-24h'), 'standingOrders.rejected'),
-            count(read('pay.bills-24h'), 'bills.failed'),
-            count(read('pay.bills-24h'), 'bills.returned'),
-          ]),
-          'rejected standing orders and failed or returned bills, last 24 hours (one-off sends record no failure)',
-          'svc-bank gave no failure counts for the last 24 hours',
-        ),
-      oldest: (read) => {
-        const ages = [
-          count(read('pay.standing-24h'), 'standingOrders.oldestPendingAgeSeconds'),
-          count(read('pay.oneoff-24h'), 'oneOff.oldestPendingAgeSeconds'),
-          count(read('pay.bills-24h'), 'bills.oldestPendingAgeSeconds'),
-        ].filter((v): v is bigint => v !== null);
-        if (ages.length === 0) return notGiven('nothing created in the last 24 hours is still pending');
-        const oldest = ages.reduce((a, b) => (a > b ? a : b));
-        return { value: formatDuration(Number(oldest)), note: 'oldest transfer still pending, of those created in the last 24 hours' };
-      },
-    },
-  },
+  unwired('bank', 'Bank', { href: '/bank-ops', label: 'Bank ops' }),
   unwired('launch', 'Launch', null),
   unwired('academy', 'Academy', null),
   unwired('market', 'Market', null),
