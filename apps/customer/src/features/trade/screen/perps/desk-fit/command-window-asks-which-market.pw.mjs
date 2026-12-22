@@ -71,6 +71,10 @@ test('a name that is two markets is asked about with nothing chosen, and the ans
   await expect(rows.first()).toContainText('(io)');
   await picture(page, 'which-nvda-answered-1440');
   await input.press('Enter');
+  await expect(input).toHaveCount(0);
+  await expect(page.getByTestId('venue-review')).toHaveCount(1, { timeout: 5000 }).catch(() => undefined);
+  await picture(page, 'which-nvda-after-1440');
+  console.log('TICKET', await page.getByTestId('perps-ticket').innerText());
   await expect(page.getByTestId('venue-review')).toContainText('io:NVDA');
   await picture(page, 'which-nvda-review-1440');
   expect(sent).toEqual([]);
@@ -95,7 +99,6 @@ test('R over the chart writes a trade with that price as its stop, the last risk
   expect(below).toBeLessThan(last);
   await page.keyboard.type('$150');
   await expect(input).toHaveValue(/^long btc risk \$150 stop [\d,.]+$/);
-  await expect(page.getByTestId('chart-account-line').or(plot)).not.toHaveCount(0);
   await expect(plot).toHaveAttribute('data-price-lines', /Draft stop/);
   await picture(page, 'r-on-chart-1440');
   await input.press('Enter');
