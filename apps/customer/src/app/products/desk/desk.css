@@ -196,6 +196,15 @@ button.ds-avatar {
     block-size: max(100%, var(--if-space-1) * 11);
   }
 }
+/* A visitor's doors to Home and Markets. On a phone the tab bar holds them. */
+.ds-doors {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .ds-doors {
+    display: flex;
+  }
+}
 /* A visitor's Sign in and Sign up. */
 .ds-link {
   block-size: calc(var(--if-space-1) * 11);

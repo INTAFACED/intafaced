@@ -411,7 +411,7 @@ function SearchData({
       dollar: fromVenue ? VENUE_DOLLAR : null,
       nameOf: (coin) => assetName(coin, names),
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
-      pageOf: (base) => coinHref(base, signedIn),
+      pageOf: (base, onlyDesk) => (signedIn ? null : onlyDesk) ?? coinHref(base, signedIn),
     });
   }, [markets, perps, catalogue.tickers, facts, favorites, fromVenue, language, signedIn]);
   const ask = useMemo(

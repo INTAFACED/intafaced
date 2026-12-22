@@ -31,6 +31,7 @@ const symbolText = (item: Listing) => marketName(item.perp ? item.symbol : item.
 export function HomeMarkets({
   source,
   moving,
+  signedIn = true,
   tall,
   tickers,
   loading,
@@ -39,6 +40,8 @@ export function HomeMarkets({
 }: {
   source: 'venue' | 'own';
   moving: Moving;
+  /** A visitor's coin opens the public Buy card: the coin's own page needs an account. */
+  signedIn?: boolean;
   tall: boolean;
   tickers: Tickers;
   loading: boolean;
@@ -99,7 +102,7 @@ export function HomeMarkets({
             return (
               <li key={item.symbol} data-market={item.symbol}>
                 <Row
-                  href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base)}
+                  href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, signedIn)}
                   lead={<Coin asset={item.base} />}
                   name={symbolText(item)}
                   sub={`${venueNote(item.symbol, shared, main)}${assetName(marketName(item.base), home) ?? (item.perp ? t('Perpetual') : t('Spot'))}`}
