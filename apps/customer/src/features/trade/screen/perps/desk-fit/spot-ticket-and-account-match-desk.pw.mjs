@@ -43,8 +43,11 @@ test('spot at 1440x900: one flat ticket with only what the venue takes, and an a
   await shot(account, 'spot-account-1440');
 });
 
-// Catches: a spread that wraps to a second line drawn over the best bid, where a press on one takes the other; each has the right text.
-test('spot at 1440x900: the middle line of the ladder covers no price row', async ({ page }) => {
+// Catches: a spread that wraps to a second line drawn over the best bid, where a press on one takes the other, or a price key
+// too low to press beside it; each has the right text.
+test('spot at 1440x900: the middle line of the ladder covers no price row, and every price key is a full press target', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   await openDesk(page, 1440, 900, () => routeChartMarkets(page), `/trade/spot/${SYMBOL}`);
   const book = panelOf(page, 'depth');
@@ -67,6 +70,13 @@ test('spot at 1440x900: the middle line of the ladder covers no price row', asyn
     });
   });
   expect(over).toEqual([]);
+  const small = await page.locator('.dp-table .dp-pick').evaluateAll((picks) =>
+    picks
+      .map((el) => [el.textContent, el.getBoundingClientRect()])
+      .filter(([, box]) => box.width > 2 && box.height > 2 && box.height < 24)
+      .map(([words, box]) => [words, box.height]),
+  );
+  expect(small).toEqual([]);
 });
 
 // Catches: every spot price drawn at the market's 8-place tick, or rounded past what the venue takes.

@@ -30,6 +30,7 @@ import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
 import { useReadClock } from '../../../charts';
 import { useCrosshairSnap } from '../../../../shared/crosshair-snap';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useLocation } from '../../../../app/location';
 import { unofferedChartInterval } from './places';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -356,6 +357,7 @@ export function PerpsChart({
   const optionHeld = useSame(useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions));
   const held = layers.position;
   const inSummit = useSummit();
+  const phoneSpot = useAppProduct() === 'desktop' || inSummit ? undefined : spot;
   const exits = useMemo(
     () =>
       !inSummit || !layers.exits
@@ -470,7 +472,7 @@ export function PerpsChart({
               toTicket={layers.toTicket}
               readoutAt={setReadout}
             />
-            {spot && !inSummit ? (
+            {phoneSpot ? (
               <div className="pdc-spot" data-testid="perps-chart-spot">
                 <SpotFigures market={market} />
                 <div className="timeframe-row pdc-intervals" role="group" aria-label={t('Chart intervals')} onKeyDown={moveFocusByArrow}>
@@ -486,7 +488,7 @@ export function PerpsChart({
                     </Button>
                   ))}
                 </div>
-                {spot.tools ? <div className="pdc-spot-tools">{spot.tools}</div> : null}
+                {phoneSpot.tools ? <div className="pdc-spot-tools">{phoneSpot.tools}</div> : null}
               </div>
             ) : null}
             <ChartReadProblem
@@ -693,10 +695,10 @@ export function PerpsChart({
             venueName={venueName}
             layers={layers}
             hidden={!bookOpen}
-            spot={spot ? { onPickPrice: inSummit ? undefined : spot.onPickPrice } : undefined}
+            spot={spot ? { onPickPrice: phoneSpot?.onPickPrice } : undefined}
           />
         </div>
-        {spot?.below && (!inSummit || spot.domOpen) ? (
+        {spot?.below && (phoneSpot || spot.domOpen) ? (
           <div className="pdc-below" data-testid="perps-chart-below">
             {spot.below}
           </div>
