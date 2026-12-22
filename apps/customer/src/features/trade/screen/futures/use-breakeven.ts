@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { displayAmount, parseAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import type { BreakevenAnswer, ProtectionRequest, VenueMarket, VenuePosition } from '../../venue-api';
 import { useSendReview, type ReviewCheck, type ReviewRead } from '../../venue/use-send-review';
 import { outcomeText, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
@@ -107,7 +108,10 @@ export function useBreakeven(
     const same = held.side === was.side && samePrice(held.size, was.size) && samePrice(held.entryPrice, was.entryPrice);
     const has = firesAtOnce(stopOf(reviewed), held.markPrice);
     if (same && has) {
-      const words = { price: displayAmount(reviewed.answer.triggerPrice), mark: displayAmount(held.markPrice) };
+      const words = {
+        price: displayAmount(reviewed.answer.triggerPrice),
+        mark: priceAtTick(held.markPrice, marketOf(reviewed.symbol)?.tickSize),
+      };
       return { why: t(`Line fires ${has}`, { kind: t('kind_stop_loss'), ...words }) };
     }
     return same ? 'same' : 'changed';
@@ -118,7 +122,7 @@ export function useBreakeven(
       tone: 'good',
       text: t('Breakeven done', {
         price: displayAmount(answer.triggerPrice),
-        entry: displayAmount(answer.entryPrice),
+        entry: priceAtTick(answer.entryPrice, marketOf(symbol)?.tickSize),
         bps: displayAmount(answer.closeFeeBps),
       }),
       code: null,
@@ -156,7 +160,7 @@ export function useBreakeven(
         for (const step of answer.data.steps) {
           const result = await sign(step, exitSignatures).catch(() => null);
           if (result === null || result.kind === 'unknown') {
-            if (step.does === 'place_stop') exitUnanswered(stopOf(reviewed), step.prepared.venueClientOrderId);
+            if (step.does === 'place_stop') exitUnanswered(stopOf(reviewed), step.prepared);
             return { kind: 'refused', refusal: { message: '', code: null, unknown: step.does }, again: false };
           }
           if (step.does === 'place_stop' && result.kind === 'outcome') exitAnswered(stopOf(reviewed));

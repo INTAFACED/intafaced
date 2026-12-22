@@ -22,6 +22,7 @@ import {
   type RunAction,
 } from '../../venue/VenueKit';
 import { ApproveDeskSheet, DeskSessionScope, VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
+import { SessionLeaveGuard } from '../../venue/SessionOffer';
 import { betaRooms } from '../../../../app/beta-volt';
 import { ChartLookContext } from '../../../charts';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -35,6 +36,7 @@ import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
 import { EntryExits } from './EntryExits';
+import { FiredExits } from './FiredExits';
 import type { TicketFill } from './VenueTicket';
 import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
@@ -154,11 +156,8 @@ export function Contracts({
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
   const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing, (symbol) => perps.find((m) => m.symbol === symbol));
-  const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
-    market,
-    choose,
-    ordersWait,
-  );
+  const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, reviewTicket, toTicketField, waitsWhy } =
+    useTicketKeys(market, choose, owner, ordersWait);
   const placeAgain = (order: VenueOrder, fill: TicketFill) => {
     if (ordersWait) return null;
     const listed = perps.find((m) => m.symbol === order.symbol);
@@ -313,6 +312,7 @@ export function Contracts({
               <div className="pd-passing">{alerts}</div>
               {unlistedNotice}
               {entryExits}
+              {owner && desktop ? <FiredExits owner={owner} /> : null}
             </>
           ),
           listing,
@@ -320,6 +320,7 @@ export function Contracts({
           totals: <AccountRow {...riskRow} />,
           layersFor,
           toTicketOn,
+          reviewTicket,
           ticket,
           nextStep: <NextStep owner={owner} />,
           openTicket,
@@ -329,6 +330,7 @@ export function Contracts({
           recentOrders: owner ? (
             <RecentOrdersRead
               owner={owner}
+              markets={perps}
               panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
             />
           ) : null,
@@ -337,6 +339,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
+      {desktop ? <SessionLeaveGuard /> : null}
       {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );

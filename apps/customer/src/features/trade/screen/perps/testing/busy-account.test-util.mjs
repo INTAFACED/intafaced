@@ -123,6 +123,7 @@ const fill = (n, symbol, side, amount, price, msAgo, realisedPnl = null, extra =
   builderFee: '0.1721',
   feeAsset: 'USDC-PERP',
   realisedPnl,
+  positionBefore: '0',
   filledAt: at(msAgo),
   ...extra,
 });
@@ -134,7 +135,7 @@ const busyFills = (rounds) => [
     const symbol = ['XSTK-PERP', 'XRSK-PERP', 'XTGM-PERP'][i % 3];
     const when = 5 * 60 * MINUTE + i * ((60 * DAY) / rounds);
     return [
-      fill(850001 + i * 2, symbol, 'sell', '10', '101', when, i % 4 === 1 ? '-18.4' : '10'),
+      fill(850001 + i * 2, symbol, 'sell', '10', '101', when, i % 4 === 1 ? '-18.4' : '10', { positionBefore: '10' }),
       fill(850000 + i * 2, symbol, 'buy', '10', '100', when + 20 * MINUTE),
     ];
   }).flat(),

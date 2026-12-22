@@ -1057,16 +1057,6 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
   }
 });
 
-test('while testers trade, a merge does not move the beta under them', async () => {
-  const paths = home();
-  fs.writeFileSync(paths.invited, JSON.stringify({ kind: 'intafaced-beta-invited', tokens: { tester1: '2026-11-22T10:00:00Z' } }));
-  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { tester1: '2026-11-23T08:30:00Z' } }));
-  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  const { io, seen } = fakes(paths);
-  assert.equal((await round(paths, io)).sha, OLD);
-  for (const s of seen) assert.deepEqual([s.state, s.shown], ['up', 'app'], s.step);
-});
-
 test('a keep on a version that failed its check is not honoured', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));

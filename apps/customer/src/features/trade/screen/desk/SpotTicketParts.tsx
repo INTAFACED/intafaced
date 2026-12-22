@@ -5,7 +5,7 @@ import { displayAmount, displayCents } from '../../../../shared/money';
 import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import { UNKNOWN } from '../../../../data/format';
 import { SPOT_CONDITIONAL_KINDS, type SpotConditionalKind, type VenueMarket, type VenuePreview } from '../../venue-api';
-import { Known } from '../../venue/VenueKit';
+import { KnownAmount } from '../../venue/VenueKit';
 import { BuilderFeeAmount } from '../../venue/VenueReview';
 import { useBalance } from '../futures/desk-view';
 import { TicketExit } from '../futures/TicketExit';
@@ -259,13 +259,7 @@ export function SpotTicketTotals({
             { label: perp('Order value'), value: cents },
             {
               label: perp('Venue fee'),
-              value: preview?.venueFee.known ? (
-                <>
-                  <Known value={{ known: true, value: preview.venueFee.value.amount }} /> {preview.venueFee.value.asset}
-                </>
-              ) : (
-                UNKNOWN
-              ),
+              value: preview?.venueFee.known ? <KnownAmount value={preview.venueFee} /> : UNKNOWN,
             },
             { label: perp('Builder fee unset'), value: preview ? <BuilderFeeAmount preview={preview} /> : UNKNOWN },
           ]}

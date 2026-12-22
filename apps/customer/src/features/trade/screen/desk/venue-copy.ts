@@ -181,6 +181,8 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Amend review': 'Your order goes from {from} left to {to} left, at the same price of {price}. The venue changes it in place.',
   'Change unread': 'Your open orders could not be read, so nothing was sent. Try again in a moment.',
   'Change gone': 'This order is no longer resting (it filled or was cancelled), so nothing was sent.',
+  'Change holds exits':
+    'The venue holds a take profit or stop loss with this order, and a change would drop it. Nothing was sent: cancel the order, then place it again with its exits.',
   'Amend done': 'Changed on the venue: {amount} left, same price. Your place in the queue was kept. The venue now locks {lock}.',
   'Replace review': 'Your order at {old} is cancelled on the venue, then {amount} is placed at {price}. One signature covers both.',
   'Replace id': 'The replacement’s own client id, held for retry: {id}',
@@ -234,11 +236,21 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     one: '{count} open order labelled {label} is cancelled in one request you sign once. Other orders stay.',
     other: '{count} open orders labelled {label} are cancelled in one request you sign once. Other orders stay.',
   },
-  'Cancel too many': '{venue} cancels at most {most} orders in one request; {count} are chosen.',
+  'Cancel every intro': {
+    one: '{count} open order is cancelled, in every market, in one request you sign once. Positions are not touched.',
+    other: '{count} open orders are cancelled, in every market, in one request you sign once. Positions are not touched.',
+  },
+  'Cancel many done': { one: '{count} order cancelled.', other: '{count} orders cancelled.' },
+  'Cancel many intro parts': {
+    one: '{count} open order is cancelled. {venue} takes at most {most} in one request, so this goes out in parts and each part is signed on its own.',
+    other:
+      '{count} open orders are cancelled. {venue} takes at most {most} in one request, so this goes out in parts and each part is signed on its own.',
+  },
   'Keep orders': 'Keep my orders',
   'Cancel many none': 'None of these orders is open on the venue now.',
   'Cancel many reading': 'Reading your open orders and positions…',
   'Cancel many read again': 'Read them again',
+  'Cancel many waits': 'Your open orders aren’t read, so cancelling several at once waits for them.',
   'Cancel many unread': 'Your open orders and positions could not be read, so nothing was cancelled.',
   'Confirm cancel': { one: 'Cancel {count} order', other: 'Cancel {count} orders' },
   'Cancel line done': '{symbol} {id}: cancelled on the venue; its lock is released.',

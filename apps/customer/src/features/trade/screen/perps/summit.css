@@ -258,6 +258,51 @@
     background: var(--ds-summit-panel);
     box-shadow: inset 0 1px var(--ds-summit-edge);
     border-radius: var(--lit-radius-control);
+    position: relative;
+  }
+  & .sm-outage {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    max-inline-size: 60%;
+    background: var(--ds-summit-panel);
+    border-radius: var(--lit-radius-control);
+  }
+  & .sm-market:not(:has(> section)) {
+    margin-block-end: 0;
+  }
+  & .sm-market:not(:has(> section)) > .sm-outage {
+    inset-block: 6.25rem auto;
+    inset-inline: 50% auto;
+    inline-size: max-content;
+    padding-block: 0.25rem;
+    translate: -72%;
+    z-index: 3;
+    border: 1px solid var(--ds-summit-border-strong);
+    background: var(--ds-summit-raised);
+  }
+  & .sm-outage:empty {
+    display: none;
+  }
+  & .sm-outage:has(> .vr-problem) > :not(.vr-problem) {
+    display: none;
+  }
+  & .sm-outage > .lt-row {
+    flex-wrap: nowrap;
+    padding-inline: var(--lit-pad-panel);
+  }
+  & .sm-outage p {
+    margin: 0;
+  }
+  & .sm-outage > .vr-problem {
+    flex-wrap: nowrap;
+    margin: 0;
+    padding-block: 0;
+    border: 0;
+    background: none;
   }
   & .sm-market > section {
     display: flex;
@@ -997,6 +1042,14 @@
   }
   & [data-order-first] > .lt-row > button:first-child {
     flex: 1;
+  }
+}
+/* A confirm key that waits (a refresh, a tick, an old quote) is the plain dark pill: the lime rim a disabled primary
+   key keeps elsewhere reads as a live key here, where the desk's live keys are outlined. */
+@media (min-width: 1024px) {
+  :root[data-product='desk'] .pd dialog {
+    --lit-primary-off-bg: var(--lit-secondary-bg);
+    --lit-primary-off-shadow: none;
   }
 }
 
