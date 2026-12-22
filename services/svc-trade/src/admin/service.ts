@@ -32,7 +32,7 @@ import {
   writeOperatorAudit,
   type ApprovalBook,
 } from './common.js';
-import { AgreementsAdmin } from './agreements.js';
+import { EligibilityRulesAdmin } from './eligibility-rules.js';
 import {
   BUST_ACTION_TYPE,
   TRADE_BUST_RECIPE_MISSING,
@@ -143,7 +143,7 @@ function sumDecimals(values: readonly string[]): string {
 }
 
 export class TradeOpsAdmin {
-  readonly agreements: AgreementsAdmin;
+  readonly eligibilityRules: EligibilityRulesAdmin;
   readonly chartOwnerValues: ChartOwnerValuesAdmin;
   readonly chartFeedControls: ChartFeedControlsAdmin;
   readonly marketMode: MarketModeAdmin;
@@ -164,7 +164,7 @@ export class TradeOpsAdmin {
       scheduleAt: (at) => feeScheduleAt(deps.sql, deps.feeSchedule ?? UNPUBLISHED_FEE_SCHEDULE, at),
       now: () => nowOf(deps),
     });
-    this.agreements = new AgreementsAdmin({ sql: deps.sql, approvals: deps.approvals, now: () => nowOf(deps) });
+    this.eligibilityRules = new EligibilityRulesAdmin({ sql: deps.sql, approvals: deps.approvals, now: () => nowOf(deps) });
     this.chartOwnerValues = new ChartOwnerValuesAdmin({ sql: deps.sql, approvals: deps.approvals, now: () => nowOf(deps) });
     this.chartFeedControls = new ChartFeedControlsAdmin({
       sql: deps.sql,

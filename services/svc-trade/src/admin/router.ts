@@ -13,7 +13,6 @@ const reason = z.string().trim().min(3).max(500);
 const clientRequestId = z.string().trim().min(1).max(128);
 const nullableText = z.string().trim().min(1).max(128).nullish();
 const approvalId = z.string().trim().min(1).max(128);
-const agreementKind = z.enum(['derivatives_risk', 'margin_terms']);
 const versionText = z.string().regex(/^(?:0|[1-9]\d*)$/);
 
 const chartCountSet = <K extends string>(key: K, max: number) =>
@@ -190,51 +189,6 @@ const inlineSchema47 = z
     operationId: z.string().trim().min(1).max(128),
   })
   .strict();
-const inlineSchema48 = z.object({ kind: agreementKind }).strict();
-const inlineSchema49 = z
-  .object({
-    kind: agreementKind,
-    texts: z
-      .array(
-        z
-          .object({
-            region: z.string().trim().min(1).max(16),
-            title: z.string().trim().min(1).max(200),
-            body: z.string().trim().min(1).max(200_000),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(64),
-    expectedVersion: versionText,
-    reason,
-    approvalId,
-    clientRequestId,
-  })
-  .strict();
-const inlineSchema50 = z
-  .object({
-    kind: agreementKind.nullish(),
-    version: z.number().int().min(1).nullish(),
-    region: z.string().trim().min(1).max(16).nullish(),
-    userId: z.string().guid().nullish(),
-    from: z.string().nullish(),
-    to: z.string().nullish(),
-    cursor: z.string().nullish(),
-    limit,
-  })
-  .strict();
-const inlineSchema51 = z
-  .object({
-    kind: agreementKind.nullish(),
-    version: z.number().int().min(1).nullish(),
-    region: z.string().trim().min(1).max(16).nullish(),
-    userId: z.string().guid().nullish(),
-    from: z.string().nullish(),
-    to: z.string().nullish(),
-    reason,
-  })
-  .strict();
 const inlineSchema52 = z
   .object({
     questions: z
@@ -386,19 +340,9 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       get: operator.input(inlineSchema46).query(({ ctx, input }) => ready().marketMode.get(ctx.principal, input.symbol).catch(fail)),
       set: operatorWrite.input(inlineSchema47).mutation(({ ctx, input }) => ready().marketMode.set(ctx.principal, input).catch(fail)),
     }),
-    agreements: router({
-      get: operator.input(inlineSchema48).query(({ ctx, input }) => ready().agreements.agreementGet(ctx.principal, input.kind).catch(fail)),
-      publish: operatorWrite
-        .input(inlineSchema49)
-        .mutation(({ ctx, input }) => ready().agreements.agreementPublish(ctx.principal, input).catch(fail)),
-      list: operator.input(inlineSchema50).query(({ ctx, input }) => ready().agreements.list(ctx.principal, input).catch(fail)),
-      export: operator.input(inlineSchema51).mutation(({ ctx, input }) => ready().agreements.export(ctx.principal, input).catch(fail)),
-    }),
     eligibilityRules: router({
-      get: operator.query(({ ctx }) => ready().agreements.eligibilityRulesGet(ctx.principal).catch(fail)),
-      set: operatorWrite
-        .input(inlineSchema52)
-        .mutation(({ ctx, input }) => ready().agreements.eligibilityRulesSet(ctx.principal, input).catch(fail)),
+      get: operator.query(({ ctx }) => ready().eligibilityRules.get(ctx.principal).catch(fail)),
+      set: operatorWrite.input(inlineSchema52).mutation(({ ctx, input }) => ready().eligibilityRules.set(ctx.principal, input).catch(fail)),
     }),
     vipApplications: router({
       list: operator.input(inlineSchema53).query(({ ctx, input }) => ready().vipApplications.list(ctx.principal, input).catch(fail)),
