@@ -10,8 +10,4 @@ The bank: spaces, transfers, cards, earn, loans, ramps, bills, business and the 
 - A blank owner value (fee, rate, limit, period, sanctions list, term, batch size) refuses with its own code (`bank.sorter_terms_unset`, `bank.rule_terms_unset`, `bank.joint_unset`, `bank.destination_sanctions_unset`, `bank.personal_transfer_fee_unwired`, `bank.split_terms_unset`, `rail.bank`, ...); none is invented.
 - TEST stand-ins refuse outside dev and test. With `BANK_TEST_PARTNER_WRITES=tools` (hosted beta) a session never funds or switches its own TEST partner (`bank.test_partner_tools_only`); only the stack's tools, via signed loopback `POST /test-partner/fund` and `/set`. The custodial layer is kept and off (`LEDGER_CUSTODY_LAYER`).
 - svc-bank subscribes to no event. Job doors answer 401 unsigned before any flag check, then 503 for the job's switch, 400 `bank.validation_failed`.
-- No tRPC batching. The kit's matcher reads the `u` flag only for code points, `\p{Cc}`, `\P{Cc}`; any other `u`-mode escape fails `tests/input_parity.rs`.
-
-## Slices
-
-Each call's slice is named in `scripts/slices.json`.
+- No tRPC batching. The kit's matcher reads the `u` flag only for code points, `\p{Cc}`, `\P{Cc}`; it reads no other `u`-mode escape.
