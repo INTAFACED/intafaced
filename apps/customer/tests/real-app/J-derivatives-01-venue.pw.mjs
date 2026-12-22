@@ -528,7 +528,9 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   const submits = [];
   page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/submit') && submits.push(r.url()));
   // Two presses in the same moment.
-  await sheet.getByRole('button', { name: 'Open long' }).evaluate((b) => {
+  const openLong = sheet.getByRole('button', { name: 'Open long' });
+  await expect(openLong).toBeEnabled();
+  await openLong.evaluate((b) => {
     b.click();
     b.click();
   });
