@@ -145,7 +145,7 @@ export function DeskChartTools({
   const setCompared = async (next: string[]) => {
     const chart = own?.claim();
     const written = await change((value) => withComparisons(value, symbol, next, chart));
-    setCompareNote(written.ok ? null : t('Comparisons not saved', { code: written.code }));
+    setCompareNote(written.ok ? null : t('Comparisons not saved'));
   };
 
   const applyTemplate = async (template: ChartTemplate) => {
@@ -298,7 +298,7 @@ export function DeskChartTools({
             ) : null}
             {studiesRefused ? (
               <p role="status" className="lt-note pdc-fly-more" data-testid="perps-studies-not-saved">
-                {t('Indicators not saved', { code: studiesRefused })}
+                {t('Indicators not saved')}
               </p>
             ) : null}
             {applied ? (
