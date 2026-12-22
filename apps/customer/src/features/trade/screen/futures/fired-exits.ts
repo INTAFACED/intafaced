@@ -55,8 +55,9 @@ function stillOpenAfter({ fills, amount }: Closing): string | null {
 export function firedExit(closing: Closing, history: readonly VenueOrderHistoryEntry[]): FiredExit | 'not-listed' | null {
   const order = orderOf(closing, history)?.order;
   if (!order) return 'not-listed';
-  const as = order.origin === 'liquidation' ? 'liquidation' : order.trigger?.state === 'triggered' ? order.trigger.role : null;
-  if (as === null) return null;
+  const liquidated = order.origin === 'liquidation';
+  if (!liquidated && order.trigger?.state !== 'triggered') return null;
+  const as = liquidated ? 'liquidation' : order.trigger?.role === 'take_profit' ? 'take_profit' : 'stop_loss';
   const { first, last, venueFee, builderFee } = closing;
   return {
     as,

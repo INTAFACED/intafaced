@@ -737,7 +737,7 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     expect(short.row.startsWith(short.warned!)).toBe(true);
     expect(short.row).toContain('With your whole account behind it');
     expect(shown('5000').row).toMatch(/^None: your whole account covers this order/);
-    expect(shown(null).row).toBe('Not known yet: your whole account counts, and its figures aren’t read');
+    expect(shown(null).row).toBe('Not known: your whole account counts, and its figures aren’t read');
   });
 });
 

@@ -18,21 +18,21 @@ const EACH_TOLD = 2;
 const unkept = new Map<string, number>();
 
 function toldUntil(key: string): number | null {
+  const here = unkept.get(key) ?? null;
   try {
     const kept = localStorage.getItem(key);
-    if (kept !== null && Number.isFinite(Number(kept))) return Number(kept);
+    return kept === null || !Number.isFinite(Number(kept)) ? here : Number(kept);
   } catch {
-    return unkept.get(key) ?? null;
+    return here;
   }
-  return unkept.get(key) ?? null;
 }
 
 function keepTold(key: string, at: number): void {
-  unkept.set(key, at);
   try {
     localStorage.setItem(key, String(at));
+    unkept.delete(key);
   } catch {
-    return;
+    unkept.set(key, at);
   }
 }
 
