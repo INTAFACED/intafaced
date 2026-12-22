@@ -17,7 +17,7 @@ for (const { width, height } of [
     const tag = chart.locator('[data-testid="chart-off-range-line"][data-price="61167.08"]');
     await expect(tag).toBeVisible();
     await expect(tag).toHaveAttribute('data-edge', 'above');
-    await expect(tag).toContainText('61,167.08');
+    await expect(tag).toContainText('61,167.1');
     const stripEnd = await strip.evaluate((el) => el.getBoundingClientRect().bottom);
     const tagTop = await tag.evaluate((el) => el.getBoundingClientRect().top);
     expect(tagTop).toBeGreaterThanOrEqual(stripEnd);

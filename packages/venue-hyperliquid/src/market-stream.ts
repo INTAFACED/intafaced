@@ -1,3 +1,11 @@
+import {
+  accountKey,
+  accountSubscriptionKey,
+  isObj,
+  type AccountFeed,
+  type AccountSubscription,
+  type AskedAccount,
+} from './account-feed.js';
 import { messageOf, type Json } from './core.js';
 import { l2BookAnswer, l2Changed, l2Message, type L2Book, type L2Message } from './l2-book.js';
 
@@ -26,7 +34,13 @@ export interface TradesStreamWatcher {
   readonly onRefusal: (detail: string) => void;
 }
 
-type WatchedType = 'l2' | 'trades';
+export interface MarksStreamWatcher {
+  readonly onMarks: (marks: ReadonlyMap<string, string>, whole: boolean) => void;
+  readonly onRefusal: (detail: string) => void;
+}
+
+type WatchedType = 'l2' | 'trades' | 'fastAssetCtxs';
+const EVERY_COIN = '*';
 
 export interface MarketStreamOptions {
   readonly url: string;
@@ -36,6 +50,8 @@ export interface MarketStreamOptions {
   readonly after?: (ms: number, run: () => void) => () => void;
   readonly reconnectMs?: number;
   readonly warn?: (message: string) => void;
+  readonly account?: AccountFeed;
+  readonly unpack?: (base64: string) => string;
 }
 
 export const BOOK_FRESH_MS = 2_000;
@@ -51,25 +67,29 @@ export const KEPT_IDLE_MS = 86_400_000;
 export const LIVE_WAIT_MS = 1_000;
 const MAX_SUBSCRIPTIONS = 200;
 const RECONNECT_MS = 5_000;
+const RECONNECT_MAX_MS = 300_000;
 const MAX_CANDLES = 5_000;
 
 type Candle = { readonly [key: string]: Json };
 
 interface Subscription {
   readonly key: string;
-  readonly subscription: {
-    readonly type: string;
-    readonly coin?: string;
-    readonly c?: string;
-    readonly interval?: string;
-    readonly dex?: string;
-  };
+  readonly subscription:
+    | {
+        readonly type: string;
+        readonly coin?: string;
+        readonly c?: string;
+        readonly interval?: string;
+        readonly dex?: string;
+      }
+    | (AccountSubscription & { readonly coin?: undefined; readonly c?: undefined; readonly interval?: undefined });
   liveSinceMs: number | null;
   askedMs: number;
   subscribedMs: number;
   fromAnswer: boolean;
   book: { held: L2Book; answer: { [key: string]: Json }; text: string; atMs: number } | null;
   trades: Candle[] | null;
+  marks: Map<string, string> | null;
   candles: Map<number, Candle>;
   coveredFromMs: number | null;
   ctxs: Part | null;
@@ -82,10 +102,9 @@ interface Part {
   readonly atMs: number;
 }
 
-const isObj = (v: unknown): v is { [key: string]: Json } => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/** External: `l2` names its market `c`; every other stream names it `coin`. */
-const wire = (type: WatchedType, coin: string): Subscription['subscription'] => (type === 'l2' ? { type, c: coin } : { type, coin });
+/** External: `l2` names its market `c`, `fastAssetCtxs` names none; every other stream names it `coin`. */
+const wire = (type: WatchedType, coin: string): Subscription['subscription'] =>
+  type === 'l2' ? { type, c: coin } : type === 'fastAssetCtxs' ? { type } : { type, coin };
 
 const subscriptionFor = (spec: Pick<Subscription, 'key' | 'subscription' | 'fromAnswer'>, now: number): Subscription => ({
   ...spec,
@@ -94,6 +113,7 @@ const subscriptionFor = (spec: Pick<Subscription, 'key' | 'subscription' | 'from
   subscribedMs: now,
   book: null,
   trades: null,
+  marks: null,
   candles: new Map(),
   coveredFromMs: null,
   ctxs: null,
@@ -128,6 +148,7 @@ function subscriptionOf(body: Record<string, Json>): Asked | null {
 function keyOfSubscription(s: unknown): string | null {
   if (!isObj(s) || typeof s.type !== 'string') return null;
   if (s.type === 'assetCtxs') return `assetCtxs:${typeof s.dex === 'string' ? s.dex : ''}`;
+  if (s.type === 'fastAssetCtxs') return `fastAssetCtxs:${EVERY_COIN}`;
   if (s.type === 'l2') return typeof s.c === 'string' ? `l2:${s.c}` : null;
   if (typeof s.coin !== 'string') return null;
   if (s.type === 'trades') return `trades:${s.coin}`;
@@ -144,6 +165,17 @@ function listingOf(text: string, atMs: number): Part | null {
   }
   const meta: unknown = Array.isArray(answer) ? answer[0] : null;
   return isObj(meta) && Array.isArray(meta.universe) ? { text: JSON.stringify(meta), count: meta.universe.length, atMs } : null;
+}
+
+function mergeMarks(kept: Map<string, string>, pushed: Record<string, unknown>): Map<string, string> {
+  const changed = new Map<string, string>();
+  for (const [coin, row] of Object.entries(pushed)) {
+    const mark = isObj(row) ? row.markPx : undefined;
+    if (typeof mark !== 'string' || !/^\d+(\.\d+)?$/.test(mark) || kept.get(coin) === mark) continue;
+    kept.set(coin, mark);
+    changed.set(coin, mark);
+  }
+  return changed;
 }
 
 function timeOf(text: string): number | null {
@@ -163,6 +195,9 @@ export class HyperliquidMarketStream {
   private readonly after: (ms: number, run: () => void) => () => void;
   private readonly reconnectMs: number;
   private readonly warn: (message: string) => void;
+  private readonly account: AccountFeed | null;
+  private readonly unpack: ((base64: string) => string) | null;
+  private neverOpened = 0;
   private socket: { ws: MarketStreamSocket; open: boolean; heardMs: number } | null = null;
   private stopTicks: (() => void) | null = null;
   private stopReconnect: (() => void) | null = null;
@@ -172,6 +207,7 @@ export class HyperliquidMarketStream {
   private readonly watchers = {
     l2: new Map<string, Set<BookStreamWatcher>>(),
     trades: new Map<string, Set<TradesStreamWatcher>>(),
+    fastAssetCtxs: new Map<string, Set<MarksStreamWatcher>>(),
   };
   private readonly droppedCoins = new Set<string>();
   private readonly bookReadMs = new Map<string, number>();
@@ -197,6 +233,8 @@ export class HyperliquidMarketStream {
       });
     this.reconnectMs = options.reconnectMs ?? RECONNECT_MS;
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
+    this.account = options.account ?? null;
+    this.unpack = options.unpack ?? null;
   }
 
   get live(): number {
@@ -206,6 +244,10 @@ export class HyperliquidMarketStream {
   }
 
   answer(body: Record<string, Json>): string | undefined {
+    if (this.account !== null) {
+      const asked = this.account.asked(body);
+      return asked !== null && this.accountLiveSince(asked) !== null ? this.account.answer(asked, this.now()) : undefined;
+    }
     const of = subscriptionOf(body);
     if (of === null) return undefined;
     const now = this.now();
@@ -229,7 +271,25 @@ export class HyperliquidMarketStream {
     return JSON.stringify(rows.map(([, candle]) => candle));
   }
 
+  private accountLiveSince({ needs }: AskedAccount): number | null {
+    const now = this.now();
+    let since: number | null = 0;
+    for (const subscription of needs) {
+      const key = accountKey(subscription);
+      const sub = this.subs.get(key) ?? this.subscribe({ key, subscription, fromAnswer: true }, now);
+      if (sub === null) return null;
+      sub.askedMs = now;
+      since = since === null || sub.liveSinceMs === null ? null : Math.max(since, sub.liveSinceMs);
+    }
+    return this.socketHealthy(now) ? since : null;
+  }
+
+  forgetAccount(user: string): void {
+    this.account?.forget(user);
+  }
+
   untilLive(body: Record<string, Json>): Promise<void> | null {
+    if (this.account !== null) return null;
     const of = subscriptionOf(body);
     const sub = of === null ? undefined : this.subs.get(of.key);
     const type = sub?.subscription.type;
@@ -272,6 +332,17 @@ export class HyperliquidMarketStream {
     return this.watchCoin({ type: 'trades', coin, watcher, all: this.watchers.trades }, (existing, now) => {
       if (existing.liveSinceMs === null || !this.socketHealthy(now) || existing.trades === null) return;
       watcher.onTrades([...existing.trades].reverse());
+    });
+  }
+
+  watchMarks(watcher: MarksStreamWatcher): () => void {
+    if (this.unpack === null) {
+      watcher.onRefusal('venue market stream cannot read compressed marks here');
+      return () => {};
+    }
+    return this.watchCoin({ type: 'fastAssetCtxs', coin: EVERY_COIN, watcher, all: this.watchers.fastAssetCtxs }, (existing, now) => {
+      if (existing.liveSinceMs === null || !this.socketHealthy(now) || existing.marks === null) return;
+      watcher.onMarks(existing.marks, true);
     });
   }
 
@@ -334,6 +405,13 @@ export class HyperliquidMarketStream {
   }
 
   seed(body: Record<string, Json>, text: string, startedMs: number): void {
+    if (this.account !== null) {
+      const asked = this.account.asked(body);
+      if (asked === null) return;
+      const since = this.accountLiveSince(asked);
+      this.account.seed(asked, text, since !== null && startedMs >= since);
+      return;
+    }
     const of = subscriptionOf(body);
     if (of?.sub.type === 'l2') {
       const timeMs = timeOf(text);
@@ -378,7 +456,7 @@ export class HyperliquidMarketStream {
   }
 
   private hasAnyWatchers(): boolean {
-    return this.watchers.l2.size > 0 || this.watchers.trades.size > 0;
+    return Object.values(this.watchers).some((watched) => watched.size > 0);
   }
 
   private socketHealthy(now: number): boolean {
@@ -404,7 +482,7 @@ export class HyperliquidMarketStream {
     this.makeRoom(now);
     if (this.subs.size >= MAX_SUBSCRIPTIONS) return null;
     if (this.socket === null) {
-      if (now - this.closedAtMs < this.reconnectMs) return null;
+      if (now - this.closedAtMs < Math.min(this.reconnectMs * 2 ** this.neverOpened, RECONNECT_MAX_MS)) return null;
       this.open(now);
       if (this.socket === null) return null;
     }
@@ -417,6 +495,7 @@ export class HyperliquidMarketStream {
   private open(now: number): void {
     this.stopReconnect?.();
     this.stopReconnect = null;
+    if (this.account !== null) this.neverOpened += 1;
     let ws: MarketStreamSocket;
     try {
       ws = this.connect(this.url);
@@ -432,6 +511,7 @@ export class HyperliquidMarketStream {
     ws.onopen = () => {
       if (this.socket !== socket) return;
       socket.open = true;
+      this.neverOpened = 0;
       const openedAt = this.now();
       socket.heardMs = openedAt;
       for (const [type, coin] of this.watchedCoins()) {
@@ -482,11 +562,13 @@ export class HyperliquidMarketStream {
   private *watchedCoins(): Generator<[WatchedType, string]> {
     for (const coin of this.watchers.l2.keys()) yield ['l2', coin];
     for (const coin of this.watchers.trades.keys()) yield ['trades', coin];
+    for (const coin of this.watchers.fastAssetCtxs.keys()) yield ['fastAssetCtxs', coin];
   }
 
   private idle(sub: Subscription, now: number, forMs: number): boolean {
     const { type, coin, c } = sub.subscription;
     const market = coin ?? c;
+    if (type === 'fastAssetCtxs' && this.hasWatchers(type, EVERY_COIN)) return false;
     if ((type === 'l2' || type === 'trades') && market !== undefined && this.hasWatchers(type, market)) return false;
     return now - sub.askedMs >= forMs;
   }
@@ -525,7 +607,7 @@ export class HyperliquidMarketStream {
   private onL2(payload: Json, now: number): void {
     let message: L2Message;
     try {
-      message = l2Message(payload);
+      message = l2Message(payload, this.unpack);
     } catch (error) {
       const named = isObj(payload) ? [payload.s, payload.u].filter(isObj).map((part) => part.coin ?? part.c) : [];
       const [coin] = named;
@@ -559,6 +641,7 @@ export class HyperliquidMarketStream {
 
   private unsubscribe(sub: Subscription): void {
     this.subs.delete(sub.key);
+    this.account?.release(sub.key);
     if (this.socket?.open) this.send({ method: 'unsubscribe', subscription: sub.subscription });
   }
 
@@ -574,12 +657,44 @@ export class HyperliquidMarketStream {
       for (const watcher of Array.from(watchers)) watcher.onRefusal(reason);
     }
     for (const watchers of this.watchers.trades.values()) for (const watcher of Array.from(watchers)) watcher.onRefusal(reason);
+    this.refuseMarks(reason);
+  }
+
+  private refuseMarks(reason: string): void {
+    for (const watcher of Array.from(this.watchers.fastAssetCtxs.get(EVERY_COIN) ?? [])) watcher.onRefusal(reason);
+  }
+
+  private hearMarks(payload: unknown): void {
+    const sub = this.subs.get(`fastAssetCtxs:${EVERY_COIN}`);
+    if (sub?.liveSinceMs == null || this.unpack === null) return;
+    let pushed: unknown = null;
+    try {
+      pushed = JSON.parse(this.unpack(String(payload)));
+    } catch (error) {
+      this.warn(`venue market stream: unreadable marks: ${messageOf(error)}`);
+    }
+    if (!isObj(pushed)) {
+      sub.marks = null;
+      sub.liveSinceMs = null;
+      this.refuseMarks('venue marks could not be read');
+      this.send({ method: 'unsubscribe', subscription: sub.subscription });
+      this.after(this.reconnectMs, () => {
+        if (this.subs.get(sub.key) === sub && this.socket?.open) this.send({ method: 'subscribe', subscription: sub.subscription });
+      });
+      return;
+    }
+    const whole = sub.marks === null;
+    sub.marks ??= new Map();
+    const changed = mergeMarks(sub.marks, pushed);
+    for (const watcher of Array.from(this.watchers.fastAssetCtxs.get(EVERY_COIN) ?? []))
+      watcher.onMarks(whole ? sub.marks : changed, whole);
   }
 
   private drop(reason = 'venue market stream dropped', notify = true): void {
     const socket = this.socket;
     this.socket = null;
     this.subs.clear();
+    this.account?.drop();
     for (const key of Array.from(this.waiting.keys())) this.release(key);
     this.stopTicks?.();
     this.stopTicks = null;
@@ -615,7 +730,7 @@ export class HyperliquidMarketStream {
     switch (message.channel) {
       case 'subscriptionResponse': {
         if (!isObj(payload) || payload.method !== 'subscribe') return;
-        const key = keyOfSubscription(payload.subscription);
+        const key = keyOfSubscription(payload.subscription) ?? accountSubscriptionKey(payload.subscription);
         const sub = key === null ? undefined : this.subs.get(key);
         if (sub && sub.liveSinceMs === null) {
           sub.liveSinceMs = now;
@@ -649,6 +764,8 @@ export class HyperliquidMarketStream {
         }
         return;
       }
+      case 'fastAssetCtxs':
+        return this.hearMarks(payload);
       case 'assetCtxs': {
         if (!isObj(payload) || !Array.isArray(payload.ctxs)) return;
         const sub = this.subs.get(`assetCtxs:${typeof payload.dex === 'string' ? payload.dex : ''}`);
@@ -665,7 +782,7 @@ export class HyperliquidMarketStream {
         return;
       }
       default:
-        return;
+        this.account?.hear(message.channel, payload, now);
     }
   }
 
