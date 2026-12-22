@@ -15,6 +15,7 @@ import {
   downloadReport,
   JOURNEYS_ARTIFACT,
   judgeOwn,
+  countedSteps,
   readProven,
   provenAt,
   journeyOfFile,
@@ -358,6 +359,37 @@ test('judgeOwn: a proven step that fails, is skipped or is missing in the run is
     judgeOwn({ newest: all({ 'J-b-01#1': 'unexpected' }), proven, money, listed }).red.map((r) => r.step),
     ['J-b-01#1'],
   );
+});
+
+// Catches: a launch journey's deleted walk no longer turning main red, or a hidden feature's walk that left keeping
+// main red for good, which stops the beta. No other test deletes a walk from the folder.
+test('a later journey whose walk left the code stops counting, and a launch journey never does', () => {
+  const money = { 'J-a-01#1': false, 'J-b-01#1': true, 'J-wallet-26#1': true, 'J-c-01#1': false };
+  const orders = { 'J-a-01': 1, 'J-b-01': 4, 'J-wallet-26': 4 };
+  const steps = Object.keys(money);
+  const walks = new Set(['J-a-01.pw.mjs', 'J-b-01-part.pw.mjs', 'J-wallet-26.pw.mjs', 'J-c-01.pw.mjs']);
+  const without = (...ids) => new Set([...walks].filter((f) => !ids.some((id) => f.startsWith(id))));
+  assert.deepEqual(countedSteps({ steps, orders, walks }), steps);
+  assert.deepEqual(
+    countedSteps({ steps, orders, walks: without('J-a-01', 'J-b-01', 'J-wallet-26', 'J-c-01') }),
+    steps,
+    'no walk could be read: every step counts',
+  );
+  assert.deepEqual(countedSteps({ steps, orders, walks: null }), steps);
+  assert.deepEqual(countedSteps({ steps, orders, walks: without('J-b-01') }), ['J-a-01#1', 'J-wallet-26#1', 'J-c-01#1']);
+  assert.deepEqual(
+    countedSteps({ steps, orders, walks: without('J-a-01', 'J-wallet-26', 'J-c-01') }),
+    steps,
+    'launch, named and unknown stay',
+  );
+
+  const all = ownReport(...steps.map((s) => ownSpec(s.replace('#', ' #'), 'expected', `${s.split('#')[0]}.pw.mjs`)));
+  const now = ownReport(ownSpec('J-c-01 #1', 'expected', 'J-c-01.pw.mjs'));
+  const listed = countedSteps({ steps, orders, walks: new Set(['J-c-01.pw.mjs']) });
+  const main = judge({ newest: now, named: all, baseline: { run: { number: 1 }, steps: [] }, money, listed });
+  assert.deepEqual([main.red.map((r) => r.step), main.retired], [['J-a-01#1', 'J-wallet-26#1'], ['J-b-01#1']]);
+  const own = judgeOwn({ newest: now, proven: provenOf(...steps), money, listed });
+  assert.deepEqual([own.red.map((r) => r.step), own.retired], [['J-a-01#1', 'J-wallet-26#1'], ['J-b-01#1']]);
 });
 
 test('judgeOwn: money steps keep their rules off the list; an unreadable list, and a test proving part of a proven step, are red', () => {
