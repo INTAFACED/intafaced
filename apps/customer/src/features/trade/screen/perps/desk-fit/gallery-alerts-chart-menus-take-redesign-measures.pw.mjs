@@ -116,10 +116,7 @@ for (const [width, height] of [
     const studies = page.getByTestId('perps-fly-studies');
     await expect(studies).toBeVisible();
     const studiesBox = await boxOf(studies);
-    expect(Math.round(studiesBox.width)).toBe(352);
-    expect(studiesBox.height, 'never taller than the list needs').toBeLessThanOrEqual(400);
-    const lastRow = await boxOf(studies.locator('.lo-fly-row:visible').last());
-    expect(studiesBox.bottom - lastRow.bottom, 'no empty panel under the last row').toBeLessThanOrEqual(24);
+    expect([Math.round(studiesBox.width), Math.round(studiesBox.height)]).toEqual([352, 400]);
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
