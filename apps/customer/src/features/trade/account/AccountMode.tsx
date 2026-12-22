@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { displayAmount, parseAmount, formatAmount } from '../../../shared/money';
@@ -10,8 +10,9 @@ import { useSendReview, type SendReview } from '../venue/use-send-review';
 import { SendReviewSheet } from '../screen/desk/SendReviewSheet';
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../screen/futures/desk-view';
-import { accountSheetHref } from '../screen/perps/account-sheet-address';
+import { accountSheetHref, moveFormAsked } from '../screen/perps/account-sheet-address';
 import { localeNumber } from '@intafaced/i18n/display';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 
@@ -183,7 +184,7 @@ export function AccountModePanel({
           </p>
         </>
       )}
-      <MoveForm owner={owner} venue={venue} mode={mode} onMoved={changed} />
+      <MoveForm owner={owner} venue={venue} mode={mode} aboveIsDrawn={balances !== null && mode.state !== 'loading'} onMoved={changed} />
       <SwitchForm owner={owner} venue={venue} mode={mode} onSwitched={changed} />
     </div>
   );
@@ -299,11 +300,13 @@ function MoveForm({
   owner,
   venue,
   mode,
+  aboveIsDrawn,
   onMoved,
 }: {
   owner: string;
   venue: { id: string | undefined; name: string };
   mode: AccountModeState;
+  aboveIsDrawn: boolean;
   onMoved: () => void;
 }) {
   const { t } = accountModeCopy.useCopy();
@@ -313,6 +316,12 @@ function MoveForm({
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<MoveStage>({ at: 'idle' });
   const [problem, setProblem] = useState<string | null>(null);
+  const form = useRef<HTMLElement>(null);
+  const [asked] = useState(() => moveFormAsked(location.pathname + location.search));
+  useWhenSet(asked ? form : null, (at) => at.current?.focus());
+  useWhenSet(asked && aboveIsDrawn ? form : null, (at) => {
+    if (at.current?.contains(document.activeElement)) at.current.scrollIntoView?.({ block: 'start' });
+  });
   const from = (d: Direction) => (d === 'perps_to_spot' ? t('perpsTitle') : t('spotTitle')).toLowerCase();
   const to = (d: Direction) => (d === 'perps_to_spot' ? t('spotTitle') : t('perpsTitle')).toLowerCase();
 
@@ -365,7 +374,14 @@ function MoveForm({
       }),
   );
   return (
-    <section className="lt-stack" data-testid="mode-move" aria-label={t('moveTitle')}>
+    <section
+      ref={form}
+      className="lt-stack"
+      data-testid="mode-move"
+      aria-label={t('moveTitle')}
+      tabIndex={asked ? -1 : undefined}
+      data-autofocus={asked ? '' : undefined}
+    >
       <h4>{t('moveTitle')}</h4>
       <Select
         label={t('moveDirection')}

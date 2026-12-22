@@ -45,17 +45,18 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
 
   const ask = column
     .locator('[data-testid="perps-book-row"][data-side="ask"]')
-    .getByRole('button', { name: `Long 0.00101 BTC at ${shown(BEST_ASK)}: opens the review on the ticket` });
+    .getByRole('button', { name: new RegExp(`^Long limit at ${shown(BEST_ASK)}\\. `) });
   await ask.click();
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
   await expect(side('Short')).toHaveAttribute('aria-pressed', 'false');
   await expect(type).toHaveAttribute('data-value', 'limit');
   await expect(price).toHaveValue(BEST_ASK);
   await expect(size).toHaveValue('0.00101');
+  await expect(column.getByTestId('perps-book-said')).toContainText('On the ticket. Nothing sent.');
 
   const bid = column
     .locator('[data-testid="perps-book-row"][data-side="bid"]')
-    .getByRole('button', { name: `Short 0.00101 BTC at ${shown(BEST_BID)}: opens the review on the ticket` });
+    .getByRole('button', { name: new RegExp(`^Short limit at ${shown(BEST_BID)}\\. `) });
   await bid.click();
   await expect(side('Short')).toHaveAttribute('aria-pressed', 'true');
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'false');
@@ -71,6 +72,9 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
   await column.getByRole('button', { name: 'Set the ticket to long on BTC-PERP', exact: true }).click();
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
   await expect(size).toHaveValue('0.00102');
+
+  await page.getByTestId('venue-book-tape-toggle').click();
+  await expect(column, 'the key that opened the book is never under it').toBeHidden();
 
   await page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/venue/'));
   expect(sent, 'no press sends an order').toEqual([]);

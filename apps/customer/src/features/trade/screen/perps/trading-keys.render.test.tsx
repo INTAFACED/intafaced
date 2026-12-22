@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk, WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
+import { fieldIn } from '../futures/ticket.test-util';
 import { BookColumn } from './PerpsChart';
 import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
@@ -218,10 +219,7 @@ function render(events?: DeskEvents, orders: DeskOrderDefaults = {}, bound?: Des
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => {
-  const named = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.trim() === label)!;
-  return document.getElementById(named.htmlFor) as HTMLInputElement;
-};
+const field = (name: string) => fieldIn(ticket(), name);
 const size = () => field('Size (BTC)');
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
