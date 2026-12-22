@@ -237,7 +237,7 @@ impl World {
     fn new() -> Option<World> {
         let db = TestDb::new()?;
         let mut sink = Vec::new();
-        svc_agents::migrate::run(&db.url, false, &mut sink).unwrap();
+        svc_agents::migrate::run(&db.url, &mut sink).unwrap();
         let w = World {
             db,
             ledger: FakeLedger::default(),
