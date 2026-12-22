@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
 for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
+  { width: 2560, height: 1440 },
 ])
   test(`desk at ${width}x${height}: the Perpetuals list's + sits in its head, before ⋮, and adds to the list`, async ({ page }) => {
     await openDesk(page, width, height);
@@ -38,6 +39,12 @@ for (const { width, height } of [
     await expect(page.locator('.pdm-search')).toHaveCount(0);
 
     const foot = panel.locator('.pd-panel-body').getByTestId('perps-watchlist-add-foot');
+    const name = head.getByTestId('perps-watchlist-switch');
+    if ((await boxOf(panel)).height < 256) {
+      await expect(name, 'a short panel gives its height to markets: the name in its head, one +').toBeVisible();
+      return expect(foot).toHaveCount(0);
+    }
+    await expect(name).toHaveCount(0);
     await expect(foot).toHaveCount(1);
     expect(
       await foot.evaluate((e) => ({

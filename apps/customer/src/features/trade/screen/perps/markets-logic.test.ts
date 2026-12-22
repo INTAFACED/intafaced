@@ -327,8 +327,9 @@ describe('finding any market in a few keys', () => {
 
   it('puts a held market, then a recent one, before the rest of the same match', () => {
     expect(find('eth', { held: ['ETH-USDC'] }).slice(1, 3)).toEqual(['ETH-USDC', 'ETH-PERP']);
-    const { held, recent } = marketHits(VENUE, { query: '', filter: 'all', recent: ['SOL-PERP', 'BTC-PERP'], held: ['BTC-PERP'] });
+    const { held, recent, matches } = marketHits(VENUE, { query: '', filter: 'all', recent: ['SOL-PERP', 'BTC-PERP'], held: ['BTC-PERP'] });
     expect([held, recent].map((group) => group.map((hit) => hit.symbol))).toEqual([['BTC-PERP'], ['SOL-PERP']]);
+    expect(matches.map((hit) => hit.symbol)).not.toContain('BTC-PERP');
   });
 
   it('a closed position or an empty balance is not held', () => {

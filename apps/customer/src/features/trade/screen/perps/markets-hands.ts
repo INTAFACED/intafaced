@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { observeResize } from '../../../../shared/outside';
 import { useRunning } from '../../../../shared/running';
 import { heldInPlace } from './markets-logic';
 
@@ -45,6 +46,23 @@ export function useHeldOrder<Row extends { id: string }>(rows: readonly Row[], k
     timer.current = setTimeout(() => setHeld(null), HELD_FOR_MS);
   }, []);
   return { rows: shown, touched };
+}
+
+const SHORT_PANEL_REM = 16;
+
+export function useShortPanel(inside: HTMLElement | null): boolean {
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const panel = inside?.closest('.pd-panel');
+    if (!panel) return setShort(false);
+    const look = () => {
+      const { height } = panel.getBoundingClientRect();
+      setShort(height > 0 && height < SHORT_PANEL_REM * parseFloat(getComputedStyle(document.documentElement).fontSize));
+    };
+    look();
+    return observeResize(panel, look);
+  }, [inside]);
+  return short;
 }
 
 const DRAG_FROM_PX = 5;
