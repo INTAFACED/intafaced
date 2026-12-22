@@ -1,5 +1,5 @@
-import { memo, type ReactNode, type RefObject } from 'react';
-import { Button, Menu, type MenuItemSpec } from '@intafaced/ui/lit';
+import { memo, type RefObject } from 'react';
+import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, type MenuItemSpec } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import { direction, fmtPct } from '../../../../data';
 import { StatusChip } from '../../../charts';
@@ -16,6 +16,7 @@ import { PRICE_BASES } from './desk-price-source';
 import { LinkKey, PanelGrip, usePanelItems, type PanelHead } from './Panel';
 import { LastPrice, type NewestTrade } from './PerpsChartLive';
 import { RdIcon, RdTriangle } from './redesign/icons';
+import type { LeftOut } from './small-chart';
 
 type Basis = (typeof PRICE_BASES)[number];
 
@@ -34,6 +35,10 @@ export const ChartHead = memo(function ChartHead({
   menuId,
   menuOpen,
   menuKeys,
+  panelMenu,
+  leftOut,
+  intervals,
+  pickInterval,
   menus,
   pressMenu,
   bookId,
@@ -60,6 +65,10 @@ export const ChartHead = memo(function ChartHead({
   menuId: string;
   menuOpen: DeskChartMenu | null;
   menuKeys: RefObject<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>;
+  panelMenu: RefObject<HTMLButtonElement | null>;
+  leftOut: LeftOut;
+  intervals: readonly ChartInterval[];
+  pickInterval: (interval: ChartInterval) => void;
   menus: RefObject<HTMLDivElement | null>;
   pressMenu: (id: DeskChartMenu, key: HTMLButtonElement) => void;
   bookId: string;
@@ -80,8 +89,29 @@ export const ChartHead = memo(function ChartHead({
   const onMark = basis === 'mark';
   const change =
     dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
-  const menuKey = (id: DeskChartMenu, label: string, icon: ReactNode) => (
+  const tools = [
+    { id: 'drawings', label: t('Drawing tools'), icon: 'drawing' },
+    { id: 'studies', label: t('Indicators'), icon: 'indicators' },
+    { id: 'compare', label: t('Comparisons'), icon: 'compare' },
+  ] as const;
+  const toolItems = tools.map(({ id, label }) => ({
+    key: id,
+    label,
+    testId: `perps-chart-menu-${id}`,
+    onSelect: () => {
+      if (panelMenu.current) pressMenu(id, panelMenu.current);
+    },
+  }));
+  const intervalItems = intervals.map((id) => ({
+    key: `interval-${id}`,
+    label: t(`Interval ${id}`),
+    chosen: id === interval,
+    testId: `perps-chart-menu-interval-${id}`,
+    onSelect: () => pickInterval(id),
+  }));
+  const toolKeys = tools.map(({ id, label, icon }) => (
     <Button
+      key={id}
       tone="bare"
       className="icon-btn chart-tool"
       aria-label={label}
@@ -96,9 +126,9 @@ export const ChartHead = memo(function ChartHead({
       }}
       onClick={(event) => pressMenu(id, event.currentTarget)}
     >
-      {icon}
+      <RdIcon name={icon} />
     </Button>
-  );
+  ));
   return (
     <header className="chart-header pd-panel-head">
       <PanelGrip head={head} name={name} />
@@ -106,23 +136,26 @@ export const ChartHead = memo(function ChartHead({
       <span className="pd-head-cell pd-head-search">
         <ChartSearch head={head} />
       </span>
+      <LastPrice symbol={symbol} otherwise={lastOtherwise} onNewest={onNewestTrade} />
       <span className="chart-figures">
         <span className="chart-head-interval" data-testid="perps-chart-head-interval">
           {intervalLabel(interval)}
         </span>
-        <LastPrice symbol={symbol} otherwise={lastOtherwise} onNewest={onNewestTrade} />
         {change ? (
-          <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
-            {change.direction === 'flat' ? null : <RdTriangle />}
-            <span>
-              {change.diff === null
-                ? fmtPct(change.pct)
-                : change.pct === null
-                  ? t('Change no pct', { diff: signed(change.diff) })
-                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
-            </span>{' '}
-            <span className="chart-since">{t('Day window')}</span>
-          </span>
+          <Tooltip>
+            <TooltipTrigger render={<span className="chart-change" data-direction={change.direction} data-testid="perps-chart-change" />}>
+              {change.direction === 'flat' ? null : <RdTriangle />}
+              <span>
+                {change.diff === null || (leftOut.amount && change.pct !== null)
+                  ? fmtPct(change.pct)
+                  : change.pct === null
+                    ? t('Change no pct', { diff: signed(change.diff) })
+                    : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
+              </span>{' '}
+              <span className="chart-since">{t('Day window')}</span>
+            </TooltipTrigger>
+            <TooltipContent>{t('Change name')}</TooltipContent>
+          </Tooltip>
         ) : null}
         <StatusChip status={status} />
       </span>
@@ -131,9 +164,7 @@ export const ChartHead = memo(function ChartHead({
         <span className="sr-only">{name}</span>
       </span>
       <div className="chart-tools">
-        {menuKey('drawings', t('Drawing tools'), <RdIcon name="drawing" />)}
-        {menuKey('studies', t('Indicators'), <RdIcon name="indicators" />)}
-        {menuKey('compare', t('Comparisons'), <RdIcon name="compare" />)}
+        {toolKeys}
         <Button
           tone="bare"
           className="icon-btn chart-tool"
@@ -148,12 +179,15 @@ export const ChartHead = memo(function ChartHead({
         </Button>
         <Menu
           align="end"
+          triggerRef={panelMenu}
           triggerLabel={p('Panel menu')}
           label={<DeskIcon name="kebab" />}
           tone="bare"
           className="icon-btn chart-tool"
           container={menus}
           items={[
+            ...(leftOut.tools ? toolItems : []),
+            ...intervalItems,
             {
               key: 'go-to-date',
               label: onMark ? t('Go to date on last') : replaying ? t('Go to date in replay') : t('Go to date'),
@@ -230,9 +264,16 @@ export const OrderBar = memo(function OrderBar({
         {t(spot ? 'Sell' : 'Short')}
       </Button>
       {spot ? null : (
-        <span className="position-pill" role="img" aria-label={position} title={position} data-testid="perps-chart-position">
-          <RdIcon name="info" size={12} />
-        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span className="position-pill" role="img" aria-label={position} data-testid="perps-chart-position">
+                <RdIcon name="info" size={12} />
+              </span>
+            }
+          />
+          <TooltipContent>{position}</TooltipContent>
+        </Tooltip>
       )}
       <div className="ohlc" ref={readoutAt} />
     </div>
