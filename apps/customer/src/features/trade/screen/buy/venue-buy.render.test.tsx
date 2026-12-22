@@ -227,7 +227,7 @@ describe('a visitor on a phone who never signed in, where only the venue lists c
     if (search.includes('sell')) expect(host.querySelector('[data-testid="buy-card"]')!.textContent).not.toContain('Buy');
   });
 
-  // Catches: search and the front page opening Buy on a coin that trades only as a future, which said that nothing joins USDC and BTC (project-state#5356).
+  // Catches: search and the front page opening Buy on a coin that trades only as a future, which said that nothing joins USDC and BTC.
   it('opens the futures desk for a coin that has no spot market', async () => {
     const markets = [
       { ...purr, status: 'trading', session: { known: false }, listing },
