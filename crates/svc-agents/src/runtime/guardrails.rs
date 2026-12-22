@@ -3,13 +3,12 @@ use service_kit::jsregex::Regex;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::js_length;
 
-pub const MODULE_IDS: [&str; 28] = [
+pub const MODULE_IDS: [&str; 27] = [
     "identity",
     "ledger",
     "token",
     "matching",
     "trade",
-    "execution",
     "ws",
     "pay",
     "p2p",

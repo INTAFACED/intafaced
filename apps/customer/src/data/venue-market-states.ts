@@ -130,6 +130,7 @@ export function venueTickerRow(t: VenueTickerRow): TickerRow {
   return {
     symbol: t.symbol,
     last: t.last ?? t.mark ?? null,
+    lastAt: t.last === null ? null : (t.lastAt ?? null),
     bid: t.bid,
     ask: t.ask,
     open24h: t.open ?? null,

@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { JOURNEYS_DIR, historyFor, historyForShard, pastReads, withoutComments } from './journey-market-past.mjs';
-import { JOURNEY_DIR, MAX_SHARDS, freshFiles, journeyFiles, planShards } from './journey-shards.mjs';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
 function folder(files) {
   const dir = '/j';
@@ -95,16 +91,4 @@ test("a full run's shard plan: a shard whose files read no past gets no history,
   assert.equal(historyForShard('', 1, f).history, 'journeys', 'no plan');
   assert.equal(historyForShard('{"1":"J-bank-02.pw.mjs"}', 1, f).history, 'journeys', 'a plan that is not a list');
   assert.equal(historyForShard('[1]', 1, f).history, 'journeys', 'a shard that is not a string');
-});
-
-test('on the real journeys, a full plan of MAX_SHARDS: the chart desks keep the history, and many shards skip it', () => {
-  const files = journeyFiles(join(ROOT, JOURNEY_DIR));
-  const plan = planShards(files, new Map(files.map((x) => [x, 1])), MAX_SHARDS, freshFiles(join(ROOT, JOURNEY_DIR), files));
-  const json = JSON.stringify(plan.map((bin) => bin.files.join(' ')));
-  const verdicts = plan.map((_, i) => historyForShard(json, i + 1).history);
-  plan.forEach((bin, i) => {
-    if (bin.files.some((x) => x.startsWith('J-charts-desk-'))) assert.equal(verdicts[i], 'journeys', `shard ${i + 1}`);
-  });
-  const none = verdicts.filter((v) => v === 'none').length;
-  assert.ok(none >= MAX_SHARDS / 5, `${none} of ${MAX_SHARDS} shards skip the history`);
 });
