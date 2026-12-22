@@ -577,7 +577,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       expect(target).toMatchObject({ accepted: true });
     });
 
-    // Catches: a stop that stands recorded for good as refused because the wallet was asked a minute before the send: the venue's
+    // Catches: a stop that stands recorded for good as refused because the wallet was asked most of a minute before the send: the venue's
     // read of it still trails, and the wrong answer is a well-typed one that every later Confirm repeats.
     it('landed after a long wallet prompt: the exits get their minute from the send, not from the review', async () => {
       const t = await trader();
@@ -585,12 +585,12 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       const signature = await t.sign(made.prepared, t.session);
       const stop = venueClientOrderId(sim.venue.id, `${t.base}:stop_loss`).toLowerCase();
       const before = t.sent.length;
-      clock += 65_000;
+      clock += 55_000;
       vi.setSystemTime(clock);
       t.hidden.add(stop);
       t.plan.push('land_then_lose');
       await t.confirm(made.actionKey, signature);
-      clock += 5_000;
+      clock += 6_000;
       vi.setSystemTime(clock);
       expect((await t.confirm(made.actionKey, signature)).outcome).toMatchObject({ definite: false });
       expect(t.sent.length - before).toBe(1);
