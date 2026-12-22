@@ -213,6 +213,30 @@
       font-weight: 550;
     }
   }
+  /* The asset panel's views are plain words over a line, like every row that names views. */
+  & [data-type='asset'] .scan-tabs {
+    gap: 1rem;
+    block-size: 2rem;
+    margin-block-start: 1rem;
+    padding-inline: 0.75rem;
+    border-block-start: 0;
+    & > .scan-tab {
+      flex: none;
+      padding: 0;
+      border: 0;
+      border-block-end: 0.125rem solid transparent;
+      border-radius: 0;
+      background: none;
+      color: var(--sm-soft);
+      font-size: var(--lit-type-label-size);
+      font-weight: 470;
+      &.is-active {
+        border-block-end-color: currentColor;
+        color: var(--ds-summit-text);
+        font-weight: 560;
+      }
+    }
+  }
   & .pdo-views.chain-header {
     gap: 1rem;
     block-size: 2rem;

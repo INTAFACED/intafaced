@@ -5,7 +5,8 @@ useDemoNode();
 
 for (const { width, height, cut } of [
   { width: 1710, height: 985, cut: false },
-  { width: 1440, height: 900, cut: true },
+  { width: 1440, height: 900, cut: false },
+  { width: 1060, height: 800, cut: true },
 ])
   test(`desk at ${width}x${height}: the asset panel's tab row shades its far end while a tab runs past it, and only then`, async ({
     page,

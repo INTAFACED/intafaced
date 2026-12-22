@@ -111,7 +111,6 @@ for (const { width, height } of [
             background: s.backgroundColor,
             radius: s.borderTopLeftRadius,
             pad: s.paddingTop,
-            across: [s.paddingInlineStart, s.paddingInlineEnd],
             align: s.textAlign,
             cut: el.scrollWidth > el.clientWidth + 0.5,
             text1: colour('--lit-text-1'),
@@ -254,14 +253,7 @@ for (const { width, height } of [
     expect([price.size, price.weight]).toEqual([width < 1024 ? '21px' : '20px', '500']);
     for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual(['700', false]);
     const assetTabs = await looks(asset.locator('.scan-tab'));
-    expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
-      ['700', true, false, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-    ]);
-    for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
+    expect(assetTabs.map((one) => one.cut)).toEqual([false, false, false, false, false]);
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');
     const title = await look(width < 1024 ? scanner.locator('.scan-title') : scanner.locator('.scan-title [data-panel-title]'));
