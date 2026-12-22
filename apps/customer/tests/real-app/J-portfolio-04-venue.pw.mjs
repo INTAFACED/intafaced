@@ -219,6 +219,7 @@ test(`${J} #2 moves 1 TEST BTC from the main venue account to a venue sub-accoun
   await panel.getByLabel('Coin to move', { exact: true }).selectOption('BTC');
   await panel.getByLabel('Amount to move', { exact: true }).fill(MOVE);
   await panel.getByRole('button', { name: 'Move to sub-account' }).click();
+  await page.getByTestId('sub-account-review').getByRole('button', { name: 'Confirm move', exact: true }).click();
   // The open's answer is cleared when the move starts, so the line below is the move's own answer.
   await expect(panel.getByTestId('venue-outcome')).toHaveCount(0);
   await continueInWallet(page);

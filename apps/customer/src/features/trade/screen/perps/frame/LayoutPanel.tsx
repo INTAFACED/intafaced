@@ -257,8 +257,10 @@ export function LayoutPanel({
     disabled: !removable,
     onSelect: () => {
       rememberRemoved(layoutId, desk, panel);
-      settle(removePanel(desk, panel.id, deskMarket));
-      if (wide) layer.current?.querySelector<HTMLElement>('[data-testid="perps-panel-add"]')?.focus({ preventScroll: true });
+      const left = removePanel(desk, panel.id, deskMarket);
+      if (!wide) return setDesk(left);
+      settle(left);
+      layer.current?.querySelector<HTMLElement>('[data-testid="perps-panel-add"]')?.focus({ preventScroll: true });
     },
     testId: `${testId}-remove`,
   };
