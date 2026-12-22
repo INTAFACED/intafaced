@@ -22,8 +22,9 @@ import { confirmArm } from './venue-exits.mjs';
 // intafaced#13831: the chart settings' Trading page and Show alerts, pressed on the futures desk at 1440x900 on a real TEST
 // position and resting orders on the stack's TEST venue simulator (packages/venue-sim): the person's TEST USDC, position
 // and orders are in their own account there; the ledger holds none of it. Each switch is turned, the chart is seen to
-// draw the change (the lines the chart library itself holds, read back by tests/real-app/chart-drawn.mjs, and the stop, target
-// and entry handles the desk draws over it), the change is found kept after a reload, and it is turned back. The Display,
+// draw the change (the lines the chart library itself holds, read back by tests/real-app/chart-drawn.mjs, the tag the chart
+// draws at the price of each, and the stop, target and entry handles the desk draws over it), the change is found kept after
+// a reload, and it is turned back. The Display,
 // Price and Data pages and the phone are pressed on the demo world (apps/customer/src/features/trade/screen/perps/desk-fit/
 // chart-display-page-draws-keeps.pw.mjs, chart-price-data-pages-draw-keep.pw.mjs, phone-chart-settings-pages-whole.pw.mjs).
 //
@@ -163,13 +164,25 @@ async function kept(tab, wanted) {
 
 // ── what the chart draws ──
 
-/** The library's lines on the main series, as [title, price]. */
+/** The library's lines on the main series, as [title, price]: held there unseen, each drawn by the chart as a tag. */
 const libraryLines = async () => mainSeries(await drawnChart(host())).lines.map((l) => [l.title, n(l.price)]);
+
+/** Every order, exit, entry and liquidation price the chart's tags on show name, as [name, price], in view or past an edge. */
+const tagged = async () => {
+  const said = await page
+    .getByTestId('chart-tags')
+    .getByTestId('chart-tag')
+    .evaluateAll((tags) => tags.filter((tag) => tag.checkVisibility()).map((tag) => tag.getAttribute('aria-label')));
+  return said.flatMap((label) =>
+    [...label.matchAll(/(?:^|; )([^:;]+): ([\d,]+\.\d+) USDC/g)].map(([, name, price]) => [name, n(price.replace(/,/g, ''))]),
+  );
+};
+const ORDER_TAG = /^(Stop|Target) on your position$|^(Stop|Target), closes [\d.]+ XCST$|^(Buy|Sell) order, [\d.]+ XCST$/;
 
 /**
  * The trigger prices of every open-order line the chart draws, sorted: the stop and the target that drag (the first of
  * each the venue lists), and every other order's line the library holds, named with its kind and side or as a resting
- * buy or sell.
+ * buy or sell. The tags on show name exactly the same orders' prices, or both lists come back.
  */
 async function orderPrices() {
   const prices = [];
@@ -177,7 +190,12 @@ async function orderPrices() {
     for (const handle of await page.getByTestId(id).all()) prices.push(n(await handle.getAttribute('data-held')));
   for (const [title, price] of await libraryLines())
     if (/^(Stop market|Stop limit|Take profit|Trailing stop) (sell|buy) [\d.]+$|^(Buy|Sell) [\d.]+$/.test(title)) prices.push(price);
-  return prices.sort();
+  const lines = prices.sort();
+  const tags = (await tagged())
+    .filter(([name]) => ORDER_TAG.test(name))
+    .map(([, price]) => price)
+    .sort();
+  return `${tags}` === `${lines}` ? lines : { lines, tags };
 }
 
 /** The open-order lines expected with these kinds shown. */
@@ -195,23 +213,34 @@ function pricesOf(kinds) {
 const KINDS = ['market', 'limit', 'stopMarket', 'stopLimit', 'trailingStop'];
 
 /**
- * The position's lines: the entry's line in the library, which carries only its price on the axis; the label on its handle
- * over the chart, with the side, size and result; and the liquidation line.
+ * The position's lines: the entry's line in the library, which carries only its price; the label on its handle over the
+ * chart, with the side, size and result; the liquidation line; and the entry's and the liquidation's tags at the scale.
  */
 async function positionDrawn() {
   const lines = await libraryLines();
+  const tags = await tagged();
   const { entryAt } = state();
   const handle = page.getByTestId('exit-line-entry');
   return {
     line: lines.filter(([title, price]) => title === '' && price === entryAt).length,
     label: await handle.allTextContents(),
     liquidation: lines.some(([title]) => title === 'Liquidation, est.'),
+    entryTags: tags.filter(
+      ([name, price]) => /^Long 1(\.0+)? XCST, average entry$/.test(name) && Math.abs(Number(price) - Number(entryAt)) < 0.01,
+    ).length,
+    liquidationTags: tags.filter(([name]) => name === 'Estimated liquidation price').length,
   };
 }
 /** The handle's one label: the side and size, then the signed result, in the quote asset or in percent. */
 const LONG = { amount: /^Long 1(\.0+)?[+-][\d,.]+$/, percent: /^Long 1(\.0+)?[+-][\d.]+%$/ };
-const drawnWith = (label) => ({ line: 1, label: [expect.stringMatching(label)], liquidation: true });
-const NOT_DRAWN = { line: 0, label: [], liquidation: false };
+const drawnWith = (label) => ({
+  line: 1,
+  label: [expect.stringMatching(label)],
+  liquidation: true,
+  entryTags: 1,
+  liquidationTags: 1,
+});
+const NOT_DRAWN = { line: 0, label: [], liquidation: false, entryTags: 0, liquidationTags: 0 };
 
 // ── the Starts line ──
 
