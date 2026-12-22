@@ -114,6 +114,11 @@
         "src/features/trade/screen/copybots/gen-copy.mjs",
         // Run by hand: it writes src/app/beta-screens.json, the rooms the beta shows.
         "scripts/beta-screens.mjs",
+        // Tools load these by path: the routes every menu opens (tooling/lint/deep-entries.mjs), the rooms the beta hides
+        // (tooling/ci/beta-hides.mjs) and the words of each published route (tooling/ci/published-routes.mjs).
+        "src/app/app-links.ts",
+        "src/app/feature-registry.ts",
+        "src/features/developers/developers-reference.ts",
         // The browser starts it by address (PUSH_WORKER in push-device.ts): the push notification worker.
         "public/push-sw.js",
       ],

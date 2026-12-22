@@ -47,7 +47,7 @@ export const scopeText = (route: RestRoute) => scopesOf(route).join(' + ');
 const signedOutOf = (route: Pick<RestRoute, 'access' | 'signedOut'>): SignedOut | null =>
   route.access === 'public' ? null : (route.signedOut ?? AUTH_REQUIRED);
 
-const ROUTE_WORDS: readonly RouteWords[] = [
+export const ROUTE_WORDS: readonly RouteWords[] = [
   {
     name: 'fetchTime',
     method: 'GET',

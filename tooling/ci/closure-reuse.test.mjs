@@ -34,7 +34,6 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     'apps/customer/src/ab.test.ts',
     'apps/customer/tests/real-app/J-home-ia-01.pw.mjs',
     'apps/customer/tests/real-app/cited-paths.test.mjs',
-    'apps/customer/scripts/futures-selectors.test.mjs',
   ];
   const content = {
     'apps/customer/package.json': JSON.stringify({ name: '@intafaced/customer', scripts: { test: 'vitest', typecheck: 'tsc' } }),
@@ -46,7 +45,6 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
     'apps/customer/src/ab.test.ts': "import './a'; import './b';",
     'apps/customer/tests/real-app/J-home-ia-01.pw.mjs': 'export {};',
     'apps/customer/tests/real-app/cited-paths.test.mjs': "import { readdirSync } from 'node:fs'; readdirSync('.');",
-    'apps/customer/scripts/futures-selectors.test.mjs': 'export {};',
   };
   const graph = buildRepoImportGraph({ files, read: (f) => content[f] ?? '' });
   const okPr = { ok: true, pr: { number: 42 }, runId: 999, testsBase: 'b0' };
@@ -160,10 +158,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   });
   assert.equal(pwOnly.testsMode, 'targeted');
   assert.equal(pwOnly.buildMode, 'none');
-  assert.deepEqual(pwOnly.targetedTests, [
-    'apps/customer/scripts/futures-selectors.test.mjs',
-    'apps/customer/tests/real-app/cited-paths.test.mjs',
-  ]);
+  assert.deepEqual(pwOnly.targetedTests, ['apps/customer/tests/real-app/cited-paths.test.mjs']);
 
   const ciEdit = evaluateClosure({
     baseSha: 'p0',

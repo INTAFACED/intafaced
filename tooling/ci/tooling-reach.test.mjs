@@ -199,22 +199,15 @@ test('a change that reaches the unit-test jobs keeps full tests; non-unit-test t
   }
   assert.notEqual(journeyTouch(['tooling/ci/journey-touch.mjs'], undefined, null, null, reach.journeys).mode, 'none');
   assert.notEqual(journeyTouch(['tooling/scripts/local-test-stack.mjs'], undefined, null, null, reach.journeys).mode, 'none');
-  assert.deepEqual(classify(['tooling/ci/desk-perf/desk-perf.mjs'], { reach, tree: own }), {
-    full: false,
-    affected: true,
-    rust: false,
-  });
-  assert.deepEqual(classify(['tooling/ci/desk-perf/busy-feed.mjs'], { reach, tree: own }), {
-    full: false,
-    affected: true,
-    rust: false,
-  });
-  assert.deepEqual(readerFilesOf(['tooling/ci/desk-perf/desk-perf.mjs'], own), {
-    'tooling/ci/desk-perf/desk-perf.mjs': ['apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx'],
-  });
-  assert.deepEqual(readerFilesOf(['tooling/ci/desk-perf/busy-feed.mjs'], own), {
-    'tooling/ci/desk-perf/busy-feed.mjs': ['apps/customer/src/features/trade/screen/perps/perps-chart.render.test.tsx'],
-  });
+  for (const file of ['tooling/ci/desk-perf/desk-perf.mjs', 'tooling/ci/desk-perf/busy-feed.mjs']) {
+    assert.deepEqual(classify([file], { reach, tree: own }), { full: false, affected: false, rust: false }, file);
+    assert.deepEqual(readerFilesOf([file], own), {}, `${file}: no unit test reads it`);
+  }
+  assert.deepEqual(classify(['tooling/lint/count-rule.mjs'], { reach, tree: own }), { full: false, affected: true, rust: false });
+  assert.ok(
+    (readerFilesOf(['tooling/lint/count-rule.mjs'], own)['tooling/lint/count-rule.mjs'] ?? []).includes('packages/i18n/src/i18n.test.ts'),
+    'a unit test that reads a tooling file itself is found',
+  );
   assert.equal(classify(['tooling/ci/lint-ratchet.mjs'], { reach, tree: own }).affected, true);
   assert.ok(
     (readerFilesOf(['tooling/ci/lint-ratchet.mjs'], own)['tooling/ci/lint-ratchet.mjs'] ?? []).includes('packages/i18n/src/i18n.test.ts'),

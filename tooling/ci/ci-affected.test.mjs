@@ -207,7 +207,7 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
     ]),
     'declared and detected edges merge without duplicates',
   );
-  assert(detectedEdges()['apps/customer']?.includes('services/svc-trade'), 'a read the scan finds becomes an edge with no declaration');
+  assert(detectedEdges()['apps/admin']?.includes('services/svc-trade'), 'a read the scan finds becomes an edge with no declaration');
 });
 
 test('seal: the required jobs a classification needs', () => {

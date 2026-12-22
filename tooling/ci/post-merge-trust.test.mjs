@@ -729,10 +729,10 @@ test('#12784: a red or lost-shard run superseded by a newer finished green main 
 
 test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
   const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
-  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
+  assert.equal(steps.size, 2, `every harness step of the money check is found (${steps.size})`);
   for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
-  const coin = steps.get('Coin room in the harness');
-  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
+  const figure = steps.get('One figure, one value across rooms');
+  assert.equal(figure, 'apps/customer/src/app/one-figure.playwright.config.mjs');
   const job = (...failed) => [
     {
       name: 'Money browser checks',
@@ -742,24 +742,24 @@ test("a money check break is bisected on its failed steps' configs, read from th
       })),
     },
   ];
-  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
+  assert.deepEqual(failingBrowserChecks(job('One figure, one value across rooms'), steps), [figure], 'only the failed step is probed');
   assert.deepEqual(
     failingBrowserChecks(job('Build the packages the customer app imports'), steps),
     [...new Set(steps.values())],
     'a build red probes every config (the probe builds first)',
   );
   assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
-  const desk = steps.get('Perp desk frame on the demo world');
-  assert.equal(desk, 'apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs');
+  const system = steps.get('APP system screens, built');
+  assert.equal(system, 'packages/ui/app-screens/app-screens.playwright.config.mjs');
   assert.ok(readFileSync(MONEY_WORKFLOW_FILE, 'utf8').includes(`- name: ${MONEY_ROLLUP_STEP}\n`), 'the roll-up step is named so');
   const split = [
-    { name: 'Perp desk frame (2/2)', steps: [{ name: 'Perp desk frame on the demo world', conclusion: 'failure' }] },
+    { name: 'Money rooms (2/2)', steps: [{ name: 'APP system screens, built', conclusion: 'failure' }] },
     { name: 'Money browser checks', steps: [{ name: MONEY_ROLLUP_STEP, conclusion: 'failure' }] },
   ];
-  assert.deepEqual(failingBrowserChecks(split, steps), [desk], 'a red desk part probes the desk config alone');
+  assert.deepEqual(failingBrowserChecks(split, steps), [system], 'a red part probes its own config alone');
   assert.deepEqual(
-    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
-    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
+    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [figure], runId: 47 }),
+    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: figure, red_run: '47' } },
     "main-bisect's own inputs: no new input, the configs ride `tests`",
   );
   const quoted = browserCheckSteps(

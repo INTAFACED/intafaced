@@ -3,6 +3,10 @@ import { findRoom, type Door } from './navigation';
 
 export const APP_LINKS: ShellLinks = { home: '/home', trade: '/trade', money: '/money', account: '/uc/account' };
 
+export function appMenuLinks(): string[] {
+  return [...Object.values(APP_LINKS), '/help'];
+}
+
 const UNDER_ACCOUNT = ['/help', '/helpdetail', '/helplist', '/developers', '/status', '/fees', '/support'];
 const under = (pathname: string, roots: readonly string[]) => roots.some((r) => pathname === r || pathname.startsWith(`${r}/`));
 
