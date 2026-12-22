@@ -1,4 +1,6 @@
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
+import { PartnerDesk } from './PartnerDesk';
 import { supportMailto, useSupportContact } from '../more';
 import { usePartnerSettings } from './partner-settings';
 import { pagesCopy } from './public-pages-copy';
@@ -9,6 +11,7 @@ export function PartnerPage() {
   const form = settings.formHref;
   const contact = useSupportContact();
   const to = contact.email;
+  if (useAppProduct() === 'desktop') return <PartnerDesk settings={settings} contact={contact} />;
   return (
     <ReadingTemplate
       title={copy.t('partnerTitle')}
