@@ -231,14 +231,12 @@
   },
   {
     "id": "J-cex-spot-18",
-    "title": "I look up a customer's routed order, and later reconcile or bust a trade on our own book",
+    "title": "I look up a customer's routed order",
     "module": "cex-spot",
     "order": 1,
     "steps": [
       { "n": 1, "money": true },
       { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
       { "n": 5, "money": false }
     ]
   },
@@ -723,7 +721,6 @@
       { "n": 4, "money": false },
       { "n": 5, "money": false },
       { "n": 6, "money": true },
-      { "n": 7, "money": false },
       { "n": 8, "money": false },
       { "n": 9, "money": false }
     ]
@@ -858,21 +855,6 @@
     "steps": [
       { "n": 1, "money": false },
       { "n": 2, "money": false }
-    ]
-  },
-  {
-    "id": "J-more-catalogue-05",
-    "title": "Point my miner at the pool",
-    "module": "more-catalogue",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
     ]
   },
   {
@@ -1040,8 +1022,7 @@
       { "n": 5, "money": false },
       { "n": 6, "money": false },
       { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": true }
+      { "n": 8, "money": false }
     ]
   },
   {

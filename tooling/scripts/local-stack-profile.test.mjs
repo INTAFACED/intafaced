@@ -54,7 +54,6 @@ test("edge is told each off service's route, and only those", () => {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const JOURNEY_FILES = path.join(ROOT, 'apps/customer/tests/real-app');
 const NOT_ON_BETA = {
-  'J-more-catalogue-05': { blockedRoom: '/mining' },
   'J-home-ia-11': { wholeTesterBuild: true },
 };
 
@@ -101,12 +100,10 @@ test('every launch-desk journey shown on the beta calls and restarts only proces
   assert.deepEqual(launchDeskNeedsOff(onDesk), {});
 });
 
-test('a launch-desk journey the profile cannot run is one the beta does not show', async () => {
+test('a launch-desk journey the profile cannot run is one the beta does not show', () => {
   const { journeys } = launchDeskFiles();
-  const { blockedFeatureFor } = await tsImport('../../apps/customer/src/app/feature-registry.ts', import.meta.url);
   for (const [id, why] of Object.entries(NOT_ON_BETA)) {
     assert.ok(journeys.includes(id), `${id} is no Order 1 journey: take it off NOT_ON_BETA`);
-    if (why.blockedRoom) assert.equal(blockedFeatureFor(why.blockedRoom)?.status, 'blocked', `${why.blockedRoom} is shown on the beta`);
     if (why.wholeTesterBuild) {
       assert.equal(profileOff('admin', desk), true, 'the beta runs the founder console');
     }
