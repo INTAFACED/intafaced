@@ -1,16 +1,7 @@
-import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { walletSection } from './wallet-page.mjs';
-import { signIn, signUp, verifyBasic } from './desk.mjs';
-import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
-import { api } from './stack.mjs';
-import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { testVenue } from './venue.mjs';
-import { sheet } from './venue-room.mjs';
 
-// What the campaigns journeys share: the two TEST operators' campaign desk, the person's own rewards and vouchers, and
-// the TEST trader who connects a wallet to the venue. Each journey file names its own run, asset and wallet seed; the
-// parts that hold a file's own state are made per file (`operatorPair()`, `traderOf(walletKeyOf)`).
+// What a campaigns journey shares with the desk: the two TEST operators and the reward pot they fund. The parts that
+// hold a file's own state are made per file (`operatorPair()`).
 
 /** A campaigns reply's row, or a refusal that names the call and the answer. */
 export const data = (res, what) => {
@@ -62,106 +53,4 @@ export function potFunding(operators, asset) {
       .toBe('posted');
   }
   return { fundPot, fundPotFromFees };
-}
-
-/** A campaign the operators create, submit, approve (the other operator) and activate; returns it live. */
-export function campaignLauncher(operators) {
-  return async function liveCampaign(definition) {
-    const { ctx, pair } = await operators();
-    const a = await pair.a.campaignsOpsToken();
-    const b = await pair.b.campaignsOpsToken();
-    const made = data(await ctx.edge.mutate('campaigns', 'ops.campaigns.create', definition, a), 'ops.campaigns.create');
-    data(await ctx.edge.mutate('campaigns', 'ops.campaigns.transition', { id: made.id, action: 'submit', revision: 1 }, a), 'submit');
-    data(await ctx.edge.mutate('campaigns', 'ops.campaigns.transition', { id: made.id, action: 'approve', revision: 1 }, b), 'approve');
-    const live = data(
-      await ctx.edge.mutate('campaigns', 'ops.campaigns.transition', { id: made.id, action: 'activate', revision: 1 }, a),
-      'activate',
-    );
-    expect(live.state).toBe('active');
-    return live;
-  };
-}
-
-/** The person joins the campaign, and it is a new participation. */
-export const join = async (who, campaignId) => {
-  const joined = await (await api(who)).post('/api/campaigns/trpc/participation.join', { campaignId });
-  expect(joined.body?.result?.data?.created, JSON.stringify(joined.body).slice(0, 300)).toBe(true);
-};
-
-/** USD to its 6-decimal units, digits past the sixth dropped. */
-export function usdUnits(amount) {
-  const [w, f = ''] = String(amount).split('.');
-  return BigInt(w + f.padEnd(6, '0').slice(0, 6));
-}
-
-/** Connects the person's TEST wallet to their account on Wallet's Venue account tab, as svc-protocol records it. */
-export async function connectWallet(page, who, privateKey) {
-  await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
-  await signIn(page, who);
-  await page.goto('/wallet');
-  await walletSection(page, 'Venue account');
-  await expect(page).toHaveURL(/\/wallet\/venue$/);
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await page.getByRole('button', { name: 'Connect to my account' }).click();
-  await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
-  await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
-}
-
-/**
- * A new person, verified, whose TEST wallet (from the file's own `walletKeyOf`) is funded on the TEST chain and
- * connected to their venue account: `{ who, key, wallet }`. A file that connects its own way passes its own.
- */
-export function traderOf(walletKeyOf, ways = {}) {
-  const { connectWallet: connect = connectWallet } = ways;
-  return async function trader(browser, prefix) {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    const who = await signUp(page, prefix);
-    await verifyBasic(who);
-    const key = walletKeyOf(who);
-    const wallet = privateKeyToAccount(key).address.toLowerCase();
-    fundOnTestChain(wallet, 'venue');
-    const connecting = await (await browser.newContext()).newPage();
-    await connect(connecting, who, key);
-    await connecting.context().close();
-    await context.close();
-    return { who, key, wallet };
-  };
-}
-
-/** One venue action through our door, signed by the trader's own TEST wallet; the venue accepts it definitely. */
-async function traderDoor(p, intent, actionKey) {
-  const session = await api(p.who);
-  const signer = { role: 'owner', address: p.wallet };
-  const prepared = await session.post('/api/v1/venue/prepare', { owner: p.wallet, signer, intent, ...(actionKey ? { actionKey } : {}) });
-  expect(prepared.status, JSON.stringify(prepared.body).slice(0, 400)).toBe(200);
-  const t = prepared.body.prepared.typedData;
-  const signature = await privateKeyToAccount(p.key).signTypedData({
-    domain: t.domain,
-    types: t.types,
-    primaryType: t.primaryType,
-    message: t.message,
-  });
-  const sent = await session.post('/api/v1/venue/submit', {
-    actionKey: prepared.body.actionKey,
-    signature: { digest: prepared.body.prepared.digest, signature, signedBy: p.wallet },
-  });
-  expect(sent.status, JSON.stringify(sent.body).slice(0, 400)).toBe(200);
-  expect(sent.body.outcome, JSON.stringify(sent.body.outcome).slice(0, 400)).toMatchObject({ definite: true, accepted: true });
-  return sent.body;
-}
-
-/** The trader approves our builder fee at the market's cap, so their orders route through us (one approval per run). */
-export function signsThroughUs(J, RUN) {
-  return async function signedThroughUs(p) {
-    const status = (await (await api(p.who)).get('/api/v1/venue/status')).body;
-    expect(status, JSON.stringify(status).slice(0, 300)).toMatchObject({ enabled: true, test: true });
-    const markets = await testVenue('/markets', { account: null });
-    const cap = markets.body.value.find((m) => m.symbol === 'BTC-USDC').builderFeeCapBps.value;
-    await traderDoor(
-      p,
-      { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: cap },
-      `approve-builder:${p.wallet}:${J}:${RUN}`,
-    );
-  };
 }

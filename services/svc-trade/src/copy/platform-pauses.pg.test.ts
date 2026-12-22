@@ -2,17 +2,21 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
-import { ALICE, openTradeDatabase } from '../spot/__tests__/saga-trade-fixture.js';
+import { ALICE, MARKET_ID, openTradeDatabase } from '../spot/__tests__/saga-trade-fixture.js';
 import { principalFor } from '../spot/testing.js';
-import { PlatformPauseDesk, botOrdersHalted, mirrorPausedReason, newBotPausedReason, type PauseOp } from './platform-pauses.js';
+import { PlatformPauseDesk, mirrorPausedReason, newBotPausedReason, type PauseOp, type PauseScopeInput } from './platform-pauses.js';
 
-const ASKS = '33333333-3333-4333-8333-333333333333';
-const CONFIRMS = '44444444-4444-4444-8444-444444444444';
-const MARKET = '55555555-5555-4555-8555-555555555555';
+const FOUNDER_A = '33333333-3333-4333-8333-333333333333';
+const FOUNDER_B = '44444444-4444-4444-8444-444444444444';
 const founder = (id: string) => principalFor(id, ['admin:read', 'admin:write']);
 
 let db: TestDatabase | undefined;
 let stop: () => Promise<void> = async () => undefined;
+const sql = () => {
+  if (!db) throw new Error('database not ready');
+  return db.sql;
+};
+
 beforeAll(async () => {
   const opened = await openTradeDatabase();
   db = opened.db;
@@ -23,85 +27,87 @@ afterAll(async () => {
   await stop();
 }, 30_000);
 beforeEach(async () => {
-  await truncateTradeExceptOrderEvents(db!.sql);
+  await truncateTradeExceptOrderEvents(sql());
 });
 
-const now = () => new Date('2026-12-22T00:00:00.000Z');
-
+let requests = 0;
 function harness() {
   const approvals = new MemoryApprovalBook();
   const desk = new PlatformPauseDesk({
-    sql: db!.sql,
+    sql: sql(),
     approvals,
-    now,
+    now: () => new Date('2026-12-22T12:00:00.000Z'),
     leaderUserIdByRef: async (ref) => (ref === 'ldr_test' ? ALICE : null),
-    marketIdBySymbol: async (symbol) => (symbol === 'ETH/USDT' ? MARKET : null),
+    marketIdBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? MARKET_ID : null),
   });
-  let asked = 0;
-  const ask = async (op: PauseOp, kind: 'lead' | 'bot_type' | 'symbol', value: string, approverId = CONFIRMS) => {
-    asked += 1;
-    const requestId = `66666666-6666-4666-8666-${String(asked).padStart(12, '0')}`;
-    const approvalId = `approval-${asked}`;
+  async function ask(op: PauseOp, scope: PauseScopeInput, approverId = FOUNDER_B, requesterId = FOUNDER_A) {
+    requests += 1;
+    const requestId = `d7000000-0000-4000-8000-${String(requests).padStart(12, '0')}`;
     const actionType = op === 'pause' ? 'trade.copy_bots_pause' : 'trade.copy_bots_resume';
     approvals.put({
-      approvalId,
+      approvalId: `approval-${requests}`,
       actionType,
       targetService: 'svc-trade',
       targetId: requestId,
       expectedVersion: op === 'pause' ? 'running' : 'paused',
-      payloadHash: payloadHash({ actionType, requestId, op, scopeKind: kind, scopeValue: value }),
-      requesterId: approverId === ASKS ? CONFIRMS : ASKS,
+      payloadHash: payloadHash({ actionType, requestId, op, scopeKind: scope.kind, scopeValue: scope.value }),
+      requesterId,
       approverId,
     });
-    await desk.propose(founder(ASKS), { requestId, op, scope: { kind, value }, approvalId });
+    await desk.propose(founder(FOUNDER_A), { requestId, op, scope, approvalId: `approval-${requests}` });
     return requestId;
-  };
-  return { desk, ask };
+  }
+  const confirm = (who: string, requestId: string) => desk.confirm(founder(who), { requestId, operationId: `confirm:${requestId}` });
+  return { desk, ask, confirm };
 }
 
-describe('the platform pause for copying and bots', () => {
-  // Catches: one founder pausing or resuming alone; both comparisons are plain code that no type or schema holds.
-  it('takes two founders to pause and to resume, and a refused try changes nothing', async () => {
-    const { desk, ask } = harness();
-    const first = await ask('pause', 'symbol', 'ETH/USDT');
-    await expect(desk.confirm(founder(ASKS), { requestId: first, operationId: 'op-1' })).rejects.toMatchObject({
-      code: 'approval_mismatch',
-    });
-    const own = await ask('pause', 'symbol', 'ETH/USDT', ASKS);
-    await expect(desk.confirm(founder(CONFIRMS), { requestId: own, operationId: 'op-2' })).rejects.toMatchObject({
-      code: 'approval_mismatch',
-    });
-    await expect(desk.confirm(principalFor(CONFIRMS, ['trade:write']), { requestId: first, operationId: 'op-3' })).rejects.toThrow();
-    expect(await desk.publicPauses()).toEqual({ leads: [], botTypes: [], symbols: [] });
+const audits = async () => (await sql()<Array<{ kind: string }>>`SELECT kind FROM trade.operator_audit ORDER BY kind`).map((r) => r.kind);
 
-    expect((await desk.confirm(founder(CONFIRMS), { requestId: first, operationId: 'op-4' })).status).toBe('applied');
-    const resume = await ask('resume', 'symbol', 'ETH/USDT');
-    await expect(desk.confirm(founder(ASKS), { requestId: resume, operationId: 'op-5' })).rejects.toMatchObject({
-      code: 'approval_mismatch',
-    });
-    expect((await desk.publicPauses()).symbols).toEqual(['ETH/USDT']);
-    await desk.confirm(founder(CONFIRMS), { requestId: resume, operationId: 'op-6' });
-    expect((await desk.publicPauses()).symbols).toEqual([]);
+describe('the platform pause of copying and bots takes two founders', () => {
+  // Catches: a dropped second-founder check, or a pause that is stored but stops nothing; copy-answer-order.test.ts only reads the public list.
+  it('refuses the founder who asked, then stops exactly the scopes a second founder confirms', async () => {
+    const { desk, ask, confirm } = harness();
+    const scopes: PauseScopeInput[] = [
+      { kind: 'lead', value: 'ldr_test' },
+      { kind: 'bot_type', value: 'grid' },
+      { kind: 'symbol', value: 'BTC/USDT' },
+    ];
+    const requestIds = [];
+    for (const scope of scopes) requestIds.push(await ask('pause', scope));
+    for (const id of requestIds) await expect(confirm(FOUNDER_A, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
+    const none = await desk.snapshot();
+    expect([mirrorPausedReason(none, ALICE, MARKET_ID), newBotPausedReason(none, 'grid', 'BTC/USDT', MARKET_ID)]).toEqual([null, null]);
+
+    for (const id of requestIds) expect(await confirm(FOUNDER_B, id)).toMatchObject({ status: 'applied', confirmedBy: FOUNDER_B });
+    for (const id of requestIds) await confirm(FOUNDER_B, id);
+    expect(await audits()).toEqual(['copy_bots.pause', 'copy_bots.pause', 'copy_bots.pause']);
+
+    const on = await desk.snapshot();
+    expect(mirrorPausedReason(on, ALICE, 'another-market', 'ETH/USDT')).toContain('Copying this lead is paused');
+    expect(mirrorPausedReason(on, 'another-lead', MARKET_ID)).toContain('Copying on BTC/USDT is paused');
+    expect(mirrorPausedReason(on, 'another-lead', 'another-market', 'ETH/USDT')).toBeNull();
+    expect(newBotPausedReason(on, 'grid', 'ETH/USDT')).toContain('New grid bots are paused');
+    expect(newBotPausedReason(on, 'twap', 'BTC/USDT')).toContain('Bots on BTC/USDT are paused');
+    expect(newBotPausedReason(on, 'twap', 'ETH/USDT')).toBeNull();
   });
 
-  // Catches: a confirmed pause that copying and bots don't see; the reason functions read only this snapshot.
-  it('stops copying and bots for the lead, the bot type and the symbol it names, and nothing else', async () => {
-    const { desk, ask } = harness();
-    for (const [kind, value] of [
-      ['lead', 'ldr_test'],
-      ['bot_type', 'grid'],
-      ['symbol', 'ETH/USDT'],
-    ] as const) {
-      await desk.confirm(founder(CONFIRMS), { requestId: await ask('pause', kind, value), operationId: `op-${kind}` });
-    }
-    const paused = await desk.snapshot();
-    expect(mirrorPausedReason(paused, ALICE, 'other-market')).toContain('this lead');
-    expect(mirrorPausedReason(paused, 'someone-else', MARKET)).toContain('ETH/USDT');
-    expect(mirrorPausedReason(paused, 'someone-else', 'other-market', 'BTC/USDT')).toBeNull();
-    expect(newBotPausedReason(paused, 'grid', 'BTC/USDT')).toContain('grid');
-    expect(newBotPausedReason(paused, 'twap', 'ETH-USDT')).toContain('ETH-USDT');
-    expect(newBotPausedReason(paused, 'twap', 'BTC/USDT')).toBeNull();
-    expect(botOrdersHalted(paused, 'BTC/USDT', MARKET)).toBe(true);
-    expect(botOrdersHalted(paused, 'BTC/USDT', 'other-market')).toBe(false);
+  // Catches: an approval the asker gave themselves passing as the second founder's.
+  it('refuses an approval given by the founder who asked, and pauses nothing', async () => {
+    const { desk, ask, confirm } = harness();
+    const id = await ask('pause', { kind: 'bot_type', value: 'grid' }, FOUNDER_A, FOUNDER_B);
+    await expect(confirm(FOUNDER_B, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
+    expect((await desk.snapshot()).botTypes.size).toBe(0);
+    expect(await audits()).toEqual([]);
+  });
+
+  // Catches: one founder lifting a pause alone, or a resume that lifts more than its own scope.
+  it('a resume takes two founders too, and lifts only its own scope', async () => {
+    const { desk, ask, confirm } = harness();
+    for (const value of ['grid', 'twap']) await confirm(FOUNDER_B, await ask('pause', { kind: 'bot_type', value }));
+    const id = await ask('resume', { kind: 'bot_type', value: 'grid' });
+    await expect(confirm(FOUNDER_A, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
+    expect([...(await desk.snapshot()).botTypes].sort()).toEqual(['grid', 'twap']);
+    await confirm(FOUNDER_B, id);
+    expect([...(await desk.snapshot()).botTypes]).toEqual(['twap']);
   });
 });

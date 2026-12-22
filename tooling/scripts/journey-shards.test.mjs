@@ -472,11 +472,12 @@ test('a plan that cannot run every fresh-stack file first refuses by name', () =
   );
 });
 
-test("the repo's fresh-stack files, J-campaigns-16 among them, each run first in their shard of the full plan and of a targeted one", () => {
+test("the repo's fresh-stack files each run first in their shard of the full plan and of a targeted one", () => {
   const all = journeyFiles(JOURNEY_DIR);
   const fresh = freshFiles(JOURNEY_DIR, all);
-  assert.ok(fresh.has('J-campaigns-16.pw.mjs'), 'J-campaigns-16 carries // Stack: fresh');
-  for (const only of [null, 'J-campaigns-14.pw.mjs J-campaigns-16.pw.mjs']) {
+  const marked = all.filter((f) => fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8').includes('\n// Stack: fresh'));
+  assert.deepEqual([...fresh].sort(), marked.sort());
+  for (const only of [null, ...(marked.length ? [`J-cex-spot-04.pw.mjs ${marked.join(' ')}`] : [])]) {
     const out = execFileSync(
       process.execPath,
       ['tooling/scripts/journey-shards.mjs', '--shards', 'auto', ...(only ? ['--only', only] : [])],

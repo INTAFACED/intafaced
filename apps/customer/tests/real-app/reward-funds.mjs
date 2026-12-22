@@ -20,7 +20,6 @@ const SELL_SIZE = 0.5;
 /** The most TEST fundings of the trader one claim's cover may take (100 TEST USD each). */
 const MAX_FUNDINGS = 20;
 const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
-const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 /** Adds decimal strings exactly (no float). */
 export function sumDecimal(values) {
@@ -38,7 +37,7 @@ export function sumDecimal(values) {
 }
 
 /** One call to the stack's TEST chain node, through its gate. */
-export async function rpc(method, params) {
+async function rpc(method, params) {
   const res = await fetch(GATE_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -59,28 +58,6 @@ async function chainUsd(address) {
 /** Mines `n` empty blocks on the stack's TEST chain (`evm_mine`, the TEST chain's own control). */
 async function mineBlocks(n) {
   for (let i = 0; i < n; i += 1) await rpc('evm_mine', []);
-}
-
-/**
- * The TEST chain's own receipt of `txHash`: who sent it, what it cost the sender (gas used times its price, in wei), and
- * the token transfers it made as { token, from, to, value } (read from the chain, not from us).
- */
-export async function chainReceipt(txHash) {
-  const receipt = await rpc('eth_getTransactionReceipt', [txHash]);
-  expect(receipt, `the TEST chain has a receipt for ${txHash}`).toBeTruthy();
-  expect(receipt.status).toBe('0x1');
-  return {
-    from: receipt.from.toLowerCase(),
-    fee: BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice),
-    transfers: receipt.logs
-      .filter((l) => l.topics[0] === TRANSFER_TOPIC)
-      .map((l) => ({
-        token: l.address.toLowerCase(),
-        from: `0x${l.topics[1].slice(26)}`,
-        to: `0x${l.topics[2].slice(26)}`,
-        value: BigInt(l.data),
-      })),
-  };
 }
 
 /**
