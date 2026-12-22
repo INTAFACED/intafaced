@@ -22,6 +22,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-02, in the running app (docs/roadmap/journeys.json; project-state operation-zero/modules/cex-spot/acceptance/
 // journeys.md): a retry, a lost answer or a double press never makes a second venue order or asks for a second signature.
@@ -389,6 +390,7 @@ test(`${J} #5 sends the same client id with a different price: refused with a ty
   };
   // The person names the order themselves, in the ticket's client order id field (cex-spot-order-entry-023).
   const ownId = `js2-${randomBytes(4).toString('hex')}`;
+  await form.getByRole('button', { name: /^More order options/ }).click();
   const ownField = form.getByRole('textbox', { name: 'Your client order id (optional)', exact: true });
   await ownField.fill(ownId);
   // The first order under that id: placed, signed once, open on the venue.
@@ -640,6 +642,7 @@ async function cancelStillWorks(page, owner, earlier) {
   const row = page.getByTestId('venue-bottom').locator('tr', { hasText: earlier.symbol }).filter({ hasText: 'Open' });
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: /Cancel/ }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect(page.getByTestId('venue-bottom').getByTestId('venue-outcome')).toContainText('Cancelled on the venue', { timeout: 20_000 });
   await expect.poll(async () => (await venueByClientId(owner, earlier.venueClientOrderId))?.status, { timeout: 15_000 }).toBe('canceled');
