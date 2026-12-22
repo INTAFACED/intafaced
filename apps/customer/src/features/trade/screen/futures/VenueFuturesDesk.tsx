@@ -8,6 +8,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../../shared/money';
 import type { VenueMode } from '../../use-venue-mode';
 import { publicMarkets, UnverifiedContext } from '../../venue/public-reads';
+import { useLiveListing } from '../../venue/live-listing';
 import { useVenueRead } from '../../venue/shared-read';
 import { canonicalDecimal, draftId, isNotOffered, keys, type VenueMarket, type VenueUp } from '../../venue-api';
 import {
@@ -63,12 +64,8 @@ function Desk({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
-  const venue = useVenueApi();
-  const markets = useVenueRead((signal) => venue.markets(signal), 'venue-markets', 5_000);
-  const lastListing = useRef<VenueMarket[] | null>(null);
-  if (markets.data) lastListing.current = markets.data.value;
-  const kept = lastListing.current;
-  const listing = markets.data?.value ?? (kept && markets.failure ? kept.map(withoutFigures) : null);
+  const markets = useLiveListing();
+  const { kept, listing } = markets;
   const saidAbove = useSaidForTheDesk(markets.failure);
   if (!status.available) {
     return (
@@ -297,17 +294,6 @@ function publicStatusOf(states: VenueMarketStates): VenueUp {
     ...(label ? { label } : {}),
     chainId: null,
     builder: null,
-  };
-}
-
-function withoutFigures(market: VenueMarket): VenueMarket {
-  return {
-    ...market,
-    mark: { known: false },
-    funding: { known: false },
-    feed: { known: false },
-    ...(market.openInterest ? { openInterest: { known: false } } : {}),
-    ...(market.priceBand ? { priceBand: { known: false } } : {}),
   };
 }
 

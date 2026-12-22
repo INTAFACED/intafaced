@@ -1,4 +1,4 @@
-import { Bone, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
+import { Bone } from '@intafaced/ui/lit';
 import { FreshnessChip, ListSelect } from '@intafaced/ui/lit/templates';
 import { UNKNOWN, fmtPct, fmtPrice } from '../../../../data/format';
 import type { Loadable } from '../../../../data/types';
@@ -52,14 +52,7 @@ export function ContractStrip({ markets, market, strip, funding, now, onChoose }
         </Cell>
         <Cell label={t('Index')}>{fmtPrice(fund?.indexPrice ?? null, market.precision.price)}</Cell>
         <Cell label={t('Funding rate')}>
-          {rate === null ? (
-            <Tooltip>
-              <TooltipTrigger render={<span tabIndex={0} />}>{UNKNOWN}</TooltipTrigger>
-              <TooltipContent>{t('Not published')}</TooltipContent>
-            </Tooltip>
-          ) : (
-            fmtPct(rate, { places: 4 })
-          )}
+          {strip.status === 'loading' ? <Bone size="word" /> : rate === null ? UNKNOWN : fmtPct(rate, { places: 4 })}
         </Cell>
         <Cell label={t('Next funding')}>{left === null ? UNKNOWN : t('in time', { time: left })}</Cell>
         <Cell label={t('Contract type')}>
