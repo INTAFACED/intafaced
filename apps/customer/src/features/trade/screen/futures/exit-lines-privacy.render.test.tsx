@@ -15,10 +15,13 @@ const fake = <T,>(part: Partial<T>): T => part as T;
 type Chart = ChartOrderHost['chart'];
 type Pane = ReturnType<Chart['panes']>[number];
 
-function fakeHost(paneHeight = 2000): ChartOrderHost {
+const PHONE_PLOT_PX = 380;
+const PLOT_WITH_ROOM_FOR_RESULTS_PX = 700;
+
+function fakeHost(paneHeight: number, plotWidth: number): ChartOrderHost {
   const stage = document.createElement('div');
   const element = document.createElement('div');
-  Object.defineProperty(element, 'clientWidth', { value: 380 });
+  Object.defineProperty(element, 'clientWidth', { value: plotWidth });
   stage.append(element);
   document.body.append(stage);
   const timeScale = fake<ReturnType<Chart['timeScale']>>({
@@ -78,14 +81,18 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function draw(hideBalances: boolean, [stop, target] = ['2850', '3200'], paneHeight = 2000) {
+function draw(
+  hideBalances: boolean,
+  [stop, target] = ['2850', '3200'],
+  { paneHeight = 2000, plotWidth = PLOT_WITH_ROOM_FOR_RESULTS_PX } = {},
+) {
   act(() =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: {} }}>
         <TestVenueProvider wallet={{}} api={new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) })}>
           <DeskViewProvider value={{ hideBalances }}>
             <ExitLines
-              host={fakeHost(paneHeight)}
+              host={fakeHost(paneHeight, plotWidth)}
               market={market}
               owner="0x1111111111111111111111111111111111111111"
               position={position}
@@ -128,6 +135,13 @@ describe('the chart’s stop and target lines under privacy mode', () => {
   });
 });
 
+// Catches: a narrow chart whose stop and target tags carry their results again and lie across the candles; every word is valid copy to types and the other tests use a wide chart.
+it('a narrow chart on a computer names its stop and target by price alone', () => {
+  draw(false, ['2850', '3200'], { plotWidth: PHONE_PLOT_PX });
+  expect(line('stop')).toBe('Stop 2,850');
+  expect(line('target')).toBe('Target 3,200');
+});
+
 describe('the Breakeven key on a phone’s chart', () => {
   const SIZES: Record<string, [number, number]> = {
     'exit-line-stop': [210, 24],
@@ -158,7 +172,7 @@ describe('the Breakeven key on a phone’s chart', () => {
     ['past the stop', 2000, { left: 8, top: 1048 }],
     ['beside the stop in a plot that ends under it', 1060, { left: 226, top: 1014 }],
   ])('goes %s, covering neither the stop nor the target', (_, paneHeight, at) => {
-    draw(false, ['2965', '3035'], paneHeight);
+    draw(false, ['2965', '3035'], { paneHeight, plotWidth: PHONE_PLOT_PX });
     const key = boxOf('exit-line-entry-actions');
     for (const id of ['exit-line-stop', 'exit-line-target', 'exit-line-entry']) {
       const label = boxOf(id);
