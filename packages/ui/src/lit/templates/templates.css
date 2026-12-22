@@ -1567,6 +1567,28 @@ button.lt-tab:focus-visible {
   content: none;
 }
 
+/* Tabs that are a panel's title, inside its 32px head: plain words, and a 2px line under the one shown. */
+[data-lit-tabs='head'] .lt-tabs {
+  align-self: stretch;
+  gap: 0;
+  margin-block: 0;
+  padding-block: 0;
+}
+[data-lit-tabs='head'] .lt-tab {
+  min-block-size: 2rem;
+  padding: 0 0.5rem;
+  color: var(--lit-text-2);
+}
+[data-lit-tabs='head'] .lt-tab[aria-selected='true'] {
+  color: var(--lit-text-1);
+  font-weight: 560;
+}
+[data-lit-tabs='head'] .lt-tab[aria-selected='true']::after {
+  inset-inline: 0.5rem;
+  block-size: 0.125rem;
+  border-radius: 0;
+}
+
 .lt-tab-panel {
   display: flex;
   flex-direction: column;

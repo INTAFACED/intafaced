@@ -1585,9 +1585,12 @@ function SearchPanel({
                   <strong className="app-num">{market.last ? num.priceIn(market.last, market.quote) : UNKNOWN}</strong>
                   <small className={trend === 'gain' ? 'app-gain' : trend === 'loss' ? 'app-down' : undefined}>
                     {desktop && market.change === null ? fc.t('No change known') : changeText(market.change)}
-                    {history && history.length > 1 && history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
-                      <MarketSpark {...spark(market.symbol)} points={history} trend={trend} />
-                    )}
+                    {history &&
+                      history.length > 1 &&
+                      !(desktop && market.change === null) &&
+                      history.every((p) => p.trim() && Number.isFinite(Number(p))) && (
+                        <MarketSpark {...spark(market.symbol)} points={history} trend={trend} />
+                      )}
                   </small>
                 </WidgetCard>
               );
@@ -1698,7 +1701,7 @@ function SearchPanel({
                   onClick={() => type(sentence)}
                 >
                   <Icon name="arrow" small />
-                  {sentence.endsWith(' ') ? `${sentence}…` : sentence}
+                  {sentence.endsWith(' ') ? `${sentence.trim()}…` : sentence}
                 </Key>
               ))}
             </div>

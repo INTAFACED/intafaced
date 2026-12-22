@@ -686,21 +686,21 @@ export function PerpsChart({
             {replayOpen && loaded !== null && loaded.length > 0 ? (
               <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
-            <ChartTools
-              key={`tools:${symbol}`}
-              idPrefix={menuId}
-              root={menus}
-              host={chart !== null && chart.length > 0 ? host : null}
-              bars={chart ?? NO_BARS}
-              market={toolsMarket}
-              markets={compareMarkets}
-              interval={chartInterval}
-              open={menu}
-              onClose={endMenu}
-              own={own}
-              small={tier < 2}
-            />
             <TagRailContext.Provider value={inSummit ? rail : null}>
+              <ChartTools
+                key={`tools:${symbol}`}
+                idPrefix={menuId}
+                root={menus}
+                host={chart !== null && chart.length > 0 ? host : null}
+                bars={chart ?? NO_BARS}
+                market={toolsMarket}
+                markets={compareMarkets}
+                interval={chartInterval}
+                open={menu}
+                onClose={endMenu}
+                own={own}
+                small={tier < 2}
+              />
               <Fragment key={`orders:${symbol}`}>
                 {layers.orders?.(chart !== null && chart.length > 0 && !replaying && (inSummit ? tier > 1 : !leftOut.tags) ? host : null)}
               </Fragment>

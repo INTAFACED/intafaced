@@ -18,6 +18,7 @@ const ROW_GAP_PX = 6;
 const BELL_PX = 16;
 const TICK_CLEAR_PX = 18;
 const EDGE_WIDE_PX = 12;
+const UNDER_BAR_PX = 4;
 
 export type Letters = 'word' | 'price' | 'chip';
 export type SceneTier = Exclude<ChartTier, 0>;
@@ -29,7 +30,7 @@ export interface SceneRoom {
   height: number;
   tier: ChartTier;
   newestEnd: number | null;
-  taken: { above: readonly Span[]; below: readonly Span[] };
+  taken: { above: readonly Span[]; below: readonly Span[]; bar: (Span & { bottom: number }) | null };
 }
 
 export interface LastSpot {
@@ -103,6 +104,15 @@ const MOST: Readonly<Record<SceneTier, number>> = { 1: 1, 2: 3, 3: Number.POSITI
 
 const inkOf = (tags: readonly ChartTag[]): TagTone => (tags.every((tag) => tag.tone === tags[0]!.tone) ? tags[0]!.tone : 'quiet');
 
+type Placed = { tag: ChartTag; y: number };
+
+function leaderBeyond(inView: readonly Placed[], beyond: readonly Placed[]): Placed | null {
+  const first = (list: readonly Placed[]) => list.filter(({ tag }) => isProtective(tag)).sort((a, b) => a.tag.rank - b.tag.rank)[0];
+  const out = first(beyond);
+  const seen = first(inView);
+  return out && (!seen || (out.tag.kind === 'stop' && seen.tag.kind !== 'stop')) ? out : null;
+}
+
 const covers = (y: number, above: number, below: number) => ({ from: y - above - TICK_CLEAR_PX / 2, to: y + below + TICK_CLEAR_PX / 2 });
 
 export function sceneOf(
@@ -115,14 +125,14 @@ export function sceneOf(
   guests: readonly GuestLevel[] = [],
   draft: SceneDraft | null = null,
 ): TagScene {
-  const { wide, plot, top, height, tier } = room;
-  const placed = tags.map((tag) => ({ tag, y: yOf(tag.at) })).filter((one): one is { tag: ChartTag; y: number } => one.y !== null);
+  const { wide, plot, top, height, tier, taken } = room;
+  const placed = tags.map((tag) => ({ tag, y: yOf(tag.at) })).filter((one): one is Placed => one.y !== null);
   const inView = placed.filter(({ y }) => y >= top && y <= height);
   const nearest = (a: { y: number }, b: { y: number }) => Math.abs(a.y - height / 2) - Math.abs(b.y - height / 2);
   const above = placed.filter(({ y }) => y < top).sort(nearest);
   const below = placed.filter(({ y }) => y > height).sort(nearest);
   const lastCover = last ? [covers(last.y, LAST_PX / 2, LAST_PX / 2 + (last.clock ? CLOCK_PX : 0))] : [];
-  const levelAt = ({ tag, y }: { tag: ChartTag; y: number }, row: SceneLevel['row'], end = plot): SceneLevel => ({
+  const levelAt = ({ tag, y }: Placed, row: SceneLevel['row'], end = plot): SceneLevel => ({
     y,
     tone: tag.tone,
     solid: tag.solid,
@@ -130,7 +140,7 @@ export function sceneOf(
     end,
     row,
   });
-  const edge = ({ tag, y }: { tag: ChartTag; y: number }, beyond: 'above' | 'below' | null) => ({ y, tone: tag.tone, beyond });
+  const edge = ({ tag, y }: Placed, beyond: 'above' | 'below' | null) => ({ y, tone: tag.tone, beyond });
   if (tier === 0)
     return {
       items:
@@ -170,19 +180,79 @@ export function sceneOf(
     ...guestsInView.map((one) => ({ id: one.id, y: one.y, rank: one.held ? RANK.held : RANK.line, like: one.id })),
   ];
   const chipRow = TAG_PX + ROW_GAP_PX;
-  const chips = tier > 1;
+  const beyond = [...above, ...below].filter(({ tag }) => tag.id !== draft?.id);
+  const leads = tier === 1 ? leaderBeyond(free, beyond) : null;
+  const most = leads ? 0 : MOST[tier];
+  const pick = (list: typeof above) => list.filter((one) => (tier > 1 ? beyond.includes(one) : one === leads));
+  const aside = tier === 1 ? beyond.filter((one) => one !== leads) : [];
+  const small = tier < 3;
+  const chipNeeds = (arrow: string, words: string, price: string) =>
+    Math.ceil(
+      CHIP_SIDES_PX +
+        [arrow, words, price].filter(Boolean).reduce((sum, part) => sum + text.measure(part, 'chip') + CHIP_GAP_PX, -CHIP_GAP_PX),
+    );
+  const chipsIn = (side: 'above' | 'below', list: typeof above, extra: typeof above): SceneItem[] => {
+    if (list.length === 0 && extra.length === 0) return [];
+    const arrow = side === 'above' ? '↑' : '↓';
+    const said = list.map(({ tag }) => ({ tag, words: small ? tag.role : tag.words, price: text.brief(tag) }));
+    const laid = beyondRow(
+      said.map(({ tag, words, price }) => ({ id: tag.id, wide: chipNeeds(arrow, words, price), protects: isProtective(tag) })),
+      { left: 0, right: plot - CHIP_FROM_SCALE_PX },
+      taken[side],
+      chipNeeds(arrow, text.more(list.length + extra.length), ''),
+      extra.length,
+    );
+    const chip = (one: Pick<SceneItem, 'id' | 'at' | 'arrow' | 'words' | 'price' | 'tone' | 'tags'>, right: number): SceneItem => {
+      const across = chipNeeds(one.arrow, one.words, one.price);
+      return {
+        ...one,
+        solid: false,
+        left: right - across,
+        wide: across,
+        y: side === 'above' ? top + TAG_PX / 2 : height - CHIP_FROM_TIME_PX - TAG_PX / 2,
+      };
+    };
+    const row = laid.shown.map(({ id, right }) => {
+      const { tag, words, price } = said.find((one) => one.tag.id === id)!;
+      return chip({ id, at: side, arrow, words, price, tone: tag.tone, tags: [tag] }, right);
+    });
+    if (laid.more) {
+      const seen = new Set(laid.shown.map((one) => one.id));
+      const hidden = [...extra, ...list.filter(({ tag }) => !seen.has(tag.id))].map(({ tag }) => tag);
+      row.push(
+        chip(
+          {
+            id: `more-${side}`,
+            at: 'more',
+            arrow: extra.length === 0 ? arrow : '',
+            words: text.more(laid.more.count),
+            price: '',
+            tone: 'quiet',
+            tags: hidden.sort((a, b) => b.at - a.at),
+          },
+          laid.more.right,
+        ),
+      );
+    }
+    const { bar } = taken;
+    const underBar =
+      side === 'above' && bar !== null && bar.bottom > top && row.some((one) => one.left < bar.right && one.left + one.wide > bar.left);
+    return underBar ? row.map((one) => ({ ...one, y: bar.bottom + UNDER_BAR_PX + TAG_PX / 2 })) : row;
+  };
+
+  const upper = chipsIn('above', pick(above), []);
+  const upperEnd = upper.length > 0 && tier > 1 ? upper[0]!.y + TAG_PX / 2 + ROW_GAP_PX : top;
   const packed = packTags(
     levels,
     {
-      top: top + (chips && above.length > 0 ? chipRow : 0),
-      bottom: height - (below.length > 0 || levels.length > MOST[tier] ? chipRow + CHIP_FROM_TIME_PX : 0),
+      top: upperEnd,
+      bottom: height - (below.length > 0 || aside.length > 0 || levels.length > most ? chipRow + CHIP_FROM_TIME_PX : 0),
       last,
-      most: MOST[tier],
+      most,
     },
     shown,
   );
 
-  const small = tier < 3;
   const priceIn = (tag: ChartTag) => (tier === 1 ? text.brief(tag) : text.full(tag));
   const needs = (words: string, price: string, bell = 0) =>
     TAG_START_PX + bell + text.measure(words, 'word') + (price ? WORD_GAP_PX + text.measure(price, 'price') : 0) + TAG_END_PX;
@@ -198,12 +268,12 @@ export function sceneOf(
     return { row, guest: null, tags: group, price: samePrice ? priceIn(first!) : '', forms, bell: 0 };
   });
   const least = Math.max(0, ...drafts, ...rows.map(({ forms, price, bell }) => needs(forms[forms.length - 1]!, price, bell)));
-  const most = Math.max(small ? 0 : TAG_WIDE_PX, ...rows.map(({ forms, price, bell }) => needs(forms[0]!, price, bell)));
+  const widest = Math.max(small ? 0 : TAG_WIDE_PX, ...rows.map(({ forms, price, bell }) => needs(forms[0]!, price, bell)));
   const right = wide - FROM_EDGE_PX;
   const spare = room.newestEnd === null ? null : right - Math.ceil(room.newestEnd) - CLEAR_OF_CANDLE_PX;
   const fits = spare !== null && spare - LEADER_LEAST_PX >= least;
   const leader = fits && spare - LEADER_PX < least ? LEADER_LEAST_PX : LEADER_PX;
-  const column = Math.ceil(fits ? Math.min(TAG_WIDE_PX, Math.max(least, Math.min(most, spare - leader))) : Math.min(least, TAG_WIDE_PX));
+  const column = Math.ceil(fits ? Math.min(TAG_WIDE_PX, Math.max(least, Math.min(widest, spare - leader))) : Math.min(least, TAG_WIDE_PX));
   const left = Math.floor(right - column);
   const end = left - leader;
 
@@ -257,70 +327,7 @@ export function sceneOf(
     drawn.push({ y: draft.y, tone: of?.tone ?? 'down', solid: false, drawn: false, end: at, row: null });
   }
 
-  const viewSaysProtection = items.some((item) => item.tags.some(isProtective));
-  const off = (list: typeof above) => list.filter(({ tag }) => tag.id !== draft?.id);
-  const pick = (list: typeof above) => (tier > 1 ? off(list) : []);
-  const protective = tier === 1 && !viewSaysProtection ? [...off(above), ...off(below)].filter(({ tag }) => isProtective(tag)) : [];
-  const [closest] = [...protective].sort((a, b) => a.tag.rank - b.tag.rank);
-  const aside = tier === 1 ? [...off(above), ...off(below)].filter((one) => one !== closest) : [];
-  const chipNeeds = (arrow: string, words: string, price: string) =>
-    Math.ceil(
-      CHIP_SIDES_PX +
-        [arrow, words, price].filter(Boolean).reduce((sum, part) => sum + text.measure(part, 'chip') + CHIP_GAP_PX, -CHIP_GAP_PX),
-    );
-  const chipsIn = (side: 'above' | 'below', list: typeof above, extra: typeof above) => {
-    if (list.length === 0 && extra.length === 0) return;
-    const arrow = side === 'above' ? '↑' : '↓';
-    const span = { left: 0, right: plot - CHIP_FROM_SCALE_PX };
-    const said = list.map(({ tag }) => ({ tag, words: small ? tag.role : tag.words, price: text.brief(tag) }));
-    const moreWide = chipNeeds(arrow, text.more(list.length + extra.length), '');
-    const laid = beyondRow(
-      said.map(({ tag, words, price }) => ({ id: tag.id, wide: chipNeeds(arrow, words, price), protects: isProtective(tag) })),
-      span,
-      room.taken[side],
-      moreWide,
-      extra.length,
-    );
-    const y = side === 'above' ? top + TAG_PX / 2 : height - CHIP_FROM_TIME_PX - TAG_PX / 2;
-    const seen = new Set(laid.shown.map((one) => one.id));
-    for (const one of laid.shown) {
-      const { tag, words, price } = said.find((it) => it.tag.id === one.id)!;
-      const across = chipNeeds(arrow, words, price);
-      items.push({
-        id: tag.id,
-        at: side,
-        arrow,
-        words,
-        price,
-        tone: tag.tone,
-        solid: false,
-        tags: [tag],
-        left: one.right - across,
-        wide: across,
-        y,
-      });
-    }
-    if (!laid.more) return;
-    const hidden = [...extra, ...list.filter(({ tag }) => !seen.has(tag.id))].map(({ tag }) => tag);
-    const words = text.more(laid.more.count);
-    const pointed = extra.length === 0 ? arrow : '';
-    const across = chipNeeds(pointed, words, '');
-    items.push({
-      id: `more-${side}`,
-      at: 'more',
-      arrow: pointed,
-      words,
-      price: '',
-      tone: 'quiet',
-      solid: false,
-      tags: hidden.sort((a, b) => b.at - a.at),
-      left: laid.more.right - across,
-      wide: across,
-      y,
-    });
-  };
-  chipsIn('above', closest && above.includes(closest) ? [closest] : pick(above), []);
-  chipsIn('below', closest && below.includes(closest) ? [closest] : pick(below), [...rest, ...aside]);
+  items.push(...upper, ...chipsIn('below', pick(below), [...rest, ...aside]));
 
   return {
     items,

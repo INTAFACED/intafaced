@@ -29,6 +29,7 @@ const en = {
   'Name drag': '{name}. Drag to move it.',
   'Name drag stop': '{name}. Drag out a stop.',
   'Tags name': 'Orders and exits by price',
+  'Drawing more': 'Colour and lock',
 } as const;
 
 const es = {
@@ -60,6 +61,7 @@ const es = {
   'Name drag': '{name}. Arrástralo para moverlo.',
   'Name drag stop': '{name}. Arrástralo para poner un stop.',
   'Tags name': 'Órdenes y salidas por precio',
+  'Drawing more': 'Color y bloqueo',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -91,6 +93,7 @@ const fr = {
   'Name drag': '{name}. Faites-le glisser pour le déplacer.',
   'Name drag stop': '{name}. Faites-le glisser pour placer un stop.',
   'Tags name': 'Ordres et sorties par prix',
+  'Drawing more': 'Couleur et verrou',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartTagsCopy = defineCopy('trade.perps.chart-tags', en, { es, fr });

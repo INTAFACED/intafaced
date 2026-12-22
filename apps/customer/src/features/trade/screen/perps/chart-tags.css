@@ -51,10 +51,10 @@
   position: absolute;
   inset: -0.1875rem 0;
 }
-.chart-tags > .chart-tag[data-tone='up'] {
+.chart-tags > .chart-tag[data-ink='up'] {
   --tag-ink: var(--market-up-text);
 }
-.chart-tags > .chart-tag[data-tone='down'] {
+.chart-tags > .chart-tag[data-ink='down'] {
   --tag-ink: var(--market-down-text);
 }
 .chart-tag-words {
@@ -106,11 +106,11 @@
 .chart-last,
 .chart-last-clock {
   z-index: 3;
-  padding-inline-end: 0.4375rem;
-  text-align: end;
   pointer-events: none;
 }
 .chart-last {
+  padding-inline-end: 0.4375rem;
+  text-align: end;
   block-size: 1.3125rem;
   border-start-start-radius: 0.1875rem;
   border-start-end-radius: 0.1875rem;
@@ -119,6 +119,7 @@
   line-height: 1.3125rem;
 }
 .chart-last-clock {
+  text-align: center;
   block-size: 1rem;
   border-end-start-radius: 0.1875rem;
   border-end-end-radius: 0.1875rem;
@@ -171,10 +172,10 @@
   color: var(--lit-text-1);
   font-weight: 510;
 }
-.chart-tag-detail > [data-tone='up'] > span {
+.chart-tag-detail > [data-ink='up'] > span {
   color: var(--market-up-text);
 }
-.chart-tag-detail > [data-tone='down'] > span {
+.chart-tag-detail > [data-ink='down'] > span {
   color: var(--market-down-text);
 }
 
@@ -262,7 +263,6 @@
     border-end-end-radius: 0.1875rem;
     background: var(--lit-solid-bg-raised);
     box-shadow: inset 1px 0 0 var(--ds-summit-rim);
-    translate: 0 0.1875rem;
     & > button {
       position: relative;
       block-size: 1.125rem;
@@ -278,5 +278,78 @@
       position: absolute;
       inset: -0.1875rem 0;
     }
+  }
+}
+
+/* The pointer's own price and time: two dark blocks of one height, on the scale and under the plot, over the ticks there. */
+.chart-quote {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  block-size: 1.25rem;
+  padding-inline: 0.375rem;
+  border: 1px solid var(--ds-summit-rim, var(--lit-line-strong));
+  border-radius: 0.1875rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-label-size);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+  text-align: end;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-quote[data-testid='chart-quote-time'] {
+  text-align: center;
+}
+.chart-quote[hidden] {
+  display: none;
+}
+
+/*
+ * One bell at a time, 4 left of the price it stands for: the pointer's in the plot, the last one's while the pointer is on
+ * the scale or the key has the focus. At rest there is none; the chart's menu holds it.
+ */
+@container room (min-width: 1024px) {
+  .pd[data-summit-surface] .chart-body {
+    --pc-crosshair: color-mix(in srgb, var(--lit-text-2) 55%, transparent);
+  }
+  .pd[data-summit-surface] .chart-body :is(.pda-at-pointer-key, .price-bell-key) {
+    display: grid;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    padding: 0.125rem;
+    border: 0;
+    border-radius: 0.3125rem;
+    background: var(--lit-solid-bg-raised) content-box;
+    color: var(--lit-text-2);
+    & > svg {
+      inline-size: 0.875rem;
+      block-size: 0.875rem;
+    }
+    &:is(:hover, :focus-visible) {
+      color: var(--lit-text-1);
+    }
+  }
+  .pd[data-summit-surface] .chart-body .price-bell {
+    z-index: 3;
+    margin-inline-end: 0.3125rem;
+    opacity: 0;
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline: 100% -0.375rem;
+    }
+    &:is(:hover, :focus-within) {
+      opacity: 1;
+    }
+  }
+  .pd[data-summit-surface] .chart-body .lt-canvas:has(td:last-child:hover) .price-bell {
+    opacity: 1;
   }
 }

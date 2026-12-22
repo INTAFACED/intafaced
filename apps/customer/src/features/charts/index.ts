@@ -107,6 +107,15 @@ export { type Replay, REPLAY_SPEEDS, replayBars, type ReplayRefusal, type Replay
 export { latestPlace, useLatestLabel } from './screen/latest-label';
 export { useMarkCandles } from './screen/mark-candles';
 export { countdownText, secondsToClose, useClockSecond, useReadClock } from './screen/candle-countdown';
-export { createTagRail, type ExitTags, type GripKind, type GuestTag, TagRailContext, type TagRail, useTagRail } from './screen/tag-rail';
+export {
+  createTagRail,
+  type ExitTags,
+  type GripKind,
+  type GuestTag,
+  type TagBox,
+  TagRailContext,
+  type TagRail,
+  useTagRail,
+} from './screen/tag-rail';
 export { newestPrintMs, useVenueChartMarkets, type VenueMarketsRead, venueStatusInputs } from './screen/venue-charts';
 export { viewKeys } from './screen/chart-keys';
