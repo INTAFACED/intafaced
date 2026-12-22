@@ -324,7 +324,7 @@ body:has(> .finder-portal, > dialog[open], > [aria-modal='true']) .app-canvas > 
 .app-ledger-line:has(small) strong {
   grid-row: 1;
 }
-.app-ledger-line:not(:has(small)) > :nth-child(2) {
+.app-ledger-line > [data-alone] {
   grid-row: 1 / span 2;
 }
 .app-ledger-line:has(.app-account-trigger:hover) .app-ledger-icon {

@@ -150,6 +150,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Range 5Y': 'Five years',
   'Range All': 'As far back as it goes',
   Interval: 'Interval:',
+  'Interval in the foot': 'Interval',
   'Interval menu': 'Interval: {interval}. Pick another',
   'Favourite intervals': 'Favourite intervals',
   'Favourites menu': 'Favourite intervals: choose which show as buttons here',
