@@ -16,6 +16,7 @@ export type Room = {
   hidden?: boolean;
   screen?: ScreenId;
   kit?: true;
+  ownDesktopFrame?: true;
   returnAfterSignIn?: true;
   publicFrame?: true;
 };
