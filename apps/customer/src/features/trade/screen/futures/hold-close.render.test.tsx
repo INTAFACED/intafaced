@@ -133,8 +133,9 @@ function draw({ position = LONG, signing = LIVE, view = { hideBalances: false },
 const key = (words: 'Close 100%' | 'Half') =>
   [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-close"] button')].find((one) => one.textContent === words)!;
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const timed = <E extends Event>(event: E) => Object.defineProperty(event, 'timeStamp', { value: Date.now() });
 const pointer = (type: string, more: PointerEventInit = {}) =>
-  new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse', ...more });
+  timed(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse', ...more }));
 const down = (el: Element) => act(async () => void el.dispatchEvent(pointer('pointerdown')));
 const up = (el: Element) =>
   act(async () => {
@@ -142,7 +143,7 @@ const up = (el: Element) =>
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   });
 const press = (type: 'keydown' | 'keyup', name: string, repeat = false) =>
-  act(async () => void key('Half').dispatchEvent(new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, repeat })));
+  act(async () => void key('Half').dispatchEvent(timed(new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true, repeat }))));
 const review = () => document.querySelector('[data-testid="venue-close-review"], [data-testid="venue-close-reading"]');
 const said = () => host.querySelector('[data-testid="held-close-said"]')!.textContent;
 

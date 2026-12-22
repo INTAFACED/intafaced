@@ -86,9 +86,9 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Breakeven confirm': 'Confirm breakeven',
   'Stop to entry confirm': 'Confirm stop to entry',
   'Breakeven changed':
-    'The breakeven worked out now differs from the one you reviewed, so nothing was sent. Ask again to review it afresh.',
+    'The breakeven worked out now differs from the one you reviewed, so nothing was sent. Press Breakeven again to review it afresh.',
   'Stop to entry changed':
-    'The price that covers your entry and its fees differs now from the one you reviewed, so nothing was sent. Ask again to review it afresh.',
+    'The price that covers your entry and its fees now differs from the one you reviewed, so nothing was sent. Ask again to review it afresh.',
   'Stop to entry unknown':
     'The venue has not said whether your stop moved to entry at {price}. This says so once it is read there. Pressing again asks for that same stop, so it cannot rest twice.',
   'Stop to entry old unknown':
@@ -100,7 +100,7 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Breakeven old unknown':
     'Your stop at breakeven, {price}, rests. The venue has not said whether the old one was cancelled: your open orders show it for as long as it rests.',
   'Breakeven both rest':
-    'Both rest now: the new stop at breakeven and the old one, which could not be cancelled. Ask again to clear it, or cancel it under Exit orders. The reason: {detail}',
+    'Both rest now: the new stop at breakeven and the old one, which could not be cancelled. Press Breakeven again to clear it, or cancel it under Exit orders. The reason: {detail}',
   'No answer': 'No answer came back, so this may not have happened. Read your open orders: what the venue holds is what counts.',
   'Edit trigger title': 'Move your {kind} on {symbol}',
   'Edit trigger intro':
