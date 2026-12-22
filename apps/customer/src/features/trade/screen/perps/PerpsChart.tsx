@@ -713,7 +713,12 @@ export function PerpsChart({
               market={market}
               levels={switches.alertLevels}
             />
-            <ChartRisk key={`risk:${symbol}`} host={chart !== null && chart.length > 0 && !replaying ? host : null} market={market} />
+            <ChartRisk
+              key={`risk:${symbol}`}
+              host={chart !== null && chart.length > 0 && !replaying ? host : null}
+              market={market}
+              last={latest?.c}
+            />
             <ChartFoot
               symbol={symbol}
               range={range}
