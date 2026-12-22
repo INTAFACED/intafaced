@@ -1,0 +1,137 @@
+# Temporary (project-state#5207): records which piece of the code each test runs. Never merged.
+name: Which test reaches what (temporary)
+on:
+  push:
+    branches: [tmp/purge-choice-5207]
+    paths: [.pm/plan.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: purge-choice-5207-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+      max: ${{ steps.p.outputs.max }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: p
+        run: |
+          echo "jobs=$(jq -c . .pm/plan.json)" >> "$GITHUB_OUTPUT"
+          echo "max=$(jq '[length,10]|min' .pm/plan.json)" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    name: ${{ matrix.job.set }} ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.max) }}
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PM_DIR: /tmp/pm/.pm
+      PM_OUT: /tmp/pm-out
+      PM_JOB: ${{ toJSON(matrix.job) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.job.ref }}
+      - name: The recorder, outside the checkout under test
+        run: |
+          git fetch -q --depth=1 origin "$GITHUB_SHA" && mkdir -p /tmp/pm && git archive FETCH_HEAD .pm | tar -x -C /tmp/pm
+          git fetch -q --depth=1 origin main:refs/remotes/origin/main
+      - if: matrix.job.ts
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - if: matrix.job.ts
+        run: pnpm install --frozen-lockfile
+      - if: matrix.job.ts
+        uses: ./.github/actions/test-infra
+        with:
+          evm: ${{ matrix.job.evm }}
+          java: ${{ matrix.job.java }}
+      - if: matrix.job.ts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - if: matrix.job.ts
+        env:
+          SVCS: ${{ matrix.job.build }}
+          JAVA: ${{ matrix.job.java }}
+        run: |
+          f=''; for s in $SVCS; do f="$f --filter=@intafaced/$s"; done
+          pnpm turbo run build $f --output-logs=errors-only
+          if [ "$JAVA" = true ]; then pnpm --filter @intafaced/sbe-codec run build:jar; fi
+      - if: matrix.job.rust
+        id: scope
+        env:
+          bank: ${{ matrix.job.cache }}
+        run: |
+          rustup toolchain install && rustc --version
+          node tooling/ci/rust-scope.mjs --cache-meta "$bank" >> "$GITHUB_OUTPUT"
+          psql postgres://intafaced:intafaced@localhost:5432/intafaced -qc 'CREATE DATABASE intafaced_test' || true
+          {
+            echo TEST_DATABASE_URL=postgres://intafaced:intafaced@localhost:5432/intafaced_test
+            echo REQUIRE_POSTGRES=1
+            echo CARGO_INCREMENTAL=0
+          } >> "$GITHUB_ENV"
+          bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      - if: matrix.job.rust
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/debug/.fingerprint
+            target/debug/.cache-file-hashes.json
+          key: ${{ steps.scope.outputs.cache_key }}
+          restore-keys: ${{ steps.scope.outputs.cache_restore }}
+      - if: matrix.job.rust
+        run: node tooling/ci/rust-scope.mjs --sync-mtimes
+      - name: Record
+        run: node /tmp/pm/.pm/lines.mjs
+      - if: always()
+        run: mkdir -p /tmp/pm-out && git rev-parse HEAD | tee /tmp/pm-out/commit.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.job.set }}-${{ matrix.job.name }}
+          path: |
+            /tmp/pm-out/results.json
+            /tmp/pm-out/commit.txt
+          overwrite: true
+          retention-days: 3

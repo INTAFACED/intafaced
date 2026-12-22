@@ -1,0 +1,270 @@
+[
+ {
+  "name": "map-svc-agents",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-agents"
+   }
+  ],
+  "rust": true,
+  "cache": "svc-agents-1"
+ },
+ {
+  "name": "map-svc-academy",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-academy"
+   }
+  ],
+  "rust": true,
+  "cache": "svc-academy"
+ },
+ {
+  "name": "map-svc-dex",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-dex"
+   }
+  ],
+  "rust": true,
+  "cache": "rest"
+ },
+ {
+  "name": "map-svc-quant",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-quant"
+   }
+  ],
+  "ts": true,
+  "build": "svc-quant",
+  "evm": "false",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-market",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-market"
+   },
+   {
+    "svc": "svc-token"
+   }
+  ],
+  "ts": true,
+  "build": "svc-market svc-token",
+  "evm": "false",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-protocol",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-protocol"
+   },
+   {
+    "svc": "svc-ws"
+   }
+  ],
+  "ts": true,
+  "build": "svc-protocol svc-ws",
+  "evm": "true",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-indexer",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-indexer"
+   },
+   {
+    "svc": "svc-blueprint"
+   },
+   {
+    "svc": "svc-mining-pool"
+   }
+  ],
+  "ts": true,
+  "build": "svc-indexer svc-blueprint svc-mining-pool",
+  "evm": "true",
+  "java": "false"
+ },
+ {
+  "name": "map-venue-hyperliquid",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "venue-hyperliquid"
+   },
+   {
+    "svc": "venue-contracts"
+   },
+   {
+    "svc": "venue-adapter"
+   },
+   {
+    "svc": "greeks-adapter"
+   },
+   {
+    "svc": "venue-sim"
+   },
+   {
+    "svc": "exchange-contract"
+   }
+  ],
+  "ts": true,
+  "build": "venue-hyperliquid venue-contracts venue-adapter greeks-adapter venue-sim exchange-contract",
+  "evm": "false",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-pay",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-pay"
+   }
+  ],
+  "ts": true,
+  "build": "svc-pay",
+  "evm": "true",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-trade",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-trade"
+   }
+  ],
+  "ts": true,
+  "build": "svc-trade",
+  "evm": "true",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-identity",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-identity"
+   }
+  ],
+  "ts": true,
+  "build": "svc-identity",
+  "evm": "false",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-edge",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-edge"
+   },
+   {
+    "svc": "svc-p2p"
+   }
+  ],
+  "ts": true,
+  "build": "svc-edge svc-p2p",
+  "evm": "false",
+  "java": "false"
+ },
+ {
+  "name": "map-svc-notify",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "svc-notify"
+   },
+   {
+    "svc": "svc-support"
+   },
+   {
+    "svc": "svc-ops"
+   },
+   {
+    "svc": "svc-campaigns"
+   }
+  ],
+  "ts": true,
+  "build": "svc-notify svc-support svc-ops svc-campaigns",
+  "evm": "false",
+  "java": "false"
+ },
+ {
+  "name": "map-contracts",
+  "set": "old",
+  "ref": "2c49494eacc6ff51debfbe5b7724721c6ef66c3c",
+  "items": [
+   {
+    "svc": "contracts"
+   },
+   {
+    "svc": "ledger-client"
+   },
+   {
+    "svc": "money-math"
+   },
+   {
+    "svc": "auth"
+   },
+   {
+    "svc": "config"
+   },
+   {
+    "svc": "db"
+   },
+   {
+    "svc": "events"
+   },
+   {
+    "svc": "i18n"
+   },
+   {
+    "svc": "service-kit"
+   },
+   {
+    "svc": "telemetry"
+   },
+   {
+    "svc": "portfolio-view"
+   },
+   {
+    "svc": "quant-honesty"
+   },
+   {
+    "svc": "safe-regex"
+   },
+   {
+    "svc": "sdk-ts"
+   }
+  ],
+  "ts": true,
+  "build": "contracts ledger-client money-math auth config db events i18n service-kit telemetry portfolio-view quant-honesty safe-regex sdk-ts",
+  "evm": "true",
+  "java": "false"
+ }
+]
