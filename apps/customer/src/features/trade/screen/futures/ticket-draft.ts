@@ -138,6 +138,7 @@ function writeDraft(owner: string, market: string, draft: TicketDraft | null, st
 }
 
 const sameDraft = (a: TicketDraft, b: TicketDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
+const withoutBookPrice = (draft: TicketDraft): TicketDraft => (draft.priceTyped ? draft : { ...draft, price: '' });
 
 export function useTicketDraft(owner: string, market: string, blank: TicketDraft, offers: (draft: TicketDraft) => boolean) {
   const [draft, setDraft] = useState<TicketDraft>(() => {
@@ -146,13 +147,19 @@ export function useTicketDraft(owner: string, market: string, blank: TicketDraft
   });
   const [start] = useState(blank);
   const latest = useRef(draft);
+  const lastSent = useRef<TicketDraft | null>(null);
   const edit = (change: Partial<TicketDraft>) => {
     const next = { ...latest.current, ...change };
     latest.current = next;
-    writeDraft(owner, market, sameDraft(next, start) ? null : next);
+    const alreadySent = lastSent.current !== null && sameDraft(withoutBookPrice(next), lastSent.current);
+    writeDraft(owner, market, alreadySent || sameDraft(next, start) ? null : next);
     setDraft(next);
   };
-  return { draft, edit, touched: !sameDraft(draft, start) };
+  const sent = () => {
+    lastSent.current = withoutBookPrice(latest.current);
+    writeDraft(owner, market, null);
+  };
+  return { draft, edit, sent, touched: !sameDraft(draft, start) };
 }
 
 const SIDES = 'if.venue.ticket-sides';
