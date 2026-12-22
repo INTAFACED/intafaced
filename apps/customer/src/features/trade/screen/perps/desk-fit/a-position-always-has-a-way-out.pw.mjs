@@ -123,13 +123,13 @@ async function routeSessionVenue(page) {
   return world;
 }
 
-const isOnTop = (locator) =>
+const drawnOver = (locator) =>
   locator.evaluate((el) => {
     const box = el.getBoundingClientRect();
-    return [0.1, 0.5, 0.9].every((share) => {
-      const top = document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2);
-      return el === top || el.contains(top);
-    });
+    return [0.1, 0.5, 0.9]
+      .map((share) => document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2))
+      .filter((top) => top !== el && !el.contains(top))
+      .map((top) => (top ? `${top.tagName}.${top.className} "${top.textContent}"` : 'out of view'));
   });
 
 // Catches: a close or a reverse with no trading session running that ends at a sentence, an answer drawn over the Close key and its percent, or a reverse that leaves the new position without a stop and no way to one; only a laid-out desk shows any of it.
@@ -173,10 +173,10 @@ for (const [width, height] of [
 
     await expect(close.getByTestId('venue-close-outcome')).toBeVisible();
     await closeKey.scrollIntoViewIfNeeded();
-    expect(await isOnTop(closeKey), 'nothing is drawn over the Close key').toBe(true);
-    expect(await isOnTop(percent), 'nothing is drawn over the percent').toBe(true);
-    expect((await percent.boundingBox()).width).toBeGreaterThanOrEqual(36);
     await shot(page, `close-answer-in-row-${width}`);
+    expect(await drawnOver(closeKey)).toEqual([]);
+    expect(await drawnOver(percent)).toEqual([]);
+    expect((await percent.boundingBox()).width).toBeGreaterThanOrEqual(36);
 
     await closeKey.click();
     await expect(review.getByTestId('venue-close-same-again')).toBeVisible({ timeout: 20_000 });
