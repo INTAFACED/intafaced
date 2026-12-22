@@ -98,7 +98,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   setDefaultPoller(testPoller);
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   host = document.createElement('div');
   document.body.append(host);
   bestPrices.mockReset();
@@ -234,9 +234,10 @@ describe('a close that meets a held account read waits for it and goes on by its
     expect(close.disabled).toBe(false);
     expectNoRefusalWords();
     const asked = previews().length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60_000);
-    });
+    for (const ms of [30_000, 30_000])
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
     expect(previews()).toHaveLength(asked + 2);
     expect(document.querySelector('[data-testid="venue-close-last-figures"]')).not.toBeNull();
     const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Confirm close');

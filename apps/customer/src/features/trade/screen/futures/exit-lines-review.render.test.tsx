@@ -247,7 +247,7 @@ describe('one review before a dragged exit line sends (project-state decision PR
     expect(moves).toEqual([]);
     expect(value('size')).toBe('0.2');
     held.positions = [{ ...position, size: '0.3' }];
-    await pass(30_000);
+    await pass(30_250);
     expect(value('size')).toBe('0.3');
     expect(document.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(moves).toEqual([]);
