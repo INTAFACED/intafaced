@@ -72,9 +72,10 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
   const rail = useTagRail();
   const [isHere] = useState(pointerIn);
   const stage = host.element.parentElement;
-  const hide = () => {
-    if (key.current) key.current.hidden = true;
+  const show = (el: HTMLElement | null, shown: boolean) => {
+    if (el && el.hidden === shown) el.hidden = !shown;
   };
+  const hide = () => show(key.current, false);
   const follow = (param: CrosshairPoint) => {
     const here = isHere(param);
     const el = key.current;
@@ -85,7 +86,7 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     const at = venuePriceAt(host.main.coordinateToPrice(param.point.y), market);
     if (!at) return hide();
     price.current = at;
-    el.hidden = false;
+    show(el, true);
     el.style.insetBlockStart = `${pane.top + param.point.y}px`;
     const scale = host.main.priceScale().width();
     const quote = rail?.quoteLeft?.(param.point.y) ?? null;
@@ -97,7 +98,7 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     };
     name(bell.current, t('Alert at', { price: displayAmount(at) }));
     const start = rail?.orders?.start ?? null;
-    if (plus.current) plus.current.hidden = start === null;
+    show(plus.current, start !== null);
     if (start) name(plus.current, start.words(at));
   };
   const latest = useRef(follow);

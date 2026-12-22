@@ -25,8 +25,9 @@ export function CrosshairQuote({ host, layer, rail, clock }: Props) {
   const [isHere] = useState(pointerIn);
   const say = (el: HTMLElement | null, words: string | null, left: number, top: number, wide: number) => {
     if (!el) return;
-    el.hidden = words === null;
-    if (words === null) return;
+    const hidden = words === null;
+    if (el.hidden !== hidden) el.hidden = hidden;
+    if (hidden) return;
     if (el.textContent !== words) el.textContent = words;
     el.style.transform = `translate(${left}px, ${top}px)`;
     el.style.inlineSize = `${wide}px`;

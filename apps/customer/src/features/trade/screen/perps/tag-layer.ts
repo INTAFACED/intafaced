@@ -326,7 +326,9 @@ export function createTagLayer(onShape: () => void) {
     for (const [name, value] of Object.entries(more)) el.style.setProperty(name, value);
   };
   const hide = (el: HTMLElement, hidden: boolean) => {
-    if (el.hidden !== hidden) el.hidden = hidden;
+    const display = hidden ? 'none' : '';
+    if (el.style.display !== display) el.style.display = display;
+    if (el.hidden) el.hidden = false;
   };
   const placeTag = (el: HTMLElement, spot: GuestSpot | undefined, paneTop: number, tall?: number) => {
     hide(el, spot === undefined);
