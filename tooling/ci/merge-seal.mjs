@@ -3,7 +3,7 @@
 //   1. CI ran every job the change needs, and none of its jobs is red;
 //   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
 //   3. the browser walks it needs (journey-pick.mjs) are no redder than main's, and every step its title claims passes;
-//   4. main hasn't moved in the product code it changes (services, crates, packages, apps) since it was tested;
+//   4. main hasn't changed a product file it changes since it was tested, nor, for money, sign-in and permissions, the code around it;
 //   5. no workflow on it asks for the right to write checks, and the factory switch says run.
 // The verdict is a check run of the seal's own GitHub App, the only one the branch rules accept, so nothing a pull request
 // runs can post it. What can't be read fails.
@@ -29,6 +29,7 @@ import {
 } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
 import { runJobs } from './run-jobs.mjs';
+import { flowsOf, STACK } from './critical-flows.mjs';
 import { WORKFLOW_FILE } from './workflow-writes.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
@@ -153,14 +154,18 @@ export function judgeJourneys({
   return pass(`its ${picked.length} walk(s) add no failure${red.length ? `; ${red.length} red step(s) are main's own` : ''}`);
 }
 
-// 4. Main since it was tested
+// 4. Main since it was tested. A finished change is checked once, and again only when main changed a product file it changes
+// too (Nino, 22 Dec 2026, project-state#5338). For money, sign-in and permissions, also when main moved in the same service,
+// crate, package or room.
 
 const NOT_RUN = /\.md$|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;
+const runs = (f) => /^(?:services|crates|packages|apps)\//.test(f) && (JOURNEY_TEST.test(f) || !NOT_RUN.test(f));
+const MONEY = /^(?:(?:services|crates)\/svc-(?:bank|ledger|matching|p2p|pay|tax|token|trade)|packages\/(?:ledger-client|money-math))\//;
+const needsCare = (f) => MONEY.test(f) || flowsOf([f]).some(({ flow }) => flow !== STACK);
 const AREA = /^(?:(?:services|crates)\/([a-z0-9-]+)|(packages\/[a-z0-9-]+)|(apps\/customer\/src\/features\/[^/]+))\//;
 export function areas(files) {
   const out = new Set();
-  for (const f of files) {
-    if (NOT_RUN.test(f) && !JOURNEY_TEST.test(f)) continue;
+  for (const f of files.filter(runs)) {
     const m = AREA.exec(f);
     if (m) out.add(m[1] ?? m[2] ?? m[3]);
     else if (f.startsWith('apps/')) out.add(f);
@@ -186,15 +191,16 @@ export async function changedSince({ repo, base, head, get }) {
 }
 
 export async function judgeStaleMain({ head, files, compare }) {
-  const mine = areas(files ?? []);
-  if (files && !mine.size) return pass('it changes no code that main could have moved under');
+  const mine = files?.filter(runs);
+  if (mine && !mine.length) return pass('it changes no code that main could have moved under');
   const since = await compare(head, 'main');
   if (since.ahead_by === 0) return pass('it holds the newest main');
-  const crossed = files && [...areas(pathsOf(since.files))].filter((a) => mine.has(a));
-  if (crossed && !crossed.length) return pass(`main moved ${since.ahead_by} commit(s), none in the code this change touches`);
-  return fail(
-    `main moved ${crossed ? `in ${list(crossed, 3)}` : 'and the files of this change could not be listed'} since this commit was tested: merge main and push`,
-  );
+  if (!mine) return fail('main moved since this commit was tested, and the files of this change could not be listed: merge main and push');
+  const theirs = pathsOf(since.files).filter(runs);
+  const near = areas(mine.filter(needsCare));
+  const crossed = [...new Set([...mine.filter((f) => theirs.includes(f)), ...[...areas(theirs)].filter((a) => near.has(a))])];
+  if (!crossed.length) return pass(`main moved ${since.ahead_by} commit(s), none in what this change waits for`);
+  return fail(`main moved in ${list(crossed, 3)} since this commit was tested: merge main and push`);
 }
 
 // An automatic revert puts files back as main held them, so main's own run after the merge is its proof. It is one only
