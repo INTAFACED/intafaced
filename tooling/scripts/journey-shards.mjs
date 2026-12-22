@@ -8,20 +8,20 @@ import { MAX_AGE_HOURS } from './local-test-snapshot.mjs';
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
-export const SETUP_SPREAD_MINUTES = 2;
+const SETUP_SPREAD_MINUTES = 2;
 export const TAPE_READY_MINUTES = 6.5;
 export const TAPE_WAIT = 'tape-wait';
 const TAPE_CALL = /\btapeWindow\(\s*([A-Za-z_$][\w$]*|\d+)/g;
-export const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
-export const MIN_TARGET_MINUTES = 10;
-export const MAX_TARGET_MINUTES = 25;
+const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
+const MIN_TARGET_MINUTES = 10;
+const MAX_TARGET_MINUTES = 25;
 const PR_TARGET_MINUTES = 4;
-export const MIN_SHARDS = 8;
+const MIN_SHARDS = 8;
 export const MAX_SHARDS = 90;
-export const JOBS_PAGE = 100;
+
 const JOURNEY_LIMIT_MINUTES = Number(process.env.JOURNEY_GLOBAL_TIMEOUT_MS || 3_600_000) / 60_000;
 const LIMIT_MARGIN_MINUTES = 20;
-export const TARGETED_MAX_SHARDS = 10;
+const TARGETED_MAX_SHARDS = 10;
 export const PR_MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
 export const UNTIMED_STEP_MS = 16_000;
@@ -48,7 +48,7 @@ export function targetFiles(asked, files) {
   return [...new Set(wanted)].sort();
 }
 
-export function ownDuration(result) {
+function ownDuration(result) {
   const waited = (result?.annotations ?? [])
     .filter((a) => a?.type === TAPE_WAIT)
     .reduce((ms, a) => ms + (Number(a.description) > 0 ? Number(a.description) : 0), 0);
@@ -70,9 +70,9 @@ export function fileDurations(report) {
   return out;
 }
 
-export const FILE_ENTRY_MS = 13_000;
+const FILE_ENTRY_MS = 13_000;
 
-export function fileGaps(report) {
+function fileGaps(report) {
   const starts = new Map();
   const visit = (suite) => {
     if (suite.file && Array.isArray(suite.specs)) {
@@ -98,13 +98,13 @@ export function fileGaps(report) {
   return out;
 }
 
-export function withFileTime(durations, gaps, entryMs = FILE_ENTRY_MS) {
+function withFileTime(durations, gaps, entryMs = FILE_ENTRY_MS) {
   const known = [...gaps.values()].sort((a, b) => a - b);
   const middle = known.length ? known[Math.floor(known.length / 2)] : 0;
   return new Map([...durations].map(([file, ms]) => [file, (ms ?? 0) + (gaps.has(file) ? gaps.get(file) : middle) + entryMs]));
 }
 
-export function timedSteps(report) {
+function timedSteps(report) {
   const out = new Map();
   const visit = (suite) => {
     if (suite.file && Array.isArray(suite.specs))
@@ -119,7 +119,7 @@ export function timedSteps(report) {
   return out;
 }
 
-export function titleDurations(report) {
+function titleDurations(report) {
   const out = new Map();
   const visit = (suite) => {
     for (const spec of suite.specs ?? [])
@@ -145,7 +145,7 @@ export function sourceTitles(text) {
   return titles.length ? titles : null;
 }
 
-export function titleEstimates(files, texts, titleTimes, perStep, fallback) {
+function titleEstimates(files, texts, titleTimes, perStep, fallback) {
   return new Map(
     files.map((f) => {
       const titles = sourceTitles(texts.get(f) ?? '');
@@ -155,7 +155,7 @@ export function titleEstimates(files, texts, titleTimes, perStep, fallback) {
   );
 }
 
-export function longestDurations(runs) {
+function longestDurations(runs) {
   const out = new Map();
   for (const run of runs) for (const [file, ms] of run) out.set(file, Math.max(out.get(file) ?? 0, ms));
   return out;
@@ -171,7 +171,7 @@ export function tapeFiles(dir, files) {
   );
 }
 
-export function tapeMinutes(src, dir = JOURNEY_DIR) {
+function tapeMinutes(src, dir = JOURNEY_DIR) {
   const valueOf = (name) => {
     const own = new RegExp(`\\bconst ${name} = (\\d+);`).exec(src);
     if (own) return Number(own[1]);
@@ -187,11 +187,11 @@ export function tapeMinutes(src, dir = JOURNEY_DIR) {
   return [...src.matchAll(TAPE_CALL)].map(([, arg]) => (/^\d+$/.test(arg) ? Number(arg) : valueOf(arg)));
 }
 
-export function liveFiles(dir, files) {
+function liveFiles(dir, files) {
   return new Set(files.filter((f) => marketLive(fs.readFileSync(path.join(dir, f), 'utf8'))));
 }
 
-export function shardEnd(files, durations, tape = new Set(), readyMs = TAPE_READY_MINUTES * 60_000, live = tape) {
+function shardEnd(files, durations, tape = new Set(), readyMs = TAPE_READY_MINUTES * 60_000, live = tape) {
   let ms = 0;
   let liveMs = 0;
   for (const f of tape.size ? [...files].sort() : files) {
@@ -212,7 +212,7 @@ export function stepCounts(dir, files) {
   return new Map(files.map((f) => [f, (fs.readFileSync(path.join(dir, f), 'utf8').match(STEP) ?? []).length]));
 }
 
-export function stepTime(files, past, timed) {
+function stepTime(files, past, timed) {
   let ms = 0;
   let count = 0;
   for (const f of files)
@@ -223,7 +223,7 @@ export function stepTime(files, past, timed) {
   return count ? ms / count : UNTIMED_STEP_MS;
 }
 
-export function estimateDurations(files, past, timed, steps) {
+function estimateDurations(files, past, timed, steps) {
   const perStep = stepTime(files, past, timed);
   return new Map(
     files.map((f) => {
@@ -271,22 +271,11 @@ export function planCovers(plan, files, fresh = new Set(), custodyOf = null) {
   return problems;
 }
 
-export function fullPlan() {
+function fullPlan() {
   return { target: MIN_TARGET_MINUTES * 60_000, max: MAX_SHARDS };
 }
 
-export function jobsFit(workflowText, max = MAX_SHARDS, page = JOBS_PAGE) {
-  const body = String(workflowText).split(/^jobs:$/m)[1] ?? '';
-  const others = (body.match(/^ {2}[a-z][a-z0-9_-]*:$/gm) ?? []).length - 1;
-  if (others < 1) return [`no jobs read from the workflow`];
-  return others + max > page
-    ? [
-        `${max} shards and ${others} other jobs make ${others + max}, past one page of ${page} jobs: lower MAX_SHARDS in tooling/scripts/journey-shards.mjs to ${page - others} or less`,
-      ]
-    : [];
-}
-
-export function shardCount(totalMs, targetMs, min = MIN_SHARDS, max = MAX_SHARDS) {
+function shardCount(totalMs, targetMs, min = MIN_SHARDS, max = MAX_SHARDS) {
   return Math.min(max, Math.max(min, Math.ceil(totalMs / targetMs)));
 }
 
@@ -351,7 +340,7 @@ export function planShards(files, durations, shards, fresh = new Set(), tape = n
   return bins.map((bin) => ({ ms: bin.ms, files: bin.files.sort() }));
 }
 
-export function custodyShares(groups, durations, shards, fresh = new Set()) {
+function custodyShares(groups, durations, shards, fresh = new Set()) {
   const ms = (files) => files.reduce((a, f) => a + Math.max(1, durations.get(f) ?? 0), 0);
   const total = groups.reduce((a, g) => a + ms(g.files), 0);
   const floor = (g) => Math.max(1, g.files.filter((f) => fresh.has(f)).length);
@@ -377,9 +366,9 @@ export function planByCustody(files, durations, shards, fresh = new Set(), tape 
   return groups.flatMap((g, i) => planShards(g.files, durations, shares[i], fresh, tape, live));
 }
 
-export const LONG_FILE_SLACK_MINUTES = 2;
+const LONG_FILE_SLACK_MINUTES = 2;
 
-export function longFiles(plan, durations, slackMs = LONG_FILE_SLACK_MINUTES * 60_000) {
+function longFiles(plan, durations, slackMs = LONG_FILE_SLACK_MINUTES * 60_000) {
   const times = plan.map((bin) => bin.ms).sort((a, b) => a - b);
   const medianMs = times.length ? times[Math.floor(times.length / 2)] : 0;
   return plan
