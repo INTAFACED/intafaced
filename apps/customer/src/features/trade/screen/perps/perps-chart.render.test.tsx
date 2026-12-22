@@ -8,6 +8,7 @@ import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
+import { SummitMode } from '../summit/summit-context';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../../charts';
@@ -204,7 +205,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   limitTif: 'GTC',
   ...patch,
 });
-const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =>
+const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC, summit = false) =>
   act(() =>
     root.render(
       <TestVenueProvider
@@ -235,13 +236,15 @@ const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC) =
           <div data-palette="lime-a">
             <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
               <DeskViewProvider value={{ hideBalances }}>
-                <PerpsChart
-                  market={market}
-                  test
-                  venueName="TEST Venue"
-                  layers={l}
-                  head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                />
+                <SummitMode.Provider value={summit}>
+                  <PerpsChart
+                    market={market}
+                    test
+                    venueName="TEST Venue"
+                    layers={l}
+                    head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                  />
+                </SummitMode.Provider>
               </DeskViewProvider>
             </DeskSettingsProvider>
           </div>
@@ -273,6 +276,22 @@ describe('the perp chart panel', () => {
     expect(byId('chart-account-lines').getAttribute('aria-label')).toBe('Your position and orders on this chart');
     draw(layers({ lines, orderLines }), true);
     expect(host.querySelector('[data-testid="chart-account-lines"]')).toBeNull();
+  });
+
+  // Catches: a stop or target with no line of its own on the desk's price scale, only a label at the far side of the plot, or a phone that gains one; the lines are optional data, so their loss type-checks.
+  it('on the desk draws the stop and the target as lines named Stop and Target, dotted like an order; the phone draws neither', () => {
+    const exits = [
+      { price: '57000', side: 'buy' as const, tone: 'down' as const, dashed: false, title: 'Stop −12.00', kind: 'stop' as const },
+      { price: '66000', side: 'buy' as const, tone: 'up' as const, dashed: false, title: 'Target +30.00', kind: 'target' as const },
+    ];
+    const listed = () => [...host.querySelectorAll('[data-testid="chart-account-line"]')].map((li) => li.textContent);
+    draw(layers({ exits }));
+    expect(listed()).toEqual([]);
+    draw(layers({ exits }), false, BTC, true);
+    expect(listed()).toEqual(['Stop at 57,000', 'Target at 66,000']);
+    expect(byId('pc-host').dataset.priceLines).toBe('Stop | Target');
+    draw(layers({ exits }), true, BTC, true);
+    expect(listed()).toEqual([]);
   });
 
   it('names each of its account lines at the plot’s edge while it is priced out of view, so a switch that hides a far order changes what is seen (#14551, #14548)', () => {
@@ -403,7 +422,7 @@ describe('the perp chart panel', () => {
     draw(l);
     const key = byId('perps-book-long-limit') as HTMLButtonElement;
     expect(key.disabled).toBe(true);
-    expect(key.title).toBe('No limit price: the book is not read from the venue');
+    expect(key.title).toBe('No limit price until the order book loads');
     press(key);
     expect(l.toTicket).not.toHaveBeenCalled();
   });
@@ -518,7 +537,7 @@ describe('the perp chart panel', () => {
     expect(head().getAttribute('aria-label')).toBe("You don't have a position in BTC-PERP or any open orders.");
     draw(layers({ flatten: { hold, letGo }, position: null, positionUnread: true, openOrders: 0 }));
     expect(head().disabled).toBe(true);
-    expect(head().getAttribute('aria-label')).toBe('The position on BTC-PERP is not read from the venue, so Flatten sends nothing');
+    expect(head().getAttribute('aria-label')).toBe('Your BTC-PERP position didn’t load, so Flatten is off');
     draw(layers());
     expect(host.querySelector('[data-testid="perps-book-head-flatten"]')).toBeNull();
   });
@@ -607,8 +626,8 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '-0.01001 USDC Today']);
+    expect(both('0')).toEqual(['+0.00 USDC', '0 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 
@@ -663,15 +682,15 @@ describe('the perp chart panel', () => {
       '+10 USDC Today',
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
-      'Not published',
-      'The venue publishes no change for today.',
+      'Not known',
+      'Today’s P&L isn’t available.',
     ]);
   });
 
   it('says a day P&L the venue did not publish is not published, never zero', () => {
     reads[`perps-account-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
     draw(layers());
-    expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not known');
   });
 
   it("with no position on this market, its ladder shows no open P&L and no day P&L, never the account's day as this market's (#13059)", () => {
@@ -684,7 +703,7 @@ describe('the perp chart panel', () => {
 
   it('with the positions read unanswered, says the position was not read, never "No position" (#12914)', () => {
     draw(layers({ position: null, positionUnread: true }));
-    expect(byId('perps-book-orders').textContent).toContain('Position not read');
+    expect(byId('perps-book-orders').textContent).toContain('Position didn’t load');
     expect(byId('perps-book-orders').textContent).not.toContain('No position');
   });
 
@@ -697,7 +716,7 @@ describe('the perp chart panel', () => {
   it('says a day P&L the venue did not answer is not read, never zero', () => {
     failing.add(`perps-account-history:${OWNER}:day`);
     draw(layers());
-    expect(byId('perps-book-day-pnl').textContent).toBe('Not read from the venue');
+    expect(byId('perps-book-day-pnl').textContent).toBe('Didn’t load');
   });
 
   it('with no wallet, says so in place of the P&L', () => {
@@ -990,7 +1009,9 @@ describe('the perp chart panel', () => {
 
 describe('the spot desk’s chart (#12919)', () => {
   const pickPrice = vi.fn();
-  const drawSpot = (l: ChartLayers) =>
+  const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+  const laptop = { width: window.innerWidth, height: window.innerHeight };
+  const drawSpot = (l: ChartLayers, domOpen = false) =>
     act(() =>
       root.render(
         <TestVenueProvider
@@ -1030,6 +1051,7 @@ describe('the spot desk’s chart (#12919)', () => {
                     spot={{
                       tools: <span data-testid="test-spot-tools" />,
                       below: <span data-testid="test-spot-below" />,
+                      domOpen,
                       onPickPrice: pickPrice,
                     }}
                   />
@@ -1043,7 +1065,30 @@ describe('the spot desk’s chart (#12919)', () => {
   const count = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`).length;
   const buttonNames = () =>
     [...host.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').toLowerCase());
-  beforeEach(() => pickPrice.mockReset());
+  beforeEach(() => {
+    pickPrice.mockReset();
+    page.setViewport({ width: 390, height: 844 });
+  });
+  afterEach(() => page.setViewport(laptop));
+
+  // Catches: the old spot head back on a computer: figures the chart's own head says, said twice, a second row of intervals and a market select.
+  it('on a computer it is the chart a perpetual has, with Buy and Sell: no second head, and nothing under it until the DOM is open', () => {
+    page.setViewport(laptop);
+    const l = layers({ position: null });
+    drawSpot(l);
+    for (const id of ['perps-chart-spot', 'test-spot-tools', 'perps-chart-below']) expect([id, count(id)]).toEqual([id, 0]);
+    expect(host.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(0);
+    expect(count('perps-chart-interval')).toBe(1);
+    expect(byId('perps-chart-long').textContent).toBe('Buy');
+    const level = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-book-price"]')].find((p) => p.textContent === '60,031')!;
+    press(level.querySelector('button')!);
+    expect(pickPrice).not.toHaveBeenCalled();
+    expect(l.toTicket).toHaveBeenCalledTimes(1);
+    expect(sent).not.toHaveBeenCalled();
+    drawSpot(l, true);
+    expect(byId('perps-chart-below').querySelector('[data-testid="test-spot-below"]')).not.toBeNull();
+    expect(count('perps-chart-spot')).toBe(0);
+  });
 
   it("draws once each figure the spot journeys read, inside the market: the venue's last print, best bid and ask and their time", () => {
     drawSpot(layers({ position: null }));
@@ -1137,6 +1182,7 @@ describe('the spot desk’s chart (#12919)', () => {
   });
 
   it('without `spot`, the futures chart draws as it did: Long and Short, its own row marks, no spot figures or interval keys', () => {
+    page.setViewport(laptop);
     draw(layers());
     for (const id of ['venue-ticker', 'venue-last', 'venue-best-bid', 'venue-book-row', 'perps-chart-spot', 'perps-chart-below'])
       expect([id, count(id)]).toEqual([id, 0]);
