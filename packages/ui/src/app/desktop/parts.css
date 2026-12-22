@@ -501,6 +501,10 @@ button.app-avatar {
 .app-key--grey[aria-disabled='true']:is(:hover, :active) {
   background: var(--app-e2);
 }
+/* a room's sheet may colour its live keys, never a refused one: Markets' accent once won here */
+.app-key--grey[aria-disabled='true'] {
+  color: var(--app-text-3) !important;
+}
 .app-sheet .app-key--grey {
   background: var(--app-e1);
   box-shadow: var(--app-hair-inset-edge);
