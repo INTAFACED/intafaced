@@ -706,6 +706,24 @@
   & > * > tr > :is(th[data-col-key='actions'], td[data-cell='actions']) {
     padding-inline-end: 0.75rem;
   }
+  & > * > tr > :is(th[data-col-key='stop'], td[data-cell='stop']) {
+    padding-inline-end: 1rem;
+  }
+  & > tbody > tr > td[data-cell='actions'] > bdi {
+    justify-content: flex-end;
+  }
+  /* On an ultrawide row the figures stay close enough to read across, and the keys follow the last of them. */
+  @container blotter (width > 140rem) {
+    & > * > tr > :is(th, td) {
+      min-inline-size: 7rem;
+    }
+    & > * > tr > :is(th[data-col-key='actions'], td[data-cell='actions']) {
+      inline-size: 100%;
+    }
+    & > tbody > tr > td[data-cell='actions'] > bdi {
+      justify-content: flex-start;
+    }
+  }
 }
 :root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier]:not([data-tier='one']) .lt-table {
   display: grid;

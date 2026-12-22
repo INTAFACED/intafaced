@@ -141,7 +141,7 @@ export function RowMargin({ position, hidden, mode }: { position: VenuePosition;
     <span className="pd-row-margin">
       {hidden.includes('margin') ? null : (
         <span>
-          {t('Total margin')} <b className="lt-num">{shown(displayAmount(position.margin))}</b>
+          {t('Total margin')} <b className="lt-num">{shown(displayCents(position.margin))}</b>
         </span>
       )}
       {hidden.includes('leverage') ? null : <span>{mode}</span>}

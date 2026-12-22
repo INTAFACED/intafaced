@@ -955,6 +955,16 @@
       color: var(--ds-summit-text);
     }
   }
+  /* Bid and Ask stand under the whole row at every width, so the words keep to the middle of their box. */
+  & .lt-field:has(> small:not([role='alert'])) {
+    & > :is(label, span) {
+      align-self: center;
+    }
+    & > :is(.lt-field-row, input, select),
+    &:has(> select)::after {
+      grid-row: 1;
+    }
+  }
   & .lt-field > small:not([role='alert']) {
     display: flex;
     flex-wrap: wrap;

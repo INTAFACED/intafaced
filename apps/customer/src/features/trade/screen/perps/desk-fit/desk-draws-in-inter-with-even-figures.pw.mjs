@@ -42,8 +42,17 @@ test('desk at 1440: the page and the chart draw the same even figures, in Inter'
   expect(ones.page).toBeCloseTo(eights.page, 1);
   for (const { text, page: onPage, canvas } of seen) expect(Math.abs(canvas - onPage), text).toBeLessThan(FONT_ENGINE_ROUNDS_PX);
   expect(asked.filter((file) => FACE.test(file))).toHaveLength(1);
-  const letters = asked.filter((file) => /manrope-latin|inter-latin/.test(file));
-  expect(letters, 'no other face is drawn first, so no letter changes shape').toEqual([]);
+  expect(
+    asked.filter((file) => /manrope-latin/.test(file)),
+    'the phone’s face is not drawn first, so no letter changes shape',
+  ).toEqual([]);
+  const elsewhere = await page.evaluate(() =>
+    [...document.querySelectorAll('.pd *, [data-testid="perps-bar"] *')]
+      .filter((el) => el.checkVisibility() && [...el.childNodes].some((one) => one.nodeType === 3 && one.data.trim()))
+      .map((el) => `${getComputedStyle(el).fontFamily.split(',')[0]} ${el.className}: ${el.textContent.trim().slice(0, 40)}`)
+      .filter((one) => !/^"?Inter Desk/.test(one)),
+  );
+  expect(elsewhere, 'every word on the desk is in its face').toEqual([]);
 });
 
 // Catches: the desk's face growing the phone's or the app's own download; a font loads for whatever page names it.

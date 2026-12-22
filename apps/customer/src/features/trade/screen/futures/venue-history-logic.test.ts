@@ -91,11 +91,14 @@ describe('closedPositionsOf (J-derivatives-01 #11)', () => {
   });
   // Catches: an entry and a result after fees shown as known for a position whose first fills lie before the history read; the field is optional, so types allow its absence.
   it('gives an entry and a result after fees only when the venue says the first fill opened from nothing', () => {
-    const traded = (positionBefore: string | undefined) =>
-      closedTradesOf([{ ...open1, positionBefore }, close40, closeRest], () => 'USDC')[0];
+    const traded = (positionBefore: string | undefined, last = closeRest) =>
+      closedTradesOf([{ ...open1, positionBefore }, close40, last], () => 'USDC')[0];
     expect(traded('0')).toMatchObject({ entry: '3000', openedAt: open1.filledAt });
     expect(traded('0')?.afterFees).not.toBeNull();
-    for (const before of ['0.4', undefined]) expect(traded(before)).toMatchObject({ entry: null, openedAt: null, afterFees: null });
+    const notKnown = { entry: null, openedAt: null, afterFees: null };
+    expect(traded(undefined)).toMatchObject(notKnown);
+    expect(traded('0.4', { ...closeRest, amount: '0.432' })).toMatchObject(notKnown);
+    expect(traded('0.4')).toBeUndefined();
   });
 
   it('keeps closes whose opening fell before the read in one row of their own, apart from the next position', () => {
