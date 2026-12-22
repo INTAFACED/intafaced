@@ -502,7 +502,11 @@ function PositionsTable({
         return lost ? (
           <span className="lt-stack-tight">
             {row.symbol}
-            <LostStopWarning stop={lost} testId="position-lost-stop" />
+            {docked ? (
+              <StopCell stop={{ kind: 'lost', stop: lost }} tick={tickOf(row.symbol)} />
+            ) : (
+              <LostStopWarning stop={lost} testId="position-lost-stop" />
+            )}
           </span>
         ) : (
           row.symbol
@@ -1104,12 +1108,13 @@ export function RecentOrders({
   const ofMarket = useVenueRead(
     async (signal) => {
       const page = await venue.orderHistory(owner, { limit: RECENT_ORDERS, ...(market ? { symbol: market } : {}) }, signal);
-      return page.ok ? { ok: true as const, data: page.data.orders.filter((r) => r.order.symbol === market) } : page;
+      if (!page.ok) return page;
+      return { ok: true as const, data: { asOf: page.data.asOf, value: page.data.orders.filter((r) => r.order.symbol === market) } };
     },
     market === null ? null : `venue-recent-orders:${owner}:${market}`,
     VENUE_POLL_MS,
   );
-  const listed = past ? older.rows : ((market === null ? null : ofMarket.data) ?? latestHere);
+  const listed = past ? older.rows : ((market === null ? null : ofMarket.data?.value) ?? latestHere);
   const rows = useMemo(() => (summit ? liveFirst(listed ?? [], (one) => one.order.status) : (listed ?? [])), [summit, listed]);
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskTable('recent-orders', rows, sortKeys, true, summit ? null : OPENING_SORT);
