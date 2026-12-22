@@ -11,6 +11,7 @@ describe('the link to the venue', () => {
   // Catches: a desk that wakes with an hour-old price it takes for new: a computer's timers stop while it sleeps, so nothing but the clock on the wall says how long it was away.
   it('says the computer slept when the wall clock ran on without the timers, and only then', () => {
     const told: LinkEvent[] = [];
+    answeredAgain();
     const stop = watchLink((event) => told.push(event));
     vi.advanceTimersByTime(60_000);
     expect(told).toEqual([]);
