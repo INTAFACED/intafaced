@@ -105,6 +105,10 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* The fields scroll, they never squeeze: a note squeezed to one line lay over the name of the field under it. */
+  .pd [data-testid='venue-ticket'] > .pdt-fields > * {
+    flex: none;
+  }
 }
 
 /* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */

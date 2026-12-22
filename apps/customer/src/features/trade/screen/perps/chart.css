@@ -243,7 +243,7 @@
 /* The two keys are one grey, as the redesign's workspace and scanner pictures (S01, S03) draw them; only the words tell
    them apart: Long (Buy) in the up colour, Short (Sell) in the muted grey of the position mark beside them. */
 .order-bar > .buy-btn {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  background: var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
   color: var(--lit-up);
 }
 .order-bar > .short-btn {
@@ -1028,11 +1028,11 @@
  * Under the chart: "Trade from the chart" and the DOM. The panel scrolls as one, the candles keeping most of its height
  * and the DOM drawn whole under them, so none of it is boxed into a strip of its own.
  */
-.chart-panel:has(> .pdc-below:not(:empty)) {
+.chart-panel:has(> .pdc-below) {
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.chart-panel:has(> .pdc-below:not(:empty)) > .pdc {
+.chart-panel:has(> .pdc-below) > .pdc {
   flex: none;
   block-size: max(17.5rem, 75%);
 }
@@ -1120,7 +1120,7 @@
   }
   /* The book is drawn whole here, so its foot stays under it: in a panel that scrolls (the spot desk's), a sticky foot
      would float at the panel's edge over the keys above it. */
-  .chart-panel:has(> .pdc-below:not(:empty)) .pdc-book-foot {
+  .chart-panel:has(> .pdc-below) .pdc-book-foot {
     position: static;
   }
   /* The drawing menu docks under the plot, so it covers none of it. */

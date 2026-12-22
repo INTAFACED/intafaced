@@ -518,3 +518,22 @@ it('the market a layout was left on is the last one chosen in any window, for a 
   const later = await mac.openTab(null);
   expect(leftOn(later.book.view().layouts!)).toBe('SOL-PERP');
 });
+
+it('the layout in the address before signing in is the one shown after, not called somebody else’s', async () => {
+  const mac = computer();
+  const visitor = await mac.openTab(null);
+  press(visitor, make('Scalp'));
+  press(visitor, goTo('Scanner'));
+  await wait();
+  const address = activeLayout(visitor.book.view().layouts!).id;
+  mac.crash(visitor);
+  const a = account();
+  for (const visit of ['first', 'second']) {
+    const member = await mac.openTab({ id: 'a', io: a.io }, { layout: address });
+    await wait(5_000);
+    const { layouts, drawnAs } = member.book.view();
+    expect(activeLayout(layouts!).name, visit).toBe('Scanner');
+    expect(drawnAs[layouts!.active], visit).toBe(address);
+    mac.crash(member);
+  }
+});
