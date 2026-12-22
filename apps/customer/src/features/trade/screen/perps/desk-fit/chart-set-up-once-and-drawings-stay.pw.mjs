@@ -1,12 +1,15 @@
 import { openDesk, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { watchCharts } from '../testing/chart-readback.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
+// Catches: a drawing that lands on other prices or times after another interval and back, or a set that takes a drawing with it; the anchors are plain numbers and only a browser places them.
 test('desk at 1440x900: a set of indicators is saved and used again, and a line drawn by its key stays put across intervals', async ({
   page,
 }) => {
   test.slow();
+  await watchCharts(page);
   await openDesk(page, 1440, 900, async () => {
     await routeDeskSettings(page);
     await routeDeskSettings(page, 'charts.templates');
@@ -19,18 +22,29 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
     process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-1440.png` }) : undefined;
   const lines = () => plot.evaluate((el) => el.readDrawnLines().map((one) => one.lines[0].map(Math.round)));
   const width = (await plot.boundingBox()).width;
-  const anchors = () =>
-    page.evaluate(() => {
-      const key = Object.keys(localStorage).find((one) => one.startsWith('charts-drawings:') && one.endsWith(':BTC-PERP'));
-      return JSON.parse(localStorage.getItem(key)).drawings.map((one) => one.points);
-    });
-  const pricesDrawn = async () => {
-    const [points] = await anchors();
-    return plot.evaluate(
-      (el, prices) => prices.map((price) => Math.round(el.readPriceY(price))),
-      points.map((one) => Number(one.price)),
-    );
+  const saved = [];
+  page.on('request', (request) => {
+    if (!request.url().includes('/preferences.set')) return;
+    const { namespace, value } = JSON.parse(request.postData() ?? '{}');
+    if (namespace === 'trade.desk.settings') saved.push(JSON.stringify(value));
+  });
+  const anchors = () => {
+    const points = /"points":(\[[^\]]*\])/.exec(saved.at(-1) ?? '')?.[1];
+    return points ? JSON.parse(points).map((one) => ({ time: one.time, price: Number(one.price) })) : null;
   };
+  const drawnAt = () =>
+    plot.evaluate((el) => {
+      const [x1, y1, x2, y2] = el.readDrawnLines()[0].lines[0];
+      const chart = window.__desk.charts.get(el);
+      const candles = chart
+        .panes()[0]
+        .getSeries()
+        .find((one) => one.seriesType() === 'Candlestick');
+      return [
+        [x1, y1],
+        [x2, y2],
+      ].map(([x, y]) => ({ time: chart.timeScale().coordinateToTime(x), price: candles.coordinateToPrice(y) }));
+    });
   const pickInterval = async (id) => {
     await chart.getByTestId('perps-chart-interval').click();
     await page.getByTestId(`perps-chart-interval-${id}`).click();
@@ -90,19 +104,29 @@ test('desk at 1440x900: a set of indicators is saved and used again, and a line 
   await expect.poll(async () => (await lines())[0]).toEqual(moved);
 
   await shot('drawing-before-other-intervals');
-  const placed = await anchors();
-  expect(placed[0]).toHaveLength(2);
-  for (const id of ['1h', '4h', '5m']) {
+  await expect.poll(async () => anchors()?.length).toBe(2);
+  const [pixel] = await plot.evaluate((el) => [Math.abs(el.readPriceY(58000) - el.readPriceY(58001))]);
+  await expect.poll(async () => Math.abs((await drawnAt())[0].price - anchors()[0].price) * pixel).toBeLessThan(1.5);
+  const placed = anchors();
+  for (const [id, minutes] of [
+    ['1h', 60],
+    ['4h', 240],
+    ['5m', 5],
+  ]) {
     await pickInterval(id);
     await expect.poll(async () => (await lines()).length, `the line on ${id}`).toBe(1);
-    expect(await anchors(), `the line's own times and prices on ${id}`).toEqual(placed);
     await expect
       .poll(async () => {
-        const [, y1, , y2] = (await lines())[0];
-        const [p1, p2] = await pricesDrawn();
-        return Math.max(Math.abs(y1 - p1), Math.abs(y2 - p2));
-      }, `the line drawn at its prices on ${id}`)
+        const drawn = await drawnAt();
+        const high = await plot.evaluate((el) => Math.abs(el.readPriceY(58000) - el.readPriceY(58001)));
+        const away = drawn.map((one, i) => [
+          Math.round(Math.abs(one.price - placed[i].price) * high),
+          Math.floor(Math.abs(one.time - placed[i].time) / 60 / minutes),
+        ]);
+        return Math.max(...away.flat());
+      }, `pixels off its prices, or candles off its times, on ${id}`)
       .toBeLessThanOrEqual(1);
+    expect(anchors(), `the line's own times and prices on ${id}`).toEqual(placed);
   }
   await expect.poll(async () => Math.max(...(await lines())[0].map((at, i) => Math.abs(at - moved[i])))).toBeLessThanOrEqual(1);
   await shot('drawing-back-on-5m');

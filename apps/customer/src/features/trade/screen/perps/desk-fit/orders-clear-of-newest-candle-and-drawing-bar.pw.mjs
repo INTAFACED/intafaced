@@ -1,8 +1,7 @@
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 import { openDesk, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { readChart, watchCharts } from '../testing/chart-readback.test-util.mjs';
-import { expect as hard, test } from '@playwright/test';
-const expect = hard.configure({ soft: true, timeout: 5000 });
+import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
