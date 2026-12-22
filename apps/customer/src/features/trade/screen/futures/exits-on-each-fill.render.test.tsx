@@ -319,7 +319,7 @@ describe("a resting entry's stop and target, on a venue that links no exits", ()
     held.exits = [exit({ status: 'failed', unprotected: '0.5', failure: 'your account is frozen' })];
     render();
     expect(notice()?.querySelector('[role="alert"]')?.textContent).toBe(
-      'BTC-PERP: the stop loss at 85,000 was not set: your account is frozen. Set it with the position’s exit orders.',
+      'BTC-PERP: the stop loss at 85,000 was not set: your account is frozen. Close the position, or set a new one with its exit orders.',
     );
   });
 });
