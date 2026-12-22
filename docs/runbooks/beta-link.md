@@ -1,7 +1,8 @@
 # The beta link
 
-The Customer app on the latest `main`, always on, TEST funds only, for the owner's beta walk (#9346). Link `https://beta.intafaced.com/`, TEST mailbox `https://beta-mail.intafaced.com/`, join host `https://join.intafaced.com/` (project-state decision PR #4539, 7 Dec 2026). Commands run on the box: `node tooling/beta/beta-host.mjs <command>` (`status`, `testers`, `move`, `back`, `keep`, `revoke`, `backup`).
+The Customer app on main's newest version that passed everything, always on, TEST funds only, for the owner's beta walk (#9346). Link `https://beta.intafaced.com/`, TEST mailbox `https://beta-mail.intafaced.com/`, join host `https://join.intafaced.com/` (project-state decision PR #4539, 7 Dec 2026). Commands run on the box: `node tooling/beta/beta-host.mjs <command>` (`status`, `testers`, `move`, `back`, `keep`, `revoke`, `backup`).
 
+- The beta moves to main's newest version that passed everything: Real-app journeys and CI both ended in success on it (`JUDGES` in `beta-host.mjs`; Nino, 22 Dec 2026, project-state#5207). A version that broke something waits for the one that puts it right. `back` and `keep` ask the same of the version they name.
 - `revoke <email>` (#12398) does not touch Cloudflare: remove their Access seat by hand in the dashboard.
 - `keep <sha> <until>` pins a launch candidate for at most 30 hours (#11065); `back` holds until main moves past.
 - A failed install, launch, TEST funds check or ready check goes back to the last commit that came up, and that commit is refused, even on demand, until main moves past it (#11029).

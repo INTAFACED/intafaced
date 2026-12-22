@@ -59,8 +59,8 @@ function fakes(
   {
     head = OLD,
     target = NEW,
-    proven = { sha: target, run: 1, why: "the head of run 1, main's newest finished journeys run" },
-    gate = () => ({ ok: true, why: 'every money step the build served passed passes' }),
+    proven = { sha: target, run: 1, why: "main's newest version that passed everything (journeys run 1)" },
+    gate = () => ({ ok: true, why: 'passed everything' }),
     check = PASS,
     checkFor = () => check,
     launch = 0,
@@ -567,144 +567,98 @@ test('a round 30 minutes after the last update still moves to a moved main, and 
   assert.match(fs.readFileSync(paths.log, 'utf8'), /round: update \(checkout aaaaaaaaa, main bbbbbbbbb\)/);
 });
 
-test("the beta moves only to the head of main's newest finished journeys run, never to a main no run finished on", async () => {
+test("the beta moves only to main's newest version that passed everything, never to main itself", async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
-  const run = (sha) => ({ sha, run: 7, why: "the head of run 7, main's newest finished journeys run" });
+  const run = (sha) => ({ sha, run: 7, why: "main's newest version that passed everything (journeys run 7)" });
   const moved = await round(paths, fakes(paths, { proven: run(THIRD) }).io);
   assert.equal(moved.sha, THIRD);
   assert.equal(moved.mainAt, NEW);
-  assert.match(moved.why, /the head of run 7/);
-  for (const proven of [run(THIRD), { sha: null, why: "main's finished journeys runs are unread (gh: 502), so the beta stays" }]) {
+  assert.match(moved.why, /journeys run 7/);
+  for (const proven of [run(THIRD), { sha: null, why: "main's runs are unread (gh: 502), so the beta stays" }]) {
     const { io, seen } = fakes(paths, { head: THIRD, proven });
     const end = await round(paths, io);
     assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
     assert.equal(end.sha, THIRD);
-    assert.match(end.why, proven.sha ? /^serves the head of run 7/ : /unread \(gh: 502\)/);
+    assert.match(end.why, proven.sha ? /^serves main's newest version that passed everything/ : /unread \(gh: 502\)/);
   }
 });
 
-test("provenHead: a cancelled run, one without its merged report, or one missing a shard's report is passed over", () => {
-  const runs = [
-    { id: 5, run_number: 50, head_sha: 'e', status: 'completed', conclusion: 'cancelled' },
-    { id: 4, run_number: 40, head_sha: 'd', status: 'completed', conclusion: 'failure' },
-    { id: 3, run_number: 30, head_sha: 'c', status: 'completed', conclusion: 'failure' },
-    { id: 2, run_number: 20, head_sha: 'b', status: 'completed', conclusion: 'success' },
-  ];
-  const shards = (n) => Array.from({ length: n }, (_, i) => `real-app-journeys-shard-${i + 1}`);
-  const jobs = [{ name: 'Journeys (shard 1 of 2)' }, { name: 'Journeys (shard 2 of 2)' }];
-  const reports = { 4: shards(2), 3: ['real-app-journeys', ...shards(1)], 2: ['real-app-journeys', ...shards(2)] };
-  const got = provenHead(runs, (id) => ({ jobs, artifacts: reports[id] }));
-  assert.deepEqual([got.sha, got.run], ['b', 20]);
-  assert.equal(provenHead(runs.slice(0, 2), (id) => ({ jobs, artifacts: reports[id] ?? [] })).sha, null);
-  assert.equal(provenHead(runs, (id) => ({ jobs: null, artifacts: reports[id] })).sha, null, 'jobs unread: not whole');
-});
-
-const RUN_21298 = { id: 47922213633, run_number: 21298 };
-const RUN_21263 = { id: 47897346928, run_number: 21263 };
-const RUN_PASSED = { id: 47000000001, run_number: 21000 };
-const SHA_21298 = '3a7508e919b68e450609583fbc402d3c5f900efb';
-const SHA_21263 = '2ad26d109c' + '0'.repeat(30);
-const SHA_PASSED = 'd'.repeat(40);
-const MONEY = { 'J-agents-21#2': true, 'J-agents-21#3': true, 'J-charts-desk-01#1': false };
-const history = (runs) => ({
-  version: 1,
-  runs: Object.fromEntries(runs.map(([r, passed]) => [r.id, { number: r.run_number, attempt: 1, passed }])),
-});
-const gateOver = (servedSha, { histories = null, runsBySha = null } = {}) => {
-  const runOf = (sha) => (runsBySha ?? { [SHA_21298]: RUN_21298, [SHA_21263]: RUN_21263, [SHA_PASSED]: RUN_PASSED })[sha] ?? null;
-  const files = histories ?? {
-    [RUN_21298.id]: history([
-      [RUN_21298, ['J-agents-21#2']],
-      [RUN_21263, ['J-agents-21#2']],
-    ]),
-    [RUN_PASSED.id]: history([[RUN_PASSED, ['J-agents-21#2', 'J-agents-21#3', 'J-charts-desk-01#1']]]),
-  };
-  const read = [];
-  const gate = host.moneyGate({
-    sha: SHA_21298,
-    served: servedSha,
-    runOf,
-    historyOf: (run) => (read.push(run.run_number), files[run.id] ?? null),
-    money: MONEY,
-  });
-  return { gate, read };
+const runsOf = (journeys, ci = journeys) => {
+  const list = (rows) =>
+    rows.map(([number, sha, conclusion]) => ({
+      run_number: number,
+      head_sha: sha,
+      status: conclusion ? 'completed' : 'in_progress',
+      conclusion,
+    }));
+  return { 'real-app-journeys.yml': list(journeys), 'ci.yml': list(ci) };
 };
 
-test('#14660: run 21298 over a build whose money steps passed is refused, naming the step; over a build that failed it too, it goes ahead', () => {
-  const refused = gateOver(SHA_PASSED).gate;
-  assert.equal(refused.ok, false);
-  assert.deepEqual(refused.lost, ['J-agents-21#3'], 'a money step lost; the non-money step lost too is not counted');
-  assert.match(
-    refused.why,
-    /^1 money step that passed on run 21000 \(the build served, ddddddddd\) did not pass on run 21298 \(3a7508e91\): J-agents-21#3; the beta stays on ddddddddd$/,
+// Catches: a version that broke a walk, or CI, reaching testers.
+test("provenHead: main's newest version that passed the walks and CI, whatever is still running or red after it", () => {
+  const journeys = [
+    [50, 'e', null],
+    [40, 'd', 'failure'],
+    [30, 'c', 'success'],
+    [20, 'b', 'success'],
+    [10, 'a', 'success'],
+  ];
+  const ci = [
+    [9, 'c', 'failure'],
+    [8, 'b', 'success'],
+    [7, 'a', 'success'],
+  ];
+  const got = provenHead(runsOf(journeys, ci), 'a');
+  assert.deepEqual([got.sha, got.run], ['b', 20]);
+  for (const missing of [[], [[9, 'c', null]], [[9, 'c', 'cancelled']]])
+    assert.equal(provenHead(runsOf([[30, 'c', 'success']], missing)).sha, null, 'CI has to have passed too');
+  const rerun = runsOf([
+    [31, 'c', 'failure'],
+    [30, 'c', 'success'],
+  ]);
+  assert.equal(provenHead(rerun).sha, null, 'the newest run on a version speaks for it');
+});
+
+// Catches: a re-run of the served version's checks taking the beta back to an older version.
+test('provenHead never goes past the version served', () => {
+  const got = provenHead(
+    runsOf([
+      [50, 'e', 'failure'],
+      [40, 'd', null],
+      [30, 'c', 'success'],
+    ]),
+    'd',
   );
-  const { gate: ahead, read } = gateOver(SHA_21263);
-  assert.equal(ahead.ok, true, ahead.why);
-  assert.deepEqual(read, [21298]);
-  assert.equal(gateOver(SHA_21298).gate.ok, true, 'the build served itself');
+  assert.equal(got.sha, 'd');
+  assert.match(got.why, /none after it on main has passed everything yet/);
 });
 
-// Catches: the first run on main that leaves hidden screens' tests for the night refuses every new build, so the beta stops
-// updating (run 29514, 312 steps, 18 Dec 2026); a step the run did run and lose must still hold it.
-test('#16127: a money step whose test waits for the night run is not lost, one that ran and failed is', () => {
-  const over = (leftForNight) => {
-    const target = history([[RUN_21298, ['J-agents-21#2']]]);
-    target.runs[RUN_21298.id].leftForNight = leftForNight;
-    const served = history([[RUN_PASSED, ['J-agents-21#2', 'J-agents-21#3']]]);
-    return gateOver(SHA_PASSED, { histories: { [RUN_21298.id]: target, [RUN_PASSED.id]: served } }).gate;
-  };
-  assert.equal(over(['J-agents-21#3']).ok, true, over(['J-agents-21#3']).why);
-  assert.deepEqual(over(['J-agents-21#1']).lost, ['J-agents-21#3']);
+// Catches: the beta sleeping through a version whose CI ended after its walks.
+test('a new version wakes the beta when the last of its checks passes, and only then', async () => {
+  let runs = runsOf([[30, 'c', 'success']]);
+  const look = host.provenLook(async (p) => ({
+    status: 200,
+    tag: null,
+    body: JSON.stringify({ workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] }),
+  }));
+  await look.mark();
+  assert.equal(await look.finished(), false);
+  const walked = [
+    [40, 'd', 'success'],
+    [30, 'c', 'success'],
+  ];
+  runs = runsOf(walked, [
+    [40, 'd', null],
+    [30, 'c', 'success'],
+  ]);
+  assert.equal(await look.finished(), false, 'its CI is still running');
+  runs = runsOf(walked);
+  assert.equal(await look.finished(), true);
 });
 
-test('#14660: a target nothing judged is refused; a served build with no run at all is no reason to stay; unread passes refuse', () => {
-  assert.match(
-    gateOver(SHA_PASSED, { runsBySha: { [SHA_PASSED]: RUN_PASSED } }).gate.why,
-    /^3a7508e91 has no finished journeys run on main/,
-  );
-  assert.equal(
-    gateOver(SHA_PASSED, { histories: { [RUN_PASSED.id]: history([[RUN_PASSED, []]]) } }).gate.ok,
-    false,
-    'no stored passes on the target',
-  );
-  const unjudged = gateOver('e'.repeat(40)).gate;
-  assert.equal(unjudged.ok, true);
-  assert.match(unjudged.why, /has no finished journeys run to compare/);
-  const servedUnread = gateOver(SHA_PASSED, { histories: { [RUN_21298.id]: history([[RUN_21298, []]]) } }).gate;
-  assert.equal(servedUnread.ok, false);
-  assert.match(servedUnread.why, /run 21000 on the build served, ddddddddd, stored no passes/);
-  assert.deepEqual(host.moneyLost(['J-new-01#1', 'J-charts-desk-01#1'], [], MONEY), ['J-new-01#1']);
-});
-
-test('#14660: provenHead keeps a judged head the money gate refuses, marked `stay`, so the beta stays and says why', () => {
-  const runs = [{ id: 2, run_number: 20, head_sha: 'b', status: 'completed', conclusion: 'failure' }];
-  const reportsOf = () => ({ jobs: [{ name: 'Journeys (shard 1 of 1)' }], artifacts: ['real-app-journeys', 'real-app-journeys-shard-1'] });
-  const got = provenHead(runs, reportsOf, () => ({ ok: false, why: '1 money step lost' }));
-  assert.deepEqual([got.sha, got.run, got.stay], ['b', 20, true]);
-  assert.equal(got.why, "main's newest finished journeys run, 20, is refused: 1 money step lost");
-  assert.equal(provenHead(runs, reportsOf, () => ({ ok: true })).stay, undefined);
-});
-
-test('#14660: a round whose judged head loses a money step stays where it is, and status says why', async () => {
-  const paths = home();
-  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
-  const why =
-    "main's newest finished journeys run, 7, is refused: 1 money step that passed on run 6 (the build served, aaaaaaaaa) did not pass on run 7 (bbbbbbbbb): J-agents-21#3; the beta stays on aaaaaaaaa";
-  const { io, seen } = fakes(paths, { proven: { sha: NEW, run: 7, stay: true, why } });
-  const end = await round(paths, io);
-  assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
-  assert.equal(end.state, 'up');
-  assert.equal(end.sha, OLD);
-  assert.equal(end.why, why);
-  assert.match(
-    statusLine(readStatus(paths)),
-    /^up: serves aaaaaaaaa; main is at bbbbbbbbb; main's newest finished journeys run, 7, is refused: .*J-agents-21#3/,
-  );
-});
-
-test('#14660: `back` and `keep` to a commit that loses a money step are refused: the ask ends and the beta stays', async () => {
-  const no = (sha, served) => ({ ok: false, why: `${sha.slice(0, 9)} loses J-agents-21#3 over ${served.slice(0, 9)}` });
+test('#14660: `back` and `keep` to a version that did not pass everything are refused: the ask ends and the beta stays', async () => {
+  const no = (sha) => host.passedAll(sha, runsOf([[6, sha, 'failure']]));
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
   fs.writeFileSync(paths.served, JSON.stringify({ good: NEW, refused: null }));
@@ -714,7 +668,7 @@ test('#14660: `back` and `keep` to a commit that loses a money step are refused:
   assert.ok(!steps(seen).includes('checkout'), 'the checkout does not move');
   assert.equal(back.sha, NEW);
   assert.equal(back.held ?? null, null);
-  assert.equal(back.why, 'back to aaaaaaaaa is refused: aaaaaaaaa loses J-agents-21#3 over bbbbbbbbb');
+  assert.equal(back.why, 'back to aaaaaaaaa is refused: real-app-journeys.yml ended failure on aaaaaaaaa (run 6)');
   assert.equal(fs.existsSync(paths.backTo), false, 'the ask is used once');
   assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'no hold kept');
 
@@ -724,7 +678,7 @@ test('#14660: `back` and `keep` to a commit that loses a money step are refused:
   const keep = await round(other, fakes(other, { head: OLD, target: OLD, gate: no }).io);
   assert.equal(keep.sha, OLD);
   assert.equal(keep.kept ?? null, null);
-  assert.equal(keep.why, 'keep to ccccccccc is refused: ccccccccc loses J-agents-21#3 over aaaaaaaaa');
+  assert.equal(keep.why, 'keep to ccccccccc is refused: real-app-journeys.yml ended failure on ccccccccc (run 6)');
   assert.equal(fs.existsSync(other.keep), false, 'the keep is removed');
   assert.match(fs.readFileSync(other.log, 'utf8'), /keep to ccccccccc is refused/);
 });
