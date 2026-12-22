@@ -174,6 +174,14 @@ export function takingIn(prices: readonly number[], under?: Provider): (original
   };
 }
 
+export function clearTopOf(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
+  if (!value.endsWith('rem')) return 0;
+  const px = parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
+  return Number.isFinite(px) ? px : 0;
+}
+
 export function clearingTop(above: () => number): Provider {
   return (original) => {
     const base = original();

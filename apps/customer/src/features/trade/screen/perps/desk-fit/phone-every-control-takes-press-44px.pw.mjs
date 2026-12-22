@@ -1,4 +1,4 @@
-import { openDesk, routeDeskSettings, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, routeDeskAlerts, routeDeskSettings, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING } from '../../../../../../tests/demo-world/page.mjs';
 
@@ -64,4 +64,36 @@ test('desk at 390x844: every control of the Trade layout and of its settings tak
     await expect(page.getByTestId(`perps-settings-${id}`)).toBeVisible();
     await holds(`Settings, ${id}`, '[data-testid="perps-settings"]', 7);
   }
+});
+
+// Catches: an alert's keys, fields, tabs and price steps drawn at the desktop's size on a phone, where a finger misses them;
+// the check above opens every other part of the desk and never the alerts.
+test('desk at 390x844: every control of the alerts takes a press 44px wide and tall, in the list and in the form', async ({ page }) => {
+  let store;
+  await openDesk(page, 390, 844, async () => {
+    store = await routeDeskAlerts(page);
+  });
+  const bell = page.getByTestId('perps-alerts-bell');
+  if (!(await bell.isVisible())) await page.getByTestId('perps-bar-more').click();
+  await bell.click();
+  const list = page.getByTestId('perps-alerts');
+  const form = page.getByTestId('perps-alert-dialog');
+  const holds = async (where, root, least) => {
+    const { checked, missed } = await pressAll(page, `[data-testid="${root}"]`);
+    expect.soft(missed, where).toEqual([]);
+    expect(checked, where).toBeGreaterThan(least);
+  };
+  await page.getByTestId('perps-alerts-new').click();
+  await holds('New alert', 'perps-alert-dialog', 10);
+  await form.getByRole('textbox', { name: 'Target price' }).fill('61000');
+  await form.getByTestId('perps-alert-save').click();
+  await expect(form).toHaveCount(0);
+  expect(store.writes).toHaveLength(1);
+  await expect(list.getByTestId('perps-alert-row')).toHaveCount(1);
+  await holds('Manage', 'perps-alerts', 6);
+  await list.getByRole('button', { name: /^Edit the alert/ }).click();
+  await holds('Edit', 'perps-alert-dialog', 9);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await list.getByRole('tab', { name: 'Activity' }).click();
+  await holds('Activity', 'perps-alerts', 3);
 });
