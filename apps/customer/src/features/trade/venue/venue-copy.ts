@@ -231,9 +231,12 @@ export const venueCopy = defineCopy('trade.venue', {
     'On {venue}, your wallet cannot sign orders on its network. A trading session key made on this device signs your orders, cancels and closes, with no wallet prompt. Your wallet signs one approval for it; the key can trade and can never withdraw or approve.',
   'Session start': 'Start trading session',
   'Session starting': 'Approve in your wallet…',
-  'Session offer':
-    'One wallet approval signs your orders for {hours} hours. This page holds it: with the desk open in a second tab, it survives a reload.',
-  'Session ends soon': 'Your trading session ends at {time}. It keeps running until you approve a new one.',
+  'Session offer': {
+    one: 'One wallet approval signs your orders for {count} hour. This page holds it: with the desk open in a second tab, it survives a reload.',
+    other:
+      'One wallet approval signs your orders for {count} hours. This page holds it: with the desk open in a second tab, it survives a reload.',
+  },
+  'Session ends at': 'Your trading session ends at {time}. It keeps running until you approve a new one.',
   'Session start new': 'Start a new one',
   'Session not now': 'Not now',
   'Session end': 'End trading session',
