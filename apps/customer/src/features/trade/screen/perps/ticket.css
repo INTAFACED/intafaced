@@ -40,24 +40,23 @@
 }
 
 /* Over the desk it holds the order alone, as S13 (issue 14362): what the docked panel shows under the order (the wallet,
-   the trading session, margin and leverage, the venue's balances) folds under one key at its foot, drawn only when the
+   the trading session, the venue's balances) folds under one key at its foot, drawn only when the
    box has them. The order takes the height of its own rows, no more than the window's room less the card's top, title
    and key (9rem); past that only its fields scroll, never under 12rem, so its foot and Review stay in view (issue 12756). */
-.pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-testid='venue-ticket'] ~ *,
-.pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-testid='venue-margin'] {
+.pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-lit-part='ticket'] ~ * {
   display: none;
 }
 @container room (min-width: 1024px) {
-  .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+  .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] [data-lit-part='ticket'] {
     min-block-size: 0;
-    max-block-size: calc(var(--pdt-room) - 7.875rem);
+    max-block-size: calc(var(--pdt-room) - 7.5625rem);
   }
-  .pd [data-testid='perps-floating-ticket'] [data-testid='venue-ticket'] > .pdt-fields {
+  .pd [data-testid='perps-floating-ticket'] [data-lit-part='ticket'] > .pdt-fields {
     flex: 0 1 auto;
     min-block-size: 10.5rem;
   }
 }
-.pd [data-testid='perps-floating-ticket']:not(:has([data-testid='venue-ticket'] ~ *)) > .lo-ticket-more {
+.pd [data-testid='perps-floating-ticket']:not(:has([data-lit-part='ticket'] ~ *)) > .lo-ticket-more {
   display: none;
 }
 .pd [data-testid='perps-floating-ticket'] > .lo-ticket-more {
@@ -72,13 +71,13 @@
 }
 
 /* The ticket lies flat in its panel, its fields in one tight column. */
-.pd [data-testid='venue-ticket'],
+.pd [data-lit-part='ticket'],
 .pd .pdt-fields {
   display: flex;
   flex-direction: column;
   gap: var(--pdt-row-gap);
 }
-.pd [data-testid='perps-ticket'] [data-testid='venue-ticket'],
+.pd [data-testid='perps-ticket'] [data-lit-part='ticket'],
 .pd [data-testid='perps-ticket'] .pdt-fields {
   font-size: var(--lit-type-body-size);
 }
@@ -92,13 +91,13 @@
   .pd-panel[data-type='order-entry'] > .pd-panel-body {
     container: pdt-column / size;
   }
-  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+  .pd [data-testid='perps-ticket'] [data-lit-part='ticket'] {
     min-block-size: 100cqb;
   }
-  .pd [data-testid='venue-ticket'] > * {
+  .pd [data-lit-part='ticket'] > * {
     flex: none;
   }
-  .pd [data-testid='venue-ticket'] > .pdt-fields {
+  .pd [data-lit-part='ticket'] > .pdt-fields {
     flex: 1 0 max(10.5rem, var(--pdt-fields-least, 0rem));
     min-block-size: 0;
     max-block-size: max-content;
@@ -106,13 +105,13 @@
     overscroll-behavior: contain;
   }
   /* A note under a field is never squeezed: squeezed to one line, its second lay over the name of the field under it. */
-  .pd [data-testid='venue-ticket'] > .pdt-fields > :is(.lt-note, .pdt-size-says, .pdt-exit-says) {
+  .pd [data-lit-part='ticket'] > .pdt-fields > :is(.lt-note, .pdt-size-says, .pdt-exit-says) {
     flex: none;
   }
 }
 
 /* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */
-.pd [data-testid='venue-ticket'] > .lt-panel-title {
+.pd [data-lit-part='ticket'] > .lt-panel-title {
   position: absolute;
   inline-size: 0.0546875rem;
   block-size: 0.0546875rem;
@@ -166,6 +165,9 @@
   max-inline-size: 100cqi;
   max-block-size: none;
 }
+.pd [data-testid='venue-order-types'] .lt-select-list [role='option'] {
+  padding-block: 0.25rem;
+}
 
 /* Size from my risk: its words at the start, the switch at the end, as every row. */
 .pd [data-testid='perps-ticket'] .xd-switch-row {
@@ -181,7 +183,8 @@
   align-items: center;
   column-gap: 0.65625rem;
 }
-.pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span) {
+.pd [data-testid='perps-ticket'] .lt-field > :is(label, span):first-child {
+  align-self: var(--pdt-words-at, auto);
   grid-column: 1;
   color: var(--lit-text-1);
   font-size: var(--lit-type-body-size);
@@ -250,15 +253,15 @@
 
 /* The notes under a field (size from risk, the price band, the slippage cap) sit under the control, small and quiet. The
    ticket's own sizes reach only the perp ticket; the spot desk's ticket keeps the size it inherits (pull request 14392). */
-.pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-note,
-.pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
+.pd :is([data-lit-part='ticket'], .pdt-fields) > .lt-note,
+.pd :is([data-lit-part='ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
 .pd .pdt-fields > [data-testid='venue-price-band'] {
   margin: 0;
   color: var(--lit-text-3);
   line-height: 1.35;
 }
-.pd [data-testid='perps-ticket'] :is([data-testid='venue-ticket'], .pdt-fields) > .lt-note,
-.pd [data-testid='perps-ticket'] :is([data-testid='venue-ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
+.pd [data-testid='perps-ticket'] :is([data-lit-part='ticket'], .pdt-fields) > .lt-note,
+.pd [data-testid='perps-ticket'] :is([data-lit-part='ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
 .pd [data-testid='perps-ticket'] .pdt-fields > [data-testid='venue-price-band'] {
   font-size: var(--lit-type-caption-size);
 }
@@ -291,15 +294,16 @@
   color: var(--lit-text-1);
   font-variant-numeric: tabular-nums;
 }
-/* A refusal or error under the foot reads in the down colour, its words plain. */
-.pd [data-testid='venue-ticket'] > .lt-callout-bad {
+/* A refusal or error, under the foot or right above its keys, reads in the down colour, its words plain. */
+.pd [data-lit-part='ticket'] > .lt-callout-bad,
+.pd [data-lit-part='go'] > .lt-callout-bad {
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
   color: var(--lit-down-text);
 }
-.pd [data-testid='perps-ticket'] [data-testid='venue-ticket'] > .lt-callout-bad {
+.pd [data-testid='perps-ticket'] [data-lit-part='ticket'] > .lt-callout-bad {
   font-size: var(--lit-type-body-size);
 }
 
@@ -357,8 +361,8 @@
 .pd [data-testid='perps-ticket'] .lt-field > small[role='alert'] {
   grid-column: 1 / -1;
 }
-.pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
-  align-self: end;
+.pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) {
+  --pdt-words-at: end;
 }
 .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
 .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
@@ -390,6 +394,31 @@
   justify-content: flex-end;
   gap: 0.5rem;
 }
+/* A key that can't send yet still takes a press: it says beside the box what is missing, so it looks like a key, not like an off one. */
+.pd .pdt-keys > button[data-lit-order-side][aria-disabled='true']:not([aria-busy='true']) {
+  background: color-mix(in srgb, var(--lt-order-ink) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lt-order-ink) 22%, transparent);
+  color: var(--lt-order-ink);
+  cursor: pointer;
+}
+
+/* A docked column too narrow to hold both prices beside the box (283px at 1440x900): the bid and ask take the row's whole
+   width under it, so a price never ends one line and starts the next. */
+@container pdt-column (max-width: 22rem) {
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    row-gap: 0.21875rem;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) {
+    --pdt-words-at: center;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(.lt-field-row, input, select),
+  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])):has(> select)::after {
+    grid-row: 1;
+  }
+  .pd [data-testid='perps-ticket'] .lt-field > small {
+    grid-column: 1 / -1;
+  }
+}
 
 /* A phone, or a narrow window: the controls take the row's width under their words. */
 @container room (max-width: 1023px) {
@@ -406,8 +435,7 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.21875rem;
   }
-  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
-  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+  .pd [data-testid='perps-ticket'] .lt-field > :is(label, span):first-child {
     grid-column: 1;
     grid-row: 1;
     align-self: end;
@@ -435,8 +463,7 @@
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.21875rem;
   }
-  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span),
-  .pd [data-testid='perps-ticket'] .lt-field:has(> small:not([role='alert'])) > :is(label, span) {
+  .pd [data-testid='perps-ticket'] .lt-field > :is(label, span):first-child {
     grid-column: 1;
     grid-row: 1;
     align-self: end;
@@ -470,6 +497,14 @@
 }
 .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
   min-block-size: var(--pd-touch);
+}
+@container room (min-width: 1024px) {
+  @media (pointer: fine) {
+    .pd [data-testid='perps-ticket'] .lt-disclosure-head > button {
+      min-block-size: 1.75rem;
+      border-radius: var(--pdt-radius);
+    }
+  }
 }
 
 /* The desktop ticket's own rows. Every control is one height and stands in one column at the end of its row: the size
@@ -523,6 +558,40 @@
 }
 .pd [data-testid='perps-ticket'] .pdt-size:has(select) > .lt-field:first-child input {
   padding-inline-end: 4.5rem;
+}
+.pd .pdt-session {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  margin: 0 0 calc(0.25rem - var(--pdt-row-gap));
+  padding: 0 0 0.375rem;
+  border: 0;
+  border-block-end: 1px solid var(--lit-line);
+  background: none;
+}
+.pd .pdt-session button {
+  min-block-size: 1.75rem;
+}
+.pd .pdt-session:not(:has(> :is([data-session='none'], [data-session='ending']))) > p {
+  grid-column: 1 / -1;
+}
+.pd .pdt-session > :is(p:not([data-session]), a) {
+  grid-column: 1 / -1;
+}
+.pd .pdt-session p {
+  margin: 0;
+  color: var(--lit-text-2);
+}
+.pd .pdt-session p.lt-refusal {
+  color: var(--lit-down-text);
+}
+.pd .pdt-session-keys {
+  display: flex;
+  gap: 0.375rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-size[data-default] > .lt-field:first-child input {
+  color: var(--lit-text-2);
 }
 .pd [data-testid='perps-ticket'] .pdt-size > .lt-field + .lt-field > span {
   position: absolute;
@@ -588,30 +657,6 @@
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
 }
-.pd [data-testid='perps-ticket'] .pdt-exit-unit > [role='group'] {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  grid-auto-flow: column;
-  gap: 0;
-  padding: 0.125rem;
-  border-radius: var(--pdt-radius);
-  background: var(--lit-solid-bg-raised);
-  box-shadow: none;
-}
-.pd [data-testid='perps-ticket'] .pdt-exit-unit button {
-  min-block-size: 1.375rem;
-  padding: 0;
-  border-radius: 0.1875rem;
-  background: none;
-  box-shadow: none;
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-caption-size);
-}
-.pd [data-testid='perps-ticket'] .pdt-exit-unit button[aria-pressed='true'] {
-  background: var(--lit-secondary-bg);
-  color: var(--lit-text-1);
-  font-weight: 700;
-}
 .pd [data-testid='perps-ticket'] .pdt-fields > .pdt-exit-says {
   display: flex;
   flex-wrap: wrap;
@@ -671,4 +716,533 @@
   color: var(--lit-text-2);
   font-size: var(--lit-type-caption-size);
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The one order ticket on a computer, for perpetuals and spot, docked, over the desk or before a wallet is connected
+ * (Summit design pass, section 6). A field is 30 high, its words in one column 106 wide and its control in the rest, 6
+ * under the one before; a new group stands 10 under. In a short panel both get tighter. A key is coloured only when what
+ * it opens is ready; one that would ask for something first is neutral.
+ */
+:root[data-product] .pd[data-summit-surface] [data-testid='perps-ticket'] {
+  font-variant-numeric: tabular-nums;
+  & > .pd-panel-body > * {
+    --pdt-control-h: 1.875rem;
+    --pdt-words-w: 6.625rem;
+    --pdt-row-gap: 0.375rem;
+    --pdt-group-gap: 0.625rem;
+    --pdt-radius: 0.25rem;
+    @container pdt-column (height < 46rem) {
+      --pdt-control-h: 1.75rem;
+      --pdt-row-gap: 0.25rem;
+      --pdt-group-gap: 0.4375rem;
+    }
+    /* On a wide panel words and controls stay one block; nothing in it grows. */
+    @container pdt-column (width > 360px) {
+      inline-size: 100%;
+      max-inline-size: 25rem;
+      margin-inline: auto;
+    }
+    @container pdt-column (width < 270px) {
+      --pdt-words-w: 5.375rem;
+    }
+  }
+  & :is([data-lit-part='ticket'], [data-testid='venue-ticket-preview']) {
+    gap: var(--pdt-row-gap);
+    margin: 0;
+    padding: 0.75rem 0 0.5rem;
+    background: transparent;
+    @container pdt-column (height < 46rem) {
+      padding-block: 0.5rem 0.25rem;
+    }
+  }
+  & [data-testid='venue-ticket-preview'] {
+    display: flex;
+    flex-direction: column;
+    border: 0;
+    box-shadow: none;
+  }
+  & .pdt-fields {
+    gap: var(--pdt-row-gap);
+    scrollbar-width: thin;
+    scrollbar-color: var(--ds-summit-scroll) transparent;
+  }
+
+  /* Which side, and the leverage it takes, on one line. */
+  & .pdt-head {
+    min-block-size: 1.75rem;
+    margin-block-end: 0.125rem;
+  }
+  & [data-lit-part='sides'] {
+    flex: 0 0 7.875rem;
+    align-self: flex-start;
+    inline-size: 7.875rem;
+    block-size: 1.75rem;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border-radius: 0.25rem;
+    background: var(--ds-summit-wash);
+    /* Half a 2560 screen: the leverage beside the sides stays whole. */
+    @container pdt-column (width < 270px) {
+      flex-basis: 6.5rem;
+      inline-size: 6.5rem;
+    }
+    & > button {
+      block-size: 1.5rem;
+      min-block-size: 0;
+      padding: 0;
+      border-radius: 0.1875rem;
+      background: none;
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-label-size);
+      font-weight: 540;
+      &[aria-pressed='true'] {
+        --pdt-side: var(--lit-up-text);
+        background: color-mix(in srgb, var(--pdt-side) 10%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pdt-side) 52%, transparent);
+        color: var(--pdt-side);
+        font-weight: 600;
+      }
+      &:last-child[aria-pressed='true'] {
+        --pdt-side: var(--lit-down-text);
+      }
+    }
+  }
+  & .pdt-head > [data-testid='venue-ticket-leverage'] {
+    flex-wrap: nowrap;
+    gap: 0;
+    & > .lt-strong {
+      overflow: hidden;
+      color: var(--ds-summit-text);
+      font-weight: 510;
+      text-overflow: ellipsis;
+    }
+    & > button {
+      flex: none;
+      padding-inline: 0.5rem 0;
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 510;
+    }
+  }
+
+  /* The order types: words over one line, the chosen one underlined. */
+  & [data-lit-part='types'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0 1.125rem;
+    min-block-size: 2rem;
+    margin-block-end: 0.25rem;
+    border-block-end: 1px solid var(--ds-summit-line);
+    & .lt-tabs {
+      flex: 0 1 auto;
+      gap: 0 1.125rem;
+      border: 0;
+    }
+    & :is(.sm-switch, .lt-tab) {
+      block-size: 2rem;
+      min-block-size: 0;
+      padding: 0;
+      border: 0;
+      border-block-end: 0.125rem solid transparent;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-label-size);
+      font-weight: 510;
+      cursor: pointer;
+      &:hover {
+        color: var(--ds-summit-text);
+      }
+      &:is([aria-pressed='true'], [aria-selected='true']) {
+        border-color: var(--ds-summit-text);
+        color: var(--ds-summit-text);
+        font-weight: 560;
+      }
+      &::after {
+        content: none;
+      }
+    }
+    & > .lt-select {
+      flex: 1;
+      inline-size: auto;
+      min-inline-size: 4.6875rem;
+    }
+    & .lt-select-button {
+      min-block-size: 1.75rem;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-label-size);
+      font-weight: 510;
+      & > :last-child {
+        inline-size: 0.375rem;
+        block-size: 0.375rem;
+        margin-inline-end: 0.125rem;
+        border-width: 0 1px 1px 0;
+        translate: 0 -0.125rem;
+      }
+    }
+    @container pdt-column (height < 46rem) {
+      min-block-size: 1.75rem;
+      & :is(.sm-switch, .lt-tab) {
+        block-size: 1.75rem;
+      }
+    }
+  }
+
+  /* One field: its words, then its control, then what is true of it across the whole row. */
+  & .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))),
+  & :is(.pdt-size, .pdt-exit-unit) {
+    grid-template-columns: var(--pdt-words-w) minmax(0, 1fr);
+    gap: 0.375rem 0;
+    align-items: center;
+    @container pdt-column (max-width: 14rem) {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0.1875rem;
+    }
+  }
+  /* A rule in more words than a control holds has the whole row under its name. */
+  & .lt-field[data-testid='venue-self-trade']:not(:has(> input)) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    row-gap: 0.1875rem;
+  }
+  & .lt-field > :is(label, span),
+  & .pdt-exit-unit > span {
+    padding-inline-end: 0.5rem;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-label-size);
+    font-weight: 470;
+    line-height: 1rem;
+  }
+  & .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
+    min-block-size: var(--pdt-control-h);
+    border: 1px solid var(--ds-summit-line);
+    border-radius: var(--pdt-radius);
+    background-color: var(--ds-summit-field);
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-body-size);
+    font-weight: 510;
+    &::placeholder {
+      color: var(--ds-summit-muted);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 470;
+      opacity: 1;
+    }
+    &:hover:not(:disabled, :read-only, :focus-visible) {
+      border-color: var(--ds-summit-border-strong);
+    }
+    &:is(:focus, :focus-visible) {
+      border-color: transparent;
+      outline: 2px solid var(--lit-focus);
+      outline-offset: -1px;
+    }
+    &[aria-invalid='true'] {
+      border-color: var(--lit-down-text);
+    }
+  }
+  & [data-testid^='venue-ticket-']:is(input)::placeholder {
+    text-align: end;
+  }
+  & .lt-field > select {
+    font-size: var(--lit-type-label-size);
+    @container pdt-column (width < 270px) {
+      padding-inline-end: 1.25rem;
+    }
+  }
+  & .lt-field:has(> select)::after {
+    @container pdt-column (width < 270px) {
+      margin-inline-end: 0.5rem;
+    }
+  }
+  & .lt-field > .lt-field-row:has(> .lt-field-steps) {
+    border: 1px solid var(--ds-summit-line);
+    background: var(--ds-summit-field);
+    &:has(input:focus-visible) {
+      border-color: transparent;
+      outline: 2px solid var(--lit-focus);
+      outline-offset: -1px;
+    }
+    & input {
+      min-block-size: calc(var(--pdt-control-h) - 0.125rem);
+      border: 0;
+      background: none;
+      outline: none;
+    }
+  }
+  & .lt-field > .lt-field-row > .lt-field-steps > button {
+    inline-size: 1.5rem;
+    border-inline-start: 1px solid var(--ds-summit-line);
+    color: var(--ds-summit-text);
+  }
+  /* Bid and Ask stand under the whole row at every width, so the words keep to the middle of their box. */
+  & .lt-field:has(> small:not([role='alert'])) {
+    --pdt-words-at: center;
+    & > :is(.lt-field-row, input, select),
+    &:has(> select)::after {
+      grid-row: 1;
+    }
+  }
+  & .lt-field > small:not([role='alert']) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    grid-column: 1 / -1;
+    grid-row: auto;
+    margin: 0;
+    padding: 0;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 470;
+    line-height: 1rem;
+    text-align: start;
+  }
+  & .lt-field > small[role='alert'] {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    line-height: 1rem;
+  }
+  & .pdt-fields > .lt-field:has(> small),
+  & .pdt-fields > .pdt-exit-unit {
+    margin-block-start: calc(var(--pdt-group-gap) - var(--pdt-row-gap));
+  }
+  & .pdt-size > .lt-field + .lt-field > select {
+    min-block-size: calc(var(--pdt-control-h) - 0.25rem);
+    margin-inline-end: 0.125rem;
+    border: 0;
+    background: none;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 510;
+  }
+  & .pdt-shares > button {
+    min-block-size: 1.5rem;
+    background: var(--ds-summit-field);
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 540;
+    &[aria-pressed='true'] {
+      border-color: transparent;
+      background: color-mix(in srgb, var(--ds-summit-text) 16%, transparent);
+      color: var(--ds-summit-text);
+      font-weight: 600;
+    }
+  }
+  & .pdt-fields > :is(.pdt-shares, .pdt-size-says, .pdt-exit-says, .lt-note-bad, .lt-callout-bad) {
+    margin-block-start: 0;
+  }
+  & :is(.pdt-size-says, .pdt-exit-says, .lt-note) {
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 470;
+    line-height: 1rem;
+  }
+  & .pdt-fields > .pdt-size-says {
+    min-block-size: 1rem;
+  }
+  & :is(.lt-note-bad, [role='alert']) {
+    color: var(--lit-down-text);
+  }
+  & .pdt-exit-unit > [role='group'] {
+    justify-self: end;
+    @container pdt-column (max-width: 14rem) {
+      justify-self: start;
+    }
+  }
+
+  /* A choice that is on or off: a 14 mark on a line 24 high. */
+  & .pdt-fields .lt-field:has(> input:is([type='checkbox'], [type='radio'])) {
+    min-block-size: 1.5rem;
+    margin-block: calc(var(--pdt-group-gap) - var(--pdt-row-gap)) 0;
+    gap: 0.5rem;
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-label-size);
+    font-weight: 470;
+    & > input {
+      flex: none;
+      inline-size: 0.875rem;
+      block-size: 0.875rem;
+      min-inline-size: 0;
+      min-block-size: 0;
+      margin: 0;
+      box-shadow: inset 0 0 0 1px var(--ds-summit-muted);
+    }
+  }
+
+  /* What folds: its chevron, its name, and what is set in it now. */
+  & .sm-leverage {
+    margin-block-start: calc(var(--pdt-group-gap) - var(--pdt-row-gap));
+    border-block-start: 1px solid var(--ds-summit-line);
+    & > summary {
+      min-block-size: 1.875rem;
+    }
+    & > :not(summary) {
+      margin-inline-start: 0;
+    }
+    & + .lt-disclosure {
+      margin-block-start: calc(0rem - var(--pdt-row-gap));
+    }
+  }
+  & .lt-disclosure {
+    border-color: var(--ds-summit-line);
+    & > * {
+      border-block-end: 0;
+    }
+    & h3 {
+      font-size: var(--lit-type-label-size);
+      font-weight: 510;
+      line-height: 1rem;
+    }
+    & h3 > button {
+      justify-content: flex-start;
+      gap: 0.375rem;
+      min-block-size: 1.875rem;
+      color: var(--ds-summit-text);
+      &::before {
+        content: '';
+        flex: none;
+        inline-size: 0.375rem;
+        block-size: 0.375rem;
+        margin-inline: 0.0625rem 0.3125rem;
+        border: solid var(--ds-summit-secondary);
+        border-width: 0.09375rem 0.09375rem 0 0;
+        rotate: 45deg;
+      }
+      &[aria-expanded='true']::before {
+        rotate: 135deg;
+      }
+      &::after {
+        content: none;
+      }
+      & > small {
+        margin-inline-start: auto;
+        color: var(--ds-summit-secondary);
+        font-size: var(--lit-type-micro-size);
+        font-weight: 470;
+      }
+    }
+  }
+
+  /* What it costs, then the two keys. */
+  & .xd-ticket-go {
+    gap: 0;
+    padding-block: 0.25rem 0;
+    border-block-start: 1px solid var(--ds-summit-line);
+    background: transparent;
+    & > .lt-callout-bad {
+      margin-block-start: 0.375rem;
+      font-size: var(--lit-type-label-size);
+      line-height: 1rem;
+    }
+    & > * + .pdt-estimate {
+      margin-block-start: 0.375rem;
+      padding-block-start: 0.375rem;
+      border-block-start: 1px solid var(--ds-summit-line);
+    }
+    & .lt-kv > div {
+      min-block-size: 1.3125rem;
+      line-height: 1rem;
+    }
+    & .lt-kv > div {
+      @container pdt-column (width < 270px) {
+        column-gap: 0.25rem;
+      }
+    }
+    & .lt-kv :is(dt, .lt-kv-note) {
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 470;
+      line-height: 1rem;
+    }
+    & .lt-kv dd > bdi {
+      color: var(--ds-summit-text);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 510;
+    }
+    & .lt-kv [data-unset] dd > bdi {
+      color: var(--ds-summit-secondary);
+    }
+    & .pdt-estimate > * {
+      min-block-size: 1.3125rem;
+      margin: 0;
+      font-size: var(--lit-type-micro-size);
+      line-height: 1.3125rem;
+      & > :first-child {
+        color: var(--ds-summit-secondary);
+        font-weight: 470;
+      }
+      & > .lt-num {
+        color: var(--ds-summit-text);
+        font-weight: 510;
+      }
+    }
+    & .pdt-estimate > :first-child {
+      font-size: var(--lit-type-body-size);
+      & > * {
+        color: var(--ds-summit-text);
+        font-weight: 600;
+      }
+    }
+    & [data-testid='perps-ticket-cost']:not([data-value]),
+    & [data-testid='spot-ticket-worth']:not([data-value]) {
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 470;
+    }
+  }
+  & .pdt-keys {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.375rem;
+    margin-block-start: 0.625rem;
+    & > :is(button, a) {
+      min-block-size: 2rem;
+      block-size: 2rem;
+      border-radius: var(--pdt-radius);
+      font-size: var(--lit-type-body-size);
+      font-weight: 570;
+    }
+    & > [data-lit-order-side] {
+      --pdt-side: var(--lit-up-text);
+      background: color-mix(in srgb, var(--pdt-side) 10%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pdt-side) 52%, transparent);
+      color: var(--pdt-side);
+      opacity: 1;
+      &[data-lit-order-side='sell'] {
+        --pdt-side: var(--lit-down-text);
+      }
+      &:not([data-blocked], :disabled):is(:hover, :focus-visible) {
+        background: color-mix(in srgb, var(--pdt-side) 18%, transparent);
+      }
+      &:is([data-blocked], :disabled) {
+        background: var(--ds-summit-wash);
+        box-shadow: inset 0 0 0 1px var(--ds-summit-rim);
+        color: var(--ds-summit-secondary);
+      }
+    }
+    @container pdt-column (height < 46rem) {
+      margin-block-start: 0.375rem;
+    }
+  }
+
+  /* What stands after the key: the session, the wallet and the balances, each folded to one line. */
+  & [data-lit-part='ticket'] ~ * {
+    margin-block-start: 0;
+    border-block-start: 1px solid var(--ds-summit-line);
+    font-size: var(--lit-type-label-size);
+  }
+  & [data-lit-part='ticket'] + * {
+    margin-block-start: 0.75rem;
+  }
+  & .pd-panel-body > .lt-stack {
+    gap: 0;
+  }
 }
