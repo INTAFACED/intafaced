@@ -1,5 +1,6 @@
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
+import { guardSchema, type Guard } from '@intafaced/contracts/actions/guard';
 import { claimRow } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
@@ -21,17 +22,17 @@ export interface StoredVenueAction {
   readonly signature: VenueSignature | null;
   readonly lastOutcome: VenueSubmitOutcome | null;
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
+  readonly guard?: Guard | null;
+}
+
+export interface PreparedWith {
+  readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
+  readonly guard?: Guard | null;
 }
 
 export interface PreparedActionStore {
   find(userId: string, businessKey: string): Promise<StoredVenueAction | null>;
-  insertOnce(
-    userId: string,
-    businessKey: string,
-    prepared: PreparedVenueAction,
-    at: Date,
-    builderFeeBases?: Readonly<Record<string, Amount>> | null,
-  ): Promise<StoredVenueAction>;
+  insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date, kept?: PreparedWith): Promise<StoredVenueAction>;
   signOnce(
     userId: string,
     businessKey: string,
@@ -41,6 +42,7 @@ export interface PreparedActionStore {
   ): Promise<StoredVenueAction>;
   claimMarkets(claim: MarketClaim, at: Date, until: Date): Promise<void>;
   releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
+  marketHolders(markets: readonly string[]): Promise<readonly MarketHolder[]>;
   abandonMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>): Promise<void>;
   recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
   listByPrefix(userId: string, prefix: string): Promise<readonly StoredVenueAction[]>;
@@ -299,7 +301,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     businessKey: string,
     prepared: PreparedVenueAction,
     at: Date,
-    builderFeeBases: Readonly<Record<string, Amount>> | null = null,
+    { builderFeeBases = null, guard = null }: PreparedWith = {},
   ) {
     const id = this.id(userId, businessKey);
     const existing = this.rows.get(id);
@@ -312,6 +314,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       signature: null,
       lastOutcome: null,
       builderFeeBases: builderFeeBases ? { ...builderFeeBases } : null,
+      guard,
     };
     this.rows.set(id, row);
     return row;
@@ -328,6 +331,10 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
 
   async claimMarkets(claim: MarketClaim, at: Date, until: Date) {
     this.holdMarkets(claim, at, until);
+  }
+
+  async marketHolders(markets: readonly string[]) {
+    return this.markets.filter((h) => markets.includes(h.market));
   }
 
   async releaseMarkets(holder: Pick<MarketClaim, 'userId' | 'businessKey'>) {
@@ -492,6 +499,7 @@ interface Row {
   signature: unknown;
   last_outcome: unknown;
   builder_fee_bases?: unknown;
+  guard?: unknown;
 }
 
 function fromRow(row: Row): StoredVenueAction {
@@ -503,6 +511,7 @@ function fromRow(row: Row): StoredVenueAction {
     signature: row.signature ? decodeVenueWire<VenueSignature>(row.signature) : null,
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
     builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
+    guard: row.guard ? guardSchema.parse(row.guard) : null,
   };
 }
 
@@ -605,7 +614,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async find(userId: string, businessKey: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, builder_fee_bases
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, builder_fee_bases, guard
       FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND business_key = ${businessKey}`;
     return rows[0] ? fromRow(rows[0]) : null;
@@ -616,13 +625,13 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     businessKey: string,
     prepared: PreparedVenueAction,
     at: Date,
-    builderFeeBases: Readonly<Record<string, Amount>> | null = null,
+    { builderFeeBases = null, guard = null }: PreparedWith = {},
   ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
     const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
     await this.sql`
-      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases)
-      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb)
+      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard)
+      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb)
       ON CONFLICT (user_id, business_key) DO NOTHING`;
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
@@ -649,6 +658,15 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async claimMarkets(claim: MarketClaim, at: Date, until: Date) {
     await this.onMarkets({ claim, at, until });
+  }
+
+  async marketHolders(markets: readonly string[]) {
+    return marketHolderRow
+      .array()
+      .parse(
+        await this
+          .sql`SELECT * FROM trade.user_venue_market_claims WHERE market = ANY(${this.sql.array([...markets])}) ORDER BY market, slot`,
+      );
   }
 
   async releaseMarkets({ userId, businessKey }: Pick<MarketClaim, 'userId' | 'businessKey'>) {

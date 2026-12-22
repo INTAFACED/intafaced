@@ -1,3 +1,4 @@
+import { coinFullName } from '../../../shared/coin-names';
 import { defineCopy } from '../../../shared/i18n';
 
 const messages = {
@@ -118,6 +119,13 @@ const messages = {
   Sui: 'Sui',
   Tether: 'Tether',
   'USD Coin': 'USD Coin',
+  XRP: 'XRP',
+  Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
   'Customise Home': 'Customise Home',
   'Customise hint': 'Show, hide and reorder Home tiles.',
   'Customise default unset': 'Reset restores standard order.',
@@ -254,6 +262,13 @@ export const homeCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCo
     Sui: 'Sui',
     Tether: 'Tether',
     'USD Coin': 'USD Coin',
+    XRP: 'XRP',
+    Purr: 'Purr',
+    Aave: 'Aave',
+    Cardano: 'Cardano',
+    Polkadot: 'Polkadot',
+    'NEAR Protocol': 'NEAR Protocol',
+    Uniswap: 'Uniswap',
     'No crypto yet': 'Tu cuenta está vacía. Deposita para empezar o recibe monedas de alguien en INTAFACED.',
     'Add money': 'Añadir dinero',
     'Watchlist hint': 'Marca una moneda con la estrella para crear tu propia lista de seguimiento.',
@@ -449,6 +464,13 @@ export const homeCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCo
     Sui: 'Sui',
     Tether: 'Tether',
     'USD Coin': 'USD Coin',
+    XRP: 'XRP',
+    Purr: 'Purr',
+    Aave: 'Aave',
+    Cardano: 'Cardano',
+    Polkadot: 'Polkadot',
+    'NEAR Protocol': 'NEAR Protocol',
+    Uniswap: 'Uniswap',
     'No crypto yet': 'Votre compte est vide. Faites un dépôt pour commencer, ou recevez des pièces de quelqu’un sur INTAFACED.',
     'Add money': 'Ajouter de l’argent',
     'Watchlist hint': 'Mettez une pièce en favori avec l’étoile pour créer votre propre liste de suivi.',
@@ -593,8 +615,15 @@ const assetNameKey = {
   SUI: 'Sui',
   USDT: 'Tether',
   USDC: 'USD Coin',
+  XRP: 'XRP',
+  PURR: 'Purr',
+  AAVE: 'Aave',
+  ADA: 'Cardano',
+  DOT: 'Polkadot',
+  NEAR: 'NEAR Protocol',
+  UNI: 'Uniswap',
 } as const satisfies Record<string, keyof typeof messages>;
 
 export function assetName(base: string, copy: Pick<ReturnType<typeof homeCopy.useCopy>, 't'>): string | null {
-  return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
+  return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : coinFullName(base);
 }

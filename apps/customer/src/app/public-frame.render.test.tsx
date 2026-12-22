@@ -34,7 +34,7 @@ afterEach(() => {
   host.remove();
 });
 
-async function open(path: string) {
+async function show(path: string) {
   history.replaceState(null, '', path);
   await act(async () =>
     root.render(
@@ -49,6 +49,10 @@ async function open(path: string) {
       </TestSessionProvider>,
     ),
   );
+}
+
+async function open(path: string) {
+  await show(path);
   await act(async () => {
     await vi.waitFor(() => expect(host.querySelector('.public-shell')).not.toBeNull());
   });
@@ -113,10 +117,15 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
   // Catches: a stranger's first page being the desk again, or Home answering them with only "Sign in to continue"
   it('opens Home for a signed-out visitor at /, with the ways to Markets, a coin and the desk', async () => {
     state.signedIn = false;
-    await open('/');
-    await act(async () => {
-      await vi.waitFor(() => expect(host.querySelector('a[href="/coin/BTC"]')).not.toBeNull(), { timeout: 10_000 });
-    });
+    await show('/');
+    // Home is loaded on its own, and React draws what arrives only between two act() calls
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(host.querySelector('a[href="/coin/BTC"]')).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
     expect(location.pathname).toBe('/home');
     expect(host.textContent).not.toContain('Sign in to continue');
     const hrefs = [...host.querySelectorAll('main a')].map((a) => a.getAttribute('href'));
@@ -143,9 +152,9 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
       ]),
     ).toEqual([
       ['Go to Home', '/home'],
+      ['Pro Desk ↗', '/trade/futures'],
       ['Sign in', '/login?redirect=%2Fhelp'],
       ['Sign up', '/register'],
-      ['Pro Desk', '/trade/futures'],
     ]);
     expect(host.querySelector('.app-tabbar'), 'no tab bar for a visitor').toBeNull();
     expect(host.querySelectorAll('main')).toHaveLength(1);

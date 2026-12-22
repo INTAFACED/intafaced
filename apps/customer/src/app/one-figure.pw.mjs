@@ -148,7 +148,8 @@ for (const figure of FIGURES) {
     const read = {};
     for (const [path, how] of Object.entries(figure.rooms)) {
       await page.goto(path);
-      await page.waitForLoadState('networkidle').catch(() => {});
+      // At most five seconds: the trading desk asks for prices as long as it is open, so its network never falls silent.
+      await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
       await connectDemoWallet(page, { signedIn: true });
       const key = how.press && page.locator(how.press);
       if (key && !(await key.evaluate((node) => node.closest('details')?.open === true))) await key.click();

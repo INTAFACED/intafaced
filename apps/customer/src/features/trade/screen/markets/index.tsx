@@ -324,6 +324,7 @@ function PhoneMarkets({ path, search }: ScreenProps) {
           favorite={favorite}
           signedIn={signedIn}
           statuses={statuses}
+          perpsOnly={tab === 'perps'}
           loading={marketsLoading}
           empty={empty}
         />

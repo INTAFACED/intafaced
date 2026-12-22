@@ -45,7 +45,7 @@ export const positionsRecordsCopy = defineCopy('trade.positions.records', {
   account: 'Account',
   closest: 'Closest to liquidation',
   closestNone: 'No open position has a liquidation price.',
-  noPositions: 'No open positions on any connected venue.',
+  noPositions: 'Start a position',
   noPositionsNext: 'Open one on the desk, then its size, entry, mark, liquidation and funding show here.',
   openDesk: 'Open the desk',
   picked: '{side} {symbol}',

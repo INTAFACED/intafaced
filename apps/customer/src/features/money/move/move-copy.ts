@@ -15,6 +15,8 @@ export const moveCopy = defineCopy('money.move', {
   'Over wallet': 'More than the {amount} you have in your wallet',
   'In trading': '{amount} available in your trading account',
   'Futures withdrawal': '{amount} · futures balance',
+  'In spending': '{amount} available in your spending account',
+  'Over spending': 'More than the {amount} you have in your spending account',
   'Over trading': 'More than the {amount} you have in your trading account',
   'Place spending': 'Spending account',
   'Place spending sub': 'At {partner}',
@@ -129,6 +131,11 @@ export const moveCopy = defineCopy('money.move', {
     other: 'Enter an amount with at most {count} decimal places.',
   },
   'Try again': 'Try again',
+  'Unfinished withdrawal': 'Your withdrawal of {amount} {asset} has no answer yet. Finish it: it is sent only once.',
+  'Finish withdrawal': 'Finish withdrawing {amount} {asset}',
+  'Unknown spending body':
+    'Your partner’s answer was lost, so we can’t say whether {amount} {asset} left your spending account. Check again: the same withdrawal is never sent twice.',
+  'Check again': 'Check again',
   'Unknown title': 'Not confirmed yet',
   'Unknown body':
     'The venue didn’t answer in time, so we can’t say whether it moved. Check Activity before you try again; reference {ref}.',
@@ -139,6 +146,7 @@ export const moveCopy = defineCopy('money.move', {
   'Receipt withdraw done': 'Withdrawn to your wallet',
   'Receipt withdraw waiting': 'Withdrawal on its way to your wallet',
   'Receipt withdraw failed': 'The venue’s withdrawal failed',
+  'Receipt spending done': 'Sent to your wallet',
   'Receipt pay done': 'Paid to your spending account',
   'Receipt pay waiting': 'On its way to your spending account',
   'Receipt pay failed': 'The payment to your spending account failed',

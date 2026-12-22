@@ -328,7 +328,12 @@ function moveBetween(before: bigint, after: bigint): PerpMove | null {
 
 const closesPosition = (move: PerpMove | null) => move !== null && move.turn !== 'opened' && move.turn !== 'added';
 
-export const recordCloses = (record: VenueFillRecord): boolean => isPerp(record.market) && closesPosition(perpTurn([record]).move);
+const reportsResult = (result: string | null): boolean => result !== null && signedUnits(result) !== 0n;
+
+export const recordCloses = (record: VenueFillRecord): boolean => {
+  if (!isPerp(record.market)) return false;
+  return record.positionBefore === undefined ? reportsResult(record.realisedPnl) : closesPosition(perpTurn([record]).move);
+};
 
 export const isClosingPerpFill = (fill: VenueFillRead): boolean => recordCloses(fillRecord(fill));
 
@@ -377,7 +382,8 @@ function withPositions(fills: readonly VenueFillRead[]): VenueFillRead[] {
     .filter((fill) => isPerp(fill.symbol))
     .sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt) || a.fillId.localeCompare(b.fillId));
   for (const fill of oldestFirst) {
-    const at = fill.positionBefore === undefined ? (held.get(fill.symbol) ?? 0n) : signedUnits(fill.positionBefore);
+    const at = fill.positionBefore === undefined ? held.get(fill.symbol) : signedUnits(fill.positionBefore);
+    if (at === undefined) continue;
     before.set(fill.fillId, signedText(at));
     held.set(fill.symbol, fill.side === 'buy' ? at + parseAmount(fill.amount) : at - parseAmount(fill.amount));
   }

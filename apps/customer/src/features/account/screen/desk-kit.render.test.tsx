@@ -9,6 +9,7 @@ vi.mock('../../money/MoneyRoutes', () => ({ MoneyRoutes: drawRoom }));
 vi.mock('../../more/MoreRoutes', () => ({ MoreRoutes: drawRoom }));
 
 import { LegacyRoom } from '../../../app/LegacyRoom';
+import { TestSessionProvider } from '../../session';
 import AccountScreen from './index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,7 +44,13 @@ describe('account, security, rewards, verification and order-record rooms sit on
   it.each(['/uc/account', '/uc/safe', '/uc/safe/api-keys/new', '/uc/trading-permissions', '/verification', '/view'])(
     'the settings panel draws %s with no old wrapper around it',
     async (path) => {
-      act(() => root.render(<AccountScreen path={path} search="" params={{}} />));
+      act(() =>
+        root.render(
+          <TestSessionProvider>
+            <AccountScreen path={path} search="" params={{}} />
+          </TestSessionProvider>,
+        ),
+      );
       const room = await drawn();
       expect(room.textContent).toBe(path);
       expect(room.closest(OLD_WRAPPER)).toBeNull();

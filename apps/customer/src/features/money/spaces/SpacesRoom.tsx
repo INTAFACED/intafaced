@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { OverviewTemplate, Table } from '@intafaced/ui/lit/templates';
+import { OverviewTemplate, Table, type Column } from '@intafaced/ui/lit/templates';
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
 import { ReadView } from '../../../shared/read-state';
+import { betaHidden } from '../../../app/feature-registry';
 import { useSession } from '../../session';
 import { BankSection, BankTabs, Continuation, NoRows, bankRoomProps } from '../bank-frame/BankFrame';
+import { shownBankRooms } from '../bank-frame/bank-rooms';
 import type { Space } from '../client';
 import { date, funds, useBankRecord, useSpaces, type ActionSpec } from '../components';
 import { t as copyText, Text } from '../copy';
@@ -95,6 +97,13 @@ function SpacesList({
     <ReadView resource={spaces.resource} reload={spaces.reload}>
       {(returned) => {
         const rows = context.status === 'valid' ? returned.filter((row) => row.id !== context.id) : returned;
+        const acts = !desk || !betaHidden('/bank/transfers') || rows.some((space) => space.kind === 'named');
+        const actions: Column<Space> = {
+          key: 'actions',
+          label: copyText('rooms.actions'),
+          align: 'end',
+          cell: (space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
+        };
         return (
           <>
             {rows.length ? (
@@ -160,12 +169,7 @@ function SpacesList({
                       </details>
                     ),
                   },
-                  {
-                    key: 'actions',
-                    label: copyText('rooms.actions'),
-                    align: 'end',
-                    cell: (space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
-                  },
+                  ...(acts ? [actions] : []),
                 ]}
               />
             ) : context.status === 'none' ? (
@@ -271,7 +275,8 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
             <Text k="rooms.bank.overview" />
           </a>
         }
-        nav={<BankTabs where={false} />}
+        nav={shownBankRooms().length > 1 ? <BankTabs where={false} /> : null}
+        spaces={spaces.resource.status === 'ready' ? spaces.resource.data : spaces.resource.status === 'failed' ? null : undefined}
         selected={selected}
         listTitle={listTitle}
         listTools={listActions}

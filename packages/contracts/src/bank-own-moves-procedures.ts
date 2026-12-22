@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { ownMoveMessageSchema, ownMoveViewSchema } from './bank-trading-account-reads.js';
+import { ownMoveDirectionSchema, ownMoveMessageSchema, ownMoveViewSchema } from './bank-trading-account-reads.js';
 import { amountString } from './bank-earn-procedures.js';
 
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals: {} } as const;
@@ -33,7 +33,7 @@ export const BANK_OWN_MOVES_MESSAGE = defineProcedure({
   kind: 'query',
   path: 'ownMoves.message',
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
-  input: z.object({ moveId, assetId: asset, amount: amountString, wallet }).strict(),
+  input: z.object({ moveId, assetId: asset, amount: amountString, wallet, direction: ownMoveDirectionSchema.optional() }).strict(),
   output: ownMoveMessageSchema,
   samples: [
     {

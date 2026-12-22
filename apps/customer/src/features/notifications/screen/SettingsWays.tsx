@@ -57,7 +57,9 @@ function Way({ channel, view, onMute }: { channel: OutOfApp; view: ChannelView; 
               ? 'stateUnverified'
               : channel === 'push'
                 ? 'waysNoPhone'
-                : 'stateNoTarget',
+                : channel === 'sms'
+                  ? 'stateNoNumber'
+                  : 'stateNoTarget',
         );
   if ((state === 'on' || state === 'muted') && canToggleMute(view.facts))
     return (
@@ -73,7 +75,7 @@ function Way({ channel, view, onMute }: { channel: OutOfApp; view: ChannelView; 
   const end =
     state === 'noTarget' ? (
       <Key variant="quiet" href={PREFERENCES}>
-        {copy.t(channel === 'push' ? 'waysAllow' : 'addAddress')}
+        {copy.t(channel === 'push' ? 'waysAllow' : channel === 'sms' ? 'addNumber' : 'addAddress')}
       </Key>
     ) : state === 'unverified' ? (
       <Key variant="quiet" href={PREFERENCES}>

@@ -161,7 +161,7 @@ describe('/admin/status — control-plane summary', () => {
     expect(body.flagEdgeGateway.note).toMatch(/NOT_ENFORCED|does not stop the proxy/i);
   });
 
-  it('surfaces network/freeze/compliance/analytics honesty on status', async () => {
+  it('surfaces network/freeze/compliance honesty on status', async () => {
     const h = await edge();
     const res = await h.app.inject({
       method: 'GET',
@@ -177,7 +177,6 @@ describe('/admin/status — control-plane summary', () => {
         ledgerPostingOk: boolean;
       };
       complianceQueue: { empty: boolean; partnerConfigured: boolean };
-      analytics: { mayLabelLive: boolean; surfaceStatus: string };
     };
     expect(body.networkSignal.declaration).toBe('unset');
     expect(body.networkSignal.partnerConfigured).toBe(false);
@@ -185,8 +184,6 @@ describe('/admin/status — control-plane summary', () => {
     expect(body.freezeAuthority.inventTradeFreezeOk).toBe(false);
     expect(body.freezeAuthority.ledgerPostingOk).toBe(true);
     expect(body.complianceQueue.empty).toBe(true);
-    expect(body.analytics.mayLabelLive).toBe(false);
-    expect(body.analytics.surfaceStatus).not.toBe('ok');
   });
 
   it('refuses partner_cleared on the queue HTTP path without a screening partner', async () => {

@@ -6,12 +6,13 @@ import { usePreferences } from '../../../../shared/preferences';
 import { dates } from '../../../../data/dates';
 import { num } from '../../../../data/figures';
 import { useSession } from '../../../session';
-import { assetName, marketsCopy } from './copy';
+import { marketsCopy, phoneAssetName } from './copy';
 import { direction, isHiddenPath, marketName } from './deps';
 import { readsVenueDay, useDayLines, withDayRange, type DayLines } from './day-lines';
 import { Pct } from './parts';
 import {
   baseName,
+  bitcoinFirst,
   byVolume,
   displayName,
   entryTarget,
@@ -33,7 +34,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
   const open = useMemo(() => priced(entries), [entries]);
   const top = useMemo(() => {
     const ranked = byVolume(open);
-    return mode === 'simple' ? [...ranked.filter((entry) => !isPerp(entry)), ...ranked.filter(isPerp)] : ranked;
+    return bitcoinFirst(mode === 'simple' ? [...ranked.filter((entry) => !isPerp(entry)), ...ranked.filter(isPerp)] : ranked);
   }, [open, mode]);
   const movers = useMemo(() => topMovers(open, 6), [open]);
   const [shown, setShown] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export function Board({ entries, mode }: { entries: readonly Entry[]; mode: Mode
       )}
       {movers.length > 1 ? (
         <section data-testid="mkt-moving" aria-label={t('What’s moving')}>
-          <Ledger id="market-movers" title={t('What’s moving')} count={t('Biggest 24h moves')}>
+          <Ledger id="market-movers" title={t('What’s moving')}>
             {movers.map((entry) => {
               const series = lines[entry.market.symbol] ?? [];
               const dir = direction(entry.ticker?.changePct24h);
@@ -135,7 +136,7 @@ function FeaturedMarket({
           <strong>{pair}</strong>
           <Tag>{isPerp(hero) ? (leverageText(perp) ?? t('Perp')) : t('Spot')}</Tag>
         </div>
-        <span className="app-label app-t2">{assetName(marketName(market.base), copy) ?? base}</span>
+        <span className="app-label app-t2">{phoneAssetName(marketName(market.base), copy) ?? base}</span>
       </div>
       {details && <Icon name="chev" small />}
     </>

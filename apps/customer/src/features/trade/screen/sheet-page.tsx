@@ -39,6 +39,7 @@ export function DeskPage({
   formLabel,
   headLabel,
   form,
+  aside,
   children,
 }: {
   testId: string;
@@ -50,10 +51,26 @@ export function DeskPage({
   formLabel: string;
   headLabel?: string;
   form: ReactNode;
+  aside?: ReactNode;
   children?: ReactNode;
 }) {
+  const own = <div className="tk tk--own">{form}</div>;
   return (
-    <Workspace scroll label={label} sideLabel={formLabel} side={<div className="tk tk--own">{form}</div>}>
+    <Workspace
+      scroll
+      label={label}
+      sideLabel={formLabel}
+      side={
+        aside ? (
+          <div className="tk-side">
+            {own}
+            {aside}
+          </div>
+        ) : (
+          own
+        )
+      }
+    >
       <Pane
         level={1}
         title={title}

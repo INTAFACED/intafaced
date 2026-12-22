@@ -17,13 +17,12 @@ const Futures = screens['trade/futures'];
 export default function RecordsScreen(props: ScreenProps) {
   const desktop = useAppProduct() === 'desktop';
   const pathname = props.path.split(/[?#]/)[0]!.replace(/\/+$/, '');
-  const onDesk = <AccountOnDesk search={props.search} />;
-  if (!desktop) return pathname === '/trade/account' ? onDesk : <Futures {...props} />;
+  if (!desktop) return <Futures {...props} />;
   const off = <Futures {...props} />;
   if (pathname === '/trade/positions') return <PositionsRecords off={off} />;
   if (pathname === '/trade/journal') return <JournalRecords off={off} path={props.path + props.search} />;
   if (pathname === '/trade/risk/rules') return <RulesRecords off={off} />;
-  if (pathname === '/trade/account') return <AccountRecords off={onDesk} />;
+  if (pathname === '/trade/account') return <AccountRecords off={<AccountOnDesk search={props.search} />} />;
   return <RecordsOpening room="positions" />;
 }
 

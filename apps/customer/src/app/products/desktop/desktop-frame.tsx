@@ -72,18 +72,17 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest
       )}
       {guest && (
         <>
+          <a className="trace-desk-link" href={guest.desk}>
+            {labels.desk ?? t('Open the desk')} <span aria-hidden="true">↗</span>
+          </a>
           <a className="trace-desk-link" href={guest.signIn}>
             {labels.signIn ?? t('Sign in')}
           </a>
           {guest.signUp !== undefined && (
-            <a className="trace-desk-link" href={guest.signUp}>
+            <Key variant="lime" href={guest.signUp}>
               {labels.signUp ?? t('Sign up')}
-            </a>
+            </Key>
           )}
-          <Key variant="lime" href={guest.desk}>
-            <Icon name="trade" small />
-            {labels.desk ?? t('Open the desk')}
-          </Key>
         </>
       )}
       {bell}

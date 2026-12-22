@@ -41,7 +41,7 @@ export const OUTSIDE_THE_DOOR: Readonly<Record<string, string>> = {
   ledger: 'the money plane is halted with POST /admin/ledger/freeze (durable, attributed, admin:treasury) — not with a module flag',
 
   matching:
-    'svc-matching is not in the catch-all proxy. Operators reach named controls through /admin/trade-ops/matching and /admin/trade-ops/surveillance. Halt `trade` to stop new order risk at this door',
+    'svc-matching is not in the catch-all proxy. Operators reach named controls through /admin/trade-ops/matching. Halt `trade` to stop new order risk at this door',
 };
 
 export const MATCHING_OPERATOR_EDGE_PATHS = {
@@ -55,7 +55,6 @@ export const MATCHING_OPERATOR_EDGE_PATHS = {
   haltAll: '/admin/trade-ops/matching/halt-all',
   resumeAll: '/admin/trade-ops/matching/resume-all',
   health: '/admin/trade-ops/matching/health',
-  surveillanceCases: '/admin/trade-ops/surveillance/cases',
 } as const;
 
 export interface Resolved {
