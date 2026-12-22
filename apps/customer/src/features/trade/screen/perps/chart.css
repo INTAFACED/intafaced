@@ -502,7 +502,7 @@
   .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.5rem;
   }
-  .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
+  .pdc-main > .order-bar + :is(.cw-banner, [data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']),
   .pdc-main > .order-bar + .chart-body > :is(.lt-state, .lt-note):first-child {
     margin-block-start: 2.5rem;
   }
