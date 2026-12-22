@@ -119,15 +119,23 @@ export type SegmentedProps<T extends string> = {
   label: string;
   className?: string;
   marks?: DataMarks;
+  oneTabStop?: boolean;
 };
 
-export function Segmented<T extends string>({ options, value, onChange, label, className, marks }: SegmentedProps<T>) {
+function tabStopOf(options: readonly { value: string }[], value: string | null, oneTabStop: boolean, at: number) {
+  if (!oneTabStop) return undefined;
+  const chosen = options.findIndex((o) => o.value === value);
+  return at === Math.max(0, chosen) ? 0 : -1;
+}
+
+export function Segmented<T extends string>({ options, value, onChange, label, className, marks, oneTabStop = false }: SegmentedProps<T>) {
   return (
     <div {...marks} className={clsx('lit-segmented', className)} role="group" aria-label={label} onKeyDown={moveFocusByArrow}>
-      {options.map((o) => (
+      {options.map((o, at) => (
         <button
           key={o.value}
           type="button"
+          tabIndex={tabStopOf(options, value, oneTabStop, at)}
           aria-pressed={o.value === value}
           aria-label={o.name}
           title={o.name}
@@ -148,15 +156,25 @@ export type ToggleChipsProps<T extends string> = {
   label: string;
   clearable?: boolean;
   className?: string;
+  oneTabStop?: boolean;
 };
 
-export function ToggleChips<T extends string>({ options, value, onChange, label, clearable = false, className }: ToggleChipsProps<T>) {
+export function ToggleChips<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  clearable = false,
+  className,
+  oneTabStop = false,
+}: ToggleChipsProps<T>) {
   return (
     <div className={clsx('lit-chips', className)} role="group" aria-label={label} onKeyDown={moveFocusByArrow}>
-      {options.map((o) => (
+      {options.map((o, at) => (
         <button
           key={o.value}
           type="button"
+          tabIndex={tabStopOf(options, value, oneTabStop, at)}
           aria-pressed={o.value === value}
           onClick={() => (o.value !== value ? onChange(o.value) : clearable ? onChange(null) : undefined)}
         >

@@ -542,6 +542,8 @@
   gap: 0.25rem;
 }
 .pd [data-testid='perps-ticket'] .pdt-shares > button {
+  display: grid;
+  place-items: center;
   min-block-size: 1.5rem;
   padding: 0;
   border: 1px solid transparent;
@@ -611,6 +613,9 @@
   color: var(--lit-down-text);
 }
 @container room (min-width: 1024px) {
+  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-tif'] select {
+    font-size: var(--lit-type-label-size);
+  }
   .pd [data-testid='perps-ticket'] .pdt-fields > .lt-callout-bad {
     margin: 0;
     padding: 0;
