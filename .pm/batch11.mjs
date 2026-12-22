@@ -147,4 +147,36 @@ export const batch11 = (m) => {
     `: source.status === 'loading'\n            ? 'ok'`,
     'a chain check that has not answered counts as passed',
   );
+  n(
+    't-slash-key',
+    'money',
+    S + 'shared/search-entry.ts',
+    `if (!event.repeat) field.focus();\n    },\n    true,\n  );`,
+    `if (!event.repeat) field.focus();\n    },\n  );`,
+    'the key for search reaches a trading key first',
+  );
+  n(
+    't-keys-record',
+    'money',
+    S + 'shared/view-sync.ts',
+    `  'soundTrading',\n  'deskKeys',\n];`,
+    `  'soundTrading',\n];`,
+    'trading keys switched off on one device still work on the next',
+  );
+  n(
+    't-confirm-off',
+    'money',
+    F + 'account/View.tsx',
+    `checked onChange={() => setSendStaysOn(true)}`,
+    `checked={!sendStaysOn} onChange={() => setSendStaysOn(true)}`,
+    'the review before sending looks switched off',
+  );
+  n(
+    't-data-gaps',
+    'figures',
+    F + 'developers/data-downloads/DataDownloadsRoom.tsx',
+    `{row.gaps.length === 0 ? (`,
+    `{row.gaps.length >= 0 ? (`,
+    'a data file with gaps says it has none',
+  );
 };

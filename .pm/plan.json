@@ -1,12 +1,119 @@
 [
   {
-    "set": "old11",
+    "set": "again",
     "name": "app-1",
-    "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71",
-    "ids": ["q-trend", "q-search-user", "q-mark-high", "q-tier-made", "q-bound-mil", "q-key-name", "q-maintenance", "q-candle-other"]
+    "ref": "cff534461832a913563136311d2a17af16c6393a",
+    "ids": [
+      "n-region-board",
+      "n-return-origin",
+      "t-confirm-off",
+      "q-trend",
+      "k-loan-fee",
+      "q-search-user",
+      "k-ref-word",
+      "k-nokey",
+      "q-invite-up",
+      "n-chart-typed",
+      "n-price-age",
+      "n-part-filled"
+    ]
   },
   {
-    "set": "old11",
+    "set": "again",
+    "name": "app-2",
+    "ref": "cff534461832a913563136311d2a17af16c6393a",
+    "ids": [
+      "r-staff-switch",
+      "r-money-comma",
+      "q-candle-other",
+      "n-home-zero",
+      "k-loan-collect",
+      "q-verify-step",
+      "n-terms-none",
+      "k-404-kept",
+      "q-status-none",
+      "b-exit-fee",
+      "q-view-user",
+      "n-sess-silent"
+    ]
+  },
+  {
+    "set": "again",
+    "name": "app-3",
+    "ref": "cff534461832a913563136311d2a17af16c6393a",
+    "ids": [
+      "r-staff-held",
+      "r-price-old",
+      "q-mark-high",
+      "n-payin-min",
+      "k-loan-amount",
+      "q-quote-blank",
+      "n-provider-cookie",
+      "k-credit-old",
+      "n-journal-round",
+      "n-flatten-pct",
+      "r-depth-whole",
+      "q-maintenance"
+    ]
+  },
+  {
+    "set": "again",
+    "name": "app-4",
+    "ref": "cff534461832a913563136311d2a17af16c6393a",
+    "ids": [
+      "q-staff-origin",
+      "r-price-woke",
+      "t-data-gaps",
+      "n-payin-warn",
+      "q-room-twice",
+      "k-ref-restore-shut",
+      "k-refused-placed",
+      "k-credit-order",
+      "n-liq-word",
+      "r-premium-zero",
+      "r-tape-side",
+      "t-slash-key"
+    ]
+  },
+  {
+    "set": "again",
+    "name": "app-5",
+    "ref": "cff534461832a913563136311d2a17af16c6393a",
+    "ids": [
+      "r-push-away",
+      "q-slow-down",
+      "q-key-name",
+      "n-payin-net",
+      "k-main-self",
+      "k-ref-busy",
+      "k-refused-kept",
+      "q-tier-made",
+      "n-room-uncertain",
+      "r-shut-open",
+      "q-bound-mil",
+      "t-keys-record"
+    ]
+  },
+  { "set": "again", "name": "pkg-1", "ref": "cff534461832a913563136311d2a17af16c6393a", "ids": ["q-sub-delete", "q-chain-loading"] },
+  {
+    "set": "old12",
+    "name": "app-1",
+    "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71",
+    "ids": [
+      "q-trend",
+      "q-search-user",
+      "q-mark-high",
+      "q-tier-made",
+      "q-bound-mil",
+      "q-key-name",
+      "q-maintenance",
+      "q-candle-other",
+      "t-slash-key",
+      "t-confirm-off"
+    ]
+  },
+  {
+    "set": "old12",
     "name": "app-2",
     "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71",
     "ids": [
@@ -17,30 +124,21 @@
       "q-verify-step",
       "q-invite-up",
       "q-slow-down",
-      "q-staff-origin"
+      "q-staff-origin",
+      "t-keys-record",
+      "t-data-gaps"
     ]
   },
+  { "set": "old12", "name": "pkg-1", "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71", "ids": ["q-sub-delete", "q-chain-loading"] },
   {
-    "set": "cut11",
-    "name": "app-1",
-    "ref": "e14ab8b4a0f50e2b90f67610bc4a53621640cfe0",
-    "ids": ["q-trend", "q-search-user", "q-mark-high", "q-tier-made", "q-bound-mil", "q-key-name", "q-maintenance", "q-candle-other"]
-  },
-  {
-    "set": "cut11",
-    "name": "app-2",
-    "ref": "e14ab8b4a0f50e2b90f67610bc4a53621640cfe0",
-    "ids": [
-      "q-status-none",
-      "q-view-user",
-      "q-room-twice",
-      "q-quote-blank",
-      "q-verify-step",
-      "q-invite-up",
-      "q-slow-down",
-      "q-staff-origin"
+    "set": "old12",
+    "name": "pw-1",
+    "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71",
+    "ids": [],
+    "configs": [
+      { "config": "apps/customer/src/features/trade/screen/desk/desk.playwright.config.mjs" },
+      { "config": "apps/customer/src/features/home/screen/home.playwright.config.mjs" },
+      { "config": "apps/customer/src/features/trade/screen/markets/markets.playwright.config.mjs" }
     ]
-  },
-  { "set": "old11", "name": "pkg-1", "ref": "451f89342d0cb7800d8155c7ec0e617f25d39b71", "ids": ["q-sub-delete", "q-chain-loading"] },
-  { "set": "cut11", "name": "pkg-1", "ref": "e14ab8b4a0f50e2b90f67610bc4a53621640cfe0", "ids": ["q-sub-delete", "q-chain-loading"] }
+  }
 ]

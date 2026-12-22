@@ -3598,5 +3598,41 @@
     "repl": ": source.status === 'loading'\n            ? 'ok'",
     "why": "a chain check that has not answered counts as passed",
     "origin": "own11"
+  },
+  {
+    "id": "t-slash-key",
+    "group": "money",
+    "file": "apps/customer/src/shared/search-entry.ts",
+    "find": "if (!event.repeat) field.focus();\n    },\n    true,\n  );",
+    "repl": "if (!event.repeat) field.focus();\n    },\n  );",
+    "why": "the key for search reaches a trading key first",
+    "origin": "own11"
+  },
+  {
+    "id": "t-keys-record",
+    "group": "money",
+    "file": "apps/customer/src/shared/view-sync.ts",
+    "find": "  'soundTrading',\n  'deskKeys',\n];",
+    "repl": "  'soundTrading',\n];",
+    "why": "trading keys switched off on one device still work on the next",
+    "origin": "own11"
+  },
+  {
+    "id": "t-confirm-off",
+    "group": "money",
+    "file": "apps/customer/src/features/account/View.tsx",
+    "find": "checked onChange={() => setSendStaysOn(true)}",
+    "repl": "checked={!sendStaysOn} onChange={() => setSendStaysOn(true)}",
+    "why": "the review before sending looks switched off",
+    "origin": "own11"
+  },
+  {
+    "id": "t-data-gaps",
+    "group": "figures",
+    "file": "apps/customer/src/features/developers/data-downloads/DataDownloadsRoom.tsx",
+    "find": "{row.gaps.length === 0 ? (",
+    "repl": "{row.gaps.length >= 0 ? (",
+    "why": "a data file with gaps says it has none",
+    "origin": "own11"
   }
 ]
