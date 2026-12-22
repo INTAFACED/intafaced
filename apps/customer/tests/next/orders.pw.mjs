@@ -1,8 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { signUp } from '../real-app/desk.mjs';
-import { restartService } from '../real-app/stack.mjs';
+import { nextMailedCode, restartService, testPerson } from '../real-app/stack.mjs';
 import { installTestWallet, testWalletKey } from '../real-app/test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueInfo, venueRecord } from '../real-app/venue.mjs';
 
@@ -98,9 +97,11 @@ async function allow(on, only) {
   await expect(on.getByTestId('allowed')).toContainText('missing:', { timeout: 90_000 });
   for (const what of only ?? ['trading', 'fee', 'stops']) {
     const button = on.getByRole('button', { name: `Allow ${what}`, exact: true });
-    if (!(await button.count())) continue;
-    await button.click();
-    await expect(button).toHaveCount(0, { timeout: 90_000 });
+    // A service that is too slow to answer refuses the permission, and the page says so. The person presses again.
+    await expect(async () => {
+      if (await button.count()) await button.click();
+      await expect(button).toHaveCount(0, { timeout: 30_000 });
+    }).toPass({ timeout: 240_000 });
   }
   if (!only) await expect(on.getByTestId('allowed')).toHaveText('missing: nothing', { timeout: 90_000 });
 }
@@ -122,6 +123,29 @@ async function flat(on) {
     await answered(on, 'accepted');
   }
   await settles({ position: 'none', stops: [], entries: [] }, 'nothing is left');
+}
+
+/** A TEST account by the sign-up's own calls, without drawing the old front. A crowded machine can be too slow for one try. */
+async function signUp() {
+  const origin = new URL(test.info().project.use.baseURL).origin;
+  const call = async (procedure, data) => {
+    const answer = await context.request.post(`${origin}/api/identity/trpc/${procedure}`, { data, headers: { origin }, timeout: 60_000 });
+    if (!answer.ok()) throw new Error(`${procedure}: ${answer.status()} ${(await answer.text()).slice(0, 300)}`);
+    return (await answer.json()).result.data;
+  };
+  for (let tries = 1; ; tries++) {
+    const { email, handle, password } = testPerson('nxt');
+    try {
+      const { flowId } = await call('auth.loginCodeRequest', { identifier: email });
+      const opened = await call('auth.loginWithCode', { flowId, code: await nextMailedCode(email) });
+      const about = { country: 'DE', usPerson: false, dateOfBirth: '1990-05-01', accountType: 'individual', legalName: 'TEST Person' };
+      await call('auth.signUpFinish', { flowId: opened.flowId, ticket: opened.ticket, email, handle, password, ...about });
+      return;
+    } catch (error) {
+      console.log(`  sign-up, try ${tries}: ${error.message.slice(0, 200)}`);
+      if (tries === 5) throw error;
+    }
+  }
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -147,15 +171,8 @@ test.beforeAll(async ({ browser }) => {
   const wallet = await installTestWallet(page, { chainId, privateKey: key });
   owner = wallet.address.toLowerCase();
   await fund(owner);
-  // Signing up is not what is proven here, and a crowded machine can be too slow for one try of it.
-  for (let tries = 1; ; tries++) {
-    try {
-      await signUp(page, 'nxt', { landing: PAGE });
-      break;
-    } catch (error) {
-      if (tries === 5 || !/upstream_unavailable/.test(error.message)) throw error;
-    }
-  }
+  await signUp();
+  await page.goto(PAGE);
   await ready(page);
   await allow(page);
 });
