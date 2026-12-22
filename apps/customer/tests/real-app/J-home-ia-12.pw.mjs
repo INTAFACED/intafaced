@@ -10,6 +10,7 @@ import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { continueInWallet, testDeposit, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import { confirmReview } from './venue-exits.mjs';
 import { usePassword } from './way-in.mjs';
 
 // J-home-ia-12, "I cut my exposure from one risk screen", in the running app (docs/roadmap/journeys.json), on the person's
@@ -272,21 +273,20 @@ test(`${J} #3 presses Cancel all orders and confirms: asked first, naming how ma
   await expect(exposure).toContainText(`${open.length} open orders`, { timeout: 30_000 });
   const positionsBefore = await venuePositions(s.owner);
   await section(page, 'Cancel all orders').getByRole('button', { name: 'Cancel all orders', exact: true }).click();
-  const ask = page.getByRole('dialog', { name: 'Cancel every open order?', exact: true });
+  const ask = page.getByTestId('venue-cancel-ask');
+  await expect(ask).toContainText('Cancel every open order in every market?', { timeout: 15_000 });
   await expect(ask).toContainText(
-    `This cancels ${open.length} open orders across all markets. Funds held for them are released. Positions are not touched.`,
+    `${open.length} open orders are cancelled, in every market, in one request you sign once. Positions are not touched.`,
   );
+  // The review names each order that goes, so nothing leaves the account unseen.
+  await expect(ask.getByTestId('venue-cancel-asked').locator('li')).toHaveCount(open.length);
   // Asked first: nothing is sent before the person confirms.
   expect(door.of('prepare')).toHaveLength(0);
   const asked = signatures(wallet);
-  await ask.getByRole('button', { name: 'Cancel all orders', exact: true }).click();
+  await confirmReview(page, 'venue-cancel-ask', `Cancel ${open.length} orders`);
   await continueInWallet(page);
-  await expect(page.getByRole('dialog', { name: 'Cancel every open order?', exact: true })).toContainText(
-    `${open.length} orders cancelled.`,
-    {
-      timeout: 30_000,
-    },
-  );
+  await expect(ask).toContainText(`${open.length} orders cancelled.`, { timeout: 30_000 });
+  await expect(ask.locator('[data-testid="venue-cancel-lines"] li[data-ok="yes"]')).toHaveCount(open.length);
   // One request, signed once, naming every open order in every market.
   expect(signatures(wallet)).toBe(asked + 1);
   expect(door.of('prepare')).toHaveLength(1);
@@ -304,12 +304,8 @@ test(`${J} #3 presses Cancel all orders and confirms: asked first, naming how ma
   );
   await expect(exposure).toContainText('You have no open orders.', { timeout: 30_000 });
   await stepPicture();
-  // The room's own Close, beside the answer (the sheet's corner has a Close of its own).
-  await page
-    .getByRole('dialog', { name: 'Cancel every open order?', exact: true })
-    .getByTestId('risk-cancel-actions')
-    .getByRole('button', { name: 'Close', exact: true })
-    .click();
+  await ask.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(ask).toHaveCount(0);
   await expect(section(page, 'Cancel all orders').getByRole('button', { name: 'Cancel all orders', exact: true })).toBeDisabled();
   expect(await ledgerView(s.account)).toEqual(s.ledger);
 });
@@ -342,20 +338,22 @@ test(`${J} #5 ticks two positions and presses Close selected positions: Select a
   await expect(reduce.getByRole('status').filter({ hasText: 'selected' })).toHaveText('2 selected');
   await expect(reduce).not.toContainText('Select at least one position to close.');
   await close.click();
-  const review = page.getByTestId('risk-venue-close');
+  const review = page.getByTestId('venue-flatten-review');
+  const answers = page.getByTestId('risk-venue-close-answers');
   await expect(review).toContainText('Each position closes with a reduce-only order at the market: it never opens or hedges.');
   // Every order on the venue carries our builder fee (the stack's door says which), and this account has approved none:
   // the review says the one-time approval is signed first, then the closes.
   const status = await (await statusAnswer).json();
   expect(status.builder, JSON.stringify(status).slice(0, 300)).not.toBeNull();
-  await expect(review.getByTestId('risk-venue-approve')).toContainText(
+  await expect(review.locator('li[data-review-close]')).toHaveCount(positions.length);
+  await expect(review.locator('[data-approve-venue]')).toContainText(
     `Your venue account hasn’t approved our builder fee of ${status.builder.feeBps} bps, which every order on it carries.`,
   );
   expect(door.of('prepare')).toHaveLength(0);
   const asked = signatures(wallet);
   await review.getByRole('button', { name: 'Close 2 selected', exact: true }).click();
   for (let i = 0; i < positions.length + 1; i += 1) await continueInWallet(page);
-  await expect(review.getByTestId('venue-outcome')).toHaveCount(2, { timeout: 30_000 });
+  await expect(answers.getByTestId('venue-outcome')).toHaveCount(2, { timeout: 30_000 });
   // The approval, then each chosen position closed by its own reduce-only order, its full size, on the opposite side.
   expect(signatures(wallet)).toBe(asked + positions.length + 1);
   const [approve, ...sent] = door.of('prepare').map((c) => c.body.intent);

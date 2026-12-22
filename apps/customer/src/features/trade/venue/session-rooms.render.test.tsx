@@ -190,11 +190,9 @@ async function show(node: React.ReactNode) {
   );
 }
 const buttons = (text: string) => [...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === text);
-async function press(text: string, which: 'first' | 'last' = 'first') {
+async function press(text: string) {
   await vi.waitFor(() => expect(buttons(text).length).toBeGreaterThan(0));
-  const found = buttons(text);
-  const button = which === 'first' ? found[0]! : found[found.length - 1]!;
-  await act(async () => button.click());
+  await act(async () => buttons(text)[0]!.click());
 }
 const prepares = () => world.calls.filter((c) => c.path === '/venue/prepare');
 const submits = () => world.calls.filter((c) => c.path === '/venue/submit');
@@ -241,8 +239,11 @@ const rooms = [
     room: 'the Risk room (Cancel all orders)',
     node: () => <VenueRisk mode={{ mode: 'on', status: STATUS as never, reload: () => undefined }} />,
     act: async () => {
+      await vi.waitFor(() => expect(buttons('Cancel all orders')[0]?.disabled).toBe(false), { timeout: 4_000 });
       await press('Cancel all orders');
-      await press('Cancel all orders', 'last');
+      await vi.waitFor(() => expect(buttons('Cancel 1 order')[0]?.disabled).toBe(false), { timeout: 4_000 });
+      expect(prepares()).toHaveLength(0);
+      await press('Cancel 1 order');
     },
   },
 ] as const;

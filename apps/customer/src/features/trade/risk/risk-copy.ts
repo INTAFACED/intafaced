@@ -53,12 +53,8 @@ const en = {
     other: '{count} orders cancelled and {left} still open. Check the list before trying again.',
   },
   cancelUncertain: 'We could not confirm the result. Nothing was sent again. The list below shows what is open now.',
-  cancelWalletRejected: 'You declined in your wallet. Nothing was cancelled.',
-  cancelWaiting: 'Your wallet is still asking about this request. Answer it there. Until you do, nothing is cancelled.',
-  cancelWalletFailed: 'Your wallet could not sign. Nothing was cancelled. {detail}',
   cancelNoBatch:
     'This venue cancels orders one at a time, so they cannot be cancelled in one request here. Cancel them from the trading desk.',
-  cancelRefused: 'The venue refused the request. Nothing was cancelled. {detail}',
 
   venueLead: 'Your orders and positions on your own venue account, read from the venue. INTAFACED holds none of it.',
   venueConnect:
