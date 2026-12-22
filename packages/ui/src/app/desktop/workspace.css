@@ -1,0 +1,445 @@
+/*
+ * The desktop app's one room layout (project-state decision PR #5070): panes that touch, parted by hairlines, filling the
+ * window under the bar. A room draws no card, no shadow and no gap of its own. Used by components/workspace.tsx.
+ */
+.app-main:has(.ws) {
+  max-inline-size: none;
+  padding: 0;
+  display: block;
+}
+.app-room .app-scope:has(> .ws) {
+  display: block;
+  padding: 0;
+  margin: 0;
+  max-inline-size: none;
+}
+.ws {
+  --app-gain: var(--app-portfolio-up);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  block-size: calc(100dvh - var(--app-topbar-laptop));
+  color: var(--app-text-1);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-variant-numeric: tabular-nums;
+  background: var(--app-portfolio-light);
+}
+.ws[data-side] {
+  grid-template-columns: var(--app-portfolio-split);
+}
+.ws[data-scroll] {
+  block-size: auto;
+  min-block-size: calc(100dvh - var(--app-topbar-laptop));
+}
+.ws *,
+.ws *::before {
+  box-sizing: border-box;
+}
+.ws-main,
+.ws-side,
+.ws-stack {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.ws:not([data-scroll]) :is(.ws-main, .ws-side, .ws-stack) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-line-2) transparent;
+}
+.ws-side {
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+  background: var(--app-portfolio-panel);
+}
+.ws-side[hidden] {
+  display: none;
+}
+.ws[data-scroll] .ws-side > * {
+  position: sticky;
+  inset-block-start: var(--app-topbar-laptop);
+}
+:is(.ws-main, .ws-side, .ws-stack) > * + * {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.ws-row {
+  display: grid;
+  grid-template-columns: var(--ws-cols);
+  flex: none;
+  min-inline-size: 0;
+}
+.ws-row[data-fill] {
+  flex: 1 1 0;
+  min-block-size: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.ws-row > * {
+  min-inline-size: 0;
+}
+.ws-row > * + * {
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+}
+
+/* ── a pane ── */
+.ws-pane {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-inline-size: 0;
+  padding-block-end: var(--app-sp-3);
+}
+.ws-pane[data-fill] {
+  flex: 1 1 0;
+  min-block-size: calc(var(--app-row-1) * 5);
+}
+.ws-pane[data-flush] {
+  padding-block-end: 0;
+}
+.ws-pane[data-tone='mark'] {
+  background: var(--app-portfolio-mark);
+}
+.ws-pane[data-tone='warn'] {
+  box-shadow: inset 2px 0 var(--app-warn);
+}
+.ws-head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  flex: none;
+  min-block-size: var(--app-row-head);
+  padding-inline: var(--app-portfolio-pad);
+}
+.ws-side .ws-head,
+.ws-side .ws-foot,
+.ws-side .ws-pane:not([data-flush]) > .ws-body {
+  padding-inline: var(--app-pad);
+}
+.ws-head :is(h1, h2, h3) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-sp-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ws-head small,
+.ws-tabs small,
+.ws-sub {
+  color: var(--app-text-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  font-weight: var(--app-w-label);
+  letter-spacing: 0;
+}
+.ws-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  margin-inline-start: auto;
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+}
+.ws-body {
+  padding-inline: var(--app-portfolio-pad);
+  min-inline-size: 0;
+}
+.ws-pane[data-fill] > .ws-body {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-line-2) transparent;
+}
+.ws-pane[data-flush] > .ws-body {
+  padding-inline: 0;
+}
+.ws-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-portfolio-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+
+/* ── tabs: the chosen one is underlined in the accent, and says so ── */
+.ws-tabs {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  gap: var(--app-sp-4);
+  min-block-size: var(--app-row-head);
+  padding-inline: var(--app-portfolio-pad);
+}
+.ws-tabs > :is(nav, [role='group']) {
+  display: flex;
+  gap: var(--app-sp-4);
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ws-tabs > :is(nav, [role='group']) > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--app-m-quick) var(--app-ease);
+}
+.ws-tabs > :is(nav, [role='group']) > :is(:hover, [aria-pressed='true'], [aria-current]) {
+  color: var(--app-text-1);
+}
+.ws-tabs > :is(nav, [role='group']) > :is([aria-pressed='true'], [aria-current]) {
+  box-shadow: inset 0 -2px var(--app-key);
+}
+.ws-tabs :focus-visible {
+  outline-offset: -2px;
+}
+
+/* ── figures side by side ── */
+.ws-stats {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  row-gap: var(--app-sp-3);
+}
+.ws-stats > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  flex: 1 1 0;
+  min-inline-size: max-content;
+  padding-inline: var(--app-sp-4);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+}
+.ws-stats > div:first-child {
+  padding-inline-start: 0;
+  border: 0;
+}
+.ws-stats dt {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.ws-stats dd {
+  margin: 0;
+}
+.ws-stats dd.app-num {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-strong);
+}
+.ws-stats[data-lead] > div:first-child {
+  flex-grow: 1.6;
+}
+.ws-stats[data-lead] > div:first-child > dd.app-num {
+  font-size: var(--app-t-hero);
+  line-height: var(--app-lh-hero);
+  letter-spacing: var(--app-track-hero);
+}
+
+/* ── a statement ── */
+.ws-pairs {
+  display: grid;
+  margin: 0;
+}
+.ws-pairs > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-receipt);
+}
+.ws-pairs dt {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  color: var(--app-text-2);
+}
+.ws-pairs dt a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  color: inherit;
+  text-decoration: none;
+}
+.ws-pairs dt a:hover {
+  color: var(--app-key);
+}
+.ws-pairs dd {
+  margin: 0;
+  text-align: end;
+  font-weight: var(--app-w-body);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ws-pairs > [data-kind='part'] {
+  margin-inline-start: var(--app-sp-1);
+  padding-inline-start: var(--app-sp-3);
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+  min-block-size: var(--app-portfolio-row);
+  font-size: var(--app-t-label);
+}
+.ws-pairs > [data-kind='total'] {
+  margin-block-start: var(--app-sp-1);
+  padding-block-start: var(--app-sp-1);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  min-block-size: var(--app-row-1);
+}
+.ws-pairs > [data-kind='total'] :is(dt, dd) {
+  color: var(--app-text-1);
+  font-weight: var(--app-w-strong);
+}
+.ws [data-trend='gain'] {
+  color: var(--app-gain);
+}
+.ws [data-trend='loss'] {
+  color: var(--app-down);
+}
+
+/* ── how one total is divided ── */
+.ws-shares {
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.ws-shares ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--app-sp-1) var(--app-sp-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ws-shares :is(li, a) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-sp-2);
+  color: var(--app-text-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ws-shares b {
+  color: var(--app-text-1);
+  font-weight: var(--app-w-strong);
+}
+.ws-shares small {
+  color: var(--app-text-3);
+  font-size: var(--app-t-label);
+}
+.ws-shares li i {
+  align-self: center;
+  inline-size: var(--app-dot);
+  block-size: var(--app-dot);
+  border-radius: var(--app-r-round);
+}
+.ws-sharebar {
+  display: flex;
+  gap: 2px;
+  block-size: var(--app-bar-thin);
+}
+.ws-sharebar i {
+  flex-basis: 0;
+  min-inline-size: 2px;
+}
+.ws-shares i {
+  background: var(--lit-link-1);
+}
+.ws-shares i[data-part='1'] {
+  background: var(--lit-link-3);
+}
+.ws-shares i[data-part='2'] {
+  background: var(--lit-link-2);
+}
+.ws-shares i[data-part='3'] {
+  background: var(--lit-link-4);
+}
+.ws-shares i[data-part='4'] {
+  background: var(--app-text-3);
+}
+
+.ws-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-4);
+  min-block-size: var(--app-row-2);
+  color: var(--app-text-2);
+}
+.ws-empty p {
+  margin: 0;
+}
+.ws-pane[data-flush] .ws-empty {
+  padding-inline: var(--app-portfolio-pad);
+}
+
+/* ── the app's older parts, inside a pane: they take its edges and drop their own box ── */
+.ws :is(.app-panel, .app-box, .app-ledger-list) {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+}
+.ws-pane[data-flush] :is(.app-table, .app-gridtable) :is(th, td):first-child,
+.ws-pane[data-flush] .app-row {
+  padding-inline-start: var(--app-portfolio-pad);
+}
+.ws-pane[data-flush] :is(.app-table, .app-gridtable) :is(th, td):last-child,
+.ws-pane[data-flush] .app-row {
+  padding-inline-end: var(--app-portfolio-pad);
+}
+.ws :is(.app-table, .app-gridtable) thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--app-page);
+  box-shadow: inset 0 calc(-1 * var(--app-hairline)) var(--app-line);
+}
+.ws :is(.app-table, .app-gridtable) tbody tr[aria-selected='true'],
+.ws :is(.app-table, .app-gridtable) tbody tr[data-current] {
+  background: var(--app-portfolio-mark);
+  box-shadow: inset 2px 0 var(--app-key);
+}
+@media (max-width: 1250px) {
+  .ws-stats > div {
+    padding-inline: var(--app-sp-3);
+  }
+  .ws-shares ul {
+    column-gap: var(--app-sp-3);
+  }
+}
+
+/* ── rooms still built from the older parts: the same open sections, no cards ── */
+.app-canvas .app-panel {
+  background: none;
+  box-shadow: none;
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-canvas .app-studio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-3) var(--app-sp-5);
+  padding: var(--app-sp-3) 0;
+  text-align: start;
+  background: none;
+}
+.app-canvas .app-studio__stage {
+  display: none;
+}
+.app-canvas .app-studio__copy {
+  justify-items: start;
+}
+.app-canvas .app-studio__actions {
+  inline-size: auto;
+  max-inline-size: none;
+  padding: 0;
+}
