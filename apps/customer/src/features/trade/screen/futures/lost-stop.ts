@@ -21,15 +21,22 @@ export function positionStart(
   return { start: Date.parse(own[own.length - 1]!.filledAt), orders, complete: false };
 }
 
+const EXIT_RANK: Partial<Record<string, number>> = { triggered: 0, armed: 1 };
+const placedMs = (p: ProtectionView) => (p.placedAt === null ? 0 : Date.parse(p.placedAt));
+
+export const exitsLiveFirst = (protections: readonly ProtectionView[]): readonly ProtectionView[] =>
+  [...protections].sort((a, b) => (EXIT_RANK[a.status] ?? 2) - (EXIT_RANK[b.status] ?? 2) || placedMs(b) - placedMs(a));
+
 export function ofOpenPosition(
   position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
   protections: readonly ProtectionView[],
   fills: readonly Pick<VenueFill, 'symbol' | 'side' | 'amount' | 'filledAt' | 'venueClientOrderId'>[] | null,
 ): readonly ProtectionView[] {
-  if (fills === null || parseAmount(position.size) <= 0n) return protections;
+  const listed = exitsLiveFirst(protections);
+  if (fills === null || parseAmount(position.size) <= 0n) return listed;
   const began = positionStart(position, fills);
-  if (began === null || !began.complete) return protections;
-  return protections.filter(
+  if (began === null || !began.complete) return listed;
+  return listed.filter(
     (p) =>
       p.status === 'armed' ||
       p.status === 'triggered' ||
