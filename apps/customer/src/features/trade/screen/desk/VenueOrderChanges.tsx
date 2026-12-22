@@ -618,7 +618,7 @@ export function VenueCancelMany({
             !facts
               ? undefined
               : count > most && most > 0
-                ? t('Cancel many intro parts', { count, requests: Math.ceil(count / most), most, venue: status.venue.displayName })
+                ? t('Cancel many intro parts', { count, most, venue: status.venue.displayName })
                 : cancelIntro(t, scope, count)
           }
           testId="venue-cancel-ask"
