@@ -1,0 +1,28 @@
+name: Measure the tester images
+on:
+  push:
+    branches: ['purge2/measure-*']
+permissions:
+  contents: read
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          export LOCAL_STACK_STATE=$(mktemp -d) APP_ENV=test
+          node tooling/scripts/local-test-compose-env.mjs --out "$LOCAL_STACK_STATE/tester.env.local"
+          dc="docker compose -p t --env-file .env.example --env-file $LOCAL_STACK_STATE/tester.env.local -f docker-compose.yml -f docker-compose.apps.yml -f docker-compose.tester.yml --profile tester"
+          docker version | head -20; nproc; free -g
+          time $dc --progress plain build seed svc-bank svc-ledger svc-notify test-chain test-venue 2>&1 | grep -vE 'extracting|sha256:' | ts '%H:%M:%S' | cut -c1-200
+          time $dc up --detach --wait svc-bank svc-ledger svc-notify test-chain test-venue 2>&1 | ts '%H:%M:%S' | tail -80
+          docker images
