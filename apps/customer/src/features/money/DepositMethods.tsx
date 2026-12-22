@@ -10,8 +10,8 @@ type Method = {
 
 const METHODS: readonly Method[] = [
   { id: 'crypto', label: 'methodCrypto', note: 'methodCryptoNote', href: null },
-  { id: 'card', label: 'methodCard', note: 'methodPartnerNote', href: '/bank/ramps' },
-  { id: 'bank', label: 'methodBank', note: 'methodPartnerNote', href: '/bank/ramps' },
+  { id: 'card', label: 'methodCard', note: 'methodPartnerNote', href: '/bank/ramps/new' },
+  { id: 'bank', label: 'methodBank', note: 'methodPartnerNote', href: '/bank/ramps/new' },
   { id: 'p2p', label: 'methodP2p', note: 'methodP2pNote', href: '/p2p' },
   { id: 'user', label: 'methodUser', note: 'methodUserNote', href: '/pay/receive' },
 ];

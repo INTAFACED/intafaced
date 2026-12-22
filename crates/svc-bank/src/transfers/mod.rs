@@ -1,6 +1,5 @@
 pub mod calendar;
 pub mod holds;
-pub mod limits;
 pub mod moves;
 pub mod notices;
 pub mod personal;
@@ -25,14 +24,10 @@ pub struct Settings {
     pub send_review: Option<String>,
     pub remind_policy: Option<String>,
     pub stranger_hold_days: Option<i64>,
-    pub schedule_edit_cutoff: Option<String>,
     pub step_up_required: bool,
-    pub blocked_region_notice: Option<String>,
     pub scheduled_transfers: bool,
     pub batch_size: Option<i64>,
     pub producer: String,
-    pub business_invite_minutes: Option<String>,
-    pub bill_reader: Option<String>,
 }
 
 impl Default for Settings {
@@ -41,14 +36,10 @@ impl Default for Settings {
             send_review: None,
             remind_policy: None,
             stranger_hold_days: None,
-            schedule_edit_cutoff: None,
             step_up_required: false,
-            blocked_region_notice: None,
             scheduled_transfers: true,
             batch_size: None,
             producer: String::new(),
-            business_invite_minutes: None,
-            bill_reader: None,
         }
     }
 }
@@ -118,7 +109,6 @@ pub struct Deps<'a> {
     pub ledger: &'a dyn crate::spaces::ports::Ledger,
     pub custody: &'a crate::partner::custody::Custody<'a>,
     pub partner: &'a crate::partner::router::Wiring,
-    pub spaces: &'a crate::spaces::Wiring,
     pub w: &'a Wiring,
     pub now: service_kit::time::Instant,
 }

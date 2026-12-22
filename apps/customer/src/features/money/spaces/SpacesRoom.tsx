@@ -54,9 +54,6 @@ function SpaceActions({
           </Button>
         </>
       )}
-      <a className="lt-button lt-button-secondary" href={`/bank/transfers?from=${encodeURIComponent(space.id)}`}>
-        <Text k="rooms.transfer" />
-      </a>
       <SpaceLockActions space={space} open={open} />
       <BillsPotActions space={space} open={open} />
       {space.kind === 'named' && (

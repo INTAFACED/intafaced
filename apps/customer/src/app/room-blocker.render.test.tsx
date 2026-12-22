@@ -63,9 +63,6 @@ describe('a blocked room names what it waits for', () => {
     ['/trade/copy', 'copy'],
     ['/trade/options', 'margin-futures-options'],
     ['/uc/withdraw/address', 'withdraw'],
-    ['/bank/ramps', 'bank-ramps'],
-    ['/bank/analytics', 'bank-analytics'],
-    ['/bank/business', 'bank-business'],
     ['/quant', 'quant'],
     ['/quant/editor', 'quant'],
   ])('%s names its row %s and its reason', async (path, id) => {
@@ -86,8 +83,6 @@ describe('a blocked room names what it waits for', () => {
 
 describe("a blocked room says what it waits for in the reader's language", () => {
   it.each([
-    ['es', '/bank/ramps', 'A la espera de: un socio de pagos, para poder vincular y verificar una cuenta bancaria'],
-    ['fr', '/bank/ramps', 'En attente de : un partenaire de paiement, pour pouvoir lier et vérifier un compte bancaire'],
     ['es', '/quant', 'A la espera de: una versión posterior: el trading algorítmico no forma parte de la primera'],
     ['fr', '/trade/copy', 'En attente de : l’approbation de la part de commission du meneur et des pays où le copy trading est autorisé'],
   ] as const)('%s reads %s whole in its language', async (language, path, text) => {

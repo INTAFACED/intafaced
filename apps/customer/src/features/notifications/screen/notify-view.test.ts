@@ -127,14 +127,13 @@ describe('linkFor', () => {
       ['/pay/request/r1', '/pay/request/r1'],
       ['/money/activity?tab=transfers', '/money/activity?tab=transfers'],
       ['/uc/recharge?asset=BTC&network=btc', '/uc/recharge?asset=BTC&network=btc'],
-      ['/bank/transfers', '/bank/transfers'],
+      ['/bank/spaces', '/bank/spaces'],
       ['/support', '/support'],
       ['/wallet/venue', '/wallet/venue'],
       ['/pay/payments/p1', '/pay/payments/p1'],
       ['/pay/payouts/s1', '/pay/payouts/s1'],
       ['/pay/disputes/d1', '/pay/disputes/d1'],
       ['/pay/team', '/pay/team'],
-      ['/bank/loans/l1', '/bank/loans/detail?loan=l1'],
       ['/agents/sessions/s1', '/agents'],
       [`/trade/${BTC_ID}`, '/trade/spot/BTC-USDT'],
       [`/markets/${BTC_ID}`, '/trade/spot/BTC-USDT'],
@@ -143,8 +142,7 @@ describe('linkFor', () => {
     expect(linkFor({ kind: 'x', href: '/markets/00000000-0000-4000-8000-000000000000' }, markets)).toBe('/trade');
     expect(linkFor({ kind: 'x', href: `/trade/${BTC_ID}` })).toBe('/trade');
     expect(linkFor({ kind: 'x', href: `/markets/${BTC_ID.toUpperCase()}` }, markets)).toBe('/trade/spot/BTC-USDT');
-    expect(linkFor({ kind: 'x', href: '/bank/loans/detail' })).toBe('/bank/loans/detail');
-    expect(linkFor({ kind: 'x', href: '/bank/loans/detail?loan=l1' })).toBe('/bank/loans/detail?loan=l1');
+    expect(linkFor({ kind: 'x', href: '/bank/loans/l1' }), 'a notice about a page that left').toBe(null);
     const lower = new Map([[BTC_ID, { id: BTC_ID, base: 'btc', quote: 'usdt' }]]);
     expect(linkFor({ kind: 'x', href: `/markets/${BTC_ID}` }, lower)).toBe('/trade/spot/BTC-USDT');
   });

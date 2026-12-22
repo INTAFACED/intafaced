@@ -393,14 +393,6 @@ pub fn record_deposit(
     Ok(view(d, &now, user_id, Some(bank.label())))
 }
 
-pub fn get(d: &Deps<'_>, user_id: &str, move_id: &str) -> Result<Json, Refusal> {
-    let Some(r) = row(d, &move_id.to_lowercase())?.filter(|r| r.user_id == user_id) else {
-        return Ok(Json::Null);
-    };
-    let bank = d.t.custody.bank_for(user_id);
-    Ok(view(d, &r, user_id, bank.as_ref().map(Held::label)))
-}
-
 pub fn list(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Json, Refusal> {
     let rows: Vec<Row> = with(d.store(), |c| {
         c.query(
@@ -489,7 +481,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         "ownMoves.recordDeposit" => {
             record_deposit(d, user, text(input, "moveId"), text(input, "depositTx"))
         }
-        "ownMoves.get" => get(d, user, text(input, "moveId")),
         "ownMoves.list" => {
             let limit = input.get("limit").as_whole().unwrap_or(1);
             list(d, user, limit)

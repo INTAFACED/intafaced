@@ -1,9 +1,4 @@
 import { z } from 'zod';
-import type { ServiceName } from './service-keys.js';
-
-export const BANK_APPROVER_ELIGIBILITY_PROCEDURE = 'business.approverEligibility' as const;
-
-export const BANK_APPROVER_ELIGIBILITY_CALLERS: readonly ServiceName[] = ['svc-pay'];
 
 export const bankApproverEligibilityInputSchema = z
   .object({

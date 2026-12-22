@@ -208,15 +208,8 @@ fn owned(store: &Store, user_id: &str, space_id: &str) -> Result<Space, Refusal>
 pub fn serves(path: &str) -> bool {
     matches!(
         path.split_once('.').map_or(path, |(a, _)| a),
-        "spaces"
-            | "sharedPots"
-            | "accounts"
-            | "currencies"
-            | "dormancy"
-            | "plans"
-            | "fees"
-            | "assets"
-    ) || matches!(path, "directDeposit" | "partnerHolds" | "ops.runDormancy")
+        "spaces" | "sharedPots" | "currencies" | "assets"
+    ) || path == "partnerHolds"
 }
 
 pub fn answer(
@@ -225,7 +218,6 @@ pub fn answer(
     store: &Store,
     ctx: &Ctx<'_>,
     freeze_card: &dyn Fn(&str, &str) -> Result<Json, Refusal>,
-    card_held: &home::CardHeld<'_>,
 ) -> Option<Result<Option<Json>, TrpcError>> {
     if !serves(ctx.call.path) {
         return None;
@@ -291,13 +283,6 @@ pub fn answer(
             owned(store, user, id)?;
             space::archive(store, id)?;
             Ok(Json::obj([("archived", Json::Bool(true))]))
-        }
-        "spaces.unarchive" => {
-            offers(partner, user, "spaces")?;
-            let id = text(input, "spaceId");
-            owned(store, user, id)?;
-            space::unarchive_within_limit(store, &w.rules, id)?;
-            Ok(Json::obj([("archived", Json::Bool(false))]))
         }
         "spaces.setGoal" => {
             offers(partner, user, "pots")?;
@@ -429,11 +414,6 @@ pub fn answer(
             input.get("limit").as_number(),
             opt_text(input, "before"),
         ),
-        "accounts.features" => {
-            home::personal_only(store, user, profile())?;
-            home::account_features(t.account_terms.as_deref())
-        }
-        "accounts.profile" => Ok(home::profile_view(&home::resolve(store, user, profile())?)),
         "currencies.list" => {
             home::personal_only(store, user, profile())?;
             home::currencies_list(store, &money, t.currencies.as_deref(), user)
@@ -449,38 +429,8 @@ pub fn answer(
                 text(input, "assetId"),
             )
         }
-        "currencies.remove" => {
-            offers(partner, user, "currencies")?;
-            home::personal_only(store, user, profile())?;
-            home::currencies_remove(store, &money, card_held, user, text(input, "assetId"))
-        }
-        "plans.list" => home::plans_list(t.plans.as_deref()),
-        "fees.account" => Ok(home::account_fees(t.fees.as_deref())),
-        "fees.partner" => home::partner_limits(&money, user, text(input, "assetId")),
         "partnerHolds" => home::partner_holds(&money, user),
-        "dormancy.rules" => Ok(Json::Array(
-            home::dormancy_rules(t.dormancy.as_deref())?
-                .iter()
-                .map(home::rule_json)
-                .collect(),
-        )),
-        "dormancy.notices" => home::dormancy_notices(store, user),
-        "ops.runDormancy" => {
-            let at = date(input, "at")?;
-            let users: Vec<String> = input
-                .get("userIds")
-                .as_array()
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|u| u.as_str().map(str::to_owned))
-                .collect();
-            home::dormancy_run(store, &money, t.dormancy.as_deref(), at.0, &users)
-        }
         "assets.list" => home::assets_list(w.ledger.as_ref()),
-        "directDeposit" => Err(refuse(
-            "bank.no_paycheck_rail",
-            "Direct deposit is refused. The missing piece is an outside company, the paycheck rail.",
-        )),
         other => Err(Refusal::Trpc(TrpcError::plain(
             "INTERNAL_SERVER_ERROR",
             format!("svc-bank in Rust: {other} is in no ported call of the spaces slice"),

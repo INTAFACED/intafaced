@@ -3,7 +3,6 @@ export {
   type AlertCondition,
   type AlertList,
   type AlertTrigger,
-  CATEGORY_CHANNELS,
   type CategoryPrefRow,
   channelStatus,
   createPriceAlert,

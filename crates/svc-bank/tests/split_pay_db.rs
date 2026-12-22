@@ -13,7 +13,6 @@
 )]
 
 use crate::support;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -314,13 +313,7 @@ fn bank() -> Option<Bank> {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(w);
     Some(Bank { door, db, ledger })
@@ -466,15 +459,6 @@ fn people(ids: &[&str]) -> Json {
     Json::Array(
         ids.iter()
             .map(|id| obj(&[("userId", Json::str(*id))]))
-            .collect(),
-    )
-}
-
-fn exact(parts: &[(&str, &str)]) -> Json {
-    Json::Array(
-        parts
-            .iter()
-            .map(|(id, a)| obj(&[("userId", Json::str(*id)), ("amount", Json::str(*a))]))
             .collect(),
     )
 }
@@ -627,87 +611,6 @@ fn j_pay_07_1_splits_a_bill_into_one_request_per_other_person_and_a_retry_asks_n
     assert_eq!(s(&arr(&after, "parts")[1], "requestStatus"), "paid");
     assert_eq!(s(&after, "collected"), "3.33");
     assert_eq!(s(&after, "outstanding"), "3.33");
-}
-
-// Catches: a split left half-made after its requests were refused or a crash, that the same call cannot finish (parts
-// never asked, or asked twice); only the store's rows show the resume.
-#[test]
-fn a_split_whose_requests_could_not_be_made_keeps_each_refusal_and_the_same_call_again_makes_them()
-{
-    let Some(b) = bank() else {
-        return;
-    };
-    b.terms(10, "1000");
-    // Ada has no main account in USDT yet, so nobody can be asked to pay her: every request refuses.
-    let input = split_input(
-        "taxi-2026-12-20",
-        "9",
-        "exact",
-        exact(&[(BOB, "4"), (CY, "5")]),
-    );
-    let first = split(&b, ADA, &input).ok();
-    for p in arr(&first, "parts") {
-        assert_eq!(s(&p, "requestId"), "null");
-        assert_eq!(s(&p, "refusal"), "bank.recipient_cannot_receive");
-    }
-    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 0);
-    b.primary(ADA);
-    let second = split(&b, ADA, &input).ok();
-    assert_eq!(s(&second, "splitId"), s(&first, "splitId"));
-    for p in arr(&second, "parts") {
-        assert_eq!(s(&p, "refusal"), "null");
-        assert_eq!(s(&p, "requestStatus"), "open");
-    }
-    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 2);
-    assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 1);
-}
-
-// Catches: a split made past the owner's limits, with none published, for a person without a handle, or already
-// expired, or one that leaves rows or requests behind when refused; those checks read the store and identity.
-#[test]
-fn every_bad_split_is_refused_by_name_and_writes_nothing() {
-    let Some(b) = bank() else {
-        return;
-    };
-    b.primary(ADA);
-    let even = |parts: &[&str]| split_input("bad-split-1", "10.00", "even", people(parts));
-    split(&b, ADA, &even(&[ADA, BOB])).refused("bank.split_terms_unset");
-    b.terms(3, "100");
-    split(&b, ADA, &even(&[ADA, BOB, CY, DAN])).refused("bank.split_too_many_people");
-    split(
-        &b,
-        ADA,
-        &split_input("bad-split-1", "100.01", "even", people(&[ADA, BOB])),
-    )
-    .refused("bank.split_over_limit");
-    split(&b, ADA, &even(&[ADA, NO_HANDLE])).refused("bank.split_person_unknown");
-    split(
-        &b,
-        ADA,
-        &with(
-            &even(&[ADA, BOB]),
-            "expiresAt",
-            Json::str("2001-01-01T00:00:00Z"),
-        ),
-    )
-    .refused("bank.personal_request_expired");
-    split(
-        &b,
-        ADA,
-        &with(&even(&[ADA, BOB]), "note", Json::str("a\u{7}b")),
-    )
-    .refused("bank.personal_note_invalid");
-    assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 0);
-    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 0);
-
-    // A split names two people at least, so it always asks someone other than the payer.
-    let mine_only = split_input("bad-split-2", "10", "exact", exact(&[(ADA, "10")]));
-    assert_eq!(
-        split(&b, ADA, &mine_only).0,
-        400,
-        "two parts at least, at the door"
-    );
-    assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 0);
 }
 
 // Catches: splitting someone else's purchase, one that has not settled, one whose amount differs from the bill, or
@@ -1156,4 +1059,94 @@ fn j_pay_07_6_settling_up_is_a_members_own_send_counted_once_and_the_balances_al
         "24.96",
         "Dan's 5, Bob's 10.03 and Cy's 9.93, nothing else"
     );
+}
+
+// Catches: a split made past the owner's limits, with none published, for a person without a handle, or already
+// expired, or one that leaves rows or requests behind when refused; those checks read the store and identity.
+#[test]
+fn every_bad_split_is_refused_by_name_and_writes_nothing() {
+    let Some(b) = bank() else {
+        return;
+    };
+    b.primary(ADA);
+    let even = |parts: &[&str]| split_input("bad-split-1", "10.00", "even", people(parts));
+    split(&b, ADA, &even(&[ADA, BOB])).refused("bank.split_terms_unset");
+    b.terms(3, "100");
+    split(&b, ADA, &even(&[ADA, BOB, CY, DAN])).refused("bank.split_too_many_people");
+    split(
+        &b,
+        ADA,
+        &split_input("bad-split-1", "100.01", "even", people(&[ADA, BOB])),
+    )
+    .refused("bank.split_over_limit");
+    split(&b, ADA, &even(&[ADA, NO_HANDLE])).refused("bank.split_person_unknown");
+    split(
+        &b,
+        ADA,
+        &with(
+            &even(&[ADA, BOB]),
+            "expiresAt",
+            Json::str("2001-01-01T00:00:00Z"),
+        ),
+    )
+    .refused("bank.personal_request_expired");
+    split(
+        &b,
+        ADA,
+        &with(&even(&[ADA, BOB]), "note", Json::str("a\u{7}b")),
+    )
+    .refused("bank.personal_note_invalid");
+    assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 0);
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 0);
+
+    // A split names two people at least, so it always asks someone other than the payer.
+    let mine_only = split_input("bad-split-2", "10", "exact", exact(&[(ADA, "10")]));
+    assert_eq!(
+        split(&b, ADA, &mine_only).0,
+        400,
+        "two parts at least, at the door"
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 0);
+}
+
+fn exact(parts: &[(&str, &str)]) -> Json {
+    Json::Array(
+        parts
+            .iter()
+            .map(|(id, a)| obj(&[("userId", Json::str(*id)), ("amount", Json::str(*a))]))
+            .collect(),
+    )
+}
+
+// Catches: a split left half-made after its requests were refused or a crash, that the same call cannot finish (parts
+// never asked, or asked twice); only the store's rows show the resume.
+#[test]
+fn a_split_whose_requests_could_not_be_made_keeps_each_refusal_and_the_same_call_again_makes_them()
+{
+    let Some(b) = bank() else {
+        return;
+    };
+    b.terms(10, "1000");
+    // Ada has no main account in USDT yet, so nobody can be asked to pay her: every request refuses.
+    let input = split_input(
+        "taxi-2026-12-20",
+        "9",
+        "exact",
+        exact(&[(BOB, "4"), (CY, "5")]),
+    );
+    let first = split(&b, ADA, &input).ok();
+    for p in arr(&first, "parts") {
+        assert_eq!(s(&p, "requestId"), "null");
+        assert_eq!(s(&p, "refusal"), "bank.recipient_cannot_receive");
+    }
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 0);
+    b.primary(ADA);
+    let second = split(&b, ADA, &input).ok();
+    assert_eq!(s(&second, "splitId"), s(&first, "splitId"));
+    for p in arr(&second, "parts") {
+        assert_eq!(s(&p, "refusal"), "null");
+        assert_eq!(s(&p, "requestStatus"), "open");
+    }
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_requests"), 2);
+    assert_eq!(b.count("SELECT count(*) FROM bank.bill_splits"), 1);
 }

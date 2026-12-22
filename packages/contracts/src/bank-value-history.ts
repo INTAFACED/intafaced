@@ -7,7 +7,6 @@ export const BANK_VALUE_HISTORY_TOO_LARGE = 'bank.value_history_too_large' as co
 export const BANK_VALUE_HISTORY_UNAVAILABLE = 'bank.value_history_unavailable' as const;
 
 export const VALUE_SERIES_INTERVALS = ['5m', '1h', '4h', '1d', '1w'] as const;
-export type ValueSeriesInterval = (typeof VALUE_SERIES_INTERVALS)[number];
 
 const isoTime = z.string().datetime({ offset: true });
 const signedDecimal = /^-?\d+(\.\d{1,18})?$/;
@@ -19,7 +18,6 @@ export const bankValueOverTimeInputSchema = z
     to: isoTime.optional(),
   })
   .strict();
-export type BankValueOverTimeInput = z.infer<typeof bankValueOverTimeInputSchema>;
 
 export const bankValueMissingSchema = z.object({
   assetId: assetIdSchema.min(1),
@@ -65,7 +63,6 @@ export const bankHoldingsChangeRowSchema = z.object({
   startValueUsd: usd.nullable(),
   endValueUsd: usd.nullable(),
 });
-export type BankHoldingsChangeRow = z.infer<typeof bankHoldingsChangeRowSchema>;
 
 export const bankHoldingsChangeSchema = z.object({
   from: isoTime,

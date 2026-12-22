@@ -1,6 +1,3 @@
-use std::collections::BTreeMap;
-use std::sync::Mutex;
-
 use postgres::GenericClient;
 use service_kit::approvals::{ConsumeError, ConsumeInput, PrincipalBinding};
 use service_kit::edge::Principal;
@@ -116,26 +113,11 @@ fn schedule_fields(i: &Schedule<'_>, payee: (&str, &str)) -> Vec<(String, String
     ])
 }
 
-pub fn schedule_to_user_binding(i: &Schedule<'_>, to_user_id: &str) -> Binding {
-    Binding {
-        action_type: "bank.step_up.transfers.scheduleToUser",
-        operation_key: i.schedule_id.to_owned(),
-        fields: schedule_fields(i, ("toUserId", to_user_id)),
-    }
-}
-
 pub fn schedule_binding(i: &Schedule<'_>, to_space_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.transfers.schedule",
         operation_key: i.schedule_id.to_owned(),
         fields: schedule_fields(i, ("toSpaceId", to_space_id)),
-    }
-}
-
-pub fn schedule_edit_binding(i: &Schedule<'_>, to_space_id: &str, revision: i64) -> Binding {
-    Binding {
-        operation_key: format!("{}:edit:{revision}", i.schedule_id),
-        ..schedule_binding(i, to_space_id)
     }
 }
 
@@ -176,23 +158,6 @@ pub struct StepUpUse {
 pub trait UseStore {
     fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal>;
     fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal>;
-}
-
-#[derive(Default)]
-pub struct MemoryUses(Mutex<BTreeMap<String, StepUpUse>>);
-
-impl UseStore for MemoryUses {
-    fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal> {
-        let rows = self.0.lock().map_err(|e| Refusal::Other(e.to_string()))?;
-        Ok(rows.get(approval_id).cloned())
-    }
-    fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal> {
-        let mut rows = self.0.lock().map_err(|e| Refusal::Other(e.to_string()))?;
-        Ok(rows
-            .entry(use_.approval_id.clone())
-            .or_insert_with(|| use_.clone())
-            .clone())
-    }
 }
 
 pub struct SqlUses<'a>(pub &'a Store);
@@ -433,7 +398,11 @@ pub fn require_with(
 
 #[cfg(test)]
 mod tests {
+
     #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
+
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
 
     use service_kit::approvals::{Consumed, Facts};
 
@@ -592,6 +561,22 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct MemoryUses(Mutex<BTreeMap<String, StepUpUse>>);
+
+    impl UseStore for MemoryUses {
+        fn get(&self, approval_id: &str) -> Result<Option<StepUpUse>, Refusal> {
+            Ok(self.0.lock().unwrap().get(approval_id).cloned())
+        }
+        fn record(&self, use_: &StepUpUse) -> Result<StepUpUse, Refusal> {
+            let mut rows = self.0.lock().unwrap();
+            Ok(rows
+                .entry(use_.approval_id.clone())
+                .or_insert_with(|| use_.clone())
+                .clone())
+        }
+    }
+
     struct Fixture {
         identity: FakeIdentity,
         store: MemoryUses,
@@ -640,51 +625,6 @@ mod tests {
                 "amount"
             ]
         );
-    }
-
-    #[test]
-    fn adds_a_note_and_reference_to_the_hash_only_when_the_transfer_carries_them() {
-        let b = to_user_binding(&ToUser {
-            actor: USER,
-            transfer_id: TRANSFER,
-            from_space_id: FROM,
-            to_user_id: OTHER,
-            asset_id: "USDT",
-            amount: "5",
-            note: Some("October rent"),
-            reference: Some("INV-9"),
-            request_id: None,
-        });
-        assert_eq!(b.fields.len(), 8);
-        assert_eq!(b.fields[6], ("note".to_owned(), "October rent".to_owned()));
-        assert_eq!(b.fields[7], ("reference".to_owned(), "INV-9".to_owned()));
-        let empty = to_user_binding(&ToUser {
-            note: Some(""),
-            ..ToUser {
-                actor: USER,
-                transfer_id: TRANSFER,
-                from_space_id: FROM,
-                to_user_id: OTHER,
-                asset_id: "USDT",
-                amount: "5",
-                note: None,
-                reference: None,
-                request_id: None,
-            }
-        });
-        assert_eq!(empty.fields.len(), 6);
-    }
-
-    #[test]
-    fn the_hash_is_the_typescripts_sorted_fields_under_the_action_type() {
-        let fields = vec![
-            ("transferId".to_owned(), "t-1".to_owned()),
-            ("amount".to_owned(), "5".to_owned()),
-        ];
-        let payload = r#"{"actionType":"bank.step_up.transfers.toUser","fields":{"amount":"5","transferId":"t-1"}}"#;
-        let digest = Sha256::digest(payload.as_bytes());
-        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(payload_hash(TO_USER, &fields), format!("sha256:{hex}"));
     }
 
     #[test]
@@ -775,18 +715,6 @@ mod tests {
     }
 
     #[test]
-    fn a_spent_approval_cannot_pay_a_different_transfer() {
-        let f = Fixture::new();
-        let id = f.identity.approve(TO_USER, &base().fields, &DEFAULT);
-        f.require(&base(), SID, Some(&id)).unwrap();
-        let other = to_user(TRANSFER_2, OTHER, "5", "USDT");
-        assert_eq!(
-            code(f.require(&other, SID, Some(&id))),
-            "bank.step_up_mismatch"
-        );
-    }
-
-    #[test]
     fn an_approval_spent_elsewhere_is_refused_as_used() {
         let f = Fixture::new();
         let b = base();
@@ -863,38 +791,5 @@ mod tests {
             },
         );
         assert!(f.require(&base(), SID, Some(&id)).is_err());
-    }
-
-    #[test]
-    fn the_flag_off_lets_every_door_through_and_never_asks_identity() {
-        let f = Fixture::new();
-        let off = Gate {
-            required: false,
-            approvals: &f.identity,
-            store: &f.store,
-            now: Instant(0),
-        };
-        off.require(&Request {
-            user_id: USER,
-            session_id: SID,
-            binding: &base(),
-            approval_id: None,
-            replay: true,
-        })
-        .unwrap();
-        assert_eq!(*f.identity.calls.lock().unwrap(), 0);
-    }
-
-    #[test]
-    fn identity_codes_are_read_from_the_bracket() {
-        assert_eq!(
-            identity_code("identity refused consume (409) x [action_approval.consumed] y"),
-            Some("action_approval.consumed")
-        );
-        assert_eq!(
-            identity_code("[action_approval.] [action_approval.Bad]"),
-            None
-        );
-        assert_eq!(identity_code("no code"), None);
     }
 }

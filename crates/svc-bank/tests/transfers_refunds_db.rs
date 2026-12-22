@@ -8,11 +8,10 @@
 )]
 
 use crate::support;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use service_kit::edge::{self, Principal};
+use service_kit::edge::{self};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
@@ -30,15 +29,16 @@ use svc_bank::spaces::ports::{
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::{self, Rules};
 use svc_bank::spaces::{Tables, Wiring as SpacesWiring};
-use svc_bank::transfers::personal::POST_IN_FLIGHT_BOUND_MS;
 use svc_bank::transfers::ports::{
     AccountOf, ExtraControls, Extras, HandleUnavailable, LockState, MemoryIdentity, NoBus,
     PartyHandles, RecipientState, RecipientUnavailable, SecurityLock,
 };
-use svc_bank::transfers::refunds::{self, Issue};
 use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring};
 
+use service_kit::edge::Principal;
 use support::TestDb;
+use svc_bank::transfers::personal::POST_IN_FLIGHT_BOUND_MS;
+use svc_bank::transfers::refunds::{self, Issue};
 
 const SECRET: &str = "a-bank-refund-db-edge-secret-long-enough-ok";
 const INTERNAL: &str = "a-bank-refund-db-internal-secret-long-enough";
@@ -334,13 +334,7 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     }
 }
 
@@ -415,7 +409,6 @@ impl Bank {
         f: impl FnOnce(&transfers::Deps<'_>) -> T,
     ) -> T {
         let partner = partner_wiring(custody_layer);
-        let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity);
         let store = self.store();
         let custody = partner.custody(&store);
@@ -424,7 +417,6 @@ impl Bank {
             ledger: &self.ledger,
             custody: &custody,
             partner: &partner,
-            spaces: &spaces,
             w: &w,
             now: now.unwrap_or_else(door::system_now),
         })
@@ -589,20 +581,6 @@ fn ask_for(b: &Bank, amount: Option<&str>, key: &str) -> Answer {
         "personalRefund.ask",
         &format!(r#"{{"transferId":"{SEND}"{amount},"idempotencyKey":"{key}"}}"#),
     )
-}
-
-fn principal(user: &str) -> Principal {
-    Principal {
-        user_id: user.to_owned(),
-        scopes: RW.iter().map(|s| (*s).to_owned()).collect(),
-        tier: "full".to_owned(),
-        mfa: true,
-        kid: None,
-        sub_account: None,
-        sid: "44444444-4444-4444-8444-444444444444".to_owned(),
-        fam: None,
-        dev: None,
-    }
 }
 
 fn reserved(b: &Bank) -> i64 {
@@ -865,6 +843,103 @@ fn a_lost_reply_is_read_back_by_its_key_and_never_posted_twice() {
     assert_eq!(b.ledger.refunded_in_ledger(&id), amt("7"));
 }
 
+// Catches: a held, returned or partner-moved payment refunded through the ledger, paying the sender twice or moving
+// money this ledger does not hold.
+#[test]
+fn a_payment_on_hold_or_held_at_the_partner_is_not_refunded_here() {
+    let Some(b) = bank() else { return };
+    let id = b.paid("10");
+    b.sql(&format!(
+        "INSERT INTO bank.received_holds (transfer_id, recipient_user_id, payer_user_id, asset_id, amount, \
+         reason_class, state, release_at, hold_tx_id) VALUES ('{id}', '{BOB}', '{ADA}', 'USDT', 10, 'stranger', \
+         'held', now() + interval '7 days', 'tx-hold')"
+    ));
+    issue(&b, BOB, 1, "1").refused("bank.personal_refund_on_hold");
+    ask_for(&b, None, "refund-ask-0001").refused("bank.personal_refund_on_hold");
+    let p = payment(&b, ADA);
+    assert_eq!(s(&p, "blocker"), "bank.personal_refund_on_hold");
+    assert_eq!(s(&p, "refundable"), "0");
+
+    b.sql(&format!(
+        "UPDATE bank.received_holds SET state = 'returned', outcome_tx_id = 'tx-back', decided_by = '{BOB}', \
+         decided_at = now() WHERE transfer_id = '{id}'"
+    ));
+    issue(&b, BOB, 1, "1").refused("bank.personal_refund_nothing_left");
+    assert_eq!(s(&payment(&b, BOB), "state"), "returned");
+
+    b.sql(&format!(
+        "UPDATE bank.personal_transfers SET partner_move_id = 'mv-1', ledger_tx_id = NULL WHERE transfer_id = '{id}'"
+    ));
+    issue(&b, BOB, 1, "1").refused("bank.partner_path_not_built");
+    ask_for(&b, None, "refund-ask-0002").refused("bank.partner_path_not_built");
+    assert_eq!(
+        s(&payment(&b, ADA), "blocker"),
+        "bank.partner_path_not_built"
+    );
+    assert_eq!(b.ledger.available(BOB), "10");
+}
+
+// Catches: concurrent retries of one refund posting twice or leaving a ledger post without its row, so the rows and
+// the ledger disagree on what was paid back; only real threads against Postgres race.
+#[test]
+fn the_refund_rows_and_the_ledger_agree_after_racing_retries_and_crashes() {
+    let Some(b) = bank() else { return };
+    let id = b.paid("10");
+    let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for round in 0..12 {
+        let p = payment(&b, BOB);
+        let n: i64 = s(&p, "nextSequence").parse().unwrap();
+        let cents = next() % 300 + 1;
+        let amount = format_amount(Amount::from_scaled(
+            i128::from(cents) * 10_000_000_000_000_000,
+        ));
+        let key = format!("bank.transfer.p2p:{id}:{n}");
+        match next() % 3 {
+            0 => b.ledger.lose_reply(&key),
+            1 => b.ledger.poison(&key, "ledger.frozen", 1),
+            _ => {}
+        }
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                let amount = amount.clone();
+                let b = &b;
+                scope.spawn(move || {
+                    let _ = issue(b, BOB, n, &amount);
+                });
+            }
+        });
+        b.ledger.cure();
+        let _ = issue(&b, BOB, n, &amount);
+        let rows = b.count("SELECT count(*) FROM bank.personal_refunds WHERE status = 'posted'");
+        let in_ledger = b.ledger.keys(&format!("bank.transfer.p2p:{id}:")).len() - 1;
+        assert_eq!(
+            usize::try_from(rows).unwrap(),
+            in_ledger,
+            "round {round}: one posted row per ledger post"
+        );
+        assert!(
+            b.ledger.refunded_in_ledger(&id) <= amt("10"),
+            "round {round}"
+        );
+    }
+    let p = payment(&b, ADA);
+    let refunded = amt(&s(&p, "refunded"));
+    assert_eq!(refunded, b.ledger.refunded_in_ledger(&id));
+    assert!(refunded <= amt("10"));
+    assert_eq!(
+        amt(&b.ledger.available(ADA)),
+        amt("90") + refunded,
+        "the sender got back exactly what the rows say"
+    );
+    assert_eq!(b.ledger.total(), "100");
+}
+
 // Catches: a refused post leaving its reservation behind, so the payment can never be refunded in full; or a locked
 // space refunded from.
 #[test]
@@ -979,42 +1054,6 @@ fn a_post_that_lands_after_its_reservation_was_released_is_still_recorded() {
     assert_eq!(b.ledger.refunded_in_ledger(&id), amt("4"));
 }
 
-// Catches: a held, returned or partner-moved payment refunded through the ledger, paying the sender twice or moving
-// money this ledger does not hold.
-#[test]
-fn a_payment_on_hold_or_held_at_the_partner_is_not_refunded_here() {
-    let Some(b) = bank() else { return };
-    let id = b.paid("10");
-    b.sql(&format!(
-        "INSERT INTO bank.received_holds (transfer_id, recipient_user_id, payer_user_id, asset_id, amount, \
-         reason_class, state, release_at, hold_tx_id) VALUES ('{id}', '{BOB}', '{ADA}', 'USDT', 10, 'stranger', \
-         'held', now() + interval '7 days', 'tx-hold')"
-    ));
-    issue(&b, BOB, 1, "1").refused("bank.personal_refund_on_hold");
-    ask_for(&b, None, "refund-ask-0001").refused("bank.personal_refund_on_hold");
-    let p = payment(&b, ADA);
-    assert_eq!(s(&p, "blocker"), "bank.personal_refund_on_hold");
-    assert_eq!(s(&p, "refundable"), "0");
-
-    b.sql(&format!(
-        "UPDATE bank.received_holds SET state = 'returned', outcome_tx_id = 'tx-back', decided_by = '{BOB}', \
-         decided_at = now() WHERE transfer_id = '{id}'"
-    ));
-    issue(&b, BOB, 1, "1").refused("bank.personal_refund_nothing_left");
-    assert_eq!(s(&payment(&b, BOB), "state"), "returned");
-
-    b.sql(&format!(
-        "UPDATE bank.personal_transfers SET partner_move_id = 'mv-1', ledger_tx_id = NULL WHERE transfer_id = '{id}'"
-    ));
-    issue(&b, BOB, 1, "1").refused("bank.partner_path_not_built");
-    ask_for(&b, None, "refund-ask-0002").refused("bank.partner_path_not_built");
-    assert_eq!(
-        s(&payment(&b, ADA), "blocker"),
-        "bank.partner_path_not_built"
-    );
-    assert_eq!(b.ledger.available(BOB), "10");
-}
-
 // Catches: a customer-to-customer post attempted with the custodial layer off (launch), or a reservation left behind
 // by the refusal.
 #[test]
@@ -1045,63 +1084,16 @@ fn with_the_custody_layer_off_nothing_is_reserved_or_posted() {
     assert_eq!(b.ledger.refunded_in_ledger(&id), Amount::ZERO);
 }
 
-// Catches: concurrent retries of one refund posting twice or leaving a ledger post without its row, so the rows and
-// the ledger disagree on what was paid back; only real threads against Postgres race.
-#[test]
-fn the_refund_rows_and_the_ledger_agree_after_racing_retries_and_crashes() {
-    let Some(b) = bank() else { return };
-    let id = b.paid("10");
-    let mut seed: u64 = 0x2545_F491_4F6C_DD1D;
-    let mut next = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed
-    };
-    for round in 0..12 {
-        let p = payment(&b, BOB);
-        let n: i64 = s(&p, "nextSequence").parse().unwrap();
-        let cents = next() % 300 + 1;
-        let amount = format_amount(Amount::from_scaled(
-            i128::from(cents) * 10_000_000_000_000_000,
-        ));
-        let key = format!("bank.transfer.p2p:{id}:{n}");
-        match next() % 3 {
-            0 => b.ledger.lose_reply(&key),
-            1 => b.ledger.poison(&key, "ledger.frozen", 1),
-            _ => {}
-        }
-        std::thread::scope(|scope| {
-            for _ in 0..4 {
-                let amount = amount.clone();
-                let b = &b;
-                scope.spawn(move || {
-                    let _ = issue(b, BOB, n, &amount);
-                });
-            }
-        });
-        b.ledger.cure();
-        let _ = issue(&b, BOB, n, &amount);
-        let rows = b.count("SELECT count(*) FROM bank.personal_refunds WHERE status = 'posted'");
-        let in_ledger = b.ledger.keys(&format!("bank.transfer.p2p:{id}:")).len() - 1;
-        assert_eq!(
-            usize::try_from(rows).unwrap(),
-            in_ledger,
-            "round {round}: one posted row per ledger post"
-        );
-        assert!(
-            b.ledger.refunded_in_ledger(&id) <= amt("10"),
-            "round {round}"
-        );
+fn principal(user: &str) -> Principal {
+    Principal {
+        user_id: user.to_owned(),
+        scopes: RW.iter().map(|s| (*s).to_owned()).collect(),
+        tier: "full".to_owned(),
+        mfa: true,
+        kid: None,
+        sub_account: None,
+        sid: "44444444-4444-4444-8444-444444444444".to_owned(),
+        fam: None,
+        dev: None,
     }
-    let p = payment(&b, ADA);
-    let refunded = amt(&s(&p, "refunded"));
-    assert_eq!(refunded, b.ledger.refunded_in_ledger(&id));
-    assert!(refunded <= amt("10"));
-    assert_eq!(
-        amt(&b.ledger.available(ADA)),
-        amt("90") + refunded,
-        "the sender got back exactly what the rows say"
-    );
-    assert_eq!(b.ledger.total(), "100");
 }

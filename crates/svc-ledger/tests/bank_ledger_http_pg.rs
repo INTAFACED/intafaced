@@ -12,30 +12,20 @@ use std::sync::Arc;
 
 use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::Json;
-use service_kit::money::{format_amount, parse_amount};
 use service_kit::s2s::{CallSigner, Mode};
 use service_kit::server::Request;
 use support::TestDb;
 use support::door::{Kit, Setup, migrated};
-use svc_bank::business::service::{hold_key, payroll_key, release_key, settle_key};
-use svc_bank::cards::moves::cashback::rewards_pot;
-use svc_bank::loans::ports::market_maker;
-use svc_bank::loans::service::{
-    bad_debt_key, draw_key, liquidate_key, lock_key, release_key as loan_release_key, repay_key,
-};
 use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerHttp, LedgerTx, PostFailure};
+use svc_bank::transfers::moves::bank_transfer_key;
 use svc_ledger::door::Outcome;
-use svc_ledger::errors::{CUSTODY_LAYER_OFF, INSUFFICIENT_FUNDS};
+use svc_ledger::errors::{CALLER_FORBIDDEN, CUSTODY_LAYER_OFF, INSUFFICIENT_FUNDS};
 
 const BASE: &str = "http://svc-ledger.test";
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PAYEE: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const SPACE: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const LOAN: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-const APPROVAL_A: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-const APPROVAL_B: &str = "ffffffff-ffff-4fff-8fff-ffffffffffff";
-const PAYROLL: &str = "12345678-1234-4234-8234-123456789abc";
-const OFFRAMP: &str = "11111111-2222-4333-8444-555555555555";
+const TRANSFER: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const CAPTURED: &str = "11111111-2222-4333-8444-555555555555";
 const AUTHORIZATION: &str = "66666666-7777-4888-8999-aaaaaaaaaaaa";
 
 struct DoorFetch(Arc<Kit>);
@@ -84,10 +74,6 @@ fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
     );
     let ledger = LedgerHttp::new(BASE, signer, Box::new(DoorFetch(kit.clone())));
     Some((db, kit, ledger))
-}
-
-fn amt(s: &str) -> service_kit::money::Amount {
-    parse_amount(s).unwrap()
 }
 
 fn s(v: &str) -> Json {
@@ -155,207 +141,38 @@ fn refused(ledger: &LedgerHttp, recipe: &str, input: &Json, key: &str) -> PostFa
         .expect_err("the door refuses it")
 }
 
-fn usdt(owner: &str) -> LedgerAccount {
-    LedgerAccount::user_available(owner, "USDT")
-}
-
-fn reserve(asset: &str) -> LedgerAccount {
-    LedgerAccount {
-        owner_type: "module",
-        owner_id: "bank:loan-reserve".to_owned(),
-        asset_id: asset.to_owned(),
-        kind: "available",
-        purpose: None,
-    }
-}
-
-fn house(owner_id: &str, asset: &str) -> LedgerAccount {
-    LedgerAccount {
-        owner_type: "house",
-        owner_id: owner_id.to_owned(),
-        asset_id: asset.to_owned(),
-        kind: "available",
-        purpose: None,
-    }
-}
-
-fn collateral_pot() -> LedgerAccount {
-    LedgerAccount {
-        owner_type: "user",
-        owner_id: USER.to_owned(),
-        asset_id: "BTC".to_owned(),
-        kind: "collateral",
-        purpose: Some(format!("loan:{LOAN}")),
-    }
-}
-
-fn collateral_input(amount: &str, sequence: i64) -> Json {
+fn transfer_input(amount: &str) -> Json {
     Json::obj([
-        ("loanId", s(LOAN)),
-        ("userId", s(USER)),
-        ("collateralAssetId", s("BTC")),
-        ("amount", Json::str(format_amount(amt(amount)))),
-        ("sequence", Json::int(sequence)),
+        ("transferId", s(TRANSFER)),
+        ("occurrence", Json::int(0)),
+        ("from", LedgerAccount::user_available(USER, "USDC").json()),
+        ("to", LedgerAccount::user_available(PAYEE, "USDC").json()),
+        ("amount", s(amount)),
+        ("kind", s("manual")),
+        ("keySpace", s("p2p")),
     ])
 }
 
-fn draw_input(principal: &str) -> Json {
+fn transfer_key() -> String {
+    bank_transfer_key("p2p", TRANSFER, 0)
+}
+
+fn withdrawal(id: &str, amount: &str) -> Json {
     Json::obj([
-        ("loanId", s(LOAN)),
         ("userId", s(USER)),
-        ("debtAssetId", s("USDT")),
-        ("principal", Json::str(format_amount(amt(principal)))),
-    ])
-}
-
-fn reserve_input(funding_id: &str, amount: &str) -> Json {
-    Json::Object(vec![
-        ("fundingId".to_owned(), s(funding_id)),
-        ("debtAssetId".to_owned(), s("USDT")),
-        ("amount".to_owned(), Json::str(format_amount(amt(amount)))),
+        ("assetId", s("USDC")),
+        ("amount", s(amount)),
+        ("rail", s("card-sim")),
+        ("withdrawalId", s(id)),
     ])
 }
 
 #[test]
-fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_once_under_svc_banks_keys()
- {
-    let Some((_db, k, ledger)) = wired(true) else {
-        return;
-    };
-    seed(&k, &LedgerAccount::user_available(USER, "BTC"), "1");
-    seed(&k, &house("fees:bank", "USDT"), "1000");
-    seed(&k, &house("insurance-fund", "USDT"), "50");
-    seed(&k, &market_maker("USDT"), "10000");
-
-    let fund_key = "bank.loan.reserve.fund:USDT:treasury-2026-11";
-    posts(
-        &k,
-        &ledger,
-        "loanReserveFund",
-        &reserve_input("treasury-2026-11", "1000"),
-        fund_key,
-    );
-    assert_eq!(bal(&k, &reserve("USDT")), "1000");
-    assert_eq!(bal(&k, &house("fees:bank", "USDT")), "0");
-
-    let locked = posts(
-        &k,
-        &ledger,
-        "loanCollateralLock",
-        &collateral_input("0.5", 0),
-        &lock_key(LOAN, 0),
-    );
-    assert_eq!(locked.entries.len(), 2);
-    assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "BTC")), "0.5");
-    assert_eq!(bal(&k, &collateral_pot()), "0.5");
-    posts(&k, &ledger, "loanDraw", &draw_input("600"), &draw_key(LOAN));
-    assert_eq!(bal(&k, &reserve("USDT")), "400");
-    assert_eq!(bal(&k, &usdt(USER)), "600");
-
-    let repay = Json::obj([
-        ("loanId", s(LOAN)),
-        ("userId", s(USER)),
-        ("debtAssetId", s("USDT")),
-        ("principal", s("100")),
-        ("interest", s("1.5")),
-        ("sequence", Json::int(1)),
-    ]);
-    let repaid = posts(&k, &ledger, "loanRepay", &repay, &repay_key(LOAN, 1));
-    assert_eq!(repaid.entries.len(), 3);
-    assert_eq!(bal(&k, &usdt(USER)), "498.5");
-    assert_eq!(bal(&k, &reserve("USDT")), "500");
-    assert_eq!(bal(&k, &house("fees:bank", "USDT")), "1.5");
-
-    let liquidate = Json::obj([
-        ("loanId", s(LOAN)),
-        ("userId", s(USER)),
-        ("tranche", Json::int(0)),
-        ("collateralAssetId", s("BTC")),
-        ("collateralSold", s("0.1")),
-        ("debtAssetId", s("USDT")),
-        ("proceeds", s("600")),
-        ("principalRepaid", s("500")),
-        ("interestRepaid", s("10")),
-        ("penalty", s("30")),
-        ("surplusToBorrower", s("60")),
-        (
-            "buyer",
-            Json::obj([
-                ("collateralTo", market_maker("BTC").json()),
-                ("proceedsFrom", market_maker("USDT").json()),
-            ]),
-        ),
-        ("markPrice", s("6000")),
-    ]);
-    posts(
-        &k,
-        &ledger,
-        "loanLiquidate",
-        &liquidate,
-        &liquidate_key(LOAN, 0),
-    );
-    assert_eq!(bal(&k, &collateral_pot()), "0.4");
-    assert_eq!(bal(&k, &market_maker("BTC")), "0.1");
-    assert_eq!(bal(&k, &market_maker("USDT")), "9400");
-    assert_eq!(bal(&k, &reserve("USDT")), "1000");
-    assert_eq!(bal(&k, &house("fees:bank", "USDT")), "41.5");
-    assert_eq!(bal(&k, &usdt(USER)), "558.5");
-
-    let over = refused(
-        &ledger,
-        "loanCollateralRelease",
-        &collateral_input("0.5", 1),
-        &loan_release_key(LOAN, 1),
-    );
-    assert!(over.insufficient(), "{over:?}");
-    assert_eq!(k.rows(&loan_release_key(LOAN, 1)), 0);
-    posts(
-        &k,
-        &ledger,
-        "loanCollateralRelease",
-        &collateral_input("0.4", 1),
-        &loan_release_key(LOAN, 1),
-    );
-    assert_eq!(bal(&k, &collateral_pot()), "0");
-    assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "BTC")), "0.9");
-
-    let bad_debt = Json::obj([
-        ("loanId", s(LOAN)),
-        ("debtAssetId", s("USDT")),
-        ("shortfall", s("12.5")),
-    ]);
-    posts(&k, &ledger, "loanBadDebt", &bad_debt, &bad_debt_key(LOAN));
-    assert_eq!(bal(&k, &house("insurance-fund", "USDT")), "37.5");
-    assert_eq!(bal(&k, &reserve("USDT")), "1012.5");
-}
-
-#[test]
-fn a_draw_the_reserve_cannot_cover_is_refused_insufficient_funds_and_nothing_is_booked() {
-    let Some((_db, k, ledger)) = wired(true) else {
-        return;
-    };
-    seed(&k, &LedgerAccount::user_available(USER, "BTC"), "1");
-    posts(
-        &k,
-        &ledger,
-        "loanCollateralLock",
-        &collateral_input("0.5", 0),
-        &lock_key(LOAN, 0),
-    );
-    let err = refused(&ledger, "loanDraw", &draw_input("600"), &draw_key(LOAN));
-    assert_eq!(err.code(), Some(INSUFFICIENT_FUNDS), "{err:?}");
-    assert_eq!(k.rows(&draw_key(LOAN)), 0);
-    assert_eq!(bal(&k, &usdt(USER)), "0");
-}
-
-#[test]
-fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_under_svc_banks_keys()
-{
+fn deposits_transfers_and_card_holds_book_each_once_under_svc_banks_keys() {
     let Some((_db, k, ledger)) = wired(true) else {
         return;
     };
     let primary = LedgerAccount::user_available(USER, "USDC");
-    let named = LedgerAccount::sub_account_available(SPACE, "USDC");
     let payee = LedgerAccount::user_available(PAYEE, "USDC");
 
     let deposit = Json::obj([
@@ -374,239 +191,118 @@ fn deposits_business_approvals_payroll_card_holds_cash_outs_and_cashback_book_un
     );
     assert_eq!(bal(&k, &primary), "200");
 
-    let hold = |id: &str, from: &LedgerAccount| {
-        Json::obj([
-            ("approvalId", s(id)),
-            ("from", from.json()),
-            ("amount", s("30")),
-        ])
-    };
-    let held = LedgerAccount {
-        owner_type: "user",
-        owner_id: USER.to_owned(),
-        asset_id: "USDC".to_owned(),
-        kind: "hold",
-        purpose: Some(format!("business-approval:{APPROVAL_A}")),
-    };
     posts(
         &k,
         &ledger,
-        "businessApprovalHold",
-        &hold(APPROVAL_A, &primary),
-        &hold_key(APPROVAL_A),
+        "bankTransfer",
+        &transfer_input("12.5"),
+        &transfer_key(),
     );
-    assert_eq!(bal(&k, &primary), "170");
-    assert_eq!(bal(&k, &held), "30");
-    posts(
-        &k,
-        &ledger,
-        "businessApprovalRelease",
-        &hold(APPROVAL_A, &primary),
-        &release_key(APPROVAL_A),
-    );
-    assert_eq!(bal(&k, &held), "0");
-    assert_eq!(bal(&k, &primary), "200");
-    posts(
-        &k,
-        &ledger,
-        "businessApprovalHold",
-        &hold(APPROVAL_B, &primary),
-        &hold_key(APPROVAL_B),
-    );
-    let settle = Json::obj([
-        ("approvalId", s(APPROVAL_B)),
-        ("from", primary.json()),
-        ("to", named.json()),
-        ("amount", s("30")),
-    ]);
-    posts(
-        &k,
-        &ledger,
-        "businessApprovalSettle",
-        &settle,
-        &settle_key(APPROVAL_B),
-    );
-    assert_eq!(bal(&k, &primary), "170");
-    assert_eq!(bal(&k, &named), "30");
+    assert_eq!(bal(&k, &primary), "187.5");
+    assert_eq!(bal(&k, &payee), "12.5");
 
-    let payroll = Json::obj([
-        ("payrollId", s(PAYROLL)),
-        ("from", primary.json()),
-        (
-            "recipients",
-            Json::Array(vec![
-                Json::obj([("to", named.json()), ("amount", s("10"))]),
-                Json::obj([("to", payee.json()), ("amount", s("5"))]),
-            ]),
-        ),
-    ]);
-    let paid = posts(
-        &k,
-        &ledger,
-        "businessPayroll",
-        &payroll,
-        &payroll_key(PAYROLL),
-    );
-    assert_eq!(paid.entries.len(), 3);
-    assert_eq!(bal(&k, &primary), "155");
-    assert_eq!(bal(&k, &named), "40");
-    assert_eq!(bal(&k, &payee), "5");
-
-    let withdrawal = |id: &str, rail: &str, amount: &str| {
-        Json::obj([
-            ("userId", s(USER)),
-            ("assetId", s("USDC")),
-            ("amount", s(amount)),
-            ("rail", s(rail)),
-            ("withdrawalId", s(id)),
-        ])
-    };
-    let off = withdrawal(OFFRAMP, "bank-crypto-ledger", "20");
+    let settled = withdrawal(CAPTURED, "20");
+    for step in ["Hold", "Settle"] {
+        posts(
+            &k,
+            &ledger,
+            &format!("withdraw{step}"),
+            &settled,
+            &format!("withdraw.{}:{CAPTURED}", step.to_lowercase()),
+        );
+    }
+    assert_eq!(bal(&k, &primary), "167.5");
+    let released = withdrawal(AUTHORIZATION, "15");
     posts(
         &k,
         &ledger,
         "withdrawHold",
-        &off,
-        &format!("withdraw.hold:{OFFRAMP}"),
-    );
-    posts(
-        &k,
-        &ledger,
-        "withdrawSettle",
-        &off,
-        &format!("withdraw.settle:{OFFRAMP}"),
-    );
-    assert_eq!(bal(&k, &primary), "135");
-    let card = withdrawal(AUTHORIZATION, "card-sim", "15");
-    posts(
-        &k,
-        &ledger,
-        "withdrawHold",
-        &card,
+        &released,
         &format!("withdraw.hold:{AUTHORIZATION}"),
     );
-    assert_eq!(bal(&k, &primary), "120");
+    assert_eq!(bal(&k, &primary), "152.5");
     posts(
         &k,
         &ledger,
         "withdrawReverse",
-        &card,
+        &released,
         &format!("withdraw.reverse:{AUTHORIZATION}"),
     );
-    assert_eq!(bal(&k, &primary), "135");
-    let cash_out = format!("cash-out:{OFFRAMP}");
-    posts(
-        &k,
-        &ledger,
-        "withdrawHold",
-        &withdrawal(&cash_out, "payout-sim", "5"),
-        &format!("withdraw.hold:{cash_out}"),
-    );
-    assert_eq!(bal(&k, &primary), "130");
-
-    seed(&k, &house("fees:bank", "USDC"), "10");
-    let sweep = Json::obj([
-        ("windowId", s("bank.card:2026-11")),
-        ("sourceModule", s("bank")),
-        ("assetId", s("USDC")),
-        ("amount", s("10")),
-    ]);
-    posts(
-        &k,
-        &ledger,
-        "sweepFeesToRewards",
-        &sweep,
-        "token.fee.sweep:bank.card:2026-11:bank:USDC",
-    );
-    assert_eq!(bal(&k, &rewards_pot("USDC")), "10");
-    let reward_id = format!("bank.card.cashback:{AUTHORIZATION}");
-    let reward = Json::obj([
-        ("rewardId", s(&reward_id)),
-        ("userId", s(USER)),
-        ("assetId", s("USDC")),
-        ("amount", s("0.25")),
-        ("reason", s("bank.card.cashback")),
-    ]);
-    posts(
-        &k,
-        &ledger,
-        "rewardPay",
-        &reward,
-        &format!("reward:{reward_id}"),
-    );
-    assert_eq!(bal(&k, &rewards_pot("USDC")), "9.75");
-    assert_eq!(bal(&k, &primary), "130.25");
+    assert_eq!(bal(&k, &primary), "167.5");
 }
 
 #[test]
-fn with_the_custody_layer_off_the_reserve_is_funded_but_no_customer_balance_moves_412() {
+fn a_transfer_the_balance_cannot_cover_is_refused_insufficient_funds_and_nothing_is_booked() {
+    let Some((_db, k, ledger)) = wired(true) else {
+        return;
+    };
+    seed(&k, &LedgerAccount::user_available(USER, "USDC"), "10");
+    let err = refused(
+        &ledger,
+        "bankTransfer",
+        &transfer_input("12.5"),
+        &transfer_key(),
+    );
+    assert_eq!(err.code(), Some(INSUFFICIENT_FUNDS), "{err:?}");
+    assert!(err.insufficient(), "{err:?}");
+    assert_eq!(k.rows(&transfer_key()), 0);
+    assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "USDC")), "10");
+}
+
+#[test]
+fn with_the_custody_layer_off_no_customer_balance_moves_412() {
     let Some((_db, k, ledger)) = wired(false) else {
         return;
     };
-    seed(&k, &house("fees:bank", "USDT"), "1000");
-    posts(
-        &k,
-        &ledger,
-        "loanReserveFund",
-        &reserve_input("treasury-2026-11", "1000"),
-        "bank.loan.reserve.fund:USDT:treasury-2026-11",
-    );
-    assert_eq!(bal(&k, &reserve("USDT")), "1000");
     for (recipe, input, key) in [
+        ("bankTransfer", transfer_input("12.5"), transfer_key()),
         (
-            "loanCollateralLock",
-            collateral_input("0.5", 0),
-            lock_key(LOAN, 0),
+            "withdrawHold",
+            withdrawal(AUTHORIZATION, "15"),
+            format!("withdraw.hold:{AUTHORIZATION}"),
         ),
-        ("loanDraw", draw_input("600"), draw_key(LOAN)),
     ] {
         let err = refused(&ledger, recipe, &input, &key);
         assert_eq!(err.code(), Some(CUSTODY_LAYER_OFF), "{recipe}: {err:?}");
         assert_eq!(k.rows(&key), 0, "{recipe}");
     }
-    assert_eq!(bal(&k, &reserve("USDT")), "1000");
 }
 
 #[test]
-fn inputs_a_recipe_refuses_and_another_services_call_are_refused_before_the_book_and_nothing_is_booked()
- {
+fn an_input_a_recipe_refuses_another_services_call_and_a_recipe_the_bank_may_not_post_book_nothing()
+{
     let Some((_db, k, ledger)) = wired(true) else {
         return;
     };
-    seed(&k, &LedgerAccount::user_available(USER, "BTC"), "1");
+    seed(&k, &LedgerAccount::user_available(USER, "USDC"), "100");
     let zero = refused(
         &ledger,
-        "loanCollateralLock",
-        &collateral_input("0", 0),
-        &lock_key(LOAN, 0),
+        "bankTransfer",
+        &transfer_input("0"),
+        &transfer_key(),
     );
     assert_eq!(
         zero.code(),
         Some(svc_ledger::errors::POST_RECIPE_INPUT_INVALID),
         "{zero:?}"
     );
-    let nothing = Json::obj([
-        ("loanId", s(LOAN)),
-        ("userId", s(USER)),
-        ("debtAssetId", s("USDT")),
-        ("principal", s("0")),
-        ("interest", s("0")),
-        ("sequence", Json::int(0)),
-    ]);
-    let none = refused(&ledger, "loanRepay", &nothing, &repay_key(LOAN, 0));
-    assert_eq!(
-        none.code(),
-        Some(svc_ledger::errors::POST_RECIPE_INPUT_INVALID),
-        "{none:?}"
-    );
-    assert_eq!(k.rows(&lock_key(LOAN, 0)), 0);
-    assert_eq!(k.rows(&repay_key(LOAN, 0)), 0);
     let body = Json::obj([
-        ("recipe", s("loanCollateralLock")),
-        ("input", collateral_input("0.5", 0)),
+        ("recipe", s("bankTransfer")),
+        ("input", transfer_input("12.5")),
     ]);
     let (status, reply) = k.keyed("svc-academy", "/trpc/postRecipe", &body);
     assert_eq!(status, 403, "{}", reply.compact());
-    assert_eq!(k.rows(&lock_key(LOAN, 0)), 0);
-    assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "BTC")), "1");
+    assert_eq!(k.rows(&transfer_key()), 0);
+
+    let draw = Json::obj([
+        ("loanId", s(CAPTURED)),
+        ("userId", s(USER)),
+        ("debtAssetId", s("USDT")),
+        ("principal", s("600")),
+    ]);
+    let key = format!("bank.loan.draw:{CAPTURED}");
+    let ungranted = refused(&ledger, "loanDraw", &draw, &key);
+    assert_eq!(ungranted.code(), Some(CALLER_FORBIDDEN), "{ungranted:?}");
+    assert_eq!(k.rows(&key), 0);
+    assert_eq!(bal(&k, &LedgerAccount::user_available(USER, "USDC")), "100");
 }

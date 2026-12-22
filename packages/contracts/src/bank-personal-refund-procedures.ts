@@ -22,7 +22,6 @@ export const personalRefundAskSchema = z.object({
   createdAt: z.string().datetime(),
   decidedAt: z.string().datetime().nullable(),
 });
-export type PersonalRefundAsk = z.output<typeof personalRefundAskSchema>;
 
 export const personalRefundSchema = z.object({
   refundId: z.string(),
@@ -37,7 +36,6 @@ export const personalRefundSchema = z.object({
   createdAt: z.string().datetime(),
   postedAt: z.string().datetime().nullable(),
 });
-export type PersonalRefund = z.output<typeof personalRefundSchema>;
 
 export const personalRefundPaymentSchema = z.object({
   transferId: z.string(),
@@ -54,7 +52,6 @@ export const personalRefundPaymentSchema = z.object({
   refunds: z.array(personalRefundSchema),
   asks: z.array(personalRefundAskSchema),
 });
-export type PersonalRefundPayment = z.output<typeof personalRefundPaymentSchema>;
 
 const STATUS = {
   'bank.personal_transfer_not_found': 'NOT_FOUND',

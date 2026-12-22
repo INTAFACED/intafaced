@@ -165,35 +165,6 @@ export function Loading({ label, room }: { label?: ReactNode; room?: boolean }) 
     </div>
   );
 }
-export function Tabs({
-  items,
-  value,
-  onChange,
-  label,
-  labels,
-}: {
-  items: readonly string[];
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
-  labels?: Readonly<Record<string, ReactNode>>;
-}) {
-  return (
-    <div className="tabs" role="group" aria-label={label}>
-      {items.map((item) => (
-        <button
-          type="button"
-          key={item}
-          className={value === item ? 'selected' : ''}
-          aria-pressed={value === item}
-          onClick={() => onChange(item)}
-        >
-          {labels?.[item] ?? item}
-        </button>
-      ))}
-    </div>
-  );
-}
 export function Dialog({ title, children, onClose }: { title: ReactNode; children: ReactNode; onClose: () => void }) {
   const { t, languageFor } = uiCopy.useCopy();
   const ref = useRef<HTMLDialogElement>(null);

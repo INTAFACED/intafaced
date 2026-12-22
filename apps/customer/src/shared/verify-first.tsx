@@ -1,5 +1,3 @@
-import type { Refusal } from '@intafaced/ui/lit/templates';
-import { currentPreferences } from './preferences';
 import { uiCopy } from './ui-copy';
 
 export function VerifyFirstNote({ code }: { code?: string }) {
@@ -17,14 +15,4 @@ export function VerifyFirstNote({ code }: { code?: string }) {
       </a>
     </div>
   );
-}
-
-export function verifyFirstRefusal(title?: string): Refusal {
-  const { t } = uiCopy.forLocale(currentPreferences().language);
-  return {
-    variant: 'refused',
-    title: title ?? t('verifyFirstTitle'),
-    body: t('verifyFirst'),
-    action: { label: t('verifyNow'), href: '/verification' },
-  };
 }

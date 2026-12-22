@@ -4,7 +4,6 @@ import { asset, campaignDecimal, id } from './campaigns-base.js';
 export const EARNING_TRIGGERS = {
   'trade.fill.settled': { label: 'A spot fill settles', names: ['amount', 'fee', 'qty'] },
   'pay.deposit_credit.posted': { label: 'A crypto deposit is credited', names: ['amount'] },
-  'bank.card_cashback.earned': { label: 'Card spend earns cashback', names: ['amount', 'cashback'] },
 } as const;
 export type EarningTrigger = keyof typeof EARNING_TRIGGERS;
 

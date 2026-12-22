@@ -42,35 +42,3 @@ export function useHoldings() {
     return { ok: true, data: { assets: heldAssets(overview.holdings, spaces), spaces, holdings: overview.holdings } };
   }, `${userId}:holdings`);
 }
-
-export type SpaceTotal = { assetId: string; inSpaces: string; spaceCount: number; accountQuantity: string | null; total: string | null };
-
-export function spaceTotals(spaces: readonly Pick<Space, 'assetId' | 'balance' | 'kind'>[], holdings: readonly Holding[]): SpaceTotal[] {
-  const sums = new Map<string, { sum: bigint; count: number }>();
-  for (const space of spaces) {
-    if (space.kind !== 'named') continue;
-    let value: bigint;
-    try {
-      value = parseAmount(space.balance);
-    } catch {
-      continue;
-    }
-    const known = sums.get(space.assetId) ?? { sum: 0n, count: 0 };
-    sums.set(space.assetId, { sum: known.sum + value, count: known.count + 1 });
-  }
-  const result: SpaceTotal[] = [];
-  for (const [assetId, { sum, count }] of sums) {
-    if (sum <= 0n) continue;
-    const quantity = holdings.find((holding) => holding.assetId === assetId)?.quantity ?? null;
-    let total: string | null = null;
-    if (quantity !== null) {
-      try {
-        total = formatAmount(parseAmount(quantity) + sum);
-      } catch {
-        total = null;
-      }
-    }
-    result.push({ assetId, inSpaces: formatAmount(sum), spaceCount: count, accountQuantity: quantity, total });
-  }
-  return result.sort((a, b) => a.assetId.localeCompare(b.assetId));
-}

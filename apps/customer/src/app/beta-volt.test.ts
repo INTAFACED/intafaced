@@ -9,7 +9,6 @@ import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 import { CATALOGUE_WALKS, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { LAUNCH_NAMED } from '../../../../tooling/ci/launch-journeys.mjs';
-import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
 
 const shownRooms = new Set(betaScreens.rooms);
@@ -282,7 +281,7 @@ describe("the beta's menus", () => {
 });
 
 describe("the beta's menus, by what the build switches on and the account can use (#10300, #10301)", () => {
-  const SWITCHED = ['/pay/scheduled', '/trade/news', '/trade/staking', '/trade/vaults', '/pay/team', '/pay/merchant', '/bank/ramps'];
+  const SWITCHED = ['/pay/scheduled', '/trade/news', '/trade/staking', '/trade/vaults', '/pay/team', '/pay/merchant'];
   const on = () => vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList([...betaScreens.rooms, ...SWITCHED], rooms));
 
   it('leave out a shown room whose feature this build switches off (#10300: Scheduled payments, News)', () => {
@@ -325,13 +324,6 @@ describe("the beta's menus, by what the build switches on and the account can us
     expect(businessRows()).toEqual([]);
     setBetaAccess({ business: true, venue: false });
     expect(isHiddenPath('/pay/team')).toBe(false);
-  });
-
-  it("leave a switched-off room out of the Bank's own tabs, except the one open (#10300: Cash and crypto)", () => {
-    expect(shownBankRooms()).toContain('Ramps');
-    on();
-    expect(shownBankRooms()).not.toContain('Ramps');
-    expect(shownBankRooms('Ramps')).toContain('Ramps');
   });
 
   it('never treat opening a business account as a business room', () => {
@@ -404,7 +396,7 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
   it('leaves out every room the proof count holds off the beta, so no beta door opens a room no step there can count (#12352)', () => {
     expect(betaScreens.rooms.filter((route) => betaProofHeld.rooms.includes(route))).toEqual([]);
     const screens = new Map([
-      ['/bank/transfers', new Set(['J-a-01'])],
+      ['/uc/recharge', new Set(['J-a-01'])],
       ['/bank/spaces', new Set(['J-a-01'])],
     ]);
     expect(roomsOf(screens, findRoom, betaProofHeld.rooms)).toEqual(['/bank/spaces']);

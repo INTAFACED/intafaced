@@ -2,7 +2,7 @@ import type { DeskModule, Part } from '@/lib/desk';
 import type { CommonDeskId } from './common-sections';
 import type { ModuleId as AdminModuleId } from '@/lib/modules';
 
-export type OpsDeskId = 'bank' | 'p2p' | 'pay';
+export type OpsDeskId = 'bank' | 'p2p';
 
 export type CellKind = 'text' | 'int' | 'bool' | 'time' | 'bps' | 'seconds' | 'amount' | 'code' | 'list' | 'assetAmounts';
 
@@ -45,26 +45,18 @@ export interface ReadSpec {
   readonly refusals?: Readonly<Record<string, string>>;
   readonly rowAction?: RowAction;
   readonly collapsed?: true;
-  readonly namesFrom?: {
-    readonly read: string;
-    readonly idKey: string;
-    readonly nameKey: string;
-    readonly label: string;
-    readonly missing: string;
-  };
 }
 
 export type RowAction =
   | 'p2p.dispute.escalate'
   | 'p2p.dispute.sign'
-  | 'pay.transfer.detail'
   | 'identity.kyc_document.open'
   | 'identity.kyc_selfie.decide'
   | 'identity.kyc.approve'
   | 'pay.deposit_address'
   | 'pay.deposit_travel_rule';
 
-export type SectionAction = 'bank.card.status' | 'bank.card.funding' | 'pay.transfer.lookup' | 'bank.customer.balances';
+export type SectionAction = 'bank.card.status' | 'bank.customer.balances';
 
 export interface Unavailable {
   readonly id: string;

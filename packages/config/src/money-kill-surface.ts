@@ -49,7 +49,6 @@ export const MONEY_KILL_RESIDUAL_DOOR_IDS = [
   'pay.public.payments.capture',
   'bank.earn.withdraw',
   'bank.spaces.create',
-  'bank.loans.open',
   'p2p.disputes.open',
   'token.unstake',
   'token.recordBuyback',
@@ -264,14 +263,6 @@ export const MONEY_PUBLIC_DOORS: readonly MoneyPublicDoor[] = [
     method: 'POST',
     path: '/api/bank/trpc/spaces.create',
     what: 'create a bank space that can hold value',
-    control: { kind: 'edge-module', module: 'bank' },
-  },
-  {
-    id: 'bank.loans.open',
-    module: 'bank',
-    method: 'POST',
-    path: '/api/bank/trpc/loans.open',
-    what: 'open a collateralized loan (new debt)',
     control: { kind: 'edge-module', module: 'bank' },
   },
   {

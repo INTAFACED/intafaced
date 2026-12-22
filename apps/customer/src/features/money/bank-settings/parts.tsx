@@ -1,13 +1,11 @@
 import { useId, type ReactNode } from 'react';
-import { Button, Switch } from '@intafaced/ui/lit';
-import { Skeleton, type Refusal as RoomRefusal } from '@intafaced/ui/lit/templates';
+import { Button } from '@intafaced/ui/lit';
+import { Skeleton } from '@intafaced/ui/lit/templates';
 import { isServiceNotConnected, isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { VerifyFirstNote } from '../../../shared/verify-first';
-import type { Resource } from '../../../shared/resource';
 import { canTryAgain } from '../../../shared/try-again';
 import { uiCopy, uiMessage } from '../../../shared/ui-copy';
 import { refusalCopy } from '../../../data/refusals';
-import { t as copyText } from '../copy';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type UiT = ReturnType<typeof uiCopy.useCopy>['t'];
@@ -66,25 +64,6 @@ function failureWords(
   };
 }
 
-const UNREACHABLE = new Set<string>(['unreachable', 'aborted', 'invalid_response', 'uncertain']);
-
-export function useRoomRefusal(): (result: Failed) => { refusal: RoomRefusal; retry: boolean } {
-  const ui = uiCopy.useCopy();
-  return (result) => {
-    const words = failureWords(result, ui);
-    return {
-      refusal: {
-        variant: UNREACHABLE.has(result.reason) ? 'unreachable' : 'refused',
-        title: words.title,
-        body: words.body,
-        reference: isVerifyFirst(result) ? undefined : (words.reference ?? result.code),
-        action: words.action,
-      },
-      retry: words.retry,
-    };
-  };
-}
-
 export function Failure({ result, retry }: { result: Failed; retry?: () => void }) {
   const ui = uiCopy.useCopy();
   const words = failureWords(result, ui);
@@ -123,20 +102,6 @@ export function Loading({ label }: { label?: ReactNode }) {
   );
 }
 
-export function ResourceView<T>({
-  resource,
-  reload,
-  children,
-}: {
-  resource: Resource<T>;
-  reload: () => void;
-  children: (data: T) => ReactNode;
-}) {
-  if (resource.status === 'loading') return <Loading />;
-  if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
-  return <>{children(resource.data)}</>;
-}
-
 export function Panel({
   title,
   lead,
@@ -161,103 +126,5 @@ export function Panel({
       {actions ? <div className="lt-actions">{actions}</div> : null}
       {children}
     </section>
-  );
-}
-
-export function DisabledAction({
-  label,
-  reason,
-  tone = 'secondary',
-}: {
-  label: ReactNode;
-  reason: ReactNode;
-  tone?: 'primary' | 'secondary' | 'quiet';
-}) {
-  const id = useId();
-  return (
-    <div>
-      <Button tone={tone} disabled aria-describedby={id}>
-        {label}
-      </Button>
-      <p id={id} className="lt-hint">
-        {reason}
-      </p>
-    </div>
-  );
-}
-
-export function DisabledActions({
-  labels,
-  reason,
-  tone = 'secondary',
-}: {
-  labels: ReactNode[];
-  reason: ReactNode;
-  tone?: 'primary' | 'secondary' | 'quiet';
-}) {
-  const id = useId();
-  return (
-    <div>
-      <div className="lt-actions">
-        {labels.map((label, index) => (
-          <Button key={index} tone={tone} disabled aria-describedby={id}>
-            {label}
-          </Button>
-        ))}
-      </div>
-      <p id={id} className="lt-hint">
-        {reason}
-      </p>
-    </div>
-  );
-}
-
-export function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
-  if (count < limit) return null;
-  return (
-    <div className="lt-toolbar">
-      <span className="lt-hint">
-        {count}
-        {copyText('components.records.returned.requested.limit')}.{' '}
-        {limit < 200 ? copyText('components.more.records.may.exist') : copyText('components.this.service.has.no.continuation.beyond.200')}
-      </span>
-      {limit < 200 && (
-        <Button tone="secondary" onClick={onMore}>
-          {copyText('components.load.up.to')}
-          {Math.min(200, limit + 50)}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-export function ChannelSwitch({
-  label,
-  on,
-  state,
-  disabled,
-  onToggle,
-}: {
-  label: string;
-  on: boolean;
-  state: ReactNode;
-  disabled?: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="lt-toolbar">
-      <span>{label}</span>
-      <span className="lt-hint">{state}</span>
-      <Switch checked={on} label={label} disabled={disabled} onChange={() => onToggle()} />
-    </div>
   );
 }

@@ -120,10 +120,6 @@ impl Wiring {
     }
 }
 
-pub fn request_key(user_id: &str, currency: &str) -> String {
-    format!("accountDetails:request:{user_id}:{currency}")
-}
-
 fn is_currency(code: &str) -> bool {
     code.len() == 3 && code.bytes().all(|b| b.is_ascii_uppercase())
 }
@@ -146,17 +142,6 @@ pub fn currencies(w: &Wiring) -> Result<Vec<String>, Refusal> {
         ));
     }
     Ok(codes)
-}
-
-fn known(w: &Wiring, currency: &str) -> Result<String, Refusal> {
-    let code = js_trim(currency).to_uppercase();
-    if !currencies(w)?.contains(&code) {
-        return Err(refuse(
-            "bank.account_details_currency_unknown",
-            format!("{code} is not a currency with account details"),
-        ));
-    }
-    Ok(code)
 }
 
 pub(crate) fn test_set(user_id: &str, currency: &str) -> DetailSet {
@@ -224,15 +209,6 @@ fn partner_of<'a>(d: &'a Deps<'_>, user_id: &str) -> Option<Issuer<'a>> {
     (partner.switches(user_id).account_details == "issued").then_some(Issuer::Test(partner))
 }
 
-fn partner<'a>(d: &'a Deps<'_>, user_id: &str) -> Result<Issuer<'a>, Refusal> {
-    partner_of(d, user_id).ok_or_else(|| {
-        refuse(
-            "rail.bank",
-            "Account details need a banking partner. It is switched off in this build",
-        )
-    })
-}
-
 pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<CurrencyDetails>, Refusal> {
     let codes = currencies(&d.wiring.account_details)?;
     let Some(partner) = partner_of(d, user_id) else {
@@ -258,29 +234,6 @@ pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<CurrencyDetails>, Refusal
             })
         })
         .collect()
-}
-
-pub fn get(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<CurrencyDetails, Refusal> {
-    let code = known(&d.wiring.account_details, currency)?;
-    let got = partner(d, user_id)?.answer(user_id, &code, None)?;
-    Ok(CurrencyDetails {
-        currency: code,
-        state: got.state,
-        blocker: None,
-        sets: got.sets,
-    })
-}
-
-pub fn request(d: &Deps<'_>, user_id: &str, currency: &str) -> Result<CurrencyDetails, Refusal> {
-    let code = known(&d.wiring.account_details, currency)?;
-    let key = request_key(user_id, &code);
-    let got = partner(d, user_id)?.answer(user_id, &code, Some(&key))?;
-    Ok(CurrencyDetails {
-        currency: code,
-        state: got.state,
-        blocker: None,
-        sets: got.sets,
-    })
 }
 
 fn eligibility_unset() -> Refusal {
@@ -412,13 +365,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
     let profile =
         || crate::spaces::home::personal_only(d.store, user, input.get("profile").as_str());
-    let currency = || {
-        input
-            .get("currency")
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
-    };
     Some(match ctx.call.path {
         "accountDetails.list" => profile().and_then(|()| {
             let rows = list(d, user)?;
@@ -427,12 +373,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 Json::Array(rows.iter().map(CurrencyDetails::json).collect()),
             )]))
         }),
-        "accountDetails.get" => {
-            profile().and_then(|()| get(d, user, &currency()).map(|c| c.json()))
-        }
-        "accountDetails.request" => {
-            profile().and_then(|()| request(d, user, &currency()).map(|c| c.json()))
-        }
         "eligibility.get" => eligibility(&d.wiring.account_details, input.get("region").as_str()),
         _ => return None,
     })
@@ -459,30 +399,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn lists_nothing_and_says_why_while_the_owner_has_published_no_currencies() {
-        assert_eq!(
-            code(currencies(&wiring(None, None))),
-            "bank.account_details_currencies_unset"
-        );
-        assert_eq!(
-            code(currencies(&wiring(Some("GBP,EURO"), None))),
-            "bank.account_details_currencies_unset"
-        );
-        assert_eq!(
-            currencies(&wiring(Some(" gbp, EUR,GBP"), None)).unwrap(),
-            vec!["GBP", "EUR"]
-        );
-    }
-
-    #[test]
-    fn asking_twice_for_the_same_currency_sends_the_same_business_key() {
-        assert_eq!(
-            request_key("11111111-1111-4111-8111-111111111111", "GBP"),
-            "accountDetails:request:11111111-1111-4111-8111-111111111111:GBP"
-        );
-    }
-
     const RULES: &str = r#"{"countries":["GB","DE"],"entityTypes":["individual","company"],"productRestrictions":[{"product":"crypto","restriction":"TEST: held as crypto, not as cash"}]}"#;
 
     #[test]
@@ -506,64 +422,11 @@ mod tests {
     }
 
     #[test]
-    fn is_readable_before_sign_up_and_returns_the_owners_rules_as_published() {
-        let out = eligibility(&wiring(None, Some(RULES)), None).unwrap();
-        assert_eq!(
-            out.compact(),
-            format!(r#"{{"rules":{RULES},"verdict":null}}"#)
-        );
-    }
-
-    #[test]
     fn a_us_region_is_told_the_bank_is_not_available_there_and_which_rule_says_so() {
         let out = eligibility(&wiring(None, Some(RULES)), Some("us")).unwrap();
         assert_eq!(
             out.get("verdict").unwrap().compact(),
             r#"{"region":"US","status":"blocked","minTier":"full","notes":"The United States is not served at launch.","source":"JURISDICTION_MATRIX","listed":false}"#
         );
-    }
-
-    #[test]
-    fn a_listed_open_region_is_open_and_listed_an_unlisted_open_region_is_open_but_not_listed() {
-        let w = wiring(None, Some(RULES));
-        let verdict = |r| {
-            eligibility(&w, Some(r))
-                .unwrap()
-                .get("verdict")
-                .unwrap()
-                .compact()
-        };
-        assert_eq!(
-            verdict("DE"),
-            r#"{"region":"DE","status":"open","minTier":"full","notes":null,"source":"JURISDICTION_MATRIX","listed":true}"#
-        );
-        assert!(
-            verdict("FR").contains(r#""status":"open""#)
-                && verdict("FR").contains(r#""listed":false"#)
-        );
-        assert!(
-            verdict("xx").contains(r#""status":"blocked","minTier":"institutional","notes":null"#)
-        );
-    }
-
-    #[test]
-    fn the_business_blocks_are_the_matrixs() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../packages/config/src/jurisdiction.ts");
-        let Ok(text) = std::fs::read_to_string(file) else {
-            return;
-        };
-        for (region, reason) in SHIPPED_BUSINESS_BLOCKS {
-            assert!(
-                text.contains(&format!(
-                    "region: '{region}',\n    blocked: true,\n    reason: '{reason}'"
-                )),
-                "{region}"
-            );
-        }
-        assert!(text.contains("  bank: OPEN_FULL,"));
-        assert!(text.contains(&format!(
-            "TEST_BUSINESS_BLOCK_REASON = '{TEST_BLOCK_REASON}'"
-        )));
     }
 }

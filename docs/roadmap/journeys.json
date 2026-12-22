@@ -4817,7 +4817,6 @@
       { "n": 4, "slices": ["HM-dashboard-03"], "noSlice": false, "money": false },
       { "n": 5, "slices": ["HM-dashboard-04"], "noSlice": false, "money": false },
       { "n": 6, "slices": ["HM-widgets-02"], "noSlice": false, "money": true },
-      { "n": 7, "slices": [], "noSlice": true, "later": "custody", "money": false },
       { "n": 8, "slices": [], "noSlice": true, "money": false },
       { "n": 9, "slices": [], "noSlice": true, "money": false }
     ]

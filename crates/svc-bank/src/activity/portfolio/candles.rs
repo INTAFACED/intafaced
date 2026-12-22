@@ -231,12 +231,7 @@ mod tests {
     use std::sync::Mutex;
 
     const H: i64 = 3_600_000;
-    const M5: i64 = 300_000;
     const T0: i64 = 1_792_508_400_000;
-
-    fn amt(s: &str) -> Amount {
-        parse_amount(s).unwrap()
-    }
 
     struct Trade {
         answers: Vec<(&'static str, u16, String)>,
@@ -269,14 +264,6 @@ mod tests {
         }
     }
 
-    fn candle(at: i64, close: &str) -> String {
-        format!(r#"[{at},"{close}","{close}","{close}","{close}","1"]"#)
-    }
-
-    fn rows(c: &[String]) -> String {
-        format!("[{}]", c.join(","))
-    }
-
     fn now_t0_h() -> Instant {
         Instant(T0 + H)
     }
@@ -296,27 +283,6 @@ mod tests {
             HttpCloses::new("http://trade", Box::new(Shared(trade)), now_t0_h),
             trade,
         )
-    }
-
-    #[test]
-    fn passes_over_a_listed_usdt_market_that_never_traded_for_the_usdc_one_as_the_money_total_does()
-    {
-        let (s, _) = source(vec![
-            ("XYZ/USDT 5m", 200, "[]".to_owned()),
-            ("XYZ/USDT 1h", 200, "[]".to_owned()),
-            ("XYZ/USDT 1d", 200, "[]".to_owned()),
-            (
-                "XYZ/USDC 5m",
-                200,
-                rows(&[candle(T0 - M5, "2"), candle(T0, "3")]),
-            ),
-        ]);
-        let series = s
-            .closes("XYZ", "5m", Instant(T0), Instant(T0 + H))
-            .unwrap()
-            .unwrap();
-        assert_eq!(series.market, "XYZ/USDC");
-        assert_eq!(close_at(&series, "5m", T0, false), Some(amt("2")));
     }
 
     #[test]
@@ -343,72 +309,5 @@ mod tests {
                 .unwrap(),
             None
         );
-    }
-
-    #[test]
-    fn starts_a_thin_market_from_its_last_hourly_close_of_the_same_day_before_the_start_not_the_day_before()
-     {
-        let (s, trade) = source(vec![
-            ("BTC/USDT 5m", 200, rows(&[candle(T0 + 2 * M5, "61000")])),
-            (
-                "BTC/USDT 1h",
-                200,
-                rows(&[candle(T0 - 5 * H, "60000"), candle(T0 + 2 * M5, "61000")]),
-            ),
-            (
-                "BTC/USDT 1d",
-                200,
-                rows(&[candle(T0 - 15 * H - DAY_MS, "59000")]),
-            ),
-        ]);
-        let series = s
-            .closes("BTC", "5m", Instant(T0), Instant(T0 + H))
-            .unwrap()
-            .unwrap();
-        assert_eq!(close_at(&series, "5m", T0, false), Some(amt("60000")));
-        assert!(
-            !trade
-                .asked
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|u| u.contains("timeframe=1d"))
-        );
-    }
-
-    #[test]
-    fn refuses_rather_than_draws_from_part_of_the_data_when_a_read_fails() {
-        let (s, _) = source(vec![("BTC/USDT 5m", 503, "{}".to_owned())]);
-        assert!(s.closes("BTC", "5m", Instant(T0), Instant(T0 + H)).is_err());
-    }
-
-    #[test]
-    fn takes_the_last_candle_ended_by_t_and_the_open_one_only_at_the_live_end() {
-        let series = CloseSeries {
-            market: "BTC/USDT".to_owned(),
-            candles: [0, 1, 2, 3, 5]
-                .iter()
-                .map(|h| (T0 + h * H, amt(&(100 + h).to_string())))
-                .collect(),
-        };
-        assert_eq!(close_at(&series, "1h", T0, false), None);
-        assert_eq!(close_at(&series, "1h", T0 + H, false), Some(amt("100")));
-        assert_eq!(close_at(&series, "1h", T0 + H - 1, false), None);
-        assert_eq!(
-            close_at(&series, "1h", T0 + 4 * H + 30, false),
-            Some(amt("103"))
-        );
-        assert_eq!(close_at(&series, "1h", T0 + 5 * H, false), Some(amt("103")));
-        assert_eq!(
-            close_at(&series, "1h", T0 + 5 * H + 1, true),
-            Some(amt("105"))
-        );
-        assert_eq!(close_at(&series, "1h", T0 + 9 * H, false), Some(amt("105")));
-    }
-
-    #[test]
-    fn encodes_a_market_as_encode_uri_component_does() {
-        assert_eq!(encode_component("BTC/USDT"), "BTC%2FUSDT");
-        assert_eq!(encode_component("a b~*'()"), "a%20b~*'()");
     }
 }

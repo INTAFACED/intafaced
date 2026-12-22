@@ -4,14 +4,7 @@ import { REFUSAL_CHECKED_WRITES, settleRefusal } from './money-refusal-copy';
 describe('reading a refusal that has come back', () => {
   it('covers exactly the writes whose refusals were read in the bank', () => {
     expect([...REFUSAL_CHECKED_WRITES].sort()).toEqual([
-      'business.removeMember',
-      'business.runPayroll',
-      'business.setMemberRole',
-      'cards.controls.block',
-      'cards.controls.lift',
       'cards.issue',
-      'cards.setChannels',
-      'cards.setLimits',
       'cards.setStatus',
       'ramps.destinations.rename',
       'sharedPots.accept',
@@ -26,7 +19,6 @@ describe('reading a refusal that has come back', () => {
       'spaces.create',
       'transfers.create',
       'transfers.toUser',
-      'transfers.updateSchedule',
     ]);
   });
   it('reads a duplicate space name as changing nothing, with a way out', () => {

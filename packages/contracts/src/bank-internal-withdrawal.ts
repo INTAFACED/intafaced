@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
-import type { ServiceName } from './service-keys.js';
 
 export const BANK_INTERNAL_WITHDRAWAL_PROCEDURE = 'transfers.settleWithdrawal' as const;
-
-export const BANK_INTERNAL_WITHDRAWAL_CALLERS: readonly ServiceName[] = ['svc-pay'];
 
 export const internalWithdrawalTransferId = (withdrawalId: string): string => `withdraw:${withdrawalId}`;
 

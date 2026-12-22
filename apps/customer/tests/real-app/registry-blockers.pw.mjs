@@ -23,26 +23,7 @@ import { publishedNotices } from './notices.mjs';
 const SWEEP = {
   deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
   withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
-  'repeat-buy': { at: '/portfolio/BTC/repeat-buy', waitsFor: true },
-  'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
-  'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
-  'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
-  'bank-loan-apply': { at: '/bank/loans/apply', shows: 'The bank has published no rate tiers and no fixed terms' },
-  'bank-loan-detail': {
-    proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
-  },
-  'bank-statements': { at: '/bank/statements', waitsFor: true },
-  'bank-salary': { at: '/bank/salary', waitsFor: true },
-  'bank-account': { at: '/bank/account', waitsFor: true },
-  'bank-limits': { at: '/bank/limits', waitsFor: true },
-  'bank-card-order': { at: '/bank/cards/new', waitsFor: true },
-  'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
-  'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-cards': { at: '/bank/cards', shows: 'no live card issuer is connected' },
-  'bank-ramps': { at: '/bank/ramps', shows: 'No payment provider is connected.' },
-  'bank-analytics': { proof: 'its reason is that no journey proves the room' },
-  'bank-business': { at: '/bank/business', waitsFor: true },
-  'bank-credit-previews': { at: '/bank/loans/overdraft', shows: 'needs a licence we do not hold' },
   'margin-futures-options': { at: '/trade/options', shows: 'The rule for which asset settles an option is not published.' },
   copy: {
     proof:

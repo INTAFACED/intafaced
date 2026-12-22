@@ -81,7 +81,6 @@ const NEVER_ONE: Record<string, string> = {
   'account.session-limits.minutes': SEPARATE_ONE,
   'account.session-limits.seconds': SEPARATE_ONE,
   'account.verificationAttempts.hoursMany': SEPARATE_ONE,
-  'customer.bank.card-feed.recurringPayments': SEPARATE_ONE,
   'customer.home.Assets not counted': SEPARATE_ONE,
   'customer.money.screen.Assets not counted': SEPARATE_ONE,
   'customer.money.screen.{count} coins under $1': SEPARATE_ONE,

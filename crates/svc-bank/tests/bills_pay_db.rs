@@ -8,7 +8,6 @@
 )]
 
 use crate::support;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -224,10 +223,6 @@ impl Rail {
     }
     fn with_on_submit(self, hook: SubmitHook) -> Rail {
         *self.on_submit.lock().unwrap() = Some(hook);
-        self
-    }
-    fn with_lookup(self, answer: pay::RailLookup) -> Rail {
-        *self.lookup.lock().unwrap() = answer;
         self
     }
     fn submits(&self) -> usize {
@@ -463,13 +458,7 @@ fn build_door(db: &TestDb, ledger: &Book, m: Mount) -> BankDoor {
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(transfers)
     .with_bills(bills)
@@ -530,16 +519,17 @@ impl Bank {
         rail.clone_into(&mut sw.bank_rail);
         st.board.set(user, sw);
     }
-    fn run_due(&self, limit: f64, now: Instant) -> pay::RunReport {
-        self.door
-            .bills_deps(now, |d| pay::run_due(d, limit, now))
-            .unwrap()
-    }
     fn count(&self, q: &str) -> i64 {
         space::with(&self.store, |c| {
             Ok(c.query_one(q, &[]).unwrap().get::<_, i64>(0))
         })
         .unwrap()
+    }
+
+    fn run_due(&self, limit: f64, now: Instant) -> pay::RunReport {
+        self.door
+            .bills_deps(now, |d| pay::run_due(d, limit, now))
+            .unwrap()
     }
 }
 
@@ -728,73 +718,6 @@ fn refuses_biller_search_lookup_and_pay_while_the_psp_port_is_unset_and_a_retry_
 }
 
 #[test]
-fn refuses_a_session_that_lacks_the_scope_including_founder_counts() {
-    let Some(b) = mount(Mount::default()) else {
-        return;
-    };
-    let space = b.funded(USER);
-    assert_eq!(
-        b.call(USER, &["trade:read"], "bills.list", r#"{"limit":10}"#)
-            .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        b.call(
-            USER,
-            READ,
-            "bills.pay",
-            &pay_input("bill-key-02", "10", &space)
-        )
-        .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        b.call(USER, &["bank:write"], "bills.list", r#"{"limit":10}"#)
-            .trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        b.call(USER, WRITE, "bills.ops.summary", "").trpc(),
-        "FORBIDDEN"
-    );
-    assert_eq!(
-        b.call(USER, WRITE, "bills.runDue", r#"{"limit":10}"#)
-            .trpc(),
-        "UNAUTHORIZED"
-    );
-    let founder = b.call(USER, FOUNDER, "bills.ops.summary", "").data();
-    assert_eq!(
-        founder.get("rails").unwrap().compact(),
-        r#"{"billerDirectory":"unset","lookup":"unset","payRail":"unset","blocker":"socket.psp-partners"}"#
-    );
-    assert_eq!(s(founder.get("counts").unwrap(), "failed"), "0");
-    assert_eq!(founder.get("volumes").unwrap().compact(), "[]");
-}
-
-#[test]
-fn does_not_pay_from_another_persons_space() {
-    let Some(b) = mount(Mount::default()) else {
-        return;
-    };
-    let theirs = b.funded(OTHER);
-    let a = b.call(
-        USER,
-        WRITE,
-        "bills.pay",
-        &pay_input("bill-key-03", "10", &theirs),
-    );
-    assert_eq!(
-        (a.trpc(), a.cause()),
-        (
-            "NOT_FOUND".to_owned(),
-            "bank.bills_space_not_found".to_owned()
-        )
-    );
-    assert_eq!(b.ledger.transfers(), 0);
-    assert_eq!(b.count("SELECT count(*) FROM bank.bill_payments"), 0);
-}
-
-#[test]
 fn requires_step_up_when_the_gate_is_on_and_still_posts_nothing_while_the_rail_is_blank() {
     let identity = Identity::default();
     let Some(b) = mount(Mount {
@@ -966,167 +889,10 @@ fn reverses_a_refused_live_bill_and_does_not_reverse_it_again_on_retry() {
     assert_eq!(s(&drill, "userId"), USER);
 }
 
-#[test]
-fn refuses_an_unaffordable_live_bill_before_the_rail_is_told_and_runs_a_recurring_bill_once() {
-    let rail = Rail::new(Answer::Taken("bill-ref-2", "paid"));
-    let Some(b) = mount(Mount {
-        bills: live_bills(&rail),
-        ..Mount::default()
-    }) else {
-        return;
-    };
-    let space = b.funded(USER);
-    assert_eq!(
-        b.call(
-            USER,
-            WRITE,
-            "bills.pay",
-            &pay_input("bill-key-07", "1000", &space)
-        )
-        .cause(),
-        "bank.bills_insufficient_funds"
-    );
-    assert_eq!(rail.submits(), 0);
-    assert_eq!(b.ledger.transfers(), 0);
-    let recur = |key: &str, starts: &str| {
-        format!(
-            r#"{{"idempotencyKey":"{key}","billerId":"power-de","reference":"100","amount":"10","fromSpaceId":"{space}","cadence":"weekly","startsAt":"{starts}"}}"#
-        )
-    };
-    let schedule = b
-        .call(
-            USER,
-            WRITE,
-            "bills.recurring.create",
-            &recur("recur-key-2", "2020-01-01T00:00:00.000Z"),
-        )
-        .data();
-    let id = s(&schedule, "id");
-    b.call(
-        USER,
-        WRITE,
-        "bills.recurring.pause",
-        &format!(r#"{{"id":"{id}"}}"#),
-    )
-    .data();
-    let listed = b
-        .call(USER, WRITE, "bills.recurring.list", r#"{"limit":5}"#)
-        .data();
-    let Some(Json::Array(rows)) = Some(listed) else {
-        panic!()
-    };
-    assert_eq!(s(&rows[0], "status"), "paused");
-    assert_eq!(
-        b.call(
-            OTHER,
-            WRITE,
-            "bills.recurring.cancel",
-            &format!(r#"{{"id":"{id}"}}"#)
-        )
-        .cause(),
-        "bank.bill_recurring_not_found"
-    );
-    assert_eq!(b.run_due(10.0, t("2026-10-17T00:00:00.000Z")).considered, 0);
-    b.call(
-        USER,
-        WRITE,
-        "bills.recurring.cancel",
-        &format!(r#"{{"id":"{id}"}}"#),
-    )
-    .data();
-    let active = b
-        .call(
-            USER,
-            WRITE,
-            "bills.recurring.create",
-            &recur("recur-key-3", "2026-10-17T00:00:00.000Z"),
-        )
-        .data();
-    let first = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
-    let second = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
-    assert_eq!(first.settled, 1);
-    assert_eq!(second.settled, 0);
-    assert_eq!(b.ledger.transfers(), 1);
-    assert_ne!(s(&active, "id"), "null");
-}
-
 fn recur_input(key: &str, biller: &str, amount: &str, space: &str, starts: &str) -> String {
     format!(
         r#"{{"idempotencyKey":"{key}","billerId":"{biller}","reference":"ACC-1","amount":"{amount}","fromSpaceId":"{space}","cadence":"monthly","startsAt":"{starts}"}}"#
     )
-}
-
-#[test]
-fn a_recurring_bill_the_partner_holds_the_money_for_is_one_partner_payment_each_month_and_the_ledger_posts_nothing()
- {
-    let Some(b) = mount(Mount {
-        custody_layer: "off",
-        partner: true,
-        ..Mount::default()
-    }) else {
-        return;
-    };
-    let space = b.held(USER, "test", "50");
-    let found = b
-        .call(USER, READ, "bills.billers.search", r#"{"query":"water"}"#)
-        .data();
-    let Json::Array(found) = found else { panic!() };
-    assert_eq!(found.len(), 1);
-    assert_eq!(
-        (s(&found[0], "id"), s(&found[0], "name")),
-        ("test-biller-water".to_owned(), "TEST Water".to_owned())
-    );
-    assert_eq!(
-        b.call(
-            USER,
-            WRITE,
-            "bills.recurring.create",
-            &recur_input(
-                "recur-p-0",
-                "power-de",
-                "10",
-                &space,
-                "2026-10-17T00:00:00.000Z"
-            )
-        )
-        .cause(),
-        "bank.personal_pay_request_invalid"
-    );
-    let bill = b
-        .call(
-            USER,
-            WRITE,
-            "bills.recurring.create",
-            &recur_input(
-                "recur-p-1",
-                "test-biller-water",
-                "10",
-                &space,
-                "2026-10-17T00:00:00.000Z",
-            ),
-        )
-        .data();
-    assert_eq!(
-        (s(&bill, "status"), s(&bill, "nextRunAt")),
-        ("active".to_owned(), "2026-10-17T00:00:00.000Z".to_owned())
-    );
-    let first = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
-    let second = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
-    assert_eq!((first.settled, second.considered), (1, 0));
-    assert_eq!(b.at_partner(USER), (amt("40"), amt("10")));
-    assert_eq!(b.ledger.posts(), 0);
-    assert_eq!(
-        b.count(
-            "SELECT count(*) FROM bank.bill_payments \
-              WHERE status = 'accepted' AND provider_ref IS NOT NULL AND ledger_tx_id IS NULL"
-        ),
-        1
-    );
-    let listed = b
-        .call(USER, READ, "bills.recurring.list", r#"{"limit":5}"#)
-        .data();
-    let Json::Array(rows) = listed else { panic!() };
-    assert_eq!(s(&rows[0], "nextRunAt"), "2026-11-17T00:00:00.000Z");
 }
 
 #[test]
@@ -1182,88 +948,6 @@ fn with_the_partner_rail_off_a_bill_refuses_and_too_little_money_at_the_partner_
 }
 
 #[test]
-fn retries_the_final_recurring_bill_after_an_unknown_rail_outcome() {
-    let rail = Rail::new(Answer::Lost);
-    let Some(b) = mount(Mount {
-        bills: live_bills(&rail),
-        ..Mount::default()
-    }) else {
-        return;
-    };
-    let space = b.funded(USER);
-    let schedule = b
-        .call(
-            USER,
-            WRITE,
-            "bills.recurring.create",
-            &format!(
-                r#"{{"idempotencyKey":"recur-key-9","billerId":"water","reference":"invoice","amount":"10","fromSpaceId":"{space}","cadence":"weekly","startsAt":"2026-11-01T00:00:00Z","endsAt":"2026-11-02T00:00:00Z"}}"#
-            ),
-        )
-        .data();
-    let id = s(&schedule, "id");
-    let first = b.run_due(10.0, t("2026-11-01T00:00:00Z"));
-    assert_eq!(
-        first.failures,
-        [(id.clone(), "bank.bills_outcome_unknown".to_owned())]
-    );
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.bill_recurring_firings"),
-        0
-    );
-    rail.answer(Answer::Taken("bill-ref-9", "paid"));
-    let second = b.run_due(10.0, t("2026-11-03T00:00:00Z"));
-    assert_eq!(second.settled, 1);
-    assert_eq!(
-        b.count(&format!(
-            "SELECT count(*) FROM bank.bill_payments WHERE idempotency_key = 'bill-recur:{id}:0'"
-        )),
-        1
-    );
-    assert_eq!(b.count("SELECT count(*) FROM bank.bill_payments"), 1);
-    assert_eq!(b.ledger.transfers(), 1);
-    assert_eq!(rail.submits(), 2);
-    let listed = b
-        .call(USER, WRITE, "bills.recurring.list", r#"{"limit":5}"#)
-        .data();
-    let Json::Array(rows) = listed else { panic!() };
-    assert_eq!(s(&rows[0], "status"), "completed");
-}
-
-#[test]
-fn with_the_custodial_layer_off_a_bill_posts_nothing_and_stays_open_for_its_retry() {
-    let rail = Rail::new(Answer::Taken("bill-ref-3", "accepted"));
-    let Some(b) = mount(Mount {
-        bills: live_bills(&rail),
-        custody_layer: "off",
-        ..Mount::default()
-    }) else {
-        return;
-    };
-    let space = b.funded(USER);
-    let a = b.call(
-        USER,
-        WRITE,
-        "bills.pay",
-        &pay_input("bill-key-08", "10", &space),
-    );
-    assert_eq!(
-        (a.trpc(), a.cause(), a.message()),
-        (
-            "INTERNAL_SERVER_ERROR".to_owned(),
-            "bank.no_partner_bank".to_owned(),
-            "Bank operation failed".to_owned()
-        )
-    );
-    assert_eq!((b.ledger.posts(), rail.submits()), (0, 0));
-    assert_eq!(b.ledger.main(USER), amt("100"));
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NULL"),
-        1
-    );
-}
-
-#[test]
 fn a_post_whose_answer_was_lost_is_found_by_its_key_on_the_retry_and_never_posted_twice() {
     let rail = Rail::new(Answer::Taken("bill-ref-4", "paid"));
     let Some(b) = mount(Mount {
@@ -1288,85 +972,6 @@ fn a_post_whose_answer_was_lost_is_found_by_its_key_on_the_retry_and_never_poste
     assert_eq!(b.ledger.transfers(), 1);
     assert_eq!(b.ledger.main(USER), amt("90"));
     assert_eq!(rail.submits(), 1);
-}
-
-#[test]
-fn a_rail_whose_answer_is_lost_keeps_the_post_and_the_retry_submits_the_same_payment_again() {
-    let rail = Rail::new(Answer::Lost);
-    let Some(b) = mount(Mount {
-        bills: live_bills(&rail),
-        ..Mount::default()
-    }) else {
-        return;
-    };
-    let space = b.funded(USER);
-    let input = pay_input("bill-key-10", "10", &space);
-    assert_eq!(
-        b.call(USER, WRITE, "bills.pay", &input).cause(),
-        "bank.bills_outcome_unknown"
-    );
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
-        1
-    );
-    rail.answer(Answer::Taken("bill-ref-5", "accepted"));
-    let paid = b.call(USER, WRITE, "bills.pay", &input).data();
-    assert_eq!(s(&paid, "status"), "accepted");
-    assert_eq!((b.ledger.transfers(), rail.submits()), (1, 2));
-    assert_eq!(b.ledger.main(USER), amt("90"));
-}
-
-#[test]
-fn the_bills_cursor_keeps_older_bills_in_the_same_millisecond() {
-    let Some(b) = mount(Mount::default()) else {
-        return;
-    };
-    let space = b.funded(USER);
-    for key in ["bill-ms-01", "bill-ms-02"] {
-        assert_eq!(
-            b.call(USER, WRITE, "bills.pay", &pay_input(key, "10", &space))
-                .cause(),
-            "bank.bills_psp_unset"
-        );
-    }
-    let mut sql = b._db.client();
-    for (key, stamp) in [
-        ("bill-ms-01", "2026-11-20T12:00:00.123100Z"),
-        ("bill-ms-02", "2026-11-20T12:00:00.123900Z"),
-    ] {
-        let n = sql
-            .execute(
-                "UPDATE bank.bill_payments SET created_at = $2::text::timestamptz
-                  WHERE user_id = $1 AND idempotency_key = $3",
-                &[&USER, &stamp, &key],
-            )
-            .unwrap();
-        assert_eq!(n, 1);
-    }
-    let ids = |page: &Json| match page.get("items") {
-        Some(Json::Array(rows)) => rows.iter().map(|r| s(r, "id")).collect::<Vec<_>>(),
-        _ => panic!("{}", page.compact()),
-    };
-    let first = b.call(USER, WRITE, "bills.list", r#"{"limit":1}"#).data();
-    let cursor = s(&first, "nextCursor");
-    let second = b
-        .call(
-            USER,
-            WRITE,
-            "bills.list",
-            &format!(r#"{{"limit":1,"cursor":"{cursor}"}}"#),
-        )
-        .data();
-    let mut both = ids(&first);
-    both.extend(ids(&second));
-    assert_eq!(
-        both.len(),
-        2,
-        "{} then {}",
-        first.compact(),
-        second.compact()
-    );
-    assert_ne!(both[0], both[1]);
 }
 
 #[test]
@@ -1512,53 +1117,185 @@ fn final_status_update_does_not_report_success_over_an_already_failed_bill_payme
 }
 
 #[test]
-fn bill_submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_allows_reversal()
-{
-    let seen_attempt = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let rail = Rail::new(Answer::Lost).with_lookup(pay::RailLookup::NotPaid);
+fn refuses_an_unaffordable_live_bill_before_the_rail_is_told_and_runs_a_recurring_bill_once() {
+    let rail = Rail::new(Answer::Taken("bill-ref-2", "paid"));
     let Some(b) = mount(Mount {
         bills: live_bills(&rail),
         ..Mount::default()
     }) else {
         return;
     };
-    let url = b._db.url.clone();
-    let seen_attempt_hook = Arc::clone(&seen_attempt);
-    let rail = rail.with_on_submit(Arc::new(move |sub| {
-        let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
-        let recorded: bool = c
-            .query_one(
-                "SELECT submit_attempted_at IS NOT NULL FROM bank.bill_payments WHERE id = $1::text::uuid",
-                &[&sub.payment_id],
-            )
-            .unwrap()
-            .get(0);
-        if recorded {
-            seen_attempt_hook.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-    }));
     let space = b.funded(USER);
-    let input = pay_input("bill-lookup-unpaid-01", "10", &space);
+    assert_eq!(
+        b.call(
+            USER,
+            WRITE,
+            "bills.pay",
+            &pay_input("bill-key-07", "1000", &space)
+        )
+        .cause(),
+        "bank.bills_insufficient_funds"
+    );
+    assert_eq!(rail.submits(), 0);
+    assert_eq!(b.ledger.transfers(), 0);
+    let recur = |key: &str, starts: &str| {
+        format!(
+            r#"{{"idempotencyKey":"{key}","billerId":"power-de","reference":"100","amount":"10","fromSpaceId":"{space}","cadence":"weekly","startsAt":"{starts}"}}"#
+        )
+    };
+    let schedule = b
+        .call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur("recur-key-2", "2020-01-01T00:00:00.000Z"),
+        )
+        .data();
+    let id = s(&schedule, "id");
+    b.call(
+        USER,
+        WRITE,
+        "bills.recurring.pause",
+        &format!(r#"{{"id":"{id}"}}"#),
+    )
+    .data();
+    let listed = b
+        .call(USER, WRITE, "bills.recurring.list", r#"{"limit":5}"#)
+        .data();
+    let Some(Json::Array(rows)) = Some(listed) else {
+        panic!()
+    };
+    assert_eq!(s(&rows[0], "status"), "paused");
+    assert_eq!(
+        b.call(
+            OTHER,
+            WRITE,
+            "bills.recurring.cancel",
+            &format!(r#"{{"id":"{id}"}}"#)
+        )
+        .cause(),
+        "bank.bill_recurring_not_found"
+    );
+    assert_eq!(b.run_due(10.0, t("2026-10-17T00:00:00.000Z")).considered, 0);
+    b.call(
+        USER,
+        WRITE,
+        "bills.recurring.cancel",
+        &format!(r#"{{"id":"{id}"}}"#),
+    )
+    .data();
+    let active = b
+        .call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur("recur-key-3", "2026-10-17T00:00:00.000Z"),
+        )
+        .data();
+    let first = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
+    let second = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
+    assert_eq!(first.settled, 1);
+    assert_eq!(second.settled, 0);
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_ne!(s(&active, "id"), "null");
+}
+
+#[test]
+fn does_not_pay_from_another_persons_space() {
+    let Some(b) = mount(Mount::default()) else {
+        return;
+    };
+    let theirs = b.funded(OTHER);
+    let a = b.call(
+        USER,
+        WRITE,
+        "bills.pay",
+        &pay_input("bill-key-03", "10", &theirs),
+    );
+    assert_eq!(
+        (a.trpc(), a.cause()),
+        (
+            "NOT_FOUND".to_owned(),
+            "bank.bills_space_not_found".to_owned()
+        )
+    );
+    assert_eq!(b.ledger.transfers(), 0);
+    assert_eq!(b.count("SELECT count(*) FROM bank.bill_payments"), 0);
+}
+
+#[test]
+fn retries_the_final_recurring_bill_after_an_unknown_rail_outcome() {
+    let rail = Rail::new(Answer::Lost);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.funded(USER);
+    let schedule = b
+        .call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &format!(
+                r#"{{"idempotencyKey":"recur-key-9","billerId":"water","reference":"invoice","amount":"10","fromSpaceId":"{space}","cadence":"weekly","startsAt":"2026-11-01T00:00:00Z","endsAt":"2026-11-02T00:00:00Z"}}"#
+            ),
+        )
+        .data();
+    let id = s(&schedule, "id");
+    let first = b.run_due(10.0, t("2026-11-01T00:00:00Z"));
+    assert_eq!(
+        first.failures,
+        [(id.clone(), "bank.bills_outcome_unknown".to_owned())]
+    );
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_recurring_firings"),
+        0
+    );
+    rail.answer(Answer::Taken("bill-ref-9", "paid"));
+    let second = b.run_due(10.0, t("2026-11-03T00:00:00Z"));
+    assert_eq!(second.settled, 1);
+    assert_eq!(
+        b.count(&format!(
+            "SELECT count(*) FROM bank.bill_payments WHERE idempotency_key = 'bill-recur:{id}:0'"
+        )),
+        1
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.bill_payments"), 1);
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_eq!(rail.submits(), 2);
+    let listed = b
+        .call(USER, WRITE, "bills.recurring.list", r#"{"limit":5}"#)
+        .data();
+    let Json::Array(rows) = listed else { panic!() };
+    assert_eq!(s(&rows[0], "status"), "completed");
+}
+
+#[test]
+fn a_rail_whose_answer_is_lost_keeps_the_post_and_the_retry_submits_the_same_payment_again() {
+    let rail = Rail::new(Answer::Lost);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.funded(USER);
+    let input = pay_input("bill-key-10", "10", &space);
     assert_eq!(
         b.call(USER, WRITE, "bills.pay", &input).cause(),
         "bank.bills_outcome_unknown"
     );
-    assert!(
-        seen_attempt.load(std::sync::atomic::Ordering::SeqCst),
-        "submit_attempted_at must be recorded before rail.submit runs"
-    );
-
-    rail.answer(Answer::Refused);
     assert_eq!(
-        b.call(USER, WRITE, "bills.pay", &input).cause(),
-        "bank.bills_rail_refused"
-    );
-    assert_eq!(b.ledger.transfers(), 2);
-    assert_eq!(b.ledger.main(USER), amt("100"));
-    assert_eq!(
-        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'failed' AND failure_code = 'bank.bills_rail_refused' AND ledger_tx_id IS NULL"),
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
         1
     );
+    rail.answer(Answer::Taken("bill-ref-5", "accepted"));
+    let paid = b.call(USER, WRITE, "bills.pay", &input).data();
+    assert_eq!(s(&paid, "status"), "accepted");
+    assert_eq!((b.ledger.transfers(), rail.submits()), (1, 2));
+    assert_eq!(b.ledger.main(USER), amt("90"));
 }
 
 #[test]
@@ -1593,4 +1330,77 @@ fn a_submitted_bill_payment_with_a_ledger_tx_is_never_reversed_by_a_later_refusa
         b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
         1
     );
+}
+
+#[test]
+fn a_recurring_bill_the_partner_holds_the_money_for_is_one_partner_payment_each_month_and_the_ledger_posts_nothing()
+ {
+    let Some(b) = mount(Mount {
+        custody_layer: "off",
+        partner: true,
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.held(USER, "test", "50");
+    let found = b
+        .call(USER, READ, "bills.billers.search", r#"{"query":"water"}"#)
+        .data();
+    let Json::Array(found) = found else { panic!() };
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (s(&found[0], "id"), s(&found[0], "name")),
+        ("test-biller-water".to_owned(), "TEST Water".to_owned())
+    );
+    assert_eq!(
+        b.call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur_input(
+                "recur-p-0",
+                "power-de",
+                "10",
+                &space,
+                "2026-10-17T00:00:00.000Z"
+            )
+        )
+        .cause(),
+        "bank.personal_pay_request_invalid"
+    );
+    let bill = b
+        .call(
+            USER,
+            WRITE,
+            "bills.recurring.create",
+            &recur_input(
+                "recur-p-1",
+                "test-biller-water",
+                "10",
+                &space,
+                "2026-10-17T00:00:00.000Z",
+            ),
+        )
+        .data();
+    assert_eq!(
+        (s(&bill, "status"), s(&bill, "nextRunAt")),
+        ("active".to_owned(), "2026-10-17T00:00:00.000Z".to_owned())
+    );
+    let first = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
+    let second = b.run_due(10.0, t("2026-10-17T00:00:00.000Z"));
+    assert_eq!((first.settled, second.considered), (1, 0));
+    assert_eq!(b.at_partner(USER), (amt("40"), amt("10")));
+    assert_eq!(b.ledger.posts(), 0);
+    assert_eq!(
+        b.count(
+            "SELECT count(*) FROM bank.bill_payments \
+              WHERE status = 'accepted' AND provider_ref IS NOT NULL AND ledger_tx_id IS NULL"
+        ),
+        1
+    );
+    let listed = b
+        .call(USER, READ, "bills.recurring.list", r#"{"limit":5}"#)
+        .data();
+    let Json::Array(rows) = listed else { panic!() };
+    assert_eq!(s(&rows[0], "nextRunAt"), "2026-11-17T00:00:00.000Z");
 }

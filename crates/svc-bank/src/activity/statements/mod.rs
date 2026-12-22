@@ -1,14 +1,12 @@
 pub mod file;
-pub mod jobs;
 pub mod service;
 
 use service_kit::json::Json;
 use service_kit::schema::Value;
-use service_kit::time::Instant;
 use service_kit::trpc::TrpcError;
 
 use super::Deps;
-use crate::door::{BankDoor, Ctx};
+use crate::door::Ctx;
 use crate::errors::{BankError, Refusal};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -130,33 +128,14 @@ impl Collect for Feed {
 
 pub struct Wiring {
     pub collect: Box<dyn Collect>,
-    pub jobs: jobs::Config,
 }
 
 impl Wiring {
     pub fn none() -> Wiring {
         Wiring {
             collect: Box::new(Feed),
-            jobs: jobs::Config::default(),
         }
     }
-}
-
-pub fn wiring(b: &super::Build<'_>) -> Result<Wiring, String> {
-    let interval = jobs::parse_interval(b.raw("BANK_STATEMENT_JOBS_INTERVAL_MS"))?;
-    let lease = jobs::parse_lease(b.raw("BANK_STATEMENT_JOBS_LEASE_MS"))?;
-    let hold = jobs::parse_test_hold(
-        b.raw("BANK_STATEMENT_JOBS_TEST_RENDER_HOLD_MS"),
-        b.raw("APP_ENV"),
-        b.raw("NODE_ENV"),
-    )?;
-    Ok(Wiring {
-        collect: Box::new(Feed),
-        jobs: jobs::Config {
-            lease_ms: interval.and(lease),
-            test_render_hold_ms: hold,
-        },
-    })
 }
 
 pub(crate) fn bank(code: &str, message: &str) -> Refusal {
@@ -241,40 +220,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
                 ])
             })
         }
-        "statements.letters.request" => Err(bank(
-            "rail.bank",
-            "A bank letter is issued with a banking partner, and none is connected in this build",
-        )),
-        "statements.tax.list" => Err(bank(
-            "vendor.tax",
-            "Tax statements are produced by a tax calculation provider, and none is connected in this build",
-        )),
-        "statements.jobs.create" => {
-            jobs::create(d, user, &request_of(input), d.now).map(|j| j.to_json())
-        }
-        "statements.jobs.list" => jobs::list(d, user).map(|items| {
-            Json::obj([
-                ("enabled", Json::Bool(jobs::enabled(d))),
-                (
-                    "items",
-                    Json::Array(items.iter().map(jobs::Job::to_json).collect()),
-                ),
-            ])
-        }),
-        "statements.jobs.download" => {
-            jobs::download(d, user, &text(input, "id")).map(|f| f.to_json())
-        }
         _ => return None,
     };
     Some(out.map_err(procedure_error))
-}
-
-pub fn run_statement_jobs(door: &BankDoor, now: Instant) -> Result<(), String> {
-    door.activity_deps(now, |d| {
-        jobs::tick(d).map_err(|r| match r {
-            Refusal::Bank(e) => format!("{} ({})", e.message, e.row.code),
-            Refusal::Trpc(e) => e.message,
-            Refusal::Other(m) => m,
-        })
-    })
 }

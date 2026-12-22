@@ -36,9 +36,8 @@ const beta = (extra: Env = {}): Env => ({
   PROTOCOL_RPC_URL: 'https://eth-sepolia.g.alchemy.com/v2/k',
   TRADE_USER_VENUE_URL: 'https://api.hyperliquid-testnet.xyz',
   BANK_CARD_ISSUER: 'card-sim',
-  BANK_PAYOUT_PARTNER: 'payout-sim',
+  BANK_ONRAMP_PARTNER: 'payin-sim',
   BANK_TEST_PARTNER: 'off',
-  BANK_DD_SCHEME: 'none',
   [SANCTIONS_REGIONS_ENV]: 'ZZ:TEST sanctions list stand-in',
   [SANCTIONS_SOURCE_ENV]: 'TEST fixture',
   ...extra,
@@ -69,7 +68,7 @@ describe('the same posture refuses one planted mainnet, real bank or real card r
       'TRADE_USER_VENUE_URLS',
     ],
     ['a real card issuer', { BANK_CARD_ISSUER: 'acme-issuing' }, 'BANK_CARD_ISSUER'],
-    ['a real payout partner', { BANK_PAYOUT_PARTNER: 'acme-bank' }, 'BANK_PAYOUT_PARTNER'],
+    ['a real pay-in partner', { BANK_ONRAMP_PARTNER: 'acme-bank' }, 'BANK_ONRAMP_PARTNER'],
   ] as const)('%s', (_label, planted, key) => {
     const env = beta(planted);
     expect(betaPostureIssues(env)).toHaveLength(1);

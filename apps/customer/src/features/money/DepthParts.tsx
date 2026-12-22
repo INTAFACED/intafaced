@@ -24,32 +24,6 @@ export function DisabledAction({
   );
 }
 
-export function DisabledActions({
-  labels,
-  reason,
-  variant = 'secondary',
-}: {
-  labels: ReactNode[];
-  reason: ReactNode;
-  variant?: 'primary' | 'secondary' | 'ghost';
-}) {
-  const id = useId();
-  return (
-    <div className="bd-disabled">
-      <div className="lt-actions">
-        {labels.map((label, index) => (
-          <Button key={index} variant={variant} disabled aria-describedby={id}>
-            {label}
-          </Button>
-        ))}
-      </div>
-      <p id={id} className="lt-muted">
-        {reason}
-      </p>
-    </div>
-  );
-}
-
 export function DepthPanel({ title, lead, children, id }: { title: ReactNode; lead?: ReactNode; children: ReactNode; id?: string }) {
   const heading = useId();
   return (

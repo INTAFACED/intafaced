@@ -8,11 +8,11 @@ use service_kit::schema::Value;
 use service_kit::time::{Instant, js_date};
 use service_kit::trpc::TrpcError;
 
-use super::calendar::{self, Cadence, MAX_CATCH_UP_PER_PASS};
+use super::calendar::{self, Cadence};
 use super::moves::{
     self, Made, MoveAsk, bank_transfer_key, booked_conflict, booked_matches, custody_mismatch,
-    gate_destination, hide_destination_detail, post_bank_transfer, primary_for_credit,
-    resolve_for_credit, resolve_for_debit, spend_refusal,
+    gate_destination, hide_destination_detail, post_bank_transfer, resolve_for_credit,
+    resolve_for_debit, spend_refusal,
 };
 use super::{Deps, review, step_up};
 use crate::door::Ctx;
@@ -22,8 +22,6 @@ use crate::partner::{Move, MoveRequest, refuse};
 use crate::spaces::ports::PostFailure;
 use crate::spaces::shared::{assert_may_add_to, assert_may_take_out};
 use crate::spaces::space::{self, Space, at, in_tx, owner_list_limit, pg, reported, with};
-
-pub const PAUSED_SKIP_REASON: &str = "bank.schedule_paused";
 
 fn ms(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
@@ -95,21 +93,6 @@ fn validation(message: &str) -> Refusal {
     refuse("bank.validation_failed", message)
 }
 
-pub fn edit_cutoff(raw: Option<&str>) -> Result<i64, Refusal> {
-    let t = raw.map(service_kit::money::js_trim).unwrap_or_default();
-    if (1..=6).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit()) {
-        return t.parse().map_err(|_| cutoff_unset());
-    }
-    Err(cutoff_unset())
-}
-
-fn cutoff_unset() -> Refusal {
-    refuse(
-        "bank.schedule_edit_cutoff_unset",
-        "Standing order edits are not open: the edit cutoff is not published (BANK_SCHEDULE_EDIT_CUTOFF_MINUTES)",
-    )
-}
-
 pub struct NewSchedule<'a> {
     pub user_id: &'a str,
     pub from_space_id: &'a str,
@@ -119,33 +102,6 @@ pub struct NewSchedule<'a> {
     pub starts_at: Instant,
     pub ends_at: Option<Instant>,
     pub schedule_id: &'a str,
-}
-
-pub fn schedule_to_user(
-    d: &Deps<'_>,
-    n: &NewSchedule<'_>,
-    to_user_id: &str,
-) -> Result<Schedule, Refusal> {
-    let dest_user = to_user_id.trim();
-    let from = with(d.store, |c| space::get(c, n.from_space_id))?;
-    let dest = if dest_user.is_empty() {
-        None
-    } else {
-        primary_for_credit(d, dest_user, &from.asset_id)?
-    };
-    let Some(dest) = dest else {
-        return Err(refuse(
-            "bank.recipient_cannot_receive",
-            moves::RECIPIENT_CANNOT_RECEIVE_MESSAGE,
-        ));
-    };
-    create(
-        d,
-        &NewSchedule {
-            to_space_id: &dest.id,
-            ..*n
-        },
-    )
 }
 
 pub fn create(d: &Deps<'_>, n: &NewSchedule<'_>) -> Result<Schedule, Refusal> {
@@ -312,124 +268,6 @@ pub fn list(
     })
 }
 
-pub struct Edit<'a> {
-    pub schedule_id: &'a str,
-    pub user_id: &'a str,
-    pub revision: i64,
-    pub amount: Amount,
-    pub ends_at: Option<Instant>,
-}
-
-pub fn update(d: &Deps<'_>, e: &Edit<'_>) -> Result<Schedule, Refusal> {
-    let now = d.now;
-    let cutoff = edit_cutoff(d.w.settings.schedule_edit_cutoff.as_deref())?;
-    if e.amount <= Amount::ZERO {
-        return Err(validation("A standing order amount must be above zero"));
-    }
-    in_tx(d.store, |tx| {
-        let rows = tx
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.scheduled_transfers WHERE id = $1::text::uuid FOR UPDATE",
-                    cols("")
-                ),
-                &[&e.schedule_id],
-            )
-            .map_err(|err| pg(&err))?;
-        let current = match one(&rows)? {
-            Some(s) if s.user_id == e.user_id => s,
-            _ => return Err(not_found(e.schedule_id)),
-        };
-        if current.revision == e.revision + 1
-            && current.amount == e.amount
-            && current.ends_at == e.ends_at
-        {
-            return Ok(current);
-        }
-        if current.revision != e.revision {
-            return Err(refuse(
-                "bank.schedule_revision_conflict",
-                format!(
-                    "Schedule {} is at revision {}, not {}: read it again before editing",
-                    e.schedule_id, current.revision, e.revision
-                ),
-            ));
-        }
-        if current.status != "active" && current.status != "paused" {
-            return Err(refuse(
-                "bank.schedule_inactive",
-                format!(
-                    "Schedule {} is {} and cannot be edited",
-                    e.schedule_id, current.status
-                ),
-            ));
-        }
-        if current.cadence == Cadence::Once && e.ends_at.is_some() {
-            return Err(validation("A one-off payment has a date and no end date"));
-        }
-        if e.ends_at
-            .is_some_and(|end| end.0 <= now.0.max(current.starts_at.0))
-        {
-            return Err(validation(
-                "The end date must be after today and after the first payment",
-            ));
-        }
-        if current.status == "active" && current.next_run_at.0 - now.0 < cutoff * 60_000 {
-            return Err(refuse(
-                "bank.schedule_cutoff",
-                format!(
-                    "The next payment is due {}; edits close {cutoff} minutes before it",
-                    current.next_run_at.iso()
-                ),
-            ));
-        }
-        let old_end = current.ends_at.map(|x| x.0);
-        let rev = i32::try_from(current.revision).map_err(|x| Refusal::Other(x.to_string()))?;
-        tx.execute(
-            &format!(
-                "INSERT INTO bank.schedule_revisions (schedule_id, revision, amount, ends_at, replaced_by) \
-                 VALUES ($1::text::uuid, $2, $3::text::numeric, CASE WHEN $4::int8 IS NULL THEN NULL ELSE {} END, $5)",
-                at("$4")
-            ),
-            &[
-                &current.id,
-                &rev,
-                &format_amount(current.amount),
-                &old_end,
-                &e.user_id,
-            ],
-        )
-        .map_err(|err| pg(&err))?;
-        let closes = e.ends_at.is_some_and(|end| end.0 <= current.next_run_at.0);
-        let status = if closes {
-            "completed"
-        } else {
-            current.status.as_str()
-        };
-        let new_end = e.ends_at.map(|x| x.0);
-        let rows = tx
-            .query(
-                &format!(
-                    "UPDATE bank.scheduled_transfers SET amount = $2::text::numeric, \
-                     ends_at = CASE WHEN $3::int8 IS NULL THEN NULL ELSE {} END, \
-                     status = $4::text::bank.schedule_status, revision = revision + 1, updated_at = now() \
-                     WHERE id = $1::text::uuid AND revision = $5 RETURNING {}",
-                    at("$3"),
-                    cols("")
-                ),
-                &[
-                    &current.id,
-                    &format_amount(e.amount),
-                    &new_end,
-                    &status,
-                    &rev,
-                ],
-            )
-            .map_err(|err| pg(&err))?;
-        one(&rows)?.ok_or_else(|| not_found(e.schedule_id))
-    })
-}
-
 pub fn cancel(d: &Deps<'_>, id: &str) -> Result<(), Refusal> {
     let n = with(d.store, |c| {
         c.execute(
@@ -448,36 +286,6 @@ pub fn cancel(d: &Deps<'_>, id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-pub fn pause(d: &Deps<'_>, id: &str) -> Result<Schedule, Refusal> {
-    let row = with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "UPDATE bank.scheduled_transfers SET status = 'paused', updated_at = now() \
-                     WHERE id = $1::text::uuid AND status = 'active' RETURNING {}",
-                    cols("")
-                ),
-                &[&id],
-            )
-            .map_err(|e| pg(&e))?;
-        one(&rows)
-    })?;
-    if let Some(s) = row {
-        return Ok(s);
-    }
-    get(d, id)?;
-    Err(refuse(
-        "bank.schedule_inactive",
-        format!("Schedule {id} is not active"),
-    ))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Resumed {
-    pub schedule: Schedule,
-    pub skipped: Vec<i64>,
-}
-
 fn last_fired(c: &mut impl GenericClient, id: &str) -> Result<Option<i64>, Refusal> {
     let r = c
         .query_one(
@@ -486,91 +294,6 @@ fn last_fired(c: &mut impl GenericClient, id: &str) -> Result<Option<i64>, Refus
         )
         .map_err(|e| pg(&e))?;
     Ok(r.get::<_, Option<i32>>(0).map(i64::from))
-}
-
-pub fn resume(d: &Deps<'_>, id: &str, max_catch_up: i64) -> Result<Resumed, Refusal> {
-    let now = d.now;
-    in_tx(d.store, |tx| {
-        let rows = tx
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.scheduled_transfers WHERE id = $1::text::uuid FOR UPDATE",
-                    cols("")
-                ),
-                &[&id],
-            )
-            .map_err(|e| pg(&e))?;
-        let s = one(&rows)?.ok_or_else(|| not_found(id))?;
-        if s.status != "paused" {
-            return Err(refuse(
-                "bank.schedule_inactive",
-                format!("Schedule {id} is not paused"),
-            ));
-        }
-        let last = last_fired(tx, id)?;
-        let due = calendar::due_occurrence(s.starts_at, s.cadence, now);
-        let window_end = calendar::last_occurrence_before(s.starts_at, s.cadence, s.ends_at);
-        let ceiling = due.map(|du| window_end.map_or(du, |w| du.min(w)));
-        let from = last.map_or(0, |l| l + 1);
-        let mut skipped: Vec<i64> = Vec::new();
-        if let Some(ceil) = ceiling.filter(|c| from <= *c) {
-            let (f, t) = (
-                i32::try_from(from).map_err(|e| Refusal::Other(e.to_string()))?,
-                i32::try_from(ceil).map_err(|e| Refusal::Other(e.to_string()))?,
-            );
-            let claimed = tx
-                .query(
-                    "INSERT INTO bank.transfer_executions (schedule_id, occurrence, amount, status, rejection_code) \
-                     SELECT $1::text::uuid, n, $2::text::numeric, 'skipped', $3 FROM generate_series($4::int, $5::int) AS n \
-                     ON CONFLICT (schedule_id, occurrence) DO NOTHING RETURNING occurrence",
-                    &[&id, &format_amount(s.amount), &PAUSED_SKIP_REASON, &f, &t],
-                )
-                .map_err(|e| pg(&e))?;
-            skipped = claimed
-                .iter()
-                .map(|r| i64::from(r.get::<_, i32>(0)))
-                .collect();
-            skipped.sort_unstable();
-        }
-        let new_last = match ceiling {
-            None => last,
-            Some(c) => Some(last.map_or(c, |l| l.max(c))),
-        };
-        let plan = calendar::plan_due(
-            s.starts_at,
-            s.cadence,
-            s.ends_at,
-            new_last,
-            now,
-            max_catch_up,
-        );
-        if !plan.occurrences.is_empty() {
-            return Err(Refusal::Other(format!(
-                "resume would leave {} occurrence(s) immediately due on schedule {id} — refusing",
-                plan.occurrences.len()
-            )));
-        }
-        let status = if plan.completed {
-            "completed"
-        } else {
-            "active"
-        };
-        let rows = tx
-            .query(
-                &format!(
-                    "UPDATE bank.scheduled_transfers SET status = $2::text::bank.schedule_status, next_run_at = {}, \
-                     updated_at = now() WHERE id = $1::text::uuid AND status = 'paused' RETURNING {}",
-                    at("$3"),
-                    cols("")
-                ),
-                &[&id, &status, &plan.next_run_at.0],
-            )
-            .map_err(|e| pg(&e))?;
-        Ok(Resumed {
-            schedule: one(&rows)?.ok_or_else(|| not_found(id))?,
-            skipped,
-        })
-    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1330,42 +1053,6 @@ fn top_up_bills_pot_at_partner(
     }
 }
 
-pub fn executions(d: &Deps<'_>, id: &str, limit: Option<f64>) -> Result<Json, Refusal> {
-    let page = owner_list_limit(
-        limit,
-        "bank.executions_list_limit_unset",
-        "transfers.executions",
-    )?;
-    with(d.store, |c| {
-        let rows = c
-            .query(
-                "SELECT occurrence, amount::text, status::text, ledger_tx_id, partner_move_id, rejection_code \
-                 FROM bank.transfer_executions WHERE schedule_id = $1::text::uuid ORDER BY occurrence ASC LIMIT $2",
-                &[&id, &page],
-            )
-            .map_err(|e| pg(&e))?;
-        let opt = |v: Option<String>| v.map_or(Json::Null, Json::str);
-        rows.iter()
-            .map(|r| {
-                Ok(Json::obj([
-                    ("occurrence", Json::int(i64::from(r.get::<_, i32>(0)))),
-                    (
-                        "amount",
-                        Json::str(format_amount(
-                            parse_amount(&r.get::<_, String>(1)).map_err(Refusal::Other)?,
-                        )),
-                    ),
-                    ("status", Json::str(r.get::<_, String>(2))),
-                    ("ledgerTxId", opt(r.get(3))),
-                    ("partnerMoveId", opt(r.get(4))),
-                    ("rejectionCode", opt(r.get(5))),
-                ]))
-            })
-            .collect::<Result<Vec<_>, Refusal>>()
-            .map(Json::Array)
-    })
-}
-
 fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
@@ -1417,29 +1104,18 @@ fn partner_answering(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-enum Payee<'a> {
-    User(&'a str),
-    Space(&'a str),
-}
-
 fn refuse_over_review_line(
     d: &Deps<'_>,
     caller: &str,
     asset_id: &str,
     amount: Amount,
-    to: &Payee<'_>,
+    to_space: &str,
 ) -> Result<(), Refusal> {
     if !review::over_review_line(d.w.settings.send_review.as_deref(), asset_id, amount) {
         return Ok(());
     }
-    match to {
-        Payee::User(u) if *u == caller => return Ok(()),
-        Payee::Space(id) => {
-            if with(d.store, |c| space::find(c, id))?.is_some_and(|s| s.user_id == caller) {
-                return Ok(());
-            }
-        }
-        Payee::User(_) => {}
+    if with(d.store, |c| space::find(c, to_space))?.is_some_and(|s| s.user_id == caller) {
+        return Ok(());
     }
     Err(refuse(
         "bank.personal_send_review_door",
@@ -1496,7 +1172,7 @@ fn create_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<Jso
     let from = own_source(d, user, text(input, "fromSpaceId"))?;
     let to_space = text(input, "toSpaceId");
     let amount = amount_of(input, "amount")?;
-    refuse_over_review_line(d, user, &from.asset_id, amount, &Payee::Space(to_space))?;
+    refuse_over_review_line(d, user, &from.asset_id, amount, to_space)?;
     let transfer_id = text(input, "transferId");
     let binding = step_up::create_transfer_binding(&step_up::CreateTransfer {
         actor: user,
@@ -1599,7 +1275,7 @@ fn schedule_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<J
         user,
         &from.asset_id,
         amount_of(input, "amount")?,
-        &Payee::Space(to_space),
+        to_space,
     )?;
     let binding =
         step_up::schedule_binding(&schedule_fields(user, input, &from.asset_id), to_space);
@@ -1619,86 +1295,6 @@ fn schedule_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<J
         }
     })?;
     Ok(schedule_out(&s))
-}
-
-fn schedule_to_user_call(
-    d: &Deps<'_>,
-    principal: &Principal,
-    input: &Value,
-) -> Result<Json, Refusal> {
-    let user = principal.user_id.as_str();
-    partner_answering(d, user)?;
-    let from = own_source(d, user, text(input, "fromSpaceId"))?;
-    let to_user = text(input, "toUserId");
-    refuse_over_review_line(
-        d,
-        user,
-        &from.asset_id,
-        amount_of(input, "amount")?,
-        &Payee::User(to_user),
-    )?;
-    if step_up::enforced(d) && to_user != user {
-        let binding = step_up::schedule_to_user_binding(
-            &schedule_fields(user, input, &from.asset_id),
-            to_user,
-        );
-        step_up::require(d, principal, &binding, opt_text(input, "stepUpApprovalId"))?;
-    }
-    let s = schedule_to_user(d, &new_schedule(user, input, "")?, to_user)?;
-    Ok(schedule_out(&s))
-}
-
-fn update_call(d: &Deps<'_>, principal: &Principal, input: &Value) -> Result<Json, Refusal> {
-    let user = principal.user_id.as_str();
-    partner_answering(d, user)?;
-    let s = get(d, text(input, "scheduleId"))?;
-    assert_self(user, &s.user_id)?;
-    refuse_over_review_line(
-        d,
-        user,
-        &s.asset_id,
-        amount_of(input, "amount")?,
-        &Payee::Space(&s.to_space_id),
-    )?;
-    let revision = input.get("revision").as_whole().unwrap_or(0);
-    if step_up::enforced(d) {
-        let to = with(d.store, |c| space::find(c, &s.to_space_id))?;
-        if to.is_none_or(|t| t.user_id != user) {
-            let starts = s.starts_at.iso();
-            let binding = step_up::schedule_edit_binding(
-                &step_up::Schedule {
-                    actor: user,
-                    schedule_id: &s.id,
-                    from_space_id: &s.from_space_id,
-                    asset_id: &s.asset_id,
-                    amount: text(input, "amount"),
-                    cadence: s.cadence.name(),
-                    starts_at: &starts,
-                    ends_at: opt_text(input, "endsAt"),
-                },
-                &s.to_space_id,
-                revision,
-            );
-            step_up::require(d, principal, &binding, opt_text(input, "stepUpApprovalId"))?;
-        }
-    }
-    let u = update(
-        d,
-        &Edit {
-            schedule_id: text(input, "scheduleId"),
-            user_id: user,
-            revision,
-            amount: amount_of(input, "amount")?,
-            ends_at: opt_date(input, "endsAt")?,
-        },
-    )?;
-    Ok(Json::obj([
-        ("id", Json::str(u.id.clone())),
-        ("revision", Json::int(u.revision)),
-        ("amount", Json::str(format_amount(u.amount))),
-        ("endsAt", iso(u.ends_at)),
-        ("nextRunAt", Json::str(u.next_run_at.iso())),
-    ]))
 }
 
 fn list_call(d: &Deps<'_>, user: &str, input: &Value) -> Result<Json, Refusal> {
@@ -1737,30 +1333,8 @@ fn owned(d: &Deps<'_>, user: &str, input: &Value) -> Result<Schedule, Refusal> {
 
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
-    if ctx.call.path == "ops.runDueTransfers" {
-        return Some((|| {
-            if !d.w.settings.scheduled_transfers {
-                return Err(refuse(
-                    "bank.transfers_disabled",
-                    "scheduled transfers are disabled",
-                ));
-            }
-            run_due(d, input.get("limit").as_number(), MAX_CATCH_UP_PER_PASS).map(|r| r.json())
-        })());
-    }
     let call = ctx.call.path.strip_prefix("transfers.")?;
-    if !matches!(
-        call,
-        "create"
-            | "schedule"
-            | "scheduleToUser"
-            | "listSchedules"
-            | "updateSchedule"
-            | "executions"
-            | "cancel"
-            | "pause"
-            | "resume"
-    ) {
+    if !matches!(call, "create" | "schedule" | "listSchedules" | "cancel") {
         return None;
     }
     let Some(principal) = ctx.principal else {
@@ -1770,35 +1344,10 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     Some(match call {
         "create" => create_call(d, principal, input),
         "schedule" => schedule_call(d, principal, input),
-        "scheduleToUser" => schedule_to_user_call(d, principal, input),
         "listSchedules" => list_call(d, user, input),
-        "updateSchedule" => update_call(d, principal, input),
-        "executions" => {
-            owned(d, user, input).and_then(|s| executions(d, &s.id, input.get("limit").as_number()))
-        }
-        "cancel" => owned(d, user, input).and_then(|s| {
+        _ => owned(d, user, input).and_then(|s| {
             cancel(d, &s.id)?;
             Ok(Json::obj([("cancelled", Json::Bool(true))]))
         }),
-        "pause" => owned(d, user, input).and_then(|s| {
-            let p = pause(d, &s.id)?;
-            Ok(Json::obj([
-                ("status", Json::str(p.status)),
-                ("nextRunAt", Json::str(p.next_run_at.iso())),
-            ]))
-        }),
-        _ => (|| {
-            partner_answering(d, user)?;
-            let s = owned(d, user, input)?;
-            let r = resume(d, &s.id, MAX_CATCH_UP_PER_PASS)?;
-            Ok(Json::obj([
-                ("status", Json::str(r.schedule.status.clone())),
-                ("nextRunAt", Json::str(r.schedule.next_run_at.iso())),
-                (
-                    "skipped",
-                    Json::Array(r.skipped.iter().map(|n| Json::int(*n)).collect()),
-                ),
-            ]))
-        })(),
     })
 }

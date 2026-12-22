@@ -129,6 +129,18 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'feeGiveBackOwe', fingerprint: '3c7e9fe3e86f' },
   { name: 'feeGiveBackPayOut', fingerprint: 'f7f6a98f3e44' },
   { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
+  { name: 'businessApprovalHold', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessApprovalRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessApprovalSettle', fingerprint: 'ec44b1ea0276' },
+  { name: 'businessPayroll', fingerprint: 'ec44b1ea0276' },
+  { name: 'earnPoolFund', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanBadDebt', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanCollateralLock', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanCollateralRelease', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanDraw', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanLiquidate', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanRepay', fingerprint: 'ec44b1ea0276' },
+  { name: 'loanReserveFund', fingerprint: 'ec44b1ea0276' },
 ];
 
 const BUYBACK_PLACE = 'services/svc-trade/src/spot/trade-service/buyback.ts';
@@ -150,11 +162,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 93 live + 14 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 81 live + 26 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 93, socket: 14 });
+    expect(counts).toEqual({ live: 81, socket: 26 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(93);
+    expect(liveRecipeKeys(inventory)).toHaveLength(81);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 

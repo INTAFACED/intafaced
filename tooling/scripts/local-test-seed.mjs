@@ -1,15 +1,11 @@
 #!/usr/bin/env node
 /**
- * LOCAL TEST CONTENT — labelled rows so Earn, Loans, Convert and P2P show data.
+ * LOCAL TEST CONTENT — labelled rows so Earn, Convert and P2P show data.
  *
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply  [--state <dir>]
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs home   [--notice-minutes <n>] [--state <dir>]
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs status [--state <dir>]
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs unseed [--state <dir>]
- *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs age-loan <loanId> <days> [--state <dir>]
- *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs fund-earn-pool <poolId> <amount> <ref> [--state <dir>]
- *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs end-earn-unbonding <positionId> [--state <dir>]
- *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs age-earn-position <positionId> <days> [--state <dir>]
  *
  * Default state dir: LOCAL_STACK_STATE, else ~/.intafaced/local-test-stack (local-test-state.mjs)
  * Nitro's preview stack: ~/.intafaced/s3-trade-20261015
@@ -22,7 +18,7 @@
  * not read.
  *
  * Money moves only through packages/ledger-client recipes into that local ledger.
- * Earn and loan reserves are a labelled TEST deposit on rail `local-test` into
+ * Earn reserves are a labelled TEST deposit on rail `local-test` into
  * `LOCAL_TEST_FUNDER_ID`, then a move from that funder's available balance.
  * Values below are illustrative TEST numbers. They are not production defaults.
  * Docs: docs/LOCAL-TEST-STACK.md (section "Local test content").
@@ -35,7 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { HOME_NOTICE_DAYS, applyHome, homeStatus } from './local-test-home.mjs';
-import { custodyLayerOf, custodyOffRefusal, localStackState } from './local-test-state.mjs';
+import { custodyLayerOf, localStackState } from './local-test-state.mjs';
 import { GATE_URL, stackUrl } from './local-test-facts.mjs';
 import { profileOff } from './local-stack-profile.mjs';
 
@@ -48,16 +44,10 @@ export const FUNDS_LABEL = 'LOCAL TEST FUNDS — not real money';
 export const LOCAL_TEST_FUNDER_ID = '00000000-0000-4000-8000-00000000c0de';
 export const NAME_PREFIX = 'TEST · ';
 export const NAME_SUFFIX = '(local test, not a real rate)';
-export const LOAN_RESERVE_FUNDING_ID = 'local-test-seed-loan-reserve-USDT';
-export const LOAN_RESERVE_AMOUNT = '1000000';
 export const P2P_METHOD_ID = 'local_test_bank';
 export const P2P_COUNTRY = '*';
 export const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
 export const LIST_LIMIT = 200;
-export const MAX_AGE_DAYS = 31;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const MAX_POOL_FUNDING = '1000000';
-const TEST_POOL_NAME = /^TEST[ ·]/;
 
 const DECIMAL = /^\d+(\.\d+)?$/;
 
@@ -66,35 +56,6 @@ export const TEST_EARN = [
   { slug: 'usdt-fixed-30d', assetId: 'USDT', kind: 'fixed', aprBps: 600, termDays: 30, reserve: '1000000' },
   { slug: 'usdc-flexible', assetId: 'USDC', kind: 'flexible', aprBps: 350, termDays: null, reserve: '1000000' },
   { slug: 'btc-flexible', assetId: 'BTC', kind: 'flexible', aprBps: 100, termDays: null, reserve: '10' },
-];
-
-export const TEST_LOAN_POLICY = {
-  marginCallLtvBps: 7500,
-  liquidationLtvBps: 8500,
-  insolvencyLtvBps: 9500,
-  targetLtvBps: 6500,
-  penaltyBps: 200,
-  maxTrancheBps: 2500,
-  graceSeconds: 3600,
-};
-
-export const TEST_LOANS = [
-  {
-    name: 'TEST · BTC collateral against USDT debt (local test, not a real rate)',
-    debtAssetId: 'USDT',
-    collateralAssetId: 'BTC',
-    quoteAssetId: 'USDT',
-    aprBps: 1000,
-    maxLtvBps: 5000,
-  },
-  {
-    name: 'TEST · ETH collateral against USDT debt (local test, not a real rate)',
-    debtAssetId: 'USDT',
-    collateralAssetId: 'ETH',
-    quoteAssetId: 'USDT',
-    aprBps: 1000,
-    maxLtvBps: 5000,
-  },
 ];
 
 export const TEST_HOUSE_INVENTORY = [
@@ -164,13 +125,6 @@ export function assertTestTables() {
       throw new GuardError(`refusing: flexible earn pool ${row.slug} must not set a term`);
     }
   }
-  for (const row of TEST_LOANS) {
-    assertLabelledName(row.name);
-    if (row.quoteAssetId !== 'USDT' || row.debtAssetId !== 'USDT') {
-      throw new GuardError(`refusing: loan product ${row.name} must quote and borrow USDT`);
-    }
-  }
-  assertDecimal('loan reserve', LOAN_RESERVE_AMOUNT);
   const assets = new Set();
   for (const row of TEST_HOUSE_INVENTORY) {
     if (assets.has(row.assetId)) throw new GuardError(`refusing: duplicate house asset ${row.assetId}`);
@@ -373,47 +327,6 @@ export async function applyEarn(deps, rows = TEST_EARN) {
   return { created, skipped };
 }
 
-export async function applyLoans(deps, rows = TEST_LOANS) {
-  assertTestTables();
-  const open = await openNamed(() => deps.loans.listProducts(undefined, LIST_LIMIT), 'bank.loan_products_unset');
-  let created = 0;
-  let skipped = 0;
-  for (const row of rows) {
-    assertLabelledName(row.name);
-    const existing = open.find((product) => product.name === row.name);
-    if (existing) {
-      skipped += 1;
-      continue;
-    }
-    const product = await deps.loans.createProduct({
-      name: row.name,
-      debtAssetId: row.debtAssetId,
-      collateralAssetId: row.collateralAssetId,
-      quoteAssetId: row.quoteAssetId,
-      aprBps: row.aprBps,
-      maxLtvBps: row.maxLtvBps,
-      policy: { ...TEST_LOAN_POLICY },
-      minPrincipal: deps.parseAmount('0'),
-    });
-    open.push(product);
-    created += 1;
-  }
-  const amount = deps.parseAmount(LOAN_RESERVE_AMOUNT);
-  await fundFromLocalTestDeposit(deps, {
-    slug: 'loan-reserve-USDT',
-    assetId: 'USDT',
-    amount,
-    recipe: (from) =>
-      deps.recipes.loanReserveFund({
-        fundingId: LOAN_RESERVE_FUNDING_ID,
-        debtAssetId: 'USDT',
-        amount,
-        from,
-      }),
-  });
-  return { created, skipped };
-}
-
 export async function applyHouse(deps, rows = TEST_HOUSE_INVENTORY) {
   assertTestTables();
   let posted = 0;
@@ -450,17 +363,15 @@ export const CUSTODY_OFF_SEED = 'not loaded: custody off (they hold customer mon
 export async function applyAll(deps, { custodyLayer = 'on', p2pOff = profileOff('p2p') } = {}) {
   const off = custodyLayer === 'off';
   const earn = off ? null : await applyEarn(deps);
-  const loans = off ? null : await applyLoans(deps);
   const house = await applyHouse(deps);
   const p2p = p2pOff ? null : await applyP2p(deps);
   const lines = [
     off ? `earn pools: ${CUSTODY_OFF_SEED}` : `earn pools: created ${earn.created}, skipped ${earn.skipped}`,
-    off ? `loan products: ${CUSTODY_OFF_SEED}` : `loan products: created ${loans.created}, skipped ${loans.skipped}`,
     `house inventory: ${house.posted} assets posted on rail local-test`,
     p2p ? `p2p method: ${p2p.methodId}` : 'p2p method: not loaded: svc-p2p is off in this profile',
     FUNDS_LABEL,
   ];
-  return { earn, loans, house, p2p, lines };
+  return { earn, house, p2p, lines };
 }
 
 export async function applyHomeContent(deps, { noticeMinutes } = {}) {
@@ -472,9 +383,7 @@ export async function applyHomeContent(deps, { noticeMinutes } = {}) {
 
 export async function unseedAll(deps) {
   const poolNames = TEST_EARN.map((row) => earnPoolName(row));
-  const productNames = TEST_LOANS.map((row) => row.name);
   const pools = await deps.closePools(poolNames);
-  const products = await deps.closeProducts(productNames);
   let method = 'absent';
   try {
     const row = await deps.instruments.setMethodSchemaEnabled(P2P_METHOD_ID, P2P_COUNTRY, false, 'low_demand');
@@ -484,106 +393,14 @@ export async function unseedAll(deps) {
   }
   return {
     pools,
-    products,
     method,
-    lines: [
-      `earn pools closed: ${pools} (rows kept)`,
-      `loan products closed: ${products} (rows kept)`,
-      `p2p method ${P2P_METHOD_ID}: ${method}`,
-      'ledger credits are not reversed',
-    ],
+    lines: [`earn pools closed: ${pools} (rows kept)`, `p2p method ${P2P_METHOD_ID}: ${method}`, 'ledger credits are not reversed'],
   };
-}
-
-export async function ageLoan(deps, loanId, days) {
-  if (typeof loanId !== 'string' || !UUID.test(loanId)) throw new GuardError('refusing: age-loan needs a loan id (a UUID)');
-  if (!/^\d+$/.test(String(days)) || Number(days) < 1 || Number(days) > MAX_AGE_DAYS) {
-    throw new GuardError(`refusing: age-loan needs whole days from 1 to ${MAX_AGE_DAYS}`);
-  }
-  const testProducts = TEST_LOANS.map((row) => row.name);
-  const aged = await deps.ageLoanRows(loanId, Number(days), testProducts);
-  if (aged.refused) throw new GuardError(`refusing: loan ${loanId} ${aged.refused}`);
-  return {
-    ...aged,
-    lines: [`loan ${loanId}: opened ${aged.openedAt}, drawn ${aged.drawnAt} (moved back ${days} days)`, FUNDS_LABEL],
-  };
-}
-
-export async function fundEarnPool(deps, poolId, amount, ref) {
-  assertTestTables();
-  if (typeof poolId !== 'string' || !UUID.test(poolId)) throw new GuardError('refusing: fund-earn-pool needs a pool id (a UUID)');
-  if (typeof ref !== 'string' || !/^[A-Za-z0-9-]{4,64}$/.test(ref)) {
-    throw new GuardError('refusing: fund-earn-pool needs a ref of 4 to 64 letters, digits or dashes');
-  }
-  assertDecimal('pool funding', amount);
-  const units = deps.parseAmount(amount);
-  if (units <= 0n || units > deps.parseAmount(MAX_POOL_FUNDING)) {
-    throw new GuardError(`refusing: fund-earn-pool funds above 0 and at most ${MAX_POOL_FUNDING}`);
-  }
-  const pool = await deps.readPoolById(poolId);
-  if (!pool) throw new GuardError(`refusing: pool ${poolId} is not on this stack`);
-  if (!TEST_POOL_NAME.test(pool.name)) throw new GuardError(`refusing: pool ${poolId} is not a TEST pool`);
-  if (pool.status !== 'open') throw new GuardError(`refusing: pool ${poolId} is ${pool.status}`);
-  await fundFromLocalTestDeposit(deps, {
-    slug: `pool-${poolId}-${ref}`,
-    assetId: pool.assetId,
-    amount: units,
-    recipe: (from) => deps.recipes.earnPoolFund({ poolId, fundingId: `local-test-${ref}`, assetId: pool.assetId, amount: units, from }),
-  });
-  return { lines: [`pool ${poolId}: reserve funded ${amount} ${pool.assetId} (ref ${ref})`, FUNDS_LABEL] };
-}
-
-export async function fundLoanReserve(deps, assetId, amount, ref) {
-  assertTestTables();
-  if (typeof assetId !== 'string' || !/^[A-Z0-9]{2,16}$/.test(assetId)) {
-    throw new GuardError('refusing: fund-loan-reserve needs an asset id (2 to 16 capitals or digits)');
-  }
-  if (typeof ref !== 'string' || !/^[A-Za-z0-9-]{4,64}$/.test(ref)) {
-    throw new GuardError('refusing: fund-loan-reserve needs a ref of 4 to 64 letters, digits or dashes');
-  }
-  assertDecimal('loan reserve funding', amount);
-  const units = deps.parseAmount(amount);
-  if (units <= 0n || units > deps.parseAmount(LOAN_RESERVE_AMOUNT)) {
-    throw new GuardError(`refusing: fund-loan-reserve funds above 0 and at most ${LOAN_RESERVE_AMOUNT}`);
-  }
-  const products = await deps.loans.listProducts(undefined, LIST_LIMIT);
-  if (!products.some((product) => product.debtAssetId === assetId && TEST_POOL_NAME.test(product.name))) {
-    throw new GuardError(`refusing: no open TEST loan product lends ${assetId} on this stack`);
-  }
-  await fundFromLocalTestDeposit(deps, {
-    slug: `loan-reserve-${assetId}-${ref}`,
-    assetId,
-    amount: units,
-    recipe: (from) => deps.recipes.loanReserveFund({ fundingId: `local-test-${ref}`, debtAssetId: assetId, amount: units, from }),
-  });
-  return { lines: [`loan reserve ${assetId}: funded ${amount} (ref ${ref})`, FUNDS_LABEL] };
-}
-
-export async function endEarnUnbonding(deps, positionId) {
-  if (typeof positionId !== 'string' || !UUID.test(positionId)) {
-    throw new GuardError('refusing: end-earn-unbonding needs a saving id (a UUID)');
-  }
-  const ended = await deps.endUnbondingRows(positionId, TEST_POOL_NAME);
-  if (ended.refused) throw new GuardError(`refusing: saving ${positionId} ${ended.refused}`);
-  return { ...ended, lines: [`saving ${positionId}: unbonding ends ${ended.unbondsAt} (moved back)`, FUNDS_LABEL] };
-}
-
-export async function ageEarnPosition(deps, positionId, days) {
-  if (typeof positionId !== 'string' || !UUID.test(positionId)) {
-    throw new GuardError('refusing: age-earn-position needs a saving id (a UUID)');
-  }
-  if (!/^\d+$/.test(String(days)) || Number(days) < 1 || Number(days) > MAX_AGE_DAYS) {
-    throw new GuardError(`refusing: age-earn-position needs whole days from 1 to ${MAX_AGE_DAYS}`);
-  }
-  const aged = await deps.ageEarnPositionRows(positionId, Number(days), TEST_POOL_NAME);
-  if (aged.refused) throw new GuardError(`refusing: saving ${positionId} ${aged.refused}`);
-  return { ...aged, lines: [`saving ${positionId}: opened ${aged.openedAt} (moved back ${days} days)`, FUNDS_LABEL] };
 }
 
 export async function statusReport(deps, now = new Date()) {
   const asOf = now.toISOString();
   const pools = await deps.readPools(TEST_EARN.map((row) => earnPoolName(row)));
-  const products = await deps.readProducts(TEST_LOANS.map((row) => row.name));
   const method = await deps.instruments.findMethod(P2P_METHOD_ID, P2P_COUNTRY);
   const house = [];
   for (const row of TEST_HOUSE_INVENTORY) {
@@ -596,7 +413,7 @@ export async function statusReport(deps, now = new Date()) {
     if (!absentBalance(bal?.amount)) house.push({ assetId: row.assetId, amount: String(bal.amount) });
   }
   const lines = [];
-  const any = pools.length > 0 || products.length > 0 || method || house.length > 0;
+  const any = pools.length > 0 || method || house.length > 0;
   lines.push(any ? 'LOCAL TEST content' : 'LOCAL TEST content — nothing seeded');
   lines.push(`as of ${asOf}`);
   lines.push(FUNDS_LABEL);
@@ -604,10 +421,6 @@ export async function statusReport(deps, now = new Date()) {
   if (pools.length > 0) {
     lines.push('pools:');
     for (const pool of pools) lines.push(`  ${pool.name}  ${pool.status}  ${pool.assetId}`);
-  }
-  if (products.length > 0) {
-    lines.push('products:');
-    for (const product of products) lines.push(`  ${product.name}  ${product.status}`);
   }
   if (house.length > 0) {
     lines.push('house:');
@@ -856,17 +669,12 @@ export async function openLocal(plan) {
     listPools: (_assetId, limit) => bank('list-pools', { limit }),
     createPool: (input) => bank('create-pool', { ...input, poolId: earnPoolId(input.name) }),
   };
-  const loans = {
-    listProducts: (_assetId, limit) => bank('list-products', { limit }),
-    createProduct: (input) => bank('create-product', input),
-  };
   const instruments = new InstrumentService(p2pSql);
   const namesIn = (sql, names) => sql(names);
 
   return {
     home: homeDeps(plan),
     earn,
-    loans,
     instruments: {
       registerMethodSchema: (input) => instruments.registerMethodSchema(input),
       setMethodSchemaEnabled: (methodId, country, enabled, reason) =>
@@ -901,21 +709,6 @@ export async function openLocal(plan) {
       `;
       return rows.map((row) => ({ id: row.id, name: row.name, status: row.status, assetId: row.asset_id }));
     },
-    async readPoolById(poolId) {
-      const rows = await bankSql`SELECT id, name, status, asset_id FROM bank.earn_pools WHERE id = ${poolId}`;
-      const row = rows[0];
-      return row ? { id: row.id, name: row.name, status: row.status, assetId: row.asset_id } : null;
-    },
-    async readProducts(names) {
-      if (names.length === 0) return [];
-      const rows = await bankSql`
-        SELECT id, name, status
-          FROM bank.loan_products
-         WHERE name IN ${namesIn(bankSql, names)}
-         ORDER BY name ASC
-      `;
-      return rows.map((row) => ({ id: row.id, name: row.name, status: row.status }));
-    },
     async closePools(names) {
       if (names.length === 0) return 0;
       const rows = await bankSql`
@@ -927,109 +720,6 @@ export async function openLocal(plan) {
       `;
       return rows.length;
     },
-    async closeProducts(names) {
-      if (names.length === 0) return 0;
-      const rows = await bankSql`
-        UPDATE bank.loan_products
-           SET status = 'closed', updated_at = now()
-         WHERE name IN ${namesIn(bankSql, names)}
-           AND status <> 'closed'
-        RETURNING id
-      `;
-      return rows.length;
-    },
-    async ageLoanRows(loanId, days, testProducts) {
-      return bankSql.begin(async (tx) => {
-        const rows = await tx`
-          SELECT l.status, l.drawn_at, p.name AS product
-            FROM bank.loans l JOIN bank.loan_products p ON p.id = l.product_id
-           WHERE l.id = ${loanId}
-             FOR UPDATE OF l
-        `;
-        const loan = rows[0];
-        if (!loan) return { refused: 'is not on this stack' };
-        await tx`
-          LOCK TABLE bank.loan_interest_accruals, bank.loan_repayments, bank.loan_liquidations,
-                     bank.loan_collateral_events, bank.loan_margin_calls IN SHARE MODE
-        `;
-        if (!testProducts.includes(loan.product)) return { refused: 'is not on a TEST loan product' };
-        if (loan.status !== 'active' || loan.drawn_at === null) return { refused: `is ${loan.status}, not an active drawn loan` };
-        const [later] = await tx`
-          SELECT (SELECT count(*) FROM bank.loan_interest_accruals WHERE loan_id = ${loanId})
-               + (SELECT count(*) FROM bank.loan_repayments WHERE loan_id = ${loanId})
-               + (SELECT count(*) FROM bank.loan_liquidations WHERE loan_id = ${loanId})
-               + (SELECT count(*) FROM bank.loan_margin_calls WHERE loan_id = ${loanId})
-               + (SELECT count(*) FROM bank.loan_collateral_events WHERE loan_id = ${loanId} AND sequence <> 0) AS n
-        `;
-        if (Number(later.n) > 0) return { refused: 'already has events after its opening' };
-        const shift = tx`make_interval(days => ${days})`;
-        const [moved] = await tx`
-          UPDATE bank.loans SET opened_at = opened_at - ${shift}, drawn_at = drawn_at - ${shift}
-           WHERE id = ${loanId}
-          RETURNING opened_at, drawn_at
-        `;
-        await tx`
-          UPDATE bank.loan_collateral_events
-             SET created_at = created_at - ${shift}, settled_at = settled_at - ${shift}
-           WHERE loan_id = ${loanId} AND sequence = 0
-        `;
-        return { openedAt: moved.opened_at.toISOString(), drawnAt: moved.drawn_at.toISOString() };
-      });
-    },
-    async endUnbondingRows(positionId, testPoolName) {
-      return bankSql.begin(async (tx) => {
-        const rows = await tx`
-          SELECT ps.status, ps.unbonds_at, pl.name AS pool
-            FROM bank.earn_positions ps JOIN bank.earn_pools pl ON pl.id = ps.pool_id
-           WHERE ps.id = ${positionId}
-             FOR UPDATE OF ps
-        `;
-        const position = rows[0];
-        if (!position) return { refused: 'is not on this stack' };
-        if (!testPoolName.test(position.pool)) return { refused: 'is not in a TEST pool' };
-        if (position.status !== 'active') return { refused: `is ${position.status}, not active` };
-        if (position.unbonds_at === null) return { refused: 'is not unbonding' };
-        const [moved] = await tx`
-          UPDATE bank.earn_positions
-             SET unbonding_started_at = unbonding_started_at - (unbonds_at - now() + interval '1 minute'),
-                 unbonds_at = now() - interval '1 minute'
-           WHERE id = ${positionId} AND unbonds_at > now()
-          RETURNING unbonds_at
-        `;
-        if (!moved) return { refused: 'has already ended its unbonding' };
-        return { unbondsAt: moved.unbonds_at.toISOString() };
-      });
-    },
-    async ageEarnPositionRows(positionId, days, testPoolName) {
-      return bankSql.begin(async (tx) => {
-        const rows = await tx`
-          SELECT ps.pool_id, ps.status, ps.matures_at, ps.unbonding_started_at, ps.opened_at, pl.name AS pool
-            FROM bank.earn_positions ps JOIN bank.earn_pools pl ON pl.id = ps.pool_id
-           WHERE ps.id = ${positionId}
-             FOR UPDATE OF ps
-        `;
-        const position = rows[0];
-        if (!position) return { refused: 'is not on this stack' };
-        await tx`LOCK TABLE bank.interest_accruals IN SHARE MODE`;
-        if (!testPoolName.test(position.pool)) return { refused: 'is not in a TEST pool' };
-        if (position.status !== 'active') return { refused: `is ${position.status}, not active` };
-        if (position.matures_at !== null) return { refused: 'has a term; only an open-ended saving is aged' };
-        if (position.unbonding_started_at !== null) return { refused: 'is unbonding' };
-        const shift = tx`make_interval(days => ${days})`;
-        const [recorded] = await tx`
-          SELECT count(*)::int AS n FROM bank.interest_accruals
-           WHERE pool_id = ${position.pool_id}
-             AND accrual_date >= ((${position.opened_at}::timestamptz - ${shift}) AT TIME ZONE 'UTC')::date
-        `;
-        if (recorded.n > 0) return { refused: 'is in a pool with a day recorded on or after its new opening' };
-        const [moved] = await tx`
-          UPDATE bank.earn_positions SET opened_at = opened_at - ${shift}
-           WHERE id = ${positionId}
-          RETURNING opened_at
-        `;
-        return { openedAt: moved.opened_at.toISOString() };
-      });
-    },
     async close() {
       await bankSql.end({ timeout: 5 });
       await p2pSql.end({ timeout: 5 });
@@ -1037,8 +727,7 @@ export async function openLocal(plan) {
   };
 }
 
-const USAGE =
-  'Use: apply | home [--notice-minutes <n>] | status | unseed | age-loan | fund-earn-pool | fund-loan-reserve | end-earn-unbonding | age-earn-position';
+const USAGE = 'Use: apply | home [--notice-minutes <n>] | status | unseed';
 const MAX_NOTICE_MINUTES = HOME_NOTICE_DAYS * 24 * 60;
 
 export function parseArgs(argv) {
@@ -1063,26 +752,15 @@ export function parseArgs(argv) {
   }
   const [command, ...rest] = args;
   if (!command) throw new GuardError(`refusing: command required. ${USAGE}`);
-  const needs = {
-    'age-loan': 'refusing: age-loan needs <loanId> <days>',
-    'fund-earn-pool': 'refusing: fund-earn-pool needs <poolId> <amount> <ref>',
-    'fund-loan-reserve': 'refusing: fund-loan-reserve needs <assetId> <amount> <ref>',
-    'end-earn-unbonding': 'refusing: end-earn-unbonding needs <positionId>',
-    'age-earn-position': 'refusing: age-earn-position needs <positionId> <days>',
-  };
-  const operands =
-    { 'age-loan': 2, 'fund-earn-pool': 3, 'fund-loan-reserve': 3, 'end-earn-unbonding': 1, 'age-earn-position': 2 }[command] ?? 0;
-  if (rest.length > operands) throw new GuardError(`refusing: unknown argument "${rest[operands]}"`);
-  if (rest.length < operands) throw new GuardError(needs[command]);
+  if (rest.length > 0) throw new GuardError(`refusing: unknown argument "${rest[0]}"`);
   return {
     command,
-    operands: rest,
     ...(noticeMinutes === undefined ? {} : { noticeMinutes }),
     stateDir: path.resolve(stateDir ?? defaultStateDir()),
   };
 }
 
-async function dispatch(command, deps, hooks, operands = [], options = {}) {
+async function dispatch(command, deps, hooks, options = {}) {
   const out = hooks.out ?? ((line) => process.stdout.write(`${line}\n`));
   if (command === 'apply') {
     const report = await applyAll(deps, { custodyLayer: options.custodyLayer });
@@ -1104,35 +782,8 @@ async function dispatch(command, deps, hooks, operands = [], options = {}) {
     for (const line of lines) out(line);
     return 0;
   }
-  if (command === 'age-loan') {
-    const report = await ageLoan(deps, operands[0], operands[1]);
-    for (const line of report.lines) out(line);
-    return 0;
-  }
-  if (command === 'fund-earn-pool') {
-    const report = await fundEarnPool(deps, operands[0], operands[1], operands[2]);
-    for (const line of report.lines) out(line);
-    return 0;
-  }
-  if (command === 'fund-loan-reserve') {
-    const report = await fundLoanReserve(deps, operands[0], operands[1], operands[2]);
-    for (const line of report.lines) out(line);
-    return 0;
-  }
-  if (command === 'end-earn-unbonding') {
-    const report = await endEarnUnbonding(deps, operands[0]);
-    for (const line of report.lines) out(line);
-    return 0;
-  }
-  if (command === 'age-earn-position') {
-    const report = await ageEarnPosition(deps, operands[0], operands[1]);
-    for (const line of report.lines) out(line);
-    return 0;
-  }
   throw new GuardError(`refusing: unknown command "${command}". ${USAGE}`);
 }
-
-const CUSTODY_ON_ONLY_COMMANDS = new Set(['fund-earn-pool', 'fund-loan-reserve']);
 
 export async function main(argv, env = process.env, hooks = {}) {
   const log = hooks.log ?? ((line) => process.stderr.write(`${line}\n`));
@@ -1143,9 +794,7 @@ export async function main(argv, env = process.env, hooks = {}) {
     const load = hooks.load ?? openLocal;
     const deps = hooks.deps ?? (await load(plan));
     try {
-      if (plan.custodyLayer === 'off' && CUSTODY_ON_ONLY_COMMANDS.has(parsed.command))
-        throw new GuardError(custodyOffRefusal(`${parsed.command} (a TEST reserve funded through the TEST funder's account)`));
-      return await dispatch(parsed.command, deps, hooks, parsed.operands, {
+      return await dispatch(parsed.command, deps, hooks, {
         noticeMinutes: parsed.noticeMinutes,
         custodyLayer: plan.custodyLayer,
       });

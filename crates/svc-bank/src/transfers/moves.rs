@@ -369,19 +369,6 @@ pub struct Moved {
     pub amount: Amount,
 }
 
-impl Moved {
-    pub fn ledger_tx_id(&self) -> Option<&str> {
-        match &self.made {
-            Made::Ledger(id) => Some(id),
-            Made::Partner(_) => None,
-        }
-    }
-}
-
-pub fn transfer(d: &Deps<'_>, ask: &MoveAsk<'_>) -> Result<Moved, Refusal> {
-    move_between(d, ask, false)
-}
-
 #[derive(Debug)]
 pub struct Failed {
     pub refusal: Refusal,
@@ -518,17 +505,6 @@ pub fn move_between_outcome(
         made: Made::Ledger(tx.id),
         amount: ask.amount,
     })
-}
-
-pub fn transfer_to_user(
-    d: &Deps<'_>,
-    transfer_id: &str,
-    from_space_id: &str,
-    to_user_id: &str,
-    amount: Amount,
-) -> Result<Moved, Refusal> {
-    transfer_to_user_outcome(d, transfer_id, from_space_id, to_user_id, amount)
-        .map_err(|f| f.refusal)
 }
 
 pub fn transfer_to_user_outcome(

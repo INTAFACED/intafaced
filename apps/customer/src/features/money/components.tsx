@@ -6,11 +6,11 @@ import { type ZodType } from 'zod';
 import { currentPreferences } from '../../shared/preferences';
 import { amount, date } from './money-format';
 import { useSession } from '../session';
-import { held, useResource, type Resource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
 import { useKept } from '../../shared/kept';
 import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
-import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
+import { Button, Dialog, Failure, Field, Loading } from '../../shared/ui';
 import { SelectField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
 import { sendWrite, writeName } from './write-flow';
@@ -37,7 +37,6 @@ function identity(value: object): number {
   return id;
 }
 
-const PAGE_SIZE = 50;
 export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
@@ -88,19 +87,6 @@ export function useSpaces(limit: number) {
     return readSpaces(api, limit, signal);
   }, `${userId}:spaces.list:${limit}`);
 }
-export function ResourceView<T>({
-  resource,
-  reload,
-  children,
-}: {
-  resource: Resource<T>;
-  reload: () => void;
-  children: (data: T) => ReactNode;
-}) {
-  if (resource.status === 'loading') return <Loading />;
-  if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
-  return <>{children(resource.data)}</>;
-}
 export function Section({
   title,
   description,
@@ -124,27 +110,6 @@ export function Section({
       {children}
     </section>
   );
-}
-export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
-  if (count < limit) return null;
-  return (
-    <div className="money-continuation">
-      <span>
-        {count}
-        <Text k="components.records.returned.requested.limit" />.{' '}
-        {limit < 200 ? copyText('components.more.records.may.exist') : copyText('components.this.service.has.no.continuation.beyond.200')}
-      </span>
-      {limit < 200 && (
-        <Button variant="secondary" onClick={onMore}>
-          <Text k="components.load.up.to" />
-          {Math.min(200, limit + 50)}
-        </Button>
-      )}
-    </div>
-  );
-}
-export function usePageLimit() {
-  return useState(PAGE_SIZE);
 }
 export type ActionField = {
   name: string;
@@ -204,7 +169,7 @@ export const startsField: ActionField = {
   validate: (value) =>
     Number.isFinite(Date.parse(value)) && Date.parse(value) > Date.now() ? null : copyText('components.choose.a.future.date.and.time'),
 };
-export const cadenceField: ActionField = {
+const cadenceField: ActionField = {
   name: 'cadence',
   get label() {
     return copyText('components.cadence');
@@ -831,7 +796,4 @@ export function MutationDialog({
       </div>
     </Dialog>
   );
-}
-export function NoRows({ title, children }: { title: string; children?: ReactNode }) {
-  return <EmptyState title={title}>{children}</EmptyState>;
 }

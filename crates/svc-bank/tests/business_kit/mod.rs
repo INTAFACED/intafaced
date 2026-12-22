@@ -1,9 +1,9 @@
 #![allow(
-    dead_code,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
+    dead_code,
     reason = "a test harness: each suite uses part of it, and a failure is the point"
 )]
 
@@ -205,9 +205,6 @@ impl Book {
         *st.balances.entry(rail(&to.2)).or_default() -= amt(amount);
         *st.balances.entry(to).or_default() += amt(amount);
     }
-    pub fn fund_user(&self, user: &str, asset: &str, amount: &str) {
-        self.fund(&LedgerAccount::user_available(user, asset), amount);
-    }
     pub fn balance_of(&self, a: &LedgerAccount) -> String {
         format_amount(
             self.st
@@ -241,15 +238,6 @@ impl Book {
             .journal
             .iter()
             .map(|j| j.0.clone())
-            .collect()
-    }
-    pub fn recipes(&self) -> Vec<String> {
-        self.st
-            .lock()
-            .unwrap()
-            .journal
-            .iter()
-            .map(|j| j.1.clone())
             .collect()
     }
     pub fn calls(&self) -> u32 {
@@ -433,10 +421,6 @@ impl Ledger for Book {
     }
 }
 
-pub fn away() -> PostFailure {
-    PostFailure::Unknown("ledger away".to_owned())
-}
-
 #[derive(Default)]
 pub struct DirState {
     pub handles: BTreeMap<String, String>,
@@ -464,9 +448,6 @@ impl People {
             .unwrap()
             .names
             .insert(id.to_owned(), name.to_owned());
-    }
-    pub fn deactivate(&self, id: &str) {
-        self.0.lock().unwrap().inactive.push(id.to_owned());
     }
     pub fn fail(&self, e: Option<DirError>) {
         self.0.lock().unwrap().failure = e;
@@ -509,16 +490,6 @@ impl Directory for People {
         Ok(id
             .filter(|i| !s.inactive.contains(i))
             .and_then(|i| s.handles.get(&i).map(|h| (i.clone(), h.clone()))))
-    }
-    fn published_names(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        let s = self.0.lock().unwrap();
-        if let Some(e) = &s.failure {
-            return Err(dir_err(e));
-        }
-        Ok(ids
-            .iter()
-            .filter_map(|i| s.names.get(i).map(|n| (i.clone(), n.clone())))
-            .collect())
     }
 }
 
@@ -760,13 +731,7 @@ pub fn door_over(
             people_cap: None,
             card_programme: ("card-sim".to_owned(), true),
         },
-        tables: Tables {
-            account_terms: None,
-            currencies: None,
-            plans: None,
-            fees: None,
-            dormancy: None,
-        },
+        tables: Tables { currencies: None },
     })
     .with_transfers(w)
 }
@@ -803,9 +768,6 @@ impl Bank {
     }
     pub fn balance(&self, space_id: &str) -> String {
         self.ledger.balance_of(&self.account(space_id))
-    }
-    pub fn fund_space(&self, space_id: &str, amount: &str) {
-        self.ledger.fund(&self.account(space_id), amount);
     }
 }
 
@@ -888,9 +850,6 @@ impl Answer {
     pub fn refused(&self, code: &str) {
         assert_eq!(self.code(), code, "{}", self.1.compact());
     }
-    pub fn rejected(&self) {
-        assert_ne!(self.0, 200, "{}", self.1.compact());
-    }
 }
 
 pub fn call(b: &Bank, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answer {
@@ -937,12 +896,15 @@ pub fn rest(b: &Bank, service: Option<&str>, url: &str, body: &str) -> (u16, Jso
     if let Some(s) = service {
         headers.extend(s2s::legacy_headers(s, INTERNAL, body, system_seconds()).unwrap());
     }
-    let res = b.door.handle(&Request {
-        method: "POST",
-        url,
-        headers: &headers,
-        body,
-    });
+    let res = b.door.handle_as(
+        &Request {
+            method: "POST",
+            url,
+            headers: &headers,
+            body,
+        },
+        "req-business-rest",
+    );
     (res.status, json::parse(&res.body).unwrap_or(Json::Null))
 }
 

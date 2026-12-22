@@ -205,16 +205,12 @@ function offTokenColours(wanted) {
 }
 
 for (const path of [
-  '/bank/loans',
-  '/bank/ramps',
   '/blueprint/crew',
   '/help/official-channels',
   '/market/strategy',
   '/uc',
   '/uc/account',
   '/uc/safe',
-  '/bank/account',
-  '/bank/limits',
   '/uc/safe/compromised',
   '/bots',
   '/trade/bots',

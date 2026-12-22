@@ -8,15 +8,11 @@ import { fileURLToPath } from 'node:url';
 import {
   FUNDS_LABEL,
   GuardError,
-  LOAN_RESERVE_AMOUNT,
-  MAX_AGE_DAYS,
   P2P_METHOD_ID,
   TEST_EARN,
   TEST_HOUSE_INVENTORY,
-  TEST_LOANS,
   applyAll,
   applyHomeContent,
-  ageEarnPosition,
   guardSeed,
   main,
   parseArgs,
@@ -195,26 +191,6 @@ function recipesFixture() {
         ],
       };
     },
-    loanReserveFund({ fundingId, debtAssetId, amount, from }) {
-      return {
-        idempotencyKey: `bank.loan.reserve.fund:${debtAssetId}:${fundingId}`,
-        module: 'bank',
-        reason: 'loan.reserve.funded',
-        meta: { fundingId },
-        entries: [
-          {
-            account: from ?? { ownerType: 'house', ownerId: 'fees:bank', assetId: debtAssetId, kind: 'available' },
-            direction: 'credit',
-            amount,
-          },
-          {
-            account: { ownerType: 'module', ownerId: 'bank:loan-reserve', assetId: debtAssetId, kind: 'available' },
-            direction: 'debit',
-            amount,
-          },
-        ],
-      };
-    },
     marketMakerSeedFund({ assetId, amount, seedId, rail }) {
       return {
         idempotencyKey: `mm.seed.fund:${seedId}:${assetId}`,
@@ -264,40 +240,6 @@ function earnService() {
         status: 'open',
       };
       pools.push(row);
-      return { ...row };
-    },
-  };
-}
-
-function loanService() {
-  const products = [];
-  return {
-    products,
-    async listProducts(_asset, limit) {
-      if (typeof limit !== 'number') {
-        const err = new Error('limit unset');
-        err.code = 'bank.loan_products_list_limit_unset';
-        throw err;
-      }
-      return products.filter((product) => product.status === 'open').map((product) => ({ ...product }));
-    },
-    async createProduct(input) {
-      const policy = input.policy;
-      const ordered =
-        input.maxLtvBps < policy.marginCallLtvBps &&
-        policy.marginCallLtvBps < policy.liquidationLtvBps &&
-        policy.liquidationLtvBps <= policy.insolvencyLtvBps &&
-        policy.targetLtvBps < policy.marginCallLtvBps &&
-        policy.maxTrancheBps > 0 &&
-        policy.maxTrancheBps <= 10000 &&
-        policy.graceSeconds >= 0;
-      if (!ordered || input.debtAssetId === input.collateralAssetId) {
-        const err = new Error('Incoherent policy');
-        err.code = 'bank.policy_incoherent';
-        throw err;
-      }
-      const row = { id: `product-${products.length + 1}`, name: input.name, status: 'open', ...input };
-      products.push(row);
       return { ...row };
     },
   };
@@ -401,12 +343,10 @@ function memoryLedger() {
 
 function world() {
   const earn = earnService();
-  const loans = loanService();
   const instruments = instrumentService();
   const ledger = memoryLedger();
   const deps = {
     earn,
-    loans,
     instruments,
     ledger,
     recipes: recipesFixture(),
@@ -415,13 +355,6 @@ function world() {
     formatAmount,
     async readPools(names) {
       return earn.pools.filter((pool) => names.includes(pool.name)).map((pool) => ({ ...pool }));
-    },
-    async readPoolById(poolId) {
-      const pool = earn.pools.find((row) => row.id === poolId);
-      return pool ? { ...pool } : null;
-    },
-    async readProducts(names) {
-      return loans.products.filter((product) => names.includes(product.name)).map((product) => ({ ...product }));
     },
     async closePools(names) {
       let n = 0;
@@ -433,18 +366,8 @@ function world() {
       }
       return n;
     },
-    async closeProducts(names) {
-      let n = 0;
-      for (const product of loans.products) {
-        if (names.includes(product.name) && product.status !== 'closed') {
-          product.status = 'closed';
-          n += 1;
-        }
-      }
-      return n;
-    },
   };
-  return { deps, earn, loans, instruments, ledger };
+  return { deps, earn, instruments, ledger };
 }
 
 test('guard: LOCAL_TEST missing refuses, writes nothing, opens nothing', async () => {
@@ -615,7 +538,6 @@ test('home without an enrolled founder pair fails by name and makes nothing', as
 test('home takes a notice window in whole minutes, for home only, up to the 30-day default', () => {
   assert.deepEqual(parseArgs(['home', '--notice-minutes', '6', '--state', '/x']), {
     command: 'home',
-    operands: [],
     noticeMinutes: 6,
     stateDir: '/x',
   });
@@ -633,7 +555,6 @@ test('home takes a notice window in whole minutes, for home only, up to the 30-d
 test('money tables are decimal strings and the seed does not touch service trees', () => {
   for (const row of TEST_HOUSE_INVENTORY) assert.equal(typeof row.amount, 'string');
   for (const row of TEST_EARN) assert.equal(typeof row.reserve, 'string');
-  assert.equal(typeof LOAN_RESERVE_AMOUNT, 'string');
   const wire = toWire(
     {
       idempotencyKey: 'k',
@@ -674,51 +595,8 @@ test('money tables are decimal strings and the seed does not touch service trees
   assert.deepEqual(hits, []);
 });
 
-test('age-earn-position: a saving id and whole days up to the cap, checked against the TEST pool names, and a refusal names why', async () => {
-  const SAVING = '2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f';
-  const calls = [];
-  const deps = {
-    async ageEarnPositionRows(positionId, days, testPoolName) {
-      calls.push([positionId, days]);
-      assert.equal(testPoolName.test('TEST · flexible'), true);
-      assert.equal(testPoolName.test('Flexible'), false);
-      return { openedAt: '2026-10-27T10:00:00.000Z' };
-    },
-  };
-  for (const bad of ['0', '-1', '1.5', 'two', String(MAX_AGE_DAYS + 1)]) {
-    await assert.rejects(ageEarnPosition(deps, SAVING, bad), GuardError, `days ${bad}`);
-  }
-  await assert.rejects(ageEarnPosition(deps, 'not-a-saving', '2'), GuardError);
-  assert.equal(calls.length, 0);
-  const report = await ageEarnPosition(deps, SAVING, '2');
-  assert.deepEqual(calls, [[SAVING, 2]]);
-  assert.deepEqual(report.lines, [`saving ${SAVING}: opened 2026-10-27T10:00:00.000Z (moved back 2 days)`, FUNDS_LABEL]);
-  const refusing = {
-    ageEarnPositionRows: async () => ({ refused: 'is in a pool with a day recorded on or after its new opening' }),
-  };
-  await assert.rejects(
-    ageEarnPosition(refusing, SAVING, '2'),
-    /saving 2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f is in a pool with a day recorded/,
-  );
-});
-
-test('age-loan takes exactly its two operands; every other command still takes none', () => {
-  assert.deepEqual(parseArgs(['age-loan', 'id', '3', '--state', '/x']), { command: 'age-loan', operands: ['id', '3'], stateDir: '/x' });
-  assert.throws(() => parseArgs(['age-loan', 'id']), GuardError);
-  assert.throws(() => parseArgs(['age-loan', 'id', '3', 'extra']), /unknown argument "extra"/);
+test('a command takes no operands', () => {
   assert.throws(() => parseArgs(['apply', 'extra']), /unknown argument "extra"/);
-  assert.deepEqual(parseArgs(['fund-earn-pool', 'id', '25', 'ref1', '--state', '/x']), {
-    command: 'fund-earn-pool',
-    operands: ['id', '25', 'ref1'],
-    stateDir: '/x',
-  });
-  assert.throws(() => parseArgs(['fund-earn-pool', 'id', '25']), /needs <poolId> <amount> <ref>/);
-  assert.deepEqual(parseArgs(['age-earn-position', 'id', '2', '--state', '/x']), {
-    command: 'age-earn-position',
-    operands: ['id', '2'],
-    stateDir: '/x',
-  });
-  assert.throws(() => parseArgs(['age-earn-position', 'id']), /needs <positionId> <days>/);
 });
 
 function custodyOffLedger(ledger) {
@@ -736,8 +614,8 @@ function custodyOffLedger(ledger) {
   return refused;
 }
 
-test('custody off: apply posts nothing to a person account, leaves earn and loans out, loads house inventory and P2P', async () => {
-  const { deps, earn, loans, ledger } = world();
+test('custody off: apply posts nothing to a person account, leaves earn out, loads house inventory and P2P', async () => {
+  const { deps, earn, ledger } = world();
   const refused = custodyOffLedger(ledger);
   const report = await applyAll(deps, { custodyLayer: 'off' });
   assert.deepEqual(refused, []);
@@ -746,23 +624,20 @@ test('custody off: apply posts nothing to a person account, leaves earn and loan
     for (const entry of attempt.wire.entries)
       assert.ok(!['user', 'subaccount'].includes(entry.account.ownerType), attempt.wire.idempotencyKey);
   assert.equal(earn.pools.length, 0);
-  assert.equal(loans.products.length, 0);
   assert.equal(report.house.posted, TEST_HOUSE_INVENTORY.length);
   assert.equal(report.p2p.methodId, P2P_METHOD_ID);
   assert.match(report.lines[0], /earn pools: not loaded: custody off/);
-  assert.match(report.lines[1], /loan products: not loaded: custody off/);
 });
 
-test('custody on: apply still funds earn and loans through the TEST funder, as before', async () => {
-  const { deps, earn, loans, ledger } = world();
+test('custody on: apply still funds earn through the TEST funder, as before', async () => {
+  const { deps, earn, ledger } = world();
   const report = await applyAll(deps, { custodyLayer: 'on' });
   assert.equal(report.earn.created, TEST_EARN.length);
   assert.equal(earn.pools.length, TEST_EARN.length);
-  assert.equal(loans.products.length, TEST_LOANS.length);
   assert.ok(ledger.attempts.some((a) => a.wire.entries.some((e) => e.account.ownerType === 'user')));
 });
 
-test('custody off: main reads the running ledger record, so apply skips the funder and fund-earn-pool refuses typed', async () => {
+test('custody off: main reads the running ledger record, so apply skips the funder', async () => {
   const dir = tmp();
   try {
     writeState(dir, marker());
@@ -776,16 +651,6 @@ test('custody off: main reads the running ledger record, so apply skips the fund
     assert.equal(code, 0);
     assert.deepEqual(refused, []);
     assert.ok(out.some((line) => /earn pools: not loaded: custody off/.test(line)));
-    const errors = [];
-    const before = ledger.attempts.length;
-    const refusedCode = await main(
-      ['fund-earn-pool', 'pool-1', '25', 'ref1', '--state', dir],
-      { LOCAL_TEST: '1' },
-      { deps, log: (l) => errors.push(l) },
-    );
-    assert.equal(refusedCode, 2);
-    assert.match(errors.join('\n'), /local_test\.custody_layer_off: fund-earn-pool/);
-    assert.equal(ledger.attempts.length, before);
     writeFileSync(path.join(dir, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1 } }));
     assert.equal(guardSeed({ LOCAL_TEST: '1' }, dir).custodyLayer, 'on');
   } finally {

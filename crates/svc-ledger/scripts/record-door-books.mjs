@@ -423,9 +423,6 @@ const callerBinding = (() => {
   return {
     funded: deposit(USER, 'USDT', '100', 'bind-funds'),
     orderHold: toWire(recipes.orderHold({ orderId: 'order-bind', userId: USER, assetId: 'USDT', amount: amt('10') })),
-    interestOnlyRepay: toWire(
-      recipes.loanRepay({ loanId: 'ln-bind', userId: USER, debtAssetId: 'USDT', principal: 0n, interest: amt('1'), sequence: 1 }),
-    ),
     feeChargeTrade: feeCharge('trade'),
     feeChargeAgents: feeCharge('agents'),
   };

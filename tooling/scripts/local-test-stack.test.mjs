@@ -353,24 +353,6 @@ const script = resolve(here, 'local-test-stack.mjs');
 }
 
 {
-  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
-  const prior = process.env.LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE;
-  const bankEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env;
-  try {
-    delete process.env.LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE;
-    assert.match(bankEnv().BANK_BLOCKED_REGION_NOTICE, /^TEST wording, not the owner's: /);
-    process.env.LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE = 'off';
-    assert.equal(bankEnv().BANK_BLOCKED_REGION_NOTICE, undefined);
-    process.env.LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE = 'on';
-    assert.throws(bankEnv, /LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE is "on"/);
-  } finally {
-    if (prior === undefined) delete process.env.LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE;
-    else process.env.LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE = prior;
-  }
-  console.log('local-test-stack: the blocked-region notice wording switch');
-}
-
-{
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const files = readdirSync(join(here, 'local-stack-services'))
     .filter((f) => f.endsWith('.mjs'))
@@ -762,20 +744,14 @@ const script = resolve(here, 'local-test-stack.mjs');
   assert.equal(bank.env.BANK_GLOBAL_PARTNER, 'global-sim');
   assert.equal(bank.env.BANK_ONRAMP_RATES, 'ramp-sim');
   assert.equal(bank.env.BANK_TEST_PARTNER, 'test');
-  assert.equal(bank.env.BANK_PAYOUT_PARTNER, 'payout-sim');
   assert.equal(bank.env.BANK_ONRAMP_PARTNER, 'payin-sim');
   assert.match(bank.env.BANK_PAYIN_SIM_PAGE_URL, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.match(bank.env.BANK_PAYIN_SIM_RETURN_URL, /^http:\/\/127\.0\.0\.1:\d+\/bank\/ramps\/new$/);
-  assert.match(bank.env.BANK_PAYOUT_SIM_RECORDS_DIR, /\/test-rail-records$/);
-  assert.equal(bank.env.BANK_DD_SCHEME, 'dd-sim');
   for (const name of [
     'BANK_GLOBAL_SIM_JSON',
     'BANK_ONRAMP_SIM_JSON',
     'BANK_PAYIN_SIM_JSON',
-    'BANK_PAYOUT_SIM_JSON',
-    'BANK_DD_SIM_JSON',
     'BANK_SEND_FIELD_RULES_JSON',
-    'BANK_PAYEE_COOLING_HOURS',
     'BANK_GLOBAL_HOLD_CANCEL_HOURS',
     'BANK_GLOBAL_REFUND_FEE',
   ]) {

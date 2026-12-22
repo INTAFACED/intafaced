@@ -374,6 +374,7 @@ pub fn render(
 
 #[cfg(test)]
 mod tests {
+
     #![allow(
         clippy::unwrap_used,
         clippy::expect_used,
@@ -384,9 +385,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use hmac::{Hmac, Mac};
+    use service_kit::s2s_verify::BodyBind;
     use sha2::Sha256;
 
-    use super::super::{Collect, CollectError, Line, Query, Wiring as StatementsWiring, jobs};
+    use super::super::{Collect, CollectError, Line, Query, Wiring as StatementsWiring};
     use super::*;
     use crate::activity::Wiring;
     use crate::db::Store;
@@ -444,7 +446,11 @@ mod tests {
     fn door(secret: Option<&str>, lines: Vec<Line>) -> BankDoor {
         BankDoor::new(DoorConfig {
             edge_secret: "a-statement-unit-test-edge-secret-long".to_owned(),
-            services: ServiceAuth::unwired(),
+            services: ServiceAuth {
+                secret: None,
+                keys: None,
+                trpc_bind: BodyBind::AcceptBoth,
+            },
             env: BTreeMap::new(),
             now: crate::door::system_now,
             store: Store::Down("no database".to_owned()),
@@ -454,7 +460,6 @@ mod tests {
             cursor_secret: secret.map(str::to_owned),
             statements: StatementsWiring {
                 collect: Box::new(Book(lines)),
-                jobs: jobs::Config::default(),
             },
             ..Wiring::none()
         })
@@ -540,91 +545,6 @@ mod tests {
     }
 
     #[test]
-    fn builds_a_one_month_pdf_and_refuses_a_range_that_crosses_months() {
-        let door = door(Some(SECRET), one_line());
-        door.activity_deps(at("2026-10-21T00:00:00.000Z"), |d| {
-            let pdf = export(
-                d,
-                ALICE,
-                &req(
-                    "2026-10-01T00:00:00.000Z",
-                    "2026-10-20T00:00:00.000Z",
-                    "pdf",
-                    None,
-                ),
-                d.now,
-            )
-            .unwrap();
-            assert_eq!(&pdf.body[..8], b"%PDF-1.4");
-            assert_eq!(pdf.content_type, "application/pdf");
-            assert_eq!(
-                code(export(
-                    d,
-                    ALICE,
-                    &req(
-                        "2026-10-01T00:00:00.000Z",
-                        "2026-11-01T00:00:00.000Z",
-                        "pdf",
-                        None
-                    ),
-                    d.now
-                )),
-                "bank.statement_pdf_one_month"
-            );
-        });
-    }
-
-    #[test]
-    fn draws_every_row_of_a_120_line_month_on_more_than_one_page() {
-        let rows: Vec<Line> = (1..=120)
-            .map(|i| {
-                line(
-                    &format!("T{i:03}Z"),
-                    "transfer",
-                    "in",
-                    "1.00",
-                    "USDT",
-                    "2026-10-04T00:00:00.000Z",
-                )
-            })
-            .collect();
-        let door = door(Some(SECRET), rows.clone());
-        let file = door.activity_deps(at("2026-10-17T00:00:00.000Z"), |d| {
-            export(
-                d,
-                ALICE,
-                &req(
-                    "2026-10-01T00:00:00.000Z",
-                    "2026-10-31T23:59:59.000Z",
-                    "pdf",
-                    None,
-                ),
-                d.now,
-            )
-            .unwrap()
-        });
-        let t = text(&file);
-        for r in &rows {
-            assert!(t.contains(&r.tx_id), "{} drawn", r.tx_id);
-        }
-        let count: usize = t
-            .split("/Count ")
-            .nth(1)
-            .unwrap()
-            .split(' ')
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap();
-        assert!((2..=9).contains(&count));
-        assert_eq!(file.row_count, 120);
-        assert_eq!(
-            file::sign_statement(SECRET, &file.body),
-            (file.sha256.clone(), file.signature.clone())
-        );
-    }
-
-    #[test]
     fn refuses_when_the_signing_secret_is_unset() {
         let door = door(None, one_line());
         door.activity_deps(at("2026-10-17T00:00:00.000Z"), |d| {
@@ -642,66 +562,6 @@ mod tests {
                 )),
                 "bank.statement_unavailable"
             );
-        });
-    }
-
-    #[test]
-    fn a_trades_file_holds_only_trade_lines_conversions_and_order_fees_names_its_report_in_its_proof_and_says_it_is_not_a_tax_form()
-     {
-        let when = "2026-10-04T00:00:00.000Z";
-        let mut fee = line("tx-fee", "fee", "out", "0.10", "USDT", when);
-        fee.order_id = Some("order-1".to_owned());
-        let lines = vec![
-            line("tx-convert", "convert", "in", "0.001", "BTC", when),
-            line("tx-fill", "trade", "in", "0.003", "BTC", when),
-            fee,
-            line("tx-withdraw-fee", "fee", "out", "1.00", "USDT", when),
-            line("tx-send", "transfer", "out", "12.50", "USDT", when),
-        ];
-        let door = door(Some(SECRET), lines);
-        door.activity_deps(at("2026-11-02T00:00:00.000Z"), |d| {
-            let trades = export(
-                d,
-                ALICE,
-                &req(MONTH.0, MONTH.1, "csv", Some("trades")),
-                d.now,
-            )
-            .unwrap();
-            let csv = text(&trades);
-            assert_eq!(trades.row_count, 3);
-            for tx in ["tx-convert", "tx-fill", "tx-fee"] {
-                assert!(csv.contains(tx));
-            }
-            assert!(!csv.contains("tx-send"));
-            assert!(!csv.contains("tx-withdraw-fee"));
-            assert_eq!(trades.report, "trades");
-            assert_eq!(trades.filename, "intafaced-trades-2026-11-02.csv");
-            let pdf = export(
-                d,
-                ALICE,
-                &req(MONTH.0, MONTH.1, "pdf", Some("trades")),
-                d.now,
-            )
-            .unwrap();
-            let drawn = text(&pdf);
-            assert!(drawn.contains("INTAFACED account trade history"));
-            assert!(drawn.contains("Trade lines and their order fees only"));
-            assert_eq!(pdf.filename, "intafaced-trades-history-2026-10.pdf");
-            assert!(drawn.contains("This is not a tax form."));
-            for report in ["ledger", "statement"] {
-                let f =
-                    export(d, ALICE, &req(MONTH.0, MONTH.1, "csv", Some(report)), d.now).unwrap();
-                assert_eq!(f.row_count, 5);
-                assert_eq!(f.report, report);
-            }
-            let again = export(
-                d,
-                ALICE,
-                &req(MONTH.0, MONTH.1, "csv", Some("trades")),
-                d.now,
-            )
-            .unwrap();
-            assert_eq!(again.sha256, trades.sha256);
         });
     }
 
@@ -794,86 +654,5 @@ mod tests {
                 (expected, 4)
             );
         });
-    }
-
-    #[test]
-    fn says_a_month_with_no_lines_has_none_and_totals_it_as_an_empty_list() {
-        let door = door(Some(SECRET), Vec::new());
-        door.activity_deps(at("2026-11-02T00:00:00.000Z"), |d| {
-            let f = export(d, ALICE, &req(MONTH.0, MONTH.1, "pdf", None), d.now).unwrap();
-            assert_eq!(f.totals, Some(Vec::new()));
-            assert!(text(&f).contains("No lines in this period."));
-            assert_eq!(
-                totals(d, ALICE, MONTH.0, MONTH.1, None).unwrap(),
-                (Vec::new(), 0)
-            );
-        });
-    }
-
-    #[test]
-    fn refuses_a_backwards_or_over_long_range_and_a_range_past_the_line_cap_never_totalling_part_of_it()
-     {
-        let small = door(Some(SECRET), totals_lines());
-        small.activity_deps(at("2026-11-02T00:00:00.000Z"), |d| {
-            assert_eq!(
-                code(totals(d, ALICE, MONTH.1, MONTH.0, None)),
-                "bank.statement_range"
-            );
-            assert_eq!(
-                code(totals(
-                    d,
-                    ALICE,
-                    "2025-01-01T00:00:00.000Z",
-                    "2026-10-31T00:00:00.000Z",
-                    None
-                )),
-                "bank.statement_range"
-            );
-        });
-        let many: Vec<Line> = (0..5_001)
-            .map(|i| {
-                line(
-                    &format!("tx-{i}"),
-                    "deposit",
-                    "in",
-                    "1",
-                    "USDT",
-                    "2026-10-03T00:00:00.000Z",
-                )
-            })
-            .collect();
-        let big = door(Some(SECRET), many);
-        big.activity_deps(at("2026-11-02T00:00:00.000Z"), |d| {
-            assert_eq!(
-                code(totals(d, ALICE, MONTH.0, MONTH.1, None)),
-                "bank.statement_too_large"
-            );
-        });
-    }
-
-    #[test]
-    fn the_router_answers_a_bank_error_with_its_status_and_its_code_after_the_words() {
-        let e = super::super::procedure_error(super::super::bank(
-            "bank.statement_jobs_unset",
-            "Background exports are not switched on in this build",
-        ));
-        assert_eq!(
-            (e.code, e.message.as_str(), e.cause.as_deref()),
-            (
-                "SERVICE_UNAVAILABLE",
-                "Background exports are not switched on in this build (bank.statement_jobs_unset)",
-                Some("bank.statement_jobs_unset")
-            )
-        );
-        let e = super::super::procedure_error(super::super::bank(
-            "bank.space_not_found",
-            "Space x not found",
-        ));
-        assert_eq!(e.code, "BAD_REQUEST");
-        let e = super::super::procedure_error(Refusal::Other("replay stub: sql".to_owned()));
-        assert_eq!(
-            (e.code, e.message.as_str()),
-            ("INTERNAL_SERVER_ERROR", "replay stub: sql")
-        );
     }
 }

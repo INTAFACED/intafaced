@@ -1,6 +1,5 @@
 //! The TEST partner on a stack people reach on a public name (the hosted beta, intafaced#12422): a person's own session
-//! may read their TEST partner switches but never fund their TEST balance or flip a switch, so nobody tops up past the
-//! grant the stack gave them. The stack's own tools fund and set through the loopback TEST door, signed as a service.
+//! never funds their TEST balance or flips a switch, so nobody tops up past the grant the stack gave them. The stack's own tools fund and set through the loopback TEST door, signed as a service.
 //! On a builder or CI stack (`BANK_TEST_PARTNER_WRITES` unset) a person's journey still funds and sets as before.
 //! No database: the TEST partner's book is in memory.
 #![allow(
@@ -79,10 +78,6 @@ fn person(user: &str) -> Vec<(String, String)> {
     ]
 }
 
-fn signed(service: &str, body: &str) -> Vec<(String, String)> {
-    s2s::legacy_headers(service, INTERNAL, body, system_seconds()).unwrap()
-}
-
 fn send(
     b: &BankDoor,
     url: &str,
@@ -141,23 +136,6 @@ fn held(b: &BankDoor, asset: &str) -> String {
         .map_or_else(|| "none".to_owned(), Json::compact)
 }
 
-fn tool_fund(
-    b: &BankDoor,
-    fund_id: &str,
-    amount: &str,
-    headers: Vec<(String, String)>,
-    peer: &str,
-) -> (u16, Json) {
-    let body =
-        format!(r#"{{"owner":"{ADA}","fundId":"{fund_id}","assetId":"USDC","amount":"{amount}"}}"#);
-    let headers = if headers.is_empty() {
-        signed("local-test-stack", &body)
-    } else {
-        headers
-    };
-    send(b, "/test-partner/fund", &body, headers, peer)
-}
-
 #[test]
 fn on_a_public_stack_a_persons_session_cannot_fund_or_switch_their_own_test_partner() {
     let b = bank(Some("tools"));
@@ -194,6 +172,27 @@ fn on_a_public_stack_a_persons_session_cannot_fund_or_switch_their_own_test_part
 }
 
 #[test]
+fn an_unknown_writes_setting_refuses_to_start() {
+    let mut env: BTreeMap<String, String> = BTreeMap::new();
+    env.insert("APP_ENV".to_owned(), "test".to_owned());
+    env.insert("BANK_TEST_PARTNER_WRITES".to_owned(), "everyone".to_owned());
+    let err = BankDoor::new(DoorConfig {
+        edge_secret: SECRET.to_owned(),
+        services: ServiceAuth {
+            secret: None,
+            keys: None,
+            trpc_bind: BodyBind::Require,
+        },
+        env,
+        now: door::system_now,
+        store: svc_bank::db::Store::Down("no database".to_owned()),
+    })
+    .err()
+    .expect("refused");
+    assert!(err.contains("BANK_TEST_PARTNER_WRITES"), "{err}");
+}
+
+#[test]
 fn on_a_public_stack_the_stacks_own_tool_pays_the_grant_once_per_fund_id() {
     let b = bank(Some("tools"));
     let (status, answer) = tool_fund(&b, "beta:grant:v1", "1000", Vec::new(), "127.0.0.1");
@@ -213,6 +212,27 @@ fn on_a_public_stack_the_stacks_own_tool_pays_the_grant_once_per_fund_id() {
     );
     assert_eq!(set, 200, "{}", switches.compact());
     assert_eq!(switches.get("custody"), Some(&Json::str("off")));
+}
+
+fn signed(service: &str, body: &str) -> Vec<(String, String)> {
+    s2s::legacy_headers(service, INTERNAL, body, system_seconds()).unwrap()
+}
+
+fn tool_fund(
+    b: &BankDoor,
+    fund_id: &str,
+    amount: &str,
+    headers: Vec<(String, String)>,
+    peer: &str,
+) -> (u16, Json) {
+    let body =
+        format!(r#"{{"owner":"{ADA}","fundId":"{fund_id}","assetId":"USDC","amount":"{amount}"}}"#);
+    let headers = if headers.is_empty() {
+        signed("local-test-stack", &body)
+    } else {
+        headers
+    };
+    send(b, "/test-partner/fund", &body, headers, peer)
 }
 
 #[test]
@@ -239,39 +259,4 @@ fn the_tool_door_refuses_an_unsigned_an_edge_signed_or_an_off_loopback_caller() 
     let (far, _) = tool_fund(&b, "tool-door-x", "5", Vec::new(), "203.0.113.9");
     assert_eq!(far, 403);
     assert_eq!(held(&b, "USDC"), "none");
-}
-
-#[test]
-fn on_a_builder_or_ci_stack_a_persons_journey_still_funds_and_switches_their_own_test_partner() {
-    let b = bank(None);
-    assert_eq!(
-        code(&mutate(&b, "testPartner.set", r#"{"custody":"off"}"#)),
-        "ok"
-    );
-    assert_eq!(
-        code(&mutate(
-            &b,
-            "testPartner.fund",
-            r#"{"fundId":"journey-1","assetId":"USDC","amount":"100"}"#
-        )),
-        "ok"
-    );
-    assert_eq!(held(&b, "USDC"), r#""100""#);
-}
-
-#[test]
-fn an_unknown_writes_setting_refuses_to_start() {
-    let mut env: BTreeMap<String, String> = BTreeMap::new();
-    env.insert("APP_ENV".to_owned(), "test".to_owned());
-    env.insert("BANK_TEST_PARTNER_WRITES".to_owned(), "everyone".to_owned());
-    let err = BankDoor::new(DoorConfig {
-        edge_secret: SECRET.to_owned(),
-        services: ServiceAuth::unwired(),
-        env,
-        now: door::system_now,
-        store: svc_bank::db::Store::Down("no database".to_owned()),
-    })
-    .err()
-    .expect("refused");
-    assert!(err.contains("BANK_TEST_PARTNER_WRITES"), "{err}");
 }

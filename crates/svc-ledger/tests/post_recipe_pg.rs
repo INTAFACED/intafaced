@@ -672,17 +672,13 @@ fn reserve() -> Json {
     usdc("module", &format!("bank:earn:{POOL}"))
 }
 
-fn bank_fees() -> Json {
-    usdc("house", "fees:bank")
-}
-
 fn stake() -> Json {
     account(PAYER, "stake", Some(&format!("bank:earn:{POSITION}")))
 }
 
-fn seed_bank_fees(k: &Kit, amount: &str) {
+fn seed_reserve(k: &Kit, amount: &str) {
     k.engine(&Json::obj([
-        ("idempotencyKey", Json::str("deposit:test:bank-fees")),
+        ("idempotencyKey", Json::str("deposit:test:earn-reserve")),
         ("module", Json::str("ledger")),
         ("reason", Json::str("deposit")),
         (
@@ -694,7 +690,7 @@ fn seed_bank_fees(k: &Kit, amount: &str) {
                     ("amount", Json::str(amount)),
                 ]),
                 Json::obj([
-                    ("account", bank_fees()),
+                    ("account", reserve()),
                     ("direction", Json::str("debit")),
                     ("amount", Json::str(amount)),
                 ]),
@@ -710,18 +706,6 @@ fn position(recipe: &str, amount: &str) -> Json {
             ("positionId", Json::str(POSITION)),
             ("poolId", Json::str(POOL)),
             ("userId", Json::str(PAYER)),
-            ("assetId", Json::str("USDC")),
-            ("amount", Json::str(amount)),
-        ]),
-    )
-}
-
-fn fund(funding_id: &str, amount: &str) -> Json {
-    call(
-        "earnPoolFund",
-        Json::obj([
-            ("poolId", Json::str(POOL)),
-            ("fundingId", Json::str(funding_id)),
             ("assetId", Json::str("USDC")),
             ("amount", Json::str(amount)),
         ]),
@@ -754,24 +738,11 @@ fn interest(date: &str, payouts: &[(&str, &str)]) -> Json {
 }
 
 #[test]
-fn bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_under_its_business_key()
- {
+fn bank_earn_opens_a_position_pays_a_day_and_closes_it_each_once_under_its_business_key() {
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
-    seed_bank_fees(&k, "10");
-
-    let fund_key = format!("bank.earn.fund:{POOL}:treasury-2026-11");
-    let funded = booked(bank(&k, &fund("treasury-2026-11", "10")));
-    assert_eq!(s(&funded, "idempotencyKey"), fund_key);
-    assert_eq!(s(&funded, "reason"), "bank.earn.pool.funded");
-    assert_eq!(
-        s(&booked(bank(&k, &fund("treasury-2026-11", "10"))), "txId"),
-        s(&funded, "txId")
-    );
-    assert_eq!(k.rows(&fund_key), 1);
-    assert_eq!(k.bal(&bank_fees()), "0");
-    assert_eq!(k.bal(&reserve()), "10");
+    seed_reserve(&k, "10");
 
     let deposit = booked(bank(&k, &position("earnDeposit", "40")));
     assert_eq!(
@@ -834,8 +805,7 @@ fn bank_earn_inputs_the_recipe_refuses_are_refused_before_the_book_and_nothing_i
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
-    seed_bank_fees(&k, "10");
-    booked(bank(&k, &fund("treasury-2026-11", "10")));
+    seed_reserve(&k, "10");
     for (body, key) in [
         (
             interest("2026-02-31", &[(PAYER, "1")]),
@@ -853,10 +823,6 @@ fn bank_earn_inputs_the_recipe_refuses_are_refused_before_the_book_and_nothing_i
             position("earnDeposit", "0"),
             format!("bank.earn.deposit:{POSITION}"),
         ),
-        (
-            fund("treasury-2026-12", "0"),
-            format!("bank.earn.fund:{POOL}:treasury-2026-12"),
-        ),
     ] {
         let (status, refused) = bank(&k, &body);
         assert_eq!(
@@ -872,12 +838,11 @@ fn bank_earn_inputs_the_recipe_refuses_are_refused_before_the_book_and_nothing_i
 }
 
 #[test]
-fn bank_earn_with_the_custody_layer_off_a_pool_is_funded_but_no_customer_balance_moves_412() {
+fn bank_earn_with_the_custody_layer_off_no_customer_balance_moves_412() {
     let Some((_db, k)) = bank_door(false) else {
         return;
     };
-    seed_bank_fees(&k, "10");
-    booked(bank(&k, &fund("treasury-2026-11", "10")));
+    seed_reserve(&k, "10");
     assert_eq!(k.bal(&reserve()), "10");
     for (body, key) in [
         (
@@ -906,9 +871,8 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
     let Some((_db, k)) = bank_door(true) else {
         return;
     };
-    seed_bank_fees(&k, "10");
+    seed_reserve(&k, "10");
     for body in [
-        fund("treasury-2026-11", "10"),
         position("earnDeposit", "1"),
         position("earnWithdraw", "1"),
         interest("2026-11-22", &[(PAYER, "1")]),
@@ -921,11 +885,7 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
             refused.compact()
         );
     }
-    assert_eq!(
-        k.rows(&format!("bank.earn.fund:{POOL}:treasury-2026-11")),
-        0
-    );
-    assert_eq!(k.bal(&bank_fees()), "10");
+    assert_eq!(k.bal(&reserve()), "10");
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
 

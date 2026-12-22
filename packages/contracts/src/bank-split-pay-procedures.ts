@@ -90,7 +90,6 @@ export const billSplitSchema = z.object({
     }),
   ),
 });
-export type BillSplit = z.output<typeof billSplitSchema>;
 
 export const BANK_BILL_SPLIT_CREATE = defineProcedure({
   ...base,
@@ -221,7 +220,6 @@ export const payGroupSchema = z.object({
   createdAt: z.string().datetime(),
   members: z.array(memberSchema),
 });
-export type PayGroup = z.output<typeof payGroupSchema>;
 
 export const payGroupExpenseSchema = z.object({
   expenseId: z.string().guid(),
@@ -234,7 +232,6 @@ export const payGroupExpenseSchema = z.object({
   createdAt: z.string().datetime(),
   parts: z.array(z.object({ userId: z.string(), amount })),
 });
-export type PayGroupExpense = z.output<typeof payGroupExpenseSchema>;
 
 export const payGroupBalancesSchema = z.object({
   groupId: z.string().guid(),
@@ -271,7 +268,6 @@ export const payGroupBalancesSchema = z.object({
     }),
   ),
 });
-export type PayGroupBalances = z.output<typeof payGroupBalancesSchema>;
 
 const byGroup = z.object({ groupId: z.string().guid() }).strict();
 

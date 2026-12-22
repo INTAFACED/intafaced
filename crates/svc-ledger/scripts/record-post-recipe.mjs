@@ -2085,8 +2085,8 @@ function recording(recipes, bodies, callers = CALLERS) {
   }
   for (const recipe of recipes) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
-    const booked = cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[0]].startsWith('{"post"'));
-    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(callers[0])}`);
+    const booked = cases.some(([text, said]) => JSON.parse(text).recipe === recipe && said.some((i) => answers[i].startsWith('{"post"')));
+    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for any caller`);
   }
   const posts = answers.filter((a) => a.startsWith('{"post"')).length;
   const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;

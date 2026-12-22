@@ -1,7 +1,7 @@
 use service_kit::json::Json;
 use service_kit::trpc::TrpcError;
 
-use super::{Deps, Wiring, holds, limits, personal, refunds, requests, safety, schedules, terms};
+use super::{Deps, Wiring, holds, personal, refunds, requests, safety, schedules};
 use crate::db::Store;
 use crate::door::Ctx;
 use crate::errors::to_trpc;
@@ -20,14 +20,11 @@ pub fn answer(
         ledger: spaces.ledger.as_ref(),
         custody: &custody,
         partner,
-        spaces,
         w,
         now: ctx.now,
     };
     let out = holds::answer(&d, ctx)
         .or_else(|| safety::answer(&d, ctx))
-        .or_else(|| terms::answer(&d, ctx))
-        .or_else(|| limits::answer(&d, ctx))
         .or_else(|| schedules::answer(&d, ctx))
         .or_else(|| personal::answer(&d, ctx))
         .or_else(|| requests::answer(&d, ctx))

@@ -9249,24 +9249,6 @@
         }
       ]
     },
-    "interestOnlyRepay": {
-      "idempotencyKey": "bank.loan.repay:ln-bind:1",
-      "module": "bank",
-      "reason": "loan.repaid",
-      "meta": { "loanId": "ln-bind", "sequence": 1, "principal": "0", "interest": "1000000000000000000" },
-      "entries": [
-        {
-          "account": { "ownerType": "user", "ownerId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "assetId": "USDT", "kind": "available" },
-          "direction": "credit",
-          "amount": "1"
-        },
-        {
-          "account": { "ownerType": "house", "ownerId": "fees:bank", "assetId": "USDT", "kind": "available" },
-          "direction": "debit",
-          "amount": "1"
-        }
-      ]
-    },
     "feeChargeTrade": {
       "idempotencyKey": "fee:trade:charge-bind",
       "module": "trade",

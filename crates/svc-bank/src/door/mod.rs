@@ -71,26 +71,6 @@ pub fn call(path: &str) -> Option<&'static Call> {
     calls::CALLS.iter().find(|c| c.path == path)
 }
 
-pub fn callers() -> Vec<(&'static str, &'static str, &'static str)> {
-    let mut out: Vec<_> = calls::CALLS
-        .iter()
-        .map(|c| {
-            let kind = match c.kind {
-                Kind::Query => "query",
-                Kind::Mutation => "mutation",
-            };
-            let caller = match c.access {
-                Access::Public | Access::Job => "public",
-                Access::Service(_) => "service",
-                Access::Scope(_) | Access::AnyScope { .. } => "scope",
-            };
-            (c.path, kind, caller)
-        })
-        .collect();
-    out.sort_unstable();
-    out
-}
-
 pub struct Ctx<'a> {
     pub call: &'static Call,
     pub input: Value,
@@ -114,14 +94,6 @@ pub struct ServiceAuth {
 }
 
 impl ServiceAuth {
-    pub fn unwired() -> ServiceAuth {
-        ServiceAuth {
-            secret: None,
-            keys: None,
-            trpc_bind: BodyBind::Require,
-        }
-    }
-
     pub fn service(&self, req: &Request<'_>, bind: BodyBind, now: i64) -> Option<String> {
         let incoming = Incoming {
             method: req.method,
@@ -163,7 +135,6 @@ pub struct BankDoor {
     services: ServiceAuth,
     jurisdiction: Jurisdiction,
     dev: bool,
-    prod_posture: bool,
     now: fn() -> Instant,
     requests: RequestIds,
     edge_key: Option<EdgeKey>,
@@ -173,14 +144,11 @@ pub struct BankDoor {
     transfers: crate::transfers::Wiring,
     earn: crate::earn::Settings,
     cards: crate::cards::Wiring,
-    loans: crate::loans::Wiring,
     ramps: crate::ramps::Wiring,
     pub(crate) automations: crate::automations::Wiring,
     pub(crate) bills: crate::bills::Wiring,
     activity: crate::activity::Wiring,
     global: crate::global::Wiring,
-    card_programme: crate::card_programme::Wiring,
-    bank_api: crate::bank_api::Wiring,
     test_age_open: bool,
     test_partner_tools_only: bool,
     partner_account: crate::partner_account::Wiring,
@@ -247,7 +215,6 @@ impl BankDoor {
             services: config.services,
             jurisdiction: Jurisdiction::from_env(&config.env)?,
             dev: config.env.get("NODE_ENV").map(String::as_str) != Some("production"),
-            prod_posture,
             now: config.now,
             requests: RequestIds::new(),
             edge_key,
@@ -257,14 +224,11 @@ impl BankDoor {
             transfers: crate::transfers::Wiring::none(),
             earn: crate::earn::Settings::default(),
             cards: crate::cards::Wiring::none(),
-            loans: crate::loans::Wiring::none(),
             ramps: crate::ramps::Wiring::none(),
             automations: crate::automations::Wiring::none(),
             bills: crate::bills::Wiring::none(),
             activity: crate::activity::Wiring::none(),
             global: crate::global::Wiring::none(),
-            card_programme: crate::card_programme::Wiring::none(),
-            bank_api: crate::bank_api::Wiring::none(),
             test_age_open: false,
             test_partner_tools_only: test_partner_tools_only(&config.env)?,
             partner_account: crate::partner_account::Wiring::from_env(&config.env)?,
@@ -290,7 +254,6 @@ impl BankDoor {
             ledger: self.spaces.ledger.as_ref(),
             custody: &custody,
             partner: &self.partner,
-            spaces: &self.spaces,
             w: &self.transfers,
             now: self.now(),
         })
@@ -301,81 +264,14 @@ impl BankDoor {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
             custody_layer: &self.partner.custody_layer,
-            recipients: self.transfers.recipients.as_ref(),
-            approvals: self.transfers.approvals.as_ref(),
             settings: &self.earn,
             now,
         })
     }
 
-    pub fn loans_deps<T>(
-        &self,
-        now: Instant,
-        f: impl FnOnce(&crate::loans::ports::Deps<'_>) -> T,
-    ) -> T {
-        let bus_calls = crate::loans::ports::BusMarginCalls {
-            bus: self.transfers.bus.as_ref(),
-            producer: "svc-bank",
-            now,
-        };
-        let record_only = crate::loans::ports::RecordOnly;
-        f(&crate::loans::ports::Deps {
-            store: &self.store,
-            ledger: self.spaces.ledger.as_ref(),
-            custody_layer: &self.partner.custody_layer,
-            approvals: self.transfers.approvals.as_ref(),
-            prices: self.loans.prices.as_ref(),
-            venue: self.loans.venue.as_ref(),
-            margin_calls: if self.loans.publish_margin_calls {
-                &bus_calls
-            } else {
-                &record_only
-            },
-            affiliates: self.loans.affiliates.as_ref(),
-            settings: &self.loans.settings,
-            now,
-        })
-    }
-
-    pub fn with_loans(mut self, wiring: crate::loans::Wiring) -> BankDoor {
-        self.loans = wiring;
-        self
-    }
-
     pub fn with_global(mut self, wiring: crate::global::Wiring) -> BankDoor {
         self.global = wiring;
         self
-    }
-
-    pub fn with_card_programme(mut self, wiring: crate::card_programme::Wiring) -> BankDoor {
-        self.card_programme = wiring;
-        self
-    }
-
-    pub fn with_bank_api(mut self, wiring: crate::bank_api::Wiring) -> BankDoor {
-        self.bank_api = wiring;
-        self
-    }
-
-    pub fn bank_api(&self) -> &crate::bank_api::Wiring {
-        &self.bank_api
-    }
-
-    pub fn bank_api_deps<T>(
-        &self,
-        now: Instant,
-        f: impl FnOnce(&crate::bank_api::Deps<'_>) -> T,
-    ) -> T {
-        let custody = self.partner.custody(&self.store);
-        f(&crate::bank_api::Deps {
-            store: &self.store,
-            ledger: self.spaces.ledger.as_ref(),
-            custody: &custody,
-            test_partner: self.partner.partner.as_ref(),
-            w: &self.bank_api,
-            now,
-            clock: self.now,
-        })
     }
 
     pub fn with_ramps(mut self, wiring: crate::ramps::Wiring) -> BankDoor {
@@ -441,14 +337,12 @@ impl BankDoor {
             ledger: self.spaces.ledger.as_ref(),
             custody: &custody,
             partner: &self.partner,
-            spaces: &self.spaces,
             w: &self.transfers,
             now,
         };
         f(&crate::cards::Deps {
             t: &t,
             w: &self.cards,
-            rates: self.loans.prices.as_ref(),
         })
     }
 
@@ -468,14 +362,12 @@ impl BankDoor {
             ledger: self.spaces.ledger.as_ref(),
             custody: &custody,
             partner: &self.partner,
-            spaces: &self.spaces,
             w: &self.transfers,
             now,
         };
         f(&crate::automations::Deps {
             t: &t,
             w: &self.automations,
-            earn: &self.earn,
         })
     }
 
@@ -491,7 +383,6 @@ impl BankDoor {
             ledger: self.spaces.ledger.as_ref(),
             custody: &custody,
             partner: &self.partner,
-            spaces: &self.spaces,
             w: &self.transfers,
             now,
         };
@@ -539,33 +430,12 @@ impl BankDoor {
         &self.partner
     }
 
-    pub fn with_edge_key(mut self, key: EdgeKey) -> BankDoor {
-        if self.prod_posture {
-            self.secret = None;
-        }
-        self.edge_key = Some(key);
-        self
-    }
-
     fn handle_call(&self, ctx: &Ctx<'_>) -> Result<Option<Json>, TrpcError> {
         match ctx.call.slice {
             Slice::Door => Ok(Some(Json::obj([
                 ("ok", Json::Bool(true)),
                 ("service", Json::str("svc-bank")),
             ]))),
-            Slice::CreditPreviews => crate::credit_previews::answer(ctx)
-                .unwrap_or_else(|| Err(not_ported(Slice::CreditPreviews))),
-            Slice::Partner if ctx.call.path == "testPartner.settlePayment" => self
-                .bank_api_deps(ctx.now, |d| crate::bank_api::router::answer(d, ctx))
-                .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
-            Slice::BankApi => self
-                .bank_api_deps(ctx.now, |d| crate::bank_api::router::answer(d, ctx))
-                .unwrap_or_else(|| Err(not_ported(Slice::BankApi))),
-            Slice::Partner
-                if ctx.call.path == "testPartner.cardRefund" && self.partner.partner.is_some() =>
-            {
-                self.card_refund(ctx)
-            }
             Slice::Partner => crate::partner::router::answer(&self.partner, &self.store, ctx)
                 .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
             Slice::PartnerAccount => crate::partner_account::answer(&self.partner_account(), ctx)
@@ -576,20 +446,12 @@ impl BankDoor {
                         crate::cards::core::freeze_for_holder(d, card_id, user)
                     })
                 };
-                let card_held = |user: &str, asset: &str| {
-                    self.cards_deps(ctx.now, |d| {
-                        crate::cards::reads::test_card_holds(d, &d.w.holds).map_or(Ok(None), |h| {
-                            crate::cards::reads::HoldReads::figures(&h, user, asset).map(|f| f.held)
-                        })
-                    })
-                };
                 crate::spaces::router::answer(
                     &self.spaces,
                     &self.partner,
                     &self.store,
                     ctx,
                     &freeze,
-                    &card_held,
                 )
                 .unwrap_or_else(|| Err(not_ported(Slice::Spaces)))
             }
@@ -644,36 +506,13 @@ impl BankDoor {
                 &self.spaces,
                 &self.partner,
                 &self.store,
-                self.loans.prices.as_ref(),
                 ctx,
             )
             .unwrap_or_else(|| Err(not_ported(Slice::Cards))),
-            Slice::CardProgramme => self
-                .with_moves(ctx, |m| {
-                    crate::card_programme::router::answer(m, &self.card_programme, ctx)
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::CardProgramme))),
             Slice::CardOps => self
                 .card_moves(ctx)
                 .or_else(|| self.cards_deps(ctx.now, |d| crate::card_ops_desk::answer(d, ctx)))
                 .unwrap_or_else(|| Err(not_ported(Slice::CardOps))),
-            Slice::Loans => {
-                let user = ctx
-                    .principal
-                    .map(|p| p.user_id.as_str())
-                    .unwrap_or_default();
-                self.loans_deps(ctx.now, |d| {
-                    crate::loans::router::answer(d, user, ctx.call.path, &ctx.input)
-                })
-                .map(|r| {
-                    r.map(Some).map_err(|e| {
-                        crate::errors::to_trpc(e, || {
-                            service_kit::approvals::random_uuid().unwrap_or_default()
-                        })
-                    })
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::Loans)))
-            }
             Slice::Ramps => self
                 .ramps_deps(ctx.now, |d| crate::ramps::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
@@ -692,36 +531,7 @@ impl BankDoor {
                     crate::business::router::answer(&d, ctx)
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::Business))),
-            Slice::BusinessTeam => self
-                .transfers_deps(|d| {
-                    let d = crate::transfers::Deps { now: ctx.now, ..*d };
-                    let minutes = d.w.settings.business_invite_minutes.as_deref();
-                    crate::business_team::router::answer(&d, ctx, minutes)
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::BusinessTeam))),
-            Slice::BusinessPayouts => self
-                .transfers_deps(|d| {
-                    let d = crate::transfers::Deps { now: ctx.now, ..*d };
-                    crate::business::payouts::router::answer(&d, ctx)
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::BusinessPayouts))),
-            Slice::BusinessSpend => self
-                .transfers_deps(|d| {
-                    let d = crate::transfers::Deps { now: ctx.now, ..*d };
-                    crate::business_spend::router::answer(&d, ctx)
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::BusinessSpend))),
-            Slice::PaymentDisputes => crate::payment_disputes::answer(&self.store, ctx)
-                .or_else(|| {
-                    crate::dispute_desk::answer(&self.store, self.transfers.approvals.as_ref(), ctx)
-                })
-                .unwrap_or_else(|| Err(not_ported(Slice::PaymentDisputes))),
         }
-    }
-
-    pub fn handle(&self, req: &Request<'_>) -> Response {
-        let id = self.requests.next();
-        self.handle_as(req, &id)
     }
 
     pub fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response {
@@ -750,22 +560,13 @@ impl BankDoor {
         }
         if let Some(partner) = self.partner.partner.as_ref() {
             let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
-            let now = (self.now)();
-            if let Some(res) = crate::partner::record::door(
-                partner,
-                req.method,
-                path,
-                peer,
-                || rest::read_body(req),
-                now,
-            ) {
+            if let Some(res) = crate::partner::record::door(partner, req.method, path, peer, || {
+                rest::read_body(req)
+            }) {
                 return res;
             }
         }
         if let Some(res) = crate::ramps::onramp::doors(self, req, peer) {
-            return res;
-        }
-        if let Some(res) = crate::card_ops_desk::record::door(self, req, peer) {
             return res;
         }
         if let Some(res) = rest::answer(self, req) {

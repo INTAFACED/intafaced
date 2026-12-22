@@ -27,7 +27,6 @@ export const payLinkSchema = z.object({
   revokedAt: z.string().datetime().nullable(),
   paidCount: z.number().int().min(0),
 });
-export type PayLink = z.output<typeof payLinkSchema>;
 
 export const payLinkResolvedSchema = z.object({
   linkId: z.string(),
@@ -40,7 +39,6 @@ export const payLinkResolvedSchema = z.object({
   expiresAt: z.string().datetime().nullable(),
   yours: z.boolean(),
 });
-export type PayLinkResolved = z.output<typeof payLinkResolvedSchema>;
 
 const STATUS = {
   'bank.pay_link_not_found': 'NOT_FOUND',

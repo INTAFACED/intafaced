@@ -1,9 +1,9 @@
 // World: stack
 import { test, expect } from './journey.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
+import { signIn, signUp } from './desk.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './merchant.mjs';
-import { api, DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
+import { DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
 import { pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { rooms } from '../../src/app/navigation.ts';
 import { blockedFeatureFor, isHiddenPath } from '../../src/app/feature-registry.ts';
@@ -28,8 +28,7 @@ test.beforeAll(async ({ browser }) => {
   await page.close();
 });
 
-test(`${J} #1 each parked or blocked room's name in the header search finds it and opens it to its blocker; /bank is its own Overview, not Money; every room is reachable by address`, async ({
-  browser,
+test(`${J} #1 each parked or blocked room's name in the header search finds it and opens it to its blocker; /bank is its own page, not Money; every room is reachable by address`, async ({
   page,
   stepPicture,
 }) => {
@@ -40,17 +39,11 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
     '/money',
     '/uc/recharge',
     '/uc/withdraw',
-    '/bank/transfers',
     '/bank/spaces',
     '/bank/cards',
-    '/bank/earn',
-    '/bank/loans',
     '/money/activity',
     '/money/pnl',
     '/uc/withdraw/address',
-    '/bank/ramps',
-    '/bank/analytics',
-    '/bank/business',
     '/trade',
     '/trade/futures',
     '/trade/buy',
@@ -84,9 +77,6 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
   const BLOCKED = {
     '/uc/withdraw': 'withdraw',
     '/uc/withdraw/address': 'withdraw',
-    '/bank/ramps': 'bank-ramps',
-    '/bank/analytics': 'bank-analytics',
-    '/bank/business': 'bank-business',
     '/trade/options': 'margin-futures-options',
     '/trade/copy': 'copy',
     '/otc': 'execution-quote',
@@ -101,9 +91,6 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
     ROOMS.filter((href) => blockedFeatureFor(href)?.waitsFor).sort(),
     'every room that waits for something is named here with its blocker, and no other is',
   ).toEqual(Object.keys(BLOCKED).sort());
-  // A Business-only room (Business approvals, /bank/business) is absent from search in Personal mode, as #5 says; its
-  // name is typed in Business mode, by a TEST person with a business, after the rest.
-  const BUSINESS_ONLY = new Set(['/bank/business']);
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const blocker =
     (on = page) =>
@@ -132,16 +119,15 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
   };
   await signIn(page, who);
 
-  // /bank opens the Bank's own overview and stays there: not the Money page.
+  // /bank opens the bank's own page, Spaces, and stays there: not the Money page.
   await page.goto('/bank');
   await expect(page).toHaveURL(/\/bank$/);
-  await expect(page.locator('main h1').first()).toHaveText('Bank');
-  await expect(page.locator('main [data-template="overview"]').first()).toBeVisible();
+  await expect(page.locator('main h1').first()).toHaveText('Spaces');
   const bankRooms = page.getByRole('navigation', { name: 'Bank rooms', exact: true });
-  await expect(bankRooms.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('href', '/bank');
+  await expect(bankRooms.getByRole('link', { name: 'Spaces', exact: true })).toHaveAttribute('href', '/bank/spaces');
   await page.goto('/money');
   await expect(page).toHaveURL(/\/money$/);
-  await expect(page.locator('main h1').first()).not.toHaveText('Bank');
+  await expect(page.locator('main h1').first()).not.toHaveText('Spaces');
   await expect(page.getByRole('navigation', { name: 'Bank rooms', exact: true })).toHaveCount(0);
 
   for (const href of ROOMS) {
@@ -159,33 +145,7 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
       expect(row?.waitsFor ?? '', `${href} says what it waits for in words`).toMatch(/^[^_]{12,}$/);
       await expect.poll(blocker(), { message: `${href} opens to its blocker` }).toEqual({ id, text: `Waits for: ${row.waitsFor}` });
     } else await expect.poll(blocker(), { message: `${href} is not blocked` }).toBeNull();
-    if (!BUSINESS_ONLY.has(href)) await opensBySearch(page, href);
-  }
-
-  // Business mode: a verified TEST person with a TEST business account at the bank picks it in the account menu.
-  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  try {
-    const business = await context.newPage();
-    const owner = await signUp(business, 'nav1');
-    await verify(business, owner);
-    const name = `TEST Rooms ${RUN}`;
-    const opened = await (
-      await api(owner)
-    ).post('/api/bank/trpc/business.create', {
-      accountId: uuidOf(`${J}:business-rooms:${RUN}`),
-      name,
-      assetId: 'USDT',
-      spendThreshold: '10',
-    });
-    expect(opened.status, `business.create: ${JSON.stringify(opened.body).slice(0, 300)}`).toBe(200);
-    await signIn(business, owner);
-    await business.goto('/home');
-    await business.getByRole('button', { name: 'Account menu', exact: true }).click();
-    await business.getByTestId('profile-business').filter({ hasText: name }).click();
-    await expect(business).toHaveURL(/\/pay\/merchant/);
-    for (const href of BUSINESS_ONLY) await opensBySearch(business, href);
-  } finally {
-    await context.close();
+    await opensBySearch(page, href);
   }
 
   const LEFT_THE_MENU = [
@@ -212,14 +172,14 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
 
 // #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it.
 // A room is a page of its own when it is no alias, no parameter route, not hidden from search, not a founder desk and not
-// one of the merchant portal's inner pages (reached from Merchant home; Merchant home and Business approvals are the way in).
+// one of the merchant portal's inner pages (reached from Merchant home).
 // It is listed under its door, or under Web3, Account or Information for the rooms outside every door.
 const ownPage = (room) =>
   !room.alias &&
   !room.hidden &&
   room.area !== 'team' &&
   !/[:*]/.test(room.path) &&
-  (!room.business || room.path === '/pay/merchant' || room.path === '/bank/business') &&
+  (!room.business || room.path === '/pay/merchant') &&
   !isHiddenPath(room.path);
 const groupOf = (room) =>
   room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;
@@ -328,23 +288,6 @@ test(`${J} #2 More and All services list every room from the one route table, wi
   await expect(page.locator('main h1')).toHaveText('Chain');
   await expect(page.locator('main')).toContainText('Not INTACHAIN · not audited');
   await expect(page.locator('main')).not.toContainText(/coming soon/i);
-});
-
-test(`${J} #3 typing "earn" in the header search shows Money > Earn with its path, and Enter opens /bank/earn`, async ({
-  page,
-  stepPicture,
-}) => {
-  await signIn(page, who);
-  await page.goto('/home');
-  const panel = await search(page, 'earn');
-  const row = panel.getByRole('option').filter({ hasText: 'Money > Earn' });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText('Earn');
-  // The first page row is Earn; Enter opens the active row.
-  await expect(panel.getByRole('option').first()).toContainText('Earn');
-  await stepPicture();
-  await page.getByRole('combobox', { name: 'Search markets', exact: true }).press('Enter');
-  await expect(page).toHaveURL(/\/bank\/earn/);
 });
 
 test(`${J} #4 typing "chain" lists the parked room with the words that it opens to its blockers, and it opens /chain`, async ({

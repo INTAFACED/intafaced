@@ -410,24 +410,6 @@ export const buybackExecuted = defineEvent(
   'Structural buyback & burn ran. One flywheel across both planes (§17.3).',
 );
 
-export const bankMarginCalled = defineEvent(
-  'bank',
-  'margin_call',
-  'created',
-  1,
-  z.object({
-    loanId: z.string().guid(),
-    userId: userIdSchema,
-    sequence: z.number().int().min(1),
-    ltvBps: z.number().int().min(0),
-    cureCollateralAmount: amountSchema,
-    collateralAssetId: assetIdSchema,
-    calledAt: z.string().datetime({ offset: true }),
-    graceExpiresAt: z.string().datetime({ offset: true }),
-  }),
-  'A loan crossed the margin-call threshold. The call is durable at the producer whether or not anyone was reached (§8.1).',
-);
-
 export const supportTicketResolved = defineEvent(
   'support',
   'ticket',
@@ -1456,63 +1438,6 @@ export const personalDisputeUpdated = defineEvent(
   'A personal Pay dispute changed state. svc-notify writes pay.dispute_changed for the opener and the counterparty.',
 );
 
-export const bankScheduledReminder = defineEvent(
-  'bank',
-  'scheduled_reminder',
-  'triggered',
-  1,
-  z.object({
-    noticeId: z.string().guid(),
-    userId: userIdSchema,
-    scheduleId: z.string().guid(),
-    occurrence: z.number().int().min(0),
-    dueAt: z.string().datetime({ offset: true }),
-    amount: amountSchema,
-    assetId: assetIdSchema,
-    leadHours: z.number().int().min(1),
-  }),
-  'A standing order runs within the lead time its owner chose. svc-notify writes bank.scheduled_reminder for that person.',
-);
-
-export const bankScheduledFailed = defineEvent(
-  'bank',
-  'scheduled_run',
-  'failed',
-  1,
-  z.object({
-    noticeId: z.string().guid(),
-    userId: userIdSchema,
-    scheduleId: z.string().guid(),
-    occurrence: z.number().int().min(0),
-    amount: amountSchema,
-    assetId: assetIdSchema,
-    reasonCode: z.string().min(1).max(64),
-    failedAt: z.string().datetime({ offset: true }),
-  }),
-  'A standing order run was refused and posted nothing. svc-notify writes bank.scheduled_failed for its owner.',
-);
-
-export const bankCardCashbackEarned = defineEvent(
-  'bank',
-  'card_cashback',
-  'earned',
-  1,
-  z
-    .object({
-      authorizationId: z.string().guid(),
-      cardId: z.string().guid(),
-      userId: userIdSchema,
-      spend: amountSchema,
-      cashback: amountSchema,
-      assetId: assetIdSchema,
-      tier: z.string().min(1).max(32),
-      rateBps: z.number().int().min(1).max(10_000),
-      earnedAt: z.string().datetime({ offset: true }),
-    })
-    .strict(),
-  "Cashback was earned on a partner-held card capture. svc-campaigns owes it in USDC and pays it to the person's own wallet.",
-);
-
 const alertRuleIdSchema = z.string().guid();
 const alertInstanceSchema = z.string().regex(/^[a-f0-9]{64}$/, 'instance is a sha-256 of the label set');
 
@@ -1960,7 +1885,6 @@ export const EVENT_CATALOG = {
   payWithdrawalStatusUpdated,
   stakeCreated,
   buybackExecuted,
-  bankMarginCalled,
   supportTicketResolved,
   quantOrderFilled,
   personalRequestCreated,
@@ -1968,9 +1892,6 @@ export const EVENT_CATALOG = {
   personalTransferPosted,
   personalRefundPosted,
   personalDisputeUpdated,
-  bankScheduledReminder,
-  bankScheduledFailed,
-  bankCardCashbackEarned,
   blueprintCreated,
   blueprintDeleted,
   crewMemberCreated,

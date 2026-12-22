@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use service_kit::edge::Principal;
 use service_kit::json::{self, Json};
+use service_kit::s2s_verify::BodyBind;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
@@ -16,7 +17,11 @@ fn door() -> BankDoor {
         .collect();
     BankDoor::new(DoorConfig {
         edge_secret: "a-bank-guard-grid-edge-secret-long-enough".to_owned(),
-        services: ServiceAuth::unwired(),
+        services: ServiceAuth {
+            secret: None,
+            keys: None,
+            trpc_bind: BodyBind::Require,
+        },
         env,
         now: door::system_now,
         store: svc_bank::db::Store::Down("no database".to_owned()),
@@ -54,14 +59,23 @@ fn principal(p: &Json, every_scope: &[String]) -> Option<Principal> {
 }
 
 #[test]
-fn every_guarded_call_admits_or_refuses_each_caller_as_the_typescript_does() {
-    let golden = json::parse(include_str!("fixtures/guard-grid.golden.json")).unwrap();
+fn every_guarded_call_admits_or_refuses_each_caller() {
+    let golden = json::parse(include_str!("fixtures/guard-grid.json")).unwrap();
     let Some(Json::Array(grid)) = golden.get("grid") else {
         panic!()
     };
-    let Some(Json::Object(calls)) = golden.get("calls") else {
+    let Some(Json::Array(groups)) = golden.get("groups") else {
         panic!()
     };
+    let calls: Vec<(&str, &Json)> = groups
+        .iter()
+        .flat_map(|group| {
+            let Some(Json::Array(paths)) = group.get("calls") else {
+                panic!()
+            };
+            paths.iter().map(move |path| (s(path), group))
+        })
+        .collect();
     let every_scope: Vec<String> = s(golden.get("scopes").unwrap())
         .split(' ')
         .map(str::to_owned)
@@ -71,7 +85,7 @@ fn every_guarded_call_admits_or_refuses_each_caller_as_the_typescript_does() {
         .chars()
         .collect();
     let (mut probes, mut wrong) = (0, Vec::new());
-    for (path, want) in calls {
+    for (path, want) in &calls {
         let call =
             door::call(path).unwrap_or_else(|| panic!("{path}: a call the door does not hold"));
         let Some(Json::Array(answers)) = want.get("answers") else {
@@ -97,7 +111,7 @@ fn every_guarded_call_admits_or_refuses_each_caller_as_the_typescript_does() {
                 .map(|e| format!("{} {}", e.code, e.message));
             if got != want {
                 wrong.push(format!(
-                    "{path} {}\n  ts:   {want:?}\n  rust: {got:?}",
+                    "{path} {}\n  want: {want:?}\n  got:  {got:?}",
                     g.compact()
                 ));
             }
