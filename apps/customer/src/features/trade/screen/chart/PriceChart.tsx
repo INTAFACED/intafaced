@@ -103,6 +103,7 @@ function seriesColours(mode: DeskChartMode, c: Colors, own: string | null): Reco
 }
 
 export interface ChartOrderLine {
+  order?: string;
   price: string;
   side: 'buy' | 'sell';
   title?: string;

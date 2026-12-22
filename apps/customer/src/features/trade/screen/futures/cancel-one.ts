@@ -14,6 +14,7 @@ export interface CancelOne {
   readonly last: { readonly order: VenueOrder; readonly answer: ActionResult } | null;
   readonly going: VenueOrder | null;
   readonly again: () => void;
+  readonly forget: () => void;
 }
 
 export function useCancelOne({
@@ -54,5 +55,12 @@ export function useCancelOne({
       onDone();
     },
   });
-  return { cancel: drop.cancel, review: drop.review, last, going, again: () => last && drop.cancel(last.order) };
+  return {
+    cancel: drop.cancel,
+    review: drop.review,
+    last,
+    going,
+    again: () => last && drop.cancel(last.order),
+    forget: () => setLast(null),
+  };
 }
