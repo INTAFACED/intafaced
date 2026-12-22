@@ -30,6 +30,7 @@ import {
   type FillMark,
   type Marker,
 } from './chart-data';
+import { showKeptView, viewIntoThePast } from './kept-view';
 import { boxColours } from '../../../../shared/box-colours';
 import { PRICE_AXIS_TYPE, tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
@@ -217,6 +218,8 @@ export function PriceChart({
   const lines = useRef<unknown[]>([]);
   const shown = useRef<readonly Candle[] | null>(null);
   const fittedFor = useRef<string | null>(null);
+  const spacedByTrader = useRef(false);
+  const scaledFor = useRef(symbol);
   const latest = useRef(candles);
   latest.current = candles;
   const handHost = useRef(onHost);
@@ -312,6 +315,8 @@ export function PriceChart({
     averages.current = [];
     lines.current = [];
     shown.current = null;
+    fittedFor.current = null;
+    spacedByTrader.current = false;
   };
   const loadChart = () => import('../../vendor/lightweight-charts.standalone.production.js');
   const binding = { load: loadChart, engine: engineOf, ready: () => true, admit: () => true, restyle: () => {} };
@@ -327,6 +332,8 @@ export function PriceChart({
       const c = readColors(host.current);
       main.current = null;
       if (replaced) api.removeSeries(replaced);
+      if (scaledFor.current !== symbol) api.applyOptions({ rightPriceScale: { autoScale: true } });
+      scaledFor.current = symbol;
       lines.current = [];
       shown.current = null;
       const format = priceFormat(tickSize, language);
@@ -373,16 +380,18 @@ export function PriceChart({
       };
       const pair = mode === 'columns' ? candleColoursIn(columnLook, boxColours(host.current), accessibleColours).other : c;
       if (plan.kind === 'reset') {
+        const past = fittedFor.current === resetKey ? null : viewIntoThePast(chart.current?.timeScale(), shown.current);
         series.setData(mainPoints(mode, candles, 0, pair));
         vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
         averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
         if (fittedFor.current !== resetKey) {
           const time = chart.current?.timeScale();
           const { opensAt } = opening.current;
-          if (opensAt !== undefined) {
-            time?.applyOptions({ barSpacing: opensAt });
-            time?.scrollToRealTime();
+          if (time && opensAt !== undefined) {
+            if (!spacedByTrader.current) time.applyOptions({ barSpacing: opensAt });
+            showKeptView(time, past, candles);
           } else time?.fitContent();
+          spacedByTrader.current = opensAt !== undefined;
           fittedFor.current = resetKey;
         }
       } else {
