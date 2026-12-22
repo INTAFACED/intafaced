@@ -15,7 +15,7 @@ use crate::door::Ctx;
 use crate::door::jobs::job_refuse;
 use crate::errors::Refusal;
 use crate::partner::custody::Held;
-use crate::partner::{AccountRef, LABEL, Move, MoveRequest, TestPartner, payouts_account};
+use crate::partner::{AccountRef, Move, MoveRequest, TestPartner, label, payouts_account};
 
 pub const PAYROLL_SIM_RAIL: &str = "payroll-sim";
 pub const PAYROLL_SIM_LABEL: &str = "TEST payroll network (payroll-sim)";
@@ -929,7 +929,7 @@ fn details(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
     let (payroll, partner) = payroll(d)?;
     let currencies = account_details::list(d, user_id)?;
     Ok(Json::obj([
-        ("partnerBank", Json::str(LABEL)),
+        ("partnerBank", Json::str(label())),
         ("network", Json::str(payroll.label)),
         (
             "holderName",

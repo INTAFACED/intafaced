@@ -12,8 +12,10 @@ export type VenueMode =
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
 
+const isShut = (status: VenueStatus | null): boolean => status !== null && status.enabled && !status.available;
+
 const isTransient = (result: ApiResult<VenueStatus>): boolean =>
-  !result.ok && result.reason === 'unreachable' && !isServiceNotConnected(result.code);
+  !result.ok && (result.reason === 'unreachable' || result.status === 429) && !isServiceNotConnected(result.code);
 
 export function useVenueMode(skip = false): VenueMode {
   const { api, userId } = useSession();
@@ -25,7 +27,7 @@ export function useVenueMode(skip = false): VenueMode {
   const [asking, setAsking] = useState({ active, round: 0 });
   if (asking.active !== active) setAsking({ active, round: active ? asking.round + 1 : asking.round });
   const read = `${keyOf(venue)}:${key}:${asking.round}`;
-  const answered = state !== null && state.read === read && !state.retrying;
+  const answered = state !== null && state.read === read && !state.retrying && !isShut(state.status);
   const misses = useRef({ read, count: 0 });
   useBackoffPoll(
     active && !answered ? read : null,
@@ -43,7 +45,9 @@ export function useVenueMode(skip = false): VenueMode {
         misses.current.count += 1;
         return;
       }
-      setState({ key, read, status: result.ok ? result.data : null });
+      const status = result.ok ? result.data : null;
+      if (isShut(status)) misses.current.count += 1;
+      setState({ key, read, status });
     },
     () => RETRY_DELAYS_MS[Math.min(Math.max(misses.current.count - 1, 0), RETRY_DELAYS_MS.length - 1)]!,
   );

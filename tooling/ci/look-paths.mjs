@@ -6,7 +6,7 @@ const posix = (p) =>
     .replace(/^\.\//, '');
 const isDoc = (f) => f.split('/')[0] === 'docs' || f.endsWith('.md');
 const isNonLookTest = (f) =>
-  /\.(?:test|spec|compare)\.[cm]?[jt]sx?$/.test(f) ||
+  /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(f) ||
   f.endsWith('.pw.mjs') ||
   /^apps\/customer\/(?:vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s|look-baselines\/)/.test(f);
 const under = (f, p) => (p.endsWith('/') ? f === p.slice(0, -1) || f.startsWith(p) : f === p || f.startsWith(`${p}/`));

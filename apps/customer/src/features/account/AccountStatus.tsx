@@ -11,17 +11,25 @@ import { accountStatusCopy as copy } from './account-status-copy';
 import { Failure, Loading } from '../../shared/app-feedback';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 
-export function AccountStatus() {
+export function useAccountStatus() {
   const { api, userId } = useSession();
-  const { t, Copy } = copy.useCopy();
-  const { timeZone } = usePreferences();
-  const { resource, reload } = useResource(
+  return useResource(
     (signal) =>
       userId
         ? callAs(api, IDENTITY_ACCOUNT_STATUS_MINE, undefined, accountStatusSchema, { signal })
         : Promise.resolve({ ok: true as const, data: null }),
     `account-status:${userId}`,
   );
+}
+
+export function AccountStatus() {
+  const { resource, reload } = useAccountStatus();
+  return <AccountStatusPanel resource={resource} reload={reload} />;
+}
+
+export function AccountStatusPanel({ resource, reload }: ReturnType<typeof useAccountStatus>) {
+  const { t, Copy } = copy.useCopy();
+  const { timeZone } = usePreferences();
 
   const body = () => {
     if (resource.status === 'loading') return <Loading />;

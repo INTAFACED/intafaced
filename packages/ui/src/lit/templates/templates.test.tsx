@@ -9,7 +9,7 @@ import { Disclosure } from '../components/b2-basics.js';
 import { products } from '../tokens.js';
 import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
-const lit = products.desktop.root;
+const lit = products.phone.root;
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe('bars', () => {

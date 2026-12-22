@@ -173,9 +173,7 @@ if (!available) {
       const reading = blueprint.cardFor({ viewerId: STRANGER, shareId: share.id, size: 'portrait' });
       expect(await blockedOnTheRow(2)).toBe(true);
       release();
-      await holder;
-      const revoked = await revoking;
-      await expect(reading).rejects.toMatchObject({ code: 'blueprint.not_found' });
+      const [revoked] = await Promise.all([revoking, holder, expect(reading).rejects.toMatchObject({ code: 'blueprint.not_found' })]);
       expect(await blueprint.revokeShare({ userId: OWNER, shareId: share.id })).toMatchObject({
         state: 'revoked',
         revokedAt: revoked.revokedAt,

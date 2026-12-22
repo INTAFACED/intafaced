@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, parseAmount as amt, SCALE, type Amount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import { PayService } from '../payment-service.js';
 import { MerchantPayoutDestinationStore } from '../merchant-payout-destination.js';
@@ -14,6 +14,7 @@ import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import postgres from 'postgres';
 import { composeGuards, FRESH, settleGuardRefusal } from '../seams/guards.js';
 import { teamAccessPorts, type ControlAccessPorts } from './access.js';
+import { payoutPayloadHash } from './approval-gate.js';
 import { ApprovalService, setBeforePayoutApprovalRequestLock, toContractApproval } from './approvals.js';
 import { maskDestination } from './mask-destination.js';
 import { ChangeService } from './changes.js';
@@ -37,6 +38,17 @@ import {
   TEST_TIER,
 } from './control.testkit.js';
 import { payLedgerOver } from '../ledger-client.js';
+
+function seededMulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 describe('payout maker-checker', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -728,6 +740,154 @@ describe('payout maker-checker', () => {
       await dead.end({ timeout: 5 });
       expect(refusal).toMatchObject({ code: 'pay.approval_required' });
       await expect(settleGuardRefusal(refusal)).resolves.toBeUndefined();
+    });
+  });
+  describe('an approval for amount A cannot execute amount B (PH-merchant-19)', () => {
+    const ask = (settlementId: string) => approvals.request(maker(), { merchantId, settlementId, railId: 'crypto-native' });
+    const statusOf = async (id: string) =>
+      (await sql<Array<{ status: string }>>`SELECT status FROM pay.control_payout_approvals WHERE id = ${id}`)[0]!.status;
+    const admittedNets = async (settlementId: string) =>
+      (await sql<Array<{ net: string }>>`SELECT net::text AS net FROM pay.payout_admissions WHERE settlement_id = ${settlementId}`).map(
+        (r) => formatAmount(amt(r.net)),
+      );
+    const usedPayout = async () =>
+      (
+        await sql<
+          Array<{ used: string }>
+        >`SELECT used FROM pay.control_cap_usage WHERE merchant_id = ${merchantId} AND cap_kind = 'daily_payout'`
+      )[0]?.used;
+    const lowerNetAsTheProceedsBookDoesAfterRefunds = (settlementId: string, net: string) =>
+      sql`UPDATE pay.settlements SET net = ${net}::numeric, gross = fees + ${net}::numeric, updated_at = now() WHERE id = ${settlementId}`;
+    const admit = (settlementId: string, amount: Amount, attempt: number) =>
+      sql.begin((tx) =>
+        composeGuards(createControlGuards({ sql, mode: 'required' })).beforePayoutAdmit({
+          tx: tx as never,
+          settlementId,
+          merchantId,
+          assetId: 'USDT',
+          amount,
+          railId: 'crypto-native',
+          destination: DEST_A,
+          attempt,
+          replay: FRESH,
+        }),
+      );
+
+    // Catches: a guard that admits an amount near or far from the approved one, or that honours an attempt it already counted before checking the approval, so a counted attempt moves another amount; floor 3 money invariant, and no other test sends the guard a second amount for one approval.
+    it('invariant over seeded trials: the guard admits only the approved amount, never one minor unit off, once per approval per attempt, and counts it once', async () => {
+      const s = await settled(merchantId, ['60'], 'w-a-not-b');
+      const next = seededMulberry32(19);
+      for (const attempt of [0, 1, 2]) {
+        await approvals.decide(finance(), decideInput(await ask(s.id)));
+        const trials: Amount[] = [amt('59.999999999999999999'), amt('60.000000000000000001'), amt('6000')];
+        for (let i = 0; i < 8; i++) {
+          const delta = BigInt(1 + Math.floor(next() * 10_000)) * (SCALE / 1000n);
+          trials.push(next() < 0.5 ? amt('60') + delta : amt('60') - (delta % amt('10')) - 1n);
+        }
+        trials.splice(3 + Math.floor(next() * 8), 0, amt('60'));
+        trials.push(amt('60') + 1n, amt('60'));
+        for (const amount of trials) {
+          const outcome = await admit(s.id, amount, attempt).then(
+            () => 'admitted',
+            (e: { code?: string }) => e.code,
+          );
+          expect(outcome, `attempt ${attempt} amount ${formatAmount(amount)}`).toBe(
+            amount === amt('60') ? 'admitted' : 'pay.approval_required',
+          );
+        }
+        const consumed = await sql<Array<{ amount: string; consumed_attempt: number }>>`
+          SELECT amount::text AS amount, consumed_attempt FROM pay.control_payout_approvals
+           WHERE settlement_id = ${s.id} AND status = 'consumed' ORDER BY seq`;
+        expect(consumed.map((r) => [formatAmount(amt(r.amount)), r.consumed_attempt])).toEqual(
+          [0, 1, 2].slice(0, attempt + 1).map((n) => ['60', n]),
+        );
+        expect(formatAmount(amt((await usedPayout())!))).toBe('60');
+      }
+    });
+
+    // Catches: a payout that finds its approval by settlement alone, so an approval for 80 pays out the 60 left after refunds drew on the proceeds; the existing tests change only the destination, never the amount.
+    it('an approval for 80 does not pay the 60 left after the net fell: refused, voided, and 60 needs and gets its own approval', async () => {
+      const s = await settled(merchantId, ['80'], 'w-lowered');
+      const first = await ask(s.id);
+      expect(first.amount).toBe('80');
+      expect((await approvals.decide(finance(), decideInput(first))).status).toBe('approved');
+
+      await lowerNetAsTheProceedsBookDoesAfterRefunds(s.id, '60');
+      await expect(payout(s.id)).rejects.toMatchObject({ code: 'pay.approval_required' });
+      expect(await admittedNets(s.id)).toEqual([]);
+      expect(await statusOf(first.approvalId)).toBe('voided');
+
+      const second = await ask(s.id);
+      expect(second.amount).toBe('60');
+      expect(second.payloadHash).not.toBe(first.payloadHash);
+      await approvals.decide(finance(), decideInput(second));
+      expect((await payout(s.id)).status).toBe('paid_out');
+      expect(await admittedNets(s.id)).toEqual(['60']);
+      expect(await statusOf(second.approvalId)).toBe('consumed');
+    });
+
+    // Catches: an UPDATE that re-points an approved row's amount or payload hash, so the row approves one amount and admits another; migration-level, nothing in TypeScript can see it.
+    it('the database refuses to rewrite what an approved row is bound to, and the untouched row still pays its own amount', async () => {
+      const s = await settled(merchantId, ['60'], 'w-frozen');
+      const other = await settled(merchantId, ['40'], 'w-frozen-other');
+      const req = await ask(s.id);
+      await approvals.decide(finance(), decideInput(req));
+      const id = req.approvalId;
+      const otherHash = payoutPayloadHash({
+        merchantId,
+        settlementId: s.id,
+        assetCode: 'USDT',
+        amount: amt('6000'),
+        railId: 'crypto-native',
+        destination: DEST_A,
+      });
+      for (const rewrite of [
+        () => sql`UPDATE pay.control_payout_approvals SET amount = 6000 WHERE id = ${id}`,
+        () => sql`UPDATE pay.control_payout_approvals SET payload_hash = ${otherHash} WHERE id = ${id}`,
+        () => sql`UPDATE pay.control_payout_approvals SET asset_code = 'USDC' WHERE id = ${id}`,
+        () => sql`UPDATE pay.control_payout_approvals SET rail_id = 'bank-payout' WHERE id = ${id}`,
+        () => sql`UPDATE pay.control_payout_approvals SET destination_kind = 'bank' WHERE id = ${id}`,
+        () => sql`UPDATE pay.control_payout_approvals SET destination_ref = ${DEST_B.ref} WHERE id = ${id}`,
+        () => sql`UPDATE pay.control_payout_approvals SET settlement_id = ${other.id} WHERE id = ${id}`,
+      ]) {
+        await expect(rewrite()).rejects.toThrow(/control_approvals_binding_frozen/);
+      }
+      expect(await statusOf(id)).toBe('approved');
+      expect((await payout(s.id)).status).toBe('paid_out');
+      expect(await admittedNets(s.id)).toEqual(['60']);
+    });
+
+    // Catches: a guard that trusts the payload hash of a row whose stored amount says something else, so the checker saw 6 and the payout moves 60; the hash is computed only on request, so no other test writes such a row.
+    it('an approved row stored as 6 but bound to 60 is never consumed; asking again voids it and a real approval pays 60', async () => {
+      const s = await settled(merchantId, ['60'], 'w-unbound');
+      const boundTo60 = payoutPayloadHash({
+        merchantId,
+        settlementId: s.id,
+        assetCode: 'USDT',
+        amount: amt('60'),
+        railId: 'crypto-native',
+        destination: DEST_A,
+      });
+      const [row] = await sql<Array<{ id: string }>>`
+        INSERT INTO pay.control_payout_approvals (
+          merchant_id, settlement_id, asset_code, amount, rail_id, destination_kind, destination_ref, payload_hash,
+          status, founder_required, maker_user_id, checker_user_id, checker_decided_at, decided_at, expires_at
+        ) VALUES (
+          ${merchantId}, ${s.id}, 'USDT', 6, 'crypto-native', ${DEST_A.kind}, ${DEST_A.ref}, ${boundTo60},
+          'approved', false, ${MAKER}, ${FINANCE}, now(), now(), ${new Date('2099-01-01T00:00:00.000Z')}
+        ) RETURNING id`;
+      await expect(payout(s.id)).rejects.toMatchObject({ code: 'pay.approval_required' });
+      expect(await admittedNets(s.id)).toEqual([]);
+      expect(await statusOf(row!.id)).toBe('approved');
+
+      const fresh = await ask(s.id);
+      expect(fresh.approvalId).not.toBe(row!.id);
+      expect(fresh.amount).toBe('60');
+      expect(await statusOf(row!.id)).toBe('voided');
+      expect(await auditKinds(row!.id)).toEqual(['payout.approval_voided']);
+      await approvals.decide(finance(), decideInput(fresh));
+      expect((await payout(s.id)).status).toBe('paid_out');
+      expect(await admittedNets(s.id)).toEqual(['60']);
     });
   });
 });

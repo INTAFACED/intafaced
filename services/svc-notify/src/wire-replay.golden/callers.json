@@ -20,7 +20,6 @@
   { "path": "notify.channels", "type": "query", "caller": "scope" },
   { "path": "notify.channelSettingProposal", "type": "query", "caller": "scope" },
   { "path": "notify.channelSettings", "type": "query", "caller": "scope" },
-  { "path": "notify.channelsPolicy", "type": "query", "caller": "public" },
   { "path": "notify.contactPolicy", "type": "query", "caller": "public" },
   { "path": "notify.contactPolicyProposal", "type": "query", "caller": "scope" },
   { "path": "notify.createAlert", "type": "mutation", "caller": "scope" },

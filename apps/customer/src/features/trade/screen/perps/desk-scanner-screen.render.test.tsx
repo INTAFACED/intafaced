@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { MarketRow, TickerRow } from '../../../../data';
 import type { VenueMarket, VenueUp } from '../../venue-api';
@@ -256,7 +256,11 @@ it('screens the spot markets that take an order: change above 5 percent and quot
   await screenSpot({ Quote: 'USDT', 'Change 24h above (%)': '5' });
   expect(rows()).toEqual(['BTC/USDT', 'SOL/USDT']);
   expect(host.querySelector('[data-testid="screener-count"]')?.textContent).toBe('2 markets match');
-  expect(host.querySelector('[data-testid="perps-scan-applied"]')?.textContent).toContain('Quote USDT · Change 24h above 5%');
+  expect([...host.querySelectorAll('[data-testid="perps-scan-applied"] li')].map((one) => one.textContent)).toEqual([
+    'Spot',
+    'Quote USDT',
+    'Change 24h above 5%',
+  ]);
   expect(headers()).toEqual(['Market', 'Last', 'Change 24h', 'Volume 24h']);
   expect(cell('SOL/USDT', 'change')?.textContent).toBe('+9.00%');
 
@@ -369,4 +373,77 @@ it('saves the screen with its kind, columns and timeframe; it reopens with them,
   await settle();
   expect(headers()).toEqual(['Market', 'Last', 'Change 1d', 'High 24h']);
   expect(rows()).toEqual(['BTC/USDT', 'ETH/USDT', 'SOL/USDT']);
+});
+
+const measured = () => {
+  const told = new Map<Element, () => void>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      onResize: () => void;
+      constructor(onResize: () => void) {
+        this.onResize = onResize;
+      }
+      observe(target: Element) {
+        told.set(target, this.onResize);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  onTestFinished(() => void vi.unstubAllGlobals());
+  remount();
+  return (width: number) => {
+    const scan = host.querySelector('[data-testid="perps-scan"]')!;
+    Object.defineProperty(scan, 'clientWidth', { configurable: true, value: width });
+    act(() => told.get(scan)?.());
+  };
+};
+const FOUR = ['Market', 'Mark', '24h', 'Volume', 'Funding 1h'];
+
+// Catches: a panel's width overruling the columns a trader picked; both lists have the same type, and no other test changes the width.
+it('a wide panel shows every column it can until the trader picks some, and then the pick holds at any width', async () => {
+  const resize = measured();
+  await press('Every market');
+  resize(474);
+  expect(headers()).toEqual(FOUR);
+  resize(1700);
+  expect(headers()).toEqual([...FOUR, 'Open interest']);
+  expect(settings.scanner).not.toHaveProperty('columns');
+  await press('Columns');
+  await toggle('Open interest');
+  expect(headers()).toEqual(FOUR);
+  resize(474);
+  resize(1700);
+  expect(headers()).toEqual(FOUR);
+});
+
+// Catches: a saved scan shown as edited after its layout moves to a wider screen; the saved record itself stays valid.
+it('a scan saved on a narrow panel keeps its columns, and is not edited, on a wide one', async () => {
+  const resize = measured();
+  await press('Every market');
+  resize(474);
+  await press('Untitled scan');
+  fill('Screen name', 'Everything');
+  await press('Save screen');
+  resize(1700);
+  expect(headers()).toEqual(FOUR);
+  expect(host.textContent).not.toContain('Edited');
+});
+
+// Catches: “Saved” or a half-answered “Delete?” still in the menu when it is opened again; both are valid states of the menu.
+it('the saved scans menu opens without the last visit’s answer or question', async () => {
+  const says = (words: string) => document.body.textContent?.includes(words);
+  await press('Every market');
+  await press('Untitled scan');
+  fill('Screen name', 'Everything');
+  await press('Save screen');
+  expect(says('Saved Everything')).toBe(true);
+  await press('Delete Everything');
+  expect(says('Delete it')).toBe(true);
+  const title = host.querySelector<HTMLElement>('[data-testid="perps-scan-saved"]')!;
+  await act(async () => title.click());
+  await act(async () => title.click());
+  expect(says('Saved Everything')).toBe(false);
+  expect(says('Delete it')).toBe(false);
 });

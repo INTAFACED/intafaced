@@ -41,6 +41,7 @@ import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
 import { SwitchRow } from './overlay-parts';
 import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
+import { sharedDrawingsOf, useSharedDrawingsTurn, withSharedDrawings } from './desk-drawing-share';
 
 export const PERP_DESK = FEATURESETS['perp-desk'];
 const STUDIES_AT = 'perp-desk';
@@ -48,9 +49,15 @@ const STUDIES_AT = 'perp-desk';
 export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
 export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 10.875, studies: 22, compare: 22 };
 const FOUND_MAX = 8;
+const ALONE: readonly string[] = [];
 
 type Applied =
   { name: string; count: number; placed: number; keptFor: string | null; kept: number } | { refused: TemplateRefusal | 'Not saved' };
+
+export function revealPhonePlot(host: ChartHost | null) {
+  const plot = host?.element;
+  if (plot?.closest('.pd-phone-part')) plot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
 
 export function DeskChartTools({
   idPrefix,
@@ -99,19 +106,30 @@ export function DeskChartTools({
   const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
   const ownId = own?.id ?? null;
   const fromRoom = useMemo(() => roomDrawings(userId, symbol), [userId, symbol]);
-  const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId, fromRoom);
+  const peers = own?.shares ?? ALONE;
+  const drawnHere = (value: DeskSettingsValue) =>
+    peers.length ? sharedDrawingsOf(value, symbol, ownId, peers, fromRoom) : drawingsOf(value, symbol, ownId, fromRoom);
   const fromRoomRef = useRef(fromRoom);
   fromRoomRef.current = fromRoom;
   const ownRef = useRef(own);
   ownRef.current = own;
+  const {
+    turn: sharedTurn,
+    saving: savingShared,
+    unsaved: unsavedShared,
+  } = useSharedDrawingsTurn(kept ? drawnHere(kept) : null, peers.length > 0);
   const priceLines = useDeskPriceLines(symbol);
 
   const saveDrawings = useCallback(
     async (doc: Parameters<typeof withDrawings>[2]) => {
       const chart = ownRef.current?.claim();
-      return (await change((value) => withDrawings(value, symbol, doc, chart, fromRoomRef.current))).ok;
+      const sharing = ownRef.current?.shares ?? ALONE;
+      if (sharing.length) savingShared(doc);
+      const written = await change((value) => withSharedDrawings(value, symbol, doc, chart, sharing, fromRoomRef.current));
+      if (!written.ok) unsavedShared(doc);
+      return written.ok;
     },
-    [change, symbol],
+    [change, symbol, savingShared, unsavedShared],
   );
   const setCompared = async (next: string[]) => {
     const chart = own?.claim();
@@ -134,7 +152,7 @@ export function DeskChartTools({
     const chart = own?.claim();
     const written = await change((value) => {
       const styled = withStudies(drawn === mode ? value : withChartLook(value, { mode: drawn }), plan.studies, chart);
-      return doc ? withDrawings(styled, symbol, doc, chart, fromRoom) : styled;
+      return doc ? withSharedDrawings(styled, symbol, doc, chart, peers, fromRoom) : styled;
     });
     if (!written.ok) return setApplied({ refused: 'Not saved' });
     setNonce((n) => n + 1);
@@ -325,7 +343,7 @@ export function DeskChartTools({
           </div>
         </div>
 
-        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')}>
+        <div {...fly('drawings', t('Drawing tools title'), 'lo-drawing-menu')} data-drawing-keys="">
           {record.status === 'loading' ? (
             <p role="status" className="lt-note pdc-fly-more">
               {t('Reading your drawings')}
@@ -340,7 +358,7 @@ export function DeskChartTools({
           ) : PERP_DESK.drawings ? (
             <div data-testid="perps-drawing-tools">
               <DrawingsLayer
-                key={`drawings:${symbol}:${nonce}`}
+                key={`drawings:${symbol}:${nonce}:${sharedTurn}`}
                 host={host}
                 bars={bars}
                 workbench={STUDIES_AT}
@@ -353,7 +371,7 @@ export function DeskChartTools({
                   keep: (on) => void change((value) => withDrawingSnap(value, on)),
                 }}
               >
-                {(api) => <DrawingRows api={api} />}
+                {(api) => <DrawingRows api={api} host={host} />}
               </DrawingsLayer>
             </div>
           ) : null}
@@ -449,7 +467,7 @@ const DRAW_ROWS = [
   { id: 'Annotations', mark: 'annotations', groups: ['annotation'] },
 ] as const;
 
-function DrawingRows({ api }: { api: DrawingsApi }) {
+function DrawingRows({ api, host }: { api: DrawingsApi; host: ChartHost | null }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: copyD } = drawingsCopy.useCopy();
   const d = copyD as (key: keyof typeof drawingsMessages | `Tool ${ToolId}`) => string;
@@ -499,7 +517,10 @@ function DrawingRows({ api }: { api: DrawingsApi }) {
                       tone="bare"
                       className="lo-draw-row pdc-draw-tool"
                       aria-pressed={api.tool === tool}
-                      onClick={() => api.setTool(tool)}
+                      onClick={() => {
+                        api.setTool(tool);
+                        revealPhonePlot(host);
+                      }}
                     >
                       <span className="lo-draw-label">{d(`Tool ${tool}`)}</span>
                     </Button>

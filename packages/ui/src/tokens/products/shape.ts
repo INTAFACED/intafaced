@@ -14,6 +14,7 @@ export interface ProductSet {
   readonly tiles: Partial<RoleMap>;
   readonly widths?: readonly { media: string; root?: Partial<RoleMap>; parts?: readonly AppToken[] }[];
   readonly parts: readonly AppToken[];
+  readonly command?: readonly AppToken[];
   readonly own?: { prefix: string; tokens: readonly AppToken[] };
 }
 

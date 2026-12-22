@@ -18,6 +18,7 @@ export interface ChartPlace {
 export interface ChartOwn {
   id: string | null;
   claim: () => ChartPlace;
+  shares?: readonly string[];
 }
 
 export function newChartId(panelId: string, now: number): string {

@@ -17,6 +17,7 @@ const PART_LABEL = { wallet: 'Part wallet', venue: 'Part venue', partner: 'Part 
   PartId,
   string
 >;
+const unknownOf = (part: ValuedPart): string[] => [...part.missing, ...part.elsewhere];
 function partName(part: ValuedPart, t: T): string {
   return part.id === 'partner' && !part.label ? t('Part partner unnamed') : t(PART_LABEL[part.id], { name: part.label });
 }
@@ -80,6 +81,7 @@ export function StandingTotal({
   testId,
   face = 'full',
   renderHeadline,
+  renderDesk,
   foldLead,
   foldMore,
   change,
@@ -93,8 +95,9 @@ export function StandingTotal({
   displayCurrency: UiDisplayCurrency;
   hidden: boolean;
   testId: string;
-  face?: 'full' | 'open' | 'headline';
+  face?: 'full' | 'open' | 'headline' | 'desk';
   renderHeadline?: (balance: ReactNode, details: ReactNode) => ReactNode;
+  renderDesk?: (face: { figure: ReactNode; lines: ReactNode; partsLine: ReactNode }) => ReactNode;
   foldLead?: ReactNode;
   foldMore?: ReactNode;
   change?: ReactNode;
@@ -107,7 +110,7 @@ export function StandingTotal({
   const where = whereCopy.useCopy();
   const asOfText = useAsOfText();
   const { totalUsd, btc, prices } = standing;
-  useCommandValue('portfolio', (drawn || face === 'headline') && !hidden && !standing.reading ? totalUsd : null);
+  useCommandValue('portfolio', (drawn || face === 'headline' || face === 'desk') && !hidden && !standing.reading ? totalUsd : null);
   const btcTotal = btc !== null && btc.total !== null ? btc.total : null;
   const test = Boolean(prices?.test) || standing.parts.some((part) => part.test);
   const figure = (
@@ -185,6 +188,13 @@ export function StandingTotal({
             {t('Missing note', { assets: part.missing.join(', ') })}
           </p>
         ))}
+      {standing.parts
+        .filter((part) => !hidden && part.elsewhere.length > 0)
+        .map((part) => (
+          <p key={part.id} data-testid="standing-elsewhere" role="status" data-part={part.id}>
+            {t('Elsewhere note', { networks: part.elsewhere.join(', ') })}
+          </p>
+        ))}
       {!hidden && standing.unpriced.length > 0 && (prices || totalUsd !== null) ? (
         <p data-testid="standing-unpriced" data-assets={standing.unpriced.join(',')}>
           {t('Unpriced note', { assets: standing.unpriced.join(', ') })}
@@ -220,6 +230,12 @@ export function StandingTotal({
         </div>
         {change}
         {drawn.sheet(lines)}
+      </section>
+    );
+  if (face === 'desk' && renderDesk)
+    return (
+      <section data-testid={testId} data-standing="" data-face="desk" className="money-desk__total" aria-label={t('Title')}>
+        {renderDesk({ figure, lines, partsLine: <PartsLine standing={standing} hidden={hidden} t={t} /> })}
       </section>
     );
   if (face === 'headline') {
@@ -289,13 +305,13 @@ function PartsLine({ standing, hidden, t, start, end }: { standing: Standing; hi
             ) : part.state === 'unread' ? (
               t('Line not known', { part: name })
             ) : part.rows.length === 0 ? (
-              t(part.missing.length > 0 ? 'Line not known' : 'Line empty', { part: name })
+              t(unknownOf(part).length > 0 ? 'Line not known' : 'Line empty', { part: name })
             ) : part.valueUsd === null ? (
               t('Line not valued', { part: name })
             ) : (
               <>
                 {name} <Shown text={num.money(part.valueUsd)} hidden={hidden} />
-                {part.missing.length > 0 ? ` (${t('Line missing', { assets: part.missing.join(', ') })})` : null}
+                {unknownOf(part).length > 0 ? ` (${t('Line missing', { assets: unknownOf(part).join(', ') })})` : null}
               </>
             )}
           </span>
@@ -408,7 +424,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         </span>
       ) : part.rows.length === 0 ? (
         <span className="lt-hint">
-          {part.missing.length > 0 ? t('Line missing', { assets: part.missing.join(', ') }) : t('Part empty')}
+          {unknownOf(part).length > 0 ? t('Line missing', { assets: unknownOf(part).join(', ') }) : t('Part empty')}
         </span>
       ) : part.valueUsd === null ? (
         <span>

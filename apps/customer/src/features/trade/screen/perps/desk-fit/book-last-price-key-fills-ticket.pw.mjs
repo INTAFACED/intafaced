@@ -11,6 +11,7 @@ test('desk at 1710x985: the book last price is a 24px round key that puts the pr
     if (r.method() !== 'GET' && SENDS.test(new URL(r.url()).pathname)) sent.push(`${r.method()} ${r.url()}`);
   });
   await openDesk(page, 1710, 985);
+  await page.getByTestId('venue-book-tape-toggle').click();
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   const key = column.getByTestId('perps-book-last');
   await expect(key).toBeVisible();

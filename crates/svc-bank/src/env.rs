@@ -308,6 +308,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.switch("BANK_CARDS_ENABLED", true);
     o.choice("BANK_RAMP_MODE", &RAMP, "none");
     o.choice("BANK_TEST_PARTNER", &OFF_TEST, "off");
+    o.opt_string("BANK_TEST_PARTNER_LABEL");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
     let custody = match o.f.get("LEDGER_CUSTODY_LAYER") {
         None => Ok("off".to_owned()),

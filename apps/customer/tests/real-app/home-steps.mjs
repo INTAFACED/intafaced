@@ -81,6 +81,16 @@ export async function connectsWallet(browser, who, walletKey) {
   return address.toLowerCase();
 }
 
+/**
+ * Opens More on Home. On a desktop, an account that holds money keeps its markets and Recent activity there, beside Holdings and
+ * Positions; a new account's Home has no tabs and shows both at once.
+ */
+export async function openMore(page) {
+  const more = page.getByRole('navigation', { name: 'Portfolio', exact: true }).getByRole('button', { name: 'More', exact: true });
+  await more.click({ timeout: 30_000 });
+  await expect(more).toHaveAttribute('aria-pressed', 'true');
+}
+
 /** Home is drawn: its Recent activity section is on the page, so a missing tile is not a page still loading. */
 export async function homeDrawn(page) {
   await expect(

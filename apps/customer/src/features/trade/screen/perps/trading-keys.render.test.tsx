@@ -7,6 +7,7 @@ import { VenueFuturesDesk, WithLayers, type DeskParts } from '../futures/VenueFu
 import { BookColumn } from './PerpsChart';
 import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
+import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { savePreferences } from '../../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
 import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -82,6 +83,8 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
+  sessionStorage.clear();
+  vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
   mockState.markets = [BTC];
@@ -119,6 +122,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   savePreferences({ deskKeys: true });
   if (root) {
     const mounted = root;
@@ -128,9 +132,11 @@ afterEach(() => {
   host.remove();
 });
 
+const [position] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 3 })).positions;
+if (position?.side !== 'long') throw new Error('Expected a recorded long position');
 const LONG = {
+  ...position,
   symbol: 'BTC-PERP',
-  side: 'long',
   size: '0.01',
   entryPrice: '89000',
   markPrice: '90000',
@@ -221,7 +227,7 @@ const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
 const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
-const flatten = () => host.querySelector<HTMLElement>('[data-testid="venue-flatten"] button')!;
+const flatten = () => button(host, 'Flatten everything')!;
 
 async function type(value: string) {
   const input = size();
@@ -485,6 +491,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date(ASOF));
     savePreferences({ deskKeys: true });
     await key('KeyB');
     expect(preview).toHaveBeenCalledTimes(1);
@@ -624,7 +631,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
   });
 
   it('holding F past 0.65 s (including key repeats) opens the flatten review, which sends only once it is confirmed', async () => {
-    held.positions = [LONG];
+    held.positions = [LONG, { ...LONG, symbol: 'ETH-PERP', size: '2' }];
     run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
     render();
     vi.useFakeTimers();
@@ -639,6 +646,9 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
       });
       await key('KeyF', { up: true });
       await act(async () => void (await vi.advanceTimersByTimeAsync(4_000)));
+      const shown = document.querySelector('[data-testid="venue-flatten-review"]');
+      expect(shown?.textContent).toContain('BTC-PERP');
+      expect(shown?.textContent).not.toContain('ETH-PERP');
       expect(run).not.toHaveBeenCalled();
       await act(async () => {
         [...document.querySelectorAll('button')].find((b) => b.textContent === 'Confirm flatten')!.click();
@@ -652,6 +662,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
       kind: 'place_order',
       symbol: 'BTC-PERP',
       side: 'sell',
+      amount: LONG.size,
       type: 'market',
       reduceOnly: true,
     });

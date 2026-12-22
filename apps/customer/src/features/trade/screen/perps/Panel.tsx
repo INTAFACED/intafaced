@@ -1,4 +1,6 @@
+import { useSummit } from '../summit/summit-context';
 import { useId, useRef, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { Search } from 'lucide-react';
 import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
 import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../venue/table-view';
@@ -6,7 +8,8 @@ import type { VenueMarket } from '../../venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import type { ResetState } from './layouts';
-import { PanelMarketProvider } from './panel-market';
+import { PanelMarketProvider, PanelRowsProvider, pickListed, type PanelRows } from './panel-market';
+import { RowScopeSwitch, type RowScopeHead } from './link-rows';
 
 export type PanelHead = {
   market: VenueMarket;
@@ -21,6 +24,7 @@ export type PanelHead = {
   link?: { group: string; label: string };
   items?: readonly MenuItemSpec[];
   linkItems?: readonly MenuItemSpec[];
+  rows?: RowScopeHead;
 };
 
 type PanelSide = 'start' | 'end' | 'top' | 'bottom';
@@ -150,11 +154,26 @@ export function Panel({
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
+  const compact = useSummit() && (type === 'order-entry' || type === 'depth' || type === 'tape');
   const items = usePanelItems(head);
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
   const narrows = type === 'positions' || type === 'orders';
-  const lists = narrowed ? { symbol: narrowed.symbol, asset: narrowed.baseAsset } : null;
+  const wide = useAppProduct() === 'desktop';
+  const scope = narrows && wide ? head.rows : undefined;
+  const lists = narrowed
+    ? { symbol: narrowed.symbol, asset: narrowed.baseAsset }
+    : scope?.value === 'market'
+      ? { symbol: head.market.symbol, asset: head.market.baseAsset }
+      : null;
+  const rows: PanelRows = {
+    market: head.market.symbol,
+    pick: wide ? pickListed(head.perps, head.choose) : null,
+    showAll: () => {
+      setNarrowed(null);
+      scope?.set('all');
+    },
+  };
   const keyInHead = narrows || type === 'watchlist';
   const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   return (
@@ -194,6 +213,12 @@ export function Panel({
             ) : null}
           </span>
         )}
+        {scope ? <RowScopeSwitch head={scope} market={head.market} narrowed={narrowed !== null} onPick={() => setNarrowed(null)} /> : null}
+        {compact ? (
+          <h2 className="sm-heading" data-panel-title="">
+            {title ?? name} {mark}
+          </h2>
+        ) : null}
         {figures}
         <span className="chrome-actions">
           {type === 'watchlist' ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
@@ -210,7 +235,7 @@ export function Panel({
           />
         </span>
       </header>
-      {title ? (
+      {title && !compact ? (
         <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>
@@ -218,15 +243,17 @@ export function Panel({
       {strip ? <div className="pd-panel-strip">{strip}</div> : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
-          <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
-            {views ? (
-              <TableViewsProvider value={views}>
-                <PortalContainer container={head.layer}>{children}</PortalContainer>
-              </TableViewsProvider>
-            ) : (
-              children
-            )}
-          </TableKeyAtProvider>
+          <PanelRowsProvider value={rows}>
+            <TableKeyAtProvider value={keyInHead ? tableKey : undefined}>
+              {views ? (
+                <TableViewsProvider value={views}>
+                  <PortalContainer container={head.layer}>{children}</PortalContainer>
+                </TableViewsProvider>
+              ) : (
+                children
+              )}
+            </TableKeyAtProvider>
+          </PanelRowsProvider>
         </PanelMarketProvider>
       </div>
     </section>

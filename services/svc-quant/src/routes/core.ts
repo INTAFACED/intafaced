@@ -143,13 +143,11 @@ import {
   quantDecimalSchema as decimal,
   quantSandboxRunOutputSchema as runOutput,
   quantStrategyDetailRecordSchema as strategyDetail,
-  quantCostEvidenceSchema as costEvidence,
   quantAccountField as accountField,
   quantWriteKeyField as writeKeyField,
   quantClientIdField as clientIdField,
 } from '@intafaced/contracts/quant-wire';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { z } from 'zod';
 
 export { simulatedStamp, environmentInput, decimal, runOutput, strategyDetail, accountField, writeKeyField, clientIdField };
 
@@ -273,28 +271,6 @@ function trpcOf(err: QuantError): TRPCError {
                   : 'BAD_REQUEST';
   return new TRPCError({ code, message: err.message, cause: err });
 }
-
-const costBreakdown = z
-  .object({
-    fees: costEvidence.nullable(),
-    slippage: costEvidence.nullable(),
-    latency: costEvidence.nullable(),
-  })
-  .nullable();
-
-export const runDetailOutput = z.object({
-  runId: z.string(),
-  kind: z.enum(['backtest', 'sandbox', 'paper']),
-  strategyId: z.string().nullable(),
-  strategyVersion: z.number().int().positive().nullable(),
-  started: z.string(),
-  finished: z.string().nullable(),
-  outcome: z.string().nullable(),
-  equityCurve: z.array(z.object({ ts: z.string(), equity: decimal })).nullable(),
-  trades: z.array(z.object({ ts: z.string(), symbol: z.string(), qty: decimal, price: decimal })).nullable(),
-  costs: costBreakdown,
-  pnl: decimal.nullable(),
-});
 
 export function sandboxBody(ran: {
   pnl: string;

@@ -143,7 +143,7 @@ async function mock(page, options = {}) {
   };
 }
 
-const APP_TWO_LINE_ROW_H = 60;
+const APP_TWO_LINE_ROW_H = 44;
 const fillHref = (item) => `/money/activity?tab=trades&asset=BTC&fill=${item.params.fillId}`;
 const title = (page) => page.getByRole('heading', { level: 1 });
 const ghosts = (locator) => locator.locator('[data-kind="loading"] .app-skel > li');
@@ -349,8 +349,9 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });
   await expect(page.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
   expect(await texts(page.getByRole('tablist', { name: 'Notification filters' }).getByRole('tab'))).toEqual(['All', 'Unread · 2']);
-  for (const name of ['Inbox', 'Delivery history', 'Ways we reach you', 'What reaches you, by category'])
+  for (const name of ['Chosen notification', 'Ways we reach you', 'What reaches you, by category'])
     await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Delivery history' })).toBeVisible();
   await expect(page.getByRole('switch', { name: 'Orders and trades, Email' })).toBeVisible();
   await shootBoth(page, 'page-loaded');
 

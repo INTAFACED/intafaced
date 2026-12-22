@@ -1,20 +1,6 @@
+import { useAppProduct } from '@intafaced/ui/app';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  ChipGroup,
-  Icon,
-  SearchInput,
-  OnlyOn,
-  PageHead,
-  Key,
-  Fail,
-  Note,
-  Seg,
-  type SortState,
-  useFreshnessClock,
-  freshnessOf,
-  asOfIso,
-  formatAsOf,
-} from '@intafaced/ui/app';
+import { ChipGroup, Icon, SearchInput, OnlyOn, PageHead, Key, Fail, Note, Seg, type SortState } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { assetName, marketsCopy } from './copy';
 import { DESK_PATH, isHiddenPath } from './deps';
@@ -27,14 +13,14 @@ import {
   useVenueMarketStates,
   venueListingStatuses,
   venueMarketRow,
-  type Loadable,
   type MarketData,
-  type TickerRow,
 } from './deps';
 import { isSeparateFromSpot, useListingStatus } from './listing-status';
 import { MarketsList } from './MarketsList';
 import { Board, BoardSkeleton } from './Board';
 import { TradeAccess } from './TradeAccess';
+import { MarketsRoom } from './MarketsRoom';
+import { Freshness, NotOffered } from './notes';
 import {
   anyListed,
   entriesFor,
@@ -58,17 +44,18 @@ import {
   type Density,
   type ViewState,
 } from './view-state';
-import { ianaZone } from './window';
 import { useSession } from '../../../session';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
-import { usePreferences } from '../../../../shared/preferences';
 import { useSearchField } from '../../../../shared/search-entry';
 import type { ScreenProps } from '../../../../app/screen-types';
 
 type TabValue = Tab | 'gainers' | 'losers';
-const STALE_AFTER_MS = 30_000;
 
-export default function TradeMarketsScreen({ path, search }: ScreenProps) {
+export default function TradeMarketsScreen(props: ScreenProps) {
+  return useAppProduct() === 'desktop' ? <MarketsRoom {...props} /> : <PhoneMarkets {...props} />;
+}
+
+function PhoneMarkets({ path, search }: ScreenProps) {
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const { userId } = useSession();
@@ -343,59 +330,6 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
       </div>
       <NotOffered />
     </Frame>
-  );
-}
-
-function NotOffered() {
-  const { t } = marketsCopy.useCopy();
-  return (
-    <section data-testid="mkt-not-offered" aria-labelledby="mkt-not-offered" className="app-gridlines">
-      <h2 id="mkt-not-offered" className="app-head app-sr">
-        {t('Not offered here')}
-      </h2>
-      <dl className="app-lines">
-        <div data-testid="mkt-not-offered-equity">
-          <dt>{t('Tokenized equities')}</dt>
-          <dd>{t('Not available: licence not named')}</dd>
-        </div>
-        <div data-testid="mkt-not-offered-rpi">
-          <dt>{t('Retail price improvement')}</dt>
-          <dd>{t('Not available: priority class not specified')}</dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
-function Freshness({ tickers }: { tickers: Loadable<Record<string, TickerRow>> }) {
-  const { t } = marketsCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const words = { live: t('Live'), stale: t('Stale'), unknown: t('Unknown'), refused: t('Refused') };
-  const asOf = tickers.status === 'ready' ? tickers.asOf : null;
-  const read = { asOf, staleAfterMs: STALE_AFTER_MS, refused: tickers.status === 'refused' };
-  const now = useFreshnessClock(read);
-  const kind = freshnessOf({ ...read, now });
-  const iso = asOfIso(asOf);
-  const reason =
-    tickers.status === 'refused'
-      ? refusalCopy(tickers.code).title
-      : tickers.status === 'error'
-        ? t('Prices could not be loaded')
-        : t('Prices have not arrived');
-  return (
-    <span role="status" data-freshness={kind}>
-      {words[kind]}{' '}
-      {iso ? (
-        <>
-          {t('as of')}{' '}
-          <time dateTime={iso} className="app-num">
-            {formatAsOf(asOf, { timeZone: ianaZone(timeZone), now })}
-          </time>
-        </>
-      ) : (
-        <span className="app-sr">{reason}</span>
-      )}
-    </span>
   );
 }
 

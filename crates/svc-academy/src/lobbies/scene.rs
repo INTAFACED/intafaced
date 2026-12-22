@@ -299,66 +299,6 @@ pub fn within_size_budget(input: &Value) -> bool {
     n > 0 && n <= SCENE_MAX_BYTES
 }
 
-pub fn avatar_count(scene: &Value) -> usize {
-    list_len(scene, "avatars")
-}
-pub fn prop_count(scene: &Value) -> usize {
-    list_len(scene, "props")
-}
-
-pub fn status_line(scene: &Value) -> String {
-    format!(
-        "v={} avatars={} props={} bytes={}",
-        scene.get("version").js_string(),
-        avatar_count(scene),
-        prop_count(scene),
-        byte_size(scene)
-    )
-}
-
-pub fn status_line_detailed(scene: &Value) -> String {
-    format!(
-        "{} stage={} ok={}",
-        status_line(scene),
-        if has_stage(scene) { "1" } else { "0" },
-        if within_size_budget(scene) { "1" } else { "0" }
-    )
-}
-
-pub fn parse_status_line(line: &str) -> Option<[u64; 4]> {
-    let parts: Vec<&str> = service_kit::schema::js_trim(line).split(' ').collect();
-    let [v, a, p, b] = parts.as_slice() else {
-        return None;
-    };
-    let num = |s: &str, key: &str| {
-        let d = s.strip_prefix(key)?;
-        (!d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())).then(|| d.parse::<u64>().ok())?
-    };
-    Some([
-        num(v, "v=")?,
-        num(a, "avatars=")?,
-        num(p, "props=")?,
-        num(b, "bytes=")?,
-    ])
-}
-
-pub fn export_header() -> &'static str {
-    "version,avatars,props,bytes,hasStage"
-}
-pub fn export_line(scene: &Value) -> String {
-    format!(
-        "{},{},{},{},{}",
-        scene.get("version").js_string(),
-        avatar_count(scene),
-        prop_count(scene),
-        byte_size(scene),
-        if has_stage(scene) { "1" } else { "0" }
-    )
-}
-pub fn export_text(scene: &Value) -> String {
-    format!("{}\n{}", export_header(), export_line(scene))
-}
-
 pub const SCENE_NAVIGABLE_SHELL_RESIDUAL: &str = "TRK-academy.spatial — navigable shell is Canvas.vue; VR client residual (socket.vr-client); do not invent a finished VR product";
 
 pub fn navigable_shell_is_residual(residual: &str) -> bool {

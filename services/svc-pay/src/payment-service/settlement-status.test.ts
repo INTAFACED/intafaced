@@ -8,6 +8,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, '..');
 const HELPER = 'payment-service/settlement-status.ts';
 
+const fromSrc = (path: string) => relative(SRC, path).split('\\').join('/');
+
 function rawSettlementStatusWrites(text: string): string[] {
   const found: string[] = [];
   for (const m of text.matchAll(/UPDATE\s+pay\.settlements\s+SET\s+([\s\S]*?)\bWHERE\b/gi)) {
@@ -27,8 +29,8 @@ function sourceFiles(dir: string): string[] {
 describe('a settlement status changes only through moveSettlement', () => {
   it('no svc-pay source writes pay.settlements.status outside settlement-status.ts', () => {
     const offenders = sourceFiles(SRC)
-      .filter((path) => relative(SRC, path) !== HELPER)
-      .flatMap((path) => rawSettlementStatusWrites(readFileSync(path, 'utf8')).map((sql) => `${relative(SRC, path)}: ${sql}`));
+      .filter((path) => fromSrc(path) !== HELPER)
+      .flatMap((path) => rawSettlementStatusWrites(readFileSync(path, 'utf8')).map((sql) => `${fromSrc(path)}: ${sql}`));
     expect(offenders, `write the move with moveSettlement (src/${HELPER}), which refuses a status SETTLEMENT_MOVES does not allow`).toEqual(
       [],
     );

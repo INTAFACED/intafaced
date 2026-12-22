@@ -51,9 +51,6 @@
 .app-stack > * {
   min-inline-size: 0;
 }
-.app-bleed {
-  margin-inline: calc(var(--app-margin-phone) * -1);
-}
 .app-pagehead {
   display: grid;
   gap: var(--app-sp-1);
@@ -364,7 +361,9 @@ button.app-door:hover {
   color: var(--app-text-1);
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
-.app-field__in::placeholder,
+.app-field__in::placeholder {
+  color: var(--app-text-3);
+}
 .app-field__in:hover {
   box-shadow: var(--app-e-field-hover);
 }

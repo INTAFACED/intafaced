@@ -221,12 +221,8 @@ if (!(await postgresAvailable(URL))) {
     const handle = unique();
     const session = await auth.register({ handle, email: `${handle}@example.com`, password: 'correct horse battery staple', region: 'DE' });
     const started = await auth.startTotpEnrolment(session.userId, PASSWORD_SESSION);
-    await auth.confirmTotpEnrolment(
-      session.userId,
-      PASSWORD_SESSION,
-      started.secret,
-      totp(started.secret, { at: new Date(Date.now() - 30_000) }),
-    );
+    await auth.confirmTotpEnrolment(session.userId, PASSWORD_SESSION, started.secret, totp(started.secret));
+    await db.sql`UPDATE users SET totp_last_step = NULL WHERE id = ${session.userId}`;
     const [row] = await db.sql<Array<{ trusted_device_id: string | null }>>`
       SELECT trusted_device_id FROM sessions WHERE id = ${session.sessionId}`;
     if (!row?.trusted_device_id) {

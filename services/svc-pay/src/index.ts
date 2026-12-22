@@ -301,6 +301,7 @@ const withdrawalLimitReader = createWithdrawalLimitReader({
 const payGuards = buildPayGuards({
   sql,
   ledger,
+  rails,
   kycTierOf: kycTierSource,
   kycGatesOf: kycGatesSource,
   kycGatesMode: 'required',
@@ -378,6 +379,7 @@ const pay = new PayService(sql, ledger, rails, {
   identityOperationAdmission: identityAdmission,
   identityAuthorityGuard: createPayfacAuthorityGuard(subMerchants),
   payoutDestinations,
+  payoutRailWaitMs: env.PAY_PAYOUT_RAIL_WAIT_MS,
   defaultFeeBps: env.PAY_DEFAULT_FEE_BPS,
   partnerFeeBps: env.PAY_PARTNER_FEE_BPS,
   custodyLayer: env.LEDGER_CUSTODY_LAYER,
@@ -946,6 +948,10 @@ await app.register(async (webhookScope) => {
       if (err instanceof PayError && err.code === 'pay.webhook_unmatched') {
         app.log.warn({ err: err.message, railId: request.params.railId }, 'verified webhook matched no payment');
         return reply.code(202).send({ received: true, matched: false });
+      }
+      if (err instanceof PayError && err.code === 'pay.webhook_event_conflict') {
+        app.log.warn({ err: err.message, railId: request.params.railId }, 'verified webhook reused an event id for a different delivery');
+        return reply.code(202).send({ received: true, applied: false, conflict: true });
       }
       throw err;
     }

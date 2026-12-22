@@ -371,6 +371,28 @@ if (!db) {
       await invariant();
     });
 
+    // Catches: a revocation of an account nobody flagged that opens a case, flags it and starts an appeal window, or an
+    // appeal filed with nothing revoked; the other cases here all start from a signal, so none reaches the empty account.
+    it('an account with no signal, case or withheld reward has no case: reading or revoking it refuses and opens nothing (#2 #4)', async () => {
+      const before = [...wire.mode.posts];
+      await expect(risk.caseOf(OTHER)).rejects.toMatchObject({ code: 'campaigns.risk_case_unknown' });
+      await expect(risk.revoke({ accountId: OTHER, reason: 'TEST no grounds', actor: A })).rejects.toMatchObject({
+        code: 'campaigns.risk_case_unknown',
+      });
+      await expect(risk.withhold({ rewardKey: 'campaigns:no-such-reward', reason: 'TEST', actor: A })).rejects.toMatchObject({
+        code: 'campaigns.risk_reward_not_held',
+      });
+      expect(await risk.mine(OTHER)).toEqual({ flagged: false, revokedAt: null, appealUntil: null, appeal: null });
+      await expect(risk.appeal({ accountId: OTHER, text: 'TEST nothing to appeal' })).rejects.toMatchObject({
+        code: 'campaigns.appeal_not_open',
+      });
+      expect((await db.sql`SELECT 1 FROM campaigns.risk_cases`).length).toBe(0);
+      expect((await db.sql`SELECT 1 FROM campaigns.risk_actions`).length).toBe(0);
+      expect((await db.sql`SELECT 1 FROM campaigns.risk_appeals`).length).toBe(0);
+      expect(wire.mode.posts).toEqual(before);
+      await invariant();
+    });
+
     it('revokes: an owed reward cancelled once, a paid one recorded and never pulled back, the account flagged (#4)', async () => {
       const paid = await earn(ABUSER);
       expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { WebSocket } from 'ws';
 import { type TokenConfig } from '@intafaced/auth';
-import { createSbeCodec, type JavaSbeCodec } from '@intafaced/sbe-codec';
 import type { DepthSnapshot } from '@intafaced/market-data';
 import { DepthHub } from './depth/hub.js';
 import type { DepthSource } from './depth/source.js';
@@ -21,30 +20,6 @@ const tokens: TokenConfig = {
   audience: 'intafaced.api',
   accessTtlSeconds: 900,
 };
-
-function stubJava(): JavaSbeCodec {
-  return {
-    handle(json: string): string {
-      const req = JSON.parse(json) as Record<string, unknown>;
-      if (req.op === 'encode') {
-        const marker = [
-          String(req.template),
-          String(req.instrument),
-          String(req.side),
-          String(req.price),
-          String(req.qty),
-          String(req.sequence),
-        ].join(':');
-        return JSON.stringify({
-          ok: true,
-          template: req.template,
-          payloadB64: Buffer.from(marker, 'utf8').toString('base64'),
-        });
-      }
-      return JSON.stringify({ ok: false, error: { code: 'invalid_message', message: 'decode not used' } });
-    },
-  };
-}
 
 class StubSource implements DepthSource {
   marketList: string[] = [MARKET];
@@ -70,7 +45,6 @@ class StubSource implements DepthSource {
 class Client {
   readonly socket: WebSocket;
   readonly frames: string[] = [];
-  readonly binary: Buffer[] = [];
   closed: { code: number; reason: string } | null = null;
   readonly #waiters: Array<{ count: number; resolve: () => void }> = [];
 
@@ -78,7 +52,6 @@ class Client {
     this.socket = new WebSocket(url);
     this.socket.on('message', (data) => {
       const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
-      this.binary.push(buf);
       this.frames.push(buf.toString());
       this.#settle();
     });
@@ -122,7 +95,6 @@ describe('L3 / binary subscribe honesty', () => {
   let privateGateway: ReturnType<typeof createPrivateWebSocketGateway>;
   let base: string;
   const clients: Client[] = [];
-  const sbe = createSbeCodec({ java: stubJava() });
 
   beforeEach(async () => {
     source = new StubSource();
@@ -158,7 +130,6 @@ describe('L3 / binary subscribe honesty', () => {
       enabled: () => true,
       tradesBus: () => true,
       privateBus: () => true,
-      sbe,
     });
     await app.listen({ host: '127.0.0.1', port: 0 });
     const address = app.server.address();
@@ -172,7 +143,6 @@ describe('L3 / binary subscribe honesty', () => {
       heartbeatMs: 60_000,
       log,
       enabled: () => true,
-      sbe,
     });
     privateGateway = createPrivateWebSocketGateway({
       authority: TEST_AUTHORITY,

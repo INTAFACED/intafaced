@@ -2,29 +2,6 @@ import { CHANNEL_IDS, type ChannelId, OUT_OF_APP_CHANNELS } from '@intafaced/con
 
 export type OutOfAppChannel = (typeof OUT_OF_APP_CHANNELS)[number];
 
-export function allRefusalCodes(): readonly RefusalCode[] {
-  return [
-    'channel.not_configured',
-    'channel.no_target',
-    'channel.target_unverified',
-    'channel.target_unroutable',
-    'channel.disabled',
-    'channel.muted',
-    'channel.attempts_exhausted',
-    'channel.transport_rejected',
-    'channel.delivery_stuck',
-    'channel.register_rate_limited',
-    'channel.verify_rate_limited',
-    'channel.unprobed',
-    'channel.recipient_quarantined',
-    'vendor.email',
-  ];
-}
-
-export function refusalCodeCount(): number {
-  return allRefusalCodes().length;
-}
-
 export type RefusalCode =
   | 'vendor.email'
   | 'channel.not_configured'

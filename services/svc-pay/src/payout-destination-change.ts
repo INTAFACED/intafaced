@@ -213,6 +213,10 @@ export class PayoutDestinationChange {
     return { destinationId: input.destinationId, state: 'unverified', changed: out.changed };
   }
 
+  async assertOwnerWrite(caller: DestinationCaller, merchantId: string): Promise<void> {
+    await this.assertCaller(caller, merchantId, ['owner']);
+  }
+
   private async assertCaller(
     caller: DestinationCaller,
     merchantId: string,

@@ -20,11 +20,10 @@ use svc_tax::tax::Failure;
 
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const BO: &str = "22222222-2222-4222-8222-222222222222";
-const RECORDED: &str = "0000_basis_override.sql";
-const NUMERIC: &str = "0001_basis_override_numeric.sql";
+const START: &str = FILES[0].0;
 
-fn migration(name: &str) -> &'static str {
-    FILES.iter().find(|(n, _)| *n == name).unwrap().1
+fn schema() -> &'static str {
+    FILES[0].1
 }
 
 fn admin_url() -> Option<String> {
@@ -106,13 +105,12 @@ impl TestDb {
         Arc::new(Pool::new(&self.url, 8))
     }
 
-    fn migrate(&self, down: bool) -> (i32, String) {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-tax"));
-        cmd.arg("migrate").env("DATABASE_URL", &self.url);
-        if down {
-            cmd.arg("--down");
-        }
-        let out = cmd.output().unwrap();
+    fn migrate(&self) -> (i32, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_svc-tax"))
+            .arg("migrate")
+            .env("DATABASE_URL", &self.url)
+            .output()
+            .unwrap();
         (
             out.status.code().unwrap_or(-1),
             format!(
@@ -204,49 +202,6 @@ fn insert_not_a_decimal(c: &mut Client, column: &str) -> Result<u64, postgres::E
     )
 }
 
-fn insert_recorded(c: &mut Client) {
-    c.batch_execute(&format!(
-        "INSERT INTO tax.basis_overrides (
-           user_id, lot_id, version, kind, price_per_unit, acquired_at, source_note, asset_id, qty, business_key
-         ) VALUES
-           ('{ADA}', 'lot:old', 1, 'override', '100.50', '2026-01-02T00:00:00.000Z', 'TEST receipt', NULL, NULL, 'basisoverride:old'),
-           ('{ADA}', 'manual:old', 1, 'manual', '10', '2026-01-02T00:00:00.000Z', 'TEST receipt', 'BTC', '2.25', 'basisoverride:manual'),
-           ('{ADA}', 'lot:gone', 1, 'tombstone', NULL, NULL, NULL, NULL, NULL, 'basisoverride:gone')"
-    ))
-    .unwrap();
-}
-
-fn figures(c: &mut Client) -> Vec<(String, bool, bool)> {
-    c.query(
-        "SELECT kind,
-           price_per_unit::numeric(38,18) IS NOT DISTINCT FROM (
-             CASE kind WHEN 'override' THEN 100.50::numeric(38,18) WHEN 'manual' THEN 10::numeric(38,18) ELSE NULL END
-           ) AS price_ok,
-           qty::numeric(38,18) IS NOT DISTINCT FROM (CASE kind WHEN 'manual' THEN 2.25::numeric(38,18) ELSE NULL END) AS qty_ok
-         FROM tax.basis_overrides ORDER BY kind",
-        &[],
-    )
-    .unwrap()
-    .iter()
-    .map(|r| (r.get(0), r.get(1), r.get(2)))
-    .collect()
-}
-
-fn kept_figures() -> Vec<(String, bool, bool)> {
-    ["manual", "override", "tombstone"]
-        .iter()
-        .map(|k| ((*k).to_owned(), true, true))
-        .collect()
-}
-
-fn record_recorded_name(c: &mut Client) {
-    c.batch_execute(&format!(
-        "CREATE TABLE IF NOT EXISTS tax.__migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
-         INSERT INTO tax.__migrations (name) VALUES ('{RECORDED}')"
-    ))
-    .unwrap();
-}
-
 fn applied(c: &mut Client) -> Vec<String> {
     c.query("SELECT name FROM tax.__migrations ORDER BY name", &[])
         .unwrap()
@@ -270,7 +225,7 @@ fn write(lot_id: &str, price: &str) -> BasisWrite {
 
 #[test]
 fn basis_one_version_for_the_same_payload_two_for_two_prices_and_the_other_account_isolated() {
-    let db = db_or_skip!(&[migration(RECORDED), migration(NUMERIC)]);
+    let db = db_or_skip!(&[schema()]);
     let store = Arc::new(PgBasisStore::new(db.pool()));
     let both = |a: BasisWrite, b: BasisWrite| {
         let (s1, s2) = (store.clone(), store.clone());
@@ -314,7 +269,7 @@ fn basis_one_version_for_the_same_payload_two_for_two_prices_and_the_other_accou
 
 #[test]
 fn basis_money_is_numeric_and_a_non_decimal_string_is_refused() {
-    let db = db_or_skip!(&[migration(RECORDED), migration(NUMERIC)]);
+    let db = db_or_skip!(&[schema()]);
     let mut c = db.client();
     assert_eq!(money_columns(&mut c), columns("numeric"));
     assert!(insert_not_a_decimal(&mut c, "price_per_unit").is_err());
@@ -322,124 +277,26 @@ fn basis_money_is_numeric_and_a_non_decimal_string_is_refused() {
 }
 
 #[test]
-fn basis_reverses_the_numeric_columns_and_then_the_table() {
-    let db = db_or_skip!(&[migration(RECORDED), migration(NUMERIC)]);
-    let mut c = db.client();
-    c.batch_execute(migration("0001_basis_override_numeric.down.sql"))
-        .unwrap();
-    assert_eq!(money_columns(&mut c), columns("text"));
-    c.batch_execute(migration("0000_basis_override.down.sql"))
-        .unwrap();
-    let left = c
-        .query(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'tax' AND tablename = 'basis_overrides'",
-            &[],
-        )
-        .unwrap();
-    assert!(left.is_empty());
-    c.batch_execute(migration(RECORDED)).unwrap();
-    c.batch_execute(migration(NUMERIC)).unwrap();
-    assert_eq!(money_columns(&mut c), columns("numeric"));
-}
-
-#[test]
-fn the_runner_applies_every_migration_on_a_fresh_database() {
+fn the_runner_makes_a_fresh_database_once() {
     let db = db_or_skip!(&[]);
-    let (code, out) = db.migrate(false);
+    let (code, out) = db.migrate();
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains(&format!("↑ {RECORDED}")), "{out}");
-    assert!(out.contains(&format!("↑ {NUMERIC}")), "{out}");
     let mut c = db.client();
     assert_eq!(money_columns(&mut c), columns("numeric"));
-    assert!(insert_not_a_decimal(&mut c, "price_per_unit").is_err());
-    assert!(insert_not_a_decimal(&mut c, "qty").is_err());
-    assert_eq!(
-        applied(&mut c),
-        vec![
-            RECORDED,
-            NUMERIC,
-            "20261024110000_cost_basis_choices.sql",
-            "20261024150000_pnl_settings.sql"
-        ]
-    );
-    let (code, out) = db.migrate(false);
+    let names: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
+    assert_eq!(applied(&mut c), names);
+    let (code, out) = db.migrate();
     assert_eq!(code, 0, "{out}");
     assert!(!out.contains('↑'), "{out}");
-    assert!(out.contains("✓ migrations up to date"), "{out}");
-}
-
-#[test]
-fn the_runner_skips_a_recorded_text_0000_casts_stored_decimals_and_reverses() {
-    let db = db_or_skip!(&[migration(RECORDED)]);
-    let mut c = db.client();
-    assert_eq!(money_columns(&mut c), columns("text"));
-    insert_recorded(&mut c);
-    record_recorded_name(&mut c);
-
-    let (code, out) = db.migrate(false);
-    assert_eq!(code, 0, "{out}");
     assert!(
-        out.contains(&format!("· {RECORDED} (already applied)")),
+        out.contains(&format!("· {START} (already applied)")),
         "{out}"
     );
-    assert!(!out.contains(&format!("↑ {RECORDED}")), "{out}");
-    assert!(out.contains(&format!("↑ {NUMERIC}")), "{out}");
-    assert_eq!(money_columns(&mut c), columns("numeric"));
-    assert_eq!(figures(&mut c), kept_figures());
-    assert!(insert_not_a_decimal(&mut c, "price_per_unit").is_err());
-    assert!(insert_not_a_decimal(&mut c, "qty").is_err());
-
-    c.batch_execute(migration("0001_basis_override_numeric.down.sql"))
-        .unwrap();
-    assert_eq!(money_columns(&mut c), columns("text"));
-    assert_eq!(figures(&mut c), kept_figures());
-    c.batch_execute(migration(NUMERIC)).unwrap();
-    assert_eq!(money_columns(&mut c), columns("numeric"));
-
-    let (code, out) = db.migrate(true);
-    assert_eq!(code, 0, "{out}");
-    assert!(out.contains("✓ reversed"), "{out}");
-    let left = c
-        .query(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'tax' AND tablename = 'basis_overrides'",
-            &[],
-        )
-        .unwrap();
-    assert!(left.is_empty());
-    assert!(applied(&mut c).is_empty());
 }
-
-#[test]
-fn the_runner_refuses_a_stored_non_decimal_string_and_leaves_the_text_columns() {
-    let db = db_or_skip!(&[migration(RECORDED)]);
-    let mut c = db.client();
-    insert_not_a_decimal(&mut c, "price_per_unit").unwrap();
-    record_recorded_name(&mut c);
-
-    let (code, out) = db.migrate(false);
-    assert_eq!(code, 1, "{out}");
-    assert!(
-        out.contains("invalid input syntax for type numeric"),
-        "{out}"
-    );
-    assert_eq!(money_columns(&mut c), columns("text"));
-    let price: String = c
-        .query_one(
-            "SELECT price_per_unit FROM tax.basis_overrides WHERE lot_id = 'lot:bad:price_per_unit'",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(price, "not-a-decimal");
-    assert_eq!(applied(&mut c), vec![RECORDED]);
-}
-
-const CHOICES: &str = "20261024110000_cost_basis_choices.sql";
-const SETTINGS: &str = "20261024150000_pnl_settings.sql";
 
 #[test]
 fn choices_save_replace_and_clear_each_kind_and_read_back_only_the_callers_own() {
-    let db = db_or_skip!(&[migration(CHOICES), migration(SETTINGS)]);
+    let db = db_or_skip!(&[schema()]);
     let store = PgChoiceStore::new(db.pool());
     store
         .set_method(ADA, None, Some(EngineMethod::Lifo))
@@ -511,7 +368,7 @@ fn choices_save_replace_and_clear_each_kind_and_read_back_only_the_callers_own()
 
 #[test]
 fn choices_save_replace_and_clear_whether_transfers_count_for_the_caller_only() {
-    let db = db_or_skip!(&[migration(CHOICES), migration(SETTINGS)]);
+    let db = db_or_skip!(&[schema()]);
     let store = PgChoiceStore::new(db.pool());
     assert_eq!(store.read(ADA).unwrap().include_transfers, None);
     store.set_include_transfers(ADA, Some(false)).unwrap();
@@ -535,7 +392,7 @@ fn choices_save_replace_and_clear_whether_transfers_count_for_the_caller_only() 
 
 #[test]
 fn choices_a_method_the_book_does_not_offer_is_refused_at_the_table() {
-    let db = db_or_skip!(&[migration(CHOICES), migration(SETTINGS)]);
+    let db = db_or_skip!(&[schema()]);
     let mut c = db.client();
     let e = c
         .execute(
@@ -561,33 +418,4 @@ fn choices_a_method_the_book_does_not_offer_is_refused_at_the_table() {
             .is_some_and(|k| k == "method_days_method_ck"),
         "{e:?}"
     );
-}
-
-#[test]
-fn choices_the_migration_reverses_cleanly_and_applies_again() {
-    let db = db_or_skip!(&[migration(CHOICES), migration(SETTINGS)]);
-    let mut c = db.client();
-    c.batch_execute(migration("20261024150000_pnl_settings.down.sql"))
-        .unwrap();
-    c.batch_execute(migration("20261024110000_cost_basis_choices.down.sql"))
-        .unwrap();
-    let gone = |c: &mut Client, t: &str| -> bool {
-        c.query_one("SELECT to_regclass($1)::text", &[&t])
-            .unwrap()
-            .get::<_, Option<String>>(0)
-            .is_none()
-    };
-    assert!(gone(&mut c, "tax.method_choices"));
-    assert!(gone(&mut c, "tax.pnl_settings"));
-    for m in [CHOICES, CHOICES, SETTINGS, SETTINGS] {
-        c.batch_execute(migration(m)).unwrap();
-    }
-    let store = PgChoiceStore::new(db.pool());
-    store
-        .set_method(ADA, None, Some(EngineMethod::Fifo))
-        .unwrap();
-    store.set_include_transfers(ADA, Some(false)).unwrap();
-    let read = store.read(ADA).unwrap();
-    assert_eq!(read.account_method, Some(EngineMethod::Fifo));
-    assert_eq!(read.include_transfers, Some(false));
 }

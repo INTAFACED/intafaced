@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 export const FILE = fileURLToPath(new URL('./oxlint-plugin-garden/deep-entries.json', import.meta.url));
 const app = (f) => tsImport(`../../apps/customer/src/${f}`, import.meta.url);
@@ -18,7 +19,7 @@ export async function deepEntries() {
   return [...out].sort();
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const now = await deepEntries();
   if (process.argv.includes('--check')) {
     if (JSON.stringify(JSON.parse(readFileSync(FILE, 'utf8')).entries) !== JSON.stringify(now)) {

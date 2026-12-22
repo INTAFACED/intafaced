@@ -15,15 +15,16 @@ function tokenOf(headers = {}) {
 }
 
 export const SERVER_ERROR_WAITS_MS = [2_000, 6_000];
+export const TIME_LIMIT_MS = 120_000;
 
 export async function githubFetch(
   address,
   init = {},
-  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, waits = SERVER_ERROR_WAITS_MS, timeoutMs } = {},
+  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, waits = SERVER_ERROR_WAITS_MS, timeoutMs = TIME_LIMIT_MS } = {},
 ) {
   if (init.signal) throw new Error('githubFetch: pass timeoutMs, not a signal; one signal runs out during the wait for the reset');
   const url = String(address).startsWith('/') ? `${API}${String(address).slice(1)}` : address;
-  const ask = () => fetchOnce(url, timeoutMs ? { ...init, signal: AbortSignal.timeout(timeoutMs) } : init);
+  const ask = () => fetchOnce(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   const read = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
   const res = read ? await askRead(ask, address, { sleep, waits }) : await ask();
   const answer = await afterReset(res, ask, { sleep, now });
@@ -38,7 +39,7 @@ async function askRead(ask, address, { sleep, waits }) {
       const res = await ask();
       if (res.status < 500 || last) return res;
     } catch (e) {
-      if (!connectionFailed(e)) throw e;
+      if (!connectionFailed(e) && e?.name !== 'TimeoutError') throw e;
       if (last) throw new Error(fetchFailure(address, e), { cause: e.cause });
     }
     await sleep(waits[i]);
@@ -64,8 +65,9 @@ async function fetchVia(url, init) {
   for (const [k, v] of Object.entries(init.headers ?? {})) if (k.toLowerCase() !== 'authorization') args.push('-H', `${k}: ${v}`);
   if (init.body != null) args.push('--input', '-');
   const stdout = await new Promise((resolve, reject) => {
-    const child = execFile('gh', args, { encoding: 'buffer', maxBuffer: 1 << 30 }, (err, out) => {
-      if (err && !out?.length) reject(new Error(`githubFetch: could not run gh (${err.message.split('\n')[0]})`));
+    const child = execFile('gh', args, { encoding: 'buffer', maxBuffer: 1 << 30, signal: init.signal }, (err, out) => {
+      if (init.signal?.aborted) reject(init.signal.reason);
+      else if (err && !out?.length) reject(new Error(`githubFetch: could not run gh (${err.message.split('\n')[0]})`));
       else resolve(out);
     });
     if (init.body != null) child.stdin.end(String(init.body));

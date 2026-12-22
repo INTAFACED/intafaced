@@ -7,7 +7,7 @@ use service_kit::time::Instant;
 use crate::errors::Refusal;
 use crate::partner::pay_in::{self, Kept, PayInRail};
 use crate::partner::record::RECORD_ID;
-use crate::partner::{LABEL, Move, TestPartner, refuse};
+use crate::partner::{Move, TestPartner, label, refuse};
 
 pub const PAY_IN_KEY_PREFIX: &str = "bank.pay-in:";
 const MAX_WINDOW_MS: i64 = 93 * 86_400_000;
@@ -98,7 +98,7 @@ pub fn recon(
     if snap.partner_down {
         return Ok(envelope(unknown_side(
             Some(RECORD_ID),
-            Some(LABEL),
+            Some(label()),
             Some(true),
             "bank.partner_unavailable",
             "The partner could not be read, so its pay-ins are not known.",
@@ -108,7 +108,7 @@ pub fn recon(
     let Some(polled_at) = snap.last_poll_ok_at else {
         return Ok(envelope(unknown_side(
             Some(RECORD_ID),
-            Some(LABEL),
+            Some(label()),
             Some(true),
             "bank.chain_unavailable",
             "The chain has not completed a pay-in scan yet, so our pay-in record is not known.",
@@ -117,7 +117,7 @@ pub fn recon(
     if snap.last_poll_error.is_some() {
         return Ok(envelope(unknown_side(
             Some(RECORD_ID),
-            Some(LABEL),
+            Some(label()),
             Some(true),
             "bank.chain_unavailable",
             "The last chain pay-in scan failed, so our pay-in record is not known.",
@@ -126,7 +126,7 @@ pub fn recon(
     if polled_at < from || (to <= now && polled_at < to) {
         return Ok(envelope(unknown_side(
             Some(RECORD_ID),
-            Some(LABEL),
+            Some(label()),
             Some(true),
             "bank.chain_unavailable",
             "Our pay-in chain scan has not yet covered the requested period.",
@@ -286,7 +286,7 @@ pub fn recon(
     Ok(envelope(Json::obj([
         ("state", Json::str("read")),
         ("partnerId", Json::str(RECORD_ID)),
-        ("displayName", Json::str(LABEL)),
+        ("displayName", Json::str(label())),
         ("test", Json::Bool(true)),
         ("asOf", Json::str(read_through.iso())),
         ("verdict", Json::str(verdict)),

@@ -4,7 +4,6 @@ import { dec, decOrNull, fractionDigits, ratio, roundScaled, toFixedString, type
 import type { Decimal } from './types';
 
 export const UNKNOWN = '—';
-export const HIDDEN = '••••';
 export const MINUS = '−';
 export const PLUS = '+';
 
@@ -63,10 +62,6 @@ export function fmtUsd(value: Maybe, options: UsdOptions = {}): string {
 
   const rounded = roundScaled(abs, 2);
   return `${signPrefix(negative, plus, rounded === 0n)}${formatMoney(toFixedString(rounded, 2), 'USD', locale, { minFractionDigits: 2, maxFractionDigits: 2 })}`;
-}
-
-export function fmtUsdChange(value: Maybe, options: LocaleOption = {}): string {
-  return fmtUsd(value, { ...options, showPlus: true });
 }
 
 export function fmtPrice(value: Maybe, tickSize: Maybe, options: LocaleOption = {}): string {
@@ -130,12 +125,6 @@ export function fmtPctPoints(percent: Maybe, options: PctOptions = {}): string {
   if (parsed === null) return UNKNOWN;
   const asRatio = decOrNull(ratio(parsed, 100n * SCALE));
   return fmtPct(asRatio, options);
-}
-
-export function fmtChangeLine(usd: Maybe, pct: Maybe, options: LocaleOption = {}): string {
-  if (dec(usd) === null) return UNKNOWN;
-  const amount = fmtUsdChange(usd, options);
-  return dec(pct) === null ? amount : `${amount} (${fmtPct(pct, options)})`;
 }
 
 export function direction(value: Maybe): 'up' | 'down' | 'flat' | null {

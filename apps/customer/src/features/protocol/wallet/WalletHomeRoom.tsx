@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Col, ErrLine, Grid, PageHead, Panel, Skel } from '@intafaced/ui/app';
+import { Col, ErrLine, Grid, PageHead, Panel, Skel, useAppProduct } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -36,6 +36,7 @@ import {
   type HomeSheet,
 } from './wallet-home-parts';
 import { BackupSheet, ConnectSheet, WalletSheet } from './wallet-home-sheets';
+import { DESK_MOVES, WalletDesk, WalletDeskBefore, WalletDeskWaiting } from './WalletDesk';
 import { useWallet, WalletProvider } from './WalletProvider';
 
 const isZero = (amount: string | null) => amount !== null && !/[1-9]/.test(amount);
@@ -84,6 +85,13 @@ function Head({ read }: { read?: string }) {
 
 function Waiting() {
   const { t } = walletCopy.useCopy();
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop)
+    return (
+      <div data-route="wallet" data-wallet="restoring">
+        <WalletDeskWaiting t={t} />
+      </div>
+    );
   return (
     <div data-route="wallet" data-wallet="restoring">
       <Grid>
@@ -104,6 +112,7 @@ function Home({ venue, chainId }: { venue: VenueUp | null; chainId: number }) {
   const { t } = walletCopy.useCopy();
   const wallet = useWallet();
   const own = useEmbeddedWallet();
+  const desktop = useAppProduct() === 'desktop';
   const [sheet, setSheet] = useState<HomeSheet>(null);
   const [moving, setMoving] = useState<MoveStart | null>(null);
   useOwnMadeWalletConnectedOnEveryDevice();
@@ -134,6 +143,8 @@ function Home({ venue, chainId }: { venue: VenueUp | null; chainId: number }) {
           setSheet={setSheet}
           onMove={setMoving}
         />
+      ) : desktop ? (
+        <WalletDeskBefore own={own} trouble={trouble ?? unread} onConnect={() => setSheet('connect')} t={t} />
       ) : (
         <Grid>
           <Head />
@@ -184,10 +195,11 @@ function WithWallet({
 }) {
   const { t } = walletCopy.useCopy();
   const { timeZone } = usePreferences();
+  const desktop = useAppProduct() === 'desktop';
   const wallet = useWallet();
-  const { held, reload, partner, spendingUsd } = useWalletHeld(address, chainId, venue);
+  const { held, reload, partner, spendingUsd, trading } = useWalletHeld(address, chainId, venue);
   const traded = useTraded(address, venue !== null);
-  const moves = useWalletMoves(address, chainId, venue !== null);
+  const moves = useWalletMoves(address, chainId, venue !== null, desktop ? DESK_MOVES : undefined);
   const card = useSpendingCard(partner.state === 'read');
   const backing = useWalletBackup(own);
   const kept = own.status.resource.status === 'ready' && own.status.resource.data.backedUpAt !== undefined;
@@ -195,6 +207,32 @@ function WithWallet({
   const fresh = held.state === 'read' && isZero(held.coin.amount) && isZero(held.gas.amount) && traded === false;
   const coin = held.state === 'read' ? held.coin.symbol : 'USDC';
   const arriving = moves.state === 'read' && (moves.depositing !== null || moves.withdrawing !== null);
+  if (desktop)
+    return (
+      <>
+        <WalletDesk
+          wallet={wallet}
+          view={view}
+          own={own}
+          venue={venue}
+          chainId={chainId}
+          network={networkLabel(chainId).name}
+          held={held}
+          trading={trading}
+          partner={partner}
+          spendingUsd={spendingUsd}
+          card={card}
+          moves={moves}
+          backup={backup}
+          fresh={fresh}
+          onRetry={reload}
+          onSheet={setSheet}
+          onMove={onMove}
+          t={t}
+        />
+        {sheet === 'backup' && <BackupSheet own={own} backup={backing} onClose={() => setSheet(null)} t={t} />}
+      </>
+    );
   const holdings = (
     <Col span={8}>
       <InYourWallet

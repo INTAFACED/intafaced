@@ -1,6 +1,7 @@
-@import './scale.css';
+@import './trace-frame.css';
 /* The canvas stays matte. Only floating controls and the command window refract it. */
 .app-shell.app-canvas {
+  --canvas-bar: calc(var(--app-sp-7) + var(--app-sp-5));
   color-scheme: dark;
   background-color: var(--app-page);
   background-image: var(--app-canvas-light);
@@ -23,7 +24,7 @@
   background: var(--app-canvas-header);
 }
 .app-canvas .app-search {
-  border-radius: var(--app-r-round);
+  border-radius: var(--app-r-field);
   background: var(--app-veil);
   box-shadow: var(--app-hair-inset-edge);
 }
@@ -60,32 +61,38 @@ dialog.app-plane--glass,
   border-radius: var(--app-r-sheet);
   color: var(--app-text-1);
 }
-.app-actionbar {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  padding: var(--app-sp-1);
-  isolation: isolate;
+.app-canvas .app-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
 }
 .app-actionbar > :is(button, a) {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--app-sp-2);
-  padding: var(--app-sp-3) var(--app-sp-1);
+  min-block-size: var(--app-key-h);
+  padding: 0 var(--app-sp-3);
   border: 0;
-  border-radius: var(--app-r-card);
+  border-radius: var(--app-r-action);
   color: var(--app-text-1);
-  background: none;
+  background: var(--app-raised);
   text-decoration: none;
   cursor: pointer;
-  text-align: center;
   font: inherit;
-  font-size: var(--app-t-label);
-  font-weight: var(--app-w-body);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  font-size: var(--app-t-body);
+  font-weight: var(--app-w-strong);
+  white-space: nowrap;
+}
+.app-actionbar .app-ic {
+  inline-size: var(--app-ic-s);
+  block-size: var(--app-ic-s);
 }
 .app-actionbar > .app-act--lime {
   color: var(--app-on-key);
@@ -111,8 +118,7 @@ dialog.app-plane--glass,
   background-color: var(--app-glass-edge);
 }
 .app-actionbar > *,
-.app-accountcard,
-.app-widget {
+.app-accountcard {
   transition:
     background-color var(--app-m-tab) var(--app-ease),
     scale var(--app-m-quick) var(--app-ease),
@@ -120,7 +126,6 @@ dialog.app-plane--glass,
     translate var(--app-m-tab) var(--app-ease);
 }
 .app-actionbar > :focus-visible,
-.app-widget:focus-visible,
 .app-ledger-line:has(.app-account-trigger:focus-visible),
 .app-history .app-chart:focus-visible {
   outline: var(--app-focus-ring);
@@ -130,7 +135,6 @@ dialog.app-plane--glass,
   outline: none;
 }
 .app-actionbar > :active,
-.app-widget:active,
 .app-accountcard:active {
   scale: var(--app-press-scale);
 }
@@ -348,35 +352,8 @@ dialog.app-plane--glass,
 }
 .app-canvas > .app-topbar-l {
   padding-inline: max(var(--app-margin-laptop), calc((100% - var(--app-canvas-width)) / 2 + var(--app-margin-laptop)));
-  block-size: calc(var(--app-sp-7) + var(--app-sp-5));
+  block-size: var(--canvas-bar);
   gap: var(--app-sp-4);
-}
-.app-canvas .app-topbar-l nav {
-  padding: var(--app-sp-1);
-  border-radius: var(--app-r-round);
-  background: var(--app-veil);
-  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
-}
-.app-canvas .app-topbar-l nav :is(a, button) {
-  display: inline-flex;
-  align-items: center;
-  padding-inline: var(--app-sp-4);
-  border: 0;
-  border-radius: var(--app-r-round);
-  background: transparent;
-  color: var(--app-text-2);
-  font-size: var(--app-t-body);
-  font-weight: var(--app-w-strong);
-  cursor: pointer;
-}
-.app-canvas .app-topbar-l nav :is([aria-current], a:hover, button:hover) {
-  background: var(--app-raised-hover);
-  color: var(--app-text-1);
-}
-.app-canvas .app-topbar-l nav [aria-current] {
-  color: var(--app-text-1);
-  box-shadow: var(--app-e2-depth);
-  background: var(--app-polish), var(--app-raised);
 }
 .app-statement > .app-wealth,
 .app-columns {
@@ -399,116 +376,7 @@ dialog.app-plane--glass,
 .app-wealth:has(.app-history) > :not(:first-child, .app-chips) {
   grid-column: 1/-1;
 }
-.app-commandbar {
-  flex: none;
-  display: flex;
-  gap: var(--app-sp-2);
-  align-items: center;
-  padding: var(--app-sp-3);
-}
-.app-commandbar label {
-  flex: 1;
-  min-inline-size: 0;
-  display: flex;
-  gap: var(--app-sp-3);
-  align-items: center;
-  min-block-size: var(--app-hit);
-  color: var(--app-text-2);
-  padding-inline: var(--app-sp-2);
-  border-radius: var(--app-r-panel);
-  transition: box-shadow var(--app-m-tab) var(--app-ease);
-}
-.app-commandbar label:focus-within {
-  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-control-edge);
-}
-.app-commandbar label input {
-  flex: 1;
-  min-block-size: var(--app-hit);
-  min-inline-size: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--app-text-1);
-  caret-color: var(--app-foil);
-  font: inherit;
-  font-size: var(--app-t-head);
-}
-.app-commandbar label input:focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-.app-commandbar input::placeholder {
-  color: var(--app-text-3);
-}
-.app-widgetgrid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--app-sp-2);
-}
-.app-widget {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: var(--app-sp-2);
-  padding: var(--app-sp-3);
-  border-radius: var(--app-r-bento);
-  text-decoration: none;
-  color: var(--app-text-1);
-  box-shadow: var(--app-e-sunk);
-  background: var(--app-veil);
-}
-.app-widget[data-tone='accent'] {
-  background: var(--app-brushed);
-  box-shadow: var(--app-metal-depth);
-}
-.app-widget[data-tone='accent'] svg {
-  color: var(--app-foil);
-}
-.app-widget > span,
-.app-widget > small,
-.app-widget > strong {
-  display: flex;
-  align-items: center;
-  gap: var(--app-sp-1);
-  font-size: var(--app-t-label);
-}
-.app-widget > span {
-  color: var(--app-text-2);
-}
-.app-widget > strong {
-  font-weight: var(--app-w-strong);
-  font-size: var(--app-t-body);
-  letter-spacing: -0.02em;
-}
-.app-widget[data-tone='market'] > strong {
-  font-size: var(--app-t-label);
-  white-space: nowrap;
-}
-.app-widget > small {
-  inline-size: 100%;
-  justify-content: space-between;
-}
-.app-widget .app-spark {
-  inline-size: 42%;
-  block-size: var(--app-sp-4);
-}
-.app-widget .app-down .app-spark {
-  color: var(--app-down);
-}
-.app-widget .app-coin {
-  inline-size: var(--app-sp-4);
-  block-size: var(--app-sp-4);
-}
-.app-widget:is(:hover, :focus-visible) {
-  background-color: var(--app-raised-hover);
-  translate: 0 calc(-2 * var(--app-hairline));
-  box-shadow: var(--app-glass-rim);
-}
 @media (prefers-reduced-motion: reduce) {
-  .app-widget:is(:hover, :focus-visible),
-  .app-widget:active,
   .app-actionbar > :active,
   .app-accountcard:active {
     translate: none;

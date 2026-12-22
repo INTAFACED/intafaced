@@ -1,21 +1,19 @@
-import { z } from 'zod';
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
 import { router } from '@intafaced/contracts/trpc';
-import {
-  payoutRecordListSchema,
-  potFundingApproveInputSchema,
-  potFundingRequestInputSchema,
-  potFundingSchema,
-} from '@intafaced/contracts/campaigns-catalogue';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { CAMPAIGNS_OPS_PAYOUTS_BOARD, CAMPAIGNS_TASKS_CLAIM, CAMPAIGNS_TASKS_PROGRESS } from '@intafaced/contracts/campaigns-procedures';
-import { mapError, opsProcedure, refusalOf, requireOpsMfa } from './kit.js';
+import {
+  CAMPAIGNS_OPS_PAYOUTS_LIST,
+  CAMPAIGNS_OPS_POT_APPROVE,
+  CAMPAIGNS_OPS_POT_LIST,
+  CAMPAIGNS_OPS_POT_REQUEST,
+} from '@intafaced/contracts/campaigns-pot-procedures';
+import { mapError, refusalOf, requireOpsMfa } from './kit.js';
 import type { CampaignServices } from '../router.js';
 import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-procedures';
 import { CAMPAIGNS_TASKS_WELCOME_LIST, CAMPAIGNS_TASKS_WELCOME_CLAIM } from '@intafaced/contracts/campaigns-tasks-procedures';
 
-const inlineSchema1 = z.object({ campaignId: z.string().min(1).max(128).optional() }).strict();
-const inlineSchema2 = z.array(potFundingSchema);
+const OPS_PARTS = { refusalOf, checks: { requireOpsMfa } };
 
 export function taskRoutes({ tasks }: CampaignServices) {
   return {
@@ -87,45 +85,20 @@ export function taskRoutes({ tasks }: CampaignServices) {
           },
           refusalOf,
         ),
-        list: opsProcedure
-          .input(inlineSchema1)
-          .output(payoutRecordListSchema)
-          .query(async ({ input }) => {
-            try {
-              return await tasks.payoutRecords(input);
-            } catch (err) {
-              mapError(err);
-            }
-          }),
+        list: mountRecord(CAMPAIGNS_OPS_PAYOUTS_LIST, async ({ input }) => tasks.payoutRecords(input), OPS_PARTS),
       }),
       pot: router({
-        list: opsProcedure.output(inlineSchema2).query(async () => {
-          try {
-            return await tasks.fundings();
-          } catch (err) {
-            mapError(err);
-          }
-        }),
-        request: opsProcedure
-          .input(potFundingRequestInputSchema)
-          .output(potFundingSchema)
-          .mutation(async ({ ctx, input }) => {
-            try {
-              return await tasks.requestFunding({ ...input, actor: ctx.principal!.userId });
-            } catch (err) {
-              mapError(err);
-            }
-          }),
-        approve: opsProcedure
-          .input(potFundingApproveInputSchema)
-          .output(potFundingSchema)
-          .mutation(async ({ ctx, input }) => {
-            try {
-              return await tasks.approveFunding({ reference: input.reference, actor: ctx.principal!.userId });
-            } catch (err) {
-              mapError(err);
-            }
-          }),
+        list: mountRecord(CAMPAIGNS_OPS_POT_LIST, async () => tasks.fundings(), OPS_PARTS),
+        request: mountRecord(
+          CAMPAIGNS_OPS_POT_REQUEST,
+          async ({ ctx, input }) => tasks.requestFunding({ ...input, actor: ctx.principal.userId }),
+          OPS_PARTS,
+        ),
+        approve: mountRecord(
+          CAMPAIGNS_OPS_POT_APPROVE,
+          async ({ ctx, input }) => tasks.approveFunding({ reference: input.reference, actor: ctx.principal.userId }),
+          OPS_PARTS,
+        ),
       }),
     },
   };

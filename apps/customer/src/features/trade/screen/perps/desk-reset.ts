@@ -72,12 +72,12 @@ export const PANEL_RESET_PLAN = {
 const keptOf = <T extends object>(value: T, plan: Record<string, Fate>): Partial<T> =>
   Object.fromEntries(Object.entries(value).filter(([key]) => plan[key] === 'kept')) as Partial<T>;
 
-export function withDeskReset(value: DeskSettingsValue): DeskSettingsValue {
+export function withDeskReset(value: DeskSettingsValue, defaults = DEFAULT_CHART_SETTINGS): DeskSettingsValue {
   const chart: DeskChartSettings = keptOf(value.chart ?? {}, CHART_RESET_PLAN);
   const panels = Object.entries(value.chart?.panels ?? {}).flatMap(([id, panel]) => {
     const kept = keptOf(panel, PANEL_RESET_PLAN);
     return Object.keys(kept).length > 0 ? [[id, kept] as const] : [];
   });
   if (panels.length > 0) chart.panels = Object.fromEntries(panels);
-  return withStudies(withChartSwitches({ ...keptOf(value, DESK_RESET_PLAN), chart }, DEFAULT_CHART_SETTINGS), EMPTY_STORE);
+  return withStudies(withChartSwitches({ ...keptOf(value, DESK_RESET_PLAN), chart }, defaults), EMPTY_STORE);
 }

@@ -451,6 +451,8 @@ export const merchantWebhookDeliveries = pay.table(
     lastError: text('last_error'),
     createdAt: createdAt(),
     deliveredAt: tstz('delivered_at'),
+    claimedAt: tstz('claimed_at'),
+    lostClaims: integer('lost_claims').notNull().default(0),
   },
   (t) => [
     uniqueIndex('merchant_webhook_deliveries_endpoint_event_uq').on(t.endpointId, t.eventId),

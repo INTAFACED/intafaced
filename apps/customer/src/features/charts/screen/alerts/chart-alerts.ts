@@ -3,9 +3,6 @@ import type { AlertMarket } from '../../../notifications';
 
 export const ALERTS_PAGE = '/notifications?view=alerts';
 
-export const alertSymbolOf = (alert: Pick<PriceAlert, 'market' | 'marketId'>): string =>
-  alert.market?.kind === 'venue' ? alert.market.symbol : alert.marketId;
-
 export const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status'>): boolean =>
   alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped');
 

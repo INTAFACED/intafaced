@@ -11,7 +11,7 @@ import { testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance } from './partner.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, sameDecimal, testDeposit, venueBalance, venueRecord, walletDoorAct } from './venue.mjs';
-import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn } from './home-steps.mjs';
+import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn, openMore } from './home-steps.mjs';
 
 // J-home-ia-01 #4 #5 #6 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
 // the launch model, custody off as launch runs it: INTAFACED holds none of the money. Tests titled
@@ -504,10 +504,12 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     // while its steps are read (none before this one found it complete), so it leaves only once all five are done.
     const tile = page.locator('section[aria-labelledby="home-started-title"]');
     await page.goto('/');
+    await openMore(page);
     await homeDrawn(page);
     await expect(tile).toHaveCount(0, { timeout: 20_000 });
     // And it stays gone with the browser cleared: a new visit draws it while it reads, then every step answers done.
     await cleared(page);
+    await openMore(page);
     await homeDrawn(page);
     await expect(tile).toHaveCount(0, { timeout: 20_000 });
   } finally {

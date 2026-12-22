@@ -193,7 +193,7 @@ describe('Home before verification', () => {
 });
 
 describe("Home's boot frame (intafaced issue 12858)", () => {
-  it("draws Home's own scope, page grid and columns, so Home's layout places the frame's boxes", () => {
+  it("draws the workspace during desktop loading and keeps the phone's original grid", () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-12T00:00:00.000Z'));
     try {
@@ -206,12 +206,41 @@ describe("Home's boot frame (intafaced issue 12858)", () => {
       const page = readFileSync(new URL('../../../../index.html', import.meta.url), 'utf8');
       const frame = page.slice(page.indexOf('<div id="boot-frame"'), page.indexOf('<div id="root">'));
       const home = renderHome();
-      const scope = /<div data-system="app" class="app-shell app-scope">(?:<h1 data-sr-only="">[^<]*<\/h1>)?\s*<div class="app-grid">/;
-      const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
+      const scope =
+        /<div data-system="app" class="app-shell app-scope">(?:<h1 data-sr-only="">[^<]*<\/h1>)?\s*<div class="ws" data-side="true"/;
+      const panels = (html: string) =>
+        [
+          ...html.matchAll(
+            /class="(ws-main|hd-top|hd-value|hd-statement|hd-movers|hd-alloc|hd-tabs|hd-region|hd-assets|ws-side|hd-asset)"/g,
+          ),
+        ].map((match) => match[1]);
       expect(home).toMatch(scope);
       expect(frame).toMatch(scope);
-      expect(columns(home)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);
-      expect(columns(frame)).toEqual(columns(home));
+      expect(panels(home)).toEqual([
+        'ws-main',
+        'hd-top',
+        'hd-value',
+        'hd-statement',
+        'hd-movers',
+        'hd-alloc',
+        'hd-tabs',
+        'hd-region',
+        'hd-assets',
+        'ws-side',
+        'hd-asset',
+      ]);
+      expect(panels(frame)).toEqual(panels(home));
+      const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
+      expect(columns(frame)).toEqual(['app-c12 app-stack', 'app-c7 app-stack app-stack--col', 'app-c5 app-stack app-stack--col']);
+      if (typeof window === 'undefined') vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+      else vi.stubGlobal('matchMedia', () => ({ matches: false }));
+      try {
+        const mobile = renderHome();
+        expect(mobile).not.toContain('class="ws"');
+        expect(columns(mobile)).toEqual(columns(frame));
+      } finally {
+        vi.unstubAllGlobals();
+      }
     } finally {
       vi.useRealTimers();
     }

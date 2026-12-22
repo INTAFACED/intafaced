@@ -6,7 +6,8 @@ use crate::db::{Store, StoreError, with_client};
 
 pub const RECONCILE_ACTOR: &str = "reconciliation";
 pub const RECONCILE_UNPROVEN_REASON: &str = "reconcile_unproven";
-pub const FREEZE_MISSING: &str = "posting_freeze row is missing — run migrations (0002_durable_freeze) before starting svc-ledger";
+pub const FREEZE_MISSING: &str =
+    "posting_freeze row is missing — run migrations before starting svc-ledger";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreezeState {

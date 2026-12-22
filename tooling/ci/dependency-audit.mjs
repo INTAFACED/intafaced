@@ -16,7 +16,16 @@ export const DEPENDENCY_FILES = [
   'Cargo.lock',
 ];
 
-const KNOWN = {};
+const KNOWN = {
+  'GHSA-rwwr-mcmf-whxp': {
+    severity: 'high',
+    module: 'plist',
+    note:
+      'Dev only: apps/mobile > @capacitor/cli, native-run and xcode > simple-plist, all pinned to plist ^3. The flaw is in parseBinary, ' +
+      'which plist 3.1.1 does not have (lib/parse.js reads XML only). plist 5 returns <data> as Uint8Array, and native-run calls ' +
+      '.toString() on it, so an override breaks iOS device pairing. Delete when @capacitor/cli moves to plist >=5.0.1.',
+  },
+};
 
 export function dependencyChanges(changedFiles) {
   return changedFiles.filter((f) => DEPENDENCY_FILES.includes(f));

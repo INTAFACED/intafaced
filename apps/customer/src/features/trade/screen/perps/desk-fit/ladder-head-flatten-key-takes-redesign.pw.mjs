@@ -30,7 +30,7 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
+  await page.goto('/trade/perps?layout=trade');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

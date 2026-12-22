@@ -9,7 +9,7 @@
     "typecheck": "pnpm --dir ../.. exec turbo run build --filter=@intafaced/svc-ws^... && node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
-    "test": "pnpm --filter @intafaced/sbe-codec run build:jar && vitest run",
+    "test": "vitest run",
     "test:watch": "vitest",
     "clean": "rimraf dist .turbo"
   },
@@ -21,19 +21,17 @@
     "@intafaced/i18n": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/market-data": "workspace:*",
-    "@intafaced/sbe-codec": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
-    "fastify": "^5.12.9",
-    "ws": "^8.23.2",
+    "fastify": "^5.12.10",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/ws": "^8.18.2",
-    "rimraf": "^6.1.4",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "rimraf": "^6.1.5",
+    "tsx": "^4.23.16",
     "vitest": "^4.1.12"
   }
 }

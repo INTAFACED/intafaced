@@ -1,4 +1,4 @@
-import type { VenueBalance, VenueFill, VenuePosition } from '@intafaced/contracts/trade-venue-door';
+import type { VenueBalance, VenueFill, VenueOrder, VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import type { VenueHeld } from './coin-math';
@@ -10,6 +10,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface CoinAccount {
   wallets: number;
   positions: VenuePosition[];
+  orders: VenueOrder[] | null;
   fills: VenueFill[];
   held: VenueHeld | null;
 }
@@ -33,13 +34,19 @@ export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
     const since = new Date(Date.now() - ACTIVITY_DAYS * DAY_MS).toISOString();
     const reads = await Promise.all(
       owners.map(async (owner) => {
-        const [positions, fills, balances] = await Promise.all([
+        const [positions, fills, balances, orders] = await Promise.all([
           venue.positions(owner, signal),
           venue.fills(owner, since, signal),
           venue.balances(owner, signal),
+          venue.openOrders(owner, signal),
         ]);
         return positions.ok && fills.ok && balances.ok
-          ? { positions: positions.data.value, fills: fills.data.value, balances: balances.data.value }
+          ? {
+              positions: positions.data.value,
+              fills: fills.data.value,
+              balances: balances.data.value,
+              orders: orders.ok ? orders.data.value : null,
+            }
           : null;
       }),
     );
@@ -50,6 +57,7 @@ export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
       data: {
         wallets: owners.length,
         positions: mine(reads.flatMap((read) => read?.positions ?? [])),
+        orders: reads.every((read) => read?.orders) ? mine(reads.flatMap((read) => read?.orders ?? [])) : null,
         fills: mine(reads.flatMap((read) => read?.fills ?? [])).sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt)),
         held: heldOf(
           asset,

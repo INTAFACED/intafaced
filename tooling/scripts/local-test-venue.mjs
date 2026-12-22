@@ -191,6 +191,19 @@ async function hyperliquidNotOffered() {
 // External: a Hyperliquid account lists its arrivals only when asked, and svc-trade asks only once the account's totals move.
 const recordArrivals = (venue, owner) => venue.arrivals({ venueId: venue.venue.id, owner, subAccount: null });
 
+export function liveRecorder({ hl, file, recording, trader, fetch = (url, init) => globalThis.fetch(url, init) }) {
+  const calls = [];
+  const live = hl.recordingFetch(fetch, calls);
+  const save = () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const note = `TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for ${recording}.`;
+    fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note))}\n`);
+    fs.renameSync(`${file}.tmp`, file);
+    return calls.length;
+  };
+  return { fetch: live, onStreamed: live.streamed, save };
+}
+
 async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, recording = null, trader = null }) {
   if (!fs.existsSync(VENUE_HL_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
@@ -199,6 +212,7 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
   const file = recording ? hlRecordingPath(recording) : null;
   let fetch;
   let onStreamed;
+  let save;
   let misses = () => [];
   if (kind === 'hl-recorded') {
     const replay = file
@@ -207,25 +221,14 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     fetch = replay;
     misses = () => replay.misses;
   } else if (file) {
-    const calls = [];
-    const live = hl.recordingFetch((url, init) => globalThis.fetch(url, init), calls);
-    const save = () => {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const note = `TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for ${recording}.`;
-      fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(hl.traderRecording(calls, trader, note))}\n`);
-      fs.renameSync(`${file}.tmp`, file);
-    };
-    fetch = async (url, init) => {
-      const res = await live(url, init);
-      save();
-      return res;
-    };
-    onStreamed = (body, text) => {
-      live.streamed(body, text);
-      save();
-    };
+    ({ fetch, onStreamed, save } = liveRecorder({ hl, file, recording, trader }));
+    for (const signal of ['SIGTERM', 'SIGINT'])
+      process.once(signal, () => {
+        save();
+        process.exit(0);
+      });
   }
-  const source = { kind, recording, trader, misses: () => misses() };
+  const source = { kind, recording, trader, misses: () => misses(), ...(save ? { save } : {}) };
   const perpDexs = kind === 'hl-testnet' ? HL_TESTNET_PERP_DEXS : [];
   const live = kind === 'hl-testnet';
   const started = await hl.startHyperliquidVenueServer({

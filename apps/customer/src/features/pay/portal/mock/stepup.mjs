@@ -1,6 +1,6 @@
 import { NOT_MINE, ok, refuse } from './shared.mjs';
 
-export const TEST_TOTP_CODE = '000000';
+const TEST_TOTP_CODE = '000000';
 const STEP_UP_TOKEN_PREFIX = 'TEST-stepup.';
 const TEN_MINUTES = 600_000;
 

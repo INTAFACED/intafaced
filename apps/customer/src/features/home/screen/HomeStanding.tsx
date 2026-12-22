@@ -91,6 +91,13 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
   return useContext(StandingContext)?.standing?.standing ?? null;
 }
 
+export function useHomeValuation(): { standing: ReturnType<typeof useStanding>['standing']; wallet: boolean } | null {
+  const read = useContext(StandingContext);
+  if (read?.standing) return { standing: read.standing.standing, wallet: true };
+  if (read?.before) return { standing: read.before.partner.standing, wallet: false };
+  return null;
+}
+
 export const useHomeOwner = (): string | null => useContext(StandingContext)?.owner ?? null;
 
 const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner.state === 'unread' && partner.verify === true);
@@ -98,11 +105,14 @@ const noPartner = (partner: PartnerRead) => partner.state === 'none' || (partner
 export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: boolean } {
   const read = useContext(StandingContext);
   if (read?.standing) {
-    const { standing, partner } = read.standing;
-    const nothing = standing.parts.every(
-      (part) =>
-        (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
-    );
+    const { standing, partner, networks } = read.standing;
+    const answered = networks.every(({ asked, data, unlisted }) => !asked || (data?.ok && !unlisted && data.unread.length === 0));
+    const nothing =
+      answered &&
+      standing.parts.every(
+        (part) =>
+          (part.state === 'read' && part.rows.length === 0 && part.missing.length === 0) || (part.id === 'partner' && noPartner(partner)),
+      );
     const waiting = standing.reading && standing.totalUsd === null;
     return { state: nothing ? 'new' : waiting ? 'reading' : 'known', connect: false };
   }
@@ -110,6 +120,18 @@ export function useHomeStart(): { state: 'reading' | 'new' | 'known'; connect: b
   const { accounts, partner } = read.before;
   if (accounts === 'reading' || partner.partner.state === 'reading') return { state: 'reading', connect: false };
   return { state: accounts === 'none' && noPartner(partner.partner) ? 'new' : 'known', connect: true };
+}
+
+export function ConnectKeys({ variant }: { variant: 'grey' | 'lime' }) {
+  return (
+    <WalletBar
+      drawKey={(key) => (
+        <Key key={key.id} variant={variant} href={key.href} disabled={key.busy} onClick={key.onPress}>
+          {key.label}
+        </Key>
+      )}
+    />
+  );
 }
 
 export function ConnectCard() {
@@ -123,13 +145,7 @@ export function ConnectCard() {
       sub={t('Connect first')}
       end={
         <span className="hm-connect app-label app-t2">
-          <WalletBar
-            drawKey={(key) => (
-              <Key key={key.id} variant="grey" href={key.href} disabled={key.busy} onClick={key.onPress}>
-                {key.label}
-              </Key>
-            )}
-          />
+          <ConnectKeys variant="grey" />
         </span>
       }
     />
@@ -151,7 +167,7 @@ export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; dra
       testId="home-standing"
       drawn={drawn}
       change={change}
-      holdsNothing={state === 'new'}
+      holdsNothing={state === 'new' && read.standing.standing.parts.every((part) => part.elsewhere.length === 0)}
     />
   );
 }
@@ -170,7 +186,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
   if (!read.standing.prices && !read.standing.pricesFailed) return waiting;
-  const { partner, venue, wallet } = read.standing;
+  const { partner, venue, networks } = read.standing;
   const valuationUnavailable = read.standing.pricesFailed || read.standing.prices?.published === false;
   return (
     <Suspense fallback={waiting}>
@@ -179,7 +195,7 @@ export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean;
         status={read.status}
         partner={partner}
         venue={venue}
-        wallet={wallet}
+        networks={networks}
         valuationUnavailable={valuationUnavailable}
       />
     </Suspense>

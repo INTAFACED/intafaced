@@ -10,6 +10,8 @@ import { DESK_CHART_PANELS_MAX } from '@intafaced/contracts/desk-settings-prefer
 import { STUDIES } from '../../../charts';
 import { EMPTY_STORE, FRESH_STORE, addStudy, type StudyStore } from '../../../charts';
 import { readStudies } from '../../../charts';
+import { copyCharts } from './frame/desk-copies';
+import { summitDesk } from '../summit/desk-plan';
 
 const stored = (value: unknown) => {
   const parsed = deskSettingsPreferenceSchema.parse(JSON.parse(JSON.stringify({ namespace: DESK_SETTINGS_NAMESPACE, version: 4, value })));
@@ -127,6 +129,32 @@ describe('each chart keeps its own indicators, comparisons and drawings (#12941)
     expect(value.chart?.studies).toBeUndefined();
     expect(value.chart?.compare).toBeUndefined();
     expect(value.chart?.drawings).toBeUndefined();
+  });
+
+  // Catches: a valid duplicate can share the original's drawing id and erase both charts on the next edit.
+  it('copies studies, comparisons and drawings without sharing future changes, even on a same-millisecond copy', () => {
+    const source = summitDesk({
+      plan: 'trade',
+      width: 1440,
+      market: { symbol: 'BTC-PERP', venue: 'venue', kind: 'perpetual' },
+      others: [],
+    });
+    const original = source.panels.find((p) => p.type === 'chart')!;
+    original.settings.chartId = A;
+    const value = withDrawings(withComparisons(withStudies({}, sma, { id: A }), 'BTC-PERP', ['ETH-PERP'], { id: A }), 'BTC-PERP', DOC, {
+      id: A,
+    });
+    const { desk, records } = copyCharts(source, value, parseInt(A.split('-')[1]!, 36));
+    const id = String(desk.panels.find((p) => p.type === 'chart')!.settings.chartId);
+    expect(id).not.toBe(A);
+    expect(original.settings.chartId).toBe(A);
+    const joined = stored({ chart: { panels: { ...value.chart?.panels, ...records } } });
+    expect(studiesOf(joined, FRESH_STORE, id)).toEqual(sma);
+    expect(comparisonsOf(joined, 'BTC-PERP', id)).toEqual(['ETH-PERP']);
+    expect(drawingsOf(joined, 'BTC-PERP', id)).toEqual(DOC);
+    const after = stored(withDrawings(joined, 'BTC-PERP', EMPTY_DOC, { id }));
+    expect(drawingsOf(after, 'BTC-PERP', A)).toEqual(DOC);
+    expect(drawingsOf(after, 'BTC-PERP', id)).toEqual(EMPTY_DOC);
   });
 
   it('a chart nobody changed shows what the desk shows today: the shared settings', () => {

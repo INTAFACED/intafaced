@@ -33,7 +33,7 @@ export interface ActivityPage {
   items: ActivityItem[];
   nextCursor: string | null;
 }
-export const activityPageSchema = pageShape as unknown as z.ZodType<ActivityPage>;
+const activityPageSchema = pageShape as unknown as z.ZodType<ActivityPage>;
 
 export interface DeviceSend {
   ledgerTxId: string;

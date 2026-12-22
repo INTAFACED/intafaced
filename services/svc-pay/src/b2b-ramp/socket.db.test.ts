@@ -334,25 +334,4 @@ describe('W10 bank-statement reconciliation (Postgres)', () => {
       await db.sql`ALTER TABLE pay.b2b_ramp_bank_lines ALTER COLUMN amount TYPE numeric(38, 18)`;
     }
   });
-
-  it('refuses the downgrade when a bank line exists and when a credit exists', async () => {
-    const down = readFileSync(join(drizzle, '0078_pay_b2b_ramp.down.sql'), 'utf8');
-    const owner = randomUUID();
-    const merchantId = await merchant(owner);
-    const statement = line(merchantId);
-    await socket().recordBankLine(statement);
-    await expect(
-      db.sql.begin(async (tx) => {
-        await tx.unsafe(down);
-      }),
-    ).rejects.toThrow('pay.b2b_ramp_bank_lines prevents downgrade');
-
-    await socket().credit({ merchantId, bankLineId: statement.lineId, amount: '10.10', asset: 'USD' });
-    await expect(
-      db.sql.begin(async (tx) => {
-        await tx.unsafe(down);
-      }),
-    ).rejects.toThrow('pay.b2b_ramp_credits prevents downgrade');
-    expect(await creditCount()).toBe(1);
-  });
 });

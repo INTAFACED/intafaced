@@ -66,13 +66,15 @@ export function authoredRefusal(reason: RefusalReason, messageCopy: UiMessage, s
 }
 
 const PRIMED_MS = 10_000;
-const primed = new Map<string, { at: number; response: Promise<Response | null> }>();
+type Primed = { at: number; response: Promise<Response | null>; state: 'on its way' | 'shared on its way' | 'here' };
+const primed = new Map<string, Primed>();
 const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
 function takePrimed(key: string): Promise<Response | null> | undefined {
   const kept = primed.get(key);
   if (!kept) return undefined;
-  primed.delete(key);
-  return performance.now() - kept.at < PRIMED_MS ? kept.response : undefined;
+  if (kept.state === 'here') primed.delete(key);
+  else kept.state = 'shared on its way';
+  return performance.now() - kept.at < PRIMED_MS ? kept.response.then((answer) => answer?.clone() ?? null) : undefined;
 }
 function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -309,7 +311,12 @@ export function createApiClient(
         (answer) => answer,
         () => null,
       );
-      primed.set(key, { at: performance.now(), response });
+      const early: Primed = { at: performance.now(), response, state: 'on its way' };
+      primed.set(key, early);
+      void response.then(() => {
+        if (early.state === 'shared on its way' && primed.get(key) === early) primed.delete(key);
+        early.state = 'here';
+      });
       return response;
     },
     scopedRest<T>(module: string, path: string, schema: ZodType<T>, opts: RestOptions = {}) {

@@ -68,5 +68,6 @@ test('desk at 1710x985: Toggle indicators info takes the kit hover layer (issue 
 
 test('desk at 1710x985: the book last price takes the kit hover layer (issue 14437)', async ({ page }) => {
   await openDesk(page, 1710, 985);
+  await page.getByTestId('venue-book-tape-toggle').click();
   await takesKitHover(page, page.getByTestId('perps-chart').getByTestId('perps-book-last'));
 });

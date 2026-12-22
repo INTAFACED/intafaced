@@ -12,7 +12,6 @@ const GATE_PATHS = [
   ['**/CLAUDE.md', 'the short rules a service, app or package loads for its own directory'],
   ['**/AGENTS.md', 'the nearest AGENTS.md to an edited file is the one agents follow there'],
   ['**/SKILL.md', 'agent skills, wherever they live'],
-  ['tooling/agent-protocol/**', 'the agent protocol every agent loads'],
   ['.agents/**', 'agent skills and rules'],
   ['docs/agents/**', 'the build, review and brief guides AGENTS.md tells every agent to read'],
   ['.cursor/rules/**', 'agent rules'],
@@ -21,8 +20,6 @@ const GATE_PATHS = [
   ['.prettierignore', 'which files the format check skips'],
   ['package.json', 'the root scripts CI and verify run'],
   ['.node-version', 'the Node version every CI job runs'],
-  ['tooling/scripts/main-auto-revert.mjs', 'the auto-revert of a red main'],
-  ['tooling/scripts/main-auto-revert.test.mjs', 'the auto-revert tests'],
   ['tooling/scripts/gate-files.mjs', 'this list, which decides what needs the CI review'],
   ['tooling/scripts/gate-files.test.mjs', 'this list tests'],
   ['tooling/scripts/gate-gh.mjs', 'the gh wrapper the gate tools share'],
@@ -41,7 +38,6 @@ const GATE_PATHS = [
   ['.cargo/**', 'cargo settings that could swap a crate source or change how Rust builds'],
   ['**/build.rs', 'Rust code that runs at build time, on CI and on every builder machine'],
   ['tooling/lint/**', 'the garden lint plugin and the ratchet start dates the lint ratchet reads from main'],
-  ['tooling/coverage-law-index.json', "the private law's structure, which decides coverage-check's chapter spans and blank-line refusals"],
 ];
 
 function globToRegExp(glob) {

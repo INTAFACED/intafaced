@@ -289,7 +289,6 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
       if (ctx.replay.kind !== 'fresh') return;
       const { tx } = ctx;
       const attemptKey = `payout:${ctx.settlementId.toLowerCase()}:${ctx.attempt}`;
-      if (await alreadyCounted(tx, attemptKey, PAYOUT_ATTEMPT_MARKER)) return;
 
       const control = await loadMerchantControl(tx, ctx.merchantId);
       const tier = requireTier(control);
@@ -319,6 +318,7 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
           at,
         );
       }
+      if (await alreadyCounted(tx, attemptKey, PAYOUT_ATTEMPT_MARKER)) return;
 
       await consumeMoney(tx, {
         merchantId: ctx.merchantId,

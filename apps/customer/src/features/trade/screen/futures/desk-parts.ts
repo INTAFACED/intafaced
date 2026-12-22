@@ -40,7 +40,7 @@ export interface ChartLayers {
   position: VenuePosition | null;
   positionUnread: boolean;
   openOrders: number;
-  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => boolean | void;
   ticketSide?: 'buy' | 'sell';
   limitTif: VenueTimeInForce;
   flatten?: { hold: () => void; letGo: () => void };
@@ -56,6 +56,7 @@ export interface AccountNow {
   positions: VenuePosition[];
   positionsAnswered: boolean;
   orders: VenueOrder[];
+  ordersRead: 'answered' | 'waiting' | 'failed';
   fills: VenueFill[];
 }
 

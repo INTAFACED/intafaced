@@ -32,7 +32,10 @@ for (const [width, height] of [
       const box = (el) => el.getBoundingClientRect();
       const part = (el) => {
         const b = box(el);
-        const inside = b.left >= box(size).left - 0.5 && b.right <= box(size).right + 0.5 && b.right <= box(short).left + 0.5;
+        const inside =
+          b.left >= box(size).left - 0.5 &&
+          b.right <= box(size).right + 0.5 &&
+          (b.right <= box(short).left + 0.5 || b.top >= box(short).bottom - 0.5);
         const points = [
           [b.left + 4, b.top + 4],
           [b.right - 4, b.top + 4],

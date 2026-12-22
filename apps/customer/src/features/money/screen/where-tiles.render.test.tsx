@@ -36,7 +36,7 @@ function Draw({
         'USD',
       )}
       venue={{ data: { ...VENUE, rows }, failure: null }}
-      wallet={{ data: null, failure: { message: 'no answer' } }}
+      wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
       partner={partner}
       partnerAccount={account}
       deposits={{ status: 'ready', data: { value: [] } }}
@@ -82,7 +82,7 @@ describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', ()
             'USD',
           )}
           venue={{ data: { ...VENUE, rows }, failure: null }}
-          wallet={{ data: null, failure: { message: 'no answer' } }}
+          wallet={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
           partner={{ state: 'none' }}
           partnerAccount={{ state: 'none' }}
           deposits={{ status: 'ready', data: { value: [] } }}
@@ -118,4 +118,11 @@ it('says an open order holds the lock and links to the orders', () => {
   expect(html).toContain('href="/trade/orders"');
   expect(html).not.toContain('does not say');
   expect(renderToString(<Draw partner={{ state: 'none' }} rows={[{ ...row, orders: [] }]} />)).toContain('does not say by what');
+  const two = [
+    { ...row, orders: [] },
+    { ...row, asset: 'ETH', locked: '2', orders: [] },
+  ];
+  expect(renderToString(<Draw partner={{ state: 'none' }} rows={two} />)).toContain(
+    '1 USDC and 2 ETH locked; the venue does not say by what.',
+  );
 });

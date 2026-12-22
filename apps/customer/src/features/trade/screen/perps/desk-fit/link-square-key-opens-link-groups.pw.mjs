@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -24,12 +24,12 @@ const look = (locator) =>
     };
   });
 
-test('desk at 1710x985: the link square is a 44 by 43 key opening the groups to join (issue 13829)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+test('desk at 1710x985: the link square is a 44 by 32 key opening the groups to join (issue 13829)', async ({ page }) => {
+  await openTradeDesk(page, 1710, 985);
   const ticket = page.getByTestId('perps-ticket');
   const key = ticket.locator('.pd-panel-head .pd-link-key');
   await expect(key).toHaveCount(1);
-  expect(await measure(key)).toEqual({ width: 44, height: 43, corners: '0px', motion: 'still' });
+  expect(await measure(key)).toEqual({ width: 44, height: 32, corners: '0px', motion: 'still' });
 
   await key.scrollIntoViewIfNeeded();
   await expect.poll(async () => (await ticket.boundingBox()).y).toBeLessThan(985 / 2);

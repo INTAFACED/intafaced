@@ -1,4 +1,4 @@
-import { router, scopedProcedure } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import { CampaignsError } from '../codes.js';
 import type { RiskService } from '../risk.js';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
@@ -9,13 +9,8 @@ import {
   CAMPAIGNS_OPS_RISK_REVOKE,
   CAMPAIGNS_OPS_RISK_WITHHOLD,
 } from '@intafaced/contracts/campaigns-procedures';
-import {
-  myRiskCaseSchema,
-  riskAppealInputSchema,
-  riskSignalInputSchema,
-  riskSignalResultSchema,
-} from '@intafaced/contracts/campaigns-risk';
-import { guard, mapError, opsProcedure, refusalOf, requireOpsMfa } from './kit.js';
+import { CAMPAIGNS_OPS_RISK_SIGNAL, CAMPAIGNS_RISK_APPEAL, CAMPAIGNS_RISK_MINE } from '@intafaced/contracts/campaigns-risk-procedures';
+import { refusalOf, requireOpsMfa } from './kit.js';
 import type { CampaignServices } from '../router.js';
 
 export function riskRoutes({ risk }: CampaignServices) {
@@ -26,39 +21,24 @@ export function riskRoutes({ risk }: CampaignServices) {
   return {
     customer: {
       risk: router({
-        mine: scopedProcedure('campaigns:read', guard)
-          .output(myRiskCaseSchema)
-          .query(async ({ ctx }) => {
-            try {
-              return await riskOf().mine(ctx.principal!.userId);
-            } catch (err) {
-              mapError(err);
-            }
-          }),
-        appeal: scopedProcedure('campaigns:write', guard)
-          .input(riskAppealInputSchema)
-          .output(myRiskCaseSchema)
-          .mutation(async ({ ctx, input }) => {
-            try {
-              return await riskOf().appeal({ accountId: ctx.principal!.userId, text: input.text });
-            } catch (err) {
-              mapError(err);
-            }
-          }),
+        mine: mountRecord(CAMPAIGNS_RISK_MINE, async ({ ctx }) => riskOf().mine(ctx.principal.userId), refusalOf),
+        appeal: mountRecord(
+          CAMPAIGNS_RISK_APPEAL,
+          async ({ ctx, input }) => riskOf().appeal({ accountId: ctx.principal.userId, text: input.text }),
+          refusalOf,
+        ),
       }),
     },
     ops: {
       risk: router({
-        signal: opsProcedure
-          .input(riskSignalInputSchema)
-          .output(riskSignalResultSchema)
-          .mutation(async ({ ctx, input }) => {
-            try {
-              return await riskOf().recordSignal(input, ctx.principal!.userId);
-            } catch (err) {
-              mapError(err);
-            }
-          }),
+        signal: mountRecord(
+          CAMPAIGNS_OPS_RISK_SIGNAL,
+          async ({ ctx, input }) => {
+            requireOpsMfa(ctx);
+            return riskOf().recordSignal(input, ctx.principal.userId);
+          },
+          refusalOf,
+        ),
         queue: mountRecord(
           CAMPAIGNS_OPS_RISK_QUEUE,
           async ({ ctx }) => {

@@ -14,6 +14,9 @@ import '../options.css';
 import { SocialPanel } from '../DeskSocial';
 import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
+import { Depth } from '../../summit/Depth';
+import { DepthTape } from '../../summit/DepthTape';
+import { useSummit } from '../../summit/summit-context';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
@@ -69,14 +72,15 @@ export function PanelBody({
   orderShown: string | null;
 }) {
   const { t } = perpsCopy.useCopy();
+  const summit = useSummit();
   return panel.type === 'watchlist' ? (
     <PortalContainer container={layer}>
       <DeskMarkets
         status={parts.status}
         listing={parts.listing}
         perps={parts.perps}
-        market={parts.market}
-        choose={parts.choose}
+        market={shown}
+        choose={choose}
         kind={parts.kind}
         keys={keys}
         list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
@@ -156,15 +160,27 @@ export function PanelBody({
     )
   ) : panel.type === 'depth' || panel.type === 'tape' ? (
     <WithLayers parts={parts} shown={shown}>
-      {(layers) => (
-        <BookColumn
-          id={bookId}
-          market={shown}
-          venueName={parts.status.venue.displayName}
-          layers={layers}
-          only={panel.type === 'depth' ? 'book' : 'tape'}
-        />
-      )}
+      {(layers) => {
+        const column = { id: bookId, market: shown, venueName: parts.status.venue.displayName, layers };
+        if (!summit) return <BookColumn {...column} only={panel.type === 'depth' ? 'book' : 'tape'} />;
+        return (
+          <PortalContainer container={layer}>
+            {panel.type === 'depth' ? (
+              <Depth
+                {...column}
+                kept={panel.settings.depth}
+                keep={(next) => setDesk(withSettings(desk, panel.id, { depth: { ...next } }))}
+              />
+            ) : (
+              <DepthTape
+                {...column}
+                kept={panel.settings.tape}
+                keep={(next) => setDesk(withSettings(desk, panel.id, { tape: { ...next } }))}
+              />
+            )}
+          </PortalContainer>
+        );
+      }}
     </WithLayers>
   ) : (
     <>

@@ -18,7 +18,7 @@ export type IdentityGroundingHonesty =
   | { readonly status: 'absent'; readonly code: typeof IDENTITY_GROUNDING_UNWIRED }
   | { readonly status: 'configured'; readonly code: typeof IDENTITY_GROUNDING_UNPROBED };
 
-export function identityGroundingHonesty(secret: string | undefined | null): IdentityGroundingHonesty {
+function identityGroundingHonesty(secret: string | undefined | null): IdentityGroundingHonesty {
   if (!identitySecretSet(secret)) return { status: 'absent', code: IDENTITY_GROUNDING_UNWIRED };
   return { status: 'configured', code: IDENTITY_GROUNDING_UNPROBED };
 }

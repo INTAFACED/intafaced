@@ -4,6 +4,10 @@ import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafa
 import { venueOrderLabelsRouter } from './order-labels-router.js';
 import { entryExitsRouter } from './entry-exits-router.js';
 import { tradeJournalRouter } from './trade-journal-router.js';
+import { coolDownRouter } from './cool-down-router.js';
+import { dailyLossRouter } from './daily-loss-router.js';
+import { profitLockRouter } from './profit-lock-router.js';
+import { tradeLimitRouter } from './trade-limit-router.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -119,5 +123,59 @@ describe('the trade journal admits the trading checks’ clear, as the REST door
   it('still refuses a cleared person where the trade rule asks more than basic', async () => {
     const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none', trd: true }, 'GB'));
     await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+describe('a person’s own venue limits admit the trading checks’ clear, as the order door does (project-state#4973)', () => {
+  const scopes: Principal['scopes'] = ['trade:read', 'trade:write'];
+  const refused = { code: 'FORBIDDEN', cause: { code: 'denied.kyc_required' } };
+  type Caller = ReturnType<typeof as>;
+  const doors: ReadonlyArray<[string, string, (ctx: Caller) => ReadonlyArray<() => Promise<unknown>>]> = [
+    [
+      'the daily loss limit',
+      'trade.daily_loss_unavailable',
+      (ctx) => {
+        const c = dailyLossRouter(null).createCaller(ctx);
+        return [() => c.get({ owner: OWNER }), () => c.set({ owner: OWNER, mode: 'blocking', limit: '10' }), () => c.off({ owner: OWNER })];
+      },
+    ],
+    [
+      'the cool-down after a loss',
+      'trade.cool_down_unavailable',
+      (ctx) => {
+        const c = coolDownRouter(null).createCaller(ctx);
+        return [() => c.get({ owner: OWNER }), () => c.set({ owner: OWNER, mode: 'blocking', minutes: 5 }), () => c.off({ owner: OWNER })];
+      },
+    ],
+    [
+      'the trade limit',
+      'trade.trade_limit_unavailable',
+      (ctx) => {
+        const c = tradeLimitRouter(null).createCaller(ctx);
+        return [
+          () => c.get({ owner: OWNER }),
+          () => c.set({ owner: OWNER, mode: 'blocking', perHour: 5, perDay: null }),
+          () => c.off({ owner: OWNER }),
+        ];
+      },
+    ],
+    [
+      'the profit lock',
+      'trade.profit_lock_unavailable',
+      (ctx) => {
+        const c = profitLockRouter(null).createCaller(ctx);
+        return [() => c.get({ owner: OWNER })];
+      },
+    ],
+  ];
+
+  // Catches: a risk limit asking for the raw identity tier again, so a person who may trade cannot read or set it; the types and the registry accept either guard.
+  it.each(doors)('%s: reaches a person cleared for trading alone, and no one else', async (_name, unavailable, calls) => {
+    for (const call of calls(as({ tier: 'none', trd: true, scopes })))
+      await expect(call()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE', cause: { code: unavailable } });
+    for (const call of calls(as({ tier: 'none', scopes }))) await expect(call()).rejects.toMatchObject(refused);
+    for (const call of calls(as({ tier: 'none', trd: true, scopes }, 'GB')))
+      await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    for (const call of calls(as({ tier: 'full', scopes: [] }))) await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

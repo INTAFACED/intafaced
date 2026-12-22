@@ -557,6 +557,7 @@ describe('a caller can tell the failures apart', () => {
       'pay.refund_exceeds_captured',
       'pay.nothing_captured',
       'pay.refund_in_flight',
+      'pay.refund_disputed',
       'pay.settlement_in_flight',
       'pay.settlement_desynced',
       'pay.invalid_transition',
@@ -578,6 +579,7 @@ describe('a caller can tell the failures apart', () => {
       ...admissionCases,
       ['pay.refund_id_conflict', 'CONFLICT'],
       ['pay.refund_id_spent', 'CONFLICT'],
+      ['pay.refund_disputed', 'CONFLICT'],
       ['pay.refund_id_required', 'BAD_REQUEST'],
       ['pay.invalid_refund_id', 'BAD_REQUEST'],
     ] as const;

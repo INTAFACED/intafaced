@@ -24,6 +24,7 @@ import {
   venuePace,
   venueRecord,
 } from './venue.mjs';
+import { closedWholeInPanel, openHistoryInPnlLayout } from './closed-in-view.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
 import { grouped } from './home-steps.mjs';
@@ -126,7 +127,14 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
-recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
+// A worker started again after a failed step finds the desk on the layout #9 left, which has no market list to record from,
+// and the desk's reads are already in the recording: it only waits out the weight the failed step spent.
+if (venue.kind === 'hl-testnet' && process.env.JOURNEY_RUN_ID && run.read().openedAt)
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    await venueMinutePassed(Date.now());
+  });
+else recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
 
 /**
  * TEST setup, not a journey step: on Hyperliquid (live or replayed) the account holds an asset besides the contract's
@@ -304,6 +312,7 @@ async function closedRow(page, closing) {
 
 /** Isolated margin at LEVERAGE times, signed by what signs the venue's actions, and accepted by the venue. */
 async function setLeverage(page) {
+  await page.getByTestId('venue-ticket-leverage-change').click();
   const margin = page.getByTestId('venue-margin');
   await margin.locator('[data-mode="isolated"] input').check();
   await margin.getByRole('textbox', { name: 'Leverage (times)', exact: true }).fill(LEVERAGE);
@@ -512,6 +521,9 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   if (sessionVenue) await startVenueSession(page);
 
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
+  // The close is judged inside the positions room. #9 chose that layout as its last act, and a page that closes at once
+  // may not have saved the choice, so this step chooses it itself.
+  await openPositionsRoom(page, row(page), ['size']);
   const close = row(page).getByTestId('venue-close');
   const submits = [];
   page.on('response', (res) => {
@@ -586,7 +598,7 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(sizes.map(fromUnits).sort()).toEqual([part, rest].sort());
   expect(fromUnits(sizes.reduce((t, x) => t + x, 0n))).toBe(fromUnits(toUnits(size)));
   const realised = closing.reduce((t, f) => t + toUnits(f.realisedPnl), 0n);
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'History', exact: true }).click();
+  await openHistoryInPnlLayout(page);
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
     await expect(shown).toBeVisible({ timeout: 20_000 });
@@ -617,23 +629,12 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   }
   expect(await person.balances()).toEqual(ledgerBefore);
   // The picture is of the full close's result and the two closes' own results that sum to it: the closed position's row at
-  // the top of the panel (under its headings where the panel is tall enough for them too), its closing fills under it,
-  // each whole inside the panel.
-  const whole = async (line) =>
-    line.evaluate((el) => {
-      let box = el.parentElement;
-      while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-      const r = el.getBoundingClientRect();
-      const edge = box ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-      return r.top >= edge.top - 0.5 && r.bottom <= edge.bottom + 0.5 && r.bottom <= innerHeight + 0.5;
-    });
-  const closingRows = closing.map((f) => page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`));
-  await page.getByTestId('venue-history').evaluate((history) => history.scrollIntoView({ block: 'start' }));
-  const all = async () => (await Promise.all([closed, ...closingRows].map(whole))).every(Boolean);
-  if (!(await all())) await closed.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect.poll(() => whole(closed), { message: 'the closed position whole in the panel' }).toBe(true);
-  for (const [i, line] of closingRows.entries())
-    await expect.poll(() => whole(line), { message: `closing fill ${closing[i].fillId} whole in the panel` }).toBe(true);
+  // the top of the panel, its closing fills under it, however many parts the venue filled each close in, all whole.
+  await closedWholeInPanel(
+    page,
+    closed,
+    closing.map((f) => ({ fillId: f.fillId, line: page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`) })),
+  );
   await stepPicture();
 });
 

@@ -110,14 +110,14 @@ describe('a stop-loss resting on the venue', () => {
       ),
     );
     const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
-    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe('Stop loss: armed, triggers at 95 on the mark price');
+    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe('Stop loss at 95: armed (mark price)');
   });
 
   // Catches: a cancelled stop still read as armed among the finished orders; the venue keeps its trigger as waiting, so only the words show it.
   it('Finished orders never call a cancelled stop armed', () => {
     act(() => root.render(<OrdersTable orders={null} finished={[{ ...stop, status: 'canceled' }]} onCancel={() => {}} />));
     const words = document.body.querySelector(`[data-client-order-id="${STOP}"] [data-cell="type"]`)?.textContent;
-    expect(words).toBe('Stop loss: no longer armed, was set at 95 on the mark price');
+    expect(words).toBe('Stop loss at 95: no longer armed (mark price)');
   });
 
   it('Edit shows its trigger, and moving it keeps it a trigger order on the venue', async () => {

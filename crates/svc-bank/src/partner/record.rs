@@ -5,7 +5,7 @@ use service_kit::server::Response;
 use service_kit::time::Instant;
 
 use super::compliance::REQUIREMENTS;
-use super::{AccountRef, LABEL, Move, TestPartner};
+use super::{AccountRef, Move, TestPartner, label};
 use crate::errors::Refusal;
 use crate::partner_account::account_details::test_set;
 
@@ -106,7 +106,7 @@ pub fn answer(
                         "venue",
                         Json::obj([
                             ("id", Json::str(RECORD_ID)),
-                            ("displayName", Json::str(LABEL)),
+                            ("displayName", Json::str(label())),
                         ]),
                     ),
                 ]),

@@ -17,21 +17,12 @@ export const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
 
 export const DEPTH_BINARY_UNAVAILABLE = 'depth.binary_unavailable' as const;
 
-export const DEPTH_SBE_UNAVAILABLE = 'depth.sbe_unavailable' as const;
-
-export const DEPTH_ENTITLEMENT_UNAUTHORIZED = 'depth.entitlement_unauthorized' as const;
-
 export const DEPTH_PUSH_UNAVAILABLE = 'depth.push_unavailable' as const;
 
 export const DEPTH_TRANSPORT_POLL = 'poll' as const;
 export const TRADES_TRANSPORT_PUSH = 'push' as const;
 
-export type MarketDataFeedRefuseCode =
-  | typeof DEPTH_L3_UNAVAILABLE
-  | typeof DEPTH_BINARY_UNAVAILABLE
-  | typeof DEPTH_SBE_UNAVAILABLE
-  | typeof DEPTH_ENTITLEMENT_UNAUTHORIZED
-  | typeof DEPTH_PUSH_UNAVAILABLE;
+export type MarketDataFeedRefuseCode = typeof DEPTH_L3_UNAVAILABLE | typeof DEPTH_BINARY_UNAVAILABLE | typeof DEPTH_PUSH_UNAVAILABLE;
 
 export const MARKET_DATA_FEED_REFUSE_HTTP = 409 as const;
 
@@ -62,18 +53,6 @@ const BINARY_TOKENS = new Set(['sbe', 'binary', 'sbe-like', 'sbe_like']);
 
 const PUSH_TOKENS = new Set(['push', 'engine-push', 'engine_push', 'live-push', 'live_push']);
 
-const UNAUTHORIZED_ENTITLEMENT = new Set([
-  'l4',
-  'mbo-l4',
-  'maker',
-  'maker-id',
-  'maker_id',
-  'maker-identity',
-  'maker_identity',
-  'public-maker',
-  'attribution',
-]);
-
 function normToken(raw: string | null | undefined): string {
   return (raw ?? '').trim().toLowerCase();
 }
@@ -98,10 +77,6 @@ function anyAlias(params: URLSearchParams, keys: readonly string[], match: (valu
 
 function flagOn(params: URLSearchParams, key: string): boolean {
   return params.getAll(key).includes('1');
-}
-
-function isL3Ask(params: URLSearchParams): boolean {
-  return isNativeL3Ask(params) || isQueueProbabilityAsk(params);
 }
 
 export function isNativeL3Ask(params: URLSearchParams): boolean {
@@ -146,31 +121,9 @@ function isDepthPushAsk(params: URLSearchParams): boolean {
   );
 }
 
-export function isPublicSbeL2Ask(params: URLSearchParams): boolean {
-  if (isL3Ask(params)) return false;
-  const channel = firstParam(params, ['channel']);
-  if (channel === 'trades') return false;
-  return isBinaryAsk(params);
-}
-
-export function sbeL2EntitlementRefuse(params: URLSearchParams): typeof DEPTH_ENTITLEMENT_UNAUTHORIZED | null {
-  const levelKeys = ['level', 'book', 'dataLevel', 'data_level'] as const;
-  const productKeys = ['product', 'as', 'name'] as const;
-  if (
-    anyAlias(params, ['channel'], (value) => UNAUTHORIZED_ENTITLEMENT.has(value)) ||
-    anyAlias(params, levelKeys, (value) => UNAUTHORIZED_ENTITLEMENT.has(value) || value === '4') ||
-    anyAlias(params, productKeys, (value) => UNAUTHORIZED_ENTITLEMENT.has(value)) ||
-    flagOn(params, 'l4') ||
-    flagOn(params, 'maker')
-  ) {
-    return DEPTH_ENTITLEMENT_UNAUTHORIZED;
-  }
-  return null;
-}
-
 export function marketDataFeedRefuse(
   params: URLSearchParams,
-  opts: { readonly allowPublicSbeL2?: boolean; readonly allowNativeL3?: boolean } = {},
+  opts: { readonly allowNativeL3?: boolean } = {},
 ): MarketDataFeedRefuseCode | null {
   if (isQueueProbabilityAsk(params)) return DEPTH_L3_UNAVAILABLE;
   if (isDepthPushAsk(params)) return DEPTH_PUSH_UNAVAILABLE;
@@ -179,7 +132,6 @@ export function marketDataFeedRefuse(
     if (isBinaryAsk(params)) return DEPTH_BINARY_UNAVAILABLE;
     return null;
   }
-  if (opts.allowPublicSbeL2 && isPublicSbeL2Ask(params)) return null;
   if (isBinaryAsk(params)) return DEPTH_BINARY_UNAVAILABLE;
   return null;
 }
@@ -190,12 +142,6 @@ function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
   }
   if (code === DEPTH_PUSH_UNAVAILABLE) {
     return 'depth and native L3 are polled from matching HTTP; poll is not push';
-  }
-  if (code === DEPTH_SBE_UNAVAILABLE) {
-    return 'Real Logic SBE 1.39.0 is not linked; JSON L2 is not SBE';
-  }
-  if (code === DEPTH_ENTITLEMENT_UNAUTHORIZED) {
-    return 'this L2 SBE tape is not entitled for L4 / public maker identity';
   }
   return 'binary/SBE feed does not exist; JSON depth is not binary';
 }
@@ -232,8 +178,6 @@ const GATEWAY_DEPTH_REFUSE_CODES = [
   DEPTH_ENGINE_UNAVAILABLE,
   DEPTH_L3_UNAVAILABLE,
   DEPTH_BINARY_UNAVAILABLE,
-  DEPTH_SBE_UNAVAILABLE,
-  DEPTH_ENTITLEMENT_UNAUTHORIZED,
   DEPTH_PUSH_UNAVAILABLE,
   DEPTH_MARKET_HALTED,
   DEPTH_VENUE_HALTED,
@@ -277,8 +221,7 @@ export function describeGatewayPolicy() {
     noSynthesizeL3FromL2: true as const,
     noPretendJsonIsBinary: true as const,
     l3FeedPublished: true as const,
-    binaryFeedPublished: true as const,
-    l2SbeFeedPublished: true as const,
+    binaryFeedPublished: false as const,
     depthTransport: DEPTH_TRANSPORT_POLL,
     l3Transport: DEPTH_TRANSPORT_POLL,
     tradesTransport: TRADES_TRANSPORT_PUSH,

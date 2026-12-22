@@ -6,6 +6,7 @@ useDemoNode();
 test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom keys take the redesign’s measures', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openDesk(page, 1710, 985);
+  await page.getByTestId('venue-book-tape-toggle').click();
   const book = page.getByTestId('venue-book-tape');
   await expect(book.getByTestId('perps-book-row').first()).toBeVisible();
 
@@ -47,9 +48,9 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
   expect(
     m.zoom.map((key) => Math.round(key.width)),
     at,
-  ).toEqual([34, 33]);
+  ).toEqual([28, 27]);
   for (const key of m.zoom) {
-    expect(key.height, at).toBeCloseTo(34, 0);
+    expect(key.height, at).toBeCloseTo(28, 0);
     expect(key.fades, at).toBe(false);
   }
 
@@ -66,4 +67,43 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
     await page.mouse.up();
     await expect(book.getByTestId('perps-book-row')).toHaveCount(10);
   }
+});
+
+// Catches: the book inside a chart inherited the old solid button colours even though the standalone ladder and prices had changed.
+test('the chart book keeps Obsidian actions distinct from candle colours, including hover and keyboard focus', async ({ page }) => {
+  await openDesk(page, 1710, 985);
+  await page.getByTestId('venue-book-tape-toggle').click();
+  const book = page.getByTestId('venue-book-tape');
+  await expect(book.getByTestId('perps-book-long-limit')).toBeEnabled();
+  const palette = await book.evaluate((el) => {
+    const probe = document.createElement('span');
+    el.append(probe);
+    const read = (value) => {
+      probe.style.color = value;
+      return getComputedStyle(probe).color;
+    };
+    const pair = (side) => ({
+      ink: read(`var(--ds-summit-${side})`),
+      tint: read(`color-mix(in srgb, var(--ds-summit-${side}) 9%, transparent)`),
+    });
+    const colours = { bid: pair('bid'), ask: pair('ask'), on: read('var(--lit-on-market)') };
+    probe.remove();
+    return colours;
+  });
+  for (const name of ['long', 'short', 'long-limit']) {
+    const key = book.getByTestId('perps-book-' + name);
+    const { ink, tint } = name === 'short' ? palette.ask : palette.bid;
+    await expect(key).toHaveCSS('color', ink);
+    await expect(key).toHaveCSS('background-color', tint);
+    await key.hover();
+    await expect(key).toHaveCSS('background-color', ink);
+    await expect(key).toHaveCSS('color', palette.on);
+    await page.mouse.move(1, 1);
+  }
+  await book.getByTestId('perps-book-short').focus();
+  await page.keyboard.press('Tab');
+  const limit = book.getByTestId('perps-book-long-limit');
+  await expect(limit).toBeFocused();
+  await expect(limit).toHaveCSS('background-color', palette.bid.ink);
+  await expect(limit).toHaveCSS('color', palette.on);
 });

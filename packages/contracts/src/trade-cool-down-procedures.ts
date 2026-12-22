@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, type Refusals } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
-const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
-const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as const;
+const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
+const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
 
 const owner = z.string().max(64);
 

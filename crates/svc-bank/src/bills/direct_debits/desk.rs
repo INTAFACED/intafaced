@@ -96,7 +96,7 @@ pub fn view(report: Option<&DebitReport>, details: &BTreeMap<String, Mandate>) -
     Json::obj([(
         "partner",
         Json::obj([
-            ("label", Json::str(crate::partner::LABEL)),
+            ("label", Json::str(crate::partner::label())),
             ("asOf", Json::str(report.as_of.iso())),
             ("mandates", Json::Array(mandates)),
             (

@@ -98,7 +98,7 @@ export function DayCalendar({
           <ChevronRight size={16} aria-hidden="true" />
         </Button>
       </div>
-      <ReadProblem failure={read.failure} venueName={status.venue.displayName} />
+      <ReadProblem failure={read.failure} venueName={status.venue.displayName} retry={read.reload} />
       {asset === null ? <p className="pdl-note">{t('Calendar no asset')}</p> : null}
       {asset !== null && !read.data && !read.failure ? (
         <p className="pdl-note" role="status">

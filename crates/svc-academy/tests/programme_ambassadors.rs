@@ -1077,7 +1077,7 @@ fn a_malformed_law_refuses_closed_and_check_laws_names_it_at_boot() {
     }
 }
 
-const SOURCES: [(&str, &str); 9] = [
+const SOURCES: [(&str, &str); 8] = [
     (
         "mod.rs",
         include_str!("../src/programme/ambassadors/mod.rs"),
@@ -1101,10 +1101,6 @@ const SOURCES: [(&str, &str); 9] = [
     (
         "limits.rs",
         include_str!("../src/programme/ambassadors/limits.rs"),
-    ),
-    (
-        "memory.rs",
-        include_str!("../src/programme/ambassadors/memory.rs"),
     ),
     ("pg.rs", include_str!("../src/programme/ambassadors/pg.rs")),
     (

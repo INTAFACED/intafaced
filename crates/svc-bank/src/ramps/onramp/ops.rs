@@ -192,7 +192,7 @@ fn fees_not_known(d: &Deps<'_>, limit: i64) -> Result<Json, Refusal> {
         .partner
         .partner
         .as_ref()
-        .map_or(Json::Null, |_| Json::str(crate::partner::LABEL));
+        .map_or(Json::Null, |_| Json::str(crate::partner::label()));
     Ok(Json::obj([
         ("testPartner", label),
         ("rows", Json::Array(rows)),

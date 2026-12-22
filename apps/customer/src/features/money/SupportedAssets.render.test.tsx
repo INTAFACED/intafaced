@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { TestSessionProvider } from '../session';
 import { SupportedAssetsView } from './SupportedAssets';
+import { useSupportedAssets } from './supported-assets-reads';
 import { venueDepositRouteSchema } from '@intafaced/contracts/protocol-venue-account';
 import type { SupportedAsset } from './supported-assets-reads';
 
@@ -22,10 +23,10 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function mount(node: React.ReactNode) {
+async function mount(node: React.ReactNode, api: object = {}) {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<TestSessionProvider value={{ userId: 'u1', api: {} }}>{node}</TestSessionProvider>));
+  await act(async () => mounted.render(<TestSessionProvider value={{ userId: 'u1', api }}>{node}</TestSessionProvider>));
 }
 const row = (id: string) => host.querySelector(`tr[data-asset="${id}"]`)!;
 
@@ -44,7 +45,41 @@ const asset = (over: Partial<SupportedAsset>): SupportedAsset => ({
 });
 const ready = (assets: SupportedAsset[]) => ({ status: 'ready', data: { assets } }) as const;
 
+function ListedIds() {
+  const { resource } = useSupportedAssets();
+  return <p data-testid="ids">{resource.status === 'ready' ? resource.data.assets.map((a) => a.assetId).join(',') : resource.status}</p>;
+}
+
 describe('supported assets and networks', () => {
+  // Catches: the list naming a retired coin to someone with no history in it, as the beta named its retired TEST coin
+  // to every tester; the registry keeps a retired row for good, and no type or schema says whose history a row needs.
+  it('lists a retired asset only to someone with history in it, and keeps one whose history could not be read', async () => {
+    const asked: string[] = [];
+    const call = async (record: { path: string }, input: unknown) => {
+      if (record.path === 'assets.list')
+        return {
+          ok: true,
+          data: {
+            assets: [
+              asset({ assetId: asAssetId('OLD'), allowedActions: [], state: 'retired' }),
+              asset({}),
+              asset({ assetId: asAssetId('GONE'), allowedActions: [], state: 'retired' }),
+              asset({ assetId: asAssetId('DOWN'), allowedActions: [], state: 'retired' }),
+            ],
+          },
+        };
+      const assetId = typeof input === 'object' && input !== null && 'assetId' in input ? String(input.assetId) : '';
+      asked.push(`${record.path}:${assetId}`);
+      if (assetId === 'DOWN') return { ok: false, reason: 'unreachable', message: 'down' };
+      const items = assetId === 'OLD' ? [{ id: 'l1', kind: 'deposit', direction: 'in', asset: 'OLD', amount: '5' }] : [];
+      return { ok: true, data: { items, nextCursor: null } };
+    };
+    await mount(<ListedIds />, { call });
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="ids"]')!.textContent).not.toBe('loading'));
+    expect(host.querySelector('[data-testid="ids"]')!.textContent).toBe('OLD,USDT,DOWN');
+    expect(asked.sort()).toEqual(['activity.list:DOWN', 'activity.list:GONE', 'activity.list:OLD']);
+  });
+
   it('while the venue door has not answered, no history link is offered: it could still open the wrong history (#11288)', async () => {
     const assets = ready([
       asset({ assetId: asAssetId('OLD'), networks: [], defaultNetworkId: null, allowedActions: [], state: 'retired' }),

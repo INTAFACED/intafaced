@@ -6,7 +6,7 @@ import type { FounderApprovalDestination, FounderApprovalQueueItem, PayoutApprov
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { requireDualControl, DualControlError } from '../dual-control.js';
-import { payoutPayloadHash, voidStaleApprovals, type PayoutPayload } from './approval-gate.js';
+import { approvalBindsItsColumns, payoutPayloadHash, voidStaleApprovals, type PayoutPayload } from './approval-gate.js';
 import { writeAudit } from './audit.js';
 import type { ControlAccessPorts } from './access.js';
 import { ControlError } from './errors.js';
@@ -152,10 +152,14 @@ export class ApprovalService {
       return updated[0]!;
     }
     const current = await this.currentPayload(tx, row);
-    if (!current || payoutPayloadHash(current) !== row.payload_hash) {
+    const unbound = !approvalBindsItsColumns(row);
+    if (unbound || !current || payoutPayloadHash(current) !== row.payload_hash) {
+      const reason = unbound
+        ? 'the stored amount, rail or destination does not match what the approval is bound to'
+        : 'amount, rail or destination changed after the request';
       const updated = await tx<ApprovalRow[]>`
         UPDATE pay.control_payout_approvals
-           SET status = 'voided', void_reason = 'amount, rail or destination changed after the request', decided_at = now()
+           SET status = 'voided', void_reason = ${reason}, decided_at = now()
          WHERE id = ${row.id} RETURNING *
       `;
       await writeAudit(tx, {
@@ -165,7 +169,7 @@ export class ApprovalService {
         kind: 'payout.approval_voided',
         outcome: 'voided',
         actorId: 'system:approvals',
-        reason: 'amount, rail or destination changed after the request',
+        reason,
       });
       return updated[0]!;
     }

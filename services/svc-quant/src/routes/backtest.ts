@@ -18,11 +18,12 @@ import {
   QuantError,
 } from '../errors.js';
 import { QUANT_RUN_LABEL_MAX } from '@intafaced/contracts/quant-algo';
-import { publicJurisdictionProcedure, router } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   QUANT_BACKTEST_ACCOUNT_RULES,
   QUANT_BACKTEST_FEE,
+  QUANT_BACKTEST_GET,
   QUANT_BACKTEST_HISTORY,
   QUANT_BACKTEST_MONTE_CARLO,
   QUANT_BACKTEST_RENAME,
@@ -41,10 +42,7 @@ import { reportOf } from '../report/document.js';
 import { trackRun } from '../runs/track.js';
 import { verdictCriteriaOf } from '../lifecycle/gate.js';
 import { withQuantSpan } from '../tracing.js';
-import { z } from 'zod';
-import { quantRefusal, toTrpc, runDetailOutput, accountField, missingStrategy, type QuantCore } from './core.js';
-
-const inlineSchema1 = z.object({ runId: z.string().min(1), ...accountField });
+import { quantRefusal, toTrpc, missingStrategy, type QuantCore } from './core.js';
 
 export function backtestRoutes(core: QuantCore) {
   const {
@@ -130,10 +128,9 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    get: publicJurisdictionProcedure('quant', 'fiat')
-      .input(inlineSchema1)
-      .output(runDetailOutput)
-      .query(async ({ input, ctx }) => {
+    get: mountRecord(
+      QUANT_BACKTEST_GET,
+      async ({ input, ctx }) => {
         try {
           const userId = accountOf(ctx, input.accountId);
           const row = await runs.get({ userId, id: input.runId });
@@ -165,7 +162,9 @@ export function backtestRoutes(core: QuantCore) {
         } catch (err) {
           toTrpc(err);
         }
-      }),
+      },
+      quantRefusal,
+    ),
 
     fee: mountRecord(
       QUANT_BACKTEST_FEE,

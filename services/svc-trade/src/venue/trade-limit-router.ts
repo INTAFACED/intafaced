@@ -3,6 +3,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { TRADE_LIMIT_GET, TRADE_LIMIT_OFF, TRADE_LIMIT_SET } from '@intafaced/contracts/trade-limit-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { TradeLimitError, type VenueTradeLimits } from './trade-limit.js';
+import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<TradeLimitError['code'], TRPCError['code']> = {
   'trade.trade_limit_unavailable': 'SERVICE_UNAVAILABLE',
@@ -20,6 +21,8 @@ const refusalOf: RefusalOf = (err) => {
   return e ? { code: e.code, error: new TRPCError({ code: STATUS[e.code], message: e.message, cause: e }) } : undefined;
 };
 
+const guards = { refusalOf, checks: venueChecks };
+
 export function tradeLimitRouter(limits: VenueTradeLimits | null | undefined) {
   const call = async <T>(fn: (l: VenueTradeLimits) => Promise<T>): Promise<T> => {
     if (!limits)
@@ -27,8 +30,8 @@ export function tradeLimitRouter(limits: VenueTradeLimits | null | undefined) {
     return fn(limits);
   };
   return router({
-    get: mountRecord(TRADE_LIMIT_GET, ({ ctx, input }) => call((l) => l.get(ctx.principal, input.owner)), refusalOf),
-    set: mountRecord(TRADE_LIMIT_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), refusalOf),
-    off: mountRecord(TRADE_LIMIT_OFF, ({ ctx, input }) => call((l) => l.off(ctx.principal, input.owner)), refusalOf),
+    get: mountRecord(TRADE_LIMIT_GET, ({ ctx, input }) => call((l) => l.get(ctx.principal, input.owner)), guards),
+    set: mountRecord(TRADE_LIMIT_SET, ({ ctx, input }) => call((l) => l.set(ctx.principal, input)), guards),
+    off: mountRecord(TRADE_LIMIT_OFF, ({ ctx, input }) => call((l) => l.off(ctx.principal, input.owner)), guards),
   });
 }

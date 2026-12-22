@@ -4,6 +4,9 @@ import { HOME_LINKS } from './links';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
+  Key,
+  ChipGroup,
+  useAppProduct,
   Col,
   Ledger,
   LedgerLine,
@@ -21,7 +24,7 @@ import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
 import { commandCopy } from './command-copy';
 import { MoveMoneySheet, type DrawnFace, type MoveStart } from '../../money';
-import { ValueChart, ValueRanges, useValueRange } from './ValueChart';
+import { BalanceHistory, PeriodCaption, PeriodChange, TradingProfit, ValueChart, ValueRanges, useValueRange } from './ValueChart';
 import { OpenPositions, PositionsPreview } from './HomeRail';
 import { HomeMarkets } from './HomeMarkets';
 import { ActivityPanel } from './ActivityPanel';
@@ -48,11 +51,13 @@ import { NextStep, NextSteps } from './NextStep';
 import { useRecentActivityLimit } from './recent-activity-limit';
 import {
   ConnectCard,
+  ConnectKeys,
   StandingFigure,
   StandingScope,
   StandingSpendable,
   useHomeSpendable,
   useHomeValuationUnavailable,
+  useHomeOwner,
   useHomeStanding,
   useHomeStart,
   useLaunchVenue,
@@ -61,7 +66,7 @@ import { useNeedsYou, WorkListView } from './WorkList';
 import { useWorkList } from './work-list-data';
 import { TotalUnitNote } from './TotalFigure';
 import { useStartedTile } from './started-data';
-import { CustomiseHome } from './CustomiseHome';
+import { useCustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { useLatestNotice } from './HomeInbox';
 import { useBackupReminder } from './BackupReminder';
@@ -73,6 +78,7 @@ import { AppState, Shown, moveText, trendOf } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
 import '@intafaced/ui/app/parts-home.css';
 import './command.css';
+import { HomeDesk, type DeskView } from './HomeDesk';
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused' | 'verify';
@@ -83,7 +89,7 @@ const ACTIONS_FOR: Record<ActionMode, readonly ActionId[]> = {
   verify: [],
 };
 
-function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveStart) => void }) {
+function HomeActions({ mode, onMove, inline }: { inline?: boolean; mode: ActionMode; onMove: (start: MoveStart) => void }) {
   const { t } = commandCopy.useCopy();
   const all: Record<ActionId, QuickAction<ActionId>> = {
     deposit: { id: 'deposit', label: t('Deposit'), icon: 'deposit', onPress: () => onMove('deposit') },
@@ -95,7 +101,15 @@ function HomeActions({ mode, onMove }: { mode: ActionMode; onMove: (start: MoveS
   if (live.length === 0) return null;
   return (
     <div data-testid="home-actions" data-count={live.length}>
-      <ActionBar actions={live} />
+      {inline ? (
+        live.map((action) => (
+          <Key key={action.id} type="button" variant="quiet" onPress={action.onPress}>
+            {action.label}
+          </Key>
+        ))
+      ) : (
+        <ActionBar actions={live} />
+      )}
     </div>
   );
 }
@@ -128,6 +142,7 @@ function StandingChange({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const home = homeCopy.useCopy();
   const { timeZone } = usePreferences();
+  const desktop = useAppProduct() === 'desktop';
   const standing = useHomeStanding();
   const valuation = standing?.valuation ?? null;
   if (hidden) return <ChangeLine testId="home-change" usd={null} pct={null} when={null} hidden />;
@@ -145,7 +160,9 @@ function StandingChange({ hidden }: { hidden: boolean }) {
       pct={valuation.change24hPct}
       when={
         valuation.windowStart == null
-          ? home.t('Price moves 24h')
+          ? desktop
+            ? t('Spot day')
+            : home.t('Price moves 24h')
           : home.t('Since {time}', { time: clockTime(valuation.windowStart, timeZone) })
       }
       hidden={hidden}
@@ -247,24 +264,54 @@ function Balance({ portfolio, hidden, drawn }: { portfolio: Loadable<HomePortfol
   );
 }
 
-function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: () => void }) {
+function StandingStrip({ hidden, onSpendable, inline }: { hidden: boolean; onSpendable: () => void; inline?: boolean }) {
   const { t } = commandCopy.useCopy();
   const standing = useHomeStanding();
   const spendable = useHomeSpendable();
   const valuationUnavailable = useHomeValuationUnavailable();
   const home = homeCopy.useCopy();
   if (!standing) return null;
+  const wallet = dec(standing.parts.find((p) => p.id === 'wallet')?.valueUsd);
+  const venue = dec(standing.parts.find((p) => p.id === 'venue')?.valueUsd);
+  const split =
+    !hidden &&
+    !standing.reading &&
+    !standing.unread.length &&
+    wallet !== null &&
+    venue !== null &&
+    wallet >= 0n &&
+    venue >= 0n &&
+    wallet + venue > 0n
+      ? (wallet * 10000n) / (wallet + venue)
+      : null;
   const items = (['wallet', 'venue'] as const).flatMap((id) => {
     const part = standing.parts.find((p) => p.id === id);
     if (!part) return [];
     const word =
-      part.state === 'unread' || (part.rows.length === 0 && part.missing.length > 0)
+      part.state === 'unread' || (part.rows.length === 0 && part.missing.length + part.elsewhere.length > 0)
         ? t('Not read')
         : part.state === 'reading'
           ? t('Reading')
           : part.rows.length > 0 && part.valueUsd === null
             ? t('Not valued')
             : null;
+    if (inline) {
+      const value = (
+        <>
+          <span>{id === 'wallet' ? t('Your wallet') : t('Trading account')}</span>
+          <strong>{!hidden && word ? word : <Shown value={num.money(part.valueUsd)} hidden={hidden} />}</strong>
+        </>
+      );
+      return [
+        isHiddenPath('/money') ? (
+          <div key={id}>{value}</div>
+        ) : (
+          <a key={id} href={id === 'wallet' ? '/money?at=wallet' : '/money?at=trading'}>
+            {value}
+          </a>
+        ),
+      ];
+    }
     return [
       <LedgerLine
         key={id}
@@ -278,6 +325,36 @@ function StandingStrip({ hidden, onSpendable }: { hidden: boolean; onSpendable: 
   if (!items.length && !spendable && !valuationUnavailable && !hidden) return null;
   const showSpendable = hidden || spendable || valuationUnavailable;
   const reading = spendable?.parts.some((part) => part.state === 'reading');
+  if (inline)
+    return (
+      <section className="trace-sources" aria-label={t('Where it sits')}>
+        <div className="trace-split">
+          {items}
+          {split !== null && (
+            <svg role="img" aria-label={t('Priced split')} viewBox="0 0 10000 4" preserveAspectRatio="none">
+              <rect width={String(split)} height="4" />
+              <rect x={String(split)} width={String(10000n - split)} height="4" />
+            </svg>
+          )}
+        </div>
+        {showSpendable && (
+          <Key variant="quiet" type="button" data-testid="home-spendable" onPress={onSpendable} disabled={hidden}>
+            <span>{t('Spendable now')}</span>
+            <strong>
+              {hidden || spendable?.total != null ? (
+                <Shown value={num.money(spendable?.total)} hidden={hidden} />
+              ) : !spendable ? (
+                home.t('View sources')
+              ) : reading ? (
+                t('Reading')
+              ) : (
+                t('Not read')
+              )}
+            </strong>
+          </Key>
+        )}
+      </section>
+    );
   return (
     <Ledger
       id="home-money-title"
@@ -337,6 +414,7 @@ function useHomeReads() {
   const showMarkets = !answered || all.length > 0;
 
   const home = useHomeLayout();
+  const customise = useCustomiseHome(home);
   const shows = (id: HomeTileId) => !isHidden(home.layout, id);
   const started = useStartedTile(!hideBalances && shows('started'));
   const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
@@ -355,6 +433,7 @@ function useHomeReads() {
     showMarkets,
     activityLimit,
     home,
+    customise,
     shows,
     started,
     setNeedsYou,
@@ -370,7 +449,8 @@ function useOpened() {
   const [spending, setSpending] = useState(false);
   const [spent, setSpent] = useState(false);
   const [range, setRange] = useValueRange();
-  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange };
+  const [view, setView] = useState<DeskView>('exposure');
+  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView };
 }
 
 export default function Home() {
@@ -397,6 +477,7 @@ function HomeFace({
   showMarkets,
   activityLimit,
   home,
+  customise,
   shows,
   started,
   setNeedsYou,
@@ -408,14 +489,19 @@ function HomeFace({
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
+  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange, view, setView } = opened;
+  const desktop = useAppProduct() === 'desktop';
+  const [profit, setProfit] = useState(false);
   const start = useHomeStart();
+  const owner = useHomeOwner();
   const fresh =
     !hideBalances &&
     (launch
       ? start.state === 'new'
       : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0));
   const refused = launch === null && portfolio.status === 'refused';
+  const setup = fresh || refused;
+  const historyRoom = desktop && !setup;
   const actionMode: ActionMode = refused ? (verifyFirst(portfolio.code) ? 'verify' : 'refused') : fresh ? 'new' : 'normal';
   const arriving = useArriving(fresh);
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
@@ -427,7 +513,7 @@ function HomeFace({
     notice,
     steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
-    connect: start.connect ? <ConnectCard /> : null,
+    connect: start.connect && !historyRoom && !desktop ? <ConnectCard /> : null,
   };
 
   const drawn: DrawnFace = {
@@ -458,8 +544,10 @@ function HomeFace({
             )}
           </section>
           {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-          {started.show ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
-          <CustomiseHome home={home} />
+          {started.show && !(desktop && setup) ? (
+            <GetStarted steps={started.steps} onHide={started.hide} connect={next.connect ? <ConnectKeys variant="lime" /> : null} main />
+          ) : null}
+          {customise}
         </div>
       );
       return where ? (
@@ -475,7 +563,11 @@ function HomeFace({
   };
 
   const panels: Record<HomePanelId, ReactNode> = {
-    work: fresh ? <NextSteps {...next} busiest={busiest} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} /> : <NextStep {...next} />,
+    work: fresh ? (
+      <NextSteps {...next} busiest={busiest} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} started={desktop && started.show} />
+    ) : (
+      <NextStep {...next} part={historyRoom ? 'start' : 'all'} />
+    ),
     markets:
       showMarkets && shows('markets') ? (
         <HomeMarkets
@@ -494,25 +586,40 @@ function HomeFace({
   const [first, second, third] = order.map((id) => panels[id]);
   const stepsInHero = fresh && order[0] === 'work';
 
+  const figure = (
+    <div>
+      {launch ? (
+        <StandingFigure
+          hidden={hideBalances}
+          drawn={drawn}
+          change={
+            historyRoom && !hideBalances ? (
+              <PeriodCaption range={range} fallback={<StandingChange hidden={false} />} />
+            ) : (
+              <StandingChange hidden={hideBalances} />
+            )
+          }
+        />
+      ) : (
+        <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
+      )}
+      {fresh && launch ? (
+        <p className="app-balance__change" data-testid="home-new-line">
+          <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
+        </p>
+      ) : null}
+    </div>
+  );
   const hero = (
     <HeroBalance masked={hideBalances} testId="home-hero" label={command.t('Your balance')}>
-      <div>
-        {launch ? (
-          <StandingFigure hidden={hideBalances} drawn={drawn} change={<StandingChange hidden={hideBalances} />} />
-        ) : (
-          <Balance portfolio={portfolio} hidden={hideBalances} drawn={drawn} />
-        )}
-        {fresh && launch ? (
-          <p className="app-balance__change" data-testid="home-new-line">
-            <span className="app-balance__when">{command.t(arriving ? 'Funds on the way' : 'Nothing here yet')}</span>
-          </p>
-        ) : null}
-      </div>
-      {refused || fresh ? null : <ValueRanges range={range} onRange={setRange} />}
+      {figure}
       {refused || fresh ? null : (
-        <div className="app-history">
-          <ValueChart range={range} hidden={hideBalances} />
-        </div>
+        <BalanceHistory range={range}>
+          <ValueRanges range={range} onRange={setRange} />
+          <div className="app-history">
+            <ValueChart range={range} hidden={hideBalances} />
+          </div>
+        </BalanceHistory>
       )}
       {fresh && arriving ? <Arrival item={arriving} /> : null}
       {stepsInHero ? first : null}
@@ -529,29 +636,103 @@ function HomeFace({
     >
       <AppScope>
         <h1 data-sr-only="">{t('Home')}</h1>
-        <Grid>
-          <Col span={12} stack>
-            <HomeNotices />
-          </Col>
-          <Col span={7} stack="col">
-            {hero}
-            {fresh ? null : (
-              <StandingStrip
-                hidden={hideBalances}
-                onSpendable={() => {
-                  setSpent(true);
-                  setSpending(true);
-                }}
-              />
-            )}
-            {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
-          </Col>
-          <Col span={5} stack="col">
-            {stepsInHero ? null : first}
-            {second}
-            {third}
-          </Col>
-        </Grid>
+        {desktop ? (
+          <BalanceHistory range={range} enabled={!setup}>
+            <HomeDesk
+              view={view}
+              setView={setView}
+              figure={!setup && launch && profit && !hideBalances ? null : figure}
+              hidden={hideBalances}
+              portfolio={portfolio}
+              launch={launch}
+              source={source}
+              markets={markets}
+              tickers={tickers}
+              ranges={<ValueRanges range={range} onRange={setRange} />}
+              series={
+                launch && !hideBalances ? (
+                  <ChipGroup
+                    label={command.t('Chart series')}
+                    chosen={profit ? 'profit' : 'balance'}
+                    options={[
+                      { id: 'balance', label: command.t('Account value') },
+                      { id: 'profit', label: command.t('Profit tab') },
+                    ]}
+                    onChoose={(next) => setProfit(next === 'profit')}
+                  />
+                ) : null
+              }
+              chart={
+                launch && profit && !hideBalances ? (
+                  <TradingProfit
+                    range={range}
+                    hidden={false}
+                    control={<IconKey icon="eye" label={t('Hide balances')} pressed={false} onPress={toggleHidden} />}
+                  />
+                ) : (
+                  <ValueChart range={range} hidden={hideBalances} />
+                )
+              }
+              statement={<PeriodChange range={range} hidden={hideBalances} />}
+              actions={<HomeActions inline mode={actionMode} onMove={setMove} />}
+              balances={
+                <StandingStrip
+                  inline
+                  hidden={hideBalances}
+                  onSpendable={() => {
+                    setSpent(true);
+                    setSpending(true);
+                  }}
+                />
+              }
+              connect={launch && !owner ? <ConnectCard /> : null}
+              notices={
+                <>
+                  <HomeNotices />
+                  {!setup && <NextStep {...next} part="waiting" />}
+                </>
+              }
+              setup={
+                setup
+                  ? {
+                      refused,
+                      arrival: fresh && arriving ? <Arrival item={arriving} /> : null,
+                      steps: started.show ? (
+                        <GetStarted steps={started.steps} onHide={started.hide} connect={null} main moving={busiest} />
+                      ) : null,
+                      positions: fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />,
+                    }
+                  : null
+              }
+              panels={order.map((id) => ({ id, node: panels[id] }))}
+              suggested={moving.volume[0]?.base ?? null}
+            />
+          </BalanceHistory>
+        ) : (
+          <Grid>
+            <Col span={12} stack>
+              <HomeNotices />
+            </Col>
+            <Col span={7} stack="col">
+              {hero}
+              {fresh ? null : (
+                <StandingStrip
+                  hidden={hideBalances}
+                  onSpendable={() => {
+                    setSpent(true);
+                    setSpending(true);
+                  }}
+                />
+              )}
+              {fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />}
+            </Col>
+            <Col span={5} stack="col">
+              {stepsInHero ? null : first}
+              {second}
+              {third}
+            </Col>
+          </Grid>
+        )}
         {spent && spending ? (
           <Sheet title={command.t('Spendable now')} testId="home-spendable-sheet" test={false} onClose={() => setSpending(false)}>
             <StandingSpendable hidden={hideBalances} waiting={<Skel rows={3} label={command.t('Spendable now')} />} />

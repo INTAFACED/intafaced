@@ -6,20 +6,17 @@ import {
   QuantError,
 } from '../errors.js';
 import { isBarBacktest, presentBacktest, readStoredBacktest } from '../engine/run.js';
-import { quantShareEmbedSchema } from '@intafaced/contracts/quant-algo';
-import { publicJurisdictionProcedure, router } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   QUANT_RESULT_SHARE_CREATE,
+  QUANT_RESULT_SHARE_EMBED,
   QUANT_RESULT_SHARE_GET,
   QUANT_RESULT_SHARE_PUBLIC,
   QUANT_RESULT_SHARE_REVOKE,
 } from '@intafaced/contracts/quant-result-share-procedures';
 import { publicResultOf } from '../report/document.js';
-import { z } from 'zod';
-import { quantRefusal, toTrpc, accountField, type QuantCore } from './core.js';
-
-const inlineSchema1 = z.object({ runId: z.string().min(1), token: z.unknown().optional(), ...accountField });
+import { quantRefusal, toTrpc, type QuantCore } from './core.js';
 
 export function resultRoutes(core: QuantCore) {
   const { runs, shares, embedOrigins, shareNow, accountOf, requireShareLimits, requireSeq, sharePath, embedOf, ownedBar } = core;
@@ -85,10 +82,9 @@ export function resultRoutes(core: QuantCore) {
         quantRefusal,
       ),
 
-      embed: publicJurisdictionProcedure('quant', 'fiat')
-        .input(inlineSchema1)
-        .output(quantShareEmbedSchema)
-        .mutation(async ({ input, ctx }) => {
+      embed: mountRecord(
+        QUANT_RESULT_SHARE_EMBED,
+        async ({ input, ctx }) => {
           try {
             requireShareLimits();
             if (embedOrigins === null || embedOrigins.length === 0) {
@@ -107,7 +103,9 @@ export function resultRoutes(core: QuantCore) {
           } catch (err) {
             toTrpc(err);
           }
-        }),
+        },
+        quantRefusal,
+      ),
 
       public: mountRecord(
         QUANT_RESULT_SHARE_PUBLIC,

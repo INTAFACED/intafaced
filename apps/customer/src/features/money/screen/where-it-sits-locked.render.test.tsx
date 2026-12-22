@@ -19,7 +19,7 @@ vi.mock('./standing-data', async (original) => {
   return {
     ...real,
     useStanding: () => ({
-      wallet: { data: null, failure: null },
+      networks: [{ chainId: 421614, name: 'TEST chain', data: null, unlisted: false, asked: true }],
       venue: {
         data: {
           asOf: '2026-11-28T12:00:00.000Z',
@@ -88,11 +88,11 @@ function renderMoney(rows: VenueRead['rows'], connected = true) {
   return win.document;
 }
 
-// Catches: a known address moves Connect inside the closed breakdown while the wallet is still disconnected.
+// Catches: a known address moves Connect inside the breakdown (open on desktop) while the wallet is still disconnected.
 it('keeps one Connect button in reach once the embedded address is known', () => {
   const doc = renderMoney([], false);
   expect(doc.querySelector('[data-testid="assets-total"]')).not.toBeNull();
-  expect(doc.querySelector('[data-testid="standing-worked-out"]')?.hasAttribute('open')).toBe(false);
+  expect(doc.querySelector('[data-testid="standing-worked-out"]')?.hasAttribute('open')).toBe(true);
   const buttons = doc.querySelectorAll('[data-testid="venue-wallet"] button');
   expect(buttons).toHaveLength(1);
   expect(buttons[0]?.textContent).toBe('Connect INTAFACED wallet');

@@ -80,7 +80,7 @@ const copy = defineCopy('money.business-books', {
   scaHint: 'The 6-digit code from your authenticator app',
   scaShort: 'Enter the 6-digit code',
   scaNoFactor:
-    'This export needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this export goes on.',
+    'This export needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this export goes on.',
   scaDone: 'Confirmed for this month’s export.',
 });
 type T = ReturnType<typeof copy.useCopy>['t'];

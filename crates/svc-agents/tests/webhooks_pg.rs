@@ -144,7 +144,7 @@ impl World {
     fn new() -> Option<World> {
         let db = TestDb::new()?;
         let mut sink = Vec::new();
-        svc_agents::migrate::run(&db.url, false, &mut sink).unwrap();
+        svc_agents::migrate::run(&db.url, &mut sink).unwrap();
         let raw = r#"{"agentId":"probe","version":1,"capacityMode":"confirm_each","tools":[{"name":"trade.quote","module":"trade","mode":"read"}],"limits":{"maxActionsPerSession":20,"maxOutputTokensPerCall":64,"maxSpendPerSession":null,"allowedModules":["trade"],"allowedTasks":["plan"]}}"#;
         let stored =
             serialise_guardrail(&parse_guardrail(&json::parse(raw).unwrap()).unwrap()).compact();

@@ -68,6 +68,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     const { vertLines, horzLines } = (await drawn(page)).options.grid;
     return [vertLines.visible, horzLines.visible];
   };
+  expect(await grid()).toEqual([false, false]);
+  await set(page, 'chart-display', [['gridLines', true]]);
   expect(await grid()).toEqual([true, true]);
   await set(page, 'chart-display', [['gridMode-vertical', true]]);
   expect(await grid()).toEqual([true, false]);
@@ -177,6 +179,6 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   for (const [, , , option] of PICKS)
     expect(await looks(option, /down/i.test(option) ? '--market-down' : '--market-up'), option).toBe(true);
   expect(await anchored()).toBe(false);
-  expect(await grid()).toEqual([true, true]);
+  expect(await grid()).toEqual([false, false]);
   await notSnapped();
 });

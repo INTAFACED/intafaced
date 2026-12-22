@@ -3,7 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../shared/lazy-room', () => ({
+vi.mock('../shared/lazy-room', async (real) => ({
+  ...(await real<typeof import('../shared/lazy-room')>()),
   lazyRoom: () =>
     function StubRoutes({ path }: { path?: string }) {
       return <p data-testid="room">{path}</p>;

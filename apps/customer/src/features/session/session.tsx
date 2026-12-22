@@ -1,10 +1,10 @@
+import { TraceMemory, type Workspace } from '../../shared/trace';
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createApiClient, type ApiClient, type ApiResult } from '../../shared/api';
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
-import { primeOpeningReads } from '../../app/early-reads';
-import { useWhenSet } from '../../shared/outside';
+import { deskArrivals } from '../../app/early-reads';
 
 export { sessionSchema, type Session };
 export type SessionContext = {
@@ -43,6 +43,7 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
     controller.getState,
   );
   const accessToken = session?.accessToken;
+  useRunning(useMemo(() => deskArrivals(controller), [controller]));
   useRunning(controller);
   const api = useMemo(
     () =>
@@ -56,7 +57,8 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
       }),
     [accessToken, controller],
   );
-  useWhenSet(accessToken ? api : null, primeOpeningReads);
+  const signedIn = Boolean(session);
+  const memory = useMemo(() => (signedIn ? new Map<string, Workspace>() : null), [signedIn]);
   const profiles = useProfiles(api, session?.userId ?? null);
   return (
     <Context.Provider
@@ -80,7 +82,7 @@ function SessionProviderLive({ children }: { children: ReactNode }) {
         userId: session?.userId ?? null,
       }}
     >
-      {children}
+      <TraceMemory.Provider value={memory}>{children}</TraceMemory.Provider>
     </Context.Provider>
   );
 }

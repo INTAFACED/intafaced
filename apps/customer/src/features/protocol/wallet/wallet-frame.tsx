@@ -1,3 +1,4 @@
+import { PaneTabs } from '@intafaced/ui/app';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
 import { WALLET_SECTIONS, type WalletSection, walletSections } from '../routes';
@@ -20,6 +21,14 @@ export function useWalletFrame(section: WalletSection) {
         value={section}
         onChange={(next) => navigate(WALLET_SECTIONS[next as WalletSection])}
         labels={Object.fromEntries(SECTIONS.map((id) => [id, t(`section_${id}`)]))}
+      />
+    ),
+    deskSections: (
+      <PaneTabs
+        label={t('sections')}
+        tabs={SECTIONS.map((id) => ({ id, label: t(`section_${id}`) }))}
+        value={section}
+        onChange={(next) => navigate(WALLET_SECTIONS[next])}
       />
     ),
     banner: (

@@ -1,10 +1,14 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import { openLiveStream, type OpenSocket } from '../../../shared/live-socket';
+import { readArrived, watchLink } from '../../../data/feed-link';
 import { LinkedDepth } from '../depth';
 
 export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const LIVE_RECONNECT_MS = 2_000;
 const LIVE_LINGER_MS = 5_000;
+const SILENT_MS = 12_000;
+const ANSWER_MS = 5_000;
+const LISTEN_MS = 2_500;
 
 export type LiveChannel =
   | { readonly ch: 'book'; readonly market: string }
@@ -76,7 +80,13 @@ function printOf(data: Record<string, unknown>): LivePrint | null {
 
 export function createLiveMarket(
   url: () => string | null,
-  options: { readonly open?: OpenSocket; readonly retryMs?: number; readonly lingerMs?: number; readonly now?: () => number } = {},
+  options: {
+    readonly open?: OpenSocket;
+    readonly retryMs?: number;
+    readonly lingerMs?: number;
+    readonly now?: () => number;
+    readonly link?: typeof watchLink;
+  } = {},
 ): LiveMarket {
   const subs = new Map<string, Sub>();
   const asks = new Map<string, string[]>();
@@ -85,7 +95,14 @@ export function createLiveMarket(
   let send: ((data: string) => void) | null = null;
   let linger: ReturnType<typeof setTimeout> | undefined;
   let op = 0;
+  let heardAt = 0;
+  let askedAt: number | null = null;
 
+  const heard = () => {
+    readArrived();
+    heardAt = now();
+    askedAt = null;
+  };
   const write = (frame: unknown) => {
     try {
       send?.(JSON.stringify(frame));
@@ -120,6 +137,7 @@ export function createLiveMarket(
   };
 
   const message = (raw: unknown) => {
+    heard();
     let body: unknown;
     try {
       body = JSON.parse(String(raw));
@@ -193,24 +211,59 @@ export function createLiveMarket(
     }
   };
 
-  const start = () => {
-    const at = url();
-    if (at === null) return;
-    stop = openLiveStream(
+  const connect = (at: string) => {
+    heard();
+    return openLiveStream(
       at,
       {
         admit: () => true,
         open: (_connection, sender) => {
+          heard();
           send = sender;
           subscribe([...subs.values()]);
         },
         message,
         error: lost,
-        reconnecting: lost,
+        reconnecting: () => {
+          heard();
+          lost();
+        },
       },
       options.retryMs ?? LIVE_RECONNECT_MS,
       options.open,
     );
+  };
+
+  const ask = () => {
+    if (askedAt !== null) return;
+    askedAt = now();
+    const [cheapest] = [...subs.values()].sort((a, b) => Number(b.channel.ch === 'trades') - Number(a.channel.ch === 'trades'));
+    if (cheapest) write({ op: 'resync', id: 'live-heard', channels: [wireOf(cheapest.channel)] });
+  };
+
+  const start = () => {
+    const at = url();
+    if (at === null) return;
+    let close = connect(at);
+    const reopen = () => {
+      close();
+      lost();
+      close = connect(at);
+    };
+    const listen = setInterval(() => {
+      if (subs.size === 0) return;
+      if (askedAt !== null && now() - askedAt >= ANSWER_MS) reopen();
+      else if (now() - heardAt >= SILENT_MS) ask();
+    }, LISTEN_MS);
+    const unlink = (options.link ?? watchLink)((event) => {
+      if (event === 'woke') ask();
+      else if (event !== 'answered') reopen();
+    });
+    stop = () => {
+      clearInterval(listen);
+      unlink();
+      close();
+    };
   };
 
   return {

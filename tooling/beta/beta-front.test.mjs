@@ -6,6 +6,7 @@ import test from 'node:test';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
+import { contractRecords } from '../scripts/contract-records.mjs';
 
 const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
 
@@ -235,10 +236,8 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
       urlOf: () => 'http://127.0.0.1:1',
       PORTS: { edge: 1 },
       P: { data: '/x' },
-      UNUSED: 'x',
       PUBLIC_ORIGIN: origin,
       EDGE_UPSTREAMS: {},
-      EDGE_ABSENT: {},
     }).env();
   assert.equal(edgeEnv(null).EDGE_TRUST_PROXY, undefined, 'a stack reached directly trusts no forwarded header');
   const edge = Fastify({ trustProxy: edgeEnv('https://beta.intafaced.com').EDGE_TRUST_PROXY });
@@ -532,13 +531,13 @@ async function routerAddressCalls() {
     o && typeof o === 'object'
       ? Object.entries(o).flatMap(([k, v]) => [...(k === 'properties' ? Object.keys(v) : []), ...schemaFields(v)])
       : [];
-  const records = JSON.parse(fs.readFileSync(path.join(root, 'packages/contracts/procedures/svc-identity.schema.json'), 'utf8'));
-  for (const r of Object.values(records.procedures))
-    if (r.transport === 'trpc')
+  const { records, procedureJsonSchema } = await contractRecords();
+  for (const r of records)
+    if (r.service === 'svc-identity' && r.transport === 'trpc')
       add(
         r.path,
         r.access.caller,
-        [...new Set(schemaFields(r.input))].filter((k) => ADDRESS_FIELD.test(k)),
+        [...new Set(schemaFields(procedureJsonSchema(r).input))].filter((k) => ADDRESS_FIELD.test(k)),
       );
   const dir = path.join(root, 'services/svc-identity/src');
   const golden = JSON.parse(fs.readFileSync(path.join(dir, 'wire-replay.golden.json'), 'utf8'));

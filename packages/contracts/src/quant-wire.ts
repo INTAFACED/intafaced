@@ -177,3 +177,24 @@ export const quantWalkForwardRunOutputSchema = z
     strategyVersion: z.number().int().positive(),
   })
   .merge(quantSimulatedStampSchema);
+
+export const quantRunDetailSchema = z.object({
+  runId: z.string(),
+  kind: z.enum(['backtest', 'sandbox', 'paper']),
+  strategyId: z.string().nullable(),
+  strategyVersion: z.number().int().positive().nullable(),
+  started: z.string(),
+  finished: z.string().nullable(),
+  outcome: z.string().nullable(),
+  equityCurve: z.array(z.object({ ts: z.string(), equity: quantDecimalSchema })).nullable(),
+  trades: z.array(z.object({ ts: z.string(), symbol: z.string(), qty: quantDecimalSchema, price: quantDecimalSchema })).nullable(),
+  costs: z
+    .object({
+      fees: quantCostEvidenceSchema.nullable(),
+      slippage: quantCostEvidenceSchema.nullable(),
+      latency: quantCostEvidenceSchema.nullable(),
+    })
+    .nullable(),
+  pnl: quantDecimalSchema.nullable(),
+});
+export type QuantRunDetail = z.infer<typeof quantRunDetailSchema>;

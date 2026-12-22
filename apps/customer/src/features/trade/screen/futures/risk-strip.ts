@@ -1,6 +1,14 @@
 import { div, mul } from '@intafaced/money-math';
-import { add, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
+import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
+import { closableSize } from './exit-figures';
+
+export interface Uncovered {
+  readonly symbol: string;
+  readonly covers: string;
+  readonly of: string;
+  readonly rest: string;
+}
 
 export interface RiskTotals {
   readonly open: string | null;
@@ -8,6 +16,8 @@ export interface RiskTotals {
   readonly ifTargets: string | null;
   readonly noStop: readonly string[];
   readonly noTarget: readonly string[];
+  readonly stopsPart: readonly Uncovered[];
+  readonly targetsPart: readonly Uncovered[];
   readonly feesUnknown: boolean;
   readonly unknownBecause: { readonly open: Unknown | null; readonly ifStops: Unknown | null; readonly ifTargets: Unknown | null };
   readonly count: number;
@@ -29,33 +39,67 @@ function resultAt(p: VenuePosition, price: Scaled): Scaled {
   return p.side === 'long' ? made : -made;
 }
 
-export type NetAt = (position: VenuePosition, price: string) => string | null;
+export interface Slice {
+  readonly size: string;
+  readonly before: string;
+}
 
-export type Unknown = 'fees' | 'history';
-export type WhyUnknown = (position: VenuePosition) => Unknown | null;
+export type NetAt = (position: VenuePosition, price: string, slice?: Slice) => string | null;
 
-const worse = (was: Unknown | null, now: Unknown): Unknown => (was === 'fees' || now === 'fees' ? 'fees' : 'history');
+export type FeeUnknown = 'fees' | 'history';
+export type Unknown = FeeUnknown | 'size' | 'overlap' | 'orders';
+export type WhyUnknown = (position: VenuePosition) => FeeUnknown | null;
+
+const RANK: Readonly<Record<Unknown, number>> = { orders: 5, overlap: 4, size: 3, fees: 2, history: 1 };
+const worse = (was: Unknown | null, now: Unknown): Unknown => (was !== null && RANK[was] >= RANK[now] ? was : now);
+
+interface Leg {
+  readonly price: string;
+  readonly slice: Slice;
+}
+type Walk = { readonly legs: readonly Leg[]; readonly part: Uncovered | null } | { readonly unknown: 'size' | 'overlap' };
+
+function walk(p: VenuePosition, exits: readonly VenueOrder[], kind: 'stop' | 'target'): Walk {
+  const size = dec(p.size);
+  if (size === null || size <= ZERO) return { unknown: 'size' };
+  const legs: { price: Scaled; priceText: string; size: Scaled; source: string }[] = [];
+  for (const o of exits) {
+    const price = dec(o.trigger?.price);
+    const rests = dec(o.remaining);
+    if (price === null || rests === null || rests <= ZERO) return { unknown: 'size' };
+    legs.push({ price, priceText: o.trigger!.price, size: rests, source: o.trigger!.source });
+  }
+  const falling = (p.side === 'long') === (kind === 'stop');
+  legs.sort((a, b) => (falling ? compare(b.price, a.price) : compare(a.price, b.price)));
+  const resting = legs.reduce((all, l) => add(all, l.size), ZERO);
+  if (resting > size && new Set(legs.map((l) => l.source)).size > 1) return { unknown: 'overlap' };
+  let left = size;
+  const out: Leg[] = [];
+  for (const l of legs) {
+    if (left <= ZERO) break;
+    const closed = l.size < left ? l.size : left;
+    out.push({ price: l.priceText, slice: { size: str(closed), before: str(sub(size, left)) } });
+    left = sub(left, closed);
+  }
+  const part = left > ZERO ? { symbol: p.symbol, covers: str(sub(size, left)), of: str(size), rest: str(left) } : null;
+  return { legs: out, part };
+}
 
 export function riskOf(
   positions: readonly VenuePosition[],
-  orders: readonly VenueOrder[],
+  orders: readonly VenueOrder[] | null,
   netAt: NetAt,
   whyUnknown?: WhyUnknown,
 ): RiskTotals {
   let open: Scaled | null = ZERO;
-  let ifStops: Scaled | null = ZERO;
-  let ifTargets: Scaled | null = ZERO;
-  let anyTarget = false;
   let feesUnknown = false;
   const because: { open: Unknown | null; ifStops: Unknown | null; ifTargets: Unknown | null } = {
     open: null,
     ifStops: null,
     ifTargets: null,
   };
-  const noStop: string[] = [];
-  const noTarget: string[] = [];
-  const at = (p: VenuePosition, price: string, figure: keyof typeof because): Scaled | null => {
-    const v = dec(netAt(p, price));
+  const at = (p: VenuePosition, price: string, figure: keyof typeof because, slice?: Slice): Scaled | null => {
+    const v = dec(netAt(p, price, slice));
     if (v === null) {
       feesUnknown = true;
       because[figure] = worse(because[figure], whyUnknown?.(p) ?? 'fees');
@@ -65,25 +109,46 @@ export function riskOf(
   for (const p of positions) {
     const now = at(p, p.markPrice, 'open');
     open = open === null || now === null ? null : add(open, now);
-    const mine = orders.filter((o) => closes(o, p));
-    const stop = mine.find(isStop);
-    const target = mine.find(isTarget);
-    if (stop?.trigger) {
-      const v = at(p, stop.trigger.price, 'ifStops');
-      ifStops = ifStops === null || v === null ? null : add(ifStops, v);
-    } else noStop.push(p.symbol);
-    if (target?.trigger) {
-      anyTarget = true;
-      const v = at(p, target.trigger.price, 'ifTargets');
-      ifTargets = ifTargets === null || v === null ? null : add(ifTargets, v);
-    } else noTarget.push(p.symbol);
   }
+  const exitsOf = (kind: 'stop' | 'target', figure: 'ifStops' | 'ifTargets') => {
+    const none: string[] = [];
+    const part: Uncovered[] = [];
+    if (orders === null) {
+      because[figure] = 'orders';
+      return { total: null, none, part };
+    }
+    let total: Scaled | null = ZERO;
+    for (const p of positions) {
+      const mine = orders.filter((o) => closes(o, p) && !!o.trigger && (kind === 'stop' ? isStop(o) : isTarget(o)));
+      if (mine.length === 0) {
+        none.push(p.symbol);
+        continue;
+      }
+      const w = walk(p, mine, kind);
+      if ('unknown' in w) {
+        because[figure] = worse(because[figure], w.unknown);
+        total = null;
+        continue;
+      }
+      if (w.part) part.push(w.part);
+      for (const leg of w.legs) {
+        const v = at(p, leg.price, figure, leg.slice);
+        total = total === null || v === null ? null : add(total, v);
+      }
+    }
+    return { total, none, part };
+  };
+  const stops = exitsOf('stop', 'ifStops');
+  const targets = exitsOf('target', 'ifTargets');
+  const anyTarget = orders !== null && targets.none.length < positions.length;
   return {
     open: open === null ? null : str(open),
-    ifStops: noStop.length > 0 || ifStops === null ? null : str(ifStops),
-    ifTargets: !anyTarget || ifTargets === null ? null : str(ifTargets),
-    noStop,
-    noTarget,
+    ifStops: stops.none.length > 0 || stops.total === null ? null : str(stops.total),
+    ifTargets: !anyTarget || targets.total === null ? null : str(targets.total),
+    noStop: stops.none,
+    noTarget: targets.none,
+    stopsPart: stops.part,
+    targetsPart: targets.part,
     feesUnknown,
     unknownBecause: because,
     count: positions.length,
@@ -184,8 +249,12 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
   const targetOrder = mine.find(isTarget);
   const stop = stopOrder?.trigger;
   const target = targetOrder?.trigger;
-  if (stop) lines.push({ kind: 'stop', price: stop.price, result: str(resultAt(position, num(stop.price))), order: stopOrder });
-  if (target) lines.push({ kind: 'target', price: target.price, result: str(resultAt(position, num(target.price))), order: targetOrder });
+  const closing = (o: VenueOrder, price: string) => {
+    const size = closableSize(o, position);
+    return size === null ? null : str(resultAt({ ...position, size }, num(price)));
+  };
+  if (stop) lines.push({ kind: 'stop', price: stop.price, result: closing(stopOrder!, stop.price), order: stopOrder });
+  if (target) lines.push({ kind: 'target', price: target.price, result: closing(targetOrder!, target.price), order: targetOrder });
   if (position.liquidationPrice.known) lines.push({ kind: 'liquidation', price: position.liquidationPrice.value, result: null });
   return lines;
 }

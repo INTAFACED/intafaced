@@ -54,8 +54,8 @@ import {
   WITHDRAWAL_FOLLOW_MS,
   type VenueDepositRoute,
 } from '../../protocol';
-import { loadMoveFromSpending, partnerFreeOf, useOwner, useVenueApi, useVenueMode } from '../../trade';
-import { useAddPasskey } from '../../account';
+import { loadMoveFromSpending, partnerFreeOf, routeBlock, useOwner, useVenueApi, useVenueMode } from '../../trade';
+import { AddAuthenticator, useAddAuthenticator, useAddPasskey } from '../../account';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
 import { usePartnerSpaces } from '../screen/standing-data';
@@ -150,48 +150,6 @@ export function MoveMoneySheet({ start, at, onClose }: { start: MoveStart; at?: 
   );
 }
 
-export function MoveReceiptView({
-  done,
-  chainId,
-  readReceipt,
-  tradingNow,
-  walletNow,
-  terms,
-  test,
-  back,
-  onClose,
-}: {
-  done: Done;
-  chainId: number | null;
-  readReceipt: ReturnType<typeof useWallet>['receipt'];
-  tradingNow: string | null;
-  walletNow: string | null;
-  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null;
-  test: boolean;
-  back: string;
-  onClose: () => void;
-}) {
-  const { t } = moveCopy.useCopy();
-  const { timeZone } = usePreferences();
-  return (
-    <AppFrame>
-      <MoveReceipt
-        done={done}
-        chainId={chainId}
-        readReceipt={readReceipt}
-        tradingNow={tradingNow}
-        walletNow={walletNow}
-        terms={terms}
-        test={test}
-        back={back}
-        onClose={onClose}
-        t={t}
-        zone={timeZone}
-      />
-    </AppFrame>
-  );
-}
-
 function backLabel(t: T): string {
   const path = typeof window === 'undefined' ? '' : window.location.pathname;
   if (path.startsWith('/home')) return t('Back to Home');
@@ -210,6 +168,11 @@ function arrivesIn(seconds: number | null, t: T): string {
 
 function known(fee: { known: true; value: string } | { known: false } | undefined, asset: string, t: T): string {
   return fee && fee.known ? `${num.exactPrice(fee.value)} ${asset}` : t('Line not known');
+}
+
+function venueFeeText(terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset: string, t: T): string {
+  if (!terms || terms.fee.known) return known(terms?.fee, asset, t);
+  return t(terms.networkFee.known ? 'Line no fee besides' : 'Line not published');
 }
 
 function feeLine(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null, asset: string, test: boolean, t: T): Line {
@@ -299,7 +262,8 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const fromChosen = useRef(false);
   const spendingFree = coin === SPENDING_COIN ? (partnerFreeOf(held.data, SPENDING_COIN)?.free ?? null) : null;
-  const spendingHolds = spendingFree !== null && /[1-9]/.test(spendingFree);
+  const spendingReaches = routeBlock(routeOk) === null;
+  const spendingHolds = spendingReaches && spendingFree !== null && /[1-9]/.test(spendingFree);
   const walletHolds = walletRead.resource.status === 'loading' || /[1-9]/.test(walletHeld ?? '');
   const [entry, setEntry] = useState({ amount: '0', derived: false });
   const [step, setStep] = useState<Step>(() => ({ kind: moveOpensAt(at, isHiddenPath(ADD_MONEY_THROUGH_PARTNER)) }));
@@ -663,7 +627,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
       tab === 'deposit' && step.side === 'from'
         ? [
             { id: 'wallet', place: places.wallet, pick: () => pickFrom('wallet') },
-            ...(partner.state === 'none' || coin !== SPENDING_COIN
+            ...(partner.state === 'none' || coin !== SPENDING_COIN || !spendingReaches
               ? []
               : [{ id: 'spending', place: places.spending, pick: () => pickFrom('spending') }]),
             { id: 'address', place: places.address, pick: () => pickFrom('address') },
@@ -705,7 +669,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
             { label: t('Line minimum'), value: routeOk.minimum ? `${routeOk.minimum} ${coin}` : t('Line minimum none') },
           ]
         : [
-            { label: t('Line venue fee'), value: known(termsNow?.fee, venueCoin, t) },
+            { label: t('Line venue fee'), value: venueFeeText(termsNow, venueCoin, t) },
             { label: t('Line network fee'), value: known(termsNow?.networkFee, venueCoin, t) },
           ];
     return (
@@ -914,7 +878,6 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
           label={t('Send address')}
           hint={own ? t('Send own address') : address !== '' && !valid ? t('Send address bad') : t('Send address hint')}
           bad={own || (address !== '' && !valid)}
-          name="move-send-to"
           autoComplete="off"
           spellCheck={false}
           value={sendTo}
@@ -923,7 +886,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
         <p className="app-label app-t2">{t('Send note')}</p>
       </>,
       valid && !own ? (
-        <Key variant="lime" href={`/wallet/send?to=${address}${token ? `&token=${token}` : ''}`}>
+        <Key variant="lime" href={`/wallet/send?to=${address}${token ? `&pick=${token}` : ''}`}>
           {t('Go send')}
         </Key>
       ) : undefined,
@@ -934,7 +897,7 @@ function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: 
   if (!venue) return plain(<Note center tight disc="alert" name={t('Venue off')} />);
   const arrives: Line = { label: t('Line arrives'), value: arrivesIn(termsNow?.arrivalSeconds ?? null, t) };
   const payoutLines: Line[] = [
-    { label: t('Line venue fee'), value: known(termsNow?.fee, venueCoin, t) },
+    { label: t('Line venue fee'), value: venueFeeText(termsNow, venueCoin, t) },
     { label: t('Line network fee'), value: known(termsNow?.networkFee, venueCoin, t) },
     arrives,
   ];
@@ -1096,6 +1059,9 @@ function StepUpSheet({
     onApproved,
   });
   const passkey = useAddPasskey(reload);
+  const authenticator = useAddAuthenticator(reload);
+  const adding = passkey.busy || authenticator.busy;
+  const addProblem = authenticator.problem ?? passkey.problem;
   const kept = { amount: ask.amount, asset: depositCoin(ask), address: shortAddress(ask.destination) };
   const none = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count === 0;
   const passkeyOnly = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count > 0;
@@ -1109,14 +1075,18 @@ function StepUpSheet({
       title={t('Step up why')}
       onClose={onClose}
       foot={
-        <Key variant="grey" onClick={onBack}>
-          {t('Step up back')}
-        </Key>
+        authenticator.setup ? undefined : (
+          <Key variant="grey" onClick={onBack}>
+            {t('Step up back')}
+          </Key>
+        )
       }
     >
       <section data-testid="step-up-confirm" aria-label={t('Step up why')}>
         {factors.status === 'loading' ? (
           <Note center tight disc="clock" name={t('Step up checking')} />
+        ) : none && authenticator.setup ? (
+          <AddAuthenticator adding={authenticator} />
         ) : none ? (
           <Note
             center
@@ -1125,9 +1095,14 @@ function StepUpSheet({
             name={t('Step up no factor')}
             sub={t('Step up no factor body', kept)}
             keys={
-              <Key variant="lime" disabled={passkey.busy} onClick={() => void passkey.add()}>
-                {passkey.busy ? t('Step up adding') : passkey.label}
-              </Key>
+              <>
+                <Key variant="lime" disabled={adding} onClick={() => (authenticator.close(), void passkey.add())}>
+                  {passkey.busy ? t('Step up adding') : passkey.label}
+                </Key>
+                <Key variant="grey" disabled={adding} onClick={() => void authenticator.start()}>
+                  {authenticator.label}
+                </Key>
+              </>
             }
           />
         ) : passkeyOnly ? (
@@ -1155,7 +1130,7 @@ function StepUpSheet({
             </div>
           </form>
         )}
-        {none && passkey.problem ? <ErrLine>{passkey.problem}</ErrLine> : null}
+        {none && !authenticator.setup && addProblem ? <ErrLine>{addProblem}</ErrLine> : null}
         {problem ? <ErrLine>{problem}</ErrLine> : null}
       </section>
     </Sheet>

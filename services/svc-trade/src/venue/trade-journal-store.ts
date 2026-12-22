@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import {
   journalTradeFiguresSchema,
@@ -36,8 +36,14 @@ export function journalTradeComplete(trade: JournalTradeFigures): boolean {
   return trade.excursion.complete && trade.funding !== null;
 }
 
+interface JournalBatch {
+  readonly trades: readonly JournalTradeFigures[];
+  readonly at: Date;
+  readonly observed?: ReadonlySet<string>;
+}
+
 export interface TradeJournalStore {
-  keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date): Promise<void>;
+  keep(book: JournalBook, batch: JournalBatch): Promise<void>;
   list(book: JournalBook, since: Date, limit: number): Promise<StoredJournalTrade[]>;
   keepReplays(book: JournalBook, replays: readonly KeptReplay[], at: Date): Promise<void>;
   replayOf(book: JournalBook, tradeId: string): Promise<StoredReplay | null>;
@@ -48,16 +54,17 @@ export const sameFills = (a: readonly string[], b: readonly string[]) => a.lengt
 function supersededBy(
   trades: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
   kept: readonly Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[],
+  observed: ReadonlySet<string> | undefined,
 ): string[] {
-  const owner = new Map<string, Pick<JournalTradeFigures, 'tradeId' | 'fillIds'>[]>();
-  for (const t of trades) for (const id of t.fillIds) owner.set(id, [...(owner.get(id) ?? []), t]);
+  const paired = new Set(trades.flatMap((t) => t.fillIds));
+  const closingFills = new Set(trades.map((t) => t.fillIds.at(-1)));
   return kept
     .filter((k) => {
       const same = trades.find((t) => t.tradeId === k.tradeId);
       if (same) return !sameFills(same.fillIds, k.fillIds);
-      if (!k.fillIds.every((id) => owner.has(id))) return false;
-      const now = k.fillIds.flatMap((id) => owner.get(id) ?? []);
-      return !now.some((t) => t.tradeId === k.tradeId && sameFills(t.fillIds, k.fillIds));
+      if (k.fillIds.every((id) => paired.has(id))) return true;
+      const exit = k.fillIds.at(-1);
+      return exit !== undefined && closingFills.has(exit) && observed !== undefined && k.fillIds.every((id) => observed.has(id));
     })
     .map((k) => k.tradeId);
 }
@@ -66,12 +73,14 @@ const bookId = (b: JournalBook) => `${b.venueId}\n${b.owner}\n${b.subAccount ?? 
 
 export class InMemoryTradeJournalStore implements TradeJournalStore {
   readonly rows = new Map<string, Map<string, StoredJournalTrade>>();
-  async keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date) {
+  async keep(book: JournalBook, batch: JournalBatch) {
+    const { trades, at, observed } = batch;
     const rows = this.rows.get(bookId(book)) ?? new Map<string, StoredJournalTrade>();
     this.rows.set(bookId(book), rows);
     for (const id of supersededBy(
       trades,
       [...rows.values()].map((r) => r.trade),
+      observed,
     )) {
       rows.delete(id);
       this.replays.get(bookId(book))?.delete(id);
@@ -116,7 +125,8 @@ const inlineSchema1 = z.object({ trade: journalTradeFiguresSchema.pick({ tradeId
 export class SqlTradeJournalStore implements TradeJournalStore {
   constructor(private readonly sql: Sql) {}
 
-  async keep(book: JournalBook, trades: readonly JournalTradeFigures[], at: Date) {
+  async keep(book: JournalBook, batch: JournalBatch) {
+    const { trades, observed } = batch;
     const fills = [...new Set(trades.flatMap((t) => t.fillIds))];
     if (fills.length > 0) {
       const overlapping = inlineSchema1.parse(
@@ -128,19 +138,25 @@ export class SqlTradeJournalStore implements TradeJournalStore {
       const gone = supersededBy(
         trades,
         overlapping.map((r) => r.trade),
+        observed,
       );
       if (gone.length > 0)
-        await this.sql.begin(async (tx) => {
+        return this.sql.begin(async (tx) => {
           await tx`
             DELETE FROM trade.user_venue_journal_replays
             WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''} AND trade_id = ANY(${gone})`;
           await tx`
             DELETE FROM trade.user_venue_journal_trades
             WHERE venue_id = ${book.venueId} AND owner = ${book.owner} AND sub_account = ${book.subAccount ?? ''} AND trade_id = ANY(${gone})`;
+          await this.write(tx, book, batch);
         });
     }
+    await this.write(this.sql, book, batch);
+  }
+
+  private async write(sql: Sql | TransactionSql, book: JournalBook, { trades, at }: JournalBatch) {
     for (const t of trades)
-      await this.sql`
+      await sql`
         INSERT INTO trade.user_venue_journal_trades
           (venue_id, owner, sub_account, trade_id, symbol, closed_at, complete, trade, stored_at)
         VALUES (${book.venueId}, ${book.owner}, ${book.subAccount ?? ''}, ${t.tradeId}, ${t.symbol}, ${new Date(t.closedAt)},

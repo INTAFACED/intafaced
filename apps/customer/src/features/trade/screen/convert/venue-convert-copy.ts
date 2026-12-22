@@ -27,6 +27,7 @@ const messages = {
   'Too small': 'Too small: the smallest conversion is about {min} {asset}.',
   'Get a price': 'Get a price',
   'Getting a price': 'Getting a price…',
+  'Price mismatch': 'The price is for a different request. Get a fresh price to continue.',
   'Price refused': 'No price: {detail}',
   'Best price': 'Best price on the venue',
   'Best price value': '1 {base} = {price} {quote}',

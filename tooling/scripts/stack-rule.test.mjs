@@ -19,6 +19,7 @@ import {
   startGate,
   visibleFiles,
 } from './stack-rule.mjs';
+import { fileURLToPath } from 'node:url';
 
 const agent = { T3CODE_THREAD_ID: 't' };
 const ui = ['apps/customer/src/routes/wallet.tsx'];
@@ -89,7 +90,7 @@ test('the queue: first come first served; a gone start leaves it', () => {
 
 test("an agent's start that may not run a stack exits 3 before it claims anything", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stack-rule-'));
-  const r = spawnSync(process.execPath, [new URL('./local-test-stack.mjs', import.meta.url).pathname, 'start'], {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./local-test-stack.mjs', import.meta.url)), 'start'], {
     env: { PATH: process.env.PATH, HOME: home, T3CODE_THREAD_ID: 't', LOCAL_STACK_SLOT: '2' },
     encoding: 'utf8',
     timeout: 60_000,
@@ -104,6 +105,6 @@ test('a shared stack starts only with its measured cost free over the share the 
     `MemTotal: ${Math.round(totalGiB * 2 ** 20)} kB\nMemFree: 1 kB\nMemAvailable: ${Math.round(availGiB * 2 ** 20)} kB\n`;
   const need = STACK_GIB + 29.6 * KEEP_FREE;
   assert.equal(memoryShort(info(29.6, need + 0.1)), null, 'enough: it starts');
-  assert.match(memoryShort(info(29.6, need - 0.1)), /GiB available, under the 13\.8 GiB a stack needs/);
+  assert.match(memoryShort(info(29.6, need - 0.1)), /GiB available, under the 9\.4 GiB a stack needs/);
   assert.equal(memoryShort(''), null, 'unread: the slot alone decides');
 });

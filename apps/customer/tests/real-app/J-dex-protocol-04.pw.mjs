@@ -17,7 +17,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { chainRecordPath, GATE_URL } from '../../../../tooling/scripts/local-test-chain.mjs';
 import { test, expect } from './journey.mjs';
-import { openBrowserWallet } from './wallet-page.mjs';
+import { chooseSendToken, openBrowserWallet } from './wallet-page.mjs';
 import {
   CHAIN_ID,
   TOKEN_A,
@@ -135,7 +135,7 @@ test(`${J} #1 opens Send and types a new address: a summary; confirming needs th
   page,
 }) => {
   const wallet = await openSend(page);
-  await send(page).getByRole('combobox', { name: 'Token' }).selectOption({ label: 'TEST Token A' });
+  await chooseSendToken(send(page), 'TEST Token A');
   await send(page)
     .getByRole('textbox', { name: /^Amount/ })
     .fill('1');
@@ -507,7 +507,7 @@ test(`${J} #8 speeds up a pending transfer, then cancels another that has mined:
   /** Sends 1 TEST Token A to the friend through Send; returns the hash the page shows. */
   const sendOne = async () => {
     await walletSection(page, 'Send');
-    await send(page).getByRole('combobox', { name: 'Token' }).selectOption({ label: 'TEST Token A' });
+    await chooseSendToken(send(page), 'TEST Token A');
     await send(page)
       .getByRole('textbox', { name: /^Amount/ })
       .fill('1');

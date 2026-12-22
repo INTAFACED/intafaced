@@ -31,7 +31,7 @@ async function desk(allGroupsRoles: StaffRole[] = []) {
   const groups = new MemoryGroupBook();
   const staff = new MemoryStaffBook();
   const support = new SupportService(undefined, undefined, undefined, staff, undefined, null, undefined, groups, allGroupsRoles);
-  const router = createSupportRouter(support, undefined, undefined, support);
+  const router = createSupportRouter(support, undefined, support);
   const as = async (userId: string) => router.createCaller(await ctx(userId));
   const lead = await as(LEAD);
   await lead.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-1' });
@@ -95,7 +95,6 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     await d.lead.ticketSetGroup({ ticketId: ticketId!, groupId: d.two.id });
     const api = createSupportRouter(
       d.support,
-      undefined,
       undefined,
       d.support,
       undefined,

@@ -9,7 +9,7 @@ import { useEventListener } from '../shared/outside';
 const FAVORITES_KEY_PREFIX = 'trade-favorites:';
 const GUEST = 'guest';
 
-export function favoritesKey(userId: string | null | undefined): string {
+function favoritesKey(userId: string | null | undefined): string {
   return `${FAVORITES_KEY_PREFIX}${userId ?? GUEST}`;
 }
 
@@ -71,11 +71,7 @@ export function writeFavorites(
   notify();
 }
 
-export function toggleFavorite(
-  userId: string | null | undefined,
-  symbol: string,
-  storage: StorageLike | null = defaultStorage(),
-): string[] {
+function toggleFavorite(userId: string | null | undefined, symbol: string, storage: StorageLike | null = defaultStorage()): string[] {
   const current = readFavorites(userId, storage);
   const next = current.includes(symbol) ? current.filter((item) => item !== symbol) : [...current, symbol];
   writeFavorites(userId, next, storage);

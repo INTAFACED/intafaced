@@ -13,8 +13,6 @@ export interface LadderDraft {
   readonly count: string;
 }
 
-export const NO_LADDER: LadderDraft = { start: '', end: '', count: '' };
-
 export interface Rung {
   readonly price: string;
   readonly size: string;

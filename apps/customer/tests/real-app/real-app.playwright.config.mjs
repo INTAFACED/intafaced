@@ -14,10 +14,9 @@ export default defineConfig({
   testMatch: process.env.JOURNEY_FILES ? process.env.JOURNEY_FILES.split(' ').filter(Boolean) : '*.pw.mjs',
   workers: 1,
   fullyParallel: false,
-  // A run on main retries a failed test once (JOURNEY_RETRIES=1, set by the Real-app journeys workflow), so a test that
-  // fails and then passes on the same commit ends "flaky" and the machine sets its step aside; a money step never
-  // (tooling/ci/journey-verdict.mjs, owner decision 2026-11-07). Everywhere else, no retry: a builder's run shows a red.
-  // A test of a step the fail-fast plan expects to fail runs once even on main (fail-fast-once.mjs, below).
+  // A run on main retries a failed test once (JOURNEY_RETRIES=1, set by the Real-app journeys workflow): one that then
+  // passes holds nobody up, unless it moves money (tooling/ci/journey-verdict.mjs, owner decision 2026-11-07).
+  // Everywhere else, no retry: a builder's run shows a red.
   retries: process.env.JOURNEY_RETRIES === '1' ? 1 : 0,
   // A focused test (`.only` in any form) runs alone and drops every other journey test in the run; CI refuses it outright
   // (R3 C6, review 7550-R3), since the test judge reads only the steps a change touches.
@@ -29,9 +28,6 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   // A sharded run (the Real-app journeys workflow) also writes a blob per shard, which one job merges into the JSON report.
   reporter: [
-    // First, so it takes the retry off each test that fails fast before the run starts and before any other reporter
-    // records the plan (tooling/scripts/journey-fail-fast.mjs, noRetryForFailFast).
-    ['./fail-fast-once.mjs'],
     ['list'],
     ['json', { outputFile: process.env.JOURNEY_REPORT ?? `${JOURNEY_TMP}/report.json` }],
     ...(process.env.JOURNEY_BLOB_DIR ? [['blob', { outputDir: process.env.JOURNEY_BLOB_DIR }]] : []),
@@ -54,6 +50,13 @@ export default defineConfig({
     // of every page open in the worker; the step's own picture, the whole of the test's own page, is journey.mjs `stepPicture`.
     screenshot: 'on',
     trace: 'retain-on-failure',
-    launchOptions: process.env.JOURNEY_CHROMIUM ? { executablePath: process.env.JOURNEY_CHROMIUM } : {},
+    launchOptions: {
+      // External: Chromium can stop a page for good when it draws in software. A tile drawn ahead of view goes to a
+      // best-effort job; that job can end without waking the one that shows the frame, and the page then waits in
+      // LayerTreeHost::WaitForCommitCompletion with every thread idle. The switch keeps tiles out
+      // of that job. A Chromium that drops the switch brings back the shard's "a page froze" line.
+      args: ['--disable-best-effort-tasks'],
+      ...(process.env.JOURNEY_CHROMIUM ? { executablePath: process.env.JOURNEY_CHROMIUM } : {}),
+    },
   },
 });

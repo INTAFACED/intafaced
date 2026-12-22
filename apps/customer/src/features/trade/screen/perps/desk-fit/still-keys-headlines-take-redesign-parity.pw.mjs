@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { boxOf, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, openTradeDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -36,7 +36,7 @@ async function reactions(page, control) {
 const still = { over: [], held: [] };
 
 test('desk at 1710x985: the still keys change nothing under the pointer or pressed, as the redesign (issue 14433)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+  await openTradeDesk(page, 1710, 985);
   const shown = (selector) => page.locator(selector).locator('visible=true').first();
 
   for (const selector of [
@@ -95,5 +95,5 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
   await expect(link).toBeVisible();
   expect(await reactions(page, link.locator('.news-title'))).toEqual(still);
   expect(Math.round((await boxOf(link)).height)).toBe(64);
-  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '15px', 'font-weight': '400' });
+  expect(await sized(link, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
 });

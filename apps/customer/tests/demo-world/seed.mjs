@@ -289,6 +289,11 @@ export function seededAccount(calls, { now, venueId }) {
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },
     }),
+    '/api/v1/venue/account-history': (url) => {
+      const range = url.searchParams.get('range');
+      if (!['day', 'week', 'month', 'all'].includes(range)) return null;
+      return asOf({ range, asset: 'USDC-PERP', accountValue: { known: false }, pnl: { known: false } });
+    },
     '/api/v1/venue/account-summary': asOf({
       asset: 'USDC-PERP',
       equity: dec(equity, 2),

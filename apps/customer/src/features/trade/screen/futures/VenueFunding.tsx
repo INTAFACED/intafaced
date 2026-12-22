@@ -11,6 +11,9 @@ import { countdown } from './ContractStrip';
 import { annualisedOf, intervalText } from './venue-funding-logic';
 import { percentOf } from './venue-risk-logic';
 import { venueFundingCopy } from './venue-funding-copy';
+import { useRowsMarket } from '../perps/panel-market';
+import { RowsNote } from '../perps/link-rows';
+import { linkCopy } from '../perps/link-copy';
 
 const FUNDING_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const RATE_HISTORY_MS = 24 * 60 * 60 * 1000;
@@ -22,6 +25,9 @@ export function VenueFunding({ market, owner, venueName }: { market: VenueMarket
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
   const read = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
   const payments = read.data?.value ?? null;
+  const only = useRowsMarket();
+  const { t: link } = linkCopy.useCopy();
+  const listed = only ? payments?.filter((one) => one.symbol === only.symbol) : payments;
   return (
     <div className="lt-stack" data-testid="venue-funding-tab">
       <FundingNow market={market} />
@@ -32,7 +38,14 @@ export function VenueFunding({ market, owner, venueName }: { market: VenueMarket
         {payments === null ? null : payments.length === 0 ? (
           <p data-testid="venue-funding-none">{t('Payments none')}</p>
         ) : (
-          <Payments payments={payments} />
+          <>
+            <RowsNote total={payments.length} shown={listed?.length} />
+            {listed?.length ? (
+              <Payments payments={listed} />
+            ) : only ? (
+              <p data-testid="venue-funding-none">{link('No market funding', { asset: only.asset })}</p>
+            ) : null}
+          </>
         )}
       </section>
       {payments && payments.length > 0 ? <Statement payments={payments} venueName={venueName} /> : null}

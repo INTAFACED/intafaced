@@ -3,7 +3,7 @@ import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { useResource } from '../../../shared/resource';
-import { venueLines, walletLines, useStanding, venueWithdrawalLines, type SourceLine } from '../../money';
+import { venueLines, walletLines, walletRowKey, useStanding, venueWithdrawalLines, type SourceLine } from '../../money';
 import { useApi, useSession } from '../../session';
 import { venueApi, type VenueFill, type VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
@@ -58,8 +58,7 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
       : (() => {
           const paid = deposit?.chainId === chainId ? deposit : null;
           const coinSymbol = paid ? depositCoin(paid) : 'USDC';
-          const valueOf = (token: string | null, symbol: string) =>
-            valued.find((row) => (token === null ? row.asset === symbol && row.key === undefined : row.key === token))?.valueUsd ?? null;
+          const valueOf = (token: string | null) => valued.find((row) => row.key === walletRowKey(chainId, token))?.valueUsd ?? null;
           const coinRow = data.rows.find((row) =>
             paid ? row.token?.toLowerCase() === paid.token.toLowerCase() : row.symbol === coinSymbol && row.token !== null,
           );
@@ -69,7 +68,7 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
             symbol,
             token: row?.token ?? null,
             amount: row?.amount ?? nothing(asked, symbol),
-            valueUsd: row ? valueOf(row.token, row.symbol) : null,
+            valueUsd: row ? valueOf(row.token) : null,
           });
           const gas = rowOf(gasRow, gasSymbol, nativeCurrency(chainId) !== null);
           const gasUsd =
@@ -83,16 +82,16 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
             asOf: data.asOf,
             coin: rowOf(coinRow, coinSymbol, paid !== null),
             gas: { ...gas, valueUsd: gasUsd },
-            others: data.rows
-              .filter((row) => row !== coinRow && row !== gasRow)
-              .map((row) => ({ ...row, valueUsd: valueOf(row.token, row.symbol) })),
+            others: data.rows.filter((row) => row !== coinRow && row !== gasRow).map((row) => ({ ...row, valueUsd: valueOf(row.token) })),
           };
         })();
+  const trading = standing.parts.find((part) => part.id === 'venue');
   return {
     held,
     reload: wallet.reload,
     partner,
     spendingUsd: standing.parts.find((part) => part.id === 'partner')?.valueUsd ?? null,
+    trading: venue && trading ? { state: trading.state, valueUsd: trading.valueUsd } : null,
   };
 }
 
@@ -117,6 +116,7 @@ function walletMoves(
   deposits: readonly VenueDeposit[],
   withdrawals: readonly (VenueWithdrawal & { askedAt: string })[],
   indexed: readonly SourceLine[],
+  limit: number,
 ): WalletMove[] {
   const here = withdrawals.filter((w) => w.destination?.toLowerCase() === address.toLowerCase());
   const venue: WalletMove[] = [
@@ -127,10 +127,10 @@ function walletMoves(
   const own = indexed
     .filter((line) => !known.has(line.ref.toLowerCase()))
     .map((line) => ({ ...line, name: line.direction === 'in' ? ('received' as const) : ('sent' as const) }));
-  return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECENT_MOVES);
+  return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, limit);
 }
 
-export function useWalletMoves(address: string, chainId: number, venueOn: boolean): WalletMoves {
+export function useWalletMoves(address: string, chainId: number, venueOn: boolean, limit = RECENT_MOVES): WalletMoves {
   const transport = useApi();
   const account = useMemo(() => createVenueAccountApi(transport), [transport]);
   const explorer = useMemo(() => createExplorerApi(transport), [transport]);
@@ -153,7 +153,13 @@ export function useWalletMoves(address: string, chainId: number, venueOn: boolea
   if (!venue.data && !venue.failure) return { state: 'reading' };
   const deposits = venue.data?.deposits ?? [];
   const withdrawals = venue.data?.withdrawals ?? [];
-  const lines = walletMoves(address, deposits, withdrawals, chain.data ? walletLines(chain.data.rows, networkLabel(chainId).name) : []);
+  const lines = walletMoves(
+    address,
+    deposits,
+    withdrawals,
+    chain.data ? walletLines(chain.data.rows, networkLabel(chainId).name) : [],
+    limit,
+  );
   if (lines.length === 0 && (venue.failure || (!chain.data && !chain.failure))) return { state: venue.failure ? 'unread' : 'reading' };
   return {
     state: 'read',

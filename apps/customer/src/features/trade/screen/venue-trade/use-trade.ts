@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import type { Draft } from '../../../../shared/trace';
+import { useMemo, useRef, useState } from 'react';
 import { useVenueTickers } from '../../../../data';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
@@ -51,6 +52,7 @@ export function useTrade({
   paused,
   tab,
   asked,
+  draft,
   onAssetChange,
   t,
 }: {
@@ -61,6 +63,7 @@ export function useTrade({
   paused: boolean;
   tab: TradeTab;
   asked: Asked;
+  draft?: { saved: Draft | undefined; write: (value: Draft) => void };
   onAssetChange: (asset: string) => void;
   t: TradeCopy;
 }) {
@@ -79,8 +82,8 @@ export function useTrade({
         ? { from: PAY, to: asked.asset }
         : null,
   );
-  const [amount, setAmount] = useState('');
-  const [inCoin, setInCoin] = useState(false);
+  const [amount, setAmount] = useState(draft?.saved?.amount ?? '');
+  const [inCoin, setInCoin] = useState(draft?.saved?.inCoin ?? false);
   const [limit, setLimit] = useState(false);
   const [target, setTarget] = useState('');
   const balances = conversion.account.balances.data?.value ?? null;
@@ -124,11 +127,13 @@ export function useTrade({
   const empty = free !== null && freeUnits === 0n;
   const ready = spend !== null && freeUnits !== null && !short && !tooLarge && !tooSmall && !paused && pair !== null;
 
+  const order = ready && pair && spend !== null ? { from, to, amount: spend, market: pair.symbol, side } : null;
+  const reviewing = useRef<typeof order>(null);
   const ask = ready ? `${from}>${to}:${formatAmount(spend)}` : null;
   const settled = useDebouncedValue(ask, PRICE_PAUSE_MS);
   const wanted = !resting && !conversion.reviewing && ask !== null && ask === settled && conversion.quote.state === 'idle' ? ask : null;
   useWhenSet(wanted, () => {
-    if (spend !== null) void conversion.getPrice({ from, to, amount: spend }, { quiet: true });
+    if (order && !reviewing.current) void conversion.getPrice(order, { quiet: true });
   });
 
   const quote = conversion.shown;
@@ -141,18 +146,21 @@ export function useTrade({
   const getAbout = net ?? (guess === null ? null : cutTo(formatAmount(guess), getPlaces));
 
   const reset = () => {
+    reviewing.current = null;
     limitReview.close();
     conversion.reset();
   };
   const canRest = resting && ready && targetUnits !== null && targetUnits > 0n && partner === null;
 
   const restart = () => {
+    draft?.write({ amount: '', inCoin: false });
     setAmount('');
     reset();
   };
   const type = (next: string) => {
     if (next === amount) return;
     reset();
+    draft?.write({ amount: next, inCoin });
     setAmount(next);
   };
   const shareOf = (parts: bigint) => {
@@ -210,6 +218,7 @@ export function useTrade({
     setInCoin: (next: boolean) => {
       setInCoin(next);
       restart();
+      draft?.write({ amount: '', inCoin: next });
     },
     setLimit: (next: boolean) => {
       setLimit(next);
@@ -239,13 +248,23 @@ export function useTrade({
       restart();
     },
     review: async () => {
-      if (!ready || spend === null) return;
-      await connectMade();
-      const fresh = quote && !conversion.stale ? quote : await conversion.getPrice({ from, to, amount: spend });
-      if (fresh) conversion.setReviewing(true);
+      if (!order || reviewing.current) return;
+      reviewing.current = order;
+      try {
+        await connectMade();
+        if (reviewing.current !== order) return;
+        const current = quote && conversion.matchesRequest(quote, order) && Date.now() < Date.parse(quote.freshUntil);
+        const fresh = current ? quote : await conversion.getPrice(order);
+        if (fresh && reviewing.current === order) {
+          draft?.write({ amount: '', inCoin: false });
+          conversion.setReviewing(true);
+        }
+      } finally {
+        if (reviewing.current === order) reviewing.current = null;
+      }
     },
     reprice: async () => {
-      if (spend !== null) await conversion.getPrice({ from, to, amount: spend });
+      if (order) await conversion.getPrice(order);
     },
     reviewLimit: async () => {
       if (!canRest || spend === null || targetUnits === null || pair === null) return;

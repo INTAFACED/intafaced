@@ -139,7 +139,9 @@ for (const { width, height } of [
     await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
     expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
     const head = await look(chain.locator('.chain-head'));
-    expect([head.height, head.size, head.weight, head.color]).toEqual([40, '13px', '700', head.text2]);
+    expect([head.height, head.size, head.weight, head.color]).toEqual(
+      width < 1024 ? [40, '13px', '700', head.text2] : [40, '11px', '500', head.text2],
+    );
     for (const cell of await looks(chain.locator('.chain-head .chain-cell'))) expect(cell.cut, JSON.stringify(cell)).toBe(false);
     const row = await contract.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -245,9 +247,9 @@ for (const { width, height } of [
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
     const name = await look(asset.locator('.scan-name'));
-    expect([name.size, name.weight]).toEqual(['21px', '400']);
+    expect([name.size, name.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
     const price = await look(asset.locator('.scan-price'));
-    expect([price.size, price.weight]).toEqual(['21px', '500']);
+    expect([price.size, price.weight]).toEqual([width < 1024 ? '21px' : '20px', '500']);
     for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual(['700', false]);
     const assetTabs = await looks(asset.locator('.scan-tab'));
     expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
@@ -261,9 +263,9 @@ for (const { width, height } of [
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');
     const title = await look(scanner.locator('.scan-title'));
-    expect([title.size, title.weight]).toEqual(['21px', '400']);
+    expect([title.size, title.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
     const words = await look(scanner.locator('.scan-empty p'));
-    expect(words.size).toBe('15px');
+    expect(words.size).toBe(width < 1024 ? '15px' : '13px');
     const box = await scanner.boundingBox();
     const inScanner = (part, what) => {
       const at = part.start === undefined ? { start: part.x, end: part.x + part.width, top: part.y, bottom: part.y + part.height } : part;

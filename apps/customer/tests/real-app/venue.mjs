@@ -60,6 +60,8 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     restartWithSetting('trade', SWITCH, 'off');
     on = false;
     process.off('exit', offOnExit);
+    // A live file's recording is written here, once trade asks the venue nothing more: writing it holds up every answer, and the venue may run on after the last file.
+    if (value === 'hl-testnet') await venueOk(TEST_VENUE, '/recording/save', {});
     expect(misses, 'requests the Hyperliquid recording has no answer for').toEqual([]);
   });
 }
@@ -79,7 +81,7 @@ export function hyperliquidForThisFile(test, recording) {
     venueForThisFile(test, 'on');
     test.beforeAll(() => {
       console.warn(
-        `hl_recording_pending: no Hyperliquid recording "${recording}" yet, so this file runs on the TEST venue simulator until the daily run adds it`,
+        `hl_recording_pending: no Hyperliquid recording "${recording}" yet, so this file runs on the TEST venue simulator until its recording is committed from the daily run`,
       );
     });
   } else venueForThisFile(test, run.kind, { recording, trader: run.trader });

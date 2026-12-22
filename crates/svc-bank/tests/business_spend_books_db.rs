@@ -571,7 +571,7 @@ fn n3_four_formats_carry_the_partner_statements_closing_balance_and_line_count_a
             },
             amount: parse_amount("1").unwrap(),
             moved_at: door::system_now(),
-            label: svc_bank::partner::LABEL,
+            label: svc_bank::partner::TEST_LABEL,
             payees: None,
             sent_to: None,
         };

@@ -172,10 +172,13 @@ export const venueMarketSchema = z.object({
       offHoursMaxLeverageBps: z.number().int().positive().nullable(),
       reopensAt: isoTime.nullable(),
       offHoursRule: maybeKnown(z.string()),
+      schedule: z.object({ publishedBy: z.string(), covers: z.enum(['stocks', 'indices', 'commodities', 'currencies']) }).optional(),
     }),
   ),
   marginAccount: maybeKnown(z.object({ name: z.string(), collateralAsset: z.string(), marginMode })).optional(),
-  openInterest: maybeKnown(z.object({ size: decimalSchema, capSize: decimalSchema.nullable() })).optional(),
+  openInterest: maybeKnown(
+    z.object({ size: decimalSchema, capSize: decimalSchema.nullable(), capNotional: maybeKnown(decimalSchema).optional() }),
+  ).optional(),
   lastEvent: maybeKnown(
     z.object({
       kind: z.enum(['deployer_halt', 'split']),
@@ -841,6 +844,8 @@ export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 export const venueTickerRowSchema = z.object({
   symbol: z.string(),
   last: decimalSchema.nullable(),
+  /** When `last` was traded, by the venue's own tape. */
+  lastAt: isoTime.nullable().optional(),
   high: decimalSchema.nullable(),
   low: decimalSchema.nullable(),
   baseVolume: decimalSchema.nullable(),

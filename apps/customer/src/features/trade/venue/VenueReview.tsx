@@ -65,6 +65,7 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
 }
 
 export function ReviewDialog({
+  orderFirst = false,
   title,
   preview,
   intent,
@@ -84,6 +85,7 @@ export function ReviewDialog({
   onConfirm,
   onClose,
 }: {
+  orderFirst?: boolean;
   title: string;
   preview: AsOf<VenuePreview>;
   intent: OrderIntent;
@@ -175,9 +177,10 @@ export function ReviewDialog({
 
   return (
     <Sheet open title={title} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
-      <div data-testid="venue-review" className="lt-stack">
-        {beforeConfirm ? actions : null}
+      <div data-testid="venue-review" data-order-first={orderFirst || undefined} className="lt-stack">
+        {!orderFirst && beforeConfirm ? actions : null}
         <dl className="lt-kv">
+          {orderFirst ? extra : null}
           <div>
             <dt>{t('Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
@@ -222,14 +225,14 @@ export function ReviewDialog({
               {t('Sent once line')}
             </dd>
           </div>
-          {extra}
+          {orderFirst ? null : extra}
           <div>
             <dt>{t('Builder approval')}</dt>
             <dd data-line="builder-approval">{t(builderApprovalLine(status.builder !== null, approved, carries), { bps: feeBps })}</dd>
           </div>
         </dl>
         <AsOfLine asOf={preview.asOf} />
-        {beforeConfirm ? null : actions}
+        {!orderFirst && beforeConfirm ? null : actions}
         {after}
       </div>
     </Sheet>

@@ -104,22 +104,6 @@ pub fn assert_freeze_reason(reason: &str) -> Result<String, AcademyError> {
     Ok(trimmed.to_owned())
 }
 
-pub fn assert_programme_page_limit(limit: Option<f64>) -> Result<usize, AcademyError> {
-    let refuse = || {
-        AcademyError::new(
-            "Programme list limit is unset — pass limit (never invent all.length)",
-            "academy.programme_list_limit_unset",
-        )
-    };
-    let n = limit.filter(|n| n.is_finite()).ok_or_else(refuse)?.floor();
-    if n < 1.0 {
-        return Err(refuse());
-    }
-    service_kit::json::whole(n.min(200.0))
-        .and_then(|w| usize::try_from(w).ok())
-        .ok_or_else(refuse)
-}
-
 const COLUMNS: &str =
     "user_id, status, appointed_by, appointed_at, frozen_at, frozen_by, freeze_reason";
 

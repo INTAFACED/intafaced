@@ -1,6 +1,6 @@
 name: intafaced
 
-# THE WHOLE PLATFORM — the application services (see docs/SERVICES.md), two apps, on top of the infrastructure.
+# THE WHOLE PLATFORM — the application services, two apps, on top of the infrastructure.
 #
 #   docker compose -f docker-compose.apps.yml up -d --build     (or: pnpm platform:up)
 #
@@ -63,8 +63,8 @@ x-service-env: &service-env
   # which sets APP_ENV=dev); the shell environment still wins over `.env`.
   NODE_ENV: production
   APP_ENV: ${APP_ENV:?APP_ENV must be set to dev, test, staging or prod}
-  # The beta posture's switch (packages/config/src/beta-posture.ts): empty is off. The staging deploy sets it
-  # to test-networks for a beta; every service then refuses to boot with a mainnet, real bank or card route.
+  # The beta posture's switch (packages/config/src/beta-posture.ts): empty is off. With
+  # test-networks, for a beta, every service refuses to boot with a mainnet, real bank or card route.
   INTAFACED_BETA_POSTURE: ${INTAFACED_BETA_POSTURE:-}
   # The owner's screening list (packages/config/src/jurisdiction.ts checkAccess). Every service that screens reads it
   # from its own environment (identity, bank, trade, pay, p2p, protocol, indexer), so it is passed to all, not only the
@@ -398,14 +398,10 @@ services:
       ACADEMY_URL: http://svc-academy:4016
       SUPPORT_URL: http://svc-support:4017
       MARKET_URL: http://svc-market:4018
-      EXECUTION_URL: http://svc-execution:4019
       TAX_URL: http://svc-tax:4020
       QUANT_URL: http://svc-quant:4021
       OPS_URL: http://svc-ops:4022
       CAMPAIGNS_URL: http://svc-campaigns:4024
-      # connect.data-lake TSDB + retention owner env — blank retention refuses persist.
-      CONNECT_DATA_LAKE_TSDB_URL: postgres://svc_connect_lake:${SVC_CONNECT_LAKE_DB_PASSWORD:-svc_connect_lake}@postgres:5432/intafaced
-      CONNECT_DATA_LAKE_RETENTION_DAYS: ${CONNECT_DATA_LAKE_RETENTION_DAYS:-}
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
@@ -788,13 +784,13 @@ services:
       # Host `.env` pins ids; compose does not invent UUIDs.
       TRADE_FUTURES_FUNDING_MARKET_IDS: ${TRADE_FUTURES_FUNDING_MARKET_IDS:-}
       # THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM — its balance is the
-      # ceiling (docs/adr/2026-08-05-futures-risk-and-mark-law.md). PKT-B5
-      # 2026-08-13 named `house:fees:trade:available` in `.env.example`. This
+      # ceiling (docs/adr/2026-10-20-futures-matched-traders.md). It is the
+      # futures clearing pot, named in `.env.example`. This
       # line still has NO compose default — a host that blanks .env keeps
       # futures profit refused; a typed-wrong pot still fails boot.
       TRADE_FUTURES_PROFIT_SOURCE: ${TRADE_FUTURES_PROFIT_SOURCE:-}
-      # Maximum leverage on a futures open. Empty = DIRECTION §1 10× in code.
-      # Set only to tighten (≤ 10). Compose does not pin a raise.
+      # Maximum leverage on a futures open. Empty refuses every open. The owner's
+      # ceiling is 10×; no code refuses a higher value, so never set one.
       TRADE_FUTURES_MAX_LEVERAGE: ${TRADE_FUTURES_MAX_LEVERAGE:-}
       TRADE_FUTURES_MATCHING_ENABLED: ${TRADE_FUTURES_MATCHING_ENABLED:-false}
       TRADE_FUTURES_PRICE_BAND: ${TRADE_FUTURES_PRICE_BAND:-}
@@ -931,22 +927,14 @@ services:
   #
   # Not behind svc-edge: the edge proxy buffers with `response.text()` and
   # cannot carry a websocket, so this is a second origin the browser reaches
-  # directly (`NEXT_PUBLIC_WS_URL` on the web container below).
+  # directly.
   svc-ws:
     <<: *app
-    image: intafaced/svc-ws:dev
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: sbe-runtime
     container_name: intafaced-svc-ws
     command: ['node', 'services/svc-ws/dist/index.js']
     environment:
       <<: *service-env
       SERVICE_NAME: svc-ws
-      # Real Logic SBE 1.39.0 shaded jar in the sbe-runtime image. Blank/missing
-      # path → public L2 SBE refuses depth.sbe_unavailable (never utf8-as-SBE).
-      INTAFACED_SBE_JAVA: ${INTAFACED_SBE_JAVA:-/app/sbe-codec.jar}
       # 4014: 4013 is svc-indexer, and everything below it is taken.
       HTTP_PORT: '4014'
       # Same customer origins as svc-edge. Blank → dev default, or closed in staging/prod.
@@ -1427,7 +1415,7 @@ services:
   # ── The AI gateway socket (docs/AI-GATEWAY-SOCKET.md) ─────────────────────
   #
   # svc-agents already terminates at an operator-set URL and names no provider
-  # anywhere below `providers/upstream.ts` (§0.7). This is the thing that URL is
+  # anywhere below `providers/upstream.ts`. This is the thing that URL is
   # meant to point at: one proxy that owns routing, failover, per-key budgets,
   # caching and cost accounting, so `gateway.ts` does not grow them by hand.
   #
@@ -1437,7 +1425,7 @@ services:
   #
   # NO CONFIG IS COMMITTED, and that is doctrine rather than laziness: a LiteLLM
   # model list names providers and models, `.yaml` is inside the brand scan's
-  # EXTENSIONS, and §0.7 forbids those names in this repo. The routing table is
+  # EXTENSIONS, and those names are not allowed in this repo. The routing table is
   # a deployment secret mounted from `LITELLM_CONFIG_PATH`, exactly as the
   # provider's own key already is.
   #
@@ -1715,7 +1703,7 @@ services:
       # no default, so without this line the process dies at import with
       # `EnvError: INTERNAL_SERVICE_SECRET: Required` and the container is never
       # created at all. The svc-academy block below records why that failure is
-      # SILENT rather than loud, and why compose-secret-parity exists.
+      # SILENT rather than loud.
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-market
       # 4018: every port from 4000 to 4017 is already claimed above.
@@ -1752,47 +1740,6 @@ services:
       # settle after `up` does not race a cold ledger boot (D26-P1-M1).
       svc-ledger:
         condition: service_healthy
-
-  # House-desk tenancy mechanism (D26-P0-01 Stage-1). In-memory sealed registry.
-  # No Postgres, no ledger, no SOR/OMS. Internal venue stays refused in the package.
-  svc-execution:
-    <<: *app
-    container_name: intafaced-svc-execution
-    command: ['node', 'services/svc-execution/dist/index.js']
-    environment:
-      <<: [*service-env, *edge-verify]
-      SERVICE_NAME: svc-execution
-      HTTP_PORT: '4019'
-      # OMS book snapshot on venue intafaced-spot via trade public orderbook REST.
-      TRADE_URL: http://svc-trade:4004
-      # Durable EMS ack journal — survives container replace (refuse-closed when path blank).
-      EXECUTION_EMS_STORE_PATH: ${EXECUTION_EMS_STORE_PATH:-/data/execution/ems-journal.jsonl}
-      # venue.aggregation OMS wire — host `.env` venue ids; blank unpublished (no invented binance/bybit/okx).
-      EXECUTION_VENUE_IDS: ${EXECUTION_VENUE_IDS:-}
-      # venue.aggregation operator keys — pass-through from host `.env`; blank per venue = refuse-closed.
-      VENUE_AGGREGATION_BINANCE_SPOT_API_KEY: ${VENUE_AGGREGATION_BINANCE_SPOT_API_KEY:-}
-      VENUE_AGGREGATION_BINANCE_SPOT_API_SECRET: ${VENUE_AGGREGATION_BINANCE_SPOT_API_SECRET:-}
-      VENUE_AGGREGATION_BYBIT_SPOT_API_KEY: ${VENUE_AGGREGATION_BYBIT_SPOT_API_KEY:-}
-      VENUE_AGGREGATION_BYBIT_SPOT_API_SECRET: ${VENUE_AGGREGATION_BYBIT_SPOT_API_SECRET:-}
-      VENUE_AGGREGATION_OKX_SPOT_API_KEY: ${VENUE_AGGREGATION_OKX_SPOT_API_KEY:-}
-      VENUE_AGGREGATION_OKX_SPOT_API_SECRET: ${VENUE_AGGREGATION_OKX_SPOT_API_SECRET:-}
-      VENUE_AGGREGATION_OKX_SPOT_PASSPHRASE: ${VENUE_AGGREGATION_OKX_SPOT_PASSPHRASE:-}
-      # execution.sor letter→bps owner schedule — JSON map A/B/C/D/F; blank = refuse-closed (no invented defaults).
-      EXECUTION_SOR_LETTER_BPS_SCHEDULE: ${EXECUTION_SOR_LETTER_BPS_SCHEDULE:-}
-      # execution.market-making spread/skew owner bands — JSON bounds; blank = refuse-closed.
-      EXECUTION_MM_SPREAD_SKEW_BANDS: ${EXECUTION_MM_SPREAD_SKEW_BANDS:-}
-      # execution.arbitrage owner freshness window — blank = refuse-closed (no invented maxQuoteAgeMs).
-      EXECUTION_ARB_MAX_QUOTE_AGE_MS: ${EXECUTION_ARB_MAX_QUOTE_AGE_MS:-}
-      # Founder halt consume. Blank → action_approval.identity_unwired.
-      # Do not add INTERNAL_SERVICE_SECRET here: that would open HMAC writes.
-      IDENTITY_URL: ${IDENTITY_URL:-}
-    expose: ['4019']
-    volumes:
-      - execution-ems-journal:/data/execution
-    healthcheck: *healthcheck
-    # OMS snapshot reads trade public orderbook — start after trade is healthy.
-    depends_on:
-      svc-trade: { condition: service_healthy }
 
   # svc-tax's own `tax` schema migrations, applied once by its Rust binary as its own role (svc_tax), the way
   # `migrate` applies every Node service's: before the service starts, never by the service at start-up.
@@ -2028,8 +1975,7 @@ services:
       # 2026-08-03; #447 had branched before that, and its merge dropped it
       # again at 17:05 — 26 minutes of fix, undone by a PR about the admin
       # console that never mentioned academy. Nobody noticed, for the reason
-      # above. compose-secret-parity is what noticed; it lands in the same
-      # commit as this line, on purpose.
+      # above.
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-academy
       # 4016: every port from 4000 to 4015 is already claimed above.
@@ -2218,7 +2164,7 @@ services:
     depends_on:
       <<: [*needs-schema, *needs-bus]
 
-  # The read path for the Protocol Plane: chain → Postgres → apps/web.
+  # The read path for the Protocol Plane: chain → Postgres.
   #
   # No `nats` dependency: this service publishes no subject and consumes none.
   # It reads a chain and writes its own schema, and that is the whole coupling.
@@ -2286,33 +2232,12 @@ services:
 
   # ── Apps ───────────────────────────────────────────────
   #
-  # The customer surface is `vendor-shell` below, on :8090. The public
-  # questionnaire uses the independent React/Vite app at apps/invitation;
-  # current UI replacement is allowed by the 2026-10-02 redesign ADR.
+  # The customer site is `vendor-shell` below, on :8090.
   #
-  # no-deploy: invitation — the separate Vercel join project is configured to
-  # build apps/invitation and serve its Vite dist. App-owned vercel.json supplies SPA rewrites;
-  # its API and identity runtime still require the separately configured edge.
-  # This app is not a Compose HTTP process.
+  # no-deploy: invitation — the public questionnaire (apps/invitation). The beta
+  # serves it at join.intafaced.com (tooling/beta/beta-front.mjs).
   #
-  # There WAS a `web` service here (apps/web, Next, `3000:3000`). It is removed,
-  # and removing it is the point rather than a tidy-up: that ADR's own root cause
-  # is that :3000 was the only surface that started, and so it "quietly became
-  # the de-facto product. Nobody decided that." A running port outranks a stated
-  # direction every time, so the port goes with the direction.
-  #
-  # no-deploy: mobile — Capacitor wrap of the vendored Vue shell (`apps/mobile`,
-  # bundle id app.intafaced.mobile). Sideload / WebView from this repo; not a
-  # fleet HTTP service. Store listing is a Class X residual. `/app` on the
-  # shell tells that truth. A compose port here would mint a second surface.
-  #
-  # no-deploy: web — `apps/web`, the retired Next scaffold. Deliberate, and this
-  # line is the deliberateness: the gate below is right that an app nobody serves
-  # can be worked on for weeks unseen, and that is precisely the history here —
-  # it was served, on 3000, and that is HOW it became the product against a
-  # stated direction. The answer is not to serve it again; it is to stop working
-  # on it. The directory is still on disk pending an owner go on deletion, and
-  # the tracker row `web.shell` carries the same statement.
+  # no-deploy: mobile — the Capacitor wrapper around the customer site.
   #
   # The one Next app still served is `admin` (the operator console, 3100). It
   # declares no `depends_on`, and that is not an oversight: its service URLs are
@@ -2320,8 +2245,7 @@ services:
   # a browser that loads before a service is up sees the panel say so and
   # recovers on the next render, which is the behaviour we want anyway.
 
-  # Sole customer site: React replaces the retained Vue source in the existing
-  # :8090 slot. Invitation remains an independent public questionnaire app.
+  # The customer site (apps/customer) in the :8090 slot; the name is history.
   # Same-origin API/WS routing and the separate admin desk are preserved.
   vendor-shell:
     build:
@@ -2365,40 +2289,8 @@ services:
       timeout: 5s
       retries: 12
 
-  # no-deploy: 04_Web_Admin — the vendored STAFF console (92 Vue files), and the
-  # one front-end in this repo that is deliberately not served.
-  #
-  # It is a decision, not an oversight, and it was taken in
-  # `docs/ADMIN-0-INVENTORY-VENDOR-VS-APPS-2026-08-02.md` (removed): that console speaks
-  # to the legacy Java backend over its own HTTP API, not to svc-edge, so
-  # starting it in this fleet would either 404 against a backend that is not
-  # here or — worse — reach one that is, unauthenticated. Hard block 1 of that
-  # doc: "Do not connect 04_Web_Admin webpack to monorepo services without edge
-  # auth." The staff surface we DO serve is `admin` below, on 3100.
-  #
-  # This line says why it is absent, so the directory is never absent AND
-  # silent — the exact state that let the trading shell take 48 commits with
-  # nobody able to look at it.
-  #
-  # Not permanent. ADMIN-0 phase A2 ports the screens that must move (withdraw
-  # examine, fee manage) one at a time through contracts; phase A3 is the
-  # quarantine path for what is left. When either lands, this line goes.
-
   # THE OPERATOR CONSOLE — and the one container in this file that is a SAFETY
   # CONTROL rather than a surface.
-  #
-  # ── Why this block grew ────────────────────────────────────
-  #
-  # #186 wired `apps/admin` to svc-edge: `src/lib/control-plane-client.ts` reads
-  # `EDGE_URL` + `ADMIN_OPERATOR_TOKEN` and posts module kills, and
-  # `ADMIN_TREASURY_TOKEN` reaches the ledger freeze. This block set NONE of the
-  # three. So the deployed console fell into `unconfigured` on every request and
-  # an operator flipping a switch changed a React boolean — the exact failure the
-  # client file's own header describes, reintroduced by the deployment rather
-  # than by the code.
-  #
-  # A wire that exists in `src/` and not in the environment is not a wire. This
-  # is where that is fixed.
   #
   # ── EDGE_URL has a default; the tokens deliberately do not ─────────────────
   #
@@ -2460,7 +2352,7 @@ services:
       # purpose: a console holding only the operator token cannot stop the money
       # plane, and svc-edge enforces that split independently.
       ADMIN_TREASURY_TOKEN:
-      # Until operator SSO lands, the optional shared-secret gate on the BFF
+      # The console has no single sign-on: this is the optional shared-secret gate on the BFF
       # routes (`x-intafaced-admin-bff`), injected by a reverse proxy. Unset
       # means network ACL is the only thing in front of these routes.
       ADMIN_BFF_SHARED_SECRET:
@@ -2526,5 +2418,4 @@ services:
 volumes:
   edgestate:
   matchingjournal:
-  execution-ems-journal:
   academy-miniodata:

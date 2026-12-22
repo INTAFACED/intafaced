@@ -23,6 +23,8 @@ const ink = {
   headerTint: '#0A1612',
 } as const;
 
+const summitGreen = '#7aff90';
+
 export const desk: ProductSet = {
   root: {
     page: ink.page,
@@ -234,5 +236,53 @@ export const desk: ProductSet = {
     },
   ],
   parts: borrowedParts,
-  own: { prefix: 'ds', tokens: [] },
+  own: {
+    prefix: 'ds',
+    tokens: [
+      ['summit-ground', '#060607', ''],
+      [
+        'summit-zenith',
+        'radial-gradient(ellipse 34% 7.5% at 50% 0%, #e6f0ed2e 0%, #e6f0ed24 25%, #e6f0ed11 53%, #e6f0ed04 76%, transparent 100%)',
+        '',
+      ],
+      [
+        'summit-aura',
+        'radial-gradient(ellipse 51% 41% at 50% 0%, #b1c9c322 0%, #b1c9c316 18%, #b1c9c30b 41%, #b1c9c305 64%, #b1c9c301 85%, transparent 100%)',
+        '',
+      ],
+      [
+        'summit-horizon',
+        'linear-gradient(180deg, #191b1d 0%, #16181a 13%, #111214 25%, #0c0d0e 38%, #09090a 52%, #070708 66%, #060607 84%)',
+        '',
+      ],
+      ['summit-panel', 'rgba(255,255,255,.022)', ''],
+      ['summit-raised', '#191b1d', ''],
+      ['summit-chart', '#121314', ''],
+      ['summit-grid', '#ffffff0a', ''],
+      ['summit-line', '#ffffff13', ''],
+      ['summit-edge', '#ffffff06', ''],
+      ['summit-wash', '#ffffff09', ''],
+      ['summit-field', '#ffffff0f', ''],
+      ['summit-handle', '#ffffff4d', ''],
+      ['summit-scroll', '#ffffff2e', ''],
+      ['summit-secondary', '#b9bfc1', ''],
+      ['summit-border', '#ffffff12', ''],
+      ['summit-border-strong', '#ffffff21', ''],
+      ['summit-text', '#f3f4f4', ''],
+      ['summit-muted', '#a5a8ab', ''],
+      ['summit-bid', summitGreen, ''],
+      ['summit-ask', '#f38877', ''],
+      ['summit-candle-up', '#28ed39', ''],
+      ['summit-candle-down', '#e7491a', ''],
+      ['summit-link-green', summitGreen, ''],
+      ['summit-link-amber', '#e9bd73', ''],
+      ['summit-link-blue', '#86baff', ''],
+      ['summit-link-red', '#ee9288', ''],
+      ['summit-glass', 'rgba(20, 21, 22, 0.92)', ''],
+      ['summit-rim', '#ffffff24', ''],
+      ['summit-highlight', '#ffffff0d', ''],
+      ['summit-shade', '#0008', ''],
+      ['summit-scrim', '#00000047', ''],
+    ],
+  },
 };

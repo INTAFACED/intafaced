@@ -80,16 +80,18 @@ export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | 
   const side = position?.side === 'short' ? 'sell' : 'buy';
   if (line.kind === 'entry') {
     const percent = pnlUnit === 'percent' && position ? pnlPercentOf(line.result, position.entryPrice, position.size) : null;
+    const words = {
+      side: t(position?.side === 'short' ? 'side_short' : 'side_long'),
+      size: position?.size ?? '',
+      result: pnlUnit === 'percent' ? (percent === null ? '' : `${percent.startsWith('-') ? '' : '+'}${percent}`) : signed(line.result),
+    };
     return {
       price: line.price,
       side,
       tone: 'neutral',
       dashed: false,
-      title: t(pnlUnit === 'percent' ? 'Line entry percent' : 'Line entry', {
-        side: t(position?.side === 'short' ? 'side_short' : 'side_long'),
-        size: position?.size ?? '',
-        result: pnlUnit === 'percent' ? (percent === null ? '' : `${percent.startsWith('-') ? '' : '+'}${percent}`) : signed(line.result),
-      }),
+      title: t(pnlUnit === 'percent' ? 'Line entry percent' : 'Line entry', words),
+      entry: { ...words, result: words.result && pnlUnit === 'percent' ? `${words.result}%` : words.result },
     };
   }
   if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation') };

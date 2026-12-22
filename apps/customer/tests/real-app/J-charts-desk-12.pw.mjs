@@ -361,7 +361,7 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
   await reopen();
   await expect(applied(page)).toContainText('Spot');
   await expect(applied(page)).toContainText('Quote USDT');
-  await expect(applied(page)).toContainText('Change 24h above -50%');
+  await expect(applied(page)).toContainText('Change 24h above −50%');
   // A bound left blank stays blank: never named as set.
   await expect(applied(page)).not.toContainText('Last price from');
   await scan(page).getByRole('button', { name: 'Add filter', exact: true }).click();

@@ -89,14 +89,11 @@ import type { SignalDesk } from './signals/signal-desk.js';
 import type { PlatformPauseDesk } from './copy/platform-pauses.js';
 import { TradeOpsError } from './admin/common.js';
 import { logRefusalSpec } from './refusal-spec-log.js';
-import { describeCopyPolicy } from './copy/copy-policy.js';
 import { ListMyFollowsLimitUnsetError, publishedListMyFollowsLimit, type CopyService } from './copy/copy-service.js';
 import { publishedCopyPageLimit, refuseLeaderDirectoryRanking } from './copy/leader-listing.js';
 import { refusePnlLinkedCopyFee } from './copy/fee-share.js';
-import { describeFuturesPolicy } from './futures/futures-policy.js';
 import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
-import { describeOtcPolicy } from './otc/otc-policy.js';
 import { convertHistoryProcedures } from './convert/convert-history-router.js';
 import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
@@ -1220,8 +1217,6 @@ export function createTradeRouter(
     }),
 
     otc: router({
-      policy: publicProcedure.query(() => describeOtcPolicy()),
-
       deskStatus: mountRecord(
         TRADE_OTC_DESK_STATUS,
         () => {
@@ -1502,10 +1497,6 @@ export function createTradeRouter(
         ),
     }),
 
-    futures: router({
-      policy: publicProcedure.query(() => describeFuturesPolicy({})),
-    }),
-
     facts: router({
       coin: mountRecord(
         TRADE_COIN_FACTS,
@@ -1530,8 +1521,6 @@ export function createTradeRouter(
     }),
 
     copy: router({
-      policy: publicProcedure.query(() => describeCopyPolicy()),
-
       deskStatus: mountRecord(
         TRADE_COPY_DESK_STATUS,
         () => (copy ? copy.deskStatus() : presentCustomerCopyDesk(unmountedCopyDeskFacts())),

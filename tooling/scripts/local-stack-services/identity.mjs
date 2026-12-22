@@ -2,8 +2,8 @@ import { createHmac } from 'node:crypto';
 import { loadProfile } from '../owner-settings.mjs';
 import path from 'node:path';
 import { confirmFounderEmails } from '../local-test-founders.mjs';
-import { founderTotp, makeContext } from '../local-test-gates.mjs';
-import { LOCAL_TEST_DEVICE_KEY } from '../local-test-device.mjs';
+import { founderSignIn, makeContext } from '../local-test-gates.mjs';
+import { publicWords } from '../public-words.mjs';
 
 export const TEST_MEMBERSHIP_TIERS = Object.freeze([
   Object.freeze({
@@ -31,16 +31,8 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
       edgeUrl,
       log: say,
       signIn: async (f) => {
-        ctx ??= await makeContext({ log: () => {} });
-        const login = await ctx.edge.mutate('identity', 'auth.login', {
-          identifier: f.handle,
-          password: f.password,
-          totpCode: await founderTotp(ctx, f.key, f.totpSecret),
-          deviceKey: LOCAL_TEST_DEVICE_KEY,
-        });
-        const token = login.json?.result?.data?.accessToken;
-        if (typeof token !== 'string') throw new Error(`founder ${f.key} could not sign in to confirm their email (${login.status})`);
-        return token;
+        ctx ??= await makeContext({ log: () => {}, keepSignIns: true });
+        return founderSignIn(ctx, f.key, { ...f });
       },
     });
   } catch (err) {
@@ -68,12 +60,15 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     ...c('svc-identity', PORTS.identity),
     DATABASE_URL: dbUrl('svc_identity', secrets),
     LEDGER_URL: urlOf('ledger'),
+    ...(process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS
+      ? { REFRESH_RECOVERY_SECONDS: process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS }
+      : {}),
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
     ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
     // External: a WebAuthn relying-party ID must be a hostname.
     WEBAUTHN_ENABLED: 'true',
     WEBAUTHN_RP_ID: PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).hostname : 'localhost',
-    WEBAUTHN_RP_NAME: 'INTAFACED (LOCAL TEST)',
+    WEBAUTHN_RP_NAME: PUBLIC_ORIGIN ? 'INTAFACED' : 'INTAFACED (LOCAL TEST)',
     WEBAUTHN_ORIGIN: PUBLIC_ORIGIN ?? CUSTOMER_LOCALHOST_ORIGIN,
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
       ? vendorKeys(
@@ -142,21 +137,21 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL: testValue('IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL'),
     IDENTITY_KYC_REQUIREMENTS_BY_LEVEL: testValue('IDENTITY_KYC_REQUIREMENTS_BY_LEVEL'),
     IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL: testValue('IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL'),
-    IDENTITY_KYC_REJECT_REASONS: testValue('IDENTITY_KYC_REJECT_REASONS'),
+    IDENTITY_KYC_REJECT_REASONS: publicWords(PUBLIC_ORIGIN, testValue('IDENTITY_KYC_REJECT_REASONS')),
     ...(process.env.LOCAL_STACK_IDENTITY_KYC_CAPABILITIES === 'unset'
       ? {}
       : { IDENTITY_KYC_CAPABILITIES_BY_LEVEL: testValue('IDENTITY_KYC_CAPABILITIES_BY_LEVEL') }),
-    IDENTITY_KYC_CAPABILITY_REASONS: testValue('IDENTITY_KYC_CAPABILITY_REASONS'),
-    IDENTITY_TRADING_RESTRICTION_REASONS: testValue('IDENTITY_TRADING_RESTRICTION_REASONS'),
+    IDENTITY_KYC_CAPABILITY_REASONS: publicWords(PUBLIC_ORIGIN, testValue('IDENTITY_KYC_CAPABILITY_REASONS')),
+    IDENTITY_TRADING_RESTRICTION_REASONS: publicWords(PUBLIC_ORIGIN, testValue('IDENTITY_TRADING_RESTRICTION_REASONS')),
     IDENTITY_APPEAL_WINDOW_DAYS: testValue('IDENTITY_APPEAL_WINDOW_DAYS'),
-    IDENTITY_APPEAL_DECISION_REASONS: testValue('IDENTITY_APPEAL_DECISION_REASONS'),
-    IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY: testValue('IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY'),
+    IDENTITY_APPEAL_DECISION_REASONS: publicWords(PUBLIC_ORIGIN, testValue('IDENTITY_APPEAL_DECISION_REASONS')),
+    IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY: publicWords(PUBLIC_ORIGIN, testValue('IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY')),
     IDENTITY_KYC_UPLOAD_MAX_BYTES: testValue('IDENTITY_KYC_UPLOAD_MAX_BYTES'),
     IDENTITY_KYC_UPLOAD_TYPES: testValue('IDENTITY_KYC_UPLOAD_TYPES'),
     ...(process.env.LOCAL_STACK_IDENTITY_POA_RULE === 'off'
       ? {}
       : { IDENTITY_KYC_POA_MAX_AGE_DAYS: testValue('IDENTITY_KYC_POA_MAX_AGE_DAYS') }),
-    IDENTITY_KYC_POA_TYPES_BY_COUNTRY: testValue('IDENTITY_KYC_POA_TYPES_BY_COUNTRY'),
+    IDENTITY_KYC_POA_TYPES_BY_COUNTRY: publicWords(PUBLIC_ORIGIN, testValue('IDENTITY_KYC_POA_TYPES_BY_COUNTRY')),
     ...(process.env.LOCAL_STACK_IDENTITY_SANCTIONS_LIST === 'off'
       ? {}
       : { IDENTITY_SANCTIONS_PERSONS_LIST: testValue('IDENTITY_SANCTIONS_PERSONS_LIST') }),

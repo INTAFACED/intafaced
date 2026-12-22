@@ -239,7 +239,7 @@ function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => v
   const confirm = async () => {
     setProblem(null);
     setBusy(true);
-    const done = await record.change(withDeskReset);
+    const done = await record.change((value) => withDeskReset(value, record.chartDefaults));
     setBusy(false);
     if (done.ok) {
       savePreferences(DISPLAY_DEFAULTS);

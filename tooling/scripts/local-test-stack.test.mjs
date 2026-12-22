@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
+import { contractRecords } from './contract-records.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 function homeEnv(home, extra = {}) {
@@ -62,19 +63,18 @@ const script = resolve(here, 'local-test-stack.mjs');
     waitsOf('edge').sort(),
     defs
       .map((d) => d.name)
-      .filter((n) => n !== 'edge')
+      .filter((n) => n !== 'edge' && n !== 'ws')
       .sort(),
+    'the edge waits for every service it calls; browsers reach svc-ws directly',
   );
   const wsPort = `:${defs.find((d) => d.name === 'ws').env.HTTP_PORT}`;
   assert.deepEqual(
     Object.entries(defs.find((d) => d.name === 'edge').env)
       .filter(([, value]) => String(value).includes(wsPort))
       .map(([key]) => key),
-    ['WS_STATUS_URL'],
-    'the edge names the svc-ws port only for the signed SBE consumer read',
+    [],
+    'the edge never names the svc-ws port',
   );
-  const edgeEnv = defs.find((d) => d.name === 'edge').env;
-  assert.equal(defs.find((d) => d.name === 'ws').env.WS_STATUS_READ_SECRET, edgeEnv.WS_STATUS_READ_SECRET);
   assert.ok(
     !defs.some((d) => d.name === 'fix'),
     'svc-fix left the plan: the owner swapped it out (project-state decision PR #4409; its step words in #4387)',
@@ -932,21 +932,15 @@ try {
   const reachable = (envVar) => {
     const u = plan.edgeUpstreams[envVar];
     if (!u) return null;
-    if (u.service) {
-      assert.equal(
-        u.service,
-        envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-'),
-        `${envVar} points at the wrong service (${u.service})`,
-      );
-    }
-    if (u.service) return names.includes(u.service) && u.url === plan.services.find((x) => x.name === u.service).url ? 'started' : 'broken';
-    return u.absentReason && u.absentReason.length > 20 ? 'absent' : 'broken';
+    assert.equal(
+      u.service,
+      envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-'),
+      `${envVar} points at the wrong service (${u.service})`,
+    );
+    return names.includes(u.service) && u.url === plan.services.find((x) => x.name === u.service).url ? 'started' : 'broken';
   };
   for (const { prefix, envVar } of upstreams) {
-    assert.ok(
-      reachable(envVar) && reachable(envVar) !== 'broken',
-      `Edge ${envVar} (/api/${prefix}) is neither a started service nor listed absent with a reason`,
-    );
+    assert.ok(reachable(envVar) && reachable(envVar) !== 'broken', `Edge ${envVar} (/api/${prefix}) is not a started service`);
   }
 
   const walk = (dir) =>
@@ -965,12 +959,8 @@ try {
       )
       .join('_');
   const recordModule = new Map();
-  const published = join(repo, 'packages', 'contracts', 'procedures');
-  for (const f of readdirSync(published).filter((x) => x.endsWith('.schema.json'))) {
-    const { procedures } = JSON.parse(readFileSync(join(published, f), 'utf8'));
-    for (const r of Object.values(procedures)) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
-  }
-  assert.ok(recordModule.size >= 100, `could not read contracts' published records (${recordModule.size})`);
+  for (const r of (await contractRecords()).records) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
+  assert.ok(recordModule.size >= 100, `could not read contracts' records (${recordModule.size})`);
   const used = new Set();
   for (const f of walk(join(repo, 'apps', 'customer', 'src'))) {
     const src = readFileSync(f, 'utf8');
@@ -1140,12 +1130,12 @@ try {
 }
 assert.match(
   source,
-  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*runPnpm\(\['--filter', '@intafaced\/customer\.\.\.', 'build'\], 'build-customer', \{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*INTAFACED_SOURCEMAP: 'hidden',\s*(\/\/[^\n]*\s*)*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\}\);/,
+  /if \(!override\) \{\s*say\('  build: customer app…'\);\s*buildBeside\('customer', P\.customerDist, \{\s*VITE_TEAM_URL: TEAM_TLS_ORIGIN,\s*\.\.\.\(betaVoltBuild\(\) \? \{ INTAFACED_BETA_VOLT_ONLY: '1' \} : \{\}\),\s*\}/,
 );
 {
   const { ownCustomerDistOk } = await import('./local-test-stack.mjs');
   const teamUrl = 'https://127.0.0.1:1';
-  const built = { customerTeamUrl: teamUrl, customerPositions: true };
+  const built = { customerTeamUrl: teamUrl };
   const ok = (stamp, betaVolt) => ownCustomerDistOk(stamp, { indexExists: true, teamUrl, betaVolt });
   assert.equal(ok(built, false), true, 'a plain stack keeps a build from before the rule');
   assert.equal(ok(built, true), false, 'the beta rebuilds a build that has no switch recorded');
@@ -1158,7 +1148,8 @@ assert.match(
 }
 assert.match(source, /const TEAM_TLS_ORIGIN = `https:\/\/\$\{HOST\}:\$\{PORTS\['team-tls'\]\}`;/);
 assert.match(source, /serveTeamTls\(\{ host: HOST, port: PORTS\['team-tls'\], target: ADMIN_ORIGIN, \.\.\.ensureTestCert\(P\.tls\) \}\)/);
-assert.equal(source.split("'build-customer'").length - 1, 1, 'one place builds the Customer app');
+assert.equal(source.split(/buildBeside\(\s*'customer'/).length - 1, 1, 'one place builds the Customer app');
+assert.doesNotMatch(source, /'@intafaced\/(?:customer|invitation)\.{3}', 'build'/, 'no app is built inside the folder it is served from');
 console.log('local-test-stack: customer folder override checks passed');
 
 {
@@ -2225,6 +2216,39 @@ console.log('local-test-stack: customer folder override checks passed');
 }
 
 {
+  const { liveRecorder } = await import('./local-test-venue.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'hl-recorder-'));
+  const file = join(dir, 'J-x.json');
+  let worked = 0;
+  const hl = {
+    recordingFetch: (inner, into) =>
+      Object.assign(
+        async (url, init) => {
+          const res = await inner(url, init);
+          into.push(init.body);
+          return res;
+        },
+        { streamed: (body) => into.push(body.type) },
+      ),
+    traderRecording: (calls) => {
+      worked += 1;
+      return { calls: [...calls] };
+    },
+  };
+  const recorder = liveRecorder({ hl, file, recording: 'J-x', trader: null, fetch: async () => 'answer' });
+  assert.equal(await recorder.fetch('/info', { body: 'meta' }), 'answer');
+  await recorder.fetch('/info', { body: 'l2Book' });
+  recorder.onStreamed({ type: 'trades' }, '[]');
+  assert.equal(worked, 0, 'an answer never waits for the recording to be worked out (#16379)');
+  assert.equal(existsSync(file), false);
+  assert.equal(recorder.save(), 3);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).calls, ['meta', 'l2Book', 'trades'], 'one save holds every answer');
+  assert.equal(worked, 1);
+  rmSync(dir, { recursive: true });
+  console.log('local-test-stack: the live recorder writes its recording only when asked, with every answer in it');
+}
+
+{
   const { liveTestNetworkRefusal, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
   assert.equal(userVenueKind(undefined), null, 'unset starts no venue');
   for (const raw of [undefined, '', 'off', 'yes', '1', 'true', ' on-ish ']) {
@@ -2720,11 +2744,7 @@ console.log('local-test-stack: customer folder override checks passed');
   };
 
   const recordModule = new Map();
-  const procDir = join(repo, 'packages', 'contracts', 'procedures');
-  for (const f of readdirSync(procDir).filter((x) => x.endsWith('.schema.json'))) {
-    const { procedures } = JSON.parse(readTextFile(join(procDir, f)));
-    for (const r of Object.values(procedures)) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
-  }
+  for (const r of (await contractRecords()).records) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
 
   const moduleToService = new Map([
     ['v1', 'trade'],

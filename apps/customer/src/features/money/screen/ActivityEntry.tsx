@@ -61,13 +61,13 @@ export type EntryView = {
 const bankId = (entry: Entry): string | null => entry.line?.entry?.id ?? entry.group?.id ?? null;
 const noteId = (entry: Entry): string => entry.line?.entry?.id ?? entry.group?.main.id ?? entry.id;
 
-function wherefrom({ entry }: EntryView, t: T): string {
+export function wherefrom({ entry }: EntryView, t: T): string {
   const place = placeWord(entry.place, t);
   if (!entry.sourceName || entry.place === 'wallet') return place;
   return t('{place}, {venue}', { place, venue: entry.sourceName });
 }
 
-function factLines(view: EntryView, t: T, facts: readonly { label: string; value: ReactNode }[]) {
+export function factLines(view: EntryView, t: T, facts: readonly { label: string; value: ReactNode }[]) {
   const { entry, tax } = view;
   const id = bankId(entry);
   const label = t(entry.refLabel);
@@ -93,13 +93,15 @@ function factLines(view: EntryView, t: T, facts: readonly { label: string; value
   ];
 }
 
-function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
+export function EntryAmount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   const { said } = entry;
   const cut = said.lastIndexOf(' ');
   return (
     <span data-testid="money-entry-amount" className={!hidden && entry.sign === '+' ? 'app-num app-mask app-gain' : 'app-num app-mask'}>
       {hidden ? (
         '••••'
+      ) : entry.money.amount === null ? (
+        said
       ) : (
         <>
           {said.slice(0, cut)} <span className="app-label app-t2">{said.slice(cut + 1)}</span>
@@ -109,30 +111,46 @@ function Amount({ entry, hidden }: { entry: Entry; hidden: boolean }) {
   );
 }
 
-function Tail({ view, t }: { view: EntryView; t: T }) {
+function Tail({ view, t, desktop = false }: { view: EntryView; t: T; desktop?: boolean }) {
   const { entry, onNote } = view;
   return (
     <>
-      <ActivityNoteField key={entry.id} id={noteId(entry)} note={entry.note} onSaved={onNote} />
+      {desktop && view.hidden ? null : (
+        <ActivityNoteField key={entry.id} id={noteId(entry)} note={entry.note} onSaved={onNote} keepDraft={desktop} />
+      )}
       {entry.coin ? <Door href={coinHref(entry.coin)}>{t('{coin}, its page', { coin: COIN_NAME[entry.coin] ?? entry.coin })}</Door> : null}
     </>
   );
 }
 
-const factsOf = (entry: Entry, hidden: boolean) => entry.facts.map((fact) => ({ label: fact.label, value: hidden ? '••••' : fact.value }));
+export const factsOf = (entry: Entry, hidden: boolean) =>
+  entry.facts.map((fact) => ({ label: fact.label, value: hidden ? '••••' : fact.value }));
 
-export function EntryPanel(view: EntryView) {
+export function EntryPanel(view: EntryView & { onFollow?: (href: string) => void; onReady?: (panel: HTMLElement) => void }) {
   const { t } = activityPageCopy.useCopy();
   const { entry, when, zone, hidden } = view;
   return (
-    <section className="app-panel" aria-label={t('Entry')} data-testid="money-entry" data-entry={entry.id}>
+    <section
+      className="app-panel"
+      aria-label={t('Entry')}
+      data-testid="money-entry"
+      data-entry={entry.id}
+      ref={(el) => {
+        if (el) view.onReady?.(el);
+      }}
+      onClickCapture={(event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
+        if (href) view.onFollow?.(href);
+      }}
+    >
       <div className="app-panel__head">
         <h2 className="app-head">{entry.title}</h2>
         <Tag>{entry.status}</Tag>
       </div>
       <PFig>
         <span className="app-fig">
-          <Amount entry={entry} hidden={hidden} />
+          <EntryAmount entry={entry} hidden={hidden} />
         </span>
         <span className="app-label app-t2">
           {when.day}, {when.time} {zone} · {wherefrom(view, t)}
@@ -140,7 +158,7 @@ export function EntryPanel(view: EntryView) {
       </PFig>
       <Lines lines={factLines(view, t, factsOf(entry, hidden))} />
       <PFig top>
-        <Tail view={view} t={t} />
+        <Tail view={view} t={t} desktop />
       </PFig>
     </section>
   );
@@ -177,7 +195,7 @@ export function EntrySheet({ onClose, ...view }: EntryView & { onClose: () => vo
             <Icon name={entry.icon} />
           </span>
           <span className="app-title app-num">
-            <Amount entry={entry} hidden={hidden} />
+            <EntryAmount entry={entry} hidden={hidden} />
           </span>
           <StatusWord tone={DONE.has(entry.state) ? 'done' : 'waiting'}>
             {entry.status}, {when.day} {when.time} {zone}

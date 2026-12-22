@@ -979,6 +979,8 @@ export interface UserVenueSession {
   readonly offHoursMaxLeverageBps: number | null;
   readonly reopensAt: Date | null;
   readonly offHoursRule: MaybeKnown<string>;
+  /** Present when the session is worked out from hours the market's operator publishes, and not reported live by the venue. */
+  readonly schedule?: { readonly publishedBy: string; readonly covers: 'stocks' | 'indices' | 'commodities' | 'currencies' };
 }
 
 export interface UserVenueMarginAccountRule {
@@ -1019,6 +1021,8 @@ export interface UserVenuePriceBand {
 export interface UserVenueOpenInterest {
   readonly size: Amount;
   readonly capSize: Amount | null;
+  /** External: Hyperliquid's HIP-3 deployers cap the notional of a market's open interest, not its size. Absent: the market has no such cap. */
+  readonly capNotional?: MaybeKnown<Amount>;
 }
 
 export interface UserVenueLongShort {

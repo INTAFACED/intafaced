@@ -152,7 +152,7 @@ export const MATCHING_SUBMIT_ORDER = defineProcedure({
   method: 'POST',
   path: '/markets/:marketId/orders',
   params: z.object({ marketId: z.string() }),
-  access: { caller: 'service', callers: ['svc-trade', 'svc-execution'] },
+  access: { caller: 'service', callers: ['svc-trade'] },
   refusals: {},
   checks: {
     'matching.proof_binds_snapshot': {

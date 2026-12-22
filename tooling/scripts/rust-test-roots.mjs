@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isEntry } from './is-entry.mjs';
 
 export const ROOT_FILE = 'it.rs';
 const MODULE = /^[a-z_][a-z0-9_]*$/;
@@ -96,7 +97,7 @@ export function plan(repo) {
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const check = process.argv.includes('--check');
   const stale = [];
   for (const [path, want] of plan(process.cwd())) {

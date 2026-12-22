@@ -5,8 +5,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { manifestSource, plan, rootSource } from './rust-test-roots.mjs';
+import { fileURLToPath } from 'node:url';
 
-const SCRIPT = new URL('./rust-test-roots.mjs', import.meta.url).pathname;
+const SCRIPT = fileURLToPath(new URL('./rust-test-roots.mjs', import.meta.url));
 const run = (cwd, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
 
 const MANIFEST = '[package]\nname = "svc-x"\nedition.workspace = true\n\n[lints]\nworkspace = true\n\n[dependencies]\nurl = "2"\n';

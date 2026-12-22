@@ -1,19 +1,11 @@
 'use client';
 import { useRef, useState } from 'react';
-import { browserDraftStorage, keptEnquiryId } from '@/lib/crm-drafts';
-import { signInReturnTarget } from '@/lib/crm-return';
 import { firstLoginError, loginFieldErrors, type LoginFieldErrors } from '@/lib/crm-login';
 import { submitProps } from '@/lib/crm-form-state';
 import { Callout } from './crm-callout';
 import { signInChallengeSchema } from '@intafaced/contracts/identity-signin-challenge';
 import { solveSignInChallenge } from '@/lib/signin-challenge-browser';
 import { FounderDeviceApproval, postSession, SessionRefusal, type DeviceAuthorisation } from './founder-device-approval';
-
-function returnTarget(session: unknown): string {
-  const userId =
-    session && typeof session === 'object' && 'userId' in session && typeof session.userId === 'string' ? session.userId : null;
-  return signInReturnTarget(window.location.search, keptEnquiryId(browserDraftStorage(), userId));
-}
 
 function decode(value: string): ArrayBuffer {
   const text = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
@@ -54,13 +46,7 @@ export function FounderLogin() {
       </small>
     ) : null;
   if (waiting)
-    return (
-      <FounderDeviceApproval
-        waiting={waiting}
-        onSignedIn={(session) => window.location.assign(returnTarget(session))}
-        onStartOver={() => setWaiting(null)}
-      />
-    );
+    return <FounderDeviceApproval waiting={waiting} onSignedIn={() => window.location.assign('/')} onStartOver={() => setWaiting(null)} />;
   return (
     <form
       className="adm-form"
@@ -79,17 +65,16 @@ export function FounderLogin() {
         setError('');
         try {
           const input = { identifier, password, totpCode };
-          let session: unknown;
           try {
-            session = await postSession('/api/session', input);
+            await postSession('/api/session', input);
           } catch (first) {
             if (!(first instanceof SessionRefusal && first.upstream === 'auth.challenge_required')) throw first;
             setChallengeTries(0);
             const challenge = signInChallengeSchema.parse(await postSession('/api/session/challenge', {}));
             const proof = await solveSignInChallenge(challenge, setChallengeTries);
-            session = await postSession('/api/session', { ...input, challenge: proof });
+            await postSession('/api/session', { ...input, challenge: proof });
           }
-          window.location.assign(returnTarget(session));
+          window.location.assign('/');
         } catch (failure) {
           if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
             setWaiting(failure.deviceAuthorisation);
@@ -196,7 +181,7 @@ export function FounderLogin() {
             })) as PublicKeyCredential | null;
             if (!credential) throw new Error('Passkey sign-in was cancelled.');
             const response = credential.response as AuthenticatorAssertionResponse;
-            const session = await postSession('/api/session/passkey', {
+            await postSession('/api/session/passkey', {
               action: 'authenticate',
               identifier,
               credential: {
@@ -212,7 +197,7 @@ export function FounderLogin() {
                 clientExtensionResults: credential.getClientExtensionResults(),
               },
             });
-            window.location.assign(returnTarget(session));
+            window.location.assign('/');
           } catch (failure) {
             if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
               setWaiting(failure.deviceAuthorisation);

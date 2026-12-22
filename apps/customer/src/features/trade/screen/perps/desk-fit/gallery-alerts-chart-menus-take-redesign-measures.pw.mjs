@@ -1,4 +1,4 @@
-import { boxOf, cutIn, openDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { boxOf, cutIn, openTradeDesk, sized, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -10,7 +10,7 @@ for (const [width, height] of [
   test(`desk at ${width}x${height}: the gallery, the layouts, the alerts and the chart's menus are the redesign's (S09-S12, C18, C21), nothing cut`, async ({
     page,
   }) => {
-    await openDesk(page, width, height);
+    await openTradeDesk(page, width, height);
     const add = page.getByTestId('perps-panel-add');
     await add.click();
     const gallery = page.getByTestId('perps-gallery');
@@ -120,10 +120,10 @@ for (const [width, height] of [
     expect((await boxOf(studies.locator('.lo-fly-head'))).height).toBeCloseTo(47, 0);
     expect(await sized(studies.locator('.lo-fly-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
-      'font-weight': '700',
+      'font-weight': '540',
     });
     for (const row of [studies.locator('.lo-fly-row').first(), studies.locator('[data-action="add-indicator"]')]) {
-      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '14px', 'font-weight': '400' });
+      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '400' });
       expect((await boxOf(row)).height).toBeCloseTo(40, 0);
     }
     expect(await cutIn(studies)).toEqual([]);

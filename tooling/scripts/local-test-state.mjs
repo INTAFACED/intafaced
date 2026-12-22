@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const listDir = (dir) => {
   try {
@@ -184,9 +184,7 @@ export function assertStackOwnership({
       name === 'customer'
         ? [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer']
         : [path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')];
-    const preload = ['--import', pathToFileURL(path.join(marker.repo, 'tooling', 'scripts', 'service-reach.mjs')).href];
-    const rest = record?.argv?.slice(1) ?? [];
-    const args = name !== 'customer' && preload.every((value, i) => rest[i] === value) ? rest.slice(preload.length) : rest;
+    const args = record?.argv?.slice(1) ?? [];
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
     if (!ownBinary && (!record?.argv || args.length !== entry.length || !entry.every((value, i) => args[i] === value)))
@@ -213,7 +211,7 @@ export const COMPOSE_RUNTIME = 'compose';
 const STACK_ID_RE = /^[0-9a-f]{32}$/;
 
 function readComposeStack(marker, services) {
-  const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const script = `
     const { createRequire } = require('node:module');
     const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
@@ -245,7 +243,7 @@ function readComposeStack(marker, services) {
 }
 
 function runComposeSql(db, sql) {
-  const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+  const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const script = `
     const { createRequire } = require('node:module');
     const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));

@@ -145,6 +145,24 @@ async function moneyDeposit(page) {
   return sheet.getByTestId('move-in');
 }
 
+/** Before the second factor is asked, the review names each fee, the arrival and the least the venue credits, whole on the screen. */
+async function reviewNamesItsTerms(move) {
+  const { minimum } = (await testVenue('/venue')).body.deposit;
+  const { partnerFee } = await bankGet('payYourself.summary');
+  const terms = move.getByTestId('move-terms');
+  const term = (name) => terms.locator(`[data-term="${name}"] dd`);
+  await expect(term('partner-fee')).toHaveText(partnerFee === null ? `Not published by ${PARTNER_BANK}` : `${partnerFee} USDC`, {
+    timeout: 30_000,
+  });
+  await expect(term('network-fee')).toContainText('ETH');
+  await expect(term('arrives')).toHaveText('About a minute after your wallet deposits it');
+  await expect(term('minimum')).toHaveText(`${minimum} USDC`);
+  await expect(terms).toBeInViewport({ ratio: 1 });
+  const above = await terms.boundingBox();
+  const asked = await move.getByTestId('step-up-confirm').boundingBox();
+  expect(above.y + above.height, 'the terms stand above the second factor').toBeLessThanOrEqual(asked.y);
+}
+
 /**
  * With money in spending and none in trading, the desk's Deposit and Money's Deposit each show the move from spending to
  * trading at once: its amount and its Review whole on the screen, at laptop and phone size, with nothing scrolled.
@@ -163,6 +181,10 @@ async function moveInShownAtOnce(page) {
       await expect(move.getByLabel('Amount (USDC)', { exact: true })).toBeInViewport({ ratio: 1, timeout: 30_000 });
       await expect(move.getByRole('button', { name: 'Review move', exact: true })).toBeInViewport({ ratio: 1 });
       await test.info().attach(`move in from ${room} at ${size.width}`, { body: await page.screenshot(), contentType: 'image/png' });
+      await move.getByLabel('Amount (USDC)', { exact: true }).fill('100');
+      await move.getByRole('button', { name: 'Review move', exact: true }).click();
+      await reviewNamesItsTerms(move);
+      await test.info().attach(`move in review from ${room} at ${size.width}`, { body: await page.screenshot(), contentType: 'image/png' });
       await page
         .getByRole('dialog')
         .getByRole('button', { name: /^Close/ })

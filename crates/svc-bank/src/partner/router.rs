@@ -109,7 +109,7 @@ pub fn business_account(account_id: &str, asset_id: &str) -> AccountRef {
 
 fn view(now: &super::switches::Switches) -> Json {
     let mut fields = now.fields();
-    fields.push(("label".to_owned(), Json::str(super::LABEL)));
+    fields.push(("label".to_owned(), Json::str(super::label())));
     let reserve = if now.reserve == "required" {
         Json::obj([("required", Json::Bool(true)), ("amount", Json::Null)])
     } else {

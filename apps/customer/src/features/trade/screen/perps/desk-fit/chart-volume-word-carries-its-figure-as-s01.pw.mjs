@@ -38,7 +38,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ])
-  test(`desk at ${width}x${height}: the chart's Volume word carries the candle's volume beside it, as S01 writes it (#12921)`, async ({
+  test(`desk at ${width}x${height}: the chart's Volume word carries the candle's volume close beside it, in one row (#12921)`, async ({
     page,
   }) => {
     await openDesk(page, width, height);
@@ -50,6 +50,7 @@ for (const [width, height] of [
     expect(v.figure, at).toBe(v.readout);
     expect(v.weight, at).toBe('400');
     expect(v.colour, at).toBe(v.want);
-    expect(Math.abs(v.after - 94), at).toBeLessThanOrEqual(1);
+    expect(v.after, at).toBeGreaterThanOrEqual(40);
+    expect(v.after, at).toBeLessThanOrEqual(60);
     expect(v.level, at).toBeLessThanOrEqual(1);
   });

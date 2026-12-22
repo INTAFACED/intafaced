@@ -272,21 +272,6 @@ pub(super) fn limit_of(req: &Request<'_>) -> usize {
         .unwrap_or(0)
 }
 
-fn sbe_unavailable() -> Outcome {
-    let body = Json::obj([
-        ("code", Json::str("matching.sbe_unavailable")),
-        ("reason", Json::str("sbe_unavailable")),
-        (
-            "message",
-            Json::str(errors::user_copy("matching.sbe_unavailable")),
-        ),
-    ]);
-    Outcome::Answer(Response {
-        status: 409,
-        body: body.compact(),
-    })
-}
-
 pub fn serve(
     route: &Route,
     req: &Request<'_>,
@@ -470,17 +455,10 @@ pub fn serve(
             ok(reconcile(&engine.resting_orders(None), &claims).to_json())
         }
         ("GET", "/markets") => ok(board(engine)),
-        ("GET", "/markets/:marketId/depth" | "/markets/:marketId/depth/sbe") => {
+        ("GET", "/markets/:marketId/depth") => {
             let Some(depth) = engine.depth(&market, limit_of(req)) else {
                 return not_found("MarketNotFound", "matching.market_not_found");
             };
-            let wants_sbe = route.path.ends_with("/sbe")
-                || query(req.url)
-                    .iter()
-                    .any(|(k, v)| k == "format" && matches!(v, Json::String(f) if f == "sbe"));
-            if wants_sbe {
-                return sbe_unavailable();
-            }
             let mut fields: Vec<(String, Json)> = vec![
                 ("marketId".into(), Json::str(market.clone())),
                 ("bids".into(), ladder(&depth.bids)),

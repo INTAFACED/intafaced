@@ -9,7 +9,7 @@ import { looks } from '../theme/tokens.js';
 import { flat, flatTypeMap, litLight, productNames, products, solid } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, parseColour, toHex } from './colour.js';
 
-const { root: lit, type: litType, dense: pro } = products.desktop;
+const { root: lit, type: litType, dense: pro } = products.phone;
 const limeA = products.desk.workspace ?? {};
 const here = fileURLToPath(new URL('.', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -411,7 +411,11 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
   });
   it("takes the redesign's measures: 32px keys (44px on a phone), 12px panels, 13px words, 17px titles, a 28px total", () => {
-    expect([lit['control-h'], products.desk.root['control-h'], products.phone.root['control-h']]).toEqual(['32px', '32px', '44px']);
+    expect([products.desktop.root['control-h'], products.desk.root['control-h'], products.phone.root['control-h']]).toEqual([
+      '32px',
+      '32px',
+      '44px',
+    ]);
     const block = (media: string, product: string) =>
       `@media ${media} {\n  :root:where([data-look='lit'][data-product='${product}']) {\n    --lit-control-h: `;
     expect(css).toContain(`${block('(min-width: 48rem)', 'phone')}32px;`);
@@ -550,6 +554,7 @@ describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every sche
     ['dark', lit],
     ['light', { ...lit, ...litLight }],
     ['Lime A', { ...lit, ...limeA }],
+    ['desktop', products.desktop.root],
   ] as const;
   const cases = schemes.flatMap(([scheme, m]) => (['up', 'down'] as const).map((tone) => [scheme, tone, m] as const));
 

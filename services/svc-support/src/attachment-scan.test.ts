@@ -62,7 +62,7 @@ async function desk(verdict: ScanVerdict | 'throw' = 'clean', maxCount = 5) {
     undefined,
     settings,
   );
-  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings);
+  const router = createSupportRouter(support, undefined, support, undefined, settings);
   const as = async (userId: string, scopes: string[]) => router.createCaller(await ctx(userId, scopes));
   const customer = await as(CUSTOMER, ['support:read', 'support:write']);
   const ticket = await customer.create({ category: 'account', subject: 'Cannot sign in', body: 'Need help' });

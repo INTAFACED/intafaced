@@ -1,3 +1,4 @@
+import { AccountViews } from '../../summit/AccountViews';
 import { Suspense, useId, useRef, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import {
@@ -50,8 +51,12 @@ import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
 import { SocialInfo } from '../DeskSocial';
+import { ROW_SCOPED, rowScopeOf } from '../link-rows';
+import { linkCopy } from '../link-copy';
+import { drawingPeers, sharesDrawings, withDrawingShare } from '../desk-drawing-share';
 
 export type PanelProps = {
+  template?: DeskWorkspaceV2 | undefined;
   parts: DeskParts;
   options: DeskOptions;
   desk: DeskWorkspaceV2;
@@ -60,13 +65,14 @@ export type PanelProps = {
   setDesk: (next: DeskWorkspaceV2) => void;
   settle: (next: DeskWorkspaceV2) => void;
   updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
-  applyLink: (change: LinkChange) => void;
+  applyLink: (change: LinkChange, selection?: { colour: DeskLinkColour; symbol: string }) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
   openAlert: (symbol: string, price?: string) => void;
   ordersAt: string | null;
   orderShown: string | null;
   liveCharts: () => ReadonlySet<string>;
+  duplicateChart?: ((panel: DeskPanel) => void) | undefined;
   onChartHost: (panelId: string, host: SyncChartHost | null) => void;
   unsavedChart: string | null;
 };
@@ -91,11 +97,14 @@ export function LayoutPanel({
   ordersAt,
   orderShown,
   liveCharts,
+  duplicateChart,
   onChartHost,
   unsavedChart,
+  template,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const { t: l } = linkCopy.useCopy();
   const tables = panel.settings.tables;
   const views: TableViews = {
     of: (table) => readTableView(tables, table),
@@ -120,6 +129,7 @@ export function LayoutPanel({
   const live = () => new Set([...liveCharts(), ...(chartId === null ? [] : [chartId])]);
   const own: ChartOwn = {
     id: chartId,
+    shares: drawingPeers(desk, panel.id),
     claim: () => {
       if (chartId !== null) return { id: chartId, live: live() };
       const made = (pendingChart.current ??= newChartId(panel.id, Date.now()));
@@ -134,7 +144,9 @@ export function LayoutPanel({
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
   const ordersHere = panel.type === 'orders' && ordersAt !== null;
-  const name = ordersHere ? t('Orders panel') : placeName;
+  const view = panel.type === 'asset' ? panel.settings.summitView : null;
+  const figures = view === 'exposure' || view === 'protection';
+  const name = figures ? t(view === 'exposure' ? 'Portfolio exposure' : 'Waiting exits') : ordersHere ? t('Orders panel') : placeName;
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const colour = desk.links?.members[panel.id];
@@ -142,8 +154,9 @@ export function LayoutPanel({
   const wide = useAppProduct() === 'desktop';
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const visitor = usePublicStep() === 'sign-in' && wide;
+  const linkedBook = wide && isChart && colour && desk.panels.some((one) => one.type === 'depth' && desk.links?.members[one.id] === colour);
   const same = desk.panels.filter((one) => one.type === panel.type);
-  const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
+  const testId = same.length && same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
   const linkItems = DESK_LINK_COLOURS.map((each) => ({
     key: `link-${each}`,
@@ -184,6 +197,27 @@ export function LayoutPanel({
         testId: `${testId}-sync-${part}`,
       }))
     : [];
+  const shareItems = isChart
+    ? [
+        {
+          key: 'sync-drawings',
+          label:
+            colour === undefined ? (
+              <>
+                {l('Share drawings')}
+                <br />
+                {t('Sync needs group')}
+              </>
+            ) : (
+              l('Share drawings')
+            ),
+          checked: colour !== undefined && sharesDrawings(panel),
+          disabled: colour === undefined,
+          onSelect: (on?: boolean) => setDesk(withDrawingShare(desk, panel.id, on ?? !sharesDrawings(panel))),
+          testId: `${testId}-sync-drawings`,
+        },
+      ]
+    : [];
   const moveItems = SIDES.flatMap(([side, word]) => {
     const next = neighbour(desk, panel.id, side);
     return next
@@ -209,14 +243,33 @@ export function LayoutPanel({
     market: shown,
     perps: parts.perps,
     listing: parts.listing,
-    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
-    restore: () => setDesk(resetLayout(desk, deskMarket)),
-    reset: resetStateOf(desk),
+    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket), colour ? { colour, symbol } : undefined),
+    restore: () => setDesk(resetLayout(desk, deskMarket, template)),
+    reset: resetStateOf(desk, template),
+    rows: ROW_SCOPED.includes(panel.type)
+      ? { value: rowScopeOf(panel.settings), set: (next) => updateDesk((now) => withSettings(now, panel.id, { rows: next })) }
+      : undefined,
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...syncItems, ...moveItems, removeItem],
+    items: [
+      ...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]),
+      ...syncItems,
+      ...shareItems,
+      ...(isChart && duplicateChart
+        ? [
+            {
+              key: 'duplicate',
+              label: t('Duplicate chart'),
+              onSelect: () => duplicateChart({ ...panel, settings: { ...panel.settings, ...settingsOfView(chartView[0]) } }),
+              testId: `${testId}-duplicate`,
+            },
+          ]
+        : []),
+      ...moveItems,
+      removeItem,
+    ],
     linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     moves: Object.fromEntries(
       SIDES.flatMap(([side]) => {
@@ -270,7 +323,9 @@ export function LayoutPanel({
               head={head}
               name={name}
               testId={testId}
-              bookStartsOpen={parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !leavesBookShut(desk))}
+              bookStartsOpen={
+                parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !linkedBook && !leavesBookShut(desk))
+              }
               spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
@@ -294,7 +349,7 @@ export function LayoutPanel({
       type={panel.type}
       views={views}
       account={onAccount(panel)}
-      title={TITLED.includes(panel.type) ? name : undefined}
+      title={figures || TITLED.includes(panel.type) ? name : undefined}
       mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
@@ -307,23 +362,27 @@ export function LayoutPanel({
       strip={wide && panel.type === 'positions' ? parts.ticker : undefined}
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
-        <PanelBody
-          parts={parts}
-          options={options}
-          desk={desk}
-          panel={panel}
-          shown={shown}
-          layer={layer}
-          setDesk={setDesk}
-          keys={keys}
-          bar={bar}
-          choose={head.choose}
-          bookId={bookId}
-          totals={totals}
-          totalsHere={totalsHere}
-          ordersAt={ordersHere ? ordersAt : null}
-          orderShown={orderShown}
-        />
+        {figures ? (
+          <AccountViews owner={parts.owner} stops={view === 'protection'} />
+        ) : (
+          <PanelBody
+            parts={parts}
+            options={options}
+            desk={desk}
+            panel={panel}
+            shown={shown}
+            layer={layer}
+            setDesk={setDesk}
+            keys={keys}
+            bar={bar}
+            choose={head.choose}
+            bookId={bookId}
+            totals={totals}
+            totalsHere={totalsHere}
+            ordersAt={ordersHere ? ordersAt : null}
+            orderShown={orderShown}
+          />
+        )}
       </WhenNear>
     </Panel>
   );

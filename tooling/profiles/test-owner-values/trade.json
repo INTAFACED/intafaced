@@ -74,7 +74,7 @@
     "TRADE_COPY_JURISDICTION_LAW": {
       "service": "trade",
       "value": "{\"published\": true, \"allowedRegions\": [\"DE\", \"FR\", \"GB\", \"ID\", \"NL\", \"SG\"]}",
-      "note": "TEST fixture, never a product default (ADR 2026-08-12: test fixtures may use codes). Counsel has supplied no list, so live stays blank and refuses. US is left off so a refusal can be seen."
+      "note": "TEST fixture, never a product default (only a test fixture may use codes). Counsel has supplied no list, so live stays blank and refuses. US is left off so a refusal can be seen."
     },
     "TRADE_COPY_METRIC_DEFINITIONS": {
       "service": "trade",

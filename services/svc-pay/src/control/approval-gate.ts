@@ -1,7 +1,7 @@
 import type { Queryable } from '@intafaced/db';
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { ControlRefusal } from './errors.js';
 
 /**
@@ -33,15 +33,57 @@ export function payoutPayloadHash(p: PayoutPayload): string {
   return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }
 
+/**
+ * External: An approval row's own columns: what the checker was shown and what the daily limit counts. The hash is what
+ * a payout is matched on. Both must describe the same payout.
+ */
+export interface PayoutApprovalBinding {
+  readonly merchant_id: string;
+  readonly settlement_id: string;
+  readonly asset_code: string;
+  readonly amount: string;
+  readonly rail_id: string;
+  readonly destination_kind: string;
+  readonly destination_ref: string;
+  readonly payload_hash: string;
+}
+
+/**
+ * External: True only when the row's amount, asset, rail and destination hash to the payload hash it carries. A row
+ * whose amount says A while its hash binds B is never decided or consumed: the checker would approve one amount and the
+ * payout would move another.
+ */
+export function approvalBindsItsColumns(row: PayoutApprovalBinding): boolean {
+  let amount: Amount;
+  try {
+    amount = parseAmount(String(row.amount));
+  } catch {
+    return false;
+  }
+  return (
+    payoutPayloadHash({
+      merchantId: row.merchant_id,
+      settlementId: row.settlement_id,
+      assetCode: row.asset_code,
+      amount,
+      railId: row.rail_id,
+      destination: { kind: row.destination_kind, ref: row.destination_ref },
+    }) === row.payload_hash
+  );
+}
+
 export async function requirePayoutApproval(tx: Sql, pool: Sql, payload: PayoutPayload, attempt: number, now: Date): Promise<void> {
   const hash = payoutPayloadHash(payload);
-  const rows = await tx<Array<{ id: string; status: string; consumed_attempt: number | null; expires_at: Date }>>`
-    SELECT id, status, consumed_attempt, expires_at FROM pay.control_payout_approvals
+  const found = await tx<Array<PayoutApprovalBinding & { id: string; status: string; consumed_attempt: number | null; expires_at: Date }>>`
+    SELECT id, status, consumed_attempt, expires_at, merchant_id, settlement_id, asset_code, amount::text AS amount, rail_id,
+           destination_kind, destination_ref, payload_hash
+      FROM pay.control_payout_approvals
      WHERE merchant_id = ${payload.merchantId} AND settlement_id = ${payload.settlementId} AND payload_hash = ${hash}
        AND status IN ('approved', 'consumed')
      ORDER BY seq DESC
        FOR UPDATE
   `;
+  const rows = found.filter(approvalBindsItsColumns);
   if (rows.some((r) => r.status === 'consumed' && r.consumed_attempt === attempt)) return;
   const usable = rows.find((r) => r.status === 'approved' && r.expires_at.getTime() > now.getTime());
   if (usable) {

@@ -12,6 +12,7 @@ import {
   quantAccountField,
   quantCostEvidenceSchema,
   quantEnvironmentInputSchema,
+  quantRunDetailSchema,
   quantWalkForwardRunOutputSchema,
   quantWriteKeyField,
 } from './quant-wire.js';
@@ -282,6 +283,27 @@ export const QUANT_BACKTEST_RENAME = defineProcedure({
   ],
 });
 
+export const QUANT_BACKTEST_GET = defineProcedure({
+  ...base,
+  name: 'quant.backtest.get',
+  kind: 'query',
+  path: 'backtest.get',
+  refusals: {
+    'quant.run_not_found': 'NOT_FOUND',
+    'quant.database_url_unset': 'PRECONDITION_FAILED',
+    'quant.database_pool_max_unset': 'PRECONDITION_FAILED',
+  },
+  input: z.object({ runId: z.string().min(1), ...quantAccountField }),
+  output: quantRunDetailSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: 'r-1' } },
+    { verdict: 'accept', input: { runId: 'r-1', accountId: ACCOUNT } },
+    { verdict: 'refuse', input: { runId: '' } },
+    { verdict: 'refuse', input: { runId: 'r-1', accountId: 'not-a-uuid' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
 export const QUANT_BACKTEST_PROCEDURES = [
   QUANT_BACKTEST_RUN,
   QUANT_BACKTEST_START,
@@ -291,4 +313,5 @@ export const QUANT_BACKTEST_PROCEDURES = [
   QUANT_BACKTEST_MONTE_CARLO,
   QUANT_BACKTEST_HISTORY,
   QUANT_BACKTEST_RENAME,
+  QUANT_BACKTEST_GET,
 ] as const;

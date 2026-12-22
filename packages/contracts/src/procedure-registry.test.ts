@@ -8,10 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { BANK_SPACES_LIST } from './bank-spaces-list.js';
 import { procedureJsonSchema, procedureSchemaFiles, replyAccepted, routePath, type ProcedureRecord } from './procedure.js';
 import { CONTRACT_PROCEDURES } from './procedure-registry.js';
-import { committedProcedureSchemas, sampleDisagreements } from './procedure-sides.js';
+import { rustRecordDrift, sampleDisagreements } from './procedure-sides.js';
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
-const committedSchemas = () => committedProcedureSchemas(new URL('../procedures/', import.meta.url));
 
 const plant = (over: Partial<ProcedureRecord>): ProcedureRecord =>
   ({
@@ -33,17 +32,14 @@ const plant = (over: Partial<ProcedureRecord>): ProcedureRecord =>
 
 describe('the written records of calls', () => {
   const services = [...new Set(CONTRACT_PROCEDURES.map((r) => r.service))].sort();
-  let readOnce: Record<string, string> | undefined;
-  it.each(services)("every %s record's samples get the same verdict from its zod schema and from its committed JSON export", (service) => {
-    const file = `${service}.schema.json`;
-    const committed = (readOnce ??= committedSchemas());
-    const own = file in committed ? { [file]: committed[file] ?? '' } : {};
-    expect(
-      sampleDisagreements(
-        CONTRACT_PROCEDURES.filter((r) => r.service === service),
-        own,
-      ),
-    ).toEqual([]);
+  it.each(services)("every %s record's samples get the same verdict from its zod schema and from its JSON export", (service) => {
+    const own = CONTRACT_PROCEDURES.filter((r) => r.service === service);
+    expect(sampleDisagreements(own, procedureSchemaFiles(own))).toEqual([]);
+  });
+
+  // Catches: a Rust service keeps answering an old contract because a record changed and the file its tests read did not.
+  it('the files the Rust tests read are what the records say', () => {
+    expect(rustRecordDrift(new URL('../procedures/', import.meta.url), CONTRACT_PROCEDURES)).toEqual([]);
   });
 
   describe('the export refuses what JSON Schema would erase, rather than erasing it', () => {

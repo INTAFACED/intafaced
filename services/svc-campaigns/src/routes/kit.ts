@@ -6,7 +6,7 @@ import type { RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { CAMPAIGNS_REFUSAL_STATUS } from '@intafaced/contracts/campaigns-procedures';
 import { CampaignsError } from '../codes.js';
 
-export const guard = { module: 'campaigns', plane: 'fiat' } as const;
+const guard = { module: 'campaigns', plane: 'fiat' } as const;
 
 export const sourceOf = (ctx: object): string | null => (ctx as { sourceAddress?: string | null }).sourceAddress ?? null;
 

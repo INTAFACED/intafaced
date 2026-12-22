@@ -120,7 +120,14 @@ describe('ticketSummary', () => {
 
   describe('an order against the position needs margin only for the part past it (#12979)', () => {
     const long = { leverageBps: 100_000, marginMode: 'cross' as const };
-    const held = { side: 'long' as const, size: '0.5' };
+    const held = {
+      ...long,
+      side: 'long' as const,
+      size: '0.5',
+      markPrice: '60000',
+      unrealisedPnl: '0',
+      margin: '3000',
+    };
     const sell = { ...base, side: 'sell' as const, entry: '60000', position: long, held };
     const fee = { ...MARKET, takerFeeBps: { known: true, value: '0.5' } } as const;
     it('selling a 0.5 long at 10x in full at 60,000: no margin, only the 3 fee', () => {
@@ -137,6 +144,53 @@ describe('ticketSummary', () => {
     });
     it('reduce-only: none', () => {
       expect(ticketSummary({ ...sell, market: fee, size: '0.75', reduceOnly: true })).toMatchObject({ margin: '0' });
+    });
+  });
+
+  describe('an order that adds to a position already held (#16252)', () => {
+    const five = { leverageBps: 50_000, marginMode: 'isolated' as const };
+    const flat = {
+      ...MARKET,
+      tickSize: '0.1',
+      marginTiers: { known: false },
+      maintenanceMarginRate: { known: true, value: '0.005' },
+    } as const;
+    const marginTiers = {
+      known: true as const,
+      value: [
+        { fromNotional: '0', maxLeverageBps: 250_000, maintenanceRate: '0.02', maintenanceDeduction: '0' },
+        { fromNotional: '1000', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '30' },
+      ],
+    };
+    const tiered = { ...flat, marginTiers };
+    const long = { ...five, side: 'long' as const, size: '0.246', markPrice: '3000', unrealisedPnl: '-0.246', margin: '147.6492' };
+    const short = { ...long, side: 'short' as const, unrealisedPnl: '0.246' };
+    const buy = { ...base, size: '0.1', entry: '2000', builderFeeBps: null, position: five, held: long };
+    const sell = { ...buy, side: 'sell' as const, entry: '4000', held: short };
+
+    // Catches: the new order priced as if it stood alone (1,610.0 where the venue's review says 2,182.9), or a short added to with a sign turned round; strings in and out, so types and lint pass it.
+    it('shows the liquidation price of the whole isolated position, long and short, by plain rate and by margin tier', () => {
+      const at = (order: Parameters<typeof ticketSummary>[0]) => ticketSummary(order)?.liquidation;
+      expect(at({ ...buy, market: flat, held: undefined })).toBe('1610');
+      expect(at({ ...buy, market: flat })).toMatch(/^2182\.9/);
+      expect(at({ ...sell, market: flat })).toMatch(/^3931\.2/);
+      expect(at({ ...buy, market: tiered })).toBe('2213.9');
+      expect(at({ ...sell, market: tiered })).toBe('3841.7');
+    });
+
+    // Catches: a figure made up from the held position's old margin while a new leverage waits for its signature, or a liquidation price of zero where the margin covers the position; both are valid strings.
+    it('names why there is no price: a new leverage not signed yet, or a margin that covers the whole position', () => {
+      const unsigned = ticketSummary({ ...buy, market: flat, position: { ...five, leverageBps: 100_000 } });
+      expect(unsigned).toMatchObject({ liquidation: null, liquidationGap: 'unsigned' });
+      const covered = ticketSummary({ ...buy, market: flat, held: { ...long, margin: '2000' } });
+      expect(covered).toMatchObject({ liquidation: null, liquidationGap: 'none' });
+    });
+
+    // Catches: the figure a cross order's stop is checked against leaving out the position already held, so a stop past it goes unflagged; the other cross test holds no position.
+    it('counts the position held in the cross account’s figure too', () => {
+      const cross = { leverageBps: 50_000, marginMode: 'cross' as const };
+      const s = ticketSummary({ ...buy, market: tiered, position: cross, held: { ...long, ...cross }, crossAvailable: '100' });
+      expect(s?.liquidationOnAccount).toBe('2428.2');
     });
   });
 

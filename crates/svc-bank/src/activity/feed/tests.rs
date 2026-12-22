@@ -2688,7 +2688,7 @@ fn mv(
         to: acct(to),
         amount: parse_amount(amount).unwrap(),
         moved_at: Instant(OCT1 + at),
-        label: crate::partner::LABEL,
+        label: crate::partner::label(),
         payees: None,
         sent_to: None,
     }
@@ -2730,7 +2730,7 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
     assert!(
         page.items
             .iter()
-            .all(|i| i.held_at.as_deref() == Some(crate::partner::LABEL))
+            .all(|i| i.held_at.as_deref() == Some(crate::partner::label()))
     );
     let one = f
         .list(

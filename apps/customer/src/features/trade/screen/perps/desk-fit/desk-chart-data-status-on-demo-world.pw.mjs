@@ -108,3 +108,26 @@ for (const [width, height] of [
     await expect(chart.getByTestId('chart-banner')).toHaveCount(0);
   });
 }
+
+// Catches: the Long and Short keys cover the first words of a chart with no trades on a narrow desktop panel.
+test('an empty chart explains the gap below the order controls', async ({ page }) => {
+  await openDesk(page, 1280, 900, () =>
+    page.route(/\/api\/v1\/venue\/(chart-)?candles\?/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer || answer.status !== 200) return route.fallback();
+      return route.fulfill({ json: { ...answer.json, value: [] } });
+    }),
+  );
+  await page.getByTestId('perps-layout-add').first().click();
+  await page.getByTestId('perps-preset-charts-2').click();
+  await expect(page.locator('.sm-cell[data-kind="chart"]')).toHaveCount(2);
+  const chart = page.getByTestId('perps-chart');
+  const note = chart.getByText('No trades in this period', { exact: true });
+  await expect(note).toBeVisible();
+  const top = (await note.boundingBox()).y;
+  for (const side of ['long', 'short']) {
+    const key = await chart.getByTestId(`perps-chart-${side}`).boundingBox();
+    expect(top).toBeGreaterThanOrEqual(key.y + key.height);
+  }
+});

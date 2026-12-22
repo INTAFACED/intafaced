@@ -23,8 +23,8 @@ const messages = {
   'A saved strategy in Quant Studio': 'A saved strategy in Quant Studio',
   'A share of subscribers’ profit. Not allowed on this platform.': 'A share of subscribers’ profit. Not allowed on this platform.',
   'A strategy can’t trade live. It runs on paper.': 'A strategy can’t trade live. It runs on paper.',
-  'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.':
-    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
+  'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this withdrawal goes on.':
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this withdrawal goes on.',
   'About this leader': 'About this leader',
   Action: 'Action',
   Active: 'Active',
@@ -131,8 +131,8 @@ const messages = {
   Closed: 'Closed',
   'Closed pairs': 'Closed pairs',
   Closing: 'Closing',
-  'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.':
-    'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+  'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.':
+    'Closing everything needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.',
   'Coin {n}': 'Coin {n}',
   'Coin {n} in the basket': 'Coin {n} in the basket',
   'Coin {n}: the lowest price must be below the highest price.': 'Coin {n}: the lowest price must be below the highest price.',
@@ -505,8 +505,8 @@ const messages = {
   'Open the lead trading screen': 'Open the lead trading screen',
   'Open the share page': 'Open the share page',
   Opened: 'Opened',
-  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.':
-    'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.':
+    'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.',
   'Optional. A buy slice never pays more than this.': 'Optional. A buy slice never pays more than this.',
   'Optional. A sell slice never takes less than this.': 'Optional. A sell slice never takes less than this.',
   'Optional. Copying resumes the next day once reached.': 'Optional. Copying resumes the next day once reached.',

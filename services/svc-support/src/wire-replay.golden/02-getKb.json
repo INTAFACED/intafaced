@@ -126,11 +126,6 @@
       "caller": "public"
     },
     {
-      "path": "kbPolicy",
-      "type": "query",
-      "caller": "public"
-    },
-    {
       "path": "kbPopular",
       "type": "query",
       "caller": "public"
@@ -321,7 +316,6 @@
     "kbNeedsSignIn": {
       "id": "x"
     },
-    "kbPolicy": null,
     "kbPopular": {
       "limit": 1
     },
@@ -2408,86 +2402,6 @@
     "kbNeedsSignIn extra-key none": {
       "status": 400,
       "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"unrecognized_keys\\\",\\n    \\\"keys\\\": [\\n      \\\"extra\\\"\\n    ],\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Unrecognized key: \\\\\\\"extra\\\\\\\"\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"kbNeedsSignIn\",\"requestId\":\"<request>\"}}}"
-    },
-    "kbPolicy valid anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy valid customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy valid ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy valid none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy absent anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy absent customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy absent ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy absent none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy wrong-type anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy wrong-type customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy wrong-type ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy wrong-type none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy empty anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy empty customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy empty ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy empty none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy extra-key anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy extra-key customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy extra-key ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
-    },
-    "kbPolicy extra-key none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"spineArticleCount\":9,\"spineIds\":[\"kb-account-access\",\"kb-security-basics\",\"kb-orders-status\",\"kb-deposit-withdraw-honest\",\"kb-paper-vs-live\",\"kb-security-scam-tactics\",\"kb-security-spoofed-sms\",\"kb-security-dusting\",\"kb-security-email-compromise\"],\"keyPrefix\":\"support.kb.\",\"keysUnderSupportKb\":true,\"vendorNamesForbidden\":true,\"slaTimingsForbidden\":true,\"emptyQueryReturnsLatestOnly\":true,\"inventsRefundAmounts\":false,\"refuseCodes\":[\"support.kb_invalid\",\"support.kb_vendor_name\",\"support.kb_version_unknown\"],\"platformSpineSize\":9}}}"
     },
     "kbPopular valid anon": {
       "status": 200,

@@ -31,11 +31,16 @@ export function chartLayersOf(
 ): ChartLayers {
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
+  const lines = positionLines(position, ordersNow)
+    .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+    .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
+    .map((line) => chartLineOf(line, t, position, look.pnlUnit));
   return {
     orders: owner
       ? (host) => (
           <ExitLines
             host={host}
+            entry={lines.find((line) => line.entry)?.entry}
             market={shown}
             owner={owner}
             position={heldThere}
@@ -48,20 +53,16 @@ export function chartLayersOf(
           />
         )
       : undefined,
-    lines: positionLines(position, ordersNow)
-      .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-      .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-      .map((line) => chartLineOf(line, t, position, look.pnlUnit))
-      .concat(
-        restingLines(
-          shown.symbol,
-          ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o))),
-        ).map((o) => ({
-          price: o.price,
-          side: o.side,
-          title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
-        })),
-      ),
+    lines: lines.concat(
+      restingLines(
+        shown.symbol,
+        ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o))),
+      ).map((o) => ({
+        price: o.price,
+        side: o.side,
+        title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
+      })),
+    ),
     orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
     owner,
     position: heldThere,

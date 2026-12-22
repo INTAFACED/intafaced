@@ -1,3 +1,5 @@
+import { useSummit } from '../summit/summit-context';
+import type { ChartOrderLine } from '../chart/PriceChart';
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
@@ -16,7 +18,7 @@ import type { ChartOrderHost } from '../../../charts';
 import { pricePane } from '../../../charts';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
-import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
+import { closableSize, exitOf, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
 import { resultWords, rWords } from './exit-line-words';
 import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
@@ -49,6 +51,7 @@ const deviceStore = (): Storage | null => {
 };
 
 export interface ExitLinesProps {
+  entry?: ChartOrderLine['entry'];
   host: ChartOrderHost | null;
   market: VenueMarket;
   owner: string;
@@ -62,6 +65,7 @@ export interface ExitLinesProps {
 }
 
 export function ExitLines({
+  entry,
   host,
   market,
   owner,
@@ -75,6 +79,7 @@ export function ExitLines({
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
   const { hideBalances } = useDeskView();
+  const tag = useSummit() ? entry : undefined;
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const venue = useVenueApi();
@@ -105,11 +110,14 @@ export function ExitLines({
   const drawn = (order: VenueOrder | null) => (order && drawsOrderKind(look, orderKindOf(order)) ? order : null);
   const shownStop = drawn(stop);
   const shownTarget = drawn(target);
-  const opened = position ? openingStop(owner, position, stop?.trigger?.price ?? null, deviceStore()) : null;
-  const figures = (price: string, of: VenuePosition | null = position) => {
-    if (!of || !basis) return { net: null, r: null };
-    const net = netAt(of, price, basis);
-    return { net, r: rAt(net, opened ? netAt(of, opened, basis) : null) };
+  const trade = basis?.ok ? basis.trade : null;
+  const opened = position ? openingStop(owner, position, trade, stopPricesOf(position, openOrders), deviceStore()) : null;
+  const figures = (price: string, exit: VenueOrder | null, of: VenuePosition | null = position) => {
+    const size = of ? closableSize(exit, of) : null;
+    if (!of || !basis || size === null) return { net: null, r: null };
+    const slice = { size, before: '0' };
+    const net = netAt(of, price, basis, slice);
+    return { net, r: rAt(net, opened ? netAt(of, opened, basis, slice) : null) };
   };
 
   async function readReview(ask: Draft): Promise<ReviewRead<ExitReview>> {
@@ -215,7 +223,12 @@ export function ExitLines({
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 
   const sheet = review.shown ? (
-    <ExitLineReview review={review} shown={review.shown} market={market} figures={figures(review.shown.to, review.shown.position)} />
+    <ExitLineReview
+      review={review}
+      shown={review.shown}
+      market={market}
+      figures={figures(review.shown.to, review.shown.order, review.shown.position)}
+    />
   ) : null;
   if (!host || !position || hideBalances) return sheet;
   const pane = pricePane(host);
@@ -272,7 +285,7 @@ export function ExitLines({
     const at = pull?.price ?? held;
     const y = pull ? pull.y : yOf(held);
     if (y === null) return null;
-    const f = figures(at);
+    const f = figures(at, order);
     const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
       price: displayAmount(at),
       result: resultWords(t, f.net, market.quoteAsset),
@@ -306,7 +319,7 @@ export function ExitLines({
 
   const entryPull = pulled('entry');
   const entryY = entryPull ? entryPull.y : yOf(position.entryPrice);
-  const entryFigures = entryPull?.price ? figures(entryPull.price) : null;
+  const entryFigures = entryPull?.price ? figures(entryPull.price, null) : null;
   const lineY = (kind: 'stop' | 'target', order: VenueOrder | null) => {
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
@@ -366,6 +379,7 @@ export function ExitLines({
                 x={entryX}
                 ref={measure('entry')}
                 data-testid="exit-line-entry"
+                data-entry-side={tag && !entryPull ? position.side : undefined}
                 data-price={entryPull?.price ?? position.entryPrice}
                 data-net={entryFigures?.net ?? ''}
                 data-dragging={drag?.kind === 'entry' ? 'true' : 'false'}
@@ -377,9 +391,18 @@ export function ExitLines({
                 })}
                 {...(stop ? {} : handlers('entry'))}
               >
-                {entryPull?.price
-                  ? `${t('New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
-                  : t('Entry line', { price: displayAmount(position.entryPrice) })}
+                {entryPull?.price ? (
+                  `${t('New stop line', { price: displayAmount(entryPull.price), result: resultWords(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${draftWords}`
+                ) : tag ? (
+                  <span className="sm-position-tag">
+                    <span>
+                      {tag.side} {tag.size}
+                    </span>
+                    {tag.result && <span data-sign={tag.result.startsWith('-') ? 'down' : 'up'}>{tag.result}</span>}
+                  </span>
+                ) : (
+                  t('Entry line', { price: displayAmount(position.entryPrice) })
+                )}
               </ChartMark>
             )}
             {entryY !== null && look.openPositions && drag === null && kept === null && (

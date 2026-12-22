@@ -92,11 +92,15 @@ const en = {
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
   stepUpCodeShort: 'Enter the 6-digit code.',
   stepUpNoFactor:
-    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this withdrawal goes on.',
+    'A withdrawal needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this withdrawal goes on.',
   stepUpRefusedTitle: 'Confirm it’s you first',
   stepUpRefusedBody: 'A withdrawal needs a fresh confirmation for exactly this amount and address. Nothing was sent.',
   insufficientTitle: 'Not enough on the venue',
   insufficientBody: 'The venue’s free balance does not cover this withdrawal and its fee. Nothing was sent.',
+  ownWalletTitle: 'Verify your identity to send to someone else',
+  ownWalletBody:
+    'Until your identity is verified, a withdrawal goes only to your own wallet, the one this venue account belongs to. Nothing was sent.',
+  ownWalletVerify: 'Verify your identity',
   withdrawRefusedTitle: 'The venue refused this',
   withdrawRefusedBody: 'Nothing was sent. The reference below says why.',
   signRejectedTitle: 'You cancelled in the wallet',
@@ -161,6 +165,16 @@ const en = {
   switchNetwork: 'Switch network',
   otherTitle: 'That did not go through',
   otherBody: 'Nothing was connected or sent. Try again in a moment.',
+  deskBalanceLocked: 'The venue’s figure is read once this wallet’s connection is live.',
+  deskDoTitle: 'What it lets you do',
+  deskColAction: 'Action',
+  deskColHow: 'How it works',
+  deskDoDeposit: 'Your wallet sends USDC to the venue’s deposit address. You sign it; INTAFACED moves nothing.',
+  deskDoWithdraw:
+    'Out of the venue account to this wallet, after you confirm it’s you. Another address needs your identity verified first.',
+  deskDoOnItsWay: 'The deposits the venue has seen from this wallet, until it credits them.',
+  deskLock: 'Profit lock',
+  deskDoLock: 'A weekly profit target. When the week’s profit reaches it, a share is offered back to your own cold wallet, ready to sign.',
 } as const;
 export type VenueWalletCopyKey = keyof typeof en;
 export const venueWalletCopy = defineCopy('protocol.venueWallet', en);

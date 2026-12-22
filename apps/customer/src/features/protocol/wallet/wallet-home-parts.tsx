@@ -57,7 +57,7 @@ export type Wallet = ReturnType<typeof useWallet>;
 export type HomeSheet = 'wallet' | 'connect' | 'backup' | 'freeze' | null;
 type Own = ReturnType<typeof useEmbeddedWallet>;
 
-const RECEIVE_ID = 'receive';
+export const RECEIVE_ID = 'receive';
 const HIDDEN = '••••';
 const lead = (name: IconName) => <Icon name={name} small />;
 const side = (words: ReactNode) => <span className="app-label app-t2">{words}</span>;
@@ -402,7 +402,7 @@ export function ReceivePanel({ address, chainId, coin, t }: { address: string; c
   );
 }
 
-function AddressCode({
+export function AddressCode({
   value,
   label,
   failed,
@@ -429,7 +429,7 @@ function AddressCode({
   );
 }
 
-function usePqStatus() {
+export function usePqStatus() {
   const transport = useApi();
   const pq = useMemo(() => createPostQuantumApi(transport), [transport]);
   return useResource((signal) => pq.status(signal), 'wallet-home:pq').resource;
@@ -566,7 +566,7 @@ export function SpendingPanel({
   );
 }
 
-function useLinks(address: string) {
+export function useLinks(address: string) {
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const trading = useMemo(() => createTradingSessionApi(api), [api]);

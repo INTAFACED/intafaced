@@ -1,254 +1,120 @@
 #!/usr/bin/env node
+// When one of main's runs ends red, tells the pull request that broke it what fails, on that pull request. Nothing takes a
+// change back by itself: whoever merged it fixes it or takes it back, and the beta stays on the last version that passed
+// everything (Nino, 22 Dec 2026, project-state#5207). project-state's machine/run/lost-watch.py wakes the chat behind it.
+//
+// Usage: GH_TOKEN=… GITHUB_REPOSITORY=… node tooling/ci/main-trust.mjs <run id> [--print]
+import { githubFetch, githubToken } from './github-fetch.mjs';
+import { isMainRun, JOURNEYS_ARTIFACT, JOURNEYS_FILE, nameOf } from './journey-verdict.mjs';
 import { runJobs } from './run-jobs.mjs';
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';
-import { refusalDetail } from './refusal.mjs';
-import { githubFetch } from './github-fetch.mjs';
+import { artifactJson, listArtifacts, newestArtifacts } from './shard-download.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
 
-const GROUPS = ['apps', 'services', 'packages'];
-export const LAST_GREEN_BRANCH = 'last-green';
-const FAIL_LINE = /\bFAIL\s+(\S+\.(?:test|spec|compare)\.[cm]?[jt]sx?)/g;
+const VERDICTS = new Set(['success', 'failure', 'timed_out']);
+const RED = new Set(['failure', 'timed_out']);
+const SHOWN = 12;
 
-export function failingTestPaths(stepNames, resolveDir) {
-  const out = new Set();
-  for (const name of stepNames) {
-    if (!name.startsWith('Failing: ')) continue;
-    const pkgs = [...name.matchAll(/([@\w./-]+)#test/g)].map((m) => m[1].replace(/^@intafaced\//, ''));
-    for (const m of name.matchAll(FAIL_LINE)) {
-      const rel = m[1].replace(/^\.\//, '');
-      const dir = resolveDir(rel, pkgs);
-      out.add(dir ? `${dir}/${rel}` : rel);
+/**
+ * The red runs that can be judged now that `run` has ended, each with the last run before it that has a verdict. Main's
+ * runs overlap, so a run is judged once the one before it has ended too: `run` itself, and the run after it. `runs`: one
+ * workflow's on one branch. A cancelled run has no verdict, so its commits are looked at with the next one's.
+ */
+export function toJudge(run, runs) {
+  const line = runs.filter((r) => r.status !== 'completed' || VERDICTS.has(r.conclusion)).sort((a, b) => a.run_number - b.run_number);
+  const at = line.findIndex((r) => r.id === run.id);
+  if (at < 0) return [];
+  return [line[at], line[at + 1]]
+    .filter((r) => r?.status === 'completed' && RED.has(r.conclusion))
+    .map((red) => ({ red, before: line[line.indexOf(red) - 1] }))
+    .filter(({ before }) => before?.status === 'completed');
+}
+
+/** What `red` fails and `before` did not. `null`: a run that ended before it could say what it fails. */
+export const newlyFailing = (red, before) => {
+  if (!red) return before ? [{ what: 'the run ended before it could say what fails' }] : [];
+  const known = new Set((before ?? []).map((f) => f.what));
+  return red.filter((f) => !known.has(f.what));
+};
+
+/** The pull requests whose squash commits came in between the two runs. */
+export const mergedIn = (commits) =>
+  commits.map((c) => Number(/\(#(\d+)\)$/.exec(c.commit.message.split('\n')[0])?.[1])).filter(Number.isInteger);
+
+const quoted = (text) => `\`${String(text).replace(/[`\r\n]+/g, ' ').trim().slice(0, 240)}\``; // prettier-ignore
+
+export const markOf = (run) => `<!-- main-broke: ${run.id} -->`;
+export function message({ red, before, failing, pull, others, repo }) {
+  const what = red.path.endsWith(JOURNEYS_FILE) ? "main's launch walks" : "main's CI";
+  const rows = failing.slice(0, SHOWN).map((f) => `- ${quoted(f.what)}${f.why ? `: ${quoted(f.why)}` : ''}`);
+  if (failing.length > SHOWN) rows.push(`- and ${failing.length - SHOWN} more, named in the run`);
+  return [
+    markOf(red),
+    others.length
+      ? `**This change or ${others.map((n) => `#${n}`).join(' or ')} broke main.** They came in together: find out whether it is yours.`
+      : '**This change broke main.**',
+    '',
+    `These fail in [${what} on \`${red.head_sha.slice(0, 9)}\`](${red.html_url}), and did not in [the run before](${before.html_url}):`,
+    '',
+    ...rows,
+    '',
+    `Nothing takes it back for you. **Fix it in a new pull request now, or take it back:** \`gh pr revert ${pull} -R ${repo}\`. Until main passes again, the beta stays on the last version that passed everything.`,
+    '',
+    `If a machine or the network failed and not this change, run it again: \`gh run rerun ${red.id} -R ${repo}\`. A walk about money stays failed on this version however often it runs.`,
+  ].join('\n');
+}
+
+async function gh(path, body) {
+  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
+  const res = await githubFetch(path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
+  if (!res.ok) throw new Error(`GitHub ${res.status} on ${path}`);
+  return res.json();
+}
+
+async function failingIn(repo, run) {
+  if (run.conclusion === 'success') return [];
+  if (run.path.endsWith(JOURNEYS_FILE)) {
+    const [artifact] = newestArtifacts(listArtifacts(repo, run).filter((a) => a.name === JOURNEYS_ARTIFACT));
+    const said = artifact && artifactJson(repo, artifact, 'failed.json');
+    if (!said || said.failed.length + said.missing.length === 0) return null;
+    return [
+      ...said.failed.map((r) => ({ what: nameOf(r), why: r.why })),
+      ...said.missing.map((f) => ({ what: `${f} did not run`, why: 'its machine sent no report' })),
+    ];
+  }
+  const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, gh)) ?? [];
+  const failed = jobs.filter((j) => RED.has(j.conclusion));
+  // Which machine a test lands on changes from run to run, so its number says nothing.
+  const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
+  const why = (j) =>
+    j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
+  return failed.length ? failed.map((j) => ({ what: what(j), why: why(j) })) : null;
+}
+
+async function main(id, print) {
+  const repo = process.env.GITHUB_REPOSITORY;
+  const run = await gh(`/repos/${repo}/actions/runs/${id}`);
+  const branch = run.head_branch;
+  const listed = await gh(`/repos/${repo}/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(branch)}&per_page=100`);
+  const runs = listed.workflow_runs.filter((r) => (branch === 'main' ? isMainRun(r, repo) : r.event === 'workflow_dispatch'));
+  const pairs = toJudge(run, runs);
+  if (!pairs.length) console.log(`run ${run.run_number} ended ${run.conclusion}: nothing to tell now`);
+  for (const { red, before } of pairs) {
+    const failing = newlyFailing(await failingIn(repo, red), await failingIn(repo, before));
+    if (!failing.length) {
+      console.log(`run ${red.run_number} fails nothing that run ${before.run_number} didn't`);
+      continue;
+    }
+    const pulls = mergedIn((await gh(`/repos/${repo}/compare/${before.head_sha}...${red.head_sha}`)).commits);
+    if (!pulls.length)
+      console.log(`run ${red.run_number}: ${failing.length} new failure(s), and no pull request between it and run ${before.run_number}`);
+    for (const pull of pulls) {
+      const body = message({ red, before, failing, pull, others: pulls.filter((n) => n !== pull), repo });
+      if (print) console.log(`#${pull}:\n${body}\n`);
+      else if ((await gh(`/repos/${repo}/issues/${pull}/comments?per_page=100`)).some((c) => c.body.includes(markOf(red))))
+        console.log(`#${pull} already knows about run ${red.run_number}`);
+      else console.log(`told #${pull}: ${(await gh(`/repos/${repo}/issues/${pull}/comments`, { body })).html_url}`);
     }
   }
-  return [...out].sort();
 }
 
-export function dirResolver(root = process.cwd()) {
-  const dirs = [];
-  for (const g of GROUPS) {
-    if (!existsSync(join(root, g))) continue;
-    for (const d of readdirSync(join(root, g))) dirs.push(`${g}/${d}`);
-  }
-  return (rel, pkgs) => {
-    const named = dirs.filter((d) => pkgs.some((p) => d.endsWith(`/${p}`)));
-    return [...named, ...dirs].find((d) => existsSync(join(root, d, rel)));
-  };
-}
-
-export function ownerFor(path, overrides, lastCommitLogin) {
-  const hit = Object.keys(overrides ?? {})
-    .filter((p) => path.startsWith(p))
-    .sort((a, b) => b.length - a.length)[0];
-  return hit ? overrides[hit] : lastCommitLogin || null;
-}
-
-export function decide({ conclusion, attempt }) {
-  if (conclusion === 'cancelled' || conclusion === 'skipped' || conclusion === 'neutral') return 'ignore';
-  if (conclusion === 'failure' || conclusion === 'timed_out') return attempt <= 1 ? 'rerun' : 'real-red';
-  if (conclusion === 'success') return attempt > 1 ? 'green-after-rerun' : 'green';
-  return 'ignore';
-}
-
-export const budget = { sleep: undefined };
-async function gh(method, path, body) {
-  const init = {
-    method,
-    headers: {
-      authorization: `Bearer ${process.env.GH_TOKEN}`,
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
-      'content-type': 'application/json',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  };
-  const res = await githubFetch(path, init, { sleep: budget.sleep });
-  const text = await res.text();
-  if (res.status === 403 || res.status === 429) {
-    throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying${refusalDetail(res.headers, text)}`);
-  }
-  return { status: res.status, json: text ? JSON.parse(text) : null };
-}
-
-async function failedStepNames(repo, runId, attempt) {
-  const jobs = await runJobs(`/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`, async (p) => (await gh('GET', p)).json);
-  const names = [];
-  for (const job of jobs ?? []) {
-    if (job.conclusion !== 'failure' && job.conclusion !== 'timed_out') continue;
-    for (const s of job.steps ?? []) names.push(s.name);
-  }
-  return names;
-}
-
-async function failedProbedJobs(repo, runId, attempt) {
-  return probedJobs(await runJobs(`/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`, async (p) => (await gh('GET', p)).json));
-}
-
-export function probedJobs(jobs) {
-  const names = (jobs ?? [])
-    .filter((j) => j?.conclusion === 'failure' || j?.conclusion === 'timed_out')
-    .map((j) => j.name)
-    .filter((n) => Object.hasOwn(JOB_PROBES, n));
-  return [...new Set(names)].sort();
-}
-
-async function findOpenIssue(repo, title) {
-  const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "${title}"`);
-  const { json } = await gh('GET', `/search/issues?q=${q}&per_page=5`);
-  return (json?.items ?? []).find((i) => i.title === title) ?? null;
-}
-
-export const UNIT_FLAKY_LABEL = 'flaky-test';
-
-export function missingLabels(have, labels, accepted = labels) {
-  const names = (have ?? []).map((l) => (typeof l === 'string' ? l : l?.name));
-  return accepted.some((l) => names.includes(l)) ? [] : labels;
-}
-
-async function upsertIssue(repo, title, body, { assignee, labels, accepted } = {}) {
-  const existing = await findOpenIssue(repo, title);
-  if (existing) {
-    await gh('POST', `/repos/${repo}/issues/${existing.number}/comments`, { body });
-    const add = missingLabels(existing.labels, labels, accepted);
-    if (add.length) await gh('POST', `/repos/${repo}/issues/${existing.number}/labels`, { labels: add });
-    return existing.number;
-  }
-  let made = await gh('POST', `/repos/${repo}/issues`, { title, body, labels, assignees: assignee ? [assignee] : [] });
-  if (made.status === 422 && assignee) made = await gh('POST', `/repos/${repo}/issues`, { title, body, labels });
-  if (made.status !== 201) throw new Error(`could not open "${title}": HTTP ${made.status}`);
-  return made.json?.number;
-}
-
-export function redShas(texts) {
-  return [...new Set(texts.flatMap((t) => [...(t ?? '').matchAll(/Main failed twice on `([0-9a-f]{7,40})`/g)].map((m) => m[1])))];
-}
-
-export function settlesRed(compareStatuses) {
-  return compareStatuses.length > 0 && compareStatuses.every((s) => s === 'ahead' || s === 'identical');
-}
-
-async function closeSettledRed(repo, sha, runUrl) {
-  const issue = await findOpenIssue(repo, 'Main is red');
-  if (!issue) return 'no open "Main is red" issue';
-  const { json: comments } = await gh('GET', `/repos/${repo}/issues/${issue.number}/comments?per_page=100`);
-  const reds = redShas([issue.body, ...(comments ?? []).map((c) => c.body)]);
-  const statuses = [];
-  for (const red of reds) statuses.push((await gh('GET', `/repos/${repo}/compare/${red}...${sha}`)).json?.status);
-  if (!settlesRed(statuses))
-    return `"Main is red" #${issue.number} stays open (${reds.join(', ') || 'no red commit named'}: ${statuses.join(', ')})`;
-  await gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, {
-    body: `Main is green again on \`${sha.slice(0, 10)}\` ([run](${runUrl})), which includes ${reds.map((r) => `\`${r.slice(0, 10)}\``).join(', ')}. Closing.\n\n_Closed by tooling/ci/main-trust.mjs._`,
-  });
-  await gh('PATCH', `/repos/${repo}/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
-  return `closed "Main is red" #${issue.number}`;
-}
-
-async function lastCommit(repo, path) {
-  const { json } = await gh('GET', `/repos/${repo}/commits?path=${encodeURIComponent(path)}&per_page=1`);
-  const c = json?.[0];
-  return { login: c?.author?.login ?? null, pr: /\(#(\d+)\)/.exec(c?.commit?.message ?? '')?.[1] ?? null };
-}
-
-async function publishLastGreen(repo, sha) {
-  const ref = `heads/${LAST_GREEN_BRANCH}`;
-  const cur = await gh('GET', `/repos/${repo}/git/ref/${ref}`);
-  if (cur.status === 404) {
-    const made = await gh('POST', `/repos/${repo}/git/refs`, { ref: `refs/${ref}`, sha });
-    if (made.status !== 201) throw new Error(`could not create ${LAST_GREEN_BRANCH}: HTTP ${made.status}`);
-    return `created ${LAST_GREEN_BRANCH} at ${sha}`;
-  }
-  if (cur.status !== 200) throw new Error(`could not read ${LAST_GREEN_BRANCH}: HTTP ${cur.status}`);
-  const have = cur.json.object.sha;
-  if (have === sha) return `${LAST_GREEN_BRANCH} already at ${sha}`;
-  const cmp = await gh('GET', `/repos/${repo}/compare/${have}...${sha}`);
-  if (cmp.json?.status !== 'ahead') return `${LAST_GREEN_BRANCH} stays at ${have} (${sha} is ${cmp.json?.status})`;
-  const moved = await gh('PATCH', `/repos/${repo}/git/refs/${ref}`, { sha, force: false });
-  if (moved.status !== 200) throw new Error(`could not move ${LAST_GREEN_BRANCH}: HTTP ${moved.status}`);
-  return `moved ${LAST_GREEN_BRANCH} ${have} -> ${sha}`;
-}
-
-async function startBisect(repo, sha, tests, jobs = [], runId = '') {
-  if (!tests.length && !jobs.length) return 'bisect not started: no failing test file or probed job was named';
-  const cur = await gh('GET', `/repos/${repo}/git/ref/heads/${LAST_GREEN_BRANCH}`);
-  if (cur.status !== 200) return `bisect not started: no ${LAST_GREEN_BRANCH} branch yet`;
-  const good = cur.json.object.sha;
-  const cmp = await gh('GET', `/repos/${repo}/compare/${good}...${sha}`);
-  if (cmp.json?.status !== 'ahead')
-    return `bisect not started: ${LAST_GREEN_BRANCH} (${good.slice(0, 10)}) is ${cmp.json?.status} of ${sha.slice(0, 10)}`;
-  const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, {
-    ref: 'main',
-    inputs: { good, bad: sha, tests: tests.join('\n'), jobs: jobs.join(','), red_run: String(runId) },
-  });
-  return r.status === 204 ? `bisect started between ${good.slice(0, 10)} and ${sha.slice(0, 10)}` : `bisect not started: HTTP ${r.status}`;
-}
-
-export async function main() {
-  const { GITHUB_REPOSITORY: repo, RUN_ID: runId, RUN_ATTEMPT, CONCLUSION, HEAD_SHA: sha } = process.env;
-  if (!repo || !runId || !CONCLUSION || !sha) throw new Error('GITHUB_REPOSITORY, RUN_ID, CONCLUSION and HEAD_SHA are required');
-  const attempt = Number(RUN_ATTEMPT || 1);
-  const action = decide({ conclusion: CONCLUSION, attempt });
-  const runUrl = `https://github.com/${repo}/actions/runs/${runId}`;
-  console.log(`main run ${runId} attempt ${attempt}: ${CONCLUSION} -> ${action}`);
-
-  if (action === 'ignore') return;
-  if (action === 'rerun') {
-    const r = await gh('POST', `/repos/${repo}/actions/runs/${runId}/rerun-failed-jobs`);
-    console.log(`re-run of failed jobs requested (${r.status}); no further action until it finishes`);
-    return;
-  }
-
-  const overrides = existsSync('tooling/ci/flaky-owners.json') ? JSON.parse(readFileSync('tooling/ci/flaky-owners.json', 'utf8')) : {};
-  const resolve = dirResolver();
-
-  if (action === 'real-red') {
-    const green = await gh('GET', `/repos/${repo}/git/ref/heads/${LAST_GREEN_BRANCH}`);
-    const past = green.status === 200 && (await gh('GET', `/repos/${repo}/compare/${sha}...${green.json.object.sha}`)).json?.status;
-    if (past === 'ahead' || past === 'identical')
-      return console.log(`${LAST_GREEN_BRANCH} already holds ${sha.slice(0, 10)}: main is green past it`);
-    const tests = failingTestPaths(await failedStepNames(repo, runId, attempt), resolve);
-    const body = [
-      `Main failed twice on \`${sha.slice(0, 10)}\` (the failed jobs were re-run once): [run ${runId}](${runUrl}).`,
-      '',
-      tests.length
-        ? `Failing test files:\n${tests.map((t) => `- \`${t}\``).join('\n')}`
-        : 'No failing test file was named; see the run for the failing job.',
-      '',
-      '_Opened by tooling/ci/main-trust.mjs._',
-    ].join('\n');
-    const red = await upsertIssue(repo, 'Main is red', body, {
-      labels: [RED_LABELS.untraced],
-      accepted: [RED_LABELS.untraced, RED_LABELS.traced],
-    });
-    console.log(`opened or updated issue #${red}`);
-    console.log(await startBisect(repo, sha, tests, await failedProbedJobs(repo, runId, attempt), runId));
-    return;
-  }
-
-  if (action === 'green-after-rerun') {
-    const tests = failingTestPaths(await failedStepNames(repo, runId, attempt - 1), resolve);
-    for (const t of tests) {
-      const { login, pr } = await lastCommit(repo, t);
-      const owner = ownerFor(t, overrides, login);
-      const body = [
-        `\`${t}\` failed on main and passed on the re-run of the same commit \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). That makes it flaky.`,
-        `Owner: ${owner ? `@${owner}` : 'unassigned'}${pr ? ` (last changed in #${pr})` : ''}. Fix the cause; the test stays enabled.`,
-        '',
-        '_Opened by tooling/ci/main-trust.mjs._',
-      ].join('\n');
-      console.log(
-        `flaky ${t}: issue #${await upsertIssue(repo, `Flaky on main: ${t}`, body, { assignee: owner, labels: [UNIT_FLAKY_LABEL] })}`,
-      );
-    }
-  }
-
-  console.log(await publishLastGreen(repo, sha));
-  console.log(await closeSettledRed(repo, sha, runUrl));
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  main().catch((e) => {
-    console.error(`✖ main-trust: ${e.message}`);
-    process.exit(1);
-  });
-}
+if (isEntry(import.meta.url)) await main(process.argv[2], process.argv.includes('--print'));

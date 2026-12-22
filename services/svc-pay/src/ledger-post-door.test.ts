@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
 
-const SRC = new URL('.', import.meta.url).pathname;
+const SRC = fileURLToPath(new URL('.', import.meta.url));
 const BARE_POST = /\b\w*[lL]edger\w*\??\.post\s*\(/;
 
 function productFiles(dir: string): string[] {

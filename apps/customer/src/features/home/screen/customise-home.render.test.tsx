@@ -34,7 +34,7 @@ const sessionApi = {
   },
 };
 
-import { CustomiseHome } from './CustomiseHome';
+import { useCustomiseHome } from './CustomiseHome';
 import { useHomeLayout, type HomeLayout } from './tiles-data';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +46,7 @@ let latestHome: HomeLayout | null = null;
 function Harness() {
   const home = useHomeLayout();
   latestHome = home;
-  return <CustomiseHome home={home} />;
+  return useCustomiseHome(home);
 }
 
 async function mount() {

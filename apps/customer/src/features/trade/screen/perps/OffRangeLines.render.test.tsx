@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
+import { SummitMode } from '../summit/summit-context';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -75,6 +76,26 @@ const tags = () => [...box.querySelectorAll<HTMLElement>('[data-testid="chart-of
 const shown = () => tags().filter((el) => !el.hidden);
 
 describe('a line outside the chart’s view is named at its edge (#14551, #14548)', () => {
+  // Catches: a duplicate price hiding breakeven or a missing label after zoom. Only the Summit host hides both axis and line.
+  it('Summit draws one price for a level beyond the plot and restores its axis label on re-entry', () => {
+    drawnLines = [20_000, 48_000];
+    act(() =>
+      root.render(
+        <SummitMode.Provider value>
+          <OffRangeLines host={host} lines={[LIMIT_LONG, NEAR]} />
+        </SummitMode.Provider>,
+      ),
+    );
+    paint();
+    expect(shown()).toHaveLength(1);
+    expect(lineState.get(20_000)).toEqual({ lineVisible: false, axisLabelVisible: false });
+    expect(lineState.has(48_000)).toBe(false);
+    host.main.priceToCoordinate = () => 100;
+    paint();
+    expect(shown()).toHaveLength(0);
+    expect(lineState.get(20_000)).toEqual({ lineVisible: true, axisLabelVisible: true });
+  });
+
   it('a resting limit long far under the candles is named at the bottom edge with its words and price', () => {
     draw([LIMIT_LONG]);
     paint();

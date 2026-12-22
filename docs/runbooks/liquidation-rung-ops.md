@@ -37,7 +37,7 @@ Check: next tick (15 s) shows `skipped_healthy` or a new rung, the parked line s
 ### 3.1 `trade.liquidation_margin_divergence` (`row=`, `pot=`; the pot is truth)
 
 - `pot` != `row` (crash between ledger post and row update, or a funding write floored the row): set `margin_current = pot`; the position is not parked, no release step. Persistent divergence means a writer loses writes: find it. Rungs plan from the smaller of row and pot, so an unhealthy divergent position is still liquidated.
-- With a ladder policy the pot is read per open position per tick (about 670 requests/s at 10,000 positions); ledger unreachable means `trade.liquidation_tick_error` and nothing is liquidated. Batch that read before publishing a `ladderPolicy` (ADR section "Must be done before publishing a `ladderPolicy`").
+- With a ladder policy the pot is read per open position per tick (about 670 requests/s at 10,000 positions); ledger unreachable means `trade.liquidation_tick_error` and nothing is liquidated. Batch that read before publishing a `ladderPolicy`.
 
 ### 3.2 `trade.liquidation_insurance_grown`
 
@@ -48,7 +48,7 @@ The pot shrank after planning so the fund paid `amount` more. Funding is ordinar
 Old claim-based rungs are invisible to the new code except closing claims in `trade.liquidation_attempts`; a partial rung that posted its loss under the old key (`futures.loss:liq:<pid>:loss:partial:<closed>:<size>`) and crashed before reducing the row has no marker and would be booked again. So:
 
 1. Set `TRADE_FUTURES_JOBS_ENABLED=false` on svc-trade, roll out, confirm `futures.liquidation` stopped.
-2. Deploy (migration `0050_liquidation_rungs`).
+2. Deploy.
 3. Run the section 5 reconciliation on a staging snapshot of production first: a healthy book has ordinary mismatches and step 4 would park each. Decide the hand-fix per mismatch class, then run it on production.
 4. Park each mismatching open position (`INSERT INTO trade.liquidation_attempts (liquidation_id, position_id) VALUES ('liq:'||:'pid', :'pid'::uuid) ON CONFLICT (liquidation_id) DO NOTHING`), fix by hand as in section 2, release with 2.4.
 5. Set `TRADE_FUTURES_JOBS_ENABLED=true`; watch the first ticks for section 1 lines.
@@ -63,7 +63,7 @@ Rung health (trade DB), normally zero rows: `abandoned` rungs with no newer rung
 
 ### 5.1 Reconcile applied rungs to the ledger (daily, and after any section 3 incident)
 
-The ledger wins over the rung's `plan`. `reconcileRungsToLedger` (`services/svc-trade/src/futures/liquidation-reconcile.ts`, pure) takes these extracts, or load scratch tables `rung_plan`, `ledger_loss`, `insurance_out` and diff. Amounts are 1e18 integers: compare as strings or `numeric`.
+The ledger wins over the rung's `plan`. Load scratch tables `rung_plan`, `ledger_loss`, `insurance_out` and diff. Amounts are 1e18 integers: compare as strings or `numeric`.
 
 ```sql
 -- trade DB -> rung_plan
@@ -80,7 +80,7 @@ SELECT t.idempotency_key AS loss_key, t.reason, (e.amount * 1000000000000000000)
    AND e.direction = 'credit' AND t.reason = 'futures.loss.realized';
 ```
 
-Zero rows must come back where the plan books something (margin_taken + from_insurance > 0) with no ledger row, or where `from_margin`/`from_insurance` differ from the plan; the sum of `insurance_out.amount` joined on `loss_key` must equal the sum of plan `from_insurance`. Insurance credits under other keys (`futures.loss:close:...`, pre-rung liquidations, booked-not-applied) are informational (`ledgerOther`). Any difference: edit neither side; find the disagreeing writer, post any correction through the operator door.
+Zero rows must come back where the plan books something (margin_taken + from_insurance > 0) with no ledger row, or where `from_margin`/`from_insurance` differ from the plan; the sum of `insurance_out.amount` joined on `loss_key` must equal the sum of plan `from_insurance`. Insurance credits under other keys (`futures.loss:close:...`, pre-rung liquidations, booked-not-applied) are informational. Any difference: edit neither side; find the disagreeing writer, post any correction through the operator door.
 
 ## 6. A rung stuck live (`planned` or `posted`, erroring every tick)
 

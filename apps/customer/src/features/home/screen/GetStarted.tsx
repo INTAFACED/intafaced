@@ -1,5 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react';
 import { Button, ButtonLink, Fold, ProgressSegments } from '@intafaced/ui/lit';
+import type { ReactNode } from 'react';
+import { standingCopy } from '../../money';
 import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { Ghost, StatusTag } from './volt-parts';
@@ -80,11 +82,24 @@ function Row({ step }: { step: Step }) {
   );
 }
 
-export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onHide: () => void; main?: boolean }) {
+export function GetStarted({
+  steps,
+  onHide,
+  connect,
+  main = false,
+  moving = null,
+}: {
+  steps: Step[];
+  onHide: () => void;
+  connect: ReactNode;
+  main?: boolean;
+  moving?: string | null;
+}) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
+  const standing = standingCopy.useCopy();
   const count = progress(steps);
-  const next = nextStep(steps);
+  const next = connect ? undefined : nextStep(steps);
   return (
     <section data-testid="home-started" className="hm-started" aria-labelledby="home-started-title">
       <div className="hm-started-head">
@@ -93,10 +108,18 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
           {count.settled ? t('Steps done', { done: count.done, total: count.total }) : <Ghost shape="text" count={1} />}
         </span>
       </div>
-      {next ? (
+      {connect ? (
+        <>
+          <p className="hm-started-headline">{command.t('Connect your wallet')}</p>
+          <p className="hm-started-hint">{standing.t('Connect first')}</p>
+        </>
+      ) : next ? (
         <>
           <p className="hm-started-headline">{t(STEP_TITLE[next.id])}</p>
-          <p className="hm-started-hint">{t(STEP_HINT[next.id])}</p>
+          <p className="hm-started-hint">
+            {next.id === 'trade' && moving ? <span>{command.t('Moving most {market}', { market: moving })} </span> : null}
+            {t(STEP_HINT[next.id])}
+          </p>
         </>
       ) : null}
       <div className="hm-started-progress">
@@ -115,6 +138,7 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
         </ol>
       </div>
       <div className="hm-started-actions">
+        {connect}
         {next && next.status === 'todo' ? (
           <ButtonLink tone={main ? 'primary' : 'secondary'} href={next.href} data-testid="home-started__go">
             {command.t('Step go')}

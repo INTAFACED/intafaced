@@ -20,7 +20,7 @@ const OUTCOME = {
   'not-saved': 'Layout not saved',
 } as const satisfies Record<SaveOutcome, string>;
 
-export function CustomiseHome({ home }: { home: HomeLayout }) {
+export function useCustomiseHome(home: HomeLayout) {
   const { t } = homeCopy.useCopy();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

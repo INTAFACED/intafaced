@@ -47,6 +47,7 @@ import {
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
+import { HyperliquidMarketStream } from './market-stream.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
 import { HyperliquidReads, marginAccountOf } from './reads.js';
 import {
@@ -447,7 +448,7 @@ function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coi
 
 export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
   constructor(options: HyperliquidTestnetOptions) {
-    super(options);
+    super(options, (stream) => new HyperliquidMarketStream(stream));
   }
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
@@ -1201,7 +1202,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     accounts: readonly string[],
     actionType: string,
   ): Promise<{ kind: 'json'; json: Json } | { kind: 'unknown'; reason: 'timeout' | 'connection_lost' | 'venue_error_after_send' }> {
-    this.forgetReads(accounts, actionType);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {

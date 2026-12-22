@@ -3,7 +3,7 @@ import { Fail, Key, Note, type Trend } from '@intafaced/ui/app';
 import { DIRECTION_GLYPH, direction, type Decimal } from '../../../data';
 import { dec, num, str } from './deps';
 
-const UNKNOWN = '—';
+export const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
 const HIDDEN_NAME = 'Hidden'; // literal-text-ok: a fixed accessible name the app's tests read, not a sentence
 

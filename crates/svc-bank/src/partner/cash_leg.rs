@@ -619,7 +619,7 @@ mod tests {
             delivered_at: None,
             move_id: "m1".to_owned(),
             moved_at: Instant(1_000),
-            label: super::super::LABEL,
+            label: super::super::label(),
         };
         legs.legs().insert(key.to_owned(), sending.clone());
         let ask = Ask {

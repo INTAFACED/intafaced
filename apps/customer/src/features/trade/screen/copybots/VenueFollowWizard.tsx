@@ -423,7 +423,7 @@ export function VenueFollowWizard({
                 codeHint: t('The 6-digit code from your authenticator app'),
                 codeShort: t('Enter the 6-digit code'),
                 noFactor: t(
-                  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this goes on.',
+                  'Opening an agent account needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this goes on.',
                 ),
               }}
               disabled={busy}

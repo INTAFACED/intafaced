@@ -71,6 +71,16 @@ function wireUnits(value) {
   return toUnits(value);
 }
 
+/** The venue's size rounded half up to the decimals the book draws, which may move it by 5% at most. */
+function asDrawnSize(value, drawn) {
+  const unit = toUnits('1') / 10n ** BigInt(drawn.split('.')[1]?.length ?? 0);
+  const units = wireUnits(value);
+  const rounded = ((units + unit / 2n) / unit) * unit;
+  const moved = rounded > units ? rounded - units : units - rounded;
+  expect(moved * 20n <= units, `${drawn} is within 5% of ${value}`).toBe(true);
+  return rounded;
+}
+
 /** A dollar figure from the service as the app shows it (num.money): half up to the cent. */
 function asShownUsd(value) {
   const units = wireUnits(value);
@@ -121,6 +131,9 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
         .toBe(wireUnits(newest[field]));
   }).toPass({ timeout: 60_000 });
   // The book: the best bid and best ask drawn are the venue's own best level, price and size, on each side it rests.
+  const ladder = page.getByTestId('perps-book-alone');
+  await expect(ladder).toBeVisible();
+  await expect(ladder.getByTestId('perps-book-long')).toHaveAccessibleName(`Set the ticket to long on ${symbol}`);
   await expect(async () => {
     const { status: code, body } = await testVenue('/book', { symbol, depth: 10 });
     expect(code).toBe(200);
@@ -130,7 +143,7 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
       ['bid', bids[0], (rows) => rows.first()],
       ['ask', asks[0], (rows) => rows.last()],
     ]) {
-      const rows = market.locator(`[data-testid=perps-book-row][data-side=${side}]`);
+      const rows = ladder.locator(`[data-testid=perps-book-row][data-side=${side}]`);
       if (!best) {
         await expect(rows).toHaveCount(0, { timeout: 1_000 });
         continue;
@@ -143,12 +156,12 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
           timeout: 1_000,
         })
         .toBe(wireUnits(best.price));
-      await expect
-        .poll(async () => shownUnits(await row(rows).getByTestId('perps-book-amount').innerText()), {
-          message: `best ${side} size`,
-          timeout: 1_000,
-        })
-        .toBe(wireUnits(best.amount));
+      await expect(async () => {
+        const amount = row(rows).getByTestId('perps-book-amount');
+        const [exact, drawn] = await amount.evaluate((cell) => [cell.dataset.size, cell.innerText]);
+        expect(wireUnits(exact), `best ${side} size`).toBe(wireUnits(best.amount));
+        expect(shownUnits(drawn), `best ${side} size as drawn`).toBe(asDrawnSize(best.amount, drawn));
+      }).toPass({ timeout: 1_000 });
     }
   }).toPass({ timeout: 30_000 });
   // Nothing is asked: no sheet, no form to fill in, until the order panel's own key is pressed.
@@ -1351,9 +1364,8 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
     const confirmIt = desk.getByRole('dialog', { name: 'Confirm it’s you' });
     await expect(confirmIt).toContainText('A withdrawal needs a second factor and you have none.');
     const confirmKeys = confirmIt.getByTestId('step-up-confirm').getByRole('button');
-    await expect(confirmKeys, 'adding a passkey is the only way on').toHaveCount(1);
-    await expect(confirmKeys).toHaveText('Add passkey');
-    await expect(confirmKeys).toBeEnabled();
+    await expect(confirmKeys, 'adding a second factor is the only way on').toHaveText(['Add passkey', 'Use an authenticator app']);
+    for (const key of await confirmKeys.all()) await expect(key).toBeEnabled();
     expect(prepares, 'the desk sends no withdrawal without a confirmation').toEqual([]);
     expect(deskWallet.requests.length, 'the wallet is not asked without a confirmation').toBe(deskAsked);
     expect(wireUnits((await venueBalance(person, owner, 'USDC')).free)).toBe(free);

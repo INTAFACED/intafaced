@@ -56,9 +56,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       PROTOCOL_ENTRYPOINT_ADDRESS: '0x0000000071727De22E5E9d8BAf0edAc6f37da032',
       PROTOCOL_REPRESENTATION_VERSION: /^TEST-\d+$/.test(process.env.LOCAL_STACK_PROTOCOL_REPRESENTATION_VERSION ?? '')
         ? process.env.LOCAL_STACK_PROTOCOL_REPRESENTATION_VERSION
-        : 'TEST-1',
-      PROTOCOL_REPRESENTATION_TEXT:
-        "TEST representation, not counsel's wording: I am not located in, or acting for anyone in, a region where this service is not available.",
+        : PUBLIC_ORIGIN
+          ? 'draft-1'
+          : 'TEST-1',
+      PROTOCOL_REPRESENTATION_TEXT: `${PUBLIC_ORIGIN ? 'Draft' : 'TEST'} representation, not counsel's wording: I am not located in, or acting for anyone in, a region where this service is not available.`,
       PROTOCOL_SWAP_SLIPPAGE_BPS: '300',
       PROTOCOL_SWAP_QUOTE_TTL_SECONDS: '30',
       PROTOCOL_SWAP_CONFIRMATIONS: '1',

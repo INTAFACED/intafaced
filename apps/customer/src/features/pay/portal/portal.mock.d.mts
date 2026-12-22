@@ -1,7 +1,4 @@
 export const USER_ID: string;
-export const TEST_TOTP_CODE: string;
-export const OWNER_SCOPES: string[];
-export function accessTokenFor(scopes?: string[]): string;
 export function createPortalMock(
   scenario?: string,
   options?: { now?: number; myAccess?: string; role?: string; stepUp?: 'ok' | 'role' | 'keys'; emailInvites?: 'on' | 'off' | 'limited' },

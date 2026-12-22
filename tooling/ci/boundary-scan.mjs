@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { isEntry } from '../scripts/is-entry.mjs';
 
 const ROOT = process.cwd();
 const GROUPS = ['apps', 'services', 'packages'];
@@ -299,7 +300,7 @@ export function applyAllow(findings, allow) {
   return { open, stale: allow.filter((_, i) => !used.has(i)) };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   const { findings, files, schemas } = scan();
   if (files === 0 || schemas === 0) {
     console.error(

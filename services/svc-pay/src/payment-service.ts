@@ -74,6 +74,7 @@ import * as merchants from './payment-service/merchants.js';
 import * as paymentReads from './payment-service/payment-reads.js';
 import * as lifecycle from './payment-service/lifecycle.js';
 import * as refunds from './payment-service/refunds.js';
+import * as voids from './payment-service/void.js';
 import * as webhooks from './payment-service/webhooks.js';
 import * as settlement from './payment-service/settlement.js';
 import * as payouts from './payment-service/payouts.js';
@@ -174,10 +175,14 @@ export type PayErrorCode =
   | 'pay.refund_exceeds_captured'
   | 'pay.nothing_captured'
   | 'pay.refund_in_flight'
+  | 'pay.refund_disputed'
   | 'pay.refund_id_spent'
   | 'pay.refund_id_conflict'
   | 'pay.refund_id_required'
   | 'pay.invalid_refund_id'
+  | 'pay.void_unsupported'
+  | 'pay.void_id_conflict'
+  | 'pay.invalid_void_id'
   | 'pay.chargeback_plan_conflict'
   | 'pay.chargeback_shortfall_unfunded'
   | 'pay.chargeback_ledger_failed'
@@ -197,6 +202,7 @@ export type PayErrorCode =
   | 'pay.rail_pending'
   | 'pay.webhook_invalid'
   | 'pay.webhook_unmatched'
+  | 'pay.webhook_event_conflict'
   | 'pay.webhook_url_invalid'
   | 'pay.webhook_endpoint_not_found'
   | 'pay.webhook_not_configured'
@@ -646,6 +652,7 @@ export interface PayServiceOptions {
   readonly identityOperationAdmission?: IdentityPayoutAdmissionPort;
   readonly identityAuthorityGuard?: OwnerIdentityAuthorityPort;
   readonly afterPayoutAdmission?: () => void | Promise<void>;
+  readonly payoutRailWaitMs?: number | null;
 
   readonly chargebackOutcomeSlots?: number;
 }
@@ -773,6 +780,14 @@ function checkoutRailsAreUnsetPsp(checkoutRails: readonly CheckoutRail[], rails:
   return checkoutRails.every((r) => !rails.has(r.railId) || rails.get(r.railId).mode === 'absent');
 }
 
+function payoutRailWaitOf(value: number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error('pay.payout_rail_wait_invalid: PAY_PAYOUT_RAIL_WAIT_MS must be a positive whole number of milliseconds');
+  }
+  return value;
+}
+
 export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   sql: PayService['sql'];
   ledger: PayService['ledger'];
@@ -783,6 +798,7 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   affiliateAccrue: PayService['affiliateAccrue'];
   affiliatePayout: PayService['affiliatePayout'];
   afterPayoutAdmission: PayService['afterPayoutAdmission'];
+  payoutRailWaitMs: PayService['payoutRailWaitMs'];
   afterSettlementMerchantLock: PayService['afterSettlementMerchantLock'];
   applyWebhook: PayService['applyWebhook'];
   assertListStatus: PayService['assertListStatus'];
@@ -883,6 +899,7 @@ export class PayService {
   private readonly identityOperationAdmission: IdentityPayoutAdmissionPort | undefined;
   private readonly identityAuthorityGuard: OwnerIdentityAuthorityPort | undefined;
   private readonly afterPayoutAdmission: (() => void | Promise<void>) | undefined;
+  private readonly payoutRailWaitMs: number | null;
   private readonly guards: PayGuards;
   private readonly haltStore: PayHaltStore | undefined;
   private readonly disputeCases: DisputeCaseStore;
@@ -922,6 +939,7 @@ export class PayService {
     this.identityOperationAdmission = options.identityOperationAdmission;
     this.identityAuthorityGuard = options.identityAuthorityGuard;
     this.afterPayoutAdmission = options.afterPayoutAdmission;
+    this.payoutRailWaitMs = payoutRailWaitOf(options.payoutRailWaitMs);
     this.guards = options.guards ?? NOOP_GUARDS;
     this.haltStore = options.haltStore;
     this.disputeCases = options.disputeCases ?? defaultDisputeCaseStore;
@@ -2072,6 +2090,10 @@ export class PayService {
     } = {},
   ): Promise<PaymentView> {
     return refunds.refund(this.internal, paymentId, amount, options);
+  }
+
+  async voidAuthorization(paymentId: string, options: { voidId: string; reason?: string }): Promise<PaymentView> {
+    return voids.voidAuthorization(this.internal, paymentId, options);
   }
 
   private async refundInner(

@@ -183,7 +183,7 @@ const en = {
   takeStepUpCodeHint: 'The 6 digits your authenticator app shows now.',
   takeStepUpCodeShort: 'Enter the 6 digits from your authenticator app.',
   takeStepUpNoFactor:
-    'Placing an order needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here and this order goes on.',
+    'Placing an order needs a second factor and you have none. A passkey is your fingerprint, face, screen lock or security key. Add one here, or use an authenticator app, and this order goes on.',
   takeStepUpConfirmed: 'You confirmed it’s you here, so this order needs no new check until {time}.',
   takeFiatAmount: 'Amount in {fiat}',
   takeFiatHint: 'The service turns it into {asset} at this ad’s price, rounded down so you never pay more than you typed.',
@@ -491,7 +491,7 @@ const es = {
   takeStepUpCodeHint: 'Los 6 dígitos que muestra ahora tu app de autenticación.',
   takeStepUpCodeShort: 'Introduce los 6 dígitos de tu app de autenticación.',
   takeStepUpNoFactor:
-    'Hacer un pedido necesita un segundo factor y no tienes ninguno. Una passkey es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí y este pedido continúa.',
+    'Hacer un pedido necesita un segundo factor y no tienes ninguno. Una passkey es tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Añade una aquí, o usa una app de autenticación, y este pedido continúa.',
   takeStepUpConfirmed: 'Confirmaste aquí que eres tú, así que este pedido no necesita otra comprobación hasta las {time}.',
   takeFiatAmount: 'Importe en {fiat}',
   takeFiatHint:
@@ -808,7 +808,7 @@ const fr = {
   takeStepUpCodeHint: 'Les 6 chiffres affichés maintenant par votre app d’authentification.',
   takeStepUpCodeShort: 'Saisissez les 6 chiffres de votre app d’authentification.',
   takeStepUpNoFactor:
-    'Passer une commande demande un second facteur et vous n’en avez aucun. Une passkey est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici et cette commande continue.',
+    'Passer une commande demande un second facteur et vous n’en avez aucun. Une passkey est votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Ajoutez-en une ici, ou utilisez une application d’authentification, et cette commande continue.',
   takeStepUpConfirmed: 'Vous avez confirmé ici que c’est vous, cette commande ne demande donc pas d’autre vérification avant {time}.',
   takeFiatAmount: 'Montant en {fiat}',
   takeFiatHint:

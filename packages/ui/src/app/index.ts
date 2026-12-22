@@ -24,6 +24,22 @@ export {
 } from './components/shell.js';
 export { HeroBalance, Ledger, AccountCard, WidgetCard, CommandBar, Plane, LedgerLine } from './components/collection.js';
 export { Panel } from './components/panel.js';
+export {
+  Workspace,
+  PaneRow,
+  PaneStack,
+  Pane,
+  PaneTabs,
+  PaneEmpty,
+  Stats,
+  Pairs,
+  Shares,
+  type PaneTab,
+  type Stat,
+  type Pair,
+  type SharePart,
+  Press,
+} from './components/workspace.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
 export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';

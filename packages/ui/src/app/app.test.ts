@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { posix, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { appProductNow } from '../product.js';
@@ -20,7 +21,7 @@ describe('the APP tokens', () => {
     expect(css).toBe(await formattedAppCss(target));
   });
 
-  // Catches: a raw colour written into a token; app-values.mjs does not judge tokens.ts or app.css, and types allow any string.
+  // Catches: a raw colour written into a token; types allow any string.
   it('sets no colour of its own: every colour is a lit role or a mix of lit roles', () => {
     const literal = [...everyPart, ...still].filter(([, v]) =>
       /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklch|color)\(|(?<![\w-])(?:black|white)(?![\w-])/i.test(
@@ -69,9 +70,17 @@ const setOf = (product: Product) => {
     }
     throw new Error(`--app-${name} is not opaque: ${v}`);
   };
-  return { all, darkRgb };
+  const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
+    for (const m of v.matchAll(/var\(--app-([\w-]+)\)/g)) {
+      const n = m[1] ?? '';
+      if (seen.has(n)) continue;
+      seen.add(n);
+      appReadsDeep(all.get(n) ?? '', seen);
+    }
+    return seen;
+  };
+  return { all, darkRgb, appReadsDeep };
 };
-const { all } = setOf('desktop');
 const lum = (c: number[]) =>
   c
     .map((x) => x / 255)
@@ -81,20 +90,13 @@ const contrast = (a: number[], b: number[]) => {
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 };
-const appReadsDeep = (v: string, seen = new Set<string>()): Set<string> => {
-  for (const m of v.matchAll(/var\(--app-([\w-]+)\)/g)) {
-    const n = m[1] ?? '';
-    if (seen.has(n)) continue;
-    seen.add(n);
-    appReadsDeep(all.get(n) ?? '', seen);
-  }
-  return seen;
-};
 
 describe.each(productNames)('%s: consumer ink', (product) => {
   const { darkRgb } = setOf(product);
   it('reserves chroma for changes in value and safety, with readable text on every solid layer', () => {
-    for (const role of ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus']) {
+    const neutral =
+      product === 'desktop' ? [] : ['key', 'page', 'panel', 'raised', 'text-1', 'text-2', 'text-3', 'line', 'line-2', 'focus'];
+    for (const role of neutral) {
       const channels = darkRgb(role);
       expect(Math.max(...channels) - Math.min(...channels), role).toBeLessThanOrEqual(16);
     }
@@ -107,7 +109,7 @@ describe.each(productNames)('%s: consumer ink', (product) => {
 });
 
 describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) => {
-  const { all, darkRgb } = setOf(product);
+  const { all, darkRgb, appReadsDeep } = setOf(product);
   // Catches: the edge token dimmed below 3:1, or made see-through so the field's fill changes it.
   // Catches: the chosen chip's selection edge dimmed back under 3:1 (28% read 2.3 to 2.4 over its wash).
   it("--app-chosen-rim's selection edge is 3:1 or more over its wash on the page, a panel and raised", () => {
@@ -162,18 +164,47 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
     const shadow = /box-shadow:\s*([^;]+);/.exec(body)?.[1] ?? '';
     expect([...appReadsDeep(shadow)]).toContain('control-edge');
   });
+});
 
-  // Catches: regression of customer Geist faces, solid surfaces, solid cents, 0px testbar, 17px hero currency, and neutral e3 specular hairline.
-  it('enforces customer type weights, solid cents, 17px hero currency and neutral e3 specular top hairline (project-state decision PR #4930)', () => {
-    expect(all.get('font-ui')?.startsWith("'Geist Variable'")).toBe(true);
-    expect(all.get('font-mono')?.startsWith("'Geist Mono Variable'")).toBe(true);
+const geist = {
+  type: 'Geist Variable',
+  mono: 'Geist Mono Variable',
+  radius: '6px',
+  weights: { hero: '400', title: '400', figure: '400', body: '500' },
+  rim: 'color-mix(in srgb, var(--app-key) 22%, transparent)',
+};
+const appearance = {
+  desktop: {
+    type: 'Inter Variable',
+    mono: 'Geist Mono Variable',
+    radius: '6px',
+    root: 'Inter Variable',
+    weights: { hero: '560', title: '560', figure: '440', body: '530' },
+    rim: 'transparent',
+  },
+  desk: { ...geist, root: 'Manrope Variable' },
+  phone: { ...geist, root: 'Manrope Variable' },
+} satisfies Record<Product, typeof geist & { root: string }>;
+
+describe.each(productNames)('%s: shipped appearance (project-state decision PR #5070)', (product) => {
+  const { all } = setOf(product);
+  const partsCss = sheetsOf(product);
+  // Catches: an unintended change to a product's type, action corners, price legibility or sheet backing.
+  it('keeps the selected typography, corners and materials (project-state decision PR #4930)', () => {
+    const { type, mono, radius, root, weights, rim } = appearance[product];
+    expect(all.get('font-ui')?.startsWith(`'${type}'`)).toBe(true);
+    expect(all.get('font-mono')?.startsWith(`'${mono}'`)).toBe(true);
+    expect(all.get('r-action')).toBe(radius);
+    expect(css).toContain(`--app-r-action: ${radius};`);
+    expect(products[product].root['font-ui'].startsWith(`'${root}'`)).toBe(true);
+    expect(products[product].root['glass-blur']).toBe('blur(20px) saturate(120%)');
     expect(all.get('testbar-h')).toBe('0px');
-    expect(all.get('w-hero')).toBe('400');
-    expect(all.get('w-title')).toBe('400');
-    expect(all.get('w-figure')).toBe('400');
-    expect(all.get('w-body')).toBe('500');
+    expect(all.get('w-hero')).toBe(weights.hero);
+    expect(all.get('w-title')).toBe(weights.title);
+    expect(all.get('w-figure')).toBe(weights.figure);
+    expect(all.get('w-body')).toBe(weights.body);
     expect(all.get('cents-tone')).toBe('currentColor');
-    expect(all.get('rim-e3')).toBe('color-mix(in srgb, var(--app-key) 22%, transparent)');
+    expect(all.get('rim-e3')).toBe(rim);
     expect(all.get('e3-depth')).toContain('inset 0 1px 0 var(--app-rim-e3)');
     const scopeStart = partsCss.indexOf("\n[data-system='app'] {");
     expect(scopeStart).toBeGreaterThan(-1);
@@ -231,7 +262,9 @@ describe.each(productNames)('%s: the 3:1 control edge (issue 15637)', (product) 
 
 describe("each app's own sheets (project-state decision PR #5070)", () => {
   const within = (folder: string) =>
-    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url))).filter((name) => name.endsWith('.css'));
+    readdirSync(fileURLToPath(new URL(`./${folder}`, import.meta.url)), { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.css'))
+      .map((name) => name.split(sep).join('/'));
   const line = () => {
     let asked = '';
     vi.stubGlobal('window', { matchMedia: (query: string) => ((asked = query), { matches: true }) });
@@ -239,15 +272,33 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
     vi.unstubAllGlobals();
     return /^\(min-width: (\d+px)\)$/.exec(asked)?.[1];
   };
-  const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin'].map(
+  const roomScope = () =>
+    new RegExp(`^(?:/\\*(?:(?!\\*/)[\\s\\S])*\\*/\\s*)?@media \\(min-width: ${line()}\\) \\{\\n([\\s\\S]*)\\n\\}\\s*$`);
+  const doors = ['parts', 'parts-account', 'parts-home', 'parts-money', 'parts-shared', 'parts-tools', 'parts-wayin', 'scale'].map(
     (n) => `${n}.css`,
   );
-  const moved = ['collection.css', 'scale.css'];
-  // Catches: a sheet put back in the folder both apps share, or present in one app only; each app holds every sheet itself, and
-  // the shared folder holds only the doors that choose between them.
-  it('collection.css and scale.css left the shared folder, and each app holds every sheet', () => {
+  const moved = ['collection.css'];
+  // Catches: a shared sheet leaking into both products, or a private sheet that is never loaded.
+  // The public entry points stay paired. Follow each product's own imports from there.
+  it('keeps all product styles reachable from their own entry points', () => {
     expect(within('components').sort()).toEqual([...doors].sort());
-    for (const app of apps) expect(within(app).sort()).toEqual([...doors, ...moved].sort());
+    for (const app of apps) {
+      const files = within(app);
+      const reached = new Set(doors);
+      for (const name of reached) {
+        const source = read(`./${app}/${name}`).replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const [, specifier = ''] of source.matchAll(/@import\s*(?:url\(\s*)?['"]?([^'")\s;]+)/gi)) {
+          expect(posix.isAbsolute(specifier)).toBe(false);
+          const path = posix.join(posix.dirname(name), specifier);
+          expect(files, `${app}/${name} imports ${specifier}`).toContain(path);
+          reached.add(path);
+        }
+      }
+      expect([...reached]).toEqual(expect.arrayContaining(moved));
+      const rooms = files.filter((name) => app === 'desktop' && name.startsWith('rooms/'));
+      for (const name of rooms) expect(read(`./${app}/${name}`), `${name} draws only from the desktop line up`).toMatch(roomScope());
+      expect(files.filter((name) => !rooms.includes(name)).sort()).toEqual([...reached].sort());
+    }
   });
   // Catches: a sheet drawn by both apps again, so a desktop change moves the phone, or loaded at another width than the app
   // that draws with it; nothing else reads the pair, and types don't reach CSS.
@@ -258,9 +309,9 @@ describe("each app's own sheets (project-state decision PR #5070)", () => {
   });
   // Catches: one app's copy choosing between the two apps again by width, which is how they were tied together.
   it.each(apps.flatMap((app) => within(app).map((name) => `${app}/${name}`)))('%s never asks which app it is in', (name) => {
-    const asks = [...read(`./${name}`).matchAll(/@media[^{]*/g)]
-      .map(([query]) => query)
-      .filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
+    const source = read(`./${name}`);
+    const drawn = name.startsWith('desktop/rooms/') ? (roomScope().exec(source)?.[1] ?? source) : source;
+    const asks = [...drawn.matchAll(/@media[^{]*/g)].map(([query]) => query).filter((query) => /\b(?:1024|1023(?:\.\d+)?)px/.test(query));
     expect(asks).toEqual([]);
   });
 });

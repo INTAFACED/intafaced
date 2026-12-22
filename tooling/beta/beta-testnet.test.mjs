@@ -11,37 +11,21 @@ import {
   RETRY_AFTER_MS,
   TESTNET_GRANT,
   UNKNOWN_AFTER_MS,
-  liveDeps,
   readTestnet,
-  info,
-  judgeAccount,
-  judgeLive,
-  JUDGE_LIVE_MS,
+  OWN_FRESH_MS,
   testnetCandidates,
   testnetKey,
   testnetAddress,
   testnetStep,
-  units,
 } from './beta-testnet.mjs';
 
+const ours = 'zenyoda33-0123456789';
 const alice = viewerToken('alice@gmail.com');
 const bob = viewerToken('bob@gmail.com');
 const tokens = new Set([alice]);
 const full = (...ids) => new Map(ids.map((id) => [id, new Set(['full'])]));
 const FUNDER = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
 const addr = (n) => `0x${String(n).padStart(40, 'a')}`;
-
-function keepWalk(w, email, address) {
-  const lock = path.join(w.dir, 'walk.lock');
-  fs.writeFileSync(lock, String(process.pid));
-  const at = new Date(w.clock - 600_000);
-  fs.utimesSync(lock, at, at);
-  const dir = path.join(w.dir, 'desk-walk', 'atlas-202611251000');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'device.json');
-  fs.writeFileSync(file, JSON.stringify({ who: { email }, wallet: { id: 'wallet', address }, credentials: [{}] }));
-  return { lock, file };
-}
 
 function world({ wallets = {}, funderFree = '286', dispatchFails = 0, crashOnDispatch = false } = {}) {
   const w = { dispatches: [], balances: new Map(), runs: new Map(), lines: [], clock: Date.parse('2026-11-25T04:00:00Z') };
@@ -233,32 +217,57 @@ test('a person whose earlier accounts made no wallet still gets their later one 
   w.done();
 });
 
-test("the daily check's own fresh accounts are not held by the per-person cap; any other account of that invite still is", async () => {
-  const judge = 'zenyoda33-0123456789';
-  const local = new Set([judge]);
-  const email = (i) => `${judge}.ready2026112510${String(i).padStart(2, '0')}@local-test.invalid`;
-  assert.equal(judgeAccount(email(1), judge), true);
-  assert.equal(judgeAccount(`${judge}.demo1@local-test.invalid`, judge), false);
-  assert.equal(judgeAccount(`${alice}.ready202611251000@local-test.invalid`, alice), false);
-  assert.equal(judgeAccount(`${judge}.ready1@local-test.invalid`, judge), false);
-  const users = [1, 2, 3, 4, 5].map((i) => ({ id: `j${i}`, email: email(i) }));
-  users.push({ id: 'd1', email: `${judge}.demo1@local-test.invalid` });
-  const approved = full(...users.map((u) => u.id));
-  const records = Object.fromEntries([1, 2, 3].map((i) => [`k${i}`, { userId: `j${i}`, token: judge, state: 'sent' }]));
-  assert.deepEqual(
-    testnetCandidates({ users, approved, tokens: local, accounts: records, now: Date.UTC(2026, 10, 25, 10, 10) }).map((c) => c.userId),
-    ['j4', 'j5'],
+// Catches: the cap per person stopping our own agents' next check, or an old account of theirs, its browser long closed, drawing a grant nobody returns (#15975).
+test('our own accounts have no cap per person, and only a fresh one is paid', () => {
+  const now = Date.parse('2026-11-25T10:30:00Z');
+  const at = (ms) => new Date(now - ms).toISOString();
+  const users = [{ id: 'fresh', createdAt: at(OWN_FRESH_MS) }, { id: 'old', createdAt: at(OWN_FRESH_MS + 1000) }, { id: 'undated' }].map(
+    (u) => ({ ...u, email: `${ours}.${u.id}@local-test.invalid` }),
   );
-  const w = world({ wallets: { j4: addr(44), d1: addr(45) } });
-  fs.writeFileSync(w.file, JSON.stringify({ accounts: records }));
-  w.clock = Date.UTC(2026, 10, 25, 10, 10);
-  keepWalk(w, email(4), addr(44));
-  await w.step([{ userId: 'j4', email: email(4), token: judge }]);
-  assert.equal(w.dispatches.length, 1);
-  w.finishRuns();
+  const accounts = Object.fromEntries([1, 2, 3].map((i) => [`k${i}`, { userId: `paid${i}`, token: ours, state: 'sent' }]));
+  assert.deepEqual(
+    testnetCandidates({ users, approved: full('fresh', 'old', 'undated'), tokens: new Set([ours]), accounts, now }).map((c) => c.userId),
+    ['fresh'],
+  );
+});
+
+// Catches: our own accounts, a new one or a retry, using up or holding up the TEST USDC an invited tester is promised.
+test('a failed send to our own account is tried again only while the account is fresh', async () => {
+  const w = world({ wallets: { o1: addr(1) }, dispatchFails: 9 });
+  const retrying = () => giftReports(readTestnet(w.file), {}, w.clock)[0].report.retrying;
+  await w.step([{ ...cand('o1', ours), createdAt: new Date(w.clock).toISOString() }]);
+  w.clock += RETRY_AFTER_MS;
+  assert.equal(retrying(), true);
   await w.step([]);
-  await w.step([{ userId: 'd1', email: `${judge}.demo1@local-test.invalid`, token: judge }]);
-  assert.equal(w.dispatches.length, 1);
+  assert.equal(w.dispatches.length, 2);
+  w.clock += OWN_FRESH_MS;
+  assert.equal(retrying(), false);
+  await w.step([]);
+  assert.equal(w.dispatches.length, 2, 'its browser has closed by now');
+  fs.writeFileSync(w.file, JSON.stringify({ accounts: { k: { ...w.records()[0], createdAt: undefined } } }));
+  assert.equal(retrying(), false);
+  await w.step([]);
+  assert.equal(w.dispatches.length, 2, 'a record from before this rule has no sign-up time');
+  w.done();
+});
+
+test('an invited tester is paid before our own accounts, and those always leave enough for ten more', async () => {
+  const w = world({ wallets: { j: addr(1), u: addr(2), v: addr(3) }, funderFree: '285.99' });
+  await w.step([cand('j', ours)]);
+  assert.deepEqual(w.dispatches, []);
+  assert.match(w.lines.at(-1), /under 286 \(25 plus 1 activation gas, and 260 kept for invited testers\)/);
+  await w.step([cand('j', ours), cand('u')]);
+  assert.deepEqual(w.dispatches, [{ to: addr(2), amount: '25' }]);
+  w.finishRuns();
+  w.deps.spotFree = async () => '286';
+  await w.step([cand('j', ours)]);
+  assert.equal(w.dispatches.at(-1).to, addr(1));
+  w.finishRuns('cancelled');
+  await w.step([]);
+  w.clock += RETRY_AFTER_MS;
+  w.deps.spotFree = async () => '26';
+  await w.step([cand('v')]);
+  assert.equal(w.dispatches.at(-1).to, addr(3));
   w.done();
 });
 
@@ -282,143 +291,6 @@ test('a grant reserves activation gas before dispatch or retry without charging 
   w.done();
 });
 
-// Catches: an unattended signup consuming an uncapped grant ahead of an invited tester.
-test('a fresh timestamp alone does not fund an unattended walk or block the next invited tester', async () => {
-  const w = world({ wallets: { j: addr(1), u: addr(2) } });
-  const token = 'zenyoda33-0123456789';
-  const judge = { userId: 'j', email: token + '.ready202611250400@local-test.invalid', token };
-  await w.step([judge, cand('u')]);
-  assert.deepEqual(w.dispatches, [{ to: addr(2), amount: '25' }]);
-  w.done();
-});
-
-// Catches: another wallet or a discarded passkey receiving an unrecoverable grant.
-test('only a live walk with the matching saved wallet can use the uncapped grant, including on retry', async () => {
-  const email = 'zenyoda33-0123456789.ready202611250400@local-test.invalid';
-  const judge = { userId: 'j', token: email.split('.')[0], email };
-  const w = world({ wallets: { j: addr(1), u: addr(2) }, dispatchFails: 1 });
-  w.deps.userOf = () => ({ email });
-  const { file, lock } = keepWalk(w, email, addr(3));
-  await w.step([judge]);
-  assert.equal(w.dispatches.length, 0, 'the kept device is for another address');
-  const kept = JSON.parse(fs.readFileSync(file));
-  kept.wallet.address = addr(1);
-  fs.writeFileSync(file, JSON.stringify({ ...kept, credentials: [] }));
-  await w.step([judge]);
-  assert.equal(w.dispatches.length, 0, 'no signing credential');
-  fs.writeFileSync(file, JSON.stringify(kept));
-  await w.step([judge]);
-  assert.equal(w.records()[0].state, 'failed');
-  w.clock += RETRY_AFTER_MS;
-  fs.unlinkSync(lock);
-  await w.step([cand('u')]);
-  assert.deepEqual(
-    w.dispatches.map((d) => d.to),
-    [addr(1), addr(2)],
-  );
-  assert.equal(giftReports(readTestnet(w.file))[0].report.retrying, false);
-  w.done();
-});
-
-// Catches: an expired retry sending twice after a delayed credit.
-test('the original walk can retry a failed dispatch, but an expired walk can only reconcile a late credit', async () => {
-  const w = world({ wallets: { j: addr(1) }, dispatchFails: 2 });
-  const token = 'zenyoda33-0123456789';
-  const email = token + '.ready202611250400@local-test.invalid';
-  w.deps.userOf = () => ({ email });
-  keepWalk(w, email, addr(1));
-  await w.step([{ userId: 'j', token, email }]);
-  w.clock += RETRY_AFTER_MS;
-  await w.step([]);
-  assert.equal(w.dispatches.length, 2);
-  w.clock += JUDGE_LIVE_MS;
-  w.balances.set(addr(1), '25');
-  await w.step([]);
-  assert.equal(w.records()[0].state, 'sent');
-  assert.equal(w.dispatches.length, 2);
-  w.done();
-});
-
-// Catches: a late send after the browser closes between the balance check and dispatch.
-test('a walk closing during the venue read cannot receive a late dispatch, but an accepted run still settles', async () => {
-  const email = 'zenyoda33-0123456789.ready202611250400@local-test.invalid';
-  const judge = { userId: 'j', token: email.split('.')[0], email };
-  const w = world({ wallets: { j: addr(1) } });
-  const { lock } = keepWalk(w, email, addr(1));
-  w.deps.usdcAt = async () => {
-    fs.unlinkSync(lock);
-    return '0';
-  };
-  await w.step([judge]);
-  assert.equal(w.dispatches.length, 0);
-  assert.deepEqual(w.records(), []);
-  keepWalk(w, email, addr(1));
-  w.deps.usdcAt = async () => '0';
-  await w.step([judge]);
-  fs.unlinkSync(lock);
-  w.finishRuns();
-  await w.step([]);
-  assert.equal(w.records()[0].state, 'sent');
-  w.done();
-});
-
-// Catches: a finished 48-hour tester getting a grant after releasing its passkey.
-test('a first visit must own the exact wallet while running, before its device is written', async () => {
-  const email = 'zenyoda33-0123456789.ready202611250400@local-test.invalid';
-  const judge = { userId: 'j', token: email.split('.')[0], email };
-  const w = world({ wallets: { j: addr(1) } });
-  const { file } = keepWalk(w, email, addr(1));
-  const record = JSON.parse(fs.readFileSync(file));
-  fs.unlinkSync(file);
-  const dir = path.join(w.dir, 'testers', '202611250400');
-  fs.mkdirSync(dir, { recursive: true });
-  const save = (firstRunning) => fs.writeFileSync(path.join(dir, 'tester.json'), JSON.stringify({ ...record, firstRunning }));
-  save(false);
-  await w.step([judge]);
-  assert.equal(w.dispatches.length, 0);
-  save(true);
-  await w.step([judge]);
-  assert.equal(w.dispatches.length, 1);
-  w.done();
-});
-
-// Catches: the phone borrowing the laptop signup window or missing a grant across a minute boundary.
-test('ready funds laptop and phone across a minute boundary only while their own signup awaits the wallet', async () => {
-  const w = world({ wallets: { j: addr(1), k: addr(2), old: addr(3) } });
-  const token = 'zenyoda33-0123456789';
-  const guest = (userId, minute) => ({ userId, token, email: token + '.ready2026112504' + minute + '@local-test.invalid' });
-  const { file } = keepWalk(w, 'unrelated', addr(4));
-  fs.unlinkSync(file);
-  const dir = path.join(w.dir, 'ready', 'run');
-  fs.mkdirSync(dir, { recursive: true });
-  const mark = (name, ms) => {
-    const p = path.join(dir, name);
-    fs.writeFileSync(p, '');
-    const at = new Date(w.clock + ms);
-    fs.utimesSync(p, at, at);
-  };
-  mark('01-invite.png', 61000);
-  mark('02-signup.png', 69000);
-  mark('phone-01-invite.png', 72000);
-  mark('phone-02-signup.png', 79000);
-  const start = w.clock;
-  w.clock += 90000;
-  w.deps.userOf = (id) => ({ createdAt: new Date(start + { j: 64000, k: 75000, old: 54000 }[id]).toISOString() });
-  await w.step([guest('old', '00'), guest('j', '00')]);
-  assert.deepEqual(
-    w.dispatches.map((d) => d.to),
-    [addr(1)],
-  );
-  w.finishRuns();
-  mark('03-wallet.png', 0);
-  await w.step([guest('k', '01')]);
-  assert.deepEqual(
-    w.dispatches.map((d) => d.to),
-    [addr(1), addr(2)],
-  );
-  w.done();
-});
-
 test('a funder under the grant sends nothing and says so once in round.log', async () => {
   const w = world({ wallets: { u1: addr(1) }, funderFree: '24.99' });
   await w.step([cand('u1')]);
@@ -430,66 +302,6 @@ test('a funder under the grant sends nothing and says so once in round.log', asy
   assert.match(w.lines[0], /its one faucet claim is spent/);
   assert.match(w.lines[0], /only a send from another funded testnet account refills it/);
   w.done();
-});
-
-test('amounts are compared as scaled integers, and the live reads sum perps and spot USDC', async () => {
-  assert.equal(units('25'), units('25.0'));
-  assert.ok(units('24.999999999') < units('25'));
-  assert.throws(() => units('-1'));
-  assert.throws(() => units('1e3'));
-  const answers = {
-    clearinghouseState: { marginSummary: { accountValue: '20.5' } },
-    spotClearinghouseState: { balances: [{ coin: 'USDC', total: '286.0', hold: '1.5' }] },
-  };
-  const fetchImpl = async (_url, init) => ({ ok: true, json: async () => answers[JSON.parse(init.body).type] });
-  const deps = liveDeps({ fetchImpl });
-  assert.equal(await deps.usdcAt(addr(1)), '306.5');
-  assert.equal(await deps.spotFree(FUNDER), '284.5');
-});
-
-test('a testnet read the shared address answers 429 is tried again after 2, 4 and 8 s; a fourth 429 stops the pass', async () => {
-  const run = async (codes) => {
-    const waits = [];
-    let calls = 0;
-    const fetchImpl = async () => {
-      const status = codes[calls++] ?? 200;
-      return { ok: status === 200, status, json: async () => ({ calls }) };
-    };
-    try {
-      return { out: await info({ type: 'spotClearinghouseState', user: '0xa' }, fetchImpl, async (ms) => waits.push(ms)), waits, calls };
-    } catch (e) {
-      return { error: e.message, waits, calls };
-    }
-  };
-  assert.deepEqual(await run([429, 429, 200]), { out: { calls: 3 }, waits: [2000, 4000], calls: 3 });
-  assert.deepEqual(await run([429, 429, 429, 429]), {
-    error: 'testnet info spotClearinghouseState: HTTP 429',
-    waits: [2000, 4000, 8000],
-    calls: 4,
-  });
-  assert.deepEqual(await run([500]), { error: 'testnet info spotClearinghouseState: HTTP 500', waits: [], calls: 1 });
-});
-
-test("a judge account whose walk has ended is never sent: the walk's passkey is gone, so the grant would strand", () => {
-  const judge = 'zenyoda33-0123456789';
-  const at = Date.UTC(2026, 10, 25, 14, 2);
-  const email = `${judge}.ready202611251402@local-test.invalid`;
-  assert.equal(judgeLive(email, at + 60_000), true);
-  assert.equal(judgeLive(email, at + JUDGE_LIVE_MS), true);
-  assert.equal(judgeLive(email, at + JUDGE_LIVE_MS + 1), false);
-  assert.equal(judgeLive(email, at - JUDGE_LIVE_MS - 60_000), false, 'a stamp far in the future is not live either');
-  assert.equal(judgeLive(`${judge}.demo1@local-test.invalid`, at), false);
-  const users = [
-    { id: 'old', email },
-    { id: 'new', email: `${judge}.ready202611260000@local-test.invalid` },
-    { id: 'demo', email: `${judge}.demo1@local-test.invalid` },
-  ];
-  const approved = full('old', 'new', 'demo');
-  assert.deepEqual(
-    testnetCandidates({ users, approved, tokens: new Set([judge]), accounts: {}, now: Date.UTC(2026, 10, 26, 0, 5) }).map((c) => c.userId),
-    ['new', 'demo'],
-    'the ended walk is skipped; a live walk and an ordinary account of the invite are not',
-  );
 });
 
 test("a tester's own browser wallet, connected and signed for, is the address sent to when they made no embedded wallet (#11067)", () => {

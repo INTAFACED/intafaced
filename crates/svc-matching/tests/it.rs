@@ -8,6 +8,8 @@ mod approval_keys;
 mod binary;
 #[path = "book.rs"]
 mod book;
+#[path = "book_differential.rs"]
+mod book_differential;
 #[path = "boot.rs"]
 mod boot;
 #[path = "bus.rs"]

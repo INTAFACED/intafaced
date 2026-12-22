@@ -81,7 +81,6 @@ import {
   affiliatePayoutLegKeys,
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
-import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
 import {
   AffiliateProgrammeDepthInvalidError,
   AffiliateProgrammeDepthUnsetError,
@@ -1941,7 +1940,10 @@ export function createIdentityRouter(
         IDENTITY_AUTH_REFRESH,
         async ({ input, ctx }) => {
           try {
-            const session = await auth.refresh(presentedRefreshToken(ctx, input?.refreshToken), input?.idle === true ? { idle: true } : {});
+            const session = await auth.refresh(presentedRefreshToken(ctx, input?.refreshToken), {
+              deviceKey: presentedDeviceKey(ctx, undefined),
+              ...(input?.idle === true ? { idle: true } : {}),
+            });
             return sessionWire(ctx, session);
           } catch (err) {
             if (
@@ -3227,8 +3229,6 @@ export function createIdentityRouter(
     }),
 
     affiliates: router({
-      policy: publicProcedure.query(() => describeAffiliatesPolicy()),
-
       attribute: scopedProcedure('identity:write')
         .input(inlineSchema18)
         .output(inlineSchema19)

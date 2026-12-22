@@ -104,11 +104,11 @@ for (const [width, height] of [
     );
 
     expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
-    expect(look.title).toEqual({ size: '17px', gap: '8px', market: '700' });
+    expect(look.title).toEqual({ size: width < 1024 ? '17px' : '16px', gap: '8px', market: '700' });
     expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
     expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
     expect(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);
-    expect(look.bidAsk).toEqual({ underName: true, size: '10.5px', color: look.text2 });
+    expect(look.bidAsk).toEqual({ underName: true, size: width < 1024 ? '10.5px' : '11px', color: look.text2 });
     expect(look.estimate).toEqual(['700', look.text2]);
     expect(look.keys).toEqual([
       [32, '4px', '700'],

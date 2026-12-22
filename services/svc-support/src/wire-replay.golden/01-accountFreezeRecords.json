@@ -206,11 +206,6 @@
       "caller": "scope"
     },
     {
-      "path": "deskPolicy",
-      "type": "query",
-      "caller": "public"
-    },
-    {
       "path": "deskScope",
       "type": "query",
       "caller": "scope"
@@ -402,7 +397,6 @@
       "expectedRevision": 0,
       "reason": "x"
     },
-    "deskPolicy": null,
     "deskScope": null,
     "escalate": {
       "ticketId": "33333333-3333-4333-8333-333333333333",
@@ -3734,86 +3728,6 @@
     "defineRequestForm extra-key none": {
       "status": 403,
       "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"defineRequestForm\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
-    },
-    "deskPolicy valid anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy valid customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy valid ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy valid none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy absent anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy absent customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy absent ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy absent none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy wrong-type anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy wrong-type customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy wrong-type ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy wrong-type none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy empty anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy empty customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy empty ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy empty none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy extra-key anon": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy extra-key customer": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy extra-key ops": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
-    },
-    "deskPolicy extra-key none": {
-      "status": 200,
-      "body": "{\"result\":{\"data\":{\"split\":{\"deskMountain\":\"ops.support\",\"agentAssist\":\"agents.support\",\"stage\":\"4-audited-grounded-desk\",\"deskOwns\":[\"tickets\",\"kb\",\"operator_queue\",\"ticket_events_audit\",\"account_state_read_via_identity\",\"escalation_case_file\"],\"deskDoesNot\":[\"metered_agent_sessions\",\"invent_ledger_balances\",\"replace_human_queue_ownership\",\"agents.support_product_complete\"],\"accountStateSource\":\"svc-identity\",\"deskStandalone\":true},\"queue\":{\"timingKind\":\"score_not_promise\",\"sla\":false},\"identityGrounding\":{\"status\":\"configured\",\"code\":\"support.identity_grounding_unprobed\"},\"settlement\":{\"canSettle\":false,\"canCompleteWithdrawal\":false,\"canUnfreezeAccount\":false,\"canMoveMoney\":false,\"canCiteArticles\":true,\"refuse\":\"support.settle.refused\",\"forbiddenActs\":[\"complete_withdrawal\",\"unfreeze_account\",\"move_money\"]}}}}"
     },
     "deskScope valid anon": {
       "status": 401,

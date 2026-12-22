@@ -541,7 +541,7 @@ export function summaryMarkdown(run) {
       'No WORLD RESTORE line in output.log: the journeys harness prints one only for what it could not put back (world-restore.mjs), so nothing was left out of place.',
     );
   if (run.files?.length) lines.push('', '## Files kept', '', ...run.files.map((f) => `- ${f}`));
-  lines.push('', "A local pass never counts as proof: the proof is the Real-app journeys run on the PR's exact head.");
+  lines.push('', 'A local pass never counts as proof: a step counts when it passes in the Real-app journeys run on main.');
   return `${lines.join('\n')}\n`;
 }
 
@@ -870,8 +870,14 @@ async function launch(opts, io) {
   } else {
     io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
     if (!opts.only) {
-      const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), 'options'], { capture: false });
-      if (r.code !== 0) io.say(`${PREFIX} launch: the TEST paper options were not listed again (exited ${r.code})`);
+      for (const [step, what] of [
+        ['options', 'the TEST paper options were not listed again'],
+        ['assets', 'the asset registry was not published again'],
+        ['deposit-terms', 'the deposit networks and terms were not published again'],
+      ]) {
+        const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), step], { capture: false });
+        if (r.code !== 0) io.say(`${PREFIX} launch: ${what} (exited ${r.code})`);
+      }
     }
   }
   const d = await doctor(io, { quiet: true });

@@ -33,15 +33,22 @@ async function hover(page, host, from = 0.1) {
   throw new Error('no bar under the pointer anywhere across the chart');
 }
 
-for (const [width, height] of [
+for (const [width, height, feedback] of [
   [390, 844],
   [1440, 900],
+  // Catches: the beta form left the first plot out of reach after changing interval in Two charts.
+  [390, 844, true],
 ]) {
-  test(`desk at ${width}x${height}: two charts in one link group follow each other's interval, crosshair and dates once synced, and not before`, async ({
+  test(`desk at ${width}x${height}${feedback ? ' with beta feedback' : ''}: two charts in one link group follow each other's interval, crosshair and dates once synced, and not before`, async ({
     page,
   }) => {
+    if (feedback)
+      await page.addInitScript(() => {
+        window.__BETA_VOLT_ROOMS__ = [];
+      });
     await spyOnCharts(page);
     await openDesk(page, width, height);
+    if (feedback) await expect(page.getByTestId('beta-move-question')).toBeVisible();
     const layouts = page.getByTestId('perps-layouts');
     await layouts.getByRole('button', { name: 'Two charts', exact: true }).click();
     await expect(layouts.locator('[aria-current="true"]')).toHaveText('Two charts');

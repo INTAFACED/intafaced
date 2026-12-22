@@ -97,8 +97,9 @@ describe('shared venue reads', () => {
     const s = setup(true);
     const rare = ['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData'];
     const often = ['frontendOpenOrders', 'clearinghouseState', 'spotClearinghouseState', 'userFillsByTime', 'historicalOrders'];
+    const history = ['portfolio', 'userFunding', 'userNonFundingLedgerUpdates'];
     const readAll = async () => {
-      for (const type of [...rare, ...often]) await s.venue.read({ type, user: '0xa' });
+      for (const type of [...rare, ...often, ...history]) await s.venue.read({ type, user: '0xa' });
     };
     await readAll();
     for (const action of ['order', 'cancel', 'cancelByCloid', 'modify', 'batchModify', 'scheduleCancel', 'twapOrder', 'twapCancel']) {
@@ -108,8 +109,6 @@ describe('shared venue reads', () => {
       expect(s.calls, action).toEqual(often);
     }
     for (const [action, changes] of [
-      ['approveAgent', ['extraAgents']],
-      ['approveBuilderFee', ['maxBuilderFee']],
       ['updateLeverage', ['activeAssetData']],
       ['updateIsolatedMargin', ['activeAssetData']],
       ['usdClassTransfer', []],
@@ -122,7 +121,17 @@ describe('shared venue reads', () => {
       s.calls.length = 0;
       s.venue.forget(['0xa'], action);
       await readAll();
-      expect(s.calls, String(action)).toEqual([...rare.filter((t) => (changes as readonly string[]).includes(t)), ...often]);
+      expect(s.calls, String(action)).toEqual([...rare.filter((t) => (changes as readonly string[]).includes(t)), ...often, ...history]);
+    }
+    // Catches: starting a trading session making the desk read the whole account again, which spends the room two closes need.
+    for (const [approval, change] of [
+      ['approveAgent', 'extraAgents'],
+      ['approveBuilderFee', 'maxBuilderFee'],
+    ] as const) {
+      s.calls.length = 0;
+      s.venue.forget(['0xa'], approval);
+      await readAll();
+      expect(s.calls, approval).toEqual([change]);
     }
   });
 

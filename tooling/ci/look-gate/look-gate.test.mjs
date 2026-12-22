@@ -273,7 +273,7 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     const { page, close } = await pageOf(
       `<style>#chart{position:fixed;inset:0;display:none;background:#111}</style>
        <div id="chart"></div>
-       <button style="margin:150px">Connect TEST Wallet</button>
+       <button style="margin:150px">Connect Demo Wallet</button>
        <script>
          const chart = document.querySelector('#chart');
          chart.addEventListener('mouseover', () => (chart.dataset.plus = 'shown'));
@@ -288,6 +288,30 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     } finally {
       await close();
     }
+  });
+
+  // Catches: a room judged as a customer without a wallet because it loaded slowly, or a check that hangs because the room
+  // took its Connect key away.
+  test('the demo wallet: a key drawn late is pressed, and one that leaves for good is let go (#16440)', { skip }, async () => {
+    const connects = async (html) => {
+      const { page, close } = await pageOf(html);
+      try {
+        await connectDemoWallet(page, { signedIn: true });
+        return await page.evaluate(() => document.body.dataset.connected ?? 'no');
+      } finally {
+        await close();
+      }
+    };
+    const [late, gone] = await Promise.all([
+      connects(`<div id="room" aria-busy="true"></div><script>
+        setTimeout(() => {
+          document.querySelector('#room').outerHTML = '<button>Connect Demo Wallet</button>';
+          document.querySelector('button').onclick = () => (document.body.dataset.connected = 'yes');
+        }, 6500);
+      </script>`),
+      connects(`<button onmouseover="this.remove()">Connect Demo Wallet</button>`),
+    ]);
+    assert.deepEqual({ late, gone }, { late: 'yes', gone: 'no' });
   });
 
   test('contrast: text the browser never draws is not judged (#9596)', { skip }, async () => {

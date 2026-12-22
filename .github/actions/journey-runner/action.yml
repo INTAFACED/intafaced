@@ -1,9 +1,8 @@
 name: Journeys runner
 description: >-
   The one way a job readies a runner for a Real-app journeys stack, after checkout, pnpm and node: the runner's paths,
-  disk, pnpm next to node, nats-server and the anvil launcher. A Real-app journeys shard and every journeys revert probe,
-  control and settle run (main-bisect.yml) take it from here, and then run the stack with tooling/ci/journey-shard.sh,
-  so the bisect never keeps a copy of main's setup that drifts from it (project-state#4151).
+  disk, pnpm next to node, nats-server and the anvil launcher. A Real-app journeys shard and the daily venue run
+  (hl-venue-daily.yml) take it from here, and then run the stack with tooling/ci/journey-shard.sh.
 
 runs:
   using: composite
@@ -49,11 +48,12 @@ runs:
     # The stack's LOCAL TEST chain (tooling/scripts/local-test-chain.mjs): the same pinned foundry image and the same
     # `docker run <image> "anvil ..."` form .github/actions/test-infra runs its dev chain with, behind a small launcher,
     # since the stack starts its chain as a process. Host network, so anvil binds the loopback port the stack names.
+    # The image comes in while the next steps run; `docker run` waits for it, or fetches it itself, if the chain is first.
     # Dev only and ephemeral: TEST chain id 84532 on loopback, no fork, destroyed with the runner.
     - name: Get an anvil launcher
       shell: bash
       run: |
-        docker pull ghcr.io/foundry-rs/foundry:v1.5.1
+        nohup docker pull ghcr.io/foundry-rs/foundry:v1.5.1 > "$RUNNER_TEMP/anvil-pull.log" 2>&1 &
         cat > "$RUNNER_TEMP/anvil" <<'LAUNCHER'
         #!/bin/sh
         exec docker run --rm --init --network host ghcr.io/foundry-rs/foundry:v1.5.1 "anvil $*"

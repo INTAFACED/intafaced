@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_unlisted\",\"message\":\"no spread instrument BTC-CAL-MAR-JUN is listed\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -53,11 +48,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_unlisted\",\"message\":\"no spread instrument BTC-CAL-MAR-JUN is listed\"},\"cancellations\":[],\"triggered\":[]}"
-  },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders no-anchor svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders no-anchor svc-ledger": {
     "status": 403,
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_unlisted\",\"message\":\"no spread instrument BTC-CAL-MAR-JUN is listed\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders negative-price svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders negative-price svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -143,11 +128,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_unlisted\",\"message\":\"no spread instrument NOPE-SPREAD is listed\"},\"cancellations\":[],\"triggered\":[]}"
-  },
-  "blank POST /spreads/NOPE-SPREAD/orders unlisted svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /spreads/NOPE-SPREAD/orders unlisted svc-ledger": {
     "status": 403,
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
   },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders absent svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders absent svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -233,11 +208,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
-  },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders null svc-ledger": {
     "status": 403,
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
   },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders wrong-type svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders wrong-type svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -323,11 +288,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received undefined\",\"accountId: Invalid input: expected string, received undefined\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received undefined\",\"price: Invalid input: expected string, received undefined\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received undefined\"]}"
-  },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders empty svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders empty svc-ledger": {
     "status": 403,
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_unlisted\",\"message\":\"no spread instrument BTC-CAL-MAR-JUN is listed\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders extra-key svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders extra-key svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -413,11 +368,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received null\",\"accountId: Invalid input: expected string, received null\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received null\",\"price: Invalid input: expected string, received null\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received null\"]}"
-  },
-  "blank POST /spreads/BTC-CAL-MAR-JUN/orders all-null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /spreads/BTC-CAL-MAR-JUN/orders all-null svc-ledger": {
     "status": 403,
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":true,\"sequence\":1,\"fills\":[],\"resting\":{\"kind\":\"book\",\"orderId\":\"dddddddd-dddd-4ddd-8ddd-dddddddddddd\",\"accountId\":\"mm\",\"side\":\"sell\",\"price\":\"150\",\"remaining\":\"2\",\"sequence\":1,\"version\":1},\"rejected\":null,\"cancellations\":[],\"triggered\":[]}"
   },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -503,11 +448,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_reference_missing\",\"message\":\"a spread order needs an anchor leg reference price; the engine does not invent a mark\"},\"cancellations\":[],\"triggered\":[]}"
-  },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders no-anchor svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders no-anchor svc-ledger": {
     "status": 403,
@@ -549,11 +489,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":true,\"sequence\":2,\"fills\":[],\"resting\":{\"kind\":\"book\",\"orderId\":\"dddddddd-dddd-4ddd-8ddd-000000000002\",\"accountId\":\"mm\",\"side\":\"sell\",\"price\":\"-5\",\"remaining\":\"2\",\"sequence\":2,\"version\":1},\"rejected\":null,\"cancellations\":[],\"triggered\":[]}"
   },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders negative-price svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders negative-price svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -593,11 +528,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"spread_unlisted\",\"message\":\"no spread instrument NOPE-SPREAD is listed\"},\"cancellations\":[],\"triggered\":[]}"
-  },
-  "set POST /spreads/NOPE-SPREAD/orders unlisted svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /spreads/NOPE-SPREAD/orders unlisted svc-ledger": {
     "status": 403,
@@ -639,11 +569,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
   },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders absent svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders absent svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -683,11 +608,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
-  },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders null svc-ledger": {
     "status": 403,
@@ -729,11 +649,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
   },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders wrong-type svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders wrong-type svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -773,11 +688,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received undefined\",\"accountId: Invalid input: expected string, received undefined\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received undefined\",\"price: Invalid input: expected string, received undefined\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received undefined\"]}"
-  },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders empty svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders empty svc-ledger": {
     "status": 403,
@@ -819,11 +729,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order dddddddd-dddd-4ddd-8ddd-dddddddddddd was already accepted in BTC-CAL-MAR-JUN\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders extra-key svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders extra-key svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -863,11 +768,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received null\",\"accountId: Invalid input: expected string, received null\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received null\",\"price: Invalid input: expected string, received null\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received null\"]}"
-  },
-  "set POST /spreads/BTC-CAL-MAR-JUN/orders all-null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /spreads/BTC-CAL-MAR-JUN/orders all-null svc-ledger": {
     "status": 403,

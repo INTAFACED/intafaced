@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -16,8 +16,8 @@ const look = (locator) =>
     };
   });
 
-test('desk at 1710x985: a column heading is a 40px drag area that moves its column (issue 13829)', async ({ page }) => {
-  await openDesk(page, 1710, 985);
+test('desk at 1710x985: a column heading is a 30px drag area that moves its column (issue 13829)', async ({ page }) => {
+  await openTradeDesk(page, 1710, 985);
   const table = orders(page);
   await expect(table).toBeVisible();
   const drag = (key) => table.locator(`th[data-col-key="${key}"] > .lt-col-drag`);
@@ -36,7 +36,7 @@ test('desk at 1710x985: a column heading is a 40px drag area that moves its colu
         motion: s.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0) ? 'moves' : 'still',
       };
     }),
-  ).toEqual({ height: 40, fills: true, font: '13px 700', corners: '0px', motion: 'still' });
+  ).toEqual({ height: 30, fills: true, font: '11px 500', corners: '0px', motion: 'still' });
 
   await page.mouse.move(1, 1);
   const rest = await look(area);

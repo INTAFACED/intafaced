@@ -91,10 +91,23 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     });
   }
 
-  it('keeps the website frame on a sign-in step', async () => {
-    await open('/login');
-    expect(host.querySelector('.public-header')).not.toBeNull();
-    expect(host.querySelector('.if-app')).toBeNull();
+  it("opens a sign-in step on desktop in the app's one frame, with the public doors in its bar (project-state decision PR #5070)", async () => {
+    state.signedIn = false;
+    history.replaceState(null, '', '/login');
+    await act(async () =>
+      root.render(
+        <TestSessionProvider value={{ session: null, userId: null, api }}>
+          <App />
+        </TestSessionProvider>,
+      ),
+    );
+    await act(async () => {
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="auth-form"]')).not.toBeNull());
+    });
+    expect(host.querySelector('.public-header')).toBeNull();
+    const doors = host.querySelector('.if-app [data-system="app"] .app-topbar-l nav[aria-label="Public navigation"]');
+    expect([...(doors?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toContain('/trade');
+    expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 
   it("gives a signed-out visitor the app's bar with Sign in, Sign up and Pro Desk in place of the tabs, and no website header", async () => {
@@ -102,8 +115,19 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     await open('/help');
     expect(host.querySelector('.public-header')).toBeNull();
     const bar = host.querySelector('[data-system="app"] .app-topbar-l')!;
-    expect(bar.querySelector('nav'), 'no tabs for a visitor').toBeNull();
-    expect([...bar.querySelectorAll('a')].map((a) => [a.getAttribute('aria-label') ?? a.textContent, a.getAttribute('href')])).toEqual([
+    expect(bar.querySelector('nav[aria-label="Main navigation"]'), 'no tabs for a visitor').toBeNull();
+    const doors = bar.querySelector('nav[aria-label="Public navigation"]');
+    expect([...(doors?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Markets', '/trade'],
+      ['Fees', '/fees'],
+      ['Help', '/help'],
+    ]);
+    expect(
+      [...bar.querySelectorAll(':scope > a, :scope > .app-key')].map((a) => [
+        a.getAttribute('aria-label') ?? a.textContent,
+        a.getAttribute('href'),
+      ]),
+    ).toEqual([
       ['INTAFACED', '/trade/futures'],
       ['Sign in', '/login?redirect=%2Fhelp'],
       ['Sign up', '/register'],

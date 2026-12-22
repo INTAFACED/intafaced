@@ -11,6 +11,7 @@ import {
   SheetFootEnd,
   StatusWord,
   TextKey,
+  TextField,
   UnitField,
   What,
   useAppProduct,
@@ -59,6 +60,8 @@ function useEntry({ trade, label, unit, note, t }: { trade: Trade; label: string
   ) : null;
   return {
     type,
+    warn,
+    elsewhere,
     field: (
       <div className="app-tradesheet__named">
         <AmountEntry
@@ -157,6 +160,7 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
 };
 
 function Foot({
+  inline,
   trade,
   t,
   onDeposit,
@@ -170,6 +174,7 @@ function Foot({
   label: string;
   value: string;
   action: ReactNode;
+  inline?: boolean;
 }) {
   const { move, from, spend, free } = trade;
   if (from === PAY && !trade.partner && (trade.empty || trade.short) && free !== null) {
@@ -224,14 +229,32 @@ function Foot({
         {null}
       </SheetFootEnd>
     );
+  if (inline)
+    return (
+      <div className="trace-review">
+        <div>
+          <span>{label}</span>
+          <bdi>{value}</bdi>
+        </div>
+        {action}
+      </div>
+    );
   return <SheetFootEnd what={<What label={label} value={value} />}>{action}</SheetFootEnd>;
 }
 
 type FormParts = { body: ReactNode; foot: ReactNode };
 
-export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => void): FormParts {
+export function useBuySellForm(
+  trade: Trade,
+  open: OpenStep,
+  onDeposit: () => void,
+  place: 'sheet' | 'home' | 'command' = 'sheet',
+): FormParts {
+  const inline = place === 'home';
+  const short = place !== 'sheet';
   const { t } = venueTradeCopy.useCopy();
   const { base, pair, conversion } = trade;
+  const desk = useAppProduct() === 'desktop';
   const buying = trade.tab === 'buy';
   const coin = marketName(base);
   const unit = buying && !trade.byCoin ? PAY : coin;
@@ -265,8 +288,31 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
   const max = { id: 'max', label: t('Max'), onPress: () => trade.shareOf(1n) };
   const body = (
     <>
-      <div className="app-tradesheet__entry">
-        {entry.field}
+      <div className={inline ? 'trace-amount' : 'app-tradesheet__entry'}>
+        {inline ? (
+          <div className="trace-budget">
+            <TextField
+              label={t('Amount in {unit}', { unit })}
+              hideLabel
+              inputMode="decimal"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              placeholder="0"
+              value={trade.amount}
+              bad={!!entry.warn}
+              aria-invalid={!!entry.warn}
+              onChange={(e) => entry.type(e.target.value)}
+              onBlur={() => {
+                if (trade.amount.endsWith('.')) trade.type(trade.amount.slice(0, -1));
+              }}
+            />
+            <span>{unit}</span>
+          </div>
+        ) : (
+          entry.field
+        )}
         <QuickKeys
           label={t('Quick amounts')}
           keys={
@@ -285,71 +331,107 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           }
         />
       </div>
-      <div className="app-box">
-        <ul className="app-rows app-route">
-          <li>
-            <PickRow
-              testId="buy-row"
-              nameTestId="coin-row"
-              lead={<Coin asset={base} />}
-              sub={buying ? t('Buy') : t('Sell')}
-              name={<CoinWords asset={base} />}
-              end={
-                <>
-                  <span className="app-row__value app-num" data-testid="price">
-                    {trade.price === null ? '—' : num.price(trade.price)}
-                  </span>
-                  <Change ratio={pair ? trade.rows?.[pair.symbol]?.changePct : null} />
-                </>
-              }
-              label={t('Change coin')}
-              onPress={() => open('coin')}
-            />
-          </li>
-          <li>
-            <Row
-              lead={<Icon name="money" />}
-              sub={buying ? t('Pay with') : t('Receive in')}
-              name={t('{asset} balance', { asset: PAY })}
-              value={cents(usdc)}
-              note={<Grey>{t('Spot available')}</Grey>}
-              testId="pay-row"
-              onPress={() => open('pay')}
-              chevron
-            />
-          </li>
-        </ul>
-        <SheetLines
-          marks={{ 'data-testid': 'cost-block' }}
-          lines={[
-            {
-              label: t('Estimated price'),
-              value:
-                trade.price === null ? (
-                  t('No live price')
-                ) : (
-                  <>
-                    <span className="app-num">{num.price(trade.price)}</span>
-                    <StatusWord tone="live">{t('Live')}</StatusWord>
-                  </>
-                ),
-              line: 'price',
-              desktop: true,
-            },
-            { label: t('Fee'), value: feeWords(trade, t), line: 'fee' },
-            { label: t('Price protection'), value: protectionWords(trade, t), line: 'protection' },
-          ]}
-        />
-      </div>
-      <Notices trade={trade} t={t} onDesk={() => open('desk')} />
-      <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
-      {pair ? (
-        <OnlyOn on="desktop">
-          <div className="app-tradesheet__door">
-            <Door href={`/trade/spot/${encodeURIComponent(pair.symbol)}`}>{t('More order types on the desk')}</Door>
+      {short ? (
+        <>
+          {!inline ? null : entry.warn ? (
+            <span role="alert" data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>
+              {entry.warn}
+            </span>
+          ) : (
+            entry.elsewhere
+          )}
+          <div className="portfolio-quote">
+            {about && <span>{t('About {value}', { value: about })}</span>}
+            <span>
+              {t('Available')}{' '}
+              <bdi>
+                {buying ? num.exactPrice(trade.free) : held} {buying ? PAY : coin}
+              </bdi>
+            </span>
+            <span>
+              {coin}{' '}
+              <bdi>
+                {num.exactPrice(trade.price)} {PAY}
+              </bdi>
+            </span>
           </div>
-        </OnlyOn>
-      ) : null}
+          <div className="portfolio-protection">
+            <span>
+              {t('Fee')} {feeWords(trade, t)}
+            </span>
+            <span>{protectionWords(trade, t)}</span>
+          </div>
+          <Notices trade={trade} t={t} onDesk={() => open('desk')} />
+        </>
+      ) : (
+        <>
+          <div className="app-box">
+            <ul className="app-rows app-route">
+              <li>
+                <PickRow
+                  testId="buy-row"
+                  nameTestId="coin-row"
+                  lead={<Coin asset={base} />}
+                  sub={buying ? t('Buy') : t('Sell')}
+                  name={<CoinWords asset={base} />}
+                  end={
+                    <>
+                      <span className="app-row__value app-num" data-testid="price">
+                        {trade.price === null ? '—' : num.price(trade.price)}
+                      </span>
+                      <Change ratio={pair ? trade.rows?.[pair.symbol]?.changePct : null} />
+                    </>
+                  }
+                  label={t('Change coin')}
+                  onPress={() => open('coin')}
+                />
+              </li>
+              <li>
+                <Row
+                  lead={<Icon name="money" />}
+                  sub={buying ? t('Pay with') : t('Receive in')}
+                  name={t('{asset} balance', { asset: PAY })}
+                  value={cents(usdc)}
+                  note={<Grey>{t('Spot available')}</Grey>}
+                  testId="pay-row"
+                  onPress={() => open('pay')}
+                  chevron
+                />
+              </li>
+            </ul>
+            <SheetLines
+              marks={{ 'data-testid': 'cost-block' }}
+              lines={[
+                {
+                  label: t('Estimated price'),
+                  value:
+                    trade.price === null ? (
+                      t('No live price')
+                    ) : (
+                      <>
+                        <span className="app-num">{num.price(trade.price)}</span>
+                        <StatusWord tone="live">{t('Live')}</StatusWord>
+                      </>
+                    ),
+                  line: 'price',
+                  desktop: true,
+                },
+                { label: t('Fee'), value: feeWords(trade, t), line: 'fee' },
+                { label: t('Price protection'), value: protectionWords(trade, t), line: 'protection' },
+              ]}
+            />
+          </div>
+          <Notices trade={trade} t={t} onDesk={() => open('desk')} />
+          <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
+          {pair ? (
+            <OnlyOn on="desktop">
+              <div className="app-tradesheet__door">
+                <Door href={`/trade/spot/${encodeURIComponent(pair.symbol)}`}>{t('More order types on the desk')}</Door>
+              </div>
+            </OnlyOn>
+          ) : null}
+        </>
+      )}
     </>
   );
   const cost = trade.spend === null ? `0.00 ${PAY}` : inUnit(formatAmount(trade.spend), PAY);
@@ -358,20 +440,29 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       trade={trade}
       t={t}
       onDeposit={onDeposit}
-      label={buying ? t('Order amount') : t('You get about')}
+      inline={inline}
+      label={buying ? t(short ? 'Budget' : 'Order amount') : t('You get about')}
       value={
-        buying
-          ? trade.byCoin && trade.spend !== null
-            ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
-            : cost
-          : trade.getAbout === null
-            ? `0.00 ${PAY}`
-            : `${cents(trade.getAbout)} ${PAY}`
+        short && !trade.ready
+          ? t('No quote')
+          : buying
+            ? short && trade.ready && trade.quote
+              ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
+              : trade.byCoin && trade.spend !== null
+                ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
+                : cost
+            : trade.getAbout === null
+              ? `0.00 ${PAY}`
+              : `${cents(trade.getAbout)} ${PAY}`
       }
       action={
         trade.ready ? (
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
+          </Key>
+        ) : short || desk ? (
+          <Key variant="quiet" disabled>
+            {buying ? t('Review buy') : t('Review sell')}
           </Key>
         ) : null
       }
@@ -383,6 +474,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
 export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => void): FormParts {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
+  const desk = useAppProduct() === 'desktop';
   const { timeZone } = usePreferences();
   const { from, to, pair, side, partner, quote, cap, conversion } = trade;
   const quoteAsset = pair?.quote ?? PAY;
@@ -555,6 +647,10 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
         ) : trade.ready ? (
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : t('Preview conversion')}
+          </Key>
+        ) : desk && trade.amount === '' ? (
+          <Key variant="quiet" disabled>
+            {t('Preview conversion')}
           </Key>
         ) : null
       }

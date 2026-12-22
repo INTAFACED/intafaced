@@ -4,7 +4,7 @@ use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
 
 use super::{
-    AccountRef, LABEL, MAX_MOVES, Move, MoveRequest, State, move_conflict, partner_down,
+    AccountRef, MAX_MOVES, Move, MoveRequest, State, label, move_conflict, partner_down,
     pay_ins_account, refuse,
 };
 use crate::errors::Refusal;
@@ -307,7 +307,7 @@ impl State {
                 to: pay_ins_account(&p.asset_id),
                 amount: p.amount,
                 moved_at: now,
-                label: LABEL,
+                label: label(),
                 payees: None,
                 sent_to: None,
             },

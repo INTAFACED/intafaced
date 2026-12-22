@@ -14,11 +14,16 @@ export const referralCriteriaSchema = z
   .strict();
 export type ReferralCriteria = z.infer<typeof referralCriteriaSchema>;
 
+export const REFERRAL_TIER_LIMIT = 10;
+export const referralTierSchema = z.object({ qualified: z.number().int().min(2).max(1_000_000), reward: campaignRewardSchema }).strict();
+export type ReferralTier = z.infer<typeof referralTierSchema>;
+
 export const campaignReferralSchema = z
   .object({
     sides: z.enum(['single', 'double']),
     criteria: referralCriteriaSchema,
     rewards: z.object({ referrer: campaignRewardSchema.nullable(), referee: campaignRewardSchema.nullable() }).strict(),
+    tiers: z.array(referralTierSchema).max(REFERRAL_TIER_LIMIT).optional(),
   })
   .strict();
 export type CampaignReferral = z.infer<typeof campaignReferralSchema>;

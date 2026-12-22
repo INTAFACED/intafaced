@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 const SELF = fileURLToPath(import.meta.url);
 export const REPORT_REPO = 'INTAFACED/intafaced';
 export const REPORT_LABELS = Object.freeze(['bug', 'beta']);
-const STAGE_WORDS = { signedUp: 'signed up', wallet: 'wallet made', funded: 'funded', desk: 'desk reached', firstOrder: 'first order' };
+const STAGE_WORDS = {
+  signedUp: 'signed up',
+  wallet: 'wallet made',
+  funded: 'funded',
+  desk: 'desk reached',
+  firstOrder: 'submit after preview',
+};
 export const marker = (key) => `<!-- beta-report: ${key} -->`;
 const WORDS_MAX = 200;
 const quoted = (text) =>
@@ -118,9 +124,9 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
       actions.push({
         kind: 'open',
         key,
-        title: `beta: ${idle.length} tester${idle.length === 1 ? '' : 's'} idle short of a first order on ${day}`,
+        title: `beta: ${idle.length} tester${idle.length === 1 ? '' : 's'} idle in the stage report on ${day}`,
         body: [
-          `Beta testers who made no new stage for a while short of a first order, with no failed call after it (tooling/beta/beta-testers.mjs). One issue a day: they may only have stepped away. Look for a stage many stop at.`,
+          `No new stage during the observation window. Someone may still be reading the desk or have finished without trading. This daily observation alone does not establish a fault.`,
           '',
           ...idle.map(idleLine),
           '',
@@ -186,9 +192,10 @@ export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, enco
       ]);
       return JSON.parse(out || '[]').find((i) => String(i.body).includes(marker(key)))?.number ?? null;
     },
-    open({ title, body }) {
+    open({ key, title, body }) {
+      const labels = key?.startsWith('idle:') ? ['beta'] : REPORT_LABELS;
       const out = run(
-        ['issue', 'create', '-R', REPORT_REPO, ...REPORT_LABELS.flatMap((l) => ['--label', l]), '--title', title, '--body-file', '-'],
+        ['issue', 'create', '-R', REPORT_REPO, ...labels.flatMap((l) => ['--label', l]), '--title', title, '--body-file', '-'],
         body,
       );
       const n = Number(out.trim().match(/\/issues\/(\d+)\s*$/)?.[1]);

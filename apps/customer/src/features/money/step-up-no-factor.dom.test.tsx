@@ -17,7 +17,7 @@ const api = {
 const session = { session: null, userId: '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f', api };
 
 // Catches: a confirmation offering a person with no second factor a key that goes on with no approval, which the server always refuses; no type or other test sees which keys the two real confirmation parts draw.
-it('with no second factor, a confirmation offers only adding a passkey, card details offer no way on, and nothing is approved', async () => {
+it('with no second factor, a confirmation offers only adding a passkey or an authenticator app, card details offer no way on, and nothing is approved', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.parse('2026-12-13T00:00:00.000Z'));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,7 +40,7 @@ it('with no second factor, a confirmation offers only adding a passkey, card det
     ),
   );
   const keys = () => [...document.querySelectorAll('[data-testid="step-up-confirm"] button')].map((each) => each.textContent);
-  expect(keys()).toEqual(['Add passkey']);
+  expect(keys()).toEqual(['Add passkey', 'Use an authenticator app']);
   expect(document.body.textContent).toContain('A passkey is needed.');
   expect(onApproved).not.toHaveBeenCalled();
 

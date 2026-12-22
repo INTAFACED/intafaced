@@ -5,9 +5,6 @@ import {
   type TRPCMutationProcedure,
   type TRPCQueryProcedure,
 } from '@trpc/server';
-import { appendFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { threadId } from 'node:worker_threads';
 import type { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
 import { NO_INPUT, type Access, type ProcedureRecord, type RefusalStatus, type TrpcTransport } from './procedure.js';
@@ -77,11 +74,6 @@ export class UndeclaredRefusalError extends Error {
     this.record = sent.record;
     this.code = sent.code;
   }
-}
-
-function noteSent(record: string, code: string, status: string): void {
-  const dir = process.env.PROCEDURE_REFUSALS_SEEN;
-  if (dir) appendFileSync(join(dir, `${process.pid}-${threadId}.tsv`), `${record}\t${code}\t${status}\n`);
 }
 
 function guardFor(
@@ -157,7 +149,6 @@ export function mountRecord(record: ProcedureRecord, handler: RecordHandler<Proc
       const refusal = given.refusalOf(err);
       if (refusal === undefined) throw err;
       const declared = record.refusals[refusal.code];
-      noteSent(record.name, refusal.code, refusal.error.code);
       if (declared !== refusal.error.code && process.env.PROCEDURE_REFUSALS_STRICT === '1') {
         throw new UndeclaredRefusalError({ record: record.name, code: refusal.code, status: refusal.error.code, declared });
       }

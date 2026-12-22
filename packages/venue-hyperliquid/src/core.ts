@@ -11,7 +11,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
-import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
+import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
@@ -39,6 +39,7 @@ export const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 export const BPS_PER_X = 10_000;
 
 const MARKETS_TTL_MS = 5 * 60_000;
+const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
 const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
@@ -59,6 +60,9 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
 };
 export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
 const MODE_READS = new Set(['userAbstraction']);
+const ACCOUNT_HISTORY_READS = new Set(['portfolio', 'userFunding', 'userNonFundingLedgerUpdates']);
+const NAMED_READS = new Set([...RARE_READS, ...ACCOUNT_HISTORY_READS]);
+const APPROVALS: ReadonlySet<string> = new Set(['approveAgent', 'approveBuilderFee']);
 const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'order',
   'cancel',
@@ -205,6 +209,8 @@ export interface HlDex {
   readonly name: string;
   readonly fullName: string;
   readonly collateral: HlToken | null;
+  /** External: the deployer's cap on this market's open interest, as a notional and not a size (Hyperliquid's hip-3-deployer-actions docs). */
+  readonly openInterestCapNotional: Amount | null;
 }
 
 export interface HlToken {
@@ -252,6 +258,9 @@ export function arr(value: Json | undefined, what: string): Json[] {
   return value;
 }
 
+/** The stream unpacks with Node's zlib, so the server's venue opens it and the browser's wallet reads never load it. */
+export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMarketStream;
+
 export abstract class HyperliquidCore {
   readonly venue: UserVenueDescriptor;
   protected readonly baseUrl: string;
@@ -274,10 +283,10 @@ export abstract class HyperliquidCore {
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
   private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean }>();
-  private readonly readsEpoch = new Map<string, { orders: number; rare: Map<string, number> }>();
+  private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
-  private readonly streamKeptMs = new Map<string, number>();
+  private readonly streamKept = new Map<string, { atMs: number; text: string }>();
   private weightMinute: {
     startMs: number;
     byType: Map<string, { requests: number; weight: number; users: Set<string> }>;
@@ -301,7 +310,7 @@ export abstract class HyperliquidCore {
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   readonly chainId: number;
 
-  protected constructor(options: HyperliquidTestnetOptions) {
+  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
     this.baseUrl = assertTestnetUrl(options.baseUrl ?? HL_TESTNET_API_URL);
     this.venue = {
       id: HL_TESTNET_VENUE_ID,
@@ -342,8 +351,8 @@ export abstract class HyperliquidCore {
     this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
     this.marketStream =
-      this.shareReads && stream !== undefined
-        ? new HyperliquidMarketStream({
+      this.shareReads && stream !== undefined && openStream !== undefined
+        ? openStream({
             url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
             clock: this.clock,
             warn: (message) => this.warn(message),
@@ -399,8 +408,11 @@ export abstract class HyperliquidCore {
         return text;
       };
       const read: Promise<string> = (live === null ? send() : live.then(onceLive))
-        .then((text) => {
-          this.marketStream?.seed(body, text, startedMs);
+        .then((answered) => {
+          this.marketStream?.seed(body, answered, startedMs);
+          const newer = type === 'l2Book' ? this.marketStream?.answer(body) : undefined;
+          const text = newer ?? answered;
+          if (text !== answered) this.streamed(body, text);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
           return text;
         })
@@ -423,12 +435,14 @@ export abstract class HyperliquidCore {
   protected forgetReads(users: readonly string[], actionType?: string): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
     const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
-    const changed: readonly string[] = actionType !== undefined && ORDER_ACTIONS.has(actionType) ? [] : (named ?? [...RARE_READS]);
-    const drops = (type: string) => !RARE_READS.has(type) || changed.includes(type);
+    const approval = actionType !== undefined && APPROVALS.has(actionType);
+    const order = actionType !== undefined && ORDER_ACTIONS.has(actionType);
+    const changed: readonly string[] = [...(order ? [] : (named ?? RARE_READS)), ...(order || approval ? [] : ACCOUNT_HISTORY_READS)];
+    const drops = (type: string) => (NAMED_READS.has(type) ? changed.includes(type) : !approval);
     for (const u of forget) {
-      const epoch = this.readsEpoch.get(u) ?? { orders: 0, rare: new Map<string, number>() };
-      for (const type of changed) epoch.rare.set(type, (epoch.rare.get(type) ?? 0) + 1);
-      this.readsEpoch.set(u, { orders: epoch.orders + 1, rare: epoch.rare });
+      const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
+      for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
+      this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -437,7 +451,7 @@ export abstract class HyperliquidCore {
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
-    return epoch === undefined ? 0 : RARE_READS.has(type) ? (epoch.rare.get(type) ?? 0) : epoch.orders;
+    return epoch === undefined ? 0 : NAMED_READS.has(type) ? (epoch.named.get(type) ?? 0) : epoch.orders;
   }
 
   private keep(key: string, read: { text: string; user: string | null; type: string }): void {
@@ -502,9 +516,10 @@ export abstract class HyperliquidCore {
     if (this.onStreamed === null) return;
     const key = JSON.stringify(body);
     const now = this.clock().getTime();
-    const last = this.streamKeptMs.get(key);
-    if (last !== undefined && now - last < (this.keepMs[type] ?? freshFor(type))) return;
-    this.streamKeptMs.set(key, now);
+    const last = this.streamKept.get(key);
+    const moved = type === 'l2Book' && text !== last?.text;
+    if (last !== undefined && !moved && now - last.atMs < (this.keepMs[type] ?? freshFor(type))) return;
+    this.streamKept.set(key, { atMs: now, text });
     this.onStreamed(body, text);
   }
 
@@ -621,21 +636,28 @@ export abstract class HyperliquidCore {
   protected async loadMarkets(onMiss = false): Promise<MarketIndex> {
     const now = this.clock().getTime();
     const cached = this.marketsCache;
-    if (cached && !onMiss && now - cached.loadedAtMs < MARKETS_TTL_MS) return cached.index;
+    const ageMs = cached ? now - cached.loadedAtMs : Number.POSITIVE_INFINITY;
+    if (cached && !onMiss && ageMs < MARKETS_TTL_MS) return cached.index;
     if (cached && onMiss) {
       if (now - this.lastMissRefreshMs < MARKETS_MISS_REFRESH_MS) return cached.index;
       this.lastMissRefreshMs = now;
     }
-    if (!this.marketsInFlight) {
-      this.marketsInFlight = this.readMarkets()
-        .then((index) => {
-          this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
-          return index;
-        })
-        .finally(() => {
-          this.marketsInFlight = null;
-        });
-    }
+    const refreshing = this.marketsInFlight !== null;
+    const fresh = this.refreshMarkets();
+    if (!cached || onMiss || ageMs >= MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS) return fresh;
+    if (!refreshing) fresh.catch((error: unknown) => this.warn(`venue listing: kept as last read: ${messageOf(error)}`));
+    return cached.index;
+  }
+
+  private refreshMarkets(): Promise<MarketIndex> {
+    this.marketsInFlight ??= this.readMarkets()
+      .then((index) => {
+        this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
+        return index;
+      })
+      .finally(() => {
+        this.marketsInFlight = null;
+      });
     return this.marketsInFlight;
   }
 
@@ -774,6 +796,17 @@ export abstract class HyperliquidCore {
     const out: (HlMarket & { canonical: boolean })[] = [];
     const meta = obj(both[0], `metaAndAssetCtxs ${name} meta`);
     const tables = marginTablesOf(meta.marginTables);
+    const caps = Array.isArray(dex.assetToStreamingOiCap) ? dex.assetToStreamingOiCap : [];
+    const capOf = (coin: string): Amount | null => {
+      const row = caps.find((c) => Array.isArray(c) && c[0] === coin);
+      if (!Array.isArray(row) || typeof row[1] !== 'string') return null;
+      try {
+        return amt(row[1], 'assetToStreamingOiCap');
+      } catch (error) {
+        this.warn(`venue listing: open interest cap for ${coin} left not known: ${messageOf(error)}`);
+        return null;
+      }
+    };
     const token = typeof meta.collateralToken === 'number' ? tokens.get(meta.collateralToken) : undefined;
     const collateral: HlToken | null =
       token && token.wire !== null && token.weiDecimals !== null
@@ -797,7 +830,7 @@ export abstract class HyperliquidCore {
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
         marginTiers: marginTiersOf(u, tables),
-        dex: { name, fullName, collateral },
+        dex: { name, fullName, collateral, openInterestCapNotional: capOf(coin) },
         canonical: true,
       });
     });

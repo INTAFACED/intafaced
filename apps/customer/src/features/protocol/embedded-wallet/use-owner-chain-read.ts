@@ -18,11 +18,12 @@ const nobody: OwnerChainRead = async () => null;
 function ownerReader(
   owner: string,
   chainId: number,
-  connected: { address: string | null; read: OwnerChainRead },
+  connected: { address: string | null; chainId: number | null; read: OwnerChainRead },
   embedded: { status: 'loading' } | { status: 'known'; address: string | null; client: EmbeddedWalletClient | null },
 ): OwnerReader | null {
   const mine = (address: string | null) => address !== null && address.toLowerCase() === owner.toLowerCase();
-  if (mine(connected.address)) return { via: 'connected', read: connected.read };
+  const answersForThisChain = connected.chainId === chainId;
+  if (mine(connected.address) && answersForThisChain) return { via: 'connected', read: connected.read };
   if (embedded.status === 'loading') return null;
   const client = embedded.client;
   if (client && mine(embedded.address)) return { via: 'embedded', read: (method, params) => client.read(method, params, chainId) };

@@ -14,6 +14,7 @@ export function TradeSheet({
   back,
   busy,
   onClose,
+  onReview,
   tabs,
   foot,
   children,
@@ -26,6 +27,7 @@ export function TradeSheet({
   back?: { label: string; onPress: () => void };
   busy?: boolean;
   onClose: () => void;
+  onReview?: () => void;
   tabs?: ReactNode;
   foot?: ReactNode;
   children: ReactNode;
@@ -56,6 +58,11 @@ export function TradeSheet({
       data-wallet={wallet ?? undefined}
       aria-labelledby={titleId}
       aria-busy={busy || undefined}
+      onKeyDown={(event) => {
+        if (!onReview || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        if (!event.repeat && !busy) onReview();
+      }}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();

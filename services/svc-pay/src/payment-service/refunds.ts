@@ -22,6 +22,7 @@ import { type RailResult } from '../rails/rail-adapter.js';
 import { assertRailMayMoveValue } from '../rails/posture.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
 import type { PayServiceInternal, PaymentRow, PaymentView } from '../payment-service.js';
+import { recordRefundReturnedIntoDispute, refuseRefundWhileDisputed } from './refund-dispute-gate.js';
 import {
   PayError,
   appendEvent,
@@ -247,6 +248,8 @@ export async function refundInner(
         capturedTxHashes: resumedCapturedTxHashes,
       };
     }
+
+    await refuseRefundWhileDisputed(tx, svc.disputeCases, row.id);
 
     const refundRail = svc.rails.require(row.rail_adapter, 'refund');
     assertRailMayMoveValue(refundRail, 'refund', svc.valueMovement);
@@ -498,6 +501,13 @@ export async function refundInner(
           refundId: prepared.refundId,
           amount: formatAmount(amount),
           failureCode: result.failureCode ?? 'rail.failed',
+        });
+        await recordRefundReturnedIntoDispute(tx, {
+          paymentId: row.id,
+          merchantId: row.merchant_id,
+          railId: row.rail_adapter,
+          refundId: prepared.refundId,
+          amount,
         });
         return { ok: false as const, view: await svc.view(tx, row) };
       }

@@ -1,3 +1,4 @@
+import { useSummit } from '../summit/summit-context';
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
@@ -22,6 +23,7 @@ import { useVenueChartMarkets } from '../../../charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../../charts';
 import { CandleCountdown } from '../../../charts';
 import { PriceBell } from '../../../charts';
+import { LadderFlatten } from './LadderFlatten';
 import { OffRangeLines } from './OffRangeLines';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../../charts';
@@ -67,7 +69,7 @@ import { DeskIcon } from './desk-icons';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
-import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, revealPhonePlot, type DeskChartMenu } from './DeskChartTools';
 import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
@@ -205,7 +207,7 @@ export function PerpsChart({
   const venue = useVenueApi();
   const { timeZone, language, accessibleColours } = usePreferences();
   const ownView = useChartView(testId);
-  const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
+  const [{ range, picked, volume = true }, saveView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
   const bookOpen = bookPicked ?? bookStartsOpen;
   const bookId = useId();
@@ -342,7 +344,9 @@ export function PerpsChart({
   const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
-  const chartLines = [...accountLines, ...extremeLines];
+  const inSummit = useSummit();
+  const entryHandle = inSummit && !replaying && !!layers.orders && !!layers.position;
+  const chartLines = [...accountLines, ...extremeLines].map((line) => (entryHandle && line.entry ? { ...line, axisOnly: true } : line));
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
@@ -362,6 +366,10 @@ export function PerpsChart({
     dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
 
+  const setView = (next: ChartView) => {
+    if (next.picked !== picked || next.range !== range) revealPhonePlot(host);
+    saveView(next);
+  };
   const pressMenu = (id: DeskChartMenu, key: HTMLButtonElement) => {
     if (menu?.id === id) return closeMenu();
     flushSync(() => setMenu({ id, at: under(key, MENU_WIDTH_REM[id]) }));
@@ -544,7 +552,11 @@ export function PerpsChart({
                 {spot.tools ? <div className="pdc-spot-tools">{spot.tools}</div> : null}
               </div>
             ) : null}
-            <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+            <ReadProblem
+              failure={candles.failure ?? (unverified ? null : tape.failure)}
+              venueName={venueName}
+              retry={inSummit ? (candles.failure ? candles.reload : tape.reload) : undefined}
+            />
             {candles.failure ? null : <StatusBanner status={data.status} format={statusTime} />}
             {unoffered ? (
               <p className="lt-note" role="status" data-testid="perps-chart-interval-note" data-code="trade.datafeed.interval_unsupported">
@@ -559,7 +571,7 @@ export function PerpsChart({
             ) : null}
             <div className="chart-body" aria-busy={reading || priceSource.reading || undefined} data-source={priceSource.basis}>
               {chart === null && candles.failure ? (
-                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} />
               ) : chart === null ? (
                 <p className="lt-note" role="status">
                   {t('Reading the venue')}
@@ -920,6 +932,7 @@ export function BookColumn({
   const { t } = perpsChartCopy.useCopy();
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
+  const inSummit = useSummit();
   const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
   const symbol = market.symbol;
   const [ownSize, setSize] = useState<string | null>(null);
@@ -1121,7 +1134,11 @@ export function BookColumn({
           onChange={(x) => setTab(x as typeof tab)}
         />
       )}
-      <ReadProblem failure={book.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+      <ReadProblem
+        failure={book.failure ?? (unverified ? null : tape.failure)}
+        venueName={venueName}
+        retry={inSummit ? (book.failure ? book.reload : tape.reload) : undefined}
+      />
       {only ? (
         tab === 'book' ? (
           ladder
@@ -1272,62 +1289,5 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
         <dd data-testid="venue-market-as-of">{bookAt ? asOf(bookAt) : '…'}</dd>
       </div>
     </dl>
-  );
-}
-
-function LadderFlatten({
-  market,
-  layers,
-  flatten,
-  head = false,
-}: {
-  market: VenueMarket;
-  layers: ChartLayers;
-  flatten: NonNullable<ChartLayers['flatten']>;
-  head?: boolean;
-}) {
-  const { t } = perpsChartCopy.useCopy();
-  const [holding, setHolding] = useState(false);
-  const symbol = market.symbol;
-  const nothing = layers.positionUnread || (!layers.position && layers.openOrders === 0);
-  const hold = () => {
-    setHolding(true);
-    flatten.hold();
-  };
-  const letGo = () => {
-    if (!holding) return;
-    setHolding(false);
-    flatten.letGo();
-  };
-  const why = layers.positionUnread
-    ? t('Flatten unread', { symbol })
-    : nothing
-      ? t(head ? 'Nothing held' : 'Nothing to flatten', { symbol })
-      : t('Flatten market', { symbol });
-  return (
-    <Button
-      tone={head ? 'bare' : 'secondary'}
-      size="sm"
-      className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
-      data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
-      data-holding={holding || undefined}
-      disabled={!layers.owner || nothing}
-      aria-label={head ? why : t('Flatten market', { symbol })}
-      title={why}
-      onPointerDown={hold}
-      onPointerUp={letGo}
-      onPointerLeave={letGo}
-      onPointerCancel={letGo}
-      onKeyDown={(e) => {
-        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-          e.preventDefault();
-          hold();
-        }
-      }}
-      onKeyUp={letGo}
-      onBlur={letGo}
-    >
-      {head ? <DeskIcon name={nothing ? 'no-value' : 'flatten'} size={16} /> : t('Flatten')}
-    </Button>
   );
 }

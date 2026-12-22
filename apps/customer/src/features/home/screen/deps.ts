@@ -12,7 +12,8 @@ export {
   useVenueSparklines,
 } from '../../../data';
 export type { ActivityFeed, ActivityItem, Decimal, Loadable, MarketRow, TickerRow } from '../../../data';
-export { moneyUnitOf, useDisplayRate, useHomePortfolio } from '../../money';
+export { moneyUnitOf, useDisplayRate } from '../../money';
+export { useHomePortfolio } from './home-portfolio';
 export { DerivedTotalTag } from '../../money';
 export { groupActivity, RecentSourceActivity } from '../../money';
 export { detailHref } from '../../money';

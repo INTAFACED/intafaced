@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -23,9 +23,6 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
-import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
-import { HISTORY_ARTIFACT, HISTORY_FILE, missingArtifact, moneyGuardAt } from '../ci/journey-verdict.mjs';
-import { runJobsSync } from '../ci/run-jobs.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -95,6 +92,7 @@ const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet
 
 const BETA_WS_SOCKETS = '1000';
 const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
+const BETA_REFRESH_RECOVERY_SECONDS = '600';
 const betaStackSettings = (ceiling) =>
   Object.freeze({
     LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
@@ -119,6 +117,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
+    LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
     LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
   });
 const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
@@ -156,7 +155,6 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
   LOCAL_STACK_STATE: paths.state,
-  LOCAL_STACK_CODE_REACH: 'off',
   LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
   LOCAL_STACK_PG_DURABLE: '1',
   LOCAL_STACK_MARKET_INTERVAL: String(BETA_CADENCE_SECONDS),
@@ -727,48 +725,34 @@ export function decide({ screening, head, target, due = true, refused = null }) 
   return 'update';
 }
 
-export function provenHead(runs, reportsOf, gate = () => ({ ok: true })) {
-  const done = runs.filter((r) => r.status === 'completed' && ['success', 'failure'].includes(r.conclusion)).slice(0, 5);
-  for (const r of done) {
-    const { jobs, artifacts } = reportsOf(r.id);
-    if (!(jobs && artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)) continue;
-    const found = { sha: r.head_sha, run: r.run_number, why: `the head of run ${r.run_number}, main's newest finished journeys run` };
-    const money = gate(r.head_sha);
-    if (money.ok) return found;
-    return { ...found, stay: true, why: `main's newest finished journeys run, ${r.run_number}, is refused: ${money.why}` };
+// What judges a version of main. The beta takes main's newest version that passed all of it, and a version that broke
+// something waits for the one that puts it right (Nino, 22 Dec 2026, project-state#5207).
+const JUDGES = ['real-app-journeys.yml', 'ci.yml'];
+
+const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
+
+/**
+ * `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. A journeys run in which a
+ * machine sent no report never ends in success (its step "Red when a shard was red or sent no report").
+ */
+export function passedAll(sha, runs) {
+  const short = String(sha).slice(0, 9);
+  for (const judge of JUDGES) {
+    const run = newestFirst(runs[judge]).find((r) => r.head_sha === sha);
+    if (!run) return { ok: false, why: `${judge} has not run on ${short}` };
+    if (run.status !== 'completed') return { ok: false, why: `${judge} is still running on ${short}` };
+    if (run.conclusion !== 'success') return { ok: false, why: `${judge} ended ${run.conclusion} on ${short} (run ${run.run_number})` };
   }
-  return { sha: null, why: `none of main's ${done.length} newest finished journeys runs holds every report, so the beta stays` };
+  return { ok: true, why: `${short} passed everything` };
 }
 
-export function moneyLost(servedPassed, targetPassed, money) {
-  const now = new Set(targetPassed);
-  return [...new Set(servedPassed)]
-    .filter((s) => (money[s] ?? true) && !now.has(s))
-    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-}
-
-export function moneyGate({ sha, served, runOf, historyOf, money }) {
-  const short = (s) => String(s).slice(0, 9);
-  if (!served || sha === served) return { ok: true, why: `${short(sha)} is the build served` };
-  const t = runOf(sha);
-  if (!t) return { ok: false, why: `${short(sha)} has no finished journeys run on main, so nothing judged its money steps` };
-  const th = historyOf(t);
-  const passed = th?.runs?.[t.id]?.passed;
-  if (!Array.isArray(passed)) return { ok: false, why: `run ${t.run_number} on ${short(sha)} stored no passes (${HISTORY_FILE})` };
-  const s = runOf(served);
-  if (!s) return { ok: true, why: `the build served, ${short(served)}, has no finished journeys run to compare its money steps with` };
-  const before = th.runs[s.id]?.passed ?? historyOf(s)?.runs?.[s.id]?.passed;
-  if (!Array.isArray(before))
-    return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
-  const { leftForNight = [] } = th.runs[t.id];
-  const lost = moneyLost(before, [...passed, ...leftForNight], money);
-  if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
-  const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
-  return {
-    ok: false,
-    lost,
-    why: `${lost.length} money step${lost.length === 1 ? '' : 's'} that passed on run ${s.run_number} (the build served, ${short(served)}) did not pass on run ${t.run_number} (${short(sha)}): ${named}; the beta stays on ${short(served)}`,
-  };
+/** Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. */
+export function provenHead(runs, served = null) {
+  for (const { head_sha: sha, run_number: run } of newestFirst(runs[JUDGES[0]])) {
+    if (passedAll(sha, runs).ok) return { sha, run, why: `main's newest version that passed everything (journeys run ${run})` };
+    if (sha === served) return { sha, run, why: 'its version: none after it on main has passed everything yet' };
+  }
+  return { sha: null, why: 'no version of main that passed everything was found, so the beta stays' };
 }
 
 function ghApi(...args) {
@@ -783,62 +767,22 @@ function ghApi(...args) {
 }
 const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 
-function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
-  const runs = new Map();
-  const runOf = (s) => {
-    if (!runs.has(s)) {
-      const list = JSON.parse(
-        ghApi(actionsAt(`workflows/real-app-journeys.yml/runs?branch=main&status=completed&head_sha=${s}&per_page=20`)),
-      ).workflow_runs;
-      runs.set(s, list.find((r) => ['success', 'failure'].includes(r.conclusion)) ?? null);
-    }
-    return runs.get(s);
-  };
-  const historyOf = (run) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-passes-'));
-    try {
-      const r = spawnSync('gh', ['run', 'download', String(run.id), '--repo', REPORT_REPO, '--name', HISTORY_ARTIFACT, '--dir', dir], {
-        encoding: 'utf8',
-        timeout: 5 * 60_000,
-      });
-      if (r.status !== 0) {
-        if (missingArtifact(r.stderr)) return null;
-        throw new Error(
-          String(r.stderr || r.error?.message || '')
-            .trim()
-            .slice(0, 200),
-        );
-      }
-      const f = path.join(dir, HISTORY_FILE);
-      return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  };
+const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
+const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, JSON.parse(ghApi(mainRuns(judge, more))).workflow_runs]));
+
+function passedNow(sha) {
   try {
-    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout) });
+    return passedAll(sha, judgesNow(`head_sha=${sha}&per_page=20`));
   } catch (e) {
-    return { ok: false, why: `the money steps of ${String(sha).slice(0, 9)} are unread (${e.message})` };
+    return { ok: false, why: `what judged ${String(sha).slice(0, 9)} is unread (${e.message})` };
   }
 }
 
-function provenNow(served = null, gate = moneyGateNow) {
+function provenNow(served = null) {
   try {
-    const runs = JSON.parse(
-      ghApi(actionsAt('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30')),
-    ).workflow_runs;
-    return provenHead(
-      runs,
-      (id) => ({
-        jobs: runJobsSync(actionsAt(`runs/${id}/jobs?filter=latest`), (p) => JSON.parse(ghApi(p))),
-        artifacts: ghApi('--paginate', '--jq', '.artifacts[].name', actionsAt(`runs/${id}/artifacts?per_page=100`))
-          .split('\n')
-          .filter(Boolean),
-      }),
-      (sha) => gate(sha, served),
-    );
+    return provenHead(judgesNow('per_page=50'), served);
   } catch (e) {
-    return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };
+    return { sha: null, why: `main's runs are unread (${e.message}), so the beta stays` };
   }
 }
 
@@ -937,7 +881,7 @@ const roundIo = {
   check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
   readied: readiedNow,
   proven: provenNow,
-  gate: (sha, served) => moneyGateNow(sha, served),
+  gate: passedNow,
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -975,7 +919,6 @@ export async function round(paths = betaPaths(), io = {}) {
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
   const proven = provenWith(head);
   const judged = proven.sha ?? head;
-  const mainTarget = proven.stay ? head : judged;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
   const served = readJson(paths.served, {}) ?? {};
@@ -993,15 +936,15 @@ export async function round(paths = betaPaths(), io = {}) {
   const keepAsk = readJson(paths.keep, null);
   let kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
   const askedTo = held?.sha ?? kept?.sha ?? null;
-  const askMoney = askedTo && askedTo !== head ? gateWith(askedTo, head) : null;
-  const stayWhy = askMoney && !askMoney.ok ? `${held ? 'back' : 'keep'} to ${askedTo.slice(0, 9)} is refused: ${askMoney.why}` : null;
+  const askGate = askedTo && askedTo !== head ? gateWith(askedTo) : null;
+  const stayWhy = askGate && !askGate.ok ? `${held ? 'back' : 'keep'} to ${askedTo.slice(0, 9)} is refused: ${askGate.why}` : null;
   if (stayWhy) {
     log(paths, stayWhy);
     held = null;
     kept = null;
   }
   if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
-  const target = stayWhy ? head : held ? held.sha : kept ? kept.sha : mainTarget;
+  const target = stayWhy ? head : held ? held.sha : kept ? kept.sha : judged;
   const keptWhy = kept
     ? `kept on ${kept.sha.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
     : null;
@@ -1036,9 +979,7 @@ export async function round(paths = betaPaths(), io = {}) {
         : step === 'update'
           ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
           : head === target
-            ? proven.stay
-              ? proven.why
-              : `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
+            ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
             : refused
               ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
               : slot.why;
@@ -1305,6 +1246,51 @@ async function backupIfDue(paths, now = Date.now()) {
 
 const ASK_POLL_MS = 15_000;
 
+const RUNS_LOOK_MS = 60_000;
+
+function ghConditional(p, tag) {
+  return new Promise((resolve) => {
+    const args = ['api', '-i', ...(tag ? ['-H', `If-None-Match: ${tag}`] : []), p];
+    execFile('gh', args, { encoding: 'utf8', timeout: 30_000, maxBuffer: 1 << 24 }, (_err, stdout) => {
+      const [, head = '', body = ''] = /^([\s\S]*?)\r?\n\r?\n([\s\S]*)$/.exec(stdout ?? '') ?? [];
+      resolve({
+        status: Number(/^HTTP\/\S+ (\d{3})/.exec(head || (stdout ?? ''))?.[1] ?? 0),
+        tag: /^etag: (.+?)\r?$/im.exec(head)?.[1] ?? null,
+        body,
+      });
+    });
+  });
+}
+
+// External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
+export function provenLook(ask = ghConditional) {
+  const lists = Object.fromEntries(JUDGES.map((judge) => [judge, { tag: null, runs: [] }]));
+  let marked = null;
+  let refused = false;
+  const look = async () => {
+    for (const judge of JUDGES) {
+      if (refused) break;
+      const r = await ask(mainRuns(judge, 'per_page=30'), lists[judge].tag);
+      refused = r.status === 403 || r.status === 429;
+      if (r.status !== 200) continue;
+      try {
+        lists[judge] = { tag: r.tag, runs: JSON.parse(r.body).workflow_runs };
+      } catch {}
+    }
+    return provenHead(Object.fromEntries(JUDGES.map((judge) => [judge, lists[judge].runs]))).sha;
+  };
+  return {
+    mark: async () => {
+      refused = false;
+      marked = await look();
+    },
+    finished: async () => {
+      const sha = await look();
+      return sha !== null && sha !== marked;
+    },
+  };
+}
+
 function askWaiting(paths, since) {
   if (fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo)) return true;
   try {
@@ -1314,8 +1300,19 @@ function askWaiting(paths, since) {
   }
 }
 
-export async function waitForRound(paths, { ms, since, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) }) {
-  for (const until = clock() + ms; clock() < until && !askWaiting(paths, since);) await sleep(ASK_POLL_MS);
+export async function waitForRound(
+  paths,
+  { ms, since, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
+) {
+  const until = clock() + ms;
+  let lookAt = clock();
+  while (clock() < until && !askWaiting(paths, since)) {
+    if (clock() >= lookAt) {
+      if (await finished()) return;
+      lookAt = clock() + RUNS_LOOK_MS;
+    }
+    await sleep(ASK_POLL_MS);
+  }
 }
 
 async function serve(paths) {
@@ -1326,8 +1323,10 @@ async function serve(paths) {
   invitedLoop(paths);
   reportsLoop(paths);
   downLoop(paths);
+  const proven = provenLook();
   for (;;) {
     const roundStart = Date.now();
+    await proven.mark();
     try {
       await round(paths);
     } catch (err) {
@@ -1371,7 +1370,7 @@ async function serve(paths) {
       } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
-    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart });
+    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart, finished: proven.finished });
   }
 }
 

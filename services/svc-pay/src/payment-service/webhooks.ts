@@ -16,6 +16,15 @@ import type { PayService, PayServiceInternal, PaymentRow, PaymentStatus, Payment
 import { PayError, appendEvent, lockPayment, movePayment, totalsFor } from './internal.js';
 import { payerNameHoldOf } from '../payer-name/holds.js';
 import { fundsHeldOf, fundsStateOf, recordFundsAvailable, recordFundsPending } from './funds.js';
+import {
+  deliveryFactsOf,
+  lostToFailure,
+  markerOf,
+  markerPayloadOf,
+  recordCaptureAfterFailure,
+  recordWebhookEventConflict,
+  sameDelivery,
+} from './webhook-replay.js';
 
 export async function handleWebhook(svc: PayServiceInternal, railId: string, request: RailWebhookRequest): Promise<WebhookOutcome> {
   const adapter = svc.rails.require(railId, 'webhook');
@@ -76,12 +85,34 @@ export async function applyWebhook(svc: PayServiceInternal, adapter: RailAdapter
 
   const deliveryKey = `${adapter.id}:${event.eventId}`;
 
-  const seen = await svc.sql<Array<{ id: string }>>`
-    SELECT id FROM pay.payment_events WHERE rail_event_id = ${deliveryKey}
-  `;
-  if (seen.length > 0) {
+  const facts = deliveryFactsOf(payment.id, event);
+  const seen = await markerOf(svc.sql, deliveryKey);
+  if (seen && !sameDelivery(seen, facts)) {
+    await recordWebhookEventConflict(svc.sql, {
+      railId: adapter.id,
+      railEventId: deliveryKey,
+      merchantId: payment.merchant_id,
+      stored: seen,
+      incoming: facts,
+    });
+    throw new PayError(`Rail event ${deliveryKey} was already recorded for a different delivery`, 'pay.webhook_event_conflict', {
+      railId: adapter.id,
+      railRef: event.railRef,
+      eventId: event.eventId,
+    });
+  }
+  if (seen) {
     return { railId: adapter.id, eventId: event.eventId, type: event.type, duplicate: true, paymentId: payment.id, applied: false };
   }
+
+  const captureAfterFailure = () =>
+    recordCaptureAfterFailure(svc.sql, {
+      railId: adapter.id,
+      railEventId: deliveryKey,
+      merchantId: payment.merchant_id,
+      status: 'failed',
+      incoming: facts,
+    });
 
   let applied = false;
   const nameHeld = async () => adapter.checksPayerName === true && (await payerNameHoldOf(svc.sql, payment.id)) !== null;
@@ -99,14 +130,21 @@ export async function applyWebhook(svc: PayServiceInternal, adapter: RailAdapter
         }
         break;
       case 'captured':
-        if (payment.status === 'authorized') {
-          await svc.capture(payment.id);
-          applied = true;
-        } else if (payment.status === 'created') {
-          if ((await svc.authorize(payment.id)).status === 'created') {
-            if (!(await nameHeld())) return stillPending(adapter, event, payment.id);
-          } else await svc.capture(payment.id);
-          applied = true;
+        try {
+          if (payment.status === 'authorized') {
+            await svc.capture(payment.id);
+            applied = true;
+          } else if (payment.status === 'created') {
+            if ((await svc.authorize(payment.id)).status === 'created') {
+              if (!(await nameHeld())) return stillPending(adapter, event, payment.id);
+            } else await svc.capture(payment.id);
+            applied = true;
+          } else if (payment.status === 'failed') {
+            await captureAfterFailure();
+          }
+        } catch (err) {
+          if (!lostToFailure(err)) throw err;
+          await captureAfterFailure();
         }
         break;
       case 'failed':
@@ -301,19 +339,24 @@ export async function applyWebhook(svc: PayServiceInternal, adapter: RailAdapter
     INSERT INTO pay.payment_events (payment_id, event, payload, rail_event_id)
     VALUES (
       ${payment.id}, ${`webhook.${event.type}`},
-      ${svc.sql.json({
-        type: event.type,
-        railRef: event.railRef,
-        amount: event.amount === undefined ? null : formatAmount(event.amount),
-        assetId: event.assetId ?? null,
-        occurredAt: event.occurredAt.toISOString(),
-        failureCode: event.failureCode ?? null,
-      } as never)},
+      ${svc.sql.json(markerPayloadOf(event))},
       ${deliveryKey}
     )
     ON CONFLICT ("rail_event_id") WHERE "rail_event_id" IS NOT NULL DO NOTHING
     RETURNING id
   `;
+  if (claimed.length === 0) {
+    const winner = await markerOf(svc.sql, deliveryKey);
+    if (winner && !sameDelivery(winner, facts)) {
+      await recordWebhookEventConflict(svc.sql, {
+        railId: adapter.id,
+        railEventId: deliveryKey,
+        merchantId: payment.merchant_id,
+        stored: winner,
+        incoming: facts,
+      });
+    }
+  }
 
   return {
     railId: adapter.id,

@@ -13,6 +13,8 @@ export type LazyRoomOptions = {
   reload?: () => void;
 };
 
+export const STAY_ON_PAGE: LazyRoomOptions = { servedEntry: async () => null };
+
 type PropsOf<C> = C extends ComponentType<infer P> ? P : never;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

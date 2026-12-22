@@ -6,6 +6,8 @@ import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE, BANK_OWN_MOVES_RECORD_DEPO
 import { BANK_OWN_MOVES_TO_WALLET } from '@intafaced/contracts/bank-own-moves-2-procedures';
 import { ScrollTable } from '../../more';
 import { displayAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import type { ApiResult } from '../../../shared/api';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -14,6 +16,8 @@ import {
   APP_CHAIN_ID,
   canonicalAmount,
   createVenueAccountApi,
+  gasToken,
+  networkLabel,
   toTokenUnits,
   transferCalldata,
   usePolled,
@@ -22,7 +26,8 @@ import {
 } from '../../protocol';
 import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
-import { depositRoute, moveInRefusal, routeOf, type PartnerFree } from './move-route';
+import { moveInRefusal, readWayToVenue, underMinimum, wayToVenue, type MoveBlock, type PartnerFree } from './move-route';
+import { MoveTerms } from './MoveTerms';
 import { RefusalReference } from '../../../shared/refusal-reference';
 
 export const MOVE_ASSET = 'USDC';
@@ -37,11 +42,14 @@ const depositKey = (moveId: string) => `intafaced:trading-move-in:${moveId}`;
 type T = ReturnType<typeof tradingAccountCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Credit = 'credited' | 'not_credited' | 'waiting';
+type Refusal = { title: string; body: string; code?: string };
+type Asked = { moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string };
 
 type Stage =
   | { at: 'idle' }
   | { at: 'review'; moveId: string; amount: string }
   | { at: 'signing' | 'sending'; moveId: string; amount: string }
+  | { at: 'unsure'; moveId: string; amount: string }
   | { at: 'depositing'; move: OwnMove }
   | { at: 'recording'; move: OwnMove; tx: string; failed: Failed | null }
   | { at: 'crediting'; move: OwnMove; tx: string }
@@ -70,10 +78,10 @@ async function underMoveLock<R>(moveId: string, send: () => Promise<R>, held: ()
   return locks.request(depositKey(moveId), { ifAvailable: true }, (lock) => (lock ? send() : held()));
 }
 
-export function Owned({ children }: { children: (owner: string) => ReactNode }) {
+export function Owned({ children, fallback }: { children: (owner: string) => ReactNode; fallback?: ReactNode }) {
   const { t } = tradingAccountCopy.useCopy();
   const owner = useOwner();
-  if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
+  if (!owner) return fallback ?? <p className="lt-hint">{t('connectFirst')}</p>;
   return <>{children(owner)}</>;
 }
 
@@ -104,11 +112,14 @@ export function MoveIn({
   const wallet = useWallet();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const door = usePolled((signal) => account.status(signal), `move:door:${userId}`, 30_000);
-  const route: VenueDepositRoute | null = routeOf(door.data);
+  const { timeZone } = usePreferences();
+  const way = wayToVenue(door.data);
+  const route: VenueDepositRoute | null = way.route;
+  const blocked = door.data ? way.block : null;
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
-  const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
-  const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string } | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const kept = useRef<Asked | null>(null);
   const inFlight = useRef(false);
   const sentHere = useRef(new Map<string, string>());
   const busy =
@@ -118,7 +129,27 @@ export function MoveIn({
     stage.at === 'crediting' ||
     (stage.at === 'recording' && stage.failed === null);
 
-  const refuseWith = (failure: Failed) => setRefusal({ body: failure.message, ...(failure.code ? { code: failure.code } : {}) });
+  const partnerName = partner ?? (moves.data ?? [])[0]?.partner ?? null;
+  const refuse = (body: string, code?: string) => setRefusal({ title: t('moveRefusedTitle'), body, ...(code ? { code } : {}) });
+  const refuseWith = (failure: Failed) => refuse(failure.message, failure.code);
+  const leftInWallet = (move: OwnMove, body: string) => {
+    setStage({ at: 'idle' });
+    setRefusal({
+      title: t('moveInWalletTitle', { amount: displayAmount(move.amount, 2), asset: move.assetId, venue: venue.name }),
+      body,
+    });
+  };
+  const blockText = (block: MoveBlock, way: VenueDepositRoute | null) =>
+    block === 'unread'
+      ? t('moveRouteUnread', { venue: venue.name })
+      : block === 'other_network' && way
+        ? t('moveOtherNetwork', {
+            venue: venue.name,
+            asset: ASSET,
+            network: networkLabel(way.chainId).name,
+            walletNetwork: networkLabel(APP_CHAIN_ID).name,
+          })
+        : t('moveNoRoute', { venue: venue.name, asset: ASSET });
   const sentFor = (moveId: string) => sentHere.current.get(moveId) ?? keptDeposit(moveId);
 
   const once = async (step: () => Promise<void>) => {
@@ -131,25 +162,38 @@ export function MoveIn({
     }
   };
 
-  const review = () => {
+  /** Why the wallet's deposit could not follow the partner's payment, read now; null when nothing known stops it. */
+  const depositStop = async (sent: string): Promise<string | null> => {
+    const { route: way, block } = await readWayToVenue(() => account.status());
+    if (block !== null) return `${blockText(block, way)} ${t('moveNothingSent')}`;
+    if (toTokenUnits(sent, way.tokenDecimals) === null) return t('moveBadAmount', { count: String(way.tokenDecimals) });
+    const minimum = underMinimum(sent, way);
+    if (minimum) return t('moveBelowMinimum', { venue: venue.name, minimum, asset: ASSET, amount: sent });
+    const network = networkLabel(way.chainId).name;
+    if (wallet.chainId !== null && wallet.chainId !== way.chainId) return t('moveWalletNetwork', { network });
+    const gas = await Promise.resolve()
+      .then(() => wallet.read('eth_getBalance', [owner, 'latest']))
+      .catch(() => null);
+    return typeof gas === 'string' && /^0x0+$/.test(gas) ? t('moveNoGas', { gas: gasToken(way.chainId).symbol, network }) : null;
+  };
+
+  const review = async () => {
     setRefusal(null);
     const sent = canonicalAmount(amount);
     const decimals = route?.tokenDecimals ?? 6;
-    if (sent === null || toTokenUnits(amount, decimals) === null)
-      return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
+    if (sent === null || toTokenUnits(amount, decimals) === null) return refuse(t('moveBadAmount', { count: String(decimals) }));
     const over = moveInRefusal(sent, spending);
     if (over === 'other_asset' && spending)
-      return setRefusal({
-        body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),
-      });
+      return refuse(t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }));
     if (over && spending)
-      return setRefusal({
-        body:
-          over === 'above'
-            ? t('moveAboveFree', { partner: spending.partner, free: spending.free ?? '', asset: ASSET, amount: sent })
-            : t('moveFreeUnreported', { partner: spending.partner, asset: ASSET, amount: sent }),
-        code: 'bank.own_move_above_free',
-      });
+      return refuse(
+        over === 'above'
+          ? t('moveAboveFree', { partner: spending.partner, free: spending.free ?? '', asset: ASSET, amount: sent })
+          : t('moveFreeUnreported', { partner: spending.partner, asset: ASSET, amount: sent }),
+        'bank.own_move_above_free',
+      );
+    const stop = await depositStop(sent);
+    if (stop) return refuse(stop);
     setStage({ at: 'review', moveId: crypto.randomUUID(), amount: sent });
   };
 
@@ -197,11 +241,19 @@ export function MoveIn({
   };
 
   const sendDeposit = async (move: OwnMove): Promise<string | null> => {
-    const route = await depositRoute(routeOf(door.data), () => account.status());
-    const units = route ? toTokenUnits(move.amount, route.tokenDecimals) : null;
-    if (!route || units === null || route.chainId !== APP_CHAIN_ID) {
-      setStage({ at: 'idle' });
-      setRefusal({ body: t('moveNoRoute', { venue: venue.name, asset: ASSET }) });
+    const { route: way, block } = await readWayToVenue(() => account.status());
+    if (block !== null) {
+      leftInWallet(move, blockText(block, way));
+      return null;
+    }
+    const units = toTokenUnits(move.amount, way.tokenDecimals);
+    if (units === null) {
+      leftInWallet(move, t('moveBadAmount', { count: String(way.tokenDecimals) }));
+      return null;
+    }
+    const minimum = underMinimum(move.amount, way);
+    if (minimum) {
+      leftInWallet(move, t('moveDepositBelowMinimum', { venue: venue.name, minimum, asset: ASSET, amount: move.amount }));
       return null;
     }
     return underMoveLock(
@@ -209,15 +261,14 @@ export function MoveIn({
       async () => {
         const already = sentFor(move.id);
         if (already) return already;
-        const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
+        const sent = await wallet.sign({ kind: 'transaction', to: way.token, data: transferCalldata(way.address, units) });
         if (sent.status !== 'sent') {
-          setStage({ at: 'idle' });
-          setRefusal({
-            body:
-              sent.status === 'rejected'
-                ? t('moveWalletRejected')
-                : t('moveWalletFailed', { detail: sent.status === 'failed' ? sent.message : '' }),
-          });
+          leftInWallet(
+            move,
+            sent.status === 'rejected'
+              ? t('moveDepositRejected', { venue: venue.name })
+              : t('moveDepositFailed', { detail: sent.status === 'failed' ? sent.message : '' }),
+          );
           return null;
         }
         sentHere.current.set(move.id, sent.hash);
@@ -226,7 +277,7 @@ export function MoveIn({
       },
       () => {
         setStage({ at: 'idle' });
-        setRefusal({ body: t('moveAlreadyAsked') });
+        setRefusal({ title: t('moveAlreadyAskedTitle'), body: t('moveAlreadyAsked') });
         return null;
       },
     );
@@ -241,6 +292,46 @@ export function MoveIn({
       if (tx) await record(move, tx);
     });
 
+  const payWallet = async (asked: Asked) => {
+    const again = stage.at === 'unsure';
+    const { moveId, amount: sent } = asked;
+    setRefusal(null);
+    setStage({ at: 'sending', moveId, amount: sent });
+    const unsure = (body: string, code?: string) => {
+      setStage({ at: 'unsure', moveId, amount: sent });
+      setRefusal({
+        title: t('moveUnsureTitle', { partner: partnerName ?? t('spendingTitle'), amount: displayAmount(sent, 2), asset: ASSET }),
+        body,
+        ...(code ? { code } : {}),
+      });
+    };
+    if (again) {
+      const way = await readWayToVenue(() => account.status());
+      if (way.block !== null) return unsure(blockText(way.block, way.route));
+    }
+    const stop = again ? null : await depositStop(sent);
+    if (stop) {
+      setStage({ at: 'idle' });
+      return refuse(stop);
+    }
+    const moved = await api.call(BANK_OWN_MOVES_TO_WALLET, {
+      moveId,
+      assetId: ASSET,
+      amount: sent,
+      wallet: owner,
+      walletSignature: asked.walletSignature,
+      stepUpApprovalId: asked.stepUpApprovalId,
+    });
+    if (!moved.ok) {
+      if (again || moved.reason === 'uncertain') return unsure(moved.message, moved.code);
+      setStage({ at: 'idle' });
+      return refuseWith(moved);
+    }
+    moves.reload();
+    onMoved();
+    await deposit(moved.data);
+  };
+
   const send = async (stepUpApprovalId: string) => {
     if (stage.at !== 'review') return;
     const { moveId, amount: sent } = stage;
@@ -254,30 +345,14 @@ export function MoveIn({
     const signed = await wallet.sign({ kind: 'message', message: message.data.message });
     if (signed.status !== 'signed') {
       setStage({ at: 'idle' });
-      return setRefusal({
-        body:
-          signed.status === 'rejected'
-            ? t('moveWalletRejected')
-            : t('moveWalletFailed', { detail: signed.status === 'failed' ? signed.message : '' }),
-      });
+      return refuse(
+        signed.status === 'rejected'
+          ? t('moveWalletRejected')
+          : t('moveWalletFailed', { detail: signed.status === 'failed' ? signed.message : '' }),
+      );
     }
     kept.current = { moveId, amount: sent, walletSignature: signed.signature, stepUpApprovalId };
-    setStage({ at: 'sending', moveId, amount: sent });
-    const moved = await api.call(BANK_OWN_MOVES_TO_WALLET, {
-      moveId,
-      assetId: ASSET,
-      amount: sent,
-      wallet: owner,
-      walletSignature: signed.signature,
-      stepUpApprovalId,
-    });
-    if (!moved.ok) {
-      setStage({ at: 'idle' });
-      return refuseWith(moved);
-    }
-    moves.reload();
-    onMoved();
-    await deposit(moved.data);
+    await payWallet(kept.current);
   };
 
   const again = async () => {
@@ -298,14 +373,23 @@ export function MoveIn({
     setStage({ at: 'done', move: moved.data, tx, credit: await creditOf(tx), again: true });
   };
 
-  const partnerName = partner ?? (moves.data ?? [])[0]?.partner ?? null;
   const current = 'move' in stage ? stage.move.id : null;
   const unfinished = (moves.data ?? []).filter((m) => m.status === 'sent' && !m.depositTx && m.id !== current);
+  const unfinishedStop = (m: OwnMove): string | null => {
+    if (m.wallet.toLowerCase() !== owner.toLowerCase()) return t('moveOtherWallet', { wallet: m.wallet });
+    if (blocked !== null) return t('moveStaysInWallet', { venue: venue.name });
+    const minimum = underMinimum(m.amount, route);
+    return minimum ? t('moveDepositBelowMinimum', { venue: venue.name, minimum, asset: m.assetId, amount: m.amount }) : null;
+  };
   return (
     <section className="lt-stack" aria-label={t('moveTitle')} data-testid="move-in">
       <h2>{t('moveTitle')}</h2>
       <p className="lt-hint">{t('moveLead')}</p>
-      {stage.at === 'idle' || stage.at === 'done' ? (
+      {blocked !== null && (stage.at === 'idle' || stage.at === 'done') ? (
+        <p id={MOVE_AMOUNT_ID} tabIndex={-1} className="lt-refusal" data-testid="move-blocked" data-block={blocked}>
+          {blockText(blocked, route)}
+        </p>
+      ) : stage.at === 'idle' || stage.at === 'done' ? (
         <div className="lt-actions">
           <Field
             id={MOVE_AMOUNT_ID}
@@ -316,7 +400,7 @@ export function MoveIn({
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
           />
-          <Button onClick={review}>{t('moveReview')}</Button>
+          <Button onClick={() => void once(review)}>{t('moveReview')}</Button>
         </div>
       ) : null}
       {stage.at === 'review' ? (
@@ -332,6 +416,7 @@ export function MoveIn({
             </li>
             <li data-leg="deposit">{t('moveLegDeposit', { amount: displayAmount(stage.amount, 2), asset: ASSET, venue: venue.name })}</li>
           </ol>
+          <MoveTerms owner={owner} route={route} asset={ASSET} partner={partnerName ?? t('spendingTitle')} venue={venue} />
           <StepUpConfirm
             key={stage.moveId}
             request={() => stepUp(stage.moveId, stage.amount)}
@@ -389,17 +474,40 @@ export function MoveIn({
       ) : null}
       {refusal ? (
         <div role="alert" className="lt-refusal" data-testid="move-refusal">
-          <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
+          <strong>{refusal.title}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
           {refusal.code ? <RefusalReference code={refusal.code} /> : null}
         </div>
       ) : null}
-      {unfinished.length > 0 && !busy && stage.at !== 'review'
-        ? unfinished.map((m) => (
-            <Button key={m.id} onClick={() => void deposit(m)}>
-              {sentFor(m.id) ? t('moveRecordIt') : t('moveFinish', { venue: venue.name })}
-            </Button>
-          ))
-        : null}
+      {stage.at === 'unsure' ? (
+        <Button onClick={() => (kept.current ? void payWallet(kept.current) : undefined)}>{t('moveAskAgain')}</Button>
+      ) : null}
+      {unfinished.length > 0 && !busy && stage.at !== 'review' ? (
+        <ul className="lt-stack" aria-label={t('moveUnfinishedTitle')} data-testid="moves-unfinished">
+          {unfinished.map((m) => {
+            const stop = sentFor(m.id) ? null : unfinishedStop(m);
+            return (
+              <li key={m.id} data-move={m.id} className="lt-stack">
+                <p>
+                  {t('moveUnfinished', {
+                    partner: m.partner,
+                    amount: displayAmount(m.amount, 2),
+                    asset: m.assetId,
+                    time: stamp(m.sentAt ?? m.createdAt, timeZone),
+                    venue: venue.name,
+                  })}
+                </p>
+                {stop ? (
+                  <p className="lt-hint">{stop}</p>
+                ) : (
+                  <Button onClick={() => void deposit(m)}>
+                    {sentFor(m.id) ? t('moveRecordIt') : t('moveFinish', { venue: venue.name })}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </section>
   );
 }

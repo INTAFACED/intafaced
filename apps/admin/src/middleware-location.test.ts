@@ -14,12 +14,12 @@ afterEach(() => {
   }
 });
 
-const paths = ['/', '/tools', '/ledger', '/accounts', '/launch', '/jurisdiction', '/%74ools', '/%2574ools', '/crm/%2e%2e/tools'];
+const paths = ['/', '/tools', '/ledger', '/support', '/jurisdiction', '/%74ools', '/%2574ools', '/accounts/%2e%2e/tools'];
 
 describe('gate redirect survives Next adapter Location parsing', () => {
   for (const origin of [undefined, 'https://console.example']) {
-    it(`ADMIN_ORIGIN=${origin ?? 'unset'}: every redirect Location parses without a base and lands on /crm`, () => {
-      process.env.ADMIN_MODULES = 'crm';
+    it(`ADMIN_ORIGIN=${origin ?? 'unset'}: every redirect Location parses without a base and lands on /accounts`, () => {
+      process.env.ADMIN_MODULES = 'accounts';
       if (origin === undefined) delete process.env.ADMIN_ORIGIN;
       else process.env.ADMIN_ORIGIN = origin;
       for (const path of paths) {
@@ -28,7 +28,7 @@ describe('gate redirect survives Next adapter Location parsing', () => {
         const location = res.headers.get('location');
         expect(location, path).toBeTruthy();
         const parsed = new NextURL(location!, { headers: {} });
-        expect(parsed.pathname, path).toBe('/crm');
+        expect(parsed.pathname, path).toBe('/accounts');
         expect(parsed.origin, path).toBe(origin ?? 'http://admin.internal:3100');
       }
     });

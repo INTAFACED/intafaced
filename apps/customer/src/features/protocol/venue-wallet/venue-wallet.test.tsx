@@ -50,6 +50,10 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
       body: expect.stringContaining('Nothing was sent.'),
       reference: 'trade.venue.insufficient_balance',
     });
+    expect(venueRefusal(failed('trade.venue.withdraw_own_wallet_only'), t)).toMatchObject({
+      title: 'Verify your identity to send to someone else',
+      action: { href: '/verification' },
+    });
     expect(venueRefusal(failed('trade.venue.signature_mismatch'), t).title).toBe('The signature does not match this wallet');
     expect(venueRefusal(failed('identity.step_up_required'), t).title).toBe('Confirm it’s you first');
     expect(venueRefusal(failed('trade.venue.venue_down'), t).title).toBe('The venue is not answering');

@@ -4,23 +4,7 @@ import {
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
 } from '@intafaced/contracts/identity-auth-procedures';
-import {
-  CardNote,
-  CodeField,
-  Col,
-  Door,
-  Fields,
-  Grid,
-  Icon,
-  Key,
-  Lines,
-  PageHead,
-  Panel,
-  Row,
-  Rows,
-  StatusWord,
-  TextField,
-} from '@intafaced/ui/app';
+import { CardNote, CodeField, Door, Fields, Icon, Key, Lines, Row, Rows, StatusWord, TextField } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -141,54 +125,60 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
 
   if (dead)
     return (
-      <GetBackInFrame signInHref={signInHref}>
-        <Grid>
+      <GetBackInFrame
+        signInHref={signInHref}
+        task={
           <DeadLink
             kind={dead}
             token={new URLSearchParams(search).get('code') ?? ''}
             onNew={() => (dead === 'reset' ? reset() : open('locked-out'))}
           />
-        </Grid>
-      </GetBackInFrame>
+        }
+      />
     );
   return (
-    <GetBackInFrame signInHref={signInHref} title={t('title')}>
-      <Grid>
-        <PageHead title={t('title')} words={t('intro')} aside={<Clock />} />
-        <Col span={7} stack="col">
-          {at === 'recovery-link' ? (
-            <RecoveryLinkPart headingRef={heading} token={token} onDead={() => setDeadRecovery(true)} />
-          ) : at === 'appeal' ? (
-            <AppealPart headingRef={heading} />
-          ) : at === 'handle' ? (
-            <HandleRecovery headingRef={heading} signInHref={signInHref} onReset={reset} />
-          ) : at === 'second-step' ? (
-            <SecondStepPart
-              headingRef={heading}
-              waitSeconds={limits?.secondStepWaitSeconds ?? null}
-              signInHref={signInHref}
-              onSupport={() => open('locked-out')}
-            />
-          ) : at === 'locked-out' ? (
-            <SupportPart headingRef={heading} signInHref={signInHref} />
-          ) : (
-            <ResetCard
-              state={state}
-              limits={limits}
-              formRef={form}
-              headingRef={heading}
-              problem={state.problem && words(state.problem)}
-              signInHref={signInHref}
-              onAsk={(email) => void ask(email)}
-              onCode={(code) => dispatch({ type: 'codeEntered', code })}
-              onSave={(event) => void save(event)}
-              onRestart={() => dispatch({ type: 'restart' })}
-              onSupport={() => open('locked-out')}
-            />
-          )}
-        </Col>
-        <Col span={5} stack="col">
-          <Panel title={t('otherWaysTitle')}>
+    <GetBackInFrame
+      signInHref={signInHref}
+      title={t('title')}
+      intro={t('intro')}
+      clock={<Clock />}
+      task={
+        at === 'recovery-link' ? (
+          <RecoveryLinkPart headingRef={heading} token={token} onDead={() => setDeadRecovery(true)} />
+        ) : at === 'appeal' ? (
+          <AppealPart headingRef={heading} />
+        ) : at === 'handle' ? (
+          <HandleRecovery headingRef={heading} signInHref={signInHref} onReset={reset} />
+        ) : at === 'second-step' ? (
+          <SecondStepPart
+            headingRef={heading}
+            waitSeconds={limits?.secondStepWaitSeconds ?? null}
+            signInHref={signInHref}
+            onSupport={() => open('locked-out')}
+          />
+        ) : at === 'locked-out' ? (
+          <SupportPart headingRef={heading} signInHref={signInHref} />
+        ) : (
+          <ResetCard
+            state={state}
+            limits={limits}
+            formRef={form}
+            headingRef={heading}
+            problem={state.problem && words(state.problem)}
+            signInHref={signInHref}
+            onAsk={(email) => void ask(email)}
+            onCode={(code) => dispatch({ type: 'codeEntered', code })}
+            onSave={(event) => void save(event)}
+            onRestart={() => dispatch({ type: 'restart' })}
+            onSupport={() => open('locked-out')}
+          />
+        )
+      }
+      facts={[
+        {
+          key: 'other-ways',
+          title: t('otherWaysTitle'),
+          body: (
             <Rows>
               <li>
                 <Row lead={<Icon name="passkey" small />} name={t('wayPasskey')} onPress={signInSheet} chevron />
@@ -206,8 +196,12 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
                 <Row lead={<Icon name="people" small />} name={t('waySupport')} onPress={() => open('locked-out')} chevron />
               </li>
             </Rows>
-          </Panel>
-          <Panel title={t('someoneTitle')}>
+          ),
+        },
+        {
+          key: 'someone',
+          title: t('someoneTitle'),
+          body: (
             <Rows>
               <li>
                 <Row
@@ -222,8 +216,12 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
                 <Row lead={<Icon name="shield" small />} name={t('official')} href="/help/official-channels" chevron />
               </li>
             </Rows>
-          </Panel>
-          <Panel title={t('resetDoesTitle')}>
+          ),
+        },
+        {
+          key: 'reset-does',
+          title: t('resetDoesTitle'),
+          body: (
             <div>
               <Lines
                 lines={[
@@ -233,10 +231,10 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
                 ]}
               />
             </div>
-          </Panel>
-        </Col>
-      </Grid>
-    </GetBackInFrame>
+          ),
+        },
+      ]}
+    />
   );
 }
 

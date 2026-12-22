@@ -3,7 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { runGh } from './api-budget.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
-import { MONEY_FLAKY_CAUSE_NOTE } from './post-merge-trust.mjs';
+import { isEntry } from '../scripts/is-entry.mjs';
+
+const MONEY_FLAKY_CAUSE_NOTE =
+  'Money step (project-state decision PR #5008): never explained away. Read the failure screenshot from the run first, check for a wrong amount, missing or double payment, duplicate order, or action on the wrong item, and write the cause in this issue before treating it as a test race.';
 
 export const LABELS = { step: 'flaky', test: 'flaky-test' };
 const STEP = /^J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+ #\d+$/;
@@ -91,7 +94,7 @@ function main() {
   console.log(gh(['issue', 'create', ...repo, '--title', issue.title, '--label', issue.label, '--body', issue.body]));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isEntry(import.meta.url)) {
   try {
     main();
   } catch (e) {

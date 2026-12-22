@@ -20,8 +20,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 
-// J-cex-spot-08 on the venue model (row d115, 17 Nov 2026; docs/roadmap/journeys.json; project-state operation-zero/
-// modules/cex-spot/acceptance/journeys.md): a person protects what they hold with stops, an OCO and a bracket on their own
+// J-cex-spot-08 on the venue model (row d115, 17 Nov 2026; docs/roadmap/journeys.json): a person protects what they hold with stops, an OCO and a bracket on their own
 // venue account. One test per step, titled "J-cex-spot-08 #<n>", run in order on one TEST account.
 //
 // INTAFACED holds none of this person's money: with svc-trade's user-venue door on for this file (venueForThisFile), every
@@ -385,7 +384,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     expect(await conditional(s, heldId)).toBeUndefined();
     // The person sees it in Open orders as the venue holds it, and cancels it there: the venue releases exactly the lock.
     const heldRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${heldCloid}"]`);
-    await expect(heldRow.locator('[data-cell="type"]')).toContainText('Stop loss: armed, triggers at 95', { timeout: 20_000 });
+    await expect(heldRow.locator('[data-cell="type"]')).toContainText('Stop loss at 95: armed', { timeout: 20_000 });
     await heldRow.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toBeVisible({ timeout: 45_000 });
     await continueInWallet(page);

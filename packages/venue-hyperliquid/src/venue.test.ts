@@ -2442,6 +2442,39 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
 });
 
 describe('review fixes: nonces, listing, symbols, paging, marks, destinations', () => {
+  // Catches: the five-minute refresh of the listing holding every read of the desk until it ends, so a slow one reads as a venue that is down; types pass.
+  it('while the listing refreshes, reads answer from the last one, for a minute; then they wait for the new one', async () => {
+    const fake = fakeVenue();
+    let now = NOW;
+    const warnings: string[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(now),
+      warn: (message) => warnings.push(message),
+      fetch: fake.fetch,
+    });
+    const listed = async () => (await venue.markets(null)).value.map((m) => m.symbol);
+    const lists = (...names: string[]) => {
+      fake.info.meta = () => ({ universe: [...META.universe, ...names.map((name) => ({ name, szDecimals: 0, maxLeverage: 5 }))] });
+    };
+    const first = await listed();
+    expect(first).toContain('ETH-PERP');
+
+    lists('DOGE');
+    now += 5 * 60_000 + 1_000;
+    expect(await listed()).toEqual(first);
+    await expect.poll(listed).toContain('DOGE-PERP');
+
+    lists('DOGE', 'PEPE');
+    now += 6 * 60_000;
+    expect(await listed()).toContain('PEPE-PERP');
+
+    delete fake.info.meta;
+    now += 5 * 60_000 + 1_000;
+    expect(await listed()).toContain('PEPE-PERP');
+    await expect.poll(() => warnings).toContainEqual(expect.stringMatching(/^venue listing: kept as last read: /));
+  });
+
   it('two instances sharing one nonce source never collide in the same millisecond', async () => {
     const shared = new InMemoryNonceSource();
     const fake = fakeVenue();
@@ -3115,7 +3148,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     { markPx: '866.135', openInterest: '0.0', funding: '0.0' },
   ];
 
-  function hip3Venue() {
+  function hip3Venue(now: number = NOW) {
     const fake = fakeVenue();
     fake.info.perpDexs = () => PERP_DEXS;
     fake.info.metaAndAssetCtxs = (b) =>
@@ -3123,12 +3156,53 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     const venue = new HyperliquidTestnetUserVenue({
       appEnv: 'test',
       fetch: fake.fetch,
-      clock: () => new Date(NOW),
+      clock: () => new Date(now),
       timeoutMs: 50,
       perpDexs: ['xyz'],
     });
     return { fake, venue };
   }
+
+  // Catches: the desk saying a stock, index or commodity market is open while its home market is shut for a night, a weekend, Christmas or an
+  // unpublished holiday, or naming the wrong reopening after a clock change (#16492); the times are data, so no type or schema sees a wrong one.
+  it.each([
+    ['a trading day', '2026-12-22T15:00Z', { NVDA: 'open', SP500: 'open', CL: 'open', GOLD: 'open', SKHX: '2026-12-23T00:01Z' }],
+    ['the daily breaks', '2026-12-23T01:02Z', { NVDA: '2026-12-23T01:05Z', DKNG: '2026-12-23T09:00Z', SP500: 'open' }],
+    ['a normal weekend', '2026-12-19T12:00Z', { NVDA: '2026-12-21T01:05Z', SP500: '2026-12-20T23:00Z', CL: '2026-12-20T23:00Z' }],
+    ['before the early close', '2026-12-24T17:59Z', { NVDA: 'open', SP500: 'open', CL: 'open', EUR: 'unknown' }],
+    ['after the stock close', '2026-12-24T18:00Z', { NVDA: '2026-12-28T01:05Z', DKNG: '2026-12-28T09:00Z', SP500: 'open', CL: 'open' }],
+    ['between futures closes', '2026-12-24T18:30Z', { SP500: '2026-12-27T23:00Z', CL: 'open', GOLD: 'unknown' }],
+    ['Christmas Day', '2026-12-25T15:00Z', { NVDA: '2026-12-28T01:05Z', SP500: '2026-12-27T23:00Z', GOLD: '2026-12-27T23:00Z' }],
+    ['the reopening', '2026-12-28T01:05Z', { NVDA: 'open', SP500: 'open', CL: 'open', SKHX: 'open' }],
+    [
+      'the weekend clocks go forward',
+      '2027-03-13T12:00Z',
+      { NVDA: '2027-03-15T00:05Z', SP500: '2027-03-14T22:00Z', CL: '2027-03-14T22:00Z' },
+    ],
+    ['the weekend clocks go back', '2027-11-06T12:00Z', { NVDA: '2027-11-08T01:05Z', SP500: '2027-11-07T23:00Z' }],
+    ['a holiday with unpublished futures hours', '2027-01-18T15:00Z', { NVDA: '2027-01-19T01:05Z', SP500: 'unknown', SKHX: 'unknown' }],
+    ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown' }],
+  ])('markets: home-market hours on %s (%s)', async (_name, at, expected) => {
+    const coins = [...Object.keys(expected), 'CORN'];
+    const { fake, venue } = hip3Venue(Date.parse(at));
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz'
+        ? [
+            { universe: coins.map((coin) => ({ name: `xyz:${coin}`, szDecimals: 3, maxLeverage: 10 })), collateralToken: 0 },
+            coins.map(() => ({ markPx: '100', openInterest: '1', funding: '0.0' })),
+          ]
+        : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    const listed = (await venue.markets(null)).value;
+    const said = coins.map((coin) => {
+      const { session } = listed.find((m) => m.symbol === `xyz:${coin}-PERP`)!;
+      if (!session.known) return [coin, 'unknown'];
+      return [
+        coin,
+        session.value.state === 'open' ? 'open' : (session.value.reopensAt?.toISOString().replace(':00.000Z', 'Z') ?? 'no time'),
+      ];
+    });
+    expect(Object.fromEntries(said)).toEqual({ ...expected, CORN: 'unknown' });
+  });
 
   // Catches: one HIP-3 dex's failed read throwing away every perpetual's price, so BTC-PERP shows no price; each read alone passes its own test.
   it("perpetual prices: a named DEX whose read fails is left out, and the main DEX's prices still come (intafaced#15401)", async () => {
@@ -3169,6 +3243,43 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(tsla.listedBy).toEqual({ known: true, value: { kind: 'hip3', name: 'XYZ' } });
     expect(listed.find((m) => m.symbol === 'xyz:HOOD-PERP')!.marginModes).toEqual(['isolated']);
     expect(tsla.marginModes).toEqual(['cross', 'isolated']);
+  });
+
+  // Catches: predictedFundings lists only the main DEX, so reading funding there alone leaves every stock and gold perp at "—" (intafaced#16416).
+  it("markets: a named DEX's perp carries the funding and open interest its own context publishes; a zero rate is zero, not unknown", async () => {
+    const { fake, venue } = hip3Venue();
+    const contexts = [{ ...XYZ_CTXS[0] }, { ...XYZ_CTXS[1], funding: '-0.00000625' }, ...XYZ_CTXS.slice(2)];
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, contexts] : [META, [{ markPx: '60000', funding: '0.0000125' }, { markPx: '2010' }, { markPx: '1' }]];
+    const nextFundingAt = new Date((Math.floor(NOW / 3_600_000) + 1) * 3_600_000);
+    const listed = (await venue.markets(null)).value;
+    const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!;
+    expect(of('xyz:TSLA-PERP').funding).toEqual({ known: true, value: { rate: a('0'), intervalSeconds: 3600, nextFundingAt } });
+    expect(of('xyz:HOOD-PERP').funding).toEqual({ known: true, value: { rate: a('-0.00000625'), intervalSeconds: 3600, nextFundingAt } });
+    expect(of('BTC-PERP').funding).toEqual({ known: false });
+    expect(of('xyz:TSLA-PERP').openInterest).toEqual({
+      known: true,
+      value: { size: a('51.352'), capSize: null, capNotional: { known: true, value: a('50000000') } },
+    });
+    expect(of('xyz:HOOD-PERP').openInterest).toEqual({
+      known: true,
+      value: { size: a('0.626'), capSize: null, capNotional: { known: false } },
+    });
+  });
+
+  // Catches: one unreadable cap or rate on a named DEX throwing out of the listing, so every stock and gold perp leaves the app; the
+  // wire is untyped JSON, and the main DEX's bad-figure test never reaches a named DEX's context or its cap (intafaced#16416).
+  it("markets: a named DEX's funding, open interest or cap that is missing or not a decimal is not known, and its market stays listed", async () => {
+    const { fake, venue } = hip3Venue();
+    fake.info.perpDexs = () => [...PERP_DEXS.slice(0, 2), { ...PERP_DEXS[2], assetToStreamingOiCap: [['xyz:TSLA', 'NaN']] }];
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz'
+        ? [XYZ_META, [{ ...XYZ_CTXS[0], funding: '1e-5' }, { markPx: '71.0', openInterest: '0.626' }, ...XYZ_CTXS.slice(2)]]
+        : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    const listed = (await venue.markets(null)).value;
+    const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!;
+    expect([of('xyz:TSLA-PERP').funding, of('xyz:HOOD-PERP').funding]).toEqual([{ known: false }, { known: false }]);
+    expect(of('xyz:TSLA-PERP').openInterest).toMatchObject({ value: { size: a('51.352'), capNotional: { known: false } } });
   });
 
   it('an order on a HIP-3 market signs its DEX asset id: 100000 + DEX index × 10000 + its index in the DEX', async () => {
@@ -3621,6 +3732,41 @@ describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', 
     await readAll();
     expect(count(fake, 'userFillsByTime')).toBe(fillsBefore + 1);
     expect(count(fake, 'recentTrades')).toBe(1);
+  });
+
+  // Catches: each order reading the account twice, once while the venue still answers it and again after, so two closes in one
+  // minute spend the box's weight and the desk can't show their fills.
+  it('a desk that polls while the venue answers an order reads its fills and open orders again once, after the answer', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [];
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let sent = () => {};
+    const sending = new Promise<void>((resolve) => (sent = resolve));
+    const send = fake.fetch;
+    fake.fetch = async (url, init) => {
+      if (url.endsWith('/exchange')) {
+        sent();
+        await answered;
+      }
+      return send(url, init);
+    };
+    const venue = sharedVenue(fake, () => NOW);
+    const poll = async () => {
+      await venue.fills(account, new Date(NOW - 60_000));
+      await venue.openOrders(account);
+    };
+    await poll();
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid: prepared.venueClientOrderId } }));
+    const submitted = venue.submit(prepared, await sign(ownerKey, prepared));
+    await sending;
+    await poll();
+    answer();
+    await submitted;
+    await poll();
+    await poll();
+    expect([count(fake, 'userFillsByTime'), count(fake, 'frontendOpenOrders')]).toEqual([2, 2]);
   });
 
   it('fills: desks asking from moments a few seconds apart share one read of the hour, and each gets only its own fills since (#11041)', async () => {

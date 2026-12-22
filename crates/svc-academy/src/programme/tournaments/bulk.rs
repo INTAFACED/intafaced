@@ -2,9 +2,7 @@ use service_kit::s2s::js_length;
 use service_kit::schema::js_trim;
 
 use super::calendar::assert_score_window_open;
-use super::ladder::{
-    SeasonRecord, SeasonStatus, StandingRecord, assert_may_write_score, assert_score, js_num,
-};
+use super::ladder::{SeasonRecord, SeasonStatus, assert_may_write_score, assert_score};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScorePatch {
@@ -148,49 +146,6 @@ pub fn validate_bulk_score_write(input: &BulkInput<'_>) -> BulkScoreResult {
     BulkScoreResult::Ok { patches: out }
 }
 
-pub fn apply_bulk_score_patches(
-    season_id: &str,
-    existing: &[StandingRecord],
-    patches: &[ScorePatch],
-    now: i64,
-) -> Result<Vec<StandingRecord>, super::ladder::TournamentError> {
-    let mut by_user: Vec<StandingRecord> = Vec::new();
-    for r in existing.iter().filter(|r| r.season_id == season_id) {
-        match by_user.iter_mut().find(|x| x.user_id == r.user_id) {
-            Some(slot) => *slot = r.clone(),
-            None => by_user.push(r.clone()),
-        }
-    }
-    for p in patches {
-        let row = StandingRecord {
-            season_id: season_id.to_owned(),
-            user_id: p.user_id.clone(),
-            score: assert_score(p.score)?,
-            updated_at: now,
-        };
-        match by_user.iter_mut().find(|x| x.user_id == p.user_id) {
-            Some(slot) => *slot = row,
-            None => by_user.push(row),
-        }
-    }
-    Ok(by_user)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BulkScoreSummary {
-    pub accepted: usize,
-    pub refused: bool,
-    pub reason: Option<&'static str>,
-}
-
-pub fn summarize_bulk_score_result(r: &BulkScoreResult) -> BulkScoreSummary {
-    BulkScoreSummary {
-        accepted: bulk_accepted_count(r),
-        refused: is_bulk_score_refused(r),
-        reason: bulk_refuse_reason(r),
-    }
-}
-
 pub fn is_bulk_score_ok(r: &BulkScoreResult) -> bool {
     matches!(r, BulkScoreResult::Ok { .. })
 }
@@ -248,56 +203,6 @@ pub fn bulk_score_board_card(r: &BulkScoreResult) -> BulkBoardCard {
     }
 }
 
-pub fn bulk_score_export_header() -> &'static str {
-    "status,accepted,reason"
-}
-
-pub fn bulk_score_export_line(r: &BulkScoreResult) -> String {
-    let c = bulk_score_board_card(r);
-    format!(
-        "{},{},{}",
-        if c.ok { "ok" } else { "refuse" },
-        c.accepted,
-        c.reason.unwrap_or_default()
-    )
-}
-
-pub fn bulk_score_export_text(r: &BulkScoreResult) -> String {
-    [
-        bulk_score_export_header().to_owned(),
-        bulk_score_export_line(r),
-    ]
-    .join("\n")
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BulkExportLine {
-    pub status: String,
-    pub accepted: f64,
-    pub reason: String,
-}
-
-pub fn parse_bulk_score_export_line(line: &str) -> Option<BulkExportLine> {
-    let t = js_trim(line);
-    if t.is_empty() || t == bulk_score_export_header() {
-        return None;
-    }
-    let parts: Vec<&str> = t.split(',').collect();
-    let (status, accepted) = (js_trim(parts.first()?), js_num(parts.get(1)?));
-    let reason = parts.get(2..).unwrap_or_default().join(",");
-    if status != "ok" && status != "refuse" {
-        return None;
-    }
-    if !accepted.is_finite() || accepted < 0.0 {
-        return None;
-    }
-    Some(BulkExportLine {
-        status: status.to_owned(),
-        accepted: accepted.floor(),
-        reason: js_trim(&reason).to_owned(),
-    })
-}
-
 pub fn bulk_score_status_line(r: &BulkScoreResult) -> String {
     let c = bulk_score_board_card(r);
     format!(
@@ -306,73 +211,6 @@ pub fn bulk_score_status_line(r: &BulkScoreResult) -> String {
         c.accepted,
         if c.refused { "1" } else { "0" }
     )
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BulkStatus {
-    pub ok: bool,
-    pub accepted: f64,
-    pub refused: bool,
-}
-
-pub fn parse_bulk_score_status_line(line: &str) -> Option<BulkStatus> {
-    let v = super::ladder::match_fields(line, &["ok", "accepted", "refused"])?;
-    let [ok, accepted, refused] = v.as_slice() else {
-        return None;
-    };
-    let bit = |s: &str| (s == "0" || s == "1").then_some(s == "1");
-    if !super::ladder::is_digits(accepted) {
-        return None;
-    }
-    Some(BulkStatus {
-        ok: bit(ok)?,
-        accepted: js_num(accepted),
-        refused: bit(refused)?,
-    })
-}
-
-pub fn bulk_score_status_line_matches(r: &BulkScoreResult) -> bool {
-    let Some(p) = parse_bulk_score_status_line(&bulk_score_status_line(r)) else {
-        return false;
-    };
-    let c = bulk_score_board_card(r);
-    #[expect(clippy::cast_precision_loss, reason = "a patch count, at most 500")]
-    let accepted = c.accepted as f64;
-    p.ok == c.ok && p.accepted == accepted && p.refused == c.refused
-}
-
-#[expect(clippy::cast_precision_loss, reason = "a patch count, at most 500")]
-fn accepted_f(r: &BulkScoreResult) -> f64 {
-    bulk_accepted_count(r) as f64
-}
-
-pub fn bulk_accepted_in_range(r: &BulkScoreResult, min: f64, max: f64) -> bool {
-    if !min.is_finite() || !max.is_finite() || min > max {
-        return false;
-    }
-    let n = accepted_f(r);
-    n >= min && n <= max
-}
-
-pub fn bulk_accepted_at_least(r: &BulkScoreResult, n: f64) -> bool {
-    n.is_finite() && accepted_f(r) >= n
-}
-
-pub fn count_bulk_score_export_data_lines(text: &str) -> usize {
-    text.split('\n')
-        .map(js_trim)
-        .filter(|l| !l.is_empty() && *l != bulk_score_export_header())
-        .count()
-}
-
-pub fn bulk_score_export_has_header(text: &str) -> bool {
-    js_trim(text.split('\n').next().unwrap_or("")) == bulk_score_export_header()
-}
-
-pub fn bulk_score_export_round_trip_ok(r: &BulkScoreResult) -> bool {
-    let text = bulk_score_export_text(r);
-    text.split('\n').filter(|l| !l.is_empty()).count()
-        == 1 + count_bulk_score_export_data_lines(&text)
 }
 
 #[cfg(test)]
@@ -448,30 +286,11 @@ mod tests {
         let BulkScoreResult::Ok { patches } = &v else {
             panic!("expected ok");
         };
-        let rows =
-            apply_bulk_score_patches("s1", &[], patches, t("2026-08-05T00:00:00.000Z")).unwrap();
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows.iter().find(|r| r.user_id == "b").unwrap().score, 20);
-        assert_eq!(
-            summarize_bulk_score_result(&v),
-            BulkScoreSummary {
-                accepted: 2,
-                refused: false,
-                reason: None
-            }
-        );
+        assert_eq!(patches, &p);
         assert!(is_bulk_score_ok(&v));
         let u = one("u", 1.0);
         let refused =
             validate_bulk_score_write(&BulkInput::status_only(SeasonStatus::Frozen, "s1", &u));
-        assert_eq!(
-            summarize_bulk_score_result(&refused),
-            BulkScoreSummary {
-                accepted: 0,
-                refused: true,
-                reason: Some("season_not_live")
-            }
-        );
         assert!(!is_bulk_score_ok(&refused));
     }
 
@@ -505,18 +324,6 @@ mod tests {
         let card = bulk_score_board_card(&refused);
         assert!(!card.ok);
         assert_eq!(card.reason, Some("season_not_live"));
-        assert_eq!(bulk_score_export_header(), "status,accepted,reason");
-        assert_eq!(bulk_score_export_line(&refused), "refuse,0,season_not_live");
-        assert_eq!(
-            parse_bulk_score_export_line("ok,2,"),
-            Some(BulkExportLine {
-                status: "ok".to_owned(),
-                accepted: 2.0,
-                reason: String::new()
-            })
-        );
-        assert_eq!(parse_bulk_score_export_line("status,accepted,reason"), None);
-        assert!(bulk_score_export_text(&refused).contains("refuse"));
     }
 
     #[test]
@@ -526,16 +333,6 @@ mod tests {
         assert!(is_bulk_score_ok(&ok));
         let line = bulk_score_status_line(&ok);
         assert!(line.starts_with("ok=1 accepted=") && line.ends_with(" refused=0"));
-        assert!(parse_bulk_score_status_line(&line).is_some());
-        assert!(bulk_score_status_line_matches(&ok));
-        assert_eq!(parse_bulk_score_status_line("nope"), None);
-        let text = bulk_score_export_text(&ok);
-        assert!(bulk_score_export_has_header(&text));
-        assert_eq!(count_bulk_score_export_data_lines(&text), 1);
-        assert!(bulk_score_export_round_trip_ok(&ok));
-        assert!(bulk_accepted_in_range(&ok, 0.0, 10.0));
-        assert!(!bulk_accepted_in_range(&ok, 10.0, 0.0));
-        assert!(bulk_accepted_at_least(&ok, 1.0));
     }
 
     #[test]
@@ -543,7 +340,6 @@ mod tests {
         let refused =
             validate_bulk_score_write(&BulkInput::status_only(SeasonStatus::Live, "s1", &[]));
         assert!(is_bulk_score_refused(&refused));
-        assert!(bulk_score_status_line_matches(&refused));
         assert!(bulk_score_status_line(&refused).contains("refused=1"));
     }
 }

@@ -47,7 +47,7 @@ function service(caps: ViewCaps) {
 
 async function desk(caps: ViewCaps = { personal: 2, shared: 2 }) {
   const support = service(caps);
-  const router = createSupportRouter(support, undefined, undefined, support);
+  const router = createSupportRouter(support, undefined, support);
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read']) => router.createCaller(await ctx(userId, scopes));
   const lead = await as(LEAD);
   await lead.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-views' });

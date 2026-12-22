@@ -39,7 +39,6 @@ function desk(bank: 'answers' | 'down' = 'answers', policy: string | null = null
   const router = createSupportRouter(
     support,
     undefined,
-    undefined,
     support,
     undefined,
     undefined,

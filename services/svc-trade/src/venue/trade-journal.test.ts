@@ -618,6 +618,62 @@ describe('trade journal: the read and its own record', () => {
     return tradeJournalSchema.parse(outcome.journal);
   }
 
+  // Catches: one exit counted twice after a same-time reopen. Existing ties stay on one side or start with an empty journal.
+  it.each(['long', 'short'] as const)('pairs the %s exit before the reopen, including a saved pairing and a split close', async (side) => {
+    const long = side === 'long';
+    const open = long ? 'buy' : 'sell';
+    const close = long ? 'sell' : 'buy';
+    const held = a(long ? '1' : '-1');
+    const common = { symbol: 'BTC-PERP', price: a('100'), amount: a('1'), venueFee: a('0.01') };
+    const first = fill({ ...common, fillId: 'z', side: open, positionBefore: a('0'), filledAt: at('10:00:00') });
+    const reopen = { ...first, fillId: 'a', filledAt: at('10:00:20') };
+    const exit = fill({
+      ...common,
+      fillId: 'exit',
+      side: close,
+      price: a('105'),
+      positionBefore: held,
+      realisedPnl: a(long ? '5' : '-5'),
+      filledAt: reopen.filledAt,
+    });
+    const last = { ...exit, fillId: 'last', filledAt: at('10:00:25') };
+    const store = new InMemoryTradeJournalStore();
+    const reply =
+      <T>(value: T) =>
+      async () => ({ venueId: 'hl-test', asOf: clock, value });
+    const read = (fills: UserVenueFill[], flat: boolean) =>
+      readTradeJournal(
+        deps(
+          venue({
+            fills: reply(fills),
+            positions: reply(flat ? [] : [partial<UserVenuePosition>({ symbol: common.symbol, side, size: common.amount })]),
+            fundingPayments: reply([]),
+            orderHistory: reply([]),
+          }),
+          store,
+        ),
+        input,
+        'user-1',
+      );
+    await read([reopen, { ...exit, filledAt: at('10:00:21') }], true);
+    const again = await read([first, reopen, exit], false);
+    expect(again.trades.map((t) => t.fillIds)).toEqual([['z', 'exit']]);
+    expect(again.totals).toMatchObject({ count: 1, netPnl: long ? '4.98' : '-5.02' });
+    const both = await read([first, exit, reopen, last], true);
+    expect(both.trades.map((t) => t.fillIds)).toEqual([
+      ['a', 'last'],
+      ['z', 'exit'],
+    ]);
+    expect(both.totals).toMatchObject({ count: 2, netPnl: long ? '9.96' : '-10.04' });
+    const part = { ...exit, amount: a('0.4'), fillId: 'part' };
+    const rest = { ...exit, amount: a('0.6'), positionBefore: a(long ? '0.6' : '-0.6') };
+    const split = roundTrips([first, reopen, rest, part, last], new Map());
+    expect(split.map((t) => t.parts.map((p) => p.fillId))).toEqual([
+      ['z', 'part', 'exit'],
+      ['a', 'last'],
+    ]);
+  });
+
   it('returns every closed perpetual trade, newest closed first, with the actual and disciplined totals', async () => {
     const j = tradeJournalSchema.parse(await readTradeJournal(deps(venue()), input, 'user-1'));
     expect(j.trades.map((t) => [t.symbol, t.netPnl, t.source, t.storedAt])).toEqual([

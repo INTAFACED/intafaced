@@ -18,11 +18,13 @@ import {
   Skel,
   Switch,
   OnlyOn,
+  PaneEmpty,
   useAppProduct,
 } from '@intafaced/ui/app';
 import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useRestart } from '../../../shared/chart-binding';
+import { keyOf } from '../../../shared/object-key';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource, type Resource } from '../../../shared/resource';
@@ -31,7 +33,19 @@ import { useSession } from '../../session';
 import { StateNote } from './activity-app';
 import { DormancyNotice } from './DormancyNotice';
 import { EntryPanel, EntrySheet } from './ActivityEntry';
-import { ActivityEmpty, ConnectNote, OnItsWay, useArriving } from './ActivityEmpty';
+import { ActivityEmpty, ConnectNote, DeskEmpty, OnItsWay, useArriving } from './ActivityEmpty';
+import {
+  DeskExports,
+  DeskFilters,
+  DeskFrame,
+  DeskKinds,
+  DeskLedger,
+  DeskSummary,
+  DeskTable,
+  RecordPane,
+  relatedOf,
+  useSlashSearch,
+} from './ActivityDesk';
 import { FilterChips, FilterRow, FiltersSheet, RangeFields, useAccountOptions, type Narrow } from './ActivityFilters';
 import { ActivityTable, type Section } from './ActivityTable';
 import { StatementSheet } from './StatementSheet';
@@ -39,11 +53,13 @@ import { useActivityExport, type Exporter } from './activity-export';
 import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, type Entry, type T } from './activity-entries';
 import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
+import type { ActivityVisit } from './activity-return';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
 import { assetFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
 import { dec, navigate, refusalCopy, roundScaled, toFixedString, type ActivityFeed } from './deps';
 import { lastFullMonth } from './statement-model';
+import { NO_FIGURE } from '../../../shared/money';
 
 const PAGE = 50;
 const WANT_ROWS = 10;
@@ -73,7 +89,9 @@ type Effect = (typeof EFFECTS)[number];
 
 function effectOf(entry: Entry, effects: Readonly<Record<string, string>> | null): string | null {
   const effect = entry.taxKind === null ? null : effects?.[entry.taxKind]?.trim() || null;
-  const buys = (entry.kind === 'trade' || entry.kind === 'convert') && entry.sign === '−' && isMoney(entry.money.asset);
+  const detail = entry.line?.detail;
+  const bought = detail?.kind === 'trade' ? detail.side === 'buy' : entry.sign === '−';
+  const buys = (entry.kind === 'trade' || entry.kind === 'convert') && bought && isMoney(entry.money.asset);
   return effect === 'disposal' && buys ? 'neutral' : effect;
 }
 const effectName = (effect: string | null, t: T): string =>
@@ -111,6 +129,8 @@ export function ActivityBoard({
   unit,
   csv,
   onNote,
+  returning = null,
+  remember,
   notice = null,
 }: {
   search: string;
@@ -122,6 +142,8 @@ export function ActivityBoard({
   unit: string;
   csv: (rows: readonly Entry[]) => { count: number; make: () => string };
   onNote: (id: string, text: string) => void;
+  returning?: ActivityVisit | null;
+  remember?: (visit: ActivityVisit) => void;
   notice?: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
@@ -129,9 +151,12 @@ export function ActivityBoard({
   const { hideBalances: hidden, timeZone } = usePreferences();
   const wide = useAppProduct() === 'desktop';
   const [sheet, setSheet] = useState<'filters' | 'export' | 'statement' | null>(null);
-  const [byTax, setByTax] = useState(false);
-  const [limit, setLimit] = useState(PAGE);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [byTax, setByTax] = useState(returning?.byTax ?? false);
+  const [limit, setLimit] = useState(returning?.limit ?? PAGE);
+  const [picked, setPicked] = useState<string | null>(returning?.entry ?? null);
+  const focus = useRef(returning?.href);
+  const searchField = useRef<HTMLInputElement | null>(null);
+  useSlashSearch(searchField);
 
   const chip = chipOf(tabFromSearch(search));
   const asset = assetFromSearch(search);
@@ -154,6 +179,7 @@ export function ActivityBoard({
     setWas(key);
     setLimit(PAGE);
     setPicked(null);
+    focus.current = undefined;
     pages.current = 0;
   }
   const now = Date.now();
@@ -178,24 +204,27 @@ export function ActivityBoard({
   });
 
   const filled = fill ? (rows.find((entry) => entry.fills.includes(fill))?.id ?? null) : null;
-  const reach = filled ? Math.max(limit, rows.findIndex((entry) => entry.id === filled) + 1) : limit;
+  const target = (wide && picked) || filled;
+  const reach = target ? Math.max(limit, rows.findIndex((entry) => entry.id === target) + 1) : limit;
   const shown = rows.slice(0, reach);
   const open = picked ?? filled ?? (wide ? (shown[0]?.id ?? null) : null);
-  const entry = open === '' ? null : (shown.find((one) => one.id === open) ?? (wide ? (shown[0] ?? null) : null));
+  const entry = open === '' ? null : (shown.find((one) => one.id === open) ?? null);
 
   const taxRead = useResource((signal) => api.call(BANK_ACTIVITY_TAX_EFFECTS, {}, { signal }), 'activity-tax-effects');
   const effects = taxRead.resource.status === 'ready' ? taxRead.resource.data.effects : null;
 
   const words = { today: t('Today'), yesterday: t('Yesterday') };
   const when = (iso: string) => whenOf(iso, timeZone, words, now);
+  const money = (value: string | null | undefined, sign: '+' | '−') =>
+    value === null || value === undefined
+      ? NO_FIGURE
+      : hidden
+        ? '••••'
+        : `${/^0*(\.0*)?$/.test(value) ? '' : sign}${moneyText(toFixedString(roundScaled(dec(value) ?? 0n, 2), 2))}`;
   const zone = zoneWord(timeZone, now);
   const monthTitle = t('so far', { month: monthName(month) });
   const kept = useRef<ReturnType<typeof monthFigures> | null>(null);
-  if (whole && read.state === 'ready')
-    kept.current = monthFigures(
-      entries.filter((one) => monthOf(one.at, timeZone) === month),
-      unit,
-    );
+  if (whole && read.state === 'ready') kept.current = monthFigures(entries, unit, (at) => monthOf(at, timeZone) === month);
   const figures = kept.current;
 
   const onAsset = (next: string | null) => navigate(tabHref(chip, next));
@@ -238,6 +267,35 @@ export function ActivityBoard({
       aside={empty ? undefined : read.asOf ? t('Times in', { zone, time: when(read.asOf).time }) : t('Times only', { zone })}
     />
   );
+  if (empty && wide)
+    return (
+      <DeskEmpty
+        bySource={bySource}
+        connect={read.connect}
+        unit={unit}
+        arriving={arriving}
+        hidden={hidden}
+        notice={notice}
+        summary={
+          <DeskSummary
+            title={t('Activity')}
+            words={bySource ? t('Words') : t('Words ledger')}
+            aside={t('Times only', { zone })}
+            monthTitle={monthTitle}
+            figures={figures}
+            unit={unit}
+            money={money}
+            counts={{ all: '0', trades: '0', orders: '0', deposits: '0', transfers: '0', fees: '0' }}
+            entries={entries}
+            dayOf={when}
+            now={now}
+            zone={timeZone}
+            connect={read.connect}
+            partial={false}
+          />
+        }
+      />
+    );
   if (empty)
     return (
       <>
@@ -251,12 +309,6 @@ export function ActivityBoard({
   const view = entry
     ? { entry, when: when(entry.at), zone, tax: effects ? effectName(effectOf(entry, effects), t) : null, test, hidden, onNote }
     : null;
-  const money = (value: string | null | undefined, sign: '+' | '−') =>
-    value === null || value === undefined
-      ? '—'
-      : hidden
-        ? '••••'
-        : `${/^0*(\.0*)?$/.test(value) ? '' : sign}${moneyText(toFixedString(roundScaled(dec(value) ?? 0n, 2), 2))}`;
 
   let list: ReactNode;
   if (rows.length > 0)
@@ -265,11 +317,14 @@ export function ActivityBoard({
         entries={shown}
         sections={byTax && effects ? sectionsOf(shown, effects, t) : null}
         chosen={wide ? (entry?.id ?? null) : null}
-        show={filled}
+        show={focus.current && picked ? picked : filled}
         unit={unit}
         hidden={hidden}
         whenOf={when}
-        onOpen={setPicked}
+        onOpen={(id) => {
+          focus.current = undefined;
+          setPicked(id);
+        }}
       />
     );
   else if (read.state === 'reading' || searching)
@@ -344,6 +399,172 @@ export function ActivityBoard({
     </div>
   ) : null;
 
+  const sheets = (
+    <>
+      {!wide && view ? <EntrySheet {...view} onClose={() => setPicked('')} /> : null}
+      {sheet === 'filters' ? (
+        <FiltersSheet
+          narrow={narrow}
+          accounts={accounts}
+          assets={assets}
+          years={years}
+          count={`${rows.length}${plus}`}
+          trading={bySource}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+      {sheet === 'export' ? (
+        <ExportSheet
+          filters={filters}
+          onFilters={onFilters}
+          count={`${file.count}${plus}`}
+          named={[chip === 'all' ? null : t(CHIP_WORD[chip]), asset].filter((one) => one !== null)}
+          exporter={exporter}
+          lines={feed?.items.length ?? file.count}
+          onClose={() => {
+            exporter.cancel();
+            setSheet(null);
+          }}
+        />
+      ) : null}
+      {sheet === 'statement' ? <StatementSheet onClose={() => setSheet(null)} /> : null}
+    </>
+  );
+  const onFollow = (id: string, href: string) => remember?.({ entry: id, href, filters, byTax, limit: reach });
+  const onReady = (panel: HTMLElement) => {
+    if (!focus.current || panel.closest('[hidden], [inert]')) return;
+    const link = Array.from(panel.querySelectorAll('a')).find((one) => one.getAttribute('href') === focus.current);
+    if (!link) return;
+    focus.current = undefined;
+    if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
+  };
+  if (wide) {
+    const counted = read.state === 'ready';
+    const counts = Object.fromEntries(CHIPS.map((id) => [id, counted ? `${inKind(id).length}${plus}` : NO_FIGURE])) as Record<Chip, string>;
+    const before = (chip === 'fees' && read.fees ? read.fees : entries.filter((one) => inChip(one, chip))).length;
+    const statement = monthName(lastFullMonth(new Date(now)));
+    const deskList =
+      rows.length > 0 ? (
+        <DeskTable
+          entries={shown}
+          sections={byTax && effects ? sectionsOf(shown, effects, t) : null}
+          chosen={entry?.id ?? null}
+          show={focus.current && picked ? picked : filled}
+          unit={unit}
+          hidden={hidden}
+          whenOf={when}
+          money={money}
+          partial={read.part || read.connect || Boolean(read.refused)}
+          more={more}
+          onOpen={(id) => {
+            focus.current = undefined;
+            setPicked(id);
+          }}
+        />
+      ) : (
+        list
+      );
+    const record = view ? (
+      <RecordPane
+        key={keyOf(api)}
+        view={view}
+        related={relatedOf(view.entry, rows)}
+        whenOf={when}
+        unit={unit}
+        onOpen={(id) => {
+          focus.current = undefined;
+          setPicked(id);
+        }}
+        onFollow={(href) => onFollow(view.entry.id, href)}
+        onReady={onReady}
+      />
+    ) : picked && read.state !== 'reading' ? (
+      <PaneEmpty>
+        <span role="status">{t('Entry missing')}</span>
+      </PaneEmpty>
+    ) : null;
+    return (
+      <>
+        <DeskFrame
+          label={t('Activity')}
+          side={
+            <>
+              {record}
+              <DeskExports month={statement} onExport={() => setSheet('export')} onStatement={() => setSheet('statement')} />
+              <TaxSwitch read={taxRead.resource} on={byTax} onChange={setByTax} />
+            </>
+          }
+        >
+          <DeskSummary
+            title={t('Activity')}
+            words={bySource ? t('Words') : t('Words ledger')}
+            aside={read.asOf ? t('Times in', { zone, time: when(read.asOf).time }) : t('Times only', { zone })}
+            monthTitle={monthTitle}
+            figures={figures}
+            unit={unit}
+            money={money}
+            counts={counts}
+            entries={entries}
+            counted={counted ? 'ready' : read.state === 'reading' ? 'reading' : 'unread'}
+            dayOf={when}
+            now={now}
+            zone={timeZone}
+            connect={read.connect}
+            partial={read.part || Boolean(read.refused)}
+          />
+          {notice}
+          {coming.map((one) => (
+            <OnItsWay key={one.id} entry={one} hidden={hidden} />
+          ))}
+          {chip === 'fees' ? <DormancyNotice /> : null}
+          <DeskLedger
+            read={read.state === 'ready' && !read.part && !read.refused && !read.connect ? 'all' : 'some'}
+            keys={rows.length > 0}
+            foot={foot}
+            head={
+              <>
+                <DeskKinds
+                  chip={chip}
+                  counts={counts}
+                  onChoose={(next) => navigate(tabHref(next, asset))}
+                  reveal={(strip) => reveal(strip?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? null)}
+                  tools={
+                    <>
+                      <span className="app-num" data-testid="money-count">
+                        {counted ? `${rows.length}${plus}` : NO_FIGURE}
+                      </span>
+                      <LinkKey onPress={() => setSheet('export')}>
+                        <Icon name="deposit" small />
+                        {t('Export CSV')}
+                      </LinkKey>
+                    </>
+                  }
+                />
+                <DeskFilters
+                  narrow={narrow}
+                  accounts={accounts}
+                  assets={assets}
+                  years={years}
+                  onMore={() => setSheet('filters')}
+                  field={searchField}
+                  shown={counted ? rows.length : null}
+                  before={before}
+                  plus={plus}
+                  chosen={<FilterChips narrow={narrow} accounts={accounts} />}
+                />
+              </>
+            }
+          >
+            {deskList}
+            {read.refused && typeof read.state !== 'object' ? <RefusedPart code={read.refused} /> : null}
+            {read.connect && read.state === 'ready' ? <ConnectNote /> : null}
+          </DeskLedger>
+        </DeskFrame>
+        {sheets}
+      </>
+    );
+  }
+
   return (
     <>
       {head}
@@ -366,7 +587,7 @@ export function ActivityBoard({
               {
                 label: t('Money in, {unit}', { unit }),
                 value: (
-                  <span className={figures && !/^0*(\.0*)?$/.test(figures.in) ? 'app-mask app-gain' : 'app-mask'}>
+                  <span className={figures?.in && !/^0*(\.0*)?$/.test(figures.in) ? 'app-mask app-gain' : 'app-mask'}>
                     {money(figures?.in, '+')}
                   </span>
                 ),
@@ -431,7 +652,22 @@ export function ActivityBoard({
         </section>
       </Col>
       <Col span={4} stack="col">
-        {wide && view ? <EntryPanel {...view} /> : null}
+        {wide && view ? (
+          <EntryPanel
+            key={keyOf(api)}
+            {...view}
+            onFollow={(href) => remember?.({ entry: view.entry.id, href, filters, byTax, limit: reach })}
+            onReady={(panel) => {
+              if (!focus.current || panel.closest('[hidden], [inert]')) return;
+              const link = Array.from(panel.querySelectorAll('a')).find((one) => one.getAttribute('href') === focus.current);
+              if (!link) return;
+              focus.current = undefined;
+              if (document.activeElement === document.body || document.activeElement === document.getElementById('main')) link.focus();
+            }}
+          />
+        ) : wide && picked && read.state !== 'reading' ? (
+          <p role="status">{t('Entry missing')}</p>
+        ) : null}
         <div className="app-actone">
           <Panel surface="ledger" title={t('Statements and exports')} testId="money-exports">
             <Rows>
@@ -458,33 +694,7 @@ export function ActivityBoard({
         </div>
         <TaxSwitch read={taxRead.resource} on={byTax} onChange={setByTax} />
       </Col>
-      {!wide && view ? <EntrySheet {...view} onClose={() => setPicked('')} /> : null}
-      {sheet === 'filters' ? (
-        <FiltersSheet
-          narrow={narrow}
-          accounts={accounts}
-          assets={assets}
-          years={years}
-          count={`${rows.length}${plus}`}
-          trading={bySource}
-          onClose={() => setSheet(null)}
-        />
-      ) : null}
-      {sheet === 'export' ? (
-        <ExportSheet
-          filters={filters}
-          onFilters={onFilters}
-          count={`${file.count}${plus}`}
-          named={[chip === 'all' ? null : t(CHIP_WORD[chip]), asset].filter((one) => one !== null)}
-          exporter={exporter}
-          lines={feed?.items.length ?? file.count}
-          onClose={() => {
-            exporter.cancel();
-            setSheet(null);
-          }}
-        />
-      ) : null}
-      {sheet === 'statement' ? <StatementSheet onClose={() => setSheet(null)} /> : null}
+      {sheets}
     </>
   );
 }

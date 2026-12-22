@@ -159,7 +159,6 @@ function build(sql: TestDatabase['sql']) {
   const router = createSupportRouter(
     support,
     loop,
-    INTERNAL,
     support,
     contactBook,
     attachmentSettings,

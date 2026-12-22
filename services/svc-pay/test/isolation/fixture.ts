@@ -45,6 +45,7 @@ import { createConversionInventory } from '../../src/conversion/inventory.js';
 import { createRegistryReader } from '../../src/registries/read-api.js';
 import { buildPayGuards } from '../../src/seams/registry.js';
 import { UserMoneyService } from '../../src/user-money-service.js';
+import { PostgresProviderTermsStore } from '../../src/provider-terms/store.js';
 import { seedControl, type ControlSeed } from './control-seed.js';
 
 const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
@@ -63,6 +64,7 @@ export const ADMIN_SCOPES = ['admin:read', 'admin:write', 'admin:compliance'];
 
 export const REGISTRY_VENUE_ID = 'binance-spot';
 export const REGISTRY_NETWORK_ID = 'isolation-network';
+export const PROVIDER_TERMS_ID = 'test-isolation-provider';
 
 export type Tag = 'A' | 'B' | 'P' | 'C1' | 'G1' | 'C2' | 'Q' | 'D1';
 
@@ -471,6 +473,18 @@ export async function createWorld(): Promise<World> {
   await sql`
     INSERT INTO pay.network_registry (network_id, display_name, asset_codes, updated_by)
     VALUES (${REGISTRY_NETWORK_ID}, 'Isolation network', '["USDT"]'::jsonb, 'fixture')`;
+
+  await new PostgresProviderTermsStore(sql).save({
+    terms: {
+      providerId: PROVIDER_TERMS_ID,
+      fees: [{ assetCode: 'USD', decimals: 2, percent: '2.9', fixed: '0.3' }],
+      rounding: 'half_up',
+      reserve: { kind: 'none' },
+    },
+    expectedVersion: null,
+    actorId: 'fixture',
+    reason: 'TEST isolation provider',
+  });
 
   const operatorNote = await sql<Array<{ id: string }>>`
     INSERT INTO pay.operator_merchant_notes (merchant_id, body, author_id)

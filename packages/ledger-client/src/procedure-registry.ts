@@ -11,7 +11,7 @@ const part_operator_reverse_record: readonly ProcedureRecord[] = [m_operator_rev
 
 const part_post_recipe_record: readonly ProcedureRecord[] = [m_post_recipe_record.LEDGER_POST_RECIPE];
 
-/** Every call recorded in this package. `procedures/<service>.schema.json` is written from this list. */
+/** Every call recorded in this package. */
 export const LEDGER_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_history_page_record,
   ...part_operator_reverse_record,

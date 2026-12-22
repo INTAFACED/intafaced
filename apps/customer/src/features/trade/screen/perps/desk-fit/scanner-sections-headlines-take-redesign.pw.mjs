@@ -54,7 +54,7 @@ for (const [width, height] of [
     const m = await measure(page);
 
     expect(m.heads.length).toBeGreaterThan(3);
-    for (const head of m.heads) expect(head, head.words).toMatchObject({ size: '15px', weight: '400' });
+    for (const head of m.heads) expect(head, head.words).toMatchObject({ size: '13px', weight: '540' });
 
     expect(m.tip, 'an (i) after Recent headlines').not.toBeNull();
     expect(m.tip.left - m.words.right).toBeGreaterThanOrEqual(2);

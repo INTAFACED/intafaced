@@ -121,6 +121,7 @@ for (const [width, height] of [
     await page.keyboard.press('/');
     await expect(page.locator('input.chart-symbol:focus, .pd-panel-search input:focus')).toHaveCount(0);
     await openList(page);
+    await expect(page.locator('.finder-dialog'), 'with the desk keys off, / alone opens no search').toHaveCount(0);
     await on.click();
     await expect(on).toHaveAttribute('aria-checked', 'true');
     await closeList(page);

@@ -1,9 +1,10 @@
 import { useId, useRef, type ReactNode } from 'react';
-import { DoneSoFar, Door, Icon, Key, Lines, StatusWord, SheetGrab } from '@intafaced/ui/app';
+import { DoneSoFar, Door, Icon, Key, Lines, StatusWord, SheetGrab, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
+import '@intafaced/ui/app/rooms/wayin.css';
 import type { ApiResult } from '../../../shared/api';
 import { useFailureWords } from '../../../shared/failure-words';
 import { useWhenSet } from '../../../shared/outside';
@@ -33,6 +34,7 @@ export function WayInFrame({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const desktop = useAppProduct() === 'desktop';
   useModalDialog(ref);
   useWhenSet(named ?? title, () => {
     if (ref.current?.open && document.activeElement === document.body) heading.current?.focus();
@@ -44,8 +46,8 @@ export function WayInFrame({
       data-room="way-in"
       data-focus-sheet="v2-solid"
       data-testid="way-in"
-      className="app-shell app-sheet app-wi app-plane--glass"
-      data-palette="titanium"
+      className={desktop ? 'app-shell app-sheet app-wi' : 'app-shell app-sheet app-wi app-plane--glass'}
+      data-palette={desktop ? 'trace' : 'titanium'}
       aria-labelledby={named === undefined ? titleId : undefined}
       aria-label={named}
       onCancel={(event) => {

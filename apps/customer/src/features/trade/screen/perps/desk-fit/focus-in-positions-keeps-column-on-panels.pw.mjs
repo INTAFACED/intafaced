@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -6,7 +6,7 @@ useDemoNode();
 test('desk at 1440x900: a field focused and centred in the positions keeps the last column on its panels, the field in view', async ({
   page,
 }) => {
-  await openDesk(page, 1440, 900);
+  await openTradeDesk(page, 1440, 900);
   const ticket = page.getByTestId('perps-ticket');
   await expect(ticket).not.toBeInViewport();
   const field = page.getByTestId('perps-blotter').getByRole('button', { name: 'Panel menu' });

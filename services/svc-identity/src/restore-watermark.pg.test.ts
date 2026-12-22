@@ -145,19 +145,14 @@ if (!available) {
         region: 'DE',
       });
       const started = await auth.startTotpEnrolment(session.userId, password);
-      await auth.confirmTotpEnrolment(
-        session.userId,
-        password,
-        started.secret,
-        totp(started.secret, { at: new Date(Date.now() - 30_000) }),
-      );
+      await auth.confirmTotpEnrolment(session.userId, password, started.secret, totp(started.secret));
       await db.sql`UPDATE users SET updated_at = now() - interval '1 hour' WHERE id = ${session.userId}`;
       const [was] = await db.sql<Array<{ updated_at: Date; totp_last_step: string }>>`
         SELECT updated_at, totp_last_step FROM users WHERE id = ${session.userId}`;
       await auth.proveFreshFactor({
         userId: session.userId,
         sessionId: session.sessionId,
-        totpCode: totp(started.secret),
+        totpCode: totp(started.secret, { at: new Date(Date.now() + 30_000) }),
         purpose: 'signin',
       });
       const [now] = await db.sql<Array<{ updated_at: Date; totp_last_step: string }>>`

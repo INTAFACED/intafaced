@@ -30,7 +30,6 @@ export interface SdkOperation {
   readonly method: string;
   readonly path: string;
   readonly name: string;
-  readonly pyName: string;
   readonly idempotency: boolean;
   readonly pathParams: readonly string[];
   readonly summary: string;
@@ -65,15 +64,6 @@ function pascal(segment: string): string {
     .join('');
 }
 
-function snake(segment: string): string {
-  return segment
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[^A-Za-z0-9]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_|_$/g, '')
-    .toLowerCase();
-}
-
 function pathParams(path: string): string[] {
   return [...path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1] ?? '');
 }
@@ -89,29 +79,23 @@ export function operationsFromSpec(spec: OpenApiDocument): SdkOperation[] {
       if (!op) continue;
       const params = pathParams(path);
       const tsBits = [method];
-      const pyBits = [method];
       for (const segment of path.split('/').filter(Boolean)) {
         if (segment.startsWith('{') && segment.endsWith('}')) {
           const name = segment.slice(1, -1);
           tsBits.push(`By${pascal(name)}`);
-          pyBits.push(`by_${snake(name)}`);
         } else {
           tsBits.push(pascal(segment));
-          pyBits.push(snake(segment));
         }
       }
       const name = tsBits.join('');
-      const pyName = pyBits.join('_');
-      if (names.has(name) || names.has(pyName)) throw new Error(`duplicate SDK operation name: ${name}`);
-      if (BANNED.test(name) || BANNED.test(pyName)) throw new Error(`SDK operation is not a merchant path: ${name}`);
+      if (names.has(name)) throw new Error(`duplicate SDK operation name: ${name}`);
+      if (BANNED.test(name)) throw new Error(`SDK operation is not a merchant path: ${name}`);
       names.add(name);
-      names.add(pyName);
       const declared = (op.parameters ?? []).some((param) => param.in === 'header' && param.name?.toLowerCase() === 'idempotency-key');
       ops.push({
         method: method.toUpperCase(),
         path,
         name,
-        pyName,
         idempotency: method === 'post' || declared,
         pathParams: params,
         summary: (op.summary ?? '').replace(/\s+/g, ' ').trim(),
@@ -184,74 +168,6 @@ ${body}
 `;
 }
 
-function pyDoc(op: SdkOperation): string {
-  const summary = op.summary.replace(/"""/g, "'''");
-  const line = summary ? `${op.method} ${op.path} — ${summary}` : `${op.method} ${op.path}`;
-  return `        """${line}"""`;
-}
-
-function pyCall(op: SdkOperation): string {
-  const call = `self._client.call(
-            "${op.method}",
-            "${op.path}",
-            body=body,
-            query=query,
-            params=params,
-            idempotency=${op.idempotency ? 'True' : 'False'},
-            idempotency_key=idempotency_key,
-            max_retries=max_retries,
-        )`;
-  const kind = pageKind(op);
-  if (kind === null) return `        return ${call}`;
-  const parse = kind === 'payments' ? 'payment_page_from_response' : 'payment_link_page_from_response';
-  return `        response = ${call}
-        return ${parse}(response)`;
-}
-
-export function renderPython(ops: readonly SdkOperation[]): string {
-  const methods = ops
-    .map(
-      (op) => `    def ${op.pyName}(
-        self,
-        *,
-        body=None,
-        query=None,
-        params=None,
-        idempotency_key=None,
-        max_retries=None,
-    )${pageKind(op) === 'payments' ? ' -> PayPaymentPage' : pageKind(op) === 'links' ? ' -> PayPaymentLinkPage' : ''}:
-${pyDoc(op)}
-${pyCall(op)}
-`,
-    )
-    .join('\n');
-  const pageImport = [
-    ops.some((op) => pageKind(op) === 'payments')
-      ? 'from intafaced_pay.payments_page import PayPaymentPage, payment_page_from_response\n'
-      : '',
-    ops.some((op) => pageKind(op) === 'links')
-      ? 'from intafaced_pay.payment_links_page import PayPaymentLinkPage, payment_link_page_from_response\n'
-      : '',
-  ].join('');
-  return `"""Generated from the Payments OpenAPI document. Do not edit.
-
-Regenerate: pnpm exec tsx tooling/scripts/sdk-from-openapi.ts
-"""
-
-from __future__ import annotations
-
-from intafaced_pay.client import PayClient
-${pageImport}
-
-
-class PayOperations:
-    def __init__(self, client: PayClient) -> None:
-        self._client = client
-
-${methods}
-`;
-}
-
 function sortValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortValue);
   if (!value || typeof value !== 'object') return value;
@@ -268,9 +184,7 @@ export function canonicalSpec(spec: unknown): unknown {
 
 const OUTPUTS = {
   specTs: 'packages/sdk-ts/openapi/payments.openapi.json',
-  specPy: 'sdks/python/openapi/payments.openapi.json',
   ts: 'packages/sdk-ts/src/operations.ts',
-  py: 'sdks/python/intafaced_pay/operations.py',
 } as const;
 
 async function format(source: string, filepath: string): Promise<string> {
@@ -296,12 +210,10 @@ async function renderedFiles(spec: OpenApiDocument): Promise<Record<string, stri
   const ops = operationsFromSpec(canonical as OpenApiDocument);
   const specText = await format(`${JSON.stringify(canonical, null, 2)}\n`, OUTPUTS.specTs);
   const ts = await format(renderTypeScript(ops), OUTPUTS.ts);
-  if (BANNED.test(ts) || BANNED.test(renderPython(ops))) throw new Error('generated SDK contains a non-merchant path');
+  if (BANNED.test(ts)) throw new Error('generated SDK contains a non-merchant path');
   return {
     [OUTPUTS.specTs]: specText,
-    [OUTPUTS.specPy]: specText,
     [OUTPUTS.ts]: ts,
-    [OUTPUTS.py]: renderPython(ops),
   };
 }
 

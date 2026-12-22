@@ -32,8 +32,8 @@
   margin: 0;
 }
 .quant-history-body h3 {
-  font-size: 1.0625rem;
-  line-height: 1.375rem;
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
   font-weight: 600;
 }
 .quant-history-body h4 {

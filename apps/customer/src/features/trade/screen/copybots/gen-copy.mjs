@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-const dir = new URL('./', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const dir = fileURLToPath(new URL('./', import.meta.url));
 const files = fs
   .readdirSync(dir)
   .filter((f) => (/\.(tsx|ts)$/.test(f) && !/(test|copy|api|plan|guard|live|desk|refusals)\.tsx?$/.test(f)) || f === 'desk.ts');

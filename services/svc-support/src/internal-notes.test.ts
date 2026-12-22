@@ -57,7 +57,7 @@ async function desk() {
     undefined,
     5,
   );
-  const router = createSupportRouter(support, undefined, undefined, support, undefined, settings);
+  const router = createSupportRouter(support, undefined, support, undefined, settings);
   const as = async (userId: string, scopes: string[]) => router.createCaller(await ctx(userId, scopes));
   const customer = await as(CUSTOMER, CUSTOMER_SCOPES);
   const agent = await as(AGENT, AGENT_SCOPES);
@@ -113,8 +113,6 @@ const READS_NO_REQUEST = [
   'kbSection',
   'kbTopic',
   'kbNeedsSignIn',
-  'deskPolicy',
-  'kbPolicy',
   'categories',
   'officialChannels',
   'create',
