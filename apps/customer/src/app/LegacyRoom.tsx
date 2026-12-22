@@ -38,15 +38,13 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
   '/uc/withdraw/approvals',
 ]);
 
-const OWN_FRAME_ON_DESKTOP = new Set(['/support', '/support/new', '/support/tickets', '/agents/new']);
-
 function roomFrame(area: LegacyArea, path: string, desktop: boolean): string | null {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   if (isAlgoRoom(path)) return 'desk-room algo-room';
   const room = findRoom(route);
   if (room && ['/agents', '/agents/:agentId', '/p2p', '/support/tickets/:ticketId'].includes(room.path)) return null;
-  if (desktop && OWN_FRAME_ON_DESKTOP.has(route)) return null;
+  if (desktop && room?.ownDesktopFrame) return null;
   if (room?.kit) return 'desk-room';
   if (area === 'money' && isBankRoom(path)) return 'bank-room';
   if (area === 'pay') return isPayRoom(path) ? 'pay-room' : 'if-business';

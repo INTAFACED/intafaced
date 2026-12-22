@@ -522,6 +522,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More' as const,
     area: 'more' as const,
     ...(KIT_INDEX_ROOMS.has(slug) ? { kit: true as const } : {}),
+    ...(slug === 'support' ? { ownDesktopFrame: true as const } : {}),
   })),
   {
     path: '/predict/positions',
@@ -585,6 +586,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
     kit: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/agents/runs/:runId',
@@ -684,6 +686,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/support/tickets',
@@ -692,6 +695,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    ownDesktopFrame: true,
   },
   {
     path: '/support/tickets/:ticketId',
