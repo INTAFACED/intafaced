@@ -439,12 +439,7 @@ impl TestDb {
             "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"tax\"",
         )
         .unwrap();
-        let mut ups: Vec<_> = FILES
-            .iter()
-            .filter(|(n, _)| !n.ends_with(".down.sql"))
-            .collect();
-        ups.sort_by_key(|(n, _)| *n);
-        for (_, sql) in ups {
+        for (_, sql) in FILES {
             c.batch_execute(sql).unwrap();
         }
         Some(db)

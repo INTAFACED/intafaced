@@ -285,7 +285,8 @@ export function rewriteSchemaSql(sql: string, fromSchema: string, toSchema: stri
   if (!SAFE_IDENT.test(fromSchema) || !SAFE_IDENT.test(toSchema)) {
     throw new Error(`Unsafe schema rewrite: ${fromSchema} → ${toSchema}`);
   }
-  return sql.replaceAll(`"${fromSchema}"`, `"${toSchema}"`).replace(new RegExp(`\\b${fromSchema}\\.`, 'g'), `${toSchema}.`);
+  const outsideErrorText = new RegExp(`(?<!RAISE EXCEPTION ')\\b${fromSchema}\\.`, 'g');
+  return sql.replaceAll(`"${fromSchema}"`, `"${toSchema}"`).replace(outsideErrorText, `${toSchema}.`);
 }
 
 export function postgresRequired(): boolean {
