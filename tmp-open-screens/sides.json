@@ -1,10 +1,21 @@
 {
-  "name": "before the first cut, and main now",
+  "name": "main, and main with the repaired big app cut #16500",
+  "roles": ["holder-laptop", "holder-phone", "light", "staff", "holds", "restore"],
+  "files": {
+    "holds": "J-cex-spot-10-custodial.pw.mjs",
+    "restore": "J-support-public-08.pw.mjs"
+  },
   "a": {
-    "main": "127b7dd7d246996627f08d87f0966027a6aa3e45"
+    "main": "23f7ccb2a887316d2151f42deab846fc8ae71ccd"
   },
   "b": {
-    "main": "4159bd2681c809502cf85d1c98db2f8616c34190",
-    "cuts": []
+    "main": "23f7ccb2a887316d2151f42deab846fc8ae71ccd",
+    "cuts": [
+      {
+        "pr": 16500,
+        "head": "0e4a55d55ae0e3fade03c73a5de7a6c0ea133d03",
+        "base": "23f7ccb2a887316d2151f42deab846fc8ae71ccd"
+      }
+    ]
   }
 }
