@@ -434,11 +434,57 @@
     outline-offset: -2px;
   }
   & .finder-say {
-    margin: 0;
-    padding: var(--app-sp-2) var(--app-sp-3) var(--app-cmd-sp-hair);
+    display: grid;
+    gap: var(--app-cmd-r-tab);
+    padding: var(--app-cmd-sp-14) var(--app-cmd-sp-10) var(--app-sp-4);
     color: var(--app-text-1);
-    font-size: var(--app-t-body);
-    line-height: var(--app-lh-body);
+    font-size: var(--app-cmd-t-say);
+    font-weight: var(--app-cmd-w-say);
+    line-height: var(--app-cmd-lh-say);
+  }
+  & .finder-say > p {
+    margin: 0;
+  }
+  & .finder-say > .finder-say__about {
+    color: var(--app-text-2);
+    font-size: var(--app-cmd-t-small);
+    font-weight: var(--app-cmd-w-search);
+    line-height: var(--app-cmd-lh-row);
+  }
+  & .finder-dialog .finder-choice {
+    min-block-size: var(--app-cmd-choice-h);
+  }
+  & .finder-dialog .finder-choice .app-row__main {
+    display: grid;
+    gap: var(--app-sp-1);
+  }
+  & .finder-dialog .finder-choice .app-row__name {
+    font-weight: var(--app-cmd-w-choice);
+  }
+  & .finder-choice .app-row__sub {
+    color: var(--app-text-2);
+    font-size: var(--app-cmd-t-small);
+  }
+  & .finder-choice .finder-turns {
+    color: var(--app-cmd-turns);
+  }
+  & .finder-choice .finder-tag {
+    color: var(--app-text-1);
+  }
+  & .finder-choice:hover {
+    background: var(--app-cmd-cap);
+  }
+  & .finder-choice + .finder-option::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    border-block-start: 1px solid var(--app-line);
+  }
+  & .finder-choice + .finder-option:not(.finder-choice) {
+    margin-block-start: calc(2 * var(--app-cmd-sp-13));
+  }
+  & .finder-choice + .finder-option:not(.finder-choice)::before {
+    inset: calc(-1 * var(--app-cmd-sp-13)) var(--app-cmd-sp-10) auto;
   }
   & .finder-value {
     margin-inline-start: auto;

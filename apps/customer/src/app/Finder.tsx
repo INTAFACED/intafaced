@@ -118,7 +118,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Waiting at': 'waiting at {price}',
   'On the desk': '{coin} on Pro Desk',
   'Open on the desk': 'Open on Pro Desk',
-  'Price and chart': '{coin}: price and chart',
+  'Price and chart': '{coin} price and chart',
   'Did you mean': 'Did you mean this?',
   'Go on': 'Go on',
   Review: 'Review',
@@ -217,6 +217,8 @@ type Row = {
   shortcut?: string;
   tag?: string;
   value?: AnswerRow['value'];
+  estimate?: string;
+  effect?: AnswerRow['effect'];
   go?: string;
   completes?: string;
   card?: boolean;
@@ -227,6 +229,7 @@ const inAll = 4;
 const TOP_COINS = 5;
 const OWN_ORDERS_SHOWN = 6;
 const FIGURES = 4;
+const CHOICES_BESIDE_THE_CHART = 3;
 const OWN_POSITIONS_IN_FIGURES = 2;
 const MISS_SETTLE_MS = 1_200;
 
@@ -963,20 +966,21 @@ function SearchPanel({
     if (isSlash) return slashRows;
     if (answer && ask) {
       const seen = ask.coin ? index?.tradable.find((one) => one.coin === ask.coin) : undefined;
-      const see: Row[] = seen
-        ? [
-            {
-              key: `see:${seen.coin}`,
-              group: 'Understood',
-              label: fc.t('Price and chart', { coin: seen.coinName }),
-              hint: '',
-              icon: 'chart',
-              tag: fc.t('Action'),
-              go: fc.t('Go on'),
-              run: () => type(seen.coin.toLowerCase()),
-            },
-          ]
-        : [];
+      const see: Row[] =
+        seen && answer.rows.length <= CHOICES_BESIDE_THE_CHART
+          ? [
+              {
+                key: `see:${seen.coin}`,
+                group: 'Understood',
+                label: fc.t('Price and chart', { coin: seen.coinName }),
+                hint: '',
+                icon: 'chart',
+                tag: t('Open'),
+                go: t('Open'),
+                run: () => type(seen.coin.toLowerCase()),
+              },
+            ]
+          : [];
       return [
         ...answer.rows.map((one) => rowOf(one, one.act.do === 'type' ? 'Try' : 'Understood')),
         ...see,
@@ -1274,22 +1278,25 @@ function SearchPanel({
     : shownGroups.map((group) => ({ group, key: group, rows: visible.filter((row) => row.group === group), note: noteOf(group) }));
   const lateNotes =
     desktop && words.length && !isSlash && !understood(ask) ? [noteOf('Markets'), noteOf('Help')].filter((note) => note !== null) : [];
+  const said = answer?.note ?? null;
   const labelOf = (group: Group) => (group === 'Quick actions' ? fc.t('Quick actions') : isOwnGroup(group) ? fc.t(group) : t(group));
   const results = (
     <ul id={id} role="listbox" aria-label={t('Search results')}>
-      {sections.map(({ group, key, rows: inGroup, note }) => {
+      {sections.map(({ group, key, rows: inGroup, note }, order) => {
         if (!inGroup.length && !note) return null;
         const kindEntry = whole ? undefined : KINDS.find((k) => k.group === group);
         const all = words.length && kindEntry ? counts[kindEntry.id] : 0;
         return (
           <li key={key} role="presentation">
-            <div className="tb-group-title finder-group" role="presentation">
-              {labelOf(group)}
-              {chosen === 'all' && kindEntry && all > inAll && (
-                <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
-              )}
-              {inGroup[0]?.card && fromVenue && <CardRanges range={range} onChoose={setRange} />}
-            </div>
+            {said && order === 0 ? null : (
+              <div className="tb-group-title finder-group" role="presentation">
+                {labelOf(group)}
+                {chosen === 'all' && kindEntry && all > inAll && (
+                  <PanelLink onPress={() => pick(kindEntry.id)}>{t('All {count}', { count: String(all) })}</PanelLink>
+                )}
+                {inGroup[0]?.card && fromVenue && <CardRanges range={range} onChoose={setRange} />}
+              </div>
+            )}
             <ul role="presentation" className="app-rows">
               {inGroup.map((row) => {
                 drawn += 1;
@@ -1303,12 +1310,15 @@ function SearchPanel({
                     aria-describedby={
                       row.market && !row.card
                         ? undefined
-                        : [row.hint || row.card ? `${id}-${position}-where` : '', row.tag ? `${id}-${position}-tag` : '']
+                        : [
+                            row.hint || row.effect || row.card ? `${id}-${position}-where` : '',
+                            row.estimate || row.tag ? `${id}-${position}-tag` : '',
+                          ]
                             .filter(Boolean)
                             .join(' ') || undefined
                     }
                     aria-selected={position === at}
-                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
+                    className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : row.estimate ? ' app-row--one finder-choice' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
                     onMouseMove={() => {
                       if (at !== position && !unpicked && !actions.current?.open) setActive(position);
@@ -1345,9 +1355,11 @@ function SearchPanel({
                           <span className="app-row__name" lang={row.lang}>
                             {row.label}
                           </span>
-                          {row.hint ? (
+                          {row.hint || row.effect ? (
                             <small className="app-row__sub" id={`${id}-${position}-where`}>
                               {row.hint}
+                              {row.hint && row.effect ? ' · ' : null}
+                              {row.effect ? <span className={row.effect.turns ? 'finder-turns' : undefined}>{row.effect.text}</span> : null}
                             </small>
                           ) : null}
                         </span>
@@ -1356,9 +1368,9 @@ function SearchPanel({
                           <span className={`finder-value app-num${trendClass(row.value.trend)}`} data-money>
                             {row.value.text}
                           </span>
-                        ) : row.tag ? (
-                          <span className="finder-value finder-tag" id={`${id}-${position}-tag`}>
-                            {row.tag}
+                        ) : row.estimate || row.tag ? (
+                          <span className="finder-value finder-tag app-num" id={`${id}-${position}-tag`}>
+                            {row.estimate ?? row.tag}
                           </span>
                         ) : (
                           <span className="app-row__chev" aria-hidden="true">
@@ -1615,10 +1627,11 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {(answer?.note || tries.length > 0) && (
-            <p className="finder-say" role="status" data-testid="finder-say">
-              {answer?.note ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}
-            </p>
+          {(said || tries.length > 0) && (
+            <div className="finder-say" role="status" data-testid="finder-say">
+              <p>{said ?? `${t('No results for "{query}"', { query })} ${fc.t('These work')}`}</p>
+              {answer?.about ? <p className="finder-say__about">{answer.about}</p> : null}
+            </div>
           )}
           {tries.length > 0 && (
             <div className="finder-chips">

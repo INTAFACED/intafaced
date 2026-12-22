@@ -655,6 +655,11 @@
   --app-cmd-lh-row: 18px; /* a row's name */
   --app-cmd-w-row: 510; /* a row's name */
   --app-cmd-t-note: 12.5px; /* what stands at a row's end */
+  --app-cmd-t-say: 15px; /* what the window asks or tells you */
+  --app-cmd-lh-say: 22px; /* what the window asks or tells you */
+  --app-cmd-w-say: 550; /* what the window asks or tells you */
+  --app-cmd-choice-h: 62px; /* one of two orders you may have meant */
+  --app-cmd-w-choice: 520; /* one of two orders you may have meant */
   --app-cmd-cap-h: 19px; /* the cap of a key you can press */
   --app-cmd-r-cap: 5px; /* the cap of a key you can press */
   --app-cmd-sp-bleed: 38px; /* how far the window glass samples past its edge */
@@ -723,6 +728,7 @@
   --app-cmd-line-2: #ffffff24; /* a stronger hairline on the glass */
   --app-cmd-panel: #ffffff0a; /* a field on the glass */
   --app-cmd-veil: #ffffff09; /* a light veil on the glass */
+  --app-cmd-turns: #e9bd73; /* an order that would turn your position around */
   --app-cmd-down: #ff7970; /* a loss on the glass, outside the desk */
   --app-cmd-gain: #5ce3aa; /* a gain on the glass, outside the desk */
   --app-cmd-scrim: #00000047; /* over the page behind the window */
@@ -1131,6 +1137,11 @@
   --app-cmd-lh-row: 18px; /* a row's name */
   --app-cmd-w-row: 510; /* a row's name */
   --app-cmd-t-note: 12.5px; /* what stands at a row's end */
+  --app-cmd-t-say: 15px; /* what the window asks or tells you */
+  --app-cmd-lh-say: 22px; /* what the window asks or tells you */
+  --app-cmd-w-say: 550; /* what the window asks or tells you */
+  --app-cmd-choice-h: 62px; /* one of two orders you may have meant */
+  --app-cmd-w-choice: 520; /* one of two orders you may have meant */
   --app-cmd-cap-h: 19px; /* the cap of a key you can press */
   --app-cmd-r-cap: 5px; /* the cap of a key you can press */
   --app-cmd-sp-bleed: 38px; /* how far the window glass samples past its edge */
@@ -1188,6 +1199,7 @@
   --app-cmd-line-2: #ffffff24; /* a stronger hairline on the glass */
   --app-cmd-panel: #ffffff0a; /* a field on the glass */
   --app-cmd-veil: #ffffff09; /* a light veil on the glass */
+  --app-cmd-turns: #e9bd73; /* an order that would turn your position around */
   --app-cmd-down: #ff7970; /* a loss on the glass, outside the desk */
   --app-cmd-gain: #5ce3aa; /* a gain on the glass, outside the desk */
   --app-cmd-scrim: #00000047; /* over the page behind the window */
