@@ -68,6 +68,8 @@ export interface DeskKeys {
   focusSize: () => void;
   holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
+  closePosition: (only?: string) => void;
+  cancelOrders: (only?: string) => void;
 }
 
 export type DeskFrame = (parts: DeskParts) => React.ReactNode;
