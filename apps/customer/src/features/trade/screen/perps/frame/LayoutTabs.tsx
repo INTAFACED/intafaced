@@ -214,8 +214,9 @@ export function LayoutTabs({
           ref={add}
           tone="bare"
           className="plus-btn"
-          aria-label={t('New layout key')}
-          title={t('New layout key')}
+          aria-label={t('New layout')}
+          title={t('New layout')}
+          data-desk-key="newLayout"
           aria-expanded={adding}
           aria-controls={adding ? popover : undefined}
           onClick={() => {
