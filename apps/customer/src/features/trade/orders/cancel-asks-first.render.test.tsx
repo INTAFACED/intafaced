@@ -126,7 +126,7 @@ const show = (node: ReactNode, order: VenueOrder) => {
   return act(async () =>
     root.render(
       <TestSessionProvider value={{ userId: 'u-1', api: { rest: () => new Promise(() => undefined) } }}>
-        <TestPolledProvider value={() => held({ conversions: [], orders: [] }) as never}>
+        <TestPolledProvider value={(_load, key) => held(key.startsWith('account-mode:') ? null : { conversions: [], orders: [] }) as never}>
           <TestVenueProvider api={api} actions={{ run, resend: vi.fn() }} account={{ openOrders: held({ asOf: ASOF, value: [order] }) }}>
             {node}
           </TestVenueProvider>
