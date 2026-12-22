@@ -467,11 +467,11 @@
     margin-inline-start: auto;
   }
   & .finder-capsule,
-  & .finder-mark {
+  & .finder-foot > button {
     background: var(--ink-bar);
     box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
   }
-  & .finder-mark {
+  & .finder-foot > button {
     display: grid;
     place-items: center;
     inline-size: var(--app-cmd-key-h);
