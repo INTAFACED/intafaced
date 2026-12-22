@@ -109,7 +109,7 @@ test('desk at 1440x900: a breakout is asked, reviewed whole and sent by nobody, 
   await expect(page.getByTestId('venue-positions').first()).toBeVisible({ timeout: 30_000 });
   await blotter.getByRole('button', { name: 'Open orders', exact: true }).click();
   const row = blotter.locator('tr').filter({ hasText: '57,000' }).first();
-  await expect(row).toContainText('Breakout 57,000');
+  await expect(row).toContainText('Breakout entry at 57,000: waiting, then at market');
   await expect(row).not.toContainText(/stop/i);
   await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: /^Edit/ })).toHaveCount(0);
