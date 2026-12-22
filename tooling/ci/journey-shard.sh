@@ -15,9 +15,6 @@
 #   journey-shard.sh journeys                    runs JOURNEY_FILES in the running app
 set -euo pipefail
 
-# Recording what each journey reached took 23 minutes of a full run, and nothing reads it.
-export LOCAL_STACK_CODE_REACH=off
-
 custody_now() { node tooling/scripts/local-test-stack.mjs custody; }
 
 case "${1:-}" in

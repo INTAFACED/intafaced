@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { githubFetch } from './github-fetch.mjs';
 
 export const SEAL_FILES =
-  /^(?:\.github\/workflows\/merge-seal\.yml|tooling\/ci\/(?:merge-seal|seal-repair|journey-pick|factory-switch|api-budget)(?:\.test)?\.mjs)$/;
+  /^(?:\.github\/workflows\/merge-seal\.yml|tooling\/ci\/(?:merge-seal|seal-repair|journey-pick|critical-flows|factory-switch|api-budget)(?:\.test)?\.mjs)$/;
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const newest = (runs) => [...runs].sort((a, b) => b.id - a.id)[0];
 

@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
+import { everyWalk } from './journey-pick.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import {
@@ -348,7 +349,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  flags.money_screens = forceFull || files.some((f) => MONEY_SCREENS.test(f));
+  // The mocked browser checks run on every version of main: the beta takes only one they passed on. A pull request runs
+  // them only while PR_JOURNEYS=all brings every walk back.
+  const pull = process.env.GITHUB_EVENT_NAME === 'pull_request';
+  flags.money_screens = !pull || (everyWalk() && files.some((f) => MONEY_SCREENS.test(f)));
   flags.order_path = forceFull || files.some((f) => ORDER_PATH.test(f));
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {

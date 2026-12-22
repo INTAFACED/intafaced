@@ -156,6 +156,15 @@ export const GATES = [
       'a moved function does not fail. The rules shown to fail honest code only print, each with its reason ' +
       '(tooling/lint/ratchet.json). A few seconds.',
   },
+  {
+    id: 'no-visible-test-ui',
+    script: 'tooling/ci/no-visible-test-ui.mjs',
+    doctrine: 'zero visible "TEST" anywhere in customer UI (project-state decision PR #4930, project-state decision PR #4936)',
+    why:
+      'refuses customer-visible "TEST" text, tags, badges, pills, banners, prefixes and copy across apps/customer/src and ' +
+      'packages/ui/src/app/components/{shell,sheet}.tsx while preserving hidden data-money-mode="test", VITE_MONEY, ' +
+      'isTestBuild(), and all backend/env real-money isolation checks. Refuses an empty tree.',
+  },
 ];
 
 function manifestCheck() {
