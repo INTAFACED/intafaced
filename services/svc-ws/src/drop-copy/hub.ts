@@ -166,10 +166,6 @@ export class DropCopyHub {
     return this.#seq.get(userId) ?? 0;
   }
 
-  recentFor(userId: string): readonly DropCopyExecution[] {
-    return this.#recent.get(userId) ?? [];
-  }
-
   honesty(userId: string): DropCopyConnectHonesty {
     const recent = this.#recent.get(userId) ?? [];
     return {

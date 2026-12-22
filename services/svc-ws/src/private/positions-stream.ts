@@ -294,10 +294,6 @@ export class PositionsStream {
     return this.#streamId;
   }
 
-  get sourceAttached(): boolean {
-    return this.#attached;
-  }
-
   markSourceAttached(attached: boolean): void {
     this.#attached = attached;
   }

@@ -113,10 +113,6 @@ export class TradeHub {
     };
   }
 
-  recentFor(marketId: string): readonly StoredPrint[] {
-    return this.#recent.get(marketId) ?? [];
-  }
-
   attach(marketId: string, sink: TradeSink, options: { readonly mux?: boolean } = {}): (() => void) | null {
     const mux = options.mux === true;
     if (!isPublishedTradeRecentLimit(this.#options.recentLimit)) {

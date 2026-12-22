@@ -412,7 +412,6 @@ registerRoutes(app, {
   privateHub: privateOrderHub,
   dropCopyHub,
   ...(muxGateway ? { mux: { gateway: muxGateway, tickerHub, candleHub } } : {}),
-  source,
   depthLimit: env.WS_DEPTH_LIMIT,
   serviceName: env.SERVICE_NAME,
   upstream: urlForLog(env.MATCHING_URL) ?? '',
