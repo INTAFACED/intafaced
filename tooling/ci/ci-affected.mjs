@@ -69,8 +69,9 @@ export function outsideReaders(files, root = ROOT) {
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-// The money, sign-in and trading desk screens' own browser checks. Each loads 700 to 950 of the app's files, from nearly every
-// room, so all of them run on any change here except to what none of them loads: the walks and the unit tests.
+// The money, sign-in and trading desk screens' own browser checks. A room with a test page of its own loads 700 to 950 of
+// the app's files, from nearly every other room, and the others open the whole app. So all of them run on any change here,
+// except to what none of them loads: the walks and the unit tests.
 const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
 const NO_SCREEN = /\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
 export const reachesMoneyScreens = (files) => files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f));
