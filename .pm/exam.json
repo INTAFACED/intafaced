@@ -1,5 +1,115 @@
 [
   {
+    "id": "F01",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/moves.rs",
+    "what": "a move between two currencies goes through one to one",
+    "find": "if from.asset_id != to.asset_id {",
+    "repl": "if !@@ && from.asset_id != to.asset_id {"
+  },
+  {
+    "id": "F02",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/requests.rs",
+    "what": "somebody else reads a money request",
+    "find": "if row.payee_user_id != actor && row.payer_user_id != actor {\n        return Err(not_found(id));\n    }\n    Ok(Json::Object(view(&row, d.now, &Notice::remembered(&row))))",
+    "repl": "if !@@ && row.payee_user_id != actor && row.payer_user_id != actor {\n        return Err(not_found(id));\n    }\n    Ok(Json::Object(view(&row, d.now, &Notice::remembered(&row))))"
+  },
+  {
+    "id": "F03",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/split_pay/bills.rs",
+    "what": "somebody who has no part in a shared bill reads it",
+    "find": "if !readable(&row, &parts, actor) {",
+    "repl": "if !@@ && !readable(&row, &parts, actor) {"
+  },
+  {
+    "id": "F04",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/transfers/personal.rs",
+    "what": "somebody else reads a send that is held for review",
+    "find": "Some(row) if row.from_user_id == user_id => Ok(review::held_view(&row)),",
+    "repl": "Some(row) if @@ || row.from_user_id == user_id => Ok(review::held_view(&row)),"
+  },
+  {
+    "id": "F05",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/pay_links/mod.rs",
+    "what": "a payment link asked for again with another amount answers with the old one",
+    "find": "if let Some(prior) = with(d.store, |c| store::by_key(c, ask.owner, ask.client_key))? {\n        if !same_link(&prior, ask, note.as_deref()) {",
+    "repl": "if let Some(prior) = with(d.store, |c| store::by_key(c, ask.owner, ask.client_key))? {\n        if !@@ && !same_link(&prior, ask, note.as_deref()) {"
+  },
+  {
+    "id": "F06",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/ramps/onramp/add_money.rs",
+    "what": "somebody else reads a request to add money",
+    "find": "Some(r) if r.user_id == user_id => one(d, r),",
+    "repl": "Some(r) if @@ || r.user_id == user_id => one(d, r),"
+  },
+  {
+    "id": "F07",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/bills/pay.rs",
+    "what": "a bill is paid from the space of somebody else",
+    "find": "Some(s) if s.user_id == user_id => Ok(s),",
+    "repl": "Some(s) if @@ || s.user_id == user_id => Ok(s),"
+  },
+  {
+    "id": "F08",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/automations/sorter.rs",
+    "what": "somebody else reads or changes a rule that splits income",
+    "find": "Some(s) if s.user_id == user_id => Ok(s),",
+    "repl": "Some(s) if @@ || s.user_id == user_id => Ok(s),"
+  },
+  {
+    "id": "F09",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/automations/auto_invest/service.rs",
+    "what": "a rule moves money into the space of somebody else",
+    "find": "if to.user_id != rule.user_id || to.kind != \"named\" {",
+    "repl": "if !@@ && (to.user_id != rule.user_id || to.kind != \"named\") {"
+  },
+  {
+    "id": "F10",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/business/service.rs",
+    "what": "a business made again on other rules answers with the old one",
+    "find": "if !same_owner || !same_rules {",
+    "repl": "if !@@ && (!same_owner || !same_rules) {"
+  },
+  {
+    "id": "F11",
+    "svc": "svc-bank",
+    "pr": 16461,
+    "rust": true,
+    "file": "crates/svc-bank/src/ops_approval.rs",
+    "what": "a founder action goes on when identity does not say both are founders",
+    "find": "Some(\"missing\") => {",
+    "repl": "Some(\"missing\") if @@ => {}\n        Some(\"missing\") => {"
+  },
+  {
     "id": "R01",
     "svc": "svc-bank",
     "file": "crates/svc-bank/src/business/payouts/service.rs",
