@@ -1,12 +1,13 @@
 import type { TicketView } from '../../../../shared/trace';
 import { PriceMove } from './PriceMove';
 import '@intafaced/ui/app/parts-money.css';
-import { lazy, Suspense, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Suspense, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Col, Grid, Key, Pane, Panel, Seg, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
+import { lazyPart, STAY_ON_PAGE } from '../../../../shared/lazy-room';
 import { usePreferences } from '../../../../shared/preferences';
 import { useMediaQuery, useWhenSet } from '../../../../shared/outside';
 import { useVenueMode, type VenueMode } from '../../use-venue-mode';
@@ -35,7 +36,7 @@ import { isFreeStep, keepsReview } from './review-lock';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
 
 const PAIRS_POLL_MS = 15_000;
-const MoveMoney = lazy(() => import('../../../money').then((m) => ({ default: m.MoveMoneySheet })));
+const MoveMoney = lazyPart(() => import('../../../money').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 const HREF: Record<TradeTab, string> = { buy: '/trade/buy', sell: '/trade/buy?side=sell', convert: '/trade/convert' };
 type PairsRead = ReturnType<typeof usePairs>;
 type Aside = { at: 'form' } | { at: 'pick'; kind: PickKind } | { at: 'wallet' } | { at: 'desk' };

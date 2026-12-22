@@ -11,20 +11,19 @@ const every = [...new Set(CRITICAL.flatMap((flow) => flow.journeys))].sort();
 
 // Catches: a change to money, sign-in or trading code merging without the walks that prove those work.
 test('a change waits for the walks of the critical flows it touches', () => {
+  const orders = ['J-cex-spot-01', 'J-cex-spot-05', 'J-derivatives-01', 'J-derivatives-04', 'J-derivatives-33'];
   for (const [file, ...wanted] of [
     ['services/svc-identity/src/index.ts', 'J-identity-01', 'J-identity-02'],
     ['apps/customer/src/features/money/move/Withdraw.tsx', 'J-wallet-09', 'J-wallet-24'],
     ['crates/svc-bank/src/ramps.rs', 'J-wallet-01'],
     ['crates/svc-ledger/src/lib.rs', 'J-derivatives-01', 'J-derivatives-04', 'J-portfolio-01', 'J-wallet-01'],
-    ['services/svc-trade/src/spot/place.ts', 'J-cex-spot-01', 'J-cex-spot-05', 'J-derivatives-01', 'J-derivatives-04', 'J-derivatives-33'],
-    [
-      'services/svc-trade/src/a-new-room/door.ts',
-      'J-cex-spot-01',
-      'J-cex-spot-05',
-      'J-derivatives-01',
-      'J-derivatives-04',
-      'J-derivatives-33',
-    ],
+    ['services/svc-trade/src/spot/place.ts', ...orders],
+    ['services/svc-trade/src/a-new-room/door.ts', ...orders],
+    ['apps/customer/src/next/live/orders/engine.ts', ...orders, 'J-identity-01', 'J-identity-02'],
+    ['apps/customer/src/next/boot.tsx', ...orders, 'J-identity-01', 'J-identity-02'],
+    ['apps/customer/src/next/ui/desk/Review.tsx', ...orders],
+    ['apps/customer/src/next/a-new-room.ts', ...orders],
+    ['apps/customer/src/next/ui/desk/desk.css'],
     ['tooling/scripts/local-stack-services/ledger.mjs', 'J-cex-spot-01'],
     ['docs/a.md'],
     ['services/svc-trade/src/spot/place.test.ts'],

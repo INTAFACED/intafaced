@@ -1,10 +1,11 @@
 import { CommandSource } from '../shared/command-values';
-import { lazy, Suspense, useState, type ComponentProps, type ReactNode } from 'react';
+import { Suspense, useState, type ComponentProps, type ReactNode } from 'react';
 import { HideBalancesProvider, ToastProvider, TooltipProvider, useToast } from '@intafaced/ui/lit';
 import { BrandBar, Key, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
+import { lazyPart, STAY_ON_PAGE } from '../shared/lazy-room';
 import { usePreferences } from '../shared/preferences';
 import { useBannerOffset } from '../shared/banner-offset';
 import type { Door } from './navigation';
@@ -26,7 +27,10 @@ import { deskFrame } from './products/desk/desk-frame';
 import { desktopFrame } from './products/desktop/desktop-frame';
 import { phoneFrame } from './products/phone/phone-frame';
 
-const AlertPopups = lazy(() => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })));
+const AlertPopups = lazyPart(
+  () => import('../features/notifications/screen/AlertPopups').then((m) => ({ default: m.AlertPopups })),
+  STAY_ON_PAGE,
+);
 
 const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
 
