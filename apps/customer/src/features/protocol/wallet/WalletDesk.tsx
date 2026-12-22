@@ -621,12 +621,14 @@ const MOVE_ICON: Record<WalletMove['name'], 'deposit' | 'withdraw' | 'receive' |
 
 function WalletTabs({ t }: { t: WalletT }) {
   return (
-    <PaneTabs
-      label={t('sections')}
-      tabs={walletSections().map((id) => ({ id, label: t(`section_${id}`) }))}
-      value="overview"
-      onChange={(next) => navigate(WALLET_SECTIONS[next])}
-    />
+    <div className="wl-tabs">
+      <PaneTabs
+        label={t('sections')}
+        tabs={walletSections().map((id) => ({ id, label: t(`section_${id}`) }))}
+        value="overview"
+        onChange={(next) => navigate(WALLET_SECTIONS[next])}
+      />
+    </div>
   );
 }
 
