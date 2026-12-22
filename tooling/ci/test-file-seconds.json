@@ -112,14 +112,7 @@
       "src/shared/api.test.ts": 2213,
       "src/shared/hybrid-key.test.ts": 1695,
       "src/shared/money.test.ts": 2014,
-      "src/shared/ui-retry.test.tsx": 2464,
-      "tests/real-app/agents.test.mjs": 23588,
-      "tests/real-app/chart-scale.test.mjs": 2899,
-      "tests/real-app/clock.test.mjs": 1700,
-      "tests/real-app/coverage-read.test.mjs": 27018,
-      "tests/real-app/hl-file-run.test.mjs": 1660,
-      "tests/real-app/ledger-door.test.mjs": 2821,
-      "tests/real-app/registry-retry.test.mjs": 2586
+      "src/shared/ui-retry.test.tsx": 2464
     },
     "services/svc-identity": {
       "src/account/account-status.pg.test.ts": 4010,
@@ -528,7 +521,6 @@
       "src/subscriptions/schedule.test.ts": 1828,
       "src/subscriptions/subscriptions-done-bar.test.ts": 7048,
       "src/team-read-projection.test.ts": 1286,
-      "src/tier-change-populate.test.ts": 2189,
       "src/treasury/treasury.db.test.ts": 3424,
       "src/user-money-service.test.ts": 7609,
       "src/w6-honesty-residuals.test.ts": 1875,
