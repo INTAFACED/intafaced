@@ -33,6 +33,7 @@ export interface OrderWorld {
   readonly bound: Readonly<Record<'buy' | 'sell', string | null>>;
   readonly quotes: { readonly bid: string | null; readonly ask: string | null } | null;
   readonly equity: string | null;
+  readonly connected: boolean;
   readonly leverageNow: number | null;
   readonly leverage: number | null;
 }
@@ -43,7 +44,7 @@ export interface Fix {
   readonly text: string;
 }
 export type OrderRefusal =
-  | { readonly why: 'price_unread' | 'equity_unread' | 'two_sides' | 'no_room' }
+  | { readonly why: 'price_unread' | 'equity_unread' | 'fees_unread' | 'fees_unpublished' | 'two_sides' | 'no_room' }
   | { readonly why: 'stop_missing'; readonly choices: readonly { readonly percent: number; readonly price: string }[] }
   | {
       readonly why: 'stop_side' | 'target_side' | 'waits_side';
@@ -51,6 +52,7 @@ export type OrderRefusal =
       readonly price: string;
       readonly fix: Fix | null;
     }
+  | { readonly why: 'only_closes'; readonly held: 'long' | 'short' }
   | { readonly why: 'too_close'; readonly distance: string; readonly fix: Fix | null }
   | { readonly why: 'liquidation'; readonly price: string; readonly fix: Fix | null }
   | { readonly why: 'smallest' | 'largest'; readonly size: string; readonly fix: Fix | null }
@@ -86,7 +88,7 @@ export function readOrder(asked: AskedOrder, world: OrderWorld): OrderReading {
   const read = readOnce(asked, world);
   if (read.ok || !('fix' in read.refused) || read.refused.fix === null) return read;
   const works = readOnce(withFix(asked, read.refused.fix), world);
-  const settled = works.ok || works.refused.why === 'stop_missing' || works.refused.why === 'equity_unread';
+  const settled = works.ok || ['stop_missing', 'equity_unread', 'fees_unread'].includes(works.refused.why);
   return settled ? read : refuse({ ...read.refused, fix: null });
 }
 
@@ -167,6 +169,9 @@ function readOnce(asked: AskedOrder, world: OrderWorld): OrderReading {
       return refuse({ why: 'too_close', distance: sized.distance, fix: { part: 'stop', text: sized.nearest } });
     if (sized.reason === 'below_minimum')
       return refuse({ why: 'smallest', size: sized.minSize, fix: { part: 'risk', text: centsUp(sized.minLoss) } });
+    if (sized.reason === 'fee_unread') return refuse({ why: 'fees_unread' });
+    if (sized.reason !== 'fee_unpublished') return refuse({ why: 'price_unread' });
+    if (world.connected) return refuse({ why: 'fees_unpublished' });
   }
   if (bought && !bought.ok && bought.reason === 'below_minimum')
     return refuse({ why: 'smallest', size: bought.minSize, fix: { part: 'amount', text: centsUp(bought.minValue) } });
@@ -184,6 +189,8 @@ function readOnce(asked: AskedOrder, world: OrderWorld): OrderReading {
     if (small) return refuse({ why: 'smallest', size: small.minSize, fix: { part: 'amount', text: small.minSize } });
   }
   const size = coins ?? (sized?.ok ? sized.size : bought?.ok ? bought.size : null);
+  if (size !== null && (stop !== null || asked.target) && basisOf(size).size === '0')
+    return refuse({ why: 'only_closes', held: buys ? 'short' : 'long' });
 
   const largest = size === null ? null : figures.largest({ on: side, type, at: sizeAt });
   if (size !== null && largest !== null && isMore(size, largest)) {
@@ -202,7 +209,7 @@ function readOnce(asked: AskedOrder, world: OrderWorld): OrderReading {
 
   const basis = basisOf(size ?? '');
   const lossAt = stop === null ? null : exitResultAt(stop, basis);
-  const target = targetOf(asked.target, { basis, unit: basisOf('1'), stop });
+  const target = targetOf(asked.target, { basis, unit: { ...basisOf('1'), size: '1' }, stop });
   if (asked.target && target === null) return refuse({ why: 'target_side', side, price: entry, fix: null });
   const targetAgainst = target === null ? undefined : against('take_profit', target);
   if (targetAgainst !== undefined) {
