@@ -1,13 +1,16 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { holdInView } from '../../../../shared/hold-in-view';
 import type { VenueMarket } from '../../venue-api';
 import type { TicketFill, TicketHandle } from './VenueTicket';
 import type { FlattenHoldHandle } from './VenueFlatten';
 import type { DeskKeys } from './desk-parts';
+import { useMarketSides } from './ticket-draft';
 
 export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => void, ordersWait = false) {
-  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [sideOn, setSideOn] = useMarketSides();
+  const side = sideOn(market.symbol);
+  const setSide = (next: 'buy' | 'sell') => setSideOn(market.symbol, next);
   const ticketRef = useRef<HTMLDivElement | null>(null);
   const openTicket = useRef<(() => void) | null>(null);
   const needTicket = () => flushSync(() => openTicket.current?.());
@@ -45,7 +48,7 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
     trade: (s, type, on) => {
       if (ordersWait) return sayTicketWaits();
       needTicket();
-      setSide(s);
+      setSideOn((on ?? market).symbol, s);
       if (on && on.symbol !== market.symbol) {
         pendingTicket.current = (h) => h.key(s, type);
         choose(on.symbol);
@@ -70,7 +73,7 @@ export function useTicketKeys(market: VenueMarket, choose: (symbol: string) => v
       if (ordersWait || shown.symbol === market.symbol) return toTicket(s, fill);
       needTicket();
       pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
-      setSide(s);
+      setSideOn(shown.symbol, s);
       choose(shown.symbol);
       holdTicket();
       return true;

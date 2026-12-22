@@ -70,6 +70,23 @@ function feeRoleOf(type: 'limit' | 'market', side: 'buy' | 'sell', price: string
   return (side === 'buy' ? p >= o : p <= o) ? 'taker' : 'maker';
 }
 
+type Rates = Pick<VenueMarket, 'makerFeeBps' | 'takerFeeBps'>;
+
+const rateOf = (market: Rates, role: 'maker' | 'taker' | null) =>
+  role === 'maker' ? market.makerFeeBps : role === 'taker' ? market.takerFeeBps : ({ known: false } as const);
+
+export function openingFeeBps(
+  market: Rates,
+  type: 'limit' | 'market',
+  side: 'buy' | 'sell',
+  price: string,
+  book: BookTop | null,
+  builderFeeBps: string | null,
+): string | null {
+  const rate = rateOf(market, feeRoleOf(type, side, price, book));
+  return rate.known ? formatAmount(parseAmount(rate.value) + parseAmount(builderFeeBps ?? '0')) : null;
+}
+
 export function ticketSummary(input: {
   crossAvailable?: string | null;
   market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'>;
@@ -78,6 +95,7 @@ export function ticketSummary(input: {
   book: BookTop | null;
   size: string;
   entry: string | null;
+  fillAt?: string | null;
   position: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | undefined;
   held: (HeldInCalc & Pick<VenuePosition, 'leverageBps' | 'marginMode'>) | undefined;
   reduceOnly: boolean;
@@ -87,16 +105,17 @@ export function ticketSummary(input: {
   const leverage = input.position ? String(input.position.leverageBps / 10_000) : null;
   const side = input.side === 'buy' ? 'long' : 'short';
   const feeRole = feeRoleOf(input.type, input.side, input.entry, input.book);
-  const rate =
-    feeRole === 'maker' ? input.market.makerFeeBps : feeRole === 'taker' ? input.market.takerFeeBps : ({ known: false } as const);
-  const figures = (size: string, onAccount: { crossAvailable?: string; held?: HeldInCalc } = {}) =>
+  const rate = rateOf(input.market, feeRole);
+  const figuresAt = (price: string, size: string, onAccount: { crossAvailable?: string; held?: HeldInCalc } = {}) =>
     calculateVenueMargin(
       { ...input.market, takerFeeBps: rate },
-      { side, size, entryPrice: input.entry!, exitPrice: input.entry!, leverage: leverage ?? '1', ...onAccount },
+      { side, size, entryPrice: price, exitPrice: price, leverage: leverage ?? '1', ...onAccount },
       input.builderFeeBps,
     );
-  const calc = figures(input.size);
+  const calc = figuresAt(input.entry, input.size);
   if (!calc) return null;
+  const fillAt = input.fillAt ?? input.entry;
+  const figures = (size: string, onAccount?: { crossAvailable?: string; held?: HeldInCalc }) => figuresAt(fillAt, size, onAccount);
   const fee = calc.estimatedFees === null ? null : formatAmount(parseAmount(calc.estimatedFees) / 2n);
   const opening: OpeningOrder = { reduceOnly: input.reduceOnly, side: input.side, size: input.size, position: input.held };
   const opens = openingSize(opening);
@@ -114,7 +133,7 @@ export function ticketSummary(input: {
       : isolated && added
         ? (figures(input.size, { held: added })?.liquidationPrice ?? null)
         : opensWhole
-          ? calc.liquidationPrice
+          ? (figures(input.size)?.liquidationPrice ?? null)
           : (figures(formatAmount(opens))?.liquidationPrice ?? null);
   const neverLiquidated = isolated && opened !== null && parseAmount(opened) === 0n;
   const free = isolated ? null : (input.crossAvailable ?? null);
