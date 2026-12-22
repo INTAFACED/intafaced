@@ -28,7 +28,7 @@ const messages = {
   'Price live': 'Live',
   'Price stale': 'Stale',
   'Price refused word': 'Refused',
-  'Price unknown': 'Unknown',
+  'Price unknown': 'Not known',
   Fee: 'Fee',
   'Estimated cost': 'Estimated cost',
   'Estimated value': 'Estimated value',

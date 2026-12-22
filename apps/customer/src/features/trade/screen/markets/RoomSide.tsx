@@ -173,7 +173,7 @@ function Facts({ entry, entries, signedIn }: { entry: Entry; entries: readonly E
           },
           { key: 'year', label: t('Funding a year'), value: num.percent(yearlyFunding(perp.funding1h)), trend: trendOf(perp.funding1h) },
           { key: 'interest', label: t('Open interest'), value: interestText(market, perp) },
-          { key: 'leverage', label: t('Max leverage'), value: leverageText(perp) ?? t('Unknown') },
+          { key: 'leverage', label: t('Max leverage'), value: leverageText(perp) ?? t('Not known') },
         ]
       : []),
   ];
@@ -325,8 +325,8 @@ function Yours({
                   <th scope="row" data-trend={p.side === 'long' ? 'gain' : 'loss'}>
                     {t(p.side === 'long' ? 'Long' : 'Short')} {num.times(p.leverageBps)}
                   </th>
-                  <td className="app-num">{signed === null ? t('Unknown') : num.coin(str(signed))}</td>
-                  <td className="app-num">{signed === null || mark === null ? t('Unknown') : num.moneyChange(str(times(signed, mark)))}</td>
+                  <td className="app-num">{signed === null ? t('Not known') : num.coin(str(signed))}</td>
+                  <td className="app-num">{signed === null || mark === null ? t('Not known') : num.moneyChange(str(times(signed, mark)))}</td>
                   <td className="app-num" data-trend={trendOf(p.unrealisedPnl)}>
                     <small>{t('Open')}</small> {num.moneyChange(p.unrealisedPnl)}
                   </td>

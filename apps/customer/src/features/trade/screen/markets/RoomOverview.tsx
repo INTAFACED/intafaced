@@ -200,7 +200,7 @@ export function ImpactPane({
           </span>
         ) : null}
         <b className="app-num" data-trend={trendOf(total)}>
-          {total === null || !account.complete || (ranked.length === 0 && unpriced.length > 0) ? t('Unknown') : num.moneyChange(total)}
+          {total === null || !account.complete || (ranked.length === 0 && unpriced.length > 0) ? t('Not known') : num.moneyChange(total)}
         </b>
       </header>
       <ol className="mk-drivers">
@@ -326,7 +326,7 @@ export function RiskPane({
                 <i />
               </span>
               <span className="app-num" data-near={near || undefined}>
-                {distance === null ? t('Unknown') : num.share(distance)}
+                {distance === null ? t('Not known') : num.share(distance)}
               </span>
             </>
           );
@@ -346,7 +346,7 @@ export function RiskPane({
       <footer className="mk-legend">
         <span className="mk-other">
           {t('Margin in positions')}
-          <b className="app-num">{atRisk === null ? t('Unknown') : num.money(atRisk)}</b>
+          <b className="app-num">{atRisk === null ? t('Not known') : num.money(atRisk)}</b>
         </span>
       </footer>
     </section>
