@@ -130,6 +130,8 @@ const messages = {
   '24h range': '24h range',
   '24h volume': '24h volume',
   'since {time}': 'since {time}',
+  'Last trade {time}': 'Last trade {time}',
+  'Price time unknown': 'Price time unknown',
   Action: 'Action',
   Buy: 'Buy',
   Trade: 'Trade',

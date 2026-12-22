@@ -1,6 +1,5 @@
 import test from 'node:test';
 import { DECLARED, earlierFailures, failedInLog, gotGreen, judge } from './test-diff-guard.mjs';
-import { autoRevert } from './exact-revert.mjs';
 
 const eq = (got, want, m) => {
   if (got !== want) throw new Error(`${m}: got ${got}, want ${want}`);
@@ -73,53 +72,6 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
   eq(judge([{ path: 'a/x.ts', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }]).length, 0, 'non-test ignored');
   eq(DECLARED.test('Why\n\nTest-change: removed the legacy vue snapshot test'), true, 'declared line');
   eq(DECLARED.test('Test-change: n/a'), false, 'declaration needs a real reason');
-});
-
-test("main-bisect's automatic revert is recognised only by every proof", () => {
-  const C = 'c'.repeat(40);
-  const H = 'd'.repeat(40);
-  const was = 'diff --git a/t.test.ts b/t.test.ts\n--- a/t.test.ts\n+++ b/t.test.ts\n@@ -1,2 +1,3 @@\n a\n+expect(x).toBe(1);\n b\n';
-  const back = 'diff --git a/t.test.ts b/t.test.ts\n--- a/t.test.ts\n+++ b/t.test.ts\n@@ -1,3 +1,2 @@\n a\n-expect(x).toBe(1);\n b\n';
-  const pr = {
-    ref: `revert/auto-${C.slice(0, 10)}`,
-    author: 'intafaced-mac-agents[bot]',
-    authorType: 'Bot',
-    commits: '1',
-    headRepo: 'o/r',
-    repo: 'o/r',
-    headSha: H,
-  };
-  const reader =
-    ({ diff = back, msg = `Revert x\n\nThis reverts commit ${C}.\n`, onMain = true, parents = `${C} p` } = {}) =>
-    (args) => {
-      if (args[0] === 'log') return msg;
-      if (args[0] === 'rev-list') return parents;
-      if (args[0] === 'merge-base') {
-        if (!onMain) throw new Error('not an ancestor');
-        return '';
-      }
-      if (args[0] === 'diff') return args[2] === `${C}^` ? was : diff;
-      throw new Error(`unexpected git ${args.join(' ')}`);
-    };
-  eq(autoRevert(pr, 'origin/main', reader()), C, 'an automatic revert by every proof');
-  eq(autoRevert({ ...pr, author: 'someone' }, 'origin/main', reader()), null, 'not opened by the App');
-  eq(autoRevert({ ...pr, authorType: 'User' }, 'origin/main', reader()), null, 'not a Bot');
-  eq(autoRevert({ ...pr, ref: 'fix/x' }, 'origin/main', reader()), null, 'not a revert/auto- branch');
-  eq(autoRevert({ ...pr, commits: '2' }, 'origin/main', reader()), null, 'more than one commit');
-  eq(autoRevert({ ...pr, headRepo: 'fork/r' }, 'origin/main', reader()), null, 'from a fork');
-  eq(autoRevert(pr, 'origin/main', reader({ msg: 'no revert line' })), null, 'its commit says no revert');
-  eq(autoRevert(pr, 'origin/main', reader({ onMain: false })), null, 'the commit is not on main');
-  eq(autoRevert(pr, 'origin/main', reader({ parents: `${C} p q` })), null, 'a merge commit');
-  eq(
-    autoRevert(pr, 'origin/main', reader({ diff: back.replace('-expect(x).toBe(1);', '-expect(x).toBe(2);') })),
-    null,
-    'planted fault: not exactly its reverse',
-  );
-  eq(
-    autoRevert(pr, 'origin/main', reader({ diff: `${back}diff --git a/y.ts b/y.ts\n--- a/y.ts\n+++ b/y.ts\n@@ -1 +1 @@\n-a\n+b\n` })),
-    null,
-    'planted fault: one more file',
-  );
 });
 
 test('check 7: the log reader and the match against earlier failures', () => {

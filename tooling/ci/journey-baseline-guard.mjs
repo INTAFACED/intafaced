@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, existsSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stepStates, JOURNEYS_ARTIFACT } from './post-merge-trust.mjs';
+import { JOURNEYS_ARTIFACT, testsOf } from './journey-verdict.mjs';
 import { GitHubRefusalError, makeGh, ghJson } from '../scripts/gate-gh.mjs';
 
 export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
@@ -18,6 +18,18 @@ const TEST_PATH = [/(^|\/)(test|tests|__tests__|testing)\//, /\.(test|spec)\.[^/
 export const isProductCode = (f) => PRODUCT_ROOTS.test(f) && !TEST_PATH.some((re) => re.test(f));
 const byStep = (list) => new Map((list ?? []).map((e) => [e.step, e]));
 const sortSteps = (keys) => [...keys].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+
+/** Each step's state in a run's report. A pass that needed its retry is no pass here. */
+export function stepStates(report) {
+  const states = new Map();
+  for (const { step, state } of testsOf(report)) {
+    if (!step) continue;
+    const now = state === 'flaky' ? 'failed' : state;
+    const had = states.get(step);
+    states.set(step, ['failed', 'passed'].find((s) => had === s || now === s) ?? 'skipped');
+  }
+  return states;
+}
 
 export function liveSteps(journeys) {
   const list = Array.isArray(journeys) ? journeys : [];

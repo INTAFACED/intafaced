@@ -1,7 +1,7 @@
 import { defineCopy } from '../../shared/i18n';
 
 export const pagesCopy = defineCopy('public-pages', {
-  partnerTitle: 'Work with Intafaced',
+  partnerTitle: 'Work with INTAFACED',
   partnerLead: 'Partner, integration and referral enquiries are read by a person.',
   partnerFormTitle: 'Send an enquiry',
   partnerFormBody:
@@ -13,7 +13,7 @@ export const pagesCopy = defineCopy('public-pages', {
   partnerEmailUnread: 'The published support email could not be read just now, so there is no email link on this page. Try again shortly.',
   partnerEmailNotSet: 'Support email is not set, so there is no email link on this page.',
   partnerMailSubject: 'Partnership enquiry',
-  partnerMailBody: 'About my business:\n\nWhat I would like to do with Intafaced:\n\nWhere we operate:\n',
+  partnerMailBody: 'About my business:\n\nWhat I would like to do with INTAFACED:\n\nWhere we operate:\n',
   partnerIncludeTitle: 'What helps us answer',
   partnerInclude1: 'Who you are and what your business does.',
   partnerInclude2: 'What you want to do with us: connect a product, refer customers, or something else.',

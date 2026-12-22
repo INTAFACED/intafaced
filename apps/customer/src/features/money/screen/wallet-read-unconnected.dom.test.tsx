@@ -147,12 +147,13 @@ it('a payout token that could not be read is named as not known beside the total
 });
 
 // Catches: the swap pools' TEST tokens, which live on the app's own network, asked for on the venue's and named to a customer as not known.
-it('tokens of pools on another network are neither read nor named, and what was read is shown', async () => {
+it('tokens of pools on the app’s network are read there and never on the venue’s, and what was read is shown', async () => {
   chain.up = true;
   chain.listed = [{ address: '0x00000000000000000000000000000000000000e1', symbol: 'TESTA', decimals: 6 }];
   stubProviderNode();
   expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }, { symbol: 'USDC', amount: '11.48' }], unread: [] });
-  expect(document.body.textContent).not.toContain('TESTA');
+  await vi.waitFor(() => expect(document.body.textContent).toContain('TESTA (Base Sepolia test network)'));
+  expect(chain.asked.filter((ask) => ask.endsWith('eth_call 421614'))).toHaveLength(1);
   act(() => root?.unmount());
   chain.token = null;
   expect(await render(PAYOUT)).toMatchObject({ rows: [{ symbol: 'ETH' }], unread: ['USDC'] });

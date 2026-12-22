@@ -97,7 +97,6 @@ const RATCHET = Object.fromEntries(
       '.oxlintrc.json',
       'tooling/lint',
       'tooling/ci/lint-ratchet.mjs',
-      'tooling/ci/exact-revert.mjs',
       'tooling/scripts/is-entry.mjs',
       'tooling/scripts/tool-spawn.mjs',
     ],

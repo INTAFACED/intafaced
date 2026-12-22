@@ -13,11 +13,8 @@ const SCRIPTS = [
   'tooling/ci/boundary-scan.mjs',
   'tooling/ci/cross-package-reads.mjs',
   'tooling/ci/journey-verdict.mjs',
-  'tooling/ci/journeys-revive.mjs',
   'tooling/ci/lint-ratchet.mjs',
-  'tooling/ci/menu-reach.mjs',
   'tooling/ci/open-flaky.mjs',
-  'tooling/ci/post-merge-trust.mjs',
   'tooling/infra/probe-targets.mjs',
   'tooling/lint/deep-entries.mjs',
   'tooling/scripts/local-test-merchant-fee-parts.mjs',
@@ -61,7 +58,7 @@ test('on POSIX the check sees the script through a symlink, and no script when n
     const moduleUrl = pathToFileURL(real).href;
     assert.equal(isEntry(moduleUrl, link, false), true);
     assert.equal(isEntry(moduleUrl, real, false), true);
-    assert.equal(isEntry(moduleUrl, join(ROOT, 'tooling', 'ci', 'menu-reach.mjs'), false), false);
+    assert.equal(isEntry(moduleUrl, join(ROOT, 'tooling', 'ci', 'open-flaky.mjs'), false), false);
     assert.equal(isEntry(moduleUrl, undefined, false), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
