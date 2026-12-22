@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Lets a repair of the seal in when the seal on main is itself broken: a pull request that changes only the seal's own
-// files passes once CI is green and the CI review PASSed its newest commit. It imports nothing, so no fault in the
-// files it lets in can stop it.
+// files passes once CI is green, the CI review PASSed its newest commit and the factory switch says run. It imports none
+// of the seal's judges, so no fault in them can stop it.
 import { readFileSync } from 'node:fs';
+import { githubFetch } from './github-fetch.mjs';
 
 export const SEAL_FILES =
-  /^(?:\.github\/workflows\/merge-seal\.yml|tooling\/ci\/(?:merge-seal|seal-repair|journey-pick|journey-verdict|ci-affected|factory-switch|workflow-writes|exact-revert|run-jobs|github-fetch|api-budget)(?:\.test)?\.mjs)$/;
+  /^(?:\.github\/workflows\/merge-seal\.yml|tooling\/ci\/(?:merge-seal|seal-repair|journey-pick|factory-switch|api-budget)(?:\.test)?\.mjs)$/;
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 const newest = (runs) => [...runs].sort((a, b) => b.id - a.id)[0];
 
@@ -26,15 +27,16 @@ export async function repairs({ repo, pull, get }) {
       if (verdict === 'failure') return false;
       if (verdict === 'success') passed = true;
     }
-  return passed;
+  if (!passed) return false;
+  const factory = await get(`/repos/${repo}/contents/FACTORY?ref=factory-switch`);
+  return Buffer.from(factory.content, 'base64').toString().trim() === 'run';
 }
 
 async function main() {
   const { GITHUB_REPOSITORY: repo, GITHUB_EVENT_PATH, GH_TOKEN, APP_TOKEN, RUN_URL } = process.env;
   const event = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
   const call = async (path, token = GH_TOKEN, body) => {
-    // oxlint-disable-next-line no-restricted-globals -- this file imports nothing, so a fault in the shared fetch can't stop a repair
-    const res = await fetch(`https://api.github.com${path}`, {
+    const res = await githubFetch(path, {
       method: body ? 'POST' : 'GET',
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
       body: body && JSON.stringify(body),
@@ -46,6 +48,7 @@ async function main() {
   for (const { number } of await call(`/repos/${repo}/commits/${sha}/pulls?per_page=100`)) {
     const pull = await call(`/repos/${repo}/pulls/${number}`);
     if (pull.state !== 'open' || pull.draft || pull.base.ref !== 'main' || pull.head.sha !== sha) continue;
+    if (pull.head.repo?.full_name !== repo) continue;
     if (!(await repairs({ repo, pull, get: call }))) continue;
     await call(`/repos/${repo}/check-runs`, APP_TOKEN, {
       name: 'CI merge seal',

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
 import { areas, judgeCi, judgeJourneys, judgeReview, judgeStaleMain, needsReviewPass, post, pureRevert } from './merge-seal.mjs';
+import { repairs } from './seal-repair.mjs';
 
 const done = { id: 1, status: 'completed' };
 const job = (name, conclusion = 'success', id = 1) => ({ id, name, conclusion });
@@ -168,4 +169,28 @@ test('the verdict is written on the commit, and a waiting one is finished rather
       ['POST', '/repos/o/r/check-runs', 'failure'],
     ],
   );
+});
+
+// Catches: the seal's repair path letting in a change to anything else, or one that CI, the review or the factory switch stops.
+test('a repair of the seal passes alone, on green CI, a PASS and a running factory only', async () => {
+  const ask = ({ files = ['tooling/ci/merge-seal.mjs'], ci = 'success', verdicts = ['success'], factory = 'run\n' } = {}) =>
+    repairs({
+      repo: 'o/r',
+      pull: { number: 1, head: { sha: 's' } },
+      get: async (path) => {
+        if (path.includes('/files')) return files.map((filename) => ({ filename }));
+        if (path.includes('/FACTORY')) return { content: Buffer.from(factory).toString('base64') };
+        if (path.includes('/ci.yml/')) return { workflow_runs: [{ id: 1, status: 'completed', conclusion: ci }] };
+        if (path.includes('/ci-review.yml/')) return { workflow_runs: [{ id: 2, run_attempt: verdicts.length }] };
+        const n = Number(/attempts\/(\d+)/.exec(path)[1]);
+        return { jobs: [{ name: 'CI review', steps: [{ name: 'Verdict', conclusion: verdicts[n - 1] }] }] };
+      },
+    });
+  assert.equal(await ask(), true);
+  assert.equal(await ask({ files: ['tooling/ci/merge-seal.mjs', 'services/svc-pay/src/a.ts'] }), false);
+  assert.equal(await ask({ files: ['tooling/ci/journey-verdict.mjs'] }), false);
+  assert.equal(await ask({ ci: 'failure' }), false);
+  assert.equal(await ask({ verdicts: ['failure', 'success'] }), false, 'one FAIL stands');
+  assert.equal(await ask({ verdicts: ['skipped'] }), false);
+  assert.equal(await ask({ factory: 'pause\n' }), false);
 });
