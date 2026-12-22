@@ -15,5 +15,24 @@
   inset-block-end: 0;
   margin: 0;
   padding: var(--lit-gap-item) var(--lit-pad-panel);
-  background: var(--lit-solid-bg-raised);
+  z-index: 2;
+  background: var(--ds-summit-raised);
+}
+.vr-missing:has(+ .chart-body) {
+  position: relative;
+  inset-block-start: 2lh;
+  z-index: 2;
+  block-size: 1lh;
+  margin: 0 0 -1lh;
+  padding-inline: var(--lit-gap-item);
+}
+.dp > .vr-missing {
+  position: absolute;
+  inset-block-start: calc(var(--lit-gap-item) / 2);
+  inset-inline-end: calc(var(--dp-head) * 3.5);
+  margin: 0;
+  line-height: 1.75rem;
+}
+.dp:has(> .vr-missing) .dp-state {
+  visibility: hidden;
 }

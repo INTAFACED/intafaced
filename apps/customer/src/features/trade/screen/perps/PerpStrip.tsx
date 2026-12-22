@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Menu } from '@intafaced/ui/lit';
 import {
@@ -21,6 +21,7 @@ import { countdown } from '../futures/ContractStrip';
 import { intervalText } from '../futures/venue-funding-logic';
 import { percentOf } from '../futures/venue-risk-logic';
 import { missingOf } from './asset-figures';
+import { LiveMark } from './live-price';
 import { majorsFirst } from './markets-logic';
 import { perpStripCopy } from './strip-copy';
 import { clockTime } from '../../../../shared/time';
@@ -60,7 +61,11 @@ function MarketMenu({ market, perps, choose, layer }: StripProps) {
       items={majorsFirst(perps).map((one) => ({
         key: one.symbol,
         label: one.symbol,
-        hint: one.mark.known ? fmtPrice(one.mark.value, one.tickSize) : UNKNOWN,
+        hint: (
+          <LiveMark symbol={one.symbol} read={one.mark.known ? one.mark.value : null}>
+            {(price) => (price === null ? UNKNOWN : fmtPrice(price, one.tickSize))}
+          </LiveMark>
+        ),
         chosen: one.symbol === market.symbol,
         onSelect: () => choose(one.symbol),
       }))}
@@ -78,6 +83,7 @@ interface StripFigure {
 
 function FiguresStrip(props: StripProps) {
   const { market } = props;
+  const [had, setHad] = useState(false);
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();
@@ -112,7 +118,8 @@ function FiguresStrip(props: StripProps) {
       <time dateTime={at}>{left === null ? clockTime(at, timeZone) : t('Remaining', { time: left })}</time>
     ));
   }
-  if (figures.length === 0 && read.status !== 'loading') return null;
+  if (figures.length > 0 && !had) setHad(true);
+  if (figures.length === 0 && (read.status === 'ready' || (read.status !== 'loading' && !had))) return null;
   return (
     <section className="pd-figures-strip" aria-label={t('Strip', { symbol: market.symbol })} data-testid="perps-strip">
       <MarketMenu {...props} />
