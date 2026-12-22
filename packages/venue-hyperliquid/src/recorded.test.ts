@@ -9,6 +9,7 @@ import {
   parseRecording,
   recordingFetch,
   replayRecording,
+  onlyWhatTheRunReads,
   traderRecording,
   type HlRecordedCall,
   type HlRecording,
@@ -139,16 +140,58 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
         path: '/info',
         request: { type: 'spotMetaAndAssetCtxs' },
         status: 200,
-        answer: [{ tokens: [token], universe: [] }, [{ markPx: '1' }]],
+        answer: [{ tokens: [token], universe: [{ name: 'X', tokens: [0, 0], index: 0 }] }, [{ coin: 'X', markPx: '1' }]],
         source: 'testnet',
       },
+      { path: '/info', request: { type: 'l2Book', coin: 'X' }, status: 200, answer: null, source: 'testnet' },
       { path: '/info', request: { type: 'meta' }, status: 200, answer: { tokenId: id }, source: 'testnet' },
     ];
-    const [spot, both, other] = traderRecording(calls, liveKey.address, 'TEST').calls.map((c) => c.answer);
+    const [spot, both, , other] = traderRecording(calls, liveKey.address, 'TEST').calls.map((c) => c.answer);
     expect(spot).toEqual({ tokens: [{ name: 'USDC', index: 0, szDecimals: 8 }], universe: [{ name: 'X', tokens: [0, 0], index: 0 }] });
-    expect(both).toEqual([{ tokens: [{ name: 'USDC', index: 0, szDecimals: 8 }], universe: [] }, [{ markPx: '1' }]]);
+    expect(both).toEqual([spot, [{ coin: 'X', markPx: '1' }]]);
     expect(other).toEqual({ tokenId: id });
     expect(calls[0]!.answer).toEqual({ tokens: [token], universe: [{ name: 'X', tokens: [0, 0], index: 0 }] });
+  });
+
+  // Catches: a recording that grows back to the venue's whole listing (27 MB in git), or one whose cut moves a market to another asset number, so a replayed order trades the wrong coin. Types allow any answer.
+  it('keeps the markets the run named, each at its own asset number, and the end of long histories', () => {
+    const info = (request: Record<string, unknown>, answer: unknown): HlRecordedCall => ({
+      path: '/info',
+      request,
+      status: 200,
+      answer,
+      source: 'testnet',
+    });
+    const perps = ['SOL', 'BTC', 'ETH', 'DOGE'].map((name) => ({ name }));
+    const ctxs = perps.map(({ name }) => ({ markPx: name }));
+    const pair = (index: number, base: number) => ({ name: `@${index}`, tokens: [base, 0], index });
+    const token = (index: number) => ({ name: `T${index}`, index });
+    const hour = 3_600_000;
+    const candles = Array.from({ length: 500 }, (_, t) => ({ t }));
+    const calls = [
+      info({ type: 'metaAndAssetCtxs' }, [{ universe: perps }, ctxs]),
+      info({ type: 'spotMeta' }, { tokens: [0, 5, 6, 7].map(token), universe: [pair(3, 5), pair(9, 6), pair(12, 7)] }),
+      info({ type: 'perpDexs' }, [null, { name: 'other' }, { name: 'xyz' }, { name: 'last' }]),
+      info({ type: 'predictedFundings' }, [
+        ['BTC', []],
+        ['DOGE', []],
+      ]),
+      info({ type: 'l2Book', coin: '@9' }, null),
+      info({ type: 'clearinghouseState', dex: 'xyz' }, null),
+      info({ type: 'userFillsByTime' }, [
+        { coin: 'BTC', time: hour },
+        { coin: 'BTC', time: 100 * hour },
+      ]),
+      info({ type: 'candleSnapshot', req: { coin: 'BTC' } }, candles),
+      { ...info({ action: { type: 'updateLeverage', asset: 2 } }, null), path: '/exchange' as const },
+    ];
+    const [meta, spot, dexs, fundings, , , fills, chart] = onlyWhatTheRunReads(calls).map((c) => c.answer);
+    expect(meta).toEqual([{ universe: perps.slice(0, 3) }, ctxs.slice(0, 3)]);
+    expect(spot).toEqual({ tokens: [token(0), token(6)], universe: [pair(9, 6)] });
+    expect(dexs).toEqual([null, null, { name: 'xyz' }]);
+    expect(fundings).toEqual([['BTC', []]]);
+    expect(fills).toEqual([{ coin: 'BTC', time: 100 * hour }]);
+    expect(chart).toEqual(candles.slice(-120));
   });
 
   it('another wallet replaying the same steps gets the same answers, its own address and order id written in', async () => {

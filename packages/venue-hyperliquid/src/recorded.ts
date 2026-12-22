@@ -568,26 +568,101 @@ export function traderRecording(calls: readonly HlRecordedCall[], trader: string
   const cleaned = calls.map((c) => ({
     ...c,
     request: hideTrader(unsigned(c.request), trader),
-    answer: hideTrader(withoutTokenIds(c.request, c.answer), trader),
+    answer: hideTrader(c.answer, trader),
   }));
   return {
     label: 'TEST',
     note,
     trader: TRADER,
-    calls: dedupeRecordedCalls(cleaned),
+    calls: dedupeRecordedCalls(onlyWhatTheRunReads(cleaned)),
   };
 }
 
-function withoutTokenIds(request: unknown, answer: unknown): unknown {
-  const type = isRecord(request) ? request.type : undefined;
-  const strip = (meta: unknown) =>
-    isRecord(meta) && Array.isArray(meta.tokens)
-      ? {
-          ...meta,
-          tokens: meta.tokens.map((t) => (isRecord(t) ? Object.fromEntries(Object.entries(t).filter(([k]) => k !== 'tokenId')) : t)),
-        }
-      : meta;
-  if (type === 'spotMeta') return strip(answer);
-  if (type === 'spotMetaAndAssetCtxs' && Array.isArray(answer)) return [strip(answer[0]), ...answer.slice(1)];
-  return answer;
+const LISTINGS = new Set(['meta', 'metaAndAssetCtxs', 'spotMeta', 'spotMetaAndAssetCtxs', 'perpDexs', 'predictedFundings']);
+
+const HISTORIES = new Set(['historicalOrders', 'userFillsByTime']);
+
+const HISTORY_KEPT_MS = 12 * 3_600_000;
+const CANDLES_KEPT = 120;
+
+const typeOf = (request: unknown): unknown => (isRecord(request) ? request.type : undefined);
+
+const rowsOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+const isNamed = (value: unknown, names: ReadonlySet<unknown>, key = 'name') => isRecord(value) && names.has(value[key]);
+
+const isTree = (value: unknown) => isRecord(value) || Array.isArray(value);
+
+const addTo = (set: Set<unknown>, values: readonly unknown[]) => values.forEach((v) => set.add(v));
+
+function valuesUnder(keys: readonly string[], value: unknown): readonly unknown[] {
+  if (Array.isArray(value)) return value.flatMap((v) => valuesUnder(keys, v));
+  if (!isRecord(value)) return [];
+  return Object.entries(value).flatMap(([k, v]) => (isTree(v) ? valuesUnder(keys, v) : keys.includes(k) ? [v] : []));
+}
+
+export function onlyWhatTheRunReads(calls: readonly HlRecordedCall[]): HlRecordedCall[] {
+  const coins = new Set<unknown>();
+  const held = new Set<unknown>();
+  const assets = new Set<unknown>();
+  const dexs = new Set<unknown>();
+  for (const { request, answer } of calls) {
+    const type = typeOf(request);
+    addTo(coins, valuesUnder(['coin'], request));
+    addTo(dexs, valuesUnder(['dex'], request));
+    if (isRecord(request)) addTo(assets, valuesUnder(['a', 'asset'], request.action));
+    if (type === 'spotClearinghouseState') addTo(held, valuesUnder(['token'], answer));
+    else if (type === 'referral') rowsOf(isRecord(answer) ? answer.tokenToState : null).forEach((row) => held.add(rowsOf(row)[0]));
+    else if (!LISTINGS.has(String(type))) addTo(coins, valuesUnder(['coin'], answer));
+  }
+  const at = (row: unknown): number => {
+    const time = isRecord(row) ? (row.statusTimestamp ?? row.time) : null;
+    return typeof time === 'number' ? time : 0;
+  };
+  const histories = calls.filter((c) => HISTORIES.has(String(typeOf(c.request)))).flatMap((c) => rowsOf(c.answer));
+  const historyFrom = histories.reduce<number>((latest, row) => Math.max(latest, at(row)), 0) - HISTORY_KEPT_MS;
+  const perps = (both: unknown, dex: unknown): unknown => {
+    const [meta, ctxs] = Array.isArray(both) ? both : [both, null];
+    if (!isRecord(meta) || !Array.isArray(meta.universe)) return both;
+    const last = meta.universe.findLastIndex((u, i) => isNamed(u, coins) || (dex === undefined && assets.has(i)));
+    const kept = { ...meta, universe: meta.universe.slice(0, last + 1) };
+    return Array.isArray(both) ? [kept, rowsOf(ctxs).slice(0, last + 1), ...both.slice(2)] : kept;
+  };
+  const spot = (both: unknown): unknown => {
+    const [meta, ctxs] = Array.isArray(both) ? both : [both, null];
+    if (!isRecord(meta) || !Array.isArray(meta.universe) || !Array.isArray(meta.tokens)) return both;
+    const universe = meta.universe.filter((u) => isNamed(u, coins) || (isRecord(u) && assets.has(10_000 + Number(u.index))));
+    const pairs = new Set<unknown>(universe.map((u) => (isRecord(u) ? u.name : null)));
+    const inPairs = new Set<unknown>(universe.flatMap((u) => (isRecord(u) ? rowsOf(u.tokens) : [])));
+    const tokens = meta.tokens
+      .filter((t) => isNamed(t, inPairs, 'index') || isNamed(t, held, 'index'))
+      .map((t) => (isRecord(t) ? Object.fromEntries(Object.entries(t).filter(([k]) => k !== 'tokenId')) : t));
+    const kept = { ...meta, universe, tokens };
+    return Array.isArray(both) ? [kept, rowsOf(ctxs).filter((c) => isNamed(c, pairs, 'coin')), ...both.slice(2)] : kept;
+  };
+  const trimmed = (request: unknown, answer: unknown): unknown => {
+    switch (typeOf(request)) {
+      case 'meta':
+      case 'metaAndAssetCtxs':
+        return perps(answer, isRecord(request) ? request.dex : undefined);
+      case 'spotMeta':
+      case 'spotMetaAndAssetCtxs':
+        return spot(answer);
+      case 'predictedFundings':
+        return Array.isArray(answer) ? answer.filter((row) => coins.has(rowsOf(row)[0])) : answer;
+      case 'perpDexs': {
+        if (!Array.isArray(answer)) return answer;
+        const last = answer.findLastIndex((d) => isNamed(d, dexs));
+        return answer.slice(0, last + 1).map((d) => (isNamed(d, dexs) ? d : null));
+      }
+      case 'historicalOrders':
+      case 'userFillsByTime':
+        return Array.isArray(answer) ? answer.filter((row) => at(row) >= historyFrom) : answer;
+      case 'candleSnapshot':
+        return Array.isArray(answer) ? answer.slice(-CANDLES_KEPT) : answer;
+      default:
+        return answer;
+    }
+  };
+  return calls.map((c) => ({ ...c, answer: trimmed(c.request, c.answer) }));
 }
