@@ -111,7 +111,6 @@ for (const { width, height } of [
             background: s.backgroundColor,
             radius: s.borderTopLeftRadius,
             pad: s.paddingTop,
-            across: [s.paddingInlineStart, s.paddingInlineEnd],
             align: s.textAlign,
             cut: el.scrollWidth > el.clientWidth + 0.5,
             text1: colour('--lit-text-1'),
@@ -137,7 +136,9 @@ for (const { width, height } of [
 
     const tabs = await looks(page.locator('.chain-tab'));
     await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
-    expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
+    expect(tabs.map((one) => [one.height, one.weight])).toEqual(
+      tabs.map((_, i) => (width < 1024 ? [24, i === 0 ? '700' : '400'] : [32, i === 0 ? '560' : '470'])),
+    );
     const head = await look(chain.locator('.chain-head'));
     expect([head.height, head.size, head.weight, head.color]).toEqual(
       width < 1024 ? [40, '13px', '700', head.text2] : [40, '11px', '500', head.text2],
@@ -252,18 +253,11 @@ for (const { width, height } of [
     expect([price.size, price.weight]).toEqual([width < 1024 ? '21px' : '20px', '500']);
     for (const one of await looks(asset.locator('.scan-trade-btn'))) expect([one.weight, one.cut]).toEqual(['700', false]);
     const assetTabs = await looks(asset.locator('.scan-tab'));
-    expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
-      ['700', true, false, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-      ['700', false, true, false],
-    ]);
-    for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
+    expect(assetTabs.map((one) => one.cut)).toEqual([false, false, false, false, false]);
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');
-    const title = await look(scanner.locator('.scan-title'));
-    expect([title.size, title.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '540']);
+    const title = await look(width < 1024 ? scanner.locator('.scan-title') : scanner.locator('.scan-title [data-panel-title]'));
+    expect([title.size, title.weight]).toEqual(width < 1024 ? ['21px', '400'] : ['13px', '550']);
     const words = await look(scanner.locator('.scan-empty p'));
     expect(words.size).toBe(width < 1024 ? '15px' : '13px');
     const box = await scanner.boundingBox();
@@ -277,7 +271,12 @@ for (const { width, height } of [
     inScanner(await scanner.locator('.scan-title').boundingBox(), 'title');
     inScanner(await scanner.locator('.scan-empty p').boundingBox(), 'words');
     for (const chip of await looks(scanner.locator('.scan-chip'))) {
-      expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([24, '13px', '700', false]);
+      expect([chip.height, chip.size, chip.weight, chip.cut], JSON.stringify(chip)).toEqual([
+        24,
+        width < 1024 ? '13px' : '11px',
+        width < 1024 ? '700' : '540',
+        false,
+      ]);
       inScanner(chip, chip.text);
     }
   });

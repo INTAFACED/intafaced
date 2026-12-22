@@ -18,7 +18,7 @@ const overDrawn = (panel) =>
       return right - left > 1 && bottom - top > 1 && getComputedStyle(el).visibility !== 'hidden' ? { left, top, right, bottom } : null;
     };
     const parts = [...root.querySelectorAll('*')]
-      .filter((el) => !el.closest('[data-testid="venue-book-row"]'))
+      .filter((el) => !el.closest('[data-testid="perps-book-row"]'))
       .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
       .map((el) => ({ el, box: shown(el) }))
       .filter((part) => part.box);
@@ -38,7 +38,7 @@ for (const [width, height] of [
   [1440, 900],
   [1920, 1080],
 ]) {
-  test(`spot at ${width}x${height}: the order column widened as far as it goes leaves the chart, the ticket's strip and the book apart`, async ({
+  test(`the regular spot layout at ${width}x${height}: the order column widened as far as it goes leaves the chart, the ticket's strip and the book apart`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -47,11 +47,17 @@ for (const [width, height] of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    await page.goto('/trade/spot/PURR-USDC');
+    await page.goto('/trade/spot/PURR-USDC?layout=trade');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const panel = page.getByTestId('perps-chart');
-    await expect(panel.getByTestId('venue-book-tape')).toBeVisible();
+    const book = panel.getByTestId('venue-book-tape');
+    const bookKey = panel.getByTestId('venue-book-tape-toggle');
+    await expect(bookKey).toBeVisible();
+    if ((await bookKey.getAttribute('aria-expanded')) !== 'true') await bookKey.click();
+    await expect(book).toBeVisible();
+    await panel.getByRole('button', { name: 'Panel menu' }).click();
+    await page.getByTestId('dk-open-dom').click();
     await expect(panel.getByTestId('of-chart-buy')).toBeVisible();
     expect(await overDrawn(panel), 'as the desk opens').toEqual([]);
 
