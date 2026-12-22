@@ -232,6 +232,8 @@ for (const [name, options, rounds] of [['alone', {}, 6], ['no-stream', { stream:
     const idle = Object.values(venue.byType).reduce((a, r) => ({ requests: a.requests + r.requests, weight: a.weight + r.weight }), { requests: 0, weight: 0 });
     say(name + ' idle minute', { ms: Date.now() - idleFrom, ...idle, byType: venue.byType, ours: venue.ours, refused: venue.refused });
     const out = { pressToRow: [], fillToRow: [], pressToSaid: [], stopToGone: [], stopToSaidOrders: [] };
+    venue.byType = {}; venue.ours = {};
+    const tradingFrom = Date.now();
     for (let i = 0; i < rounds; i += 1) {
       const ticket = page.getByTestId('perps-ticket');
       await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
@@ -256,6 +258,8 @@ for (const [name, options, rounds] of [['alone', {}, 6], ['no-stream', { stream:
       out.stopToGone.push(after(seen, 'row:false', fired));
       await later(2_000);
     }
+    const busy = Object.values(venue.byType).reduce((a, r) => ({ requests: a.requests + r.requests, weight: a.weight + r.weight }), { requests: 0, weight: 0 });
+    say(name + ' trading', { ms: Date.now() - tradingFrom, orders: rounds, ...busy, byType: venue.byType });
     say(name, { ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, mid(v)])), refused: venue.refused });
   });
 
