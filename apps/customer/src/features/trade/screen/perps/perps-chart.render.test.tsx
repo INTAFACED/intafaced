@@ -242,7 +242,13 @@ const draw = (l: ChartLayers, hideBalances = false, market: VenueMarket = BTC, s
                     test
                     venueName="TEST Venue"
                     layers={l}
-                    head={{ market, perps: [market], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                    head={{
+                      market,
+                      perps: [market, { ...market, symbol: 'SOL-PERP', baseAsset: 'SOL' }],
+                      choose: vi.fn(),
+                      restore: vi.fn(),
+                      layer: { current: null },
+                    }}
                   />
                 </SummitMode.Provider>
               </DeskViewProvider>
@@ -819,7 +825,7 @@ describe('the perp chart panel', () => {
     expect(byId('perps-fly-studies').hidden).toBe(true);
   });
 
-  it('finds a market to compare by typing part of its name (#12730)', () => {
+  it('finds a market to compare by the name people say (#12730)', () => {
     const listed = (symbol: string) => ({
       symbol,
       base: symbol.split('-')[0]!,
@@ -848,13 +854,13 @@ describe('the perp chart panel', () => {
     press(byId('perps-chart-compare'));
     press(byId('perps-fly-compare').querySelector('[data-action="add-symbol"]')!);
     const found = () => [...byId('perps-fly-compare').querySelectorAll('.cc-comp-result')].map((el) => el.textContent);
-    expect(found()).toEqual(['ETH-PERP', 'SOL-PERP']);
+    expect(found()).toEqual(['ETH-PERP', 'SOL-PERPSolana']);
     const field = byId('perps-fly-compare').querySelector<HTMLInputElement>('input[aria-label="Find a market to compare"]')!;
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'so');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'solana');
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(found()).toEqual(['SOL-PERP']);
+    expect(found()).toEqual(['SOL-PERPSolana']);
   });
 
   it("the order bar's Long and Short bring up the ticket and send nothing (#12730)", () => {
