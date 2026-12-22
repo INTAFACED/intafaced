@@ -235,7 +235,8 @@ test(`${J} #1 turns on "Size from my risk" in the order ticket, types a TEST los
   const atStop = ticketNow.getByTestId('venue-ticket-stop_loss-result');
   await expect(atStop).toContainText('Loss at stop, est. −$');
   await expect(atStop).toHaveAttribute('data-price', STOP);
-  expect(toUnits((await atStop.getAttribute('data-money')).replace(/^-/, '')) <= toUnits(loss)).toBe(true);
+  const lost = async (at, name) => toUnits((await at.getAttribute(name)).replace(/^-/, ''));
+  await expect.poll(async () => (await lost(atStop, 'data-money')) <= toUnits(loss)).toBe(true);
 
   const sheet = await review(page, 'Review long');
   const lossLine = sheet.locator('[data-line="risk-loss"]');
@@ -245,7 +246,7 @@ test(`${J} #1 turns on "Size from my risk" in the order ticket, types a TEST los
   // The review names the same estimate the ticket does.
   const estimate = sheet.locator('[data-line="risk-estimate"]');
   await expect(estimate).toHaveText(/^−\$[\d,]+\.\d{2}$/);
-  expect(toUnits((await estimate.getAttribute('data-loss')).replace(/^-/, '')) <= toUnits(loss)).toBe(true);
+  await expect.poll(async () => (await lost(estimate, 'data-loss')) <= toUnits(loss)).toBe(true);
   // Margin and liquidation are the venue's own preview of this order, digit for digit.
   const clientId = await sheet.locator('[data-line="client-id"]').getAttribute('data-order-key');
   const p = (
