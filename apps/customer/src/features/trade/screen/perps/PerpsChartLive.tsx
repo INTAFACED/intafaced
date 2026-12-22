@@ -32,7 +32,13 @@ export const LastPrice = memo(function LastPrice({
   });
   const price = last?.price ?? otherwise;
   return (
-    <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+    <span
+      className="chart-price"
+      aria-label={t('Last price')}
+      title={t('Last price')}
+      data-testid="perps-chart-last"
+      data-trade-id={last?.tradeId}
+    >
       {price ? displayAmount(price) : t('No print')}
     </span>
   );

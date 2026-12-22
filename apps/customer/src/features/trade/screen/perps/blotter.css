@@ -110,10 +110,12 @@
 }
 
 /* A result in the market's colours, its sign written beside it. */
-.pd-blotter td[data-sign='up'] {
+.pd-blotter td[data-sign='up'],
+.pd-blotter td .at-mark[data-sign='up'] {
   color: var(--lit-up-text);
 }
-.pd-blotter td[data-sign='down'] {
+.pd-blotter td[data-sign='down'],
+.pd-blotter td .at-mark[data-sign='down'] {
   color: var(--lit-down-text);
 }
 

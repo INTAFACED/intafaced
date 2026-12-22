@@ -1,13 +1,19 @@
 import { useMemo } from 'react';
-import { moveSince, useVenueTickers, venuePrices, type Loadable, type MarketRow as ListedMarket, type TickerRow } from '../../../../data';
+import {
+  moveSince,
+  useVenueMarks,
+  useVenueTickers,
+  venuePrices,
+  type Loadable,
+  type MarketRow as ListedMarket,
+  type TickerRow,
+} from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
-import { useFreshAsOf, useVenueRead } from '../../venue/shared-read';
-import { useVenueApi } from '../../venue/venue-words';
+import { useListingRead } from '../../venue/live-listing';
+import { useFreshAsOf } from '../../venue/shared-read';
 import { useScreenMarkets } from '../../screener/reads';
 import type { VenueFigures } from '../../screener/model';
 import { hourlyFunding, rowOf } from './markets-logic';
-
-const MARKETS_MS = 5_000;
 
 export interface Universe {
   markets: readonly ListedMarket[];
@@ -17,6 +23,7 @@ export interface Universe {
   pricesRead: 'loading' | 'ready' | 'failed';
   source: 'own' | 'venue';
   pricesAt: number | null;
+  streams: boolean;
   volumesAt: number | null;
   retry: (() => void) | null;
 }
@@ -48,10 +55,10 @@ const UNPRICED: Omit<TickerRow, 'symbol'> = {
   source: 'server',
 };
 
-export function atMark(market: VenueMarket, read: TickerRow | undefined): TickerRow {
+export function atMark(market: VenueMarket, read: TickerRow | undefined, streamed?: string): TickerRow {
   const ticker = read ?? { symbol: market.symbol, ...UNPRICED };
-  if (!market.mark.known) return ticker;
-  const last = market.mark.value;
+  const last = streamed ?? (market.mark.known ? market.mark.value : null);
+  if (last === null) return ticker;
   const move = moveSince(ticker.open24h, last);
   return { ...ticker, last, ...(move ? { change24h: move.change, changePct24h: move.changePct } : {}) };
 }
@@ -68,8 +75,8 @@ const timeOf = (stamped: string | null | undefined): number | null => {
 
 export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
   const read = useVenueTickers();
-  const venue = useVenueApi();
-  const listing = useVenueRead((signal) => venue.markets(signal), 'venue-markets', MARKETS_MS);
+  const marks = useVenueMarks();
+  const listing = useListingRead();
   const marksAt = useFreshAsOf(listing.data);
   return useMemo(() => {
     const tickers = venuePrices(read);
@@ -77,7 +84,7 @@ export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
     const volumesAt = read.status === 'ready' ? (timeOf(read.data.asOf) ?? read.asOf) : null;
     return {
       markets: perps.map(listed),
-      tickers: Object.fromEntries(perps.map((m) => [m.symbol, atMark(m, byName[m.symbol])])),
+      tickers: Object.fromEntries(perps.map((m) => [m.symbol, atMark(m, byName[m.symbol], marks?.[m.symbol])])),
       figures: {
         funding: Object.fromEntries(perps.map((m) => [m.symbol, hourlyFunding(m)])),
         openInterest: Object.fromEntries(perps.map((m) => [m.symbol, rowOf(m.symbol, [m]).openInterest])),
@@ -86,16 +93,16 @@ export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
       pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' ? 'ready' : 'failed',
       source: 'venue',
       pricesAt: timeOf(marksAt) ?? volumesAt,
+      streams: true,
       volumesAt,
       retry: retryOf(tickers),
     };
-  }, [read, perps, marksAt]);
+  }, [read, perps, marks, marksAt]);
 }
 
 export function useSpotUniverse(): Universe {
   const { markets, tickers, source } = useScreenMarkets('spot');
-  const venue = useVenueApi();
-  const listing = useVenueRead((signal) => venue.markets(signal), 'venue-markets', MARKETS_MS).data?.value;
+  const listing = useListingRead().data?.value;
   return useMemo((): Universe => {
     const figuresOf = new Map(listing?.map((m) => [m.symbol, m.priceSignificantFigures ?? null]));
     const readAt = tickers.status === 'ready' ? tickers.asOf : null;
@@ -109,6 +116,7 @@ export function useSpotUniverse(): Universe {
       pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' || tickers.status === 'empty' ? 'ready' : 'failed',
       source,
       pricesAt: readAt,
+      streams: false,
       volumesAt: readAt,
       retry: retryOf(markets, tickers),
     };
