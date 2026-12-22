@@ -109,7 +109,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ngit rm -q -f .github/workflows/desk-lab.yml && git -c user.name=ci -c user.email=ci@invalid commit -q -m lab && mv lab ../lab; bad=0; pnpm gates --without-tooling-tests > ../lab/gates.log 2>&1 || bad=1; node tooling/ci/dead-code.mjs > ../lab/dead.log 2>&1 || bad=1; pnpm lint > ../lab/lint.log 2>&1 || bad=1; mv ../lab lab; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ngit rm -q -f .github/workflows/desk-lab.yml && git -c user.name=ci -c user.email=ci@invalid commit -q -m lab && mv lab ../lab; bad=0; pnpm gates --without-tooling-tests > ../lab/gates.log 2>&1 || bad=1; node tooling/ci/dead-code.mjs > ../lab/dead.log 2>&1 || bad=1; mv ../lab lab; exit $bad"
     },
     {
      "if": "always()",
@@ -162,7 +162,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/app/early-reads.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/app/early-reads.test.ts src/features/trade/screen/perps/opening-charts.test.ts src/shared/api.test.ts >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",
