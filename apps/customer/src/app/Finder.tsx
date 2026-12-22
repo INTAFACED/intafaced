@@ -10,6 +10,7 @@ import {
   ChipGroup,
   Coin,
   SearchInput,
+  BrandMark,
   Door,
   WidgetCard,
   useAppProduct,
@@ -56,7 +57,7 @@ import { answerAsk, cancelRow, type AnswerAct, type AnswerRow, type AnswerWorld,
 import { namedCoin, nearestCoin, readAsk, type SearchAsk } from './search-ask';
 import { CardRanges, CoinCard } from './search-card';
 import type { CardRange } from './search-chart';
-import { findMarkets, indexMarkets, type MarketIndex, type MarketView } from './search-markets';
+import { findMarkets, indexMarkets, mainMarket, type MarketIndex, type MarketView } from './search-markets';
 import { ActionMenu, type RowAction } from './search-menu';
 import { useOwnAccount, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
@@ -84,7 +85,6 @@ const finderCopy = defineCopy('customer.finder', {
   'No live markets available': 'No live markets available',
   'Market details': 'Market details',
   Watchlist: 'Watchlist',
-  Jump: 'Jump',
   Actions: 'Actions',
   'Buy crypto': 'Buy crypto',
   'Convert between assets': 'Convert between assets',
@@ -129,6 +129,7 @@ const finderCopy = defineCopy('customer.finder', {
   'Tell me at a price': 'Tell me at a price',
   'Narrow this list': 'Type to narrow this list',
   'No such action': 'No action here has those words.',
+  'Nothing like that': 'Nothing here is called “{query}”. These work:',
 });
 
 type OwnGroup = 'Understood' | 'Price' | 'Other markets' | 'Suggestions' | 'Try';
@@ -837,9 +838,11 @@ function SearchPanel({
   const cardMarket = ((): MarketView | null => {
     if (!desktop || ask || !index || !matches.length) return null;
     const named = namedCoin(trimmed, index.coins);
-    if (named) return matches.find((market) => marketCoin(market.coin) === named) ?? null;
-    const only = marketCoin(matches[0]!.coin);
-    return trimmed.length > 1 && matches.every((market) => marketCoin(market.coin) === only) ? matches[0]! : null;
+    const exact = matches.find((market) => [market.symbol, market.name].some((name) => name.toLowerCase() === trimmed.toLowerCase()));
+    if (exact) return exact;
+    const only = named ?? marketCoin(matches[0]!.coin);
+    const ofCoin = matches.filter((market) => marketCoin(market.coin) === only);
+    return named || (trimmed.length > 1 && ofCoin.length === matches.length) ? mainMarket(ofCoin, futures) : null;
   })();
   const ownRowsOf = (market: MarketView): Row[] => {
     const coin = marketCoin(market.coin);
@@ -1006,20 +1009,43 @@ function SearchPanel({
     let left = most;
     return (row: Row) => row.group !== group || row.key === 'help:all' || left-- > 0;
   };
+  const found = answer !== null || rows.some((row) => row.key !== 'help:all');
+  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
+  const answered =
+    (source.status === 'ready' || source.status === 'empty') &&
+    (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
+    payment.status !== 'failed';
+  const missed = !isSlash && !found && settled && answered;
+  const tries =
+    missed && desktop && index
+      ? sentences(index, own).map<Row>((sentence) => ({
+          key: `try:${sentence}`,
+          group: 'Try',
+          label: sentence,
+          hint: '',
+          icon: 'arrow',
+          tag: fc.t('Try'),
+          go: fc.t('Go on'),
+          completes: sentence,
+          run: () => type(sentence),
+        }))
+      : [];
   const listed = !words.length
     ? start
-    : isSlash
-      ? slashRows
-      : whole
-        ? rows.filter(firstOf('Other markets', inAll)).filter(firstOf('Screens', inAll)).filter(firstOf('Help', inAll))
-        : shownGroups.flatMap((group) => {
-            const inGroup = rows.filter((row) => row.group === group);
-            if (chosen !== 'all') return inGroup;
-            const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
-            return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
-              ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
-              : cut;
-          });
+    : tries.length
+      ? [...tries, ...rows]
+      : isSlash
+        ? slashRows
+        : whole
+          ? rows.filter(firstOf('Other markets', inAll)).filter(firstOf('Screens', inAll)).filter(firstOf('Help', inAll))
+          : shownGroups.flatMap((group) => {
+              const inGroup = rows.filter((row) => row.group === group);
+              if (chosen !== 'all') return inGroup;
+              const cut = inGroup.filter((row) => row.key !== 'help:all').slice(0, inAll);
+              return group === 'Help' && inGroup.some((row) => row.key === 'help:all')
+                ? [...cut, inGroup.find((row) => row.key === 'help:all')!]
+                : cut;
+            });
 
   const listedKeys = listed.map((row) => row.key);
   const stage = `${chosen} ${trimmed}`;
@@ -1031,14 +1057,6 @@ function SearchPanel({
   const byKey = new Map(listed.map((row) => [row.key, row]));
   const visible = settles ? keys.flatMap((key) => byKey.get(key) ?? []) : listed;
 
-  const found = answer !== null || rows.some((row) => row.key !== 'help:all');
-  const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;
-  const answered =
-    (source.status === 'ready' || source.status === 'empty') &&
-    (help.status === 'ready' || help.status === 'unset' || help.status === 'idle') &&
-    payment.status !== 'failed';
-  const missed = !isSlash && !found && settled && answered;
-  const tries = missed && desktop && index?.tradable.length ? sentences(index) : [];
   const missKey = words.join(' ');
   function countMiss() {
     if (counted.current === missKey) return;
@@ -1263,7 +1281,13 @@ function SearchPanel({
                     id={`${id}-${position}`}
                     role="option"
                     aria-label={row.label}
-                    aria-describedby={(row.hint && !row.market) || row.card ? `${id}-${position}-where` : undefined}
+                    aria-describedby={
+                      row.market && !row.card
+                        ? undefined
+                        : [row.hint || row.card ? `${id}-${position}-where` : '', row.tag ? `${id}-${position}-tag` : '']
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                    }
                     aria-selected={position === at}
                     className={`tb-option finder-option app-row${row.card ? ' finder-card' : row.market ? '' : ' app-row--one'}`}
                     data-market={row.market ? row.market.symbol : undefined}
@@ -1315,7 +1339,9 @@ function SearchPanel({
                             {row.value.text}
                           </span>
                         ) : row.tag ? (
-                          <span className="finder-value finder-tag">{row.tag}</span>
+                          <span className="finder-value finder-tag" id={`${id}-${position}-tag`}>
+                            {row.tag}
+                          </span>
                         ) : (
                           <span className="app-row__chev" aria-hidden="true">
                             <Icon name={'run' in row ? 'arrow' : 'chev'} small />
@@ -1506,17 +1532,12 @@ function SearchPanel({
             )}
           </div>
           <div className="finder-tools">
-            <Key
-              variant="quiet"
-              onClick={() => {
-                setQuery('/');
-                setActive(0);
-                inputRef.current?.focus();
-              }}
-            >
-              <kbd className="finder-kbd">/</kbd> {fc.t('Commands')}
-            </Key>
-            {pageCount > 1 && (
+            {!desktop && (
+              <Key variant="quiet" onClick={() => type('/')}>
+                <kbd className="finder-kbd">/</kbd> {fc.t('Commands')}
+              </Key>
+            )}
+            {pageCount > 1 && !figures && (
               <Key
                 variant="quiet"
                 data-testid="finder-watchlist-pager"
@@ -1529,7 +1550,7 @@ function SearchPanel({
           </div>
         </div>
       )}
-      {words.length > 0 && !isSlash && !whole && (
+      {words.length > 0 && !isSlash && !whole && !tries.length && (
         <div className="finder-kinds">
           <ChipGroup
             scroll
@@ -1576,9 +1597,9 @@ function SearchPanel({
                 : fc.t(copied.success ? 'Copied' : 'Copy failed')}
             </div>
           )}
-          {answer?.note && (
+          {(answer?.note || tries.length > 0) && (
             <p className="finder-say" role="status" data-testid="finder-say">
-              {answer.note}
+              {answer?.note ?? fc.t('Nothing like that', { query: trimmed })}
             </p>
           )}
           {results}
@@ -1587,21 +1608,11 @@ function SearchPanel({
               {note}
             </p>
           ))}
-          {!found && settled && payment.status !== 'failed' && (
+          {!found && settled && payment.status !== 'failed' && !tries.length && (
             <div className="finder-none" role="status">
               <span className="finder-none__name">{t('No match.')}</span>
               <span className="finder-none__sub">{t('No results for "{query}"', { query })}</span>
-              {tries.length ? (
-                <ChipGroup
-                  quick
-                  label={fc.t('Try')}
-                  chosen={null}
-                  onChoose={type}
-                  options={tries.map((sentence) => ({ id: sentence, label: sentence }))}
-                />
-              ) : (
-                <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
-              )}
+              <span className="finder-none__sub">{t('Try a market like BTC, or a screen like Fees.')}</span>
             </div>
           )}
           {payment.status === 'loading' && (
@@ -1615,21 +1626,6 @@ function SearchPanel({
             </p>
           )}
         </div>
-        {menu && (
-          <ActionMenu
-            key={selected?.key}
-            menu={actions}
-            title={menu.title}
-            words={{
-              name: fc.t('Actions'),
-              keys: `${MOD_LABEL}K`,
-              narrow: fc.t('Narrow this list'),
-              none: fc.t('No such action'),
-            }}
-            actions={menu.actions}
-            facts={menu.facts ? <Facts market={menu.facts} /> : undefined}
-          />
-        )}
         {!desktop && words.length > 0 && selectedMarket && (
           <details ref={actions} className="finder-pane" key={visible[at]?.key}>
             <summary>
@@ -1652,67 +1648,35 @@ function SearchPanel({
           </details>
         )}
       </div>
-      <div className="finder-foot" aria-hidden="true">
-        {desktop && words.length > 0 && !isSlash ? (
-          <>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">↑↓</kbd>
-              {t('Move')}
+      {desktop && (
+        <div className="finder-foot">
+          <Key variant="quiet" aria-label={fc.t('Commands')} onClick={() => type('/')}>
+            <BrandMark size={18} title="" />
+          </Key>
+          <div className="finder-capsule">
+            <span className="finder-foot__go" aria-hidden="true">
+              {unpicked ? fc.t('Choose') : (selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open')))}
+              <kbd className="finder-kbd">{unpicked ? '↑↓' : '↵'}</kbd>
             </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">Esc</kbd>
-              {t('Close')}
-            </span>
-            <span className="finder-space" />
-            {spotBuy || futuresBuy ? (
-              <span className="finder-foot__item">
-                {fc.t('Buy')} <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
-              </span>
-            ) : null}
-            <span className="finder-foot__item finder-foot__go">
-              {unpicked ? fc.t('Choose') : (selected?.go ?? t('Open'))} <kbd className="finder-kbd">{unpicked ? '↑↓' : '↵'}</kbd>
-            </span>
-          </>
-        ) : selectedMarket && words.length > 0 ? (
-          <span className="finder-foot__item">
-            {t('Trade on the desk')} <kbd className="finder-kbd">{MOD_LABEL}↵</kbd>
-          </span>
-        ) : (
-          <>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">↑↓</kbd>
-              {t('Move')}
-            </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">Enter</kbd>
-              {selected?.go ?? (selected && 'run' in selected ? fc.t('Run') : t('Open'))}
-            </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">{`${MOD_LABEL}1–4`}</kbd>
-              {fc.t('Jump')}
-            </span>
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">/</kbd>
-              {fc.t('Actions')}
-            </span>
-            {!words.length && pageCount > 1 && (
-              <span className="finder-foot__item">
-                <kbd className="finder-kbd">{isMac ? '⌘ ⇧ ↑↓' : 'Ctrl ⇧ ↑↓'}</kbd>
-                {fc.t('Watchlist')}
-              </span>
+            {menu && (
+              <ActionMenu
+                key={selected?.key}
+                menu={actions}
+                back={() => inputRef.current?.focus()}
+                title={menu.title}
+                words={{
+                  name: fc.t('Actions'),
+                  keys: `${MOD_LABEL}K`,
+                  narrow: fc.t('Narrow this list'),
+                  none: fc.t('No such action'),
+                }}
+                actions={menu.actions}
+                facts={menu.facts ? <MenuFacts market={menu.facts} /> : undefined}
+              />
             )}
-          </>
-        )}
-        {desktop && words.length > 0 && !isSlash ? null : (
-          <>
-            <span className="finder-space" />
-            <span className="finder-foot__item">
-              <kbd className="finder-kbd">Esc</kbd>
-              {t('Close')}
-            </span>
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -1759,9 +1723,44 @@ function MarketLine({
 
 const trendClass = (trend: 'gain' | 'loss' | 'flat') => (trend === 'gain' ? ' app-gain' : trend === 'loss' ? ' app-down' : '');
 
-function sentences(index: MarketIndex): string[] {
-  const [first, second = first] = [...new Set(index.byVolume.map((market) => marketCoin(market.coin).toLowerCase()))];
-  return first && second ? [first, `buy ${second} $50`, `close ${first}`, `tell me when ${second} hits `] : [];
+function sentences(index: MarketIndex, own: OwnFigures): string[] {
+  const word = (symbol: string | undefined) => index.tradable.find((one) => one.symbol === symbol)?.coin.toLowerCase();
+  const futuresFirst = [...index.byVolume].sort((a, b) => Number(b.perp) - Number(a.perp));
+  const [first, second = first] = [...new Set(futuresFirst.map((market) => marketCoin(market.coin).toLowerCase()))];
+  if (!first || !second) return [];
+  const holding = word(own.positions?.[0]?.symbol);
+  const waiting = word(own.orders?.[0]?.symbol);
+  return [
+    first,
+    `buy ${second} $50`,
+    ...(holding ? [`sell half my ${holding}`] : []),
+    ...(waiting ? [`cancel my ${waiting} orders`] : []),
+    ...(futuresFirst[0]?.perp ? [`tell me when ${first} hits `] : []),
+  ];
+}
+
+function MenuFacts({ market }: { market: MarketView }) {
+  const { t } = shellCopy.useCopy();
+  if (!market.volume && !market.funding && !market.interest) return null;
+  const facts = [
+    { label: t('24 h volume'), value: market.volume ? num.volume(market.volume, market.quote) : UNKNOWN },
+    ...(market.perp
+      ? [
+          { label: t('Funding, 1 h'), value: market.funding ? num.rate(market.funding) : UNKNOWN },
+          { label: t('Open interest'), value: market.interest ? num.volume(market.interest, market.quote) : UNKNOWN },
+        ]
+      : [{ label: t('Kind'), value: t('Spot') }]),
+  ];
+  return (
+    <dl className="finder-facts">
+      {facts.map(({ label, value }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className="app-num">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 function Facts({ market }: { market: MarketView }) {

@@ -30,3 +30,7 @@ export function showKeptView(scale: Scale, view: KeptView | null, candles: reado
   if (!view || at === null) return scale.scrollToRealTime();
   scale.setVisibleLogicalRange({ from: at - view.bars, to: at });
 }
+
+export function onceEveryLineHasItsCandles(show: () => void): void {
+  queueMicrotask(show);
+}

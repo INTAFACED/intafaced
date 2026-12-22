@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOOT_SCRIPT } from './boot';
+import { DESK_OUTLINE_KEY, keepDeskOutline } from './desk-outline';
+
+const html = document.documentElement;
+const outline = () => document.getElementById('desk-outline');
+const root = () => document.getElementById('root')!;
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const DESK = `<div class="pd-room" data-box="0,0,1440,900">
+  <div class="pd-slot" data-panel="chart" data-box="4,52,1000,840"><div class="pd-panel" data-box="4,52,1000,840"></div></div>
+  <div class="pd-slot" data-panel="order" data-box="1008,52,428,840"><div class="pd-panel" data-box="1008,52,428,840"></div></div>
+</div>`;
+
+let frames: FrameRequestCallback[] = [];
+const nextFrame = () => frames.splice(0).forEach((run) => run(0));
+
+function open(address: string, width = 1440) {
+  outline()?.remove();
+  html.removeAttribute('data-boot');
+  history.replaceState(null, '', address);
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', 900);
+  vi.stubGlobal('matchMedia', (query: string) =>
+    Object.assign(new EventTarget(), { matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1]) }),
+  );
+  document.body.innerHTML = '<div id="boot-frame"></div><div id="root"></div>';
+  new Function(BOOT_SCRIPT)();
+}
+
+function leaveTheDesk(address = '/trade/futures') {
+  open(address);
+  root().innerHTML = DESK;
+  keepDeskOutline();
+}
+
+beforeEach(() => {
+  frames = [];
+  localStorage.clear();
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const [x = 0, y = 0, width = 0, height = 0] = (this.getAttribute('data-box') ?? '').split(',').map(Number);
+    return new DOMRect(x, y, width, height);
+  });
+});
+afterEach(() => {
+  window.dispatchEvent(new Event('error'));
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('the desk outline', () => {
+  it('draws the panels where they were left, before the app, and gives way two frames after the desk stands', async () => {
+    leaveTheDesk();
+    open('/trade/futures');
+    const drawn = [...outline()!.children].map((part) => {
+      const { left, top, width, height } = (part as HTMLElement).style;
+      return [left, top, width, height].join(' ');
+    });
+    expect(drawn).toEqual(['0px 0px 1440px 900px', '4px 52px 1000px 840px', '1008px 52px 428px 840px']);
+    expect(outline()!.textContent, 'no price or balance from the last visit').toBe('');
+    root().innerHTML = '<header>intafaced</header><div class="room-loading" role="status">Opening room…</div>';
+    await flush();
+    expect(outline()).not.toBeNull();
+    expect(root().style.visibility).toBe('hidden');
+    root().innerHTML = DESK;
+    await flush();
+    nextFrame();
+    expect(outline()).not.toBeNull();
+    nextFrame();
+    expect(outline()).toBeNull();
+    expect(root().style.visibility).toBe('');
+  });
+
+  it('keeps nothing about the account: only sizes and the look of the surfaces', () => {
+    leaveTheDesk();
+    const kept = JSON.parse(localStorage.getItem(DESK_OUTLINE_KEY)!);
+    expect(Object.keys(kept).sort()).toEqual(['height', 'layout', 'panels', 'room', 'width']);
+    for (const surface of [kept.room, ...kept.panels]) {
+      expect(Object.keys(surface).sort()).toEqual(['box', 'look']);
+      expect(Object.keys(surface.look).sort()).toEqual(['backgroundColor', 'backgroundImage', 'borderRadius', 'boxShadow']);
+    }
+  });
+
+  it.each([
+    ['another window size', '/trade/futures', 1600],
+    ['a phone', '/trade/futures', 390],
+    ['another layout', '/trade/futures?layout=scalping', 1440],
+    ['an address that opens a dialog', '/trade/futures?open=alerts', 1440],
+    ['another screen', '/trade/convert', 1440],
+  ])('draws nothing for %s', (_why, address, width) => {
+    leaveTheDesk();
+    open(address, width);
+    expect(outline()).toBeNull();
+  });
+
+  it.each(['{not json', '{}', '{"width":1440,"height":900,"room":{"look":{}},"panels":[]}'])(
+    'draws nothing from a broken memory: %s',
+    (kept) => {
+      localStorage.setItem(DESK_OUTLINE_KEY, kept);
+      open('/trade/futures');
+      expect(outline()).toBeNull();
+    },
+  );
+
+  it.each([
+    ['an error message', '<div class="room-loading"></div><p role="alert">This part did not open.</p>'],
+    ['the reconnecting line', '<div role="status" aria-busy="true"></div><p data-venue-reconnecting>Reconnecting</p>'],
+    ['a screen that is not the desk', '<main><h1>Sign in</h1></main>'],
+  ])('gives way at once to %s', async (_what, screen) => {
+    leaveTheDesk();
+    open('/trade/futures');
+    expect(outline()).not.toBeNull();
+    root().innerHTML = screen;
+    await flush();
+    expect(outline()).toBeNull();
+    expect(root().style.visibility).toBe('');
+  });
+
+  it('gives way when the app fails to load, and after eight seconds whatever happens', () => {
+    leaveTheDesk();
+    open('/trade/futures');
+    window.dispatchEvent(new Event('error'));
+    expect(outline()).toBeNull();
+    vi.useFakeTimers();
+    open('/trade/futures');
+    vi.advanceTimersByTime(7999);
+    expect(outline()).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(outline()).toBeNull();
+  });
+});

@@ -1,6 +1,7 @@
-import { Button, ButtonLink } from '@intafaced/ui/lit';
+import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, ListSelect } from '@intafaced/ui/lit/templates';
 import { deskCopy } from './desk-copy';
+import { SignInLink } from './NextStep';
 
 const none = () => undefined;
 
@@ -67,9 +68,7 @@ export function EmptyTicket({ why: reason, signIn = false }: { why?: string; sig
       <DecimalInput label={t('Take profit')} hint={why} value="" precision={2} onValueChange={none} disabled />
       <DecimalInput label={t('Stop loss')} hint={why} value="" precision={2} onValueChange={none} disabled />
       {signIn ? (
-        <ButtonLink tone="primary" href="/login">
-          {t('Sign in to trade')}
-        </ButtonLink>
+        <SignInLink>{t('Sign in to trade')}</SignInLink>
       ) : (
         <Button tone="primary" disabled>
           {t('Open position')}
