@@ -4,8 +4,10 @@ import { Button, HIDDEN_MASK, Menu, type MenuItemSpec } from '@intafaced/ui/lit'
 import { DIRECTION_GLYPH, UNKNOWN, displayAmount, formatAmount, fractionDigits, parseAmount } from './depth-reads';
 import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
+import { priceAtTick } from '../../venue/own-step';
 import type { ChartLayers } from '../futures/desk-parts';
 import { useDeskView } from '../futures/desk-view';
+import { signedMoney } from '../futures/signed-money';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { useVenueTape } from '../../venue/live-reads';
@@ -14,7 +16,7 @@ import { DepthKeys } from './DepthKeys';
 import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, ROW_REM } from './DepthRows';
 import { readDepthChoice, type DepthChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
-import { stepFocus, usePaced, usePointed, usePricePicks, useRoom, type PricePick } from './depth-hooks';
+import { stepFocus, usePointed, usePricePicks, useRoom, type PricePick } from './depth-hooks';
 import { useBookState, useDeepBook } from './depth-reads';
 import {
   axisRows,
@@ -37,7 +39,6 @@ import {
 } from './depth-rows';
 import '../perps/depth.css';
 
-const PACE_MS = 120;
 const ROWS_UNMEASURED = 9;
 const COMFORT = 0.3;
 const NONE: readonly { price: string; amount: string }[] = [];
@@ -62,7 +63,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const account = useVenueAccount(layers.owner, { positions: true });
   const { hideBalances } = useDeskView();
-  const read = usePaced(book.data?.value ?? null, PACE_MS);
+  const read = book.data?.value ?? null;
   const rawBids = read?.bids ?? NONE;
   const rawAsks = read?.asks ?? NONE;
   const bestBid = rawBids[0] ? parseAmount(rawBids[0].price) : null;
@@ -439,20 +440,20 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
           testId="perps-book-show"
         />
       </div>
-      {choice.mine && layers.owner ? (
+      {choice.mine && layers.owner && (position || market.kind !== 'spot') ? (
         <p className="dp-own" data-testid="perps-book-orders">
           <span data-testid="perps-book-position">
             {position
               ? t('Position', {
                   side: held,
                   size: hideBalances ? HIDDEN_MASK : position.size,
-                  price: hideBalances ? HIDDEN_MASK : displayAmount(position.entryPrice),
+                  price: hideBalances ? HIDDEN_MASK : priceAtTick(position.entryPrice, market.tickSize),
                 })
               : t(layers.positionUnread ? 'Position unread' : 'No position')}
           </span>
           {pnl === null ? null : (
             <span className="lt-signed" data-direction={pnlTurn} aria-label={t('Open pnl name')} data-testid="perps-book-open-pnl">
-              {hideBalances ? HIDDEN_MASK : `${pnl.startsWith('-') ? '−' : '+'}${displayAmount(pnl.replace(/^-/, ''), 2)}`}
+              {hideBalances ? HIDDEN_MASK : signedMoney(pnl)}
             </span>
           )}
         </p>
