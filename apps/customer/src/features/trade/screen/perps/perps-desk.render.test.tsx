@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, deskState, root, render, perps, blotter, tabTo, host } from './testing/desk-render.test-util';
+import { mockState, deskState, root, render, perps, blotter, tabTo, host, ordersInHistory } from './testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueOrder, VenueUp } from '../../venue-api';
@@ -108,10 +108,12 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const lists = {
       Positions: ['0.5137', '59123', '54321'],
       'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
-      History: ['55321', '55298', '0.1379', '0.0246', '0.4081', '0.1362', '17.31'],
+      History: ['55298', '0.0246', '0.4081', '0.1362', '17.31'],
+      'History orders': ['55321', '55298', '0.1379', '0.0246'],
     };
     const readable = (tab: string, figures: readonly string[]) => {
-      tabTo(tab);
+      if (tab === 'History orders') ordersInHistory();
+      else tabTo(tab);
       const markup = blotter().innerHTML.replace(/(\d),(?=\d{3})/g, '$1');
       return figures.filter((figure) => markup.includes(figure));
     };
@@ -154,7 +156,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     mockState.orders = [];
     mockState.recent = [{ order: cancelled, placedAt: '2026-11-24T10:00:00Z' }];
     render(perps());
-    tabTo('History');
+    ordersInHistory();
     const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
     expect(recent).not.toBeNull();
     const row = recent.querySelector('tr[data-client-order-id="0xc0ffee"]')!;
@@ -316,7 +318,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
       },
     ];
     render(perps());
-    tabTo('History');
+    ordersInHistory();
     const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
     expect(recent).not.toBeNull();
     const headers = [...recent.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
@@ -411,7 +413,7 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
       },
     ];
     render(perps());
-    tabTo('History');
+    ordersInHistory();
     const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
     const ids = () => [...recent.querySelectorAll('tbody tr[data-client-order-id]')].map((r) => r.getAttribute('data-client-order-id'));
     const head = (name: string) => [...recent.querySelectorAll('th')].find((th) => th.textContent?.startsWith(name))!;
