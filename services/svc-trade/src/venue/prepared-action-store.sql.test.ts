@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction } from '@intafaced/venue-contracts';
+import { MarketHeld, type MarketClaim } from './market-claim.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -104,6 +105,66 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const older = `order:${USER}:sql:fee-bases-older`;
     await store.insertOnce(USER, older, prepared('251', '61500'), new Date('2026-06-01T00:00:00.000Z'));
     expect((await store.find(USER, older))?.builderFeeBases).toBeNull();
+  });
+
+  // Catches: two requests at the same moment both holding one market, or an action signed after another took its place. Only real connections racing on real rows show either.
+  it('gives a market to one action at a time, and takes it again in the same step as the signature', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const start = new Date('2026-06-01T00:00:00.000Z');
+    const later = (ms: number) => new Date(start.getTime() + ms);
+    const claimOf = (n: number, market = 'ETH-PERP'): MarketClaim => ({
+      userId: USER,
+      businessKey: `order:${USER}:claim:${n}`,
+      holds: [{ market: `test-venue-sim|${OWNER}||${market}`, slot: 'any', alone: true }],
+    });
+    const tabs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => claimOf(n));
+    const sign = (claim: MarketClaim, at: Date) =>
+      store.signOnce(USER, claim.businessKey, { digest: '0xd', signature: '0xsig', signedBy: OWNER }, at, claim);
+    for (const [i, tab] of tabs.entries()) await store.insertOnce(USER, tab.businessKey, prepared(String(9300 + i), '60000'), start);
+
+    const claims = await Promise.allSettled(tabs.map((tab) => store.claimMarkets(tab, start, later(15_000))));
+    expect(claims.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+    for (const c of claims) if (c.status === 'rejected') expect(c.reason).toBeInstanceOf(MarketHeld);
+    await store.claimMarkets(claimOf(9, 'BTC-PERP'), start, later(15_000));
+
+    const signed = await Promise.allSettled(tabs.map((tab) => sign(tab, later(15_000))));
+    expect(signed.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+    const winner = tabs[signed.findIndex((c) => c.status === 'fulfilled')]!;
+    for (const tab of tabs) expect((await store.find(USER, tab.businessKey))?.signature !== null).toBe(tab === winner);
+
+    const loser = tabs.find((tab) => tab !== winner)!;
+    await store.claimMarkets(winner, later(16_000), later(31_000));
+    await store.abandonMarkets(winner);
+    await expect(store.claimMarkets(loser, later(86_400_000), later(86_415_000))).rejects.toMatchObject({
+      holder: { businessKey: winner.businessKey, until: null },
+    });
+    const refused = { definite: true, accepted: false, refusal: { venueId: 'v', code: 'order_final', detail: 'x' }, asOf: start } as const;
+    await store.recordOutcome(USER, winner.businessKey, { definite: false, reason: 'timeout' }, later(16_000));
+    await expect(store.claimMarkets(loser, later(17_000), later(32_000))).rejects.toBeInstanceOf(MarketHeld);
+    await store.recordOutcome(USER, winner.businessKey, refused, later(18_000));
+    await store.claimMarkets(loser, later(18_000), later(33_000));
+    await store.abandonMarkets(loser);
+    await store.claimMarkets(claimOf(10), later(18_000), later(33_000));
+  });
+
+  // Catches: a plain order and a close of another size that reach an empty market in the same moment and both get it, because no row is there yet to lock.
+  it('gives an empty market to one of several different actions that arrive together', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const start = new Date('2026-06-02T00:00:00.000Z');
+    const slots = ['any', 'close:long:100', 'close:long:60', 'close:short:100'] as const;
+    for (let round = 0; round < 10; round += 1) {
+      const claims = await Promise.allSettled(
+        slots.map((slot) => {
+          const holds = [{ market: `test-venue-sim|${OWNER}||RACE-${round}`, slot, alone: true }];
+          return store.claimMarkets(
+            { userId: USER, businessKey: `order:race:${round}:${slot}`, holds },
+            start,
+            new Date(start.getTime() + 15_000),
+          );
+        }),
+      );
+      expect(claims.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+    }
   });
 
   it('J-developer-05: one request holds the send of a key at a time, and the signed orders of a person page oldest first, each once', async () => {
