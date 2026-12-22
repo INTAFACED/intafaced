@@ -1,9 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { ApiKeyDetail as Detail } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate } from '@intafaced/ui/lit/templates';
+import { ApiKeyDetailDesk } from './ApiKeyDetailDesk';
+import { useProduct } from '../../shared/product';
 import { useSession } from '../session';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
 import { RevokedReason, stateOf } from './ApiKeys';
@@ -120,6 +122,57 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
   const now = Date.now();
   const refused = resource.status === 'failed' ? changeRefusal(resource.failure) : null;
   const detail = updated?.key.id === keyId ? updated : resource.status === 'ready' ? resource.data : null;
+  const desktop = useProduct() !== 'phone';
+  const facts = (detail: Detail): { label: string; value: ReactNode }[] => [
+    { label: t('colPrefix'), value: <code lang="und">{detail.key.prefix}</code> },
+    { label: t('colMode'), value: t(detail.key.mode === 'live' ? 'modeLive' : 'modeSandbox') },
+    { label: t('colScopes'), value: <bdi lang="und">{detail.key.scopes.join(', ')}</bdi> },
+    {
+      label: t('colState'),
+      value: detail.key.revoked ? <RevokedReason apiKey={detail.key} /> : t(stateOf(detail.key, now)),
+    },
+    { label: t('colCreated'), value: at(detail.key.createdAt) },
+    { label: t('colLastUsed'), value: detail.key.lastUsedAt === null ? t('neverUsed') : at(detail.key.lastUsedAt) },
+    {
+      label: t('fieldExpiry'),
+      value: (
+        <span data-testid="api-keys__expiry">
+          {detail.key.expiresAt === null
+            ? t('expiryNone')
+            : Date.parse(detail.key.expiresAt) <= now
+              ? t('expiryEnded', { day: lastDayUtc(detail.key.expiresAt) })
+              : t('expiryOn', { day: lastDayUtc(detail.key.expiresAt), at: at(detail.key.expiresAt) })}
+        </span>
+      ),
+    },
+    {
+      label: t('fieldIdle'),
+      value: (
+        <span data-testid="api-keys__idle">
+          {detail.idleExpirySeconds === null ? t('idleUnset') : idleText(detail.idleExpirySeconds)}
+          <small className="lt-hint">{t(detail.idleExpirySeconds === null ? 'idleUnsetNote' : 'idleSetNote')}</small>
+        </span>
+      ),
+    },
+    {
+      label: t('fieldIpPolicy'),
+      value: (
+        <span data-testid="api-keys__ip-policy">
+          {detail.key.ipAllowlist.length > 0 ? (
+            <bdi lang="und">{t('ipOnly', { ips: detail.key.ipAllowlist.join(', ') })}</bdi>
+          ) : detail.requireNonEmptyIpAllowlist ? (
+            t('ipNone')
+          ) : (
+            t('ipAny')
+          )}
+          {detail.requireNonEmptyIpAllowlist && detail.key.ipAllowlist.length > 0 && (
+            <small className="lt-hint">{t('ipRequireNonEmpty')}</small>
+          )}
+        </span>
+      ),
+    },
+    { label: t('fieldSignature'), value: t(detail.key.requireSignature ? 'signatureOn' : 'signatureOff') },
+  ];
 
   const sections = (
     <>
@@ -128,58 +181,7 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
       {detail && (
         <>
           <section data-testid="security__card" id="api-key-detail" aria-label={t('detailRegion')}>
-            <KeyValue
-              rows={[
-                { label: t('colPrefix'), value: <code lang="und">{detail.key.prefix}</code> },
-                { label: t('colMode'), value: t(detail.key.mode === 'live' ? 'modeLive' : 'modeSandbox') },
-                { label: t('colScopes'), value: <bdi lang="und">{detail.key.scopes.join(', ')}</bdi> },
-                {
-                  label: t('colState'),
-                  value: detail.key.revoked ? <RevokedReason apiKey={detail.key} /> : t(stateOf(detail.key, now)),
-                },
-                { label: t('colCreated'), value: at(detail.key.createdAt) },
-                { label: t('colLastUsed'), value: detail.key.lastUsedAt === null ? t('neverUsed') : at(detail.key.lastUsedAt) },
-                {
-                  label: t('fieldExpiry'),
-                  value: (
-                    <span data-testid="api-keys__expiry">
-                      {detail.key.expiresAt === null
-                        ? t('expiryNone')
-                        : Date.parse(detail.key.expiresAt) <= now
-                          ? t('expiryEnded', { day: lastDayUtc(detail.key.expiresAt) })
-                          : t('expiryOn', { day: lastDayUtc(detail.key.expiresAt), at: at(detail.key.expiresAt) })}
-                    </span>
-                  ),
-                },
-                {
-                  label: t('fieldIdle'),
-                  value: (
-                    <span data-testid="api-keys__idle">
-                      {detail.idleExpirySeconds === null ? t('idleUnset') : idleText(detail.idleExpirySeconds)}
-                      <small className="lt-hint">{t(detail.idleExpirySeconds === null ? 'idleUnsetNote' : 'idleSetNote')}</small>
-                    </span>
-                  ),
-                },
-                {
-                  label: t('fieldIpPolicy'),
-                  value: (
-                    <span data-testid="api-keys__ip-policy">
-                      {detail.key.ipAllowlist.length > 0 ? (
-                        <bdi lang="und">{t('ipOnly', { ips: detail.key.ipAllowlist.join(', ') })}</bdi>
-                      ) : detail.requireNonEmptyIpAllowlist ? (
-                        t('ipNone')
-                      ) : (
-                        t('ipAny')
-                      )}
-                      {detail.requireNonEmptyIpAllowlist && detail.key.ipAllowlist.length > 0 && (
-                        <small className="lt-hint">{t('ipRequireNonEmpty')}</small>
-                      )}
-                    </span>
-                  ),
-                },
-                { label: t('fieldSignature'), value: t(detail.key.requireSignature ? 'signatureOn' : 'signatureOff') },
-              ]}
-            />
+            <KeyValue rows={facts(detail)} />
           </section>
           {stateOf(detail.key, now) === 'stateActive' ? (
             <>
@@ -196,6 +198,24 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
       )}
     </>
   );
+  if (desktop)
+    return (
+      <ApiKeyDetailDesk
+        record={detail?.key ?? null}
+        now={now}
+        waiting={resource.status === 'loading'}
+        failure={resource.status === 'failed' && !refused ? resource.failure : null}
+        refused={refused ? t(refused) : null}
+        retry={reload}
+        facts={detail ? facts(detail) : []}
+        rotate={detail && <RotateKey keyId={detail.key.id} onRotated={() => undefined} />}
+        expiry={detail && <ExpiryForm detail={detail} onSaved={setUpdated} />}
+        request={detail && <RotationRequest keyId={detail.key.id} />}
+        usage={detail && <KeyUsage keyId={detail.key.id} />}
+        calls={detail && <KeyCallLog keyId={detail.key.id} />}
+      />
+    );
+
   return (
     <div lang={languageFor('detailTitle')}>
       <SettingsTemplate
