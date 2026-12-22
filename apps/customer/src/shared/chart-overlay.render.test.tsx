@@ -28,6 +28,12 @@ function chart() {
     { index: 0, height: 300 },
     { index: 1, height: 120 },
   ];
+  const drawnWith = new Set<{ paneViews(): { renderer(): { draw(): void } }[] }>();
+  const draw = () =>
+    act(() => {
+      for (const primitive of drawnWith) for (const view of primitive.paneViews()) view.renderer().draw();
+      vi.advanceTimersByTime(20);
+    });
   const host: OverlayHost = {
     chart: {
       panes: () => layout.map((pane) => ({ paneIndex: () => pane.index, getHeight: () => pane.height })),
@@ -41,10 +47,12 @@ function chart() {
       applyOptions: () => undefined,
       coordinateToPrice: (y) => scale.top - y * scale.step,
       getPane: () => ({ paneIndex: () => price.index }),
+      attachPrimitive: (primitive) => void drawnWith.add(primitive as never),
+      detachPrimitive: (primitive) => void drawnWith.delete(primitive as never),
     },
     element: el,
   };
-  return { host, scale, price, layout };
+  return { host, scale, price, layout, draw, drawnWith };
 }
 
 function Probe({ host, frames }: { host: OverlayHost; frames: number[] }) {
@@ -52,37 +60,50 @@ function Probe({ host, frames }: { host: OverlayHost; frames: number[] }) {
   return null;
 }
 
-it('#13028: a chart that does not move draws the overlay no more in 10 seconds', () => {
-  const { host } = chart();
+it('#13028: a chart that does not move draws the overlay no more in 10 seconds, however often it is drawn', () => {
+  const { host, draw } = chart();
   const frames: number[] = [];
   act(() => root.render(<Probe host={host} frames={frames} />));
-  for (let second = 0; second < 10; second += 1) act(() => vi.advanceTimersByTime(1_000));
+  for (let second = 0; second < 10; second += 1) draw();
   expect(frames.at(-1)).toBe(0);
 });
 
 it('#13028: a moved price scale moves the overlay once, a rescale too, and then it rests again', () => {
-  const { host, scale } = chart();
+  const { host, scale, draw } = chart();
   const frames: number[] = [];
   act(() => root.render(<Probe host={host} frames={frames} />));
   scale.top = 105;
-  act(() => vi.advanceTimersByTime(1_100));
+  draw();
   expect(frames.at(-1)).toBe(1);
   scale.step = 0.2;
-  act(() => vi.advanceTimersByTime(1_100));
+  draw();
   expect(frames.at(-1)).toBe(2);
-  for (let second = 0; second < 10; second += 1) act(() => vi.advanceTimersByTime(1_000));
+  for (let second = 0; second < 10; second += 1) draw();
   expect(frames.at(-1)).toBe(2);
 });
 
-it('#13076: a study pane moved above the price pane, scale and host size unchanged, moves the overlay once in a second', () => {
-  const { host, price, layout } = chart();
+it('#13076: a study pane moved above the price pane, scale and host size unchanged, moves the overlay once, at the next draw', () => {
+  const { host, price, layout, draw } = chart();
   const frames: number[] = [];
   act(() => root.render(<Probe host={host} frames={frames} />));
   layout[0] = { index: 0, height: 120 };
   layout[1] = { index: 1, height: 300 };
   price.index = 1;
-  act(() => vi.advanceTimersByTime(1_100));
+  draw();
   expect(frames.at(-1)).toBe(1);
-  for (let second = 0; second < 10; second += 1) act(() => vi.advanceTimersByTime(1_000));
+  for (let second = 0; second < 10; second += 1) draw();
   expect(frames.at(-1)).toBe(1);
+});
+
+// Catches: order tags left up to a second behind the candles after the price scale moves, or a chart that is gone still being followed; both look right in any still picture and in the types.
+it('the overlay moves in the same frame as the scale, by no timer, and lets go of the chart with its last user', () => {
+  const { host, scale, draw, drawnWith } = chart();
+  const frames: number[] = [];
+  act(() => root.render(<Probe host={host} frames={frames} />));
+  expect(vi.getTimerCount()).toBe(0);
+  scale.top = 105;
+  draw();
+  expect(frames.at(-1)).toBe(1);
+  act(() => root.render(null));
+  expect(drawnWith.size).toBe(0);
 });
