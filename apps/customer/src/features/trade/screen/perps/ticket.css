@@ -744,7 +744,7 @@
       margin-inline: auto;
     }
     @container pdt-column (width < 270px) {
-      --pdt-words-w: 5.375rem;
+      --pdt-words-w: 5.625rem;
     }
   }
   & :is([data-lit-part='ticket'], [data-testid='venue-ticket-preview']) {
