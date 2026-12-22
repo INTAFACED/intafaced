@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
@@ -7,7 +8,8 @@ import { useSession } from '../../session';
 import { usePolled } from '../../protocol';
 import { isNotOffered, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useVenueApi } from '../venue/VenueKit';
+import { useOwner, useVenueApi } from '../venue/VenueKit';
+import { AccountStrip, AccountWaiting } from './AccountStrip';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -51,16 +53,11 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
   );
 }
 
-/** External: The same room outside the sheet, for the desktop records family. */
-export function TradingAccountRoom({ status }: { status: VenueUp }) {
-  const { t } = tradingAccountCopy.useCopy();
-  return (
-    <div className="lt-stack">
-      <p data-testid="liquidation-line">{t('liquidationLine')}</p>
-      <Owned>{(owner) => <Room owner={owner} status={status} />}</Owned>
-      <p className="lt-hint">{t('ledgerNote')}</p>
-    </div>
-  );
+/** External: The same room outside the sheet, for the desktop records family: the balances in its panes, moving money in and out in its side pane. */
+export function TradingAccountRoom({ status, side }: { status: VenueUp; side: HTMLElement | null }) {
+  const owner = useOwner();
+  if (!owner) return <AccountWaiting />;
+  return <Room owner={owner} status={status} records={{ side }} />;
 }
 
 interface Venue {
@@ -81,7 +78,8 @@ function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   return <span data-as-of={iso}>{t('asOf', { time: clockTime(iso, timeZone, { seconds: true }) })}</span>;
 }
 
-function Room({ owner, status }: { owner: string; status: VenueUp }) {
+function Room({ owner, status, records }: { owner: string; status: VenueUp; records?: { side: HTMLElement | null } }) {
+  const { t } = tradingAccountCopy.useCopy();
   const venues = venuesOf(status);
   const primary = venues[0]!;
   const [revision, setRevision] = useState(0);
@@ -98,6 +96,44 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
     amount?.scrollIntoView({ block: 'center' });
     amount?.focus();
   };
+  if (records)
+    return (
+      <>
+        <AccountStrip summary={primarySummary.data} spending={partnerFreeOf(spaces.data, MOVE_ASSET)} />
+        <div className="rec-fill rec-account" data-revision={revision}>
+          <p className="rec-note" data-testid="liquidation-line">
+            {t('liquidationLine')}
+          </p>
+          <div className="rec-account-grid">
+            <section className="lt-stack" aria-label="Trading" data-testid="group-trading">
+              {venues.map((venue) => (
+                <VenueAccount key={venue.id ?? 'venue'} owner={owner} venue={venue} revision={revision} onMoveIn={openMoveIn} />
+              ))}
+              <TradingStatement status={status} owner={owner} />
+            </section>
+            <SpendingGroup revision={revision} spaces={spaces} />
+          </div>
+          <p className="lt-hint rec-note">{t('ledgerNote')}</p>
+        </div>
+        {records.side
+          ? createPortal(
+              <div className="rec-moves">
+                <MoveIn
+                  owner={owner}
+                  venue={primary}
+                  partner={partner}
+                  spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
+                  moves={moves}
+                  onMoved={onMoved}
+                />
+                <MoveOut owner={owner} venue={primary} summary={primarySummary.data?.value ?? null} partner={partner} onMoved={onMoved} />
+                <MovesMade moves={moves} />
+              </div>,
+              records.side,
+            )
+          : null}
+      </>
+    );
   return (
     <>
       <MoveIn

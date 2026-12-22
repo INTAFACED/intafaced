@@ -124,8 +124,8 @@ function Owned({ owner, status }: { owner: string; status: VenueUp }) {
     account.funding === null ? null : (account.funding.get(row.position.symbol) ?? (read.reads === null ? null : '0'));
   const layout: RecordsLayout = {
     side,
-    headers: [t('hLiquidation'), t('hDistance'), t('hFunding'), t('hDown')],
-    cells: (row) => <RiskCells row={row} funding={fundingOf(row)} />,
+    headers: [t('hLiquidation'), t('hDistance')],
+    cells: (row) => <RiskCells row={row} />,
     aside: (row) => <Picked row={row} funding={fundingOf(row)} t={t} />,
   };
   const stats: Stat[] = [
@@ -246,11 +246,10 @@ function fmtShare(value: string | null): string {
 
 const near = (distance: string | null) => distance !== null && (compareDecimal(distance, NEAR) ?? 1) < 0;
 
-function RiskCells({ row, funding }: { row: PositionRow; funding: string | null }) {
+function RiskCells({ row }: { row: PositionRow }) {
   const p = row.position;
   const distance = liquidationDistance(p);
   const close = near(distance);
-  const down = moveImpact(p, -5);
   return (
     <>
       <td className="lt-mono lt-nowrap" data-cell="liquidation">
@@ -259,12 +258,6 @@ function RiskCells({ row, funding }: { row: PositionRow; funding: string | null 
       <td className="lt-mono lt-nowrap" data-cell="distance" data-trend={close ? 'loss' : undefined}>
         <Meter value={distance} tone={close ? 'loss' : undefined} />
         <Percent value={distance} />
-      </td>
-      <td className="lt-mono lt-nowrap" data-cell="funding" data-trend={trendOf(funding)}>
-        <Amount value={funding} asset="" signed />
-      </td>
-      <td className="lt-mono lt-nowrap" data-cell="if-down" data-trend={trendOf(down)}>
-        <Amount value={down} asset="" signed />
       </td>
     </>
   );

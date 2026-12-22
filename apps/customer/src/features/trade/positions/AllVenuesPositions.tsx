@@ -413,7 +413,7 @@ function AllPositions({
   );
   return (
     <section className="lt-stack" aria-label={t('allTitle')} data-testid="positions-all">
-      <h2>{t('allTitle')}</h2>
+      {records ? null : <h2>{t('allTitle')}</h2>}
       {(reads ?? []).map((r) =>
         r.venue.down !== null ? (
           <p key={r.venue.id} className="lt-refusal" role="alert" data-venue-down={r.venue.id}>

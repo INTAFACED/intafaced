@@ -23,8 +23,6 @@ export const positionsRecordsCopy = defineCopy('trade.positions.records', {
   allVenues: 'All venues',
   hLiquidation: 'Liq. price',
   hDistance: 'To liquidation',
-  hFunding: 'Funding 7d',
-  hDown: 'If −5%',
   scenarios: 'If the market moves',
   scenariosSub: 'Every position’s mark moves together; fees and funding are left out',
   sMove: 'Move',
