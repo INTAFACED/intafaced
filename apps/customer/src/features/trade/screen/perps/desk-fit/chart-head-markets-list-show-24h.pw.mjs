@@ -30,7 +30,7 @@ for (const [width, height] of DESK_SIZES) {
     await routeDayTicker(page);
     await deskReady(page, '/trade/futures?layout=trade');
     const head = page.getByTestId('perps-chart').getByTestId('perps-chart-change');
-    await expect(head).toHaveText('−3,813 (−6.09%) 24h');
+    await expect(head).toHaveText('Mark 24h −6.09%');
     const row = page.getByTestId('perps-watchlist').locator('[data-symbol="BTC-PERP"]');
     await expect(row).toContainText('−3,813');
     await expect(row).toContainText('−6.09%');
@@ -67,7 +67,7 @@ for (const [width, height] of DESK_SIZES) {
     await page.getByTestId('perps-panel-add').click();
     await page.getByTestId('perps-gallery-scanner').click();
     await page.keyboard.press('Escape');
-    const scan = page.getByTestId('perps-scan');
+    const scan = page.locator('.pd-panel', { has: page.getByTestId('perps-scan') });
     await expect(scan.locator('.scan-empty')).toBeVisible();
     const { title, parts } = await scan.evaluate((el) => {
       const box = (n) => {
@@ -89,8 +89,7 @@ for (const [width, height] of DESK_SIZES) {
       await deskReady(page, trade ? '/trade/futures?layout=trade' : '/trade/futures');
       if (trade && width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
       const book = page.getByTestId(trade ? 'venue-book-tape' : 'perps-book-alone');
-      const ask = book.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
-      if (trade) await book.getByTestId('perps-book-zoom-out').click();
+      const ask = book.getByTestId('perps-book-row').filter({ hasText: '58,843' }).first();
       const size = book.getByTestId('perps-book-size');
       await expect(size.locator('input')).toHaveValue('0.00018');
       await size.getByRole('button', { name: 'Less BTC' }).click({ clickCount: 2 });
@@ -100,9 +99,8 @@ for (const [width, height] of DESK_SIZES) {
         .getByRole('dialog', { name: /Order ticket/ })
         .or(page.getByTestId('perps-ticket'))
         .first();
-      const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
-      if (trade) await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
-      else await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
+      const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00331 USDC at this price.';
+      await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
       await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
       await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
       await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);

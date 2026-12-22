@@ -1,10 +1,20 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 
+interface ToastPart {
+  text: string;
+  signed?: { words: string; direction: 'up' | 'down' | 'flat' };
+}
+
 export interface ToastOptions {
   title: string;
+  subject?: string;
+  time?: string;
+  lead?: string;
+  lines?: readonly (readonly ToastPart[])[];
   description?: string;
   timeout?: number;
+  kind?: 'alert';
 }
 
 interface Shown extends ToastOptions {
@@ -18,9 +28,48 @@ interface ToastApi {
 }
 
 const ToastContext = React.createContext<ToastApi | null>(null);
+const LendContext = React.createContext<((to: ToastApi) => () => void) | null>(null);
 
 function placeStyle(place: number): React.CSSProperties & { '--toast-place': number } {
   return { '--toast-place': place };
+}
+
+function PartWords({ text, signed }: ToastPart) {
+  const at = signed ? text.indexOf(signed.words) : -1;
+  if (!signed || at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="lt-signed" data-direction={signed.direction}>
+        {signed.words}
+      </span>
+      {text.slice(at + signed.words.length)}
+    </>
+  );
+}
+
+function ToastWords({ toast }: { toast: ToastOptions }) {
+  const { subject, title, time, lead, lines = [], description } = toast;
+  return (
+    <div data-part="text">
+      <p data-part="title">
+        {subject ? <span>{subject} </span> : null}
+        {subject || time ? <span>{title}</span> : title}
+        {time ? <span data-part="time"> {time}</span> : null}
+      </p>
+      {lead ? <p data-part="lead">{lead}</p> : null}
+      {lines.map((line, at) => (
+        <p key={at} data-part="body">
+          {line.map((part, i) => (
+            <span key={i}>
+              <PartWords {...part} />{' '}
+            </span>
+          ))}
+        </p>
+      ))}
+      {description ? <p data-part="body">{description}</p> : null}
+    </div>
+  );
 }
 
 function ToastItem({
@@ -53,16 +102,14 @@ function ToastItem({
     <div
       className="lit-toast"
       data-slot="toast"
+      data-kind={toast.kind}
       data-leaving={toast.leaving ? true : undefined}
       onAnimationEnd={(e) => {
         if (e.animationName === 'lit-toast-stack-out') onGone?.(id);
       }}
       style={place === undefined ? undefined : placeStyle(place)}
     >
-      <div data-part="text">
-        <p data-part="title">{toast.title}</p>
-        {toast.description ? <p data-part="body">{toast.description}</p> : null}
-      </div>
+      <ToastWords toast={toast} />
       <button type="button" data-part="close" aria-label={closeLabel} onClick={() => onClose(id)}>
         <svg
           viewBox="0 0 24 24"
@@ -87,9 +134,83 @@ export type ToastProviderProps = {
   timeout?: number;
   limit?: number;
   stack?: boolean;
+  corner?: ToastCorner;
 };
 
+export type ToastCorner = { readonly under: string; readonly beside: string };
+
 const WAY_OUT_BOUND_MS = 1000;
+const LOOK_AGAIN_MS = 100;
+
+const KEPT_CLEAR = '[data-toasts-below]';
+
+function startBelowKeptClear(region: HTMLElement): void {
+  region.style.removeProperty('--toasts-start');
+  const toast = region.querySelector('[data-slot="toast"]')?.getBoundingClientRect();
+  if (!toast) return;
+  const kept = Array.from(document.querySelectorAll(KEPT_CLEAR), (el) => el.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.left < toast.right && toast.left < box.right)
+    .sort((a, b) => a.top - b.top);
+  for (const box of kept) {
+    const { top, bottom } = region.getBoundingClientRect();
+    if (box.top < bottom && top < box.bottom) region.style.setProperty('--toasts-start', `${box.bottom}px`);
+  }
+}
+
+const KEYS = 'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="option"], [role="menuitem"]';
+const BESIDE_A_KEY = 8;
+const drawn = (el: Element) => el.getBoundingClientRect();
+const takesRoom = (box: DOMRect) => box.width > 0 && box.height > 0;
+
+function firstClearTop({ left, right, top: from, height }: DOMRect, taken: readonly DOMRect[]): number | null {
+  let top = from;
+  const under = taken.filter((box) => takesRoom(box) && box.left < right && left < box.right).sort((a, b) => a.top - b.top);
+  for (const box of under) {
+    if (box.top < top + height + BESIDE_A_KEY && top < box.bottom + BESIDE_A_KEY) top = box.bottom + BESIDE_A_KEY;
+  }
+  return top + height <= window.innerHeight ? top : null;
+}
+
+const FAR_DOWN_PX = 192;
+const lieOver = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+function standInCorner(region: HTMLElement, host: HTMLDialogElement | null, { under, beside }: ToastCorner): void {
+  if (region.hasAttribute('data-held')) return;
+  const { style } = region;
+  const key = document.querySelector(under);
+  const { width, height } = drawn(region);
+  if (!key || width === 0 || !region.querySelector('[data-slot="toast"]')) {
+    style.removeProperty('--toasts-start');
+    style.removeProperty('--toasts-end');
+    return;
+  }
+  const wide = document.documentElement.clientWidth;
+  const all = (parts: string, within: ParentNode = document) =>
+    Array.from(within.querySelectorAll(parts))
+      .filter((el) => !region.contains(el))
+      .map(drawn)
+      .filter(takesRoom);
+  const sides = all(beside);
+  const kept = [...sides, ...all(KEPT_CLEAR)];
+  const clearOfAll = [...kept, ...(host ? [drawn(host)] : all(KEYS))];
+  if (style.getPropertyValue('--toasts-end') !== '' && !clearOfAll.some((box) => lieOver(box, drawn(region)))) return;
+  const { right, bottom } = drawn(key);
+  const from = bottom + BESIDE_A_KEY;
+  const wanted = host ? [drawn(host).left - BESIDE_A_KEY, right] : [right];
+  const instead = sides.map((box) => box.left - BESIDE_A_KEY).sort((a, b) => b - a);
+  const ends = [...new Set([...wanted, ...instead])].filter((end) => end - width >= BESIDE_A_KEY && end <= wide);
+  for (const taken of host ? [clearOfAll, [...kept, ...all(KEYS, host)]] : [clearOfAll]) {
+    const spots = ends.flatMap((end) => {
+      const top = firstClearTop(new DOMRect(end - width, from, width, height), taken);
+      return top === null ? [] : [{ end, top }];
+    });
+    const spot = spots.find(({ top }) => top <= from + FAR_DOWN_PX) ?? spots.sort((a, b) => a.top - b.top)[0];
+    if (!spot) continue;
+    style.setProperty('--toasts-end', `${Math.round(wide - spot.end)}px`);
+    style.setProperty('--toasts-start', `calc(${Math.round(spot.top)}px - 0.65625rem)`);
+    return;
+  }
+}
 
 function topModal(): HTMLDialogElement | null {
   let top: HTMLDialogElement | null = null;
@@ -116,16 +237,43 @@ function useModalHost(): HTMLDialogElement | null {
   return host;
 }
 
-export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false }: ToastProviderProps) {
+export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false, corner }: ToastProviderProps) {
+  const name = React.useId();
+  const lent = React.useRef<ToastApi | null>(null);
+  const lendOuter = React.useContext(LendContext);
+  const waits = stack || corner !== undefined;
   const [toasts, setToasts] = React.useState<readonly Shown[]>([]);
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
   const host = useModalHost();
+  const place = (el: HTMLElement) => {
+    if (corner) standInCorner(el, host, corner);
+    else if (!host) startBelowKeptClear(el);
+  };
+  const latestPlace = React.useRef(place);
+  latestPlace.current = place;
   React.useLayoutEffect(() => {
     const el = region.current;
     if (!host || !el?.isConnected || !el.showPopover || el.matches(':popover-open')) return;
     el.showPopover();
+    latestPlace.current(el);
   }, [host]);
+  const watching = corner !== undefined && toasts.length > 0;
+  React.useEffect(() => {
+    if (!watching || typeof MutationObserver === 'undefined') return;
+    let due: ReturnType<typeof setTimeout> | undefined;
+    const watch = new MutationObserver(() => {
+      due ??= setTimeout(() => {
+        due = undefined;
+        if (region.current) latestPlace.current(region.current);
+      }, LOOK_AGAIN_MS);
+    });
+    watch.observe(document.body, { subtree: true, childList: true });
+    return () => {
+      clearTimeout(due);
+      watch.disconnect();
+    };
+  }, [watching, host]);
   const next = React.useRef(0);
   const closes = React.useRef(0);
   const wayOut = React.useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -157,8 +305,9 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
   const api = React.useMemo<ToastApi>(
     () => ({
       add: (options) => {
+        if (lent.current) return lent.current.add(options);
         next.current += 1;
-        const id = `toast-${next.current}`;
+        const id = `toast-${name}-${next.current}`;
         setToasts((now) => {
           const added: Shown = { timeout, ...options, id };
           const staying = [...now.filter((t) => !t.leaving), added].slice(-limit);
@@ -166,10 +315,21 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
         });
         return id;
       },
-      close,
+      close: (id) => {
+        lent.current?.close(id);
+        close(id);
+      },
     }),
-    [timeout, limit, close],
+    [timeout, limit, close, name],
   );
+  const lend = React.useCallback((to: ToastApi) => {
+    lent.current = to;
+    return () => {
+      if (lent.current === to) lent.current = null;
+    };
+  }, []);
+  const takesOver = corner !== undefined;
+  React.useEffect(() => (takesOver ? lendOuter?.(api) : undefined), [takesOver, lendOuter, api]);
   const shown = (
     <div
       className="lit-toasts"
@@ -178,12 +338,17 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       data-slot="toast-region"
       data-stack={stack || undefined}
       data-open={(stack && open) || undefined}
-      ref={region}
+      data-corner={corner ? '' : undefined}
+      data-held={(corner && open) || undefined}
+      ref={(el) => {
+        region.current = el;
+        if (el) place(el);
+      }}
       popover={host ? 'manual' : undefined}
-      onPointerEnter={stack ? () => setOpen(true) : undefined}
-      onPointerLeave={stack ? () => setOpen(false) : undefined}
-      onFocus={stack ? () => setOpen(true) : undefined}
-      onBlur={stack ? (e) => setOpen(e.relatedTarget instanceof Node && (region.current?.contains(e.relatedTarget) ?? false)) : undefined}
+      onPointerEnter={waits ? () => setOpen(true) : undefined}
+      onPointerLeave={waits ? () => setOpen(false) : undefined}
+      onFocus={waits ? () => setOpen(true) : undefined}
+      onBlur={waits ? (e) => setOpen(e.relatedTarget instanceof Node && (region.current?.contains(e.relatedTarget) ?? false)) : undefined}
     >
       {toasts.map((t, i) => (
         <ToastItem
@@ -191,7 +356,7 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
           toast={t}
           closeLabel={closeLabel}
           onClose={close}
-          held={stack && open}
+          held={waits && open}
           onGone={remove}
           place={stack ? toasts.slice(i + 1).filter((one) => !one.leaving).length : undefined}
         />
@@ -199,10 +364,12 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
     </div>
   );
   return (
-    <ToastContext.Provider value={api}>
-      {children}
-      {host ? createPortal(shown, host) : shown}
-    </ToastContext.Provider>
+    <LendContext.Provider value={lend}>
+      <ToastContext.Provider value={api}>
+        {children}
+        {host ? createPortal(shown, host) : shown}
+      </ToastContext.Provider>
+    </LendContext.Provider>
   );
 }
 
