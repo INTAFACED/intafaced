@@ -925,6 +925,17 @@ describe('the perp chart panel', () => {
     }
   });
 
+  // Catches: the chart printing the venue's raw error as its own text (#16141); any string is valid there to types and lint, and no other test reads this chart with no candles and its venue down.
+  it('with the venue down, the chart says it has no chart, never the venue’s raw words', () => {
+    draw(layers());
+    asked.filter((key) => key.startsWith('venue-candles:')).forEach((key) => failing.add(key));
+    act(() => root.render(null));
+    draw(layers());
+    expect(host.querySelector('.chart-body')?.textContent).toContain('No chart from TEST Venue');
+    expect(host.textContent).toContain('TEST Venue isn’t answering');
+    expect(host.textContent).not.toContain('TEST down');
+  });
+
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
     draw(layers());
     expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(10);
