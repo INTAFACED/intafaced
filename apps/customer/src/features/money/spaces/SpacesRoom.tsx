@@ -3,6 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { OverviewTemplate, Table } from '@intafaced/ui/lit/templates';
 import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures';
 import { ReadView } from '../../../shared/read-state';
+import { betaHidden } from '../../../app/feature-registry';
 import { useSession } from '../../session';
 import { BankSection, BankTabs, Continuation, NoRows, bankRoomProps } from '../bank-frame/BankFrame';
 import { shownBankRooms } from '../bank-frame/bank-rooms';
@@ -96,6 +97,7 @@ function SpacesList({
     <ReadView resource={spaces.resource} reload={spaces.reload}>
       {(returned) => {
         const rows = context.status === 'valid' ? returned.filter((row) => row.id !== context.id) : returned;
+        const acts = !desk || !betaHidden('/bank/transfers') || rows.some((space) => space.kind === 'named');
         return (
           <>
             {rows.length ? (
@@ -161,12 +163,16 @@ function SpacesList({
                       </details>
                     ),
                   },
-                  {
-                    key: 'actions',
-                    label: copyText('rooms.actions'),
-                    align: 'end',
-                    cell: (space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
-                  },
+                  ...(acts
+                    ? [
+                        {
+                          key: 'actions',
+                          label: copyText('rooms.actions'),
+                          align: 'end',
+                          cell: (space: Space) => <SpaceActions space={space} spaces={returned} owner={owner} open={open} lead={!desk} />,
+                        },
+                      ]
+                    : []),
                 ]}
               />
             ) : context.status === 'none' ? (

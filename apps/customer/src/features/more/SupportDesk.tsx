@@ -20,6 +20,7 @@ import { usePreferences } from '../../shared/preferences';
 import type { Resource } from '../../shared/resource';
 import { helpCategoryHref, helpHref, kbArticleText, kbMinutes, useTopics, type Topic } from '../public';
 import { navigate } from '../../app/location';
+import { betaHidden } from '../../app/feature-registry';
 import { categoryLabel } from './support-category';
 import { chatCopy } from './support-chat-copy';
 import { deskCopy } from './support-desk-copy';
@@ -285,12 +286,14 @@ function SupportReach() {
   return (
     <Pane title={t('reach')}>
       <ul className="support-links">
-        <li>
-          <a href="/support/chat">
-            <Icon name="chat" small />
-            {chat.t('openChat')}
-          </a>
-        </li>
+        {betaHidden('/support/chat') ? null : (
+          <li>
+            <a href="/support/chat">
+              <Icon name="chat" small />
+              {chat.t('openChat')}
+            </a>
+          </li>
+        )}
         <li>
           <a href="/help">
             <Icon name="book" small />
@@ -485,17 +488,19 @@ export function SupportAnswers({
                         [SUPPORT_TICKETS_HREF, 'chat', desk.t('tabRequests'), desk.t('reachMineHow')],
                         ['/support/chat', 'chat', chat.t('openChat'), desk.t('reachChatHow')],
                       ] as const
-                    ).map(([href, icon, name, how]) => (
-                      <tr key={href}>
-                        <td>
-                          <a className="app-helptable__name" href={href}>
-                            <Icon name={icon} small />
-                            <span>{name}</span>
-                          </a>
-                        </td>
-                        <td>{how}</td>
-                      </tr>
-                    ))}
+                    )
+                      .filter(([href]) => !betaHidden(href))
+                      .map(([href, icon, name, how]) => (
+                        <tr key={href}>
+                          <td>
+                            <a className="app-helptable__name" href={href}>
+                              <Icon name={icon} small />
+                              <span>{name}</span>
+                            </a>
+                          </td>
+                          <td>{how}</td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
                 <table className="app-helptable support-reach" aria-label={desk.t('topicsHeading')} data-testid="support-topics">
