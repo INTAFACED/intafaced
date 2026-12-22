@@ -267,9 +267,7 @@ export class SessionKeys {
 
   private runningOrLatest(
     sid: string,
-    all: readonly Parsed[],
-    ends: ReadonlyMap<string, StoredVenueAction>,
-    agents: AsOf<readonly UserVenueAgent[]>,
+    { all, ends, agents }: Pick<Awaited<ReturnType<SessionKeys['read']>>, 'all' | 'ends' | 'agents'>,
   ): SessionKeyView | null {
     const latest = this.latestOf(all, sid);
     if (!latest) return null;
@@ -286,7 +284,7 @@ export class SessionKeys {
     return {
       venueId: venue.venue.id,
       owner: account.owner,
-      current: this.runningOrLatest(sid, all, ends, agents),
+      current: this.runningOrLatest(sid, { all, ends, agents }),
       next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
       places,
       asOf: agents.asOf,

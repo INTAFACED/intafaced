@@ -63,7 +63,7 @@ export interface StandingOrder {
 }
 export const NO_STANDING: StandingOrder = { type: null, size: null, keys: SHARE_SIZE_KEYS };
 
-export function standingOrder(kept: TicketDefaultsByKind | undefined, symbol: string, offered: readonly string[]): StandingOrder {
+function standingOrder(kept: TicketDefaultsByKind | undefined, symbol: string, offered: readonly string[]): StandingOrder {
   const every = kept?.every;
   const own = kept?.markets?.[symbol];
   const type = own?.type ?? every?.type ?? null;
