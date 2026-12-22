@@ -38,6 +38,7 @@ import {
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
+  venueRiskLimitsSchema,
   venueAccountHistorySchema,
   type VenueHistoryRange,
   venueAccountModeSchema,
