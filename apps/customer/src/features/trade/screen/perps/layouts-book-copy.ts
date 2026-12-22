@@ -36,7 +36,7 @@ export const layoutTabsCopy = defineCopy('trade.perps.layout-tabs', {
   'Bring back': 'Bring back',
   'Keep both': 'Keep both',
   Dismiss: 'Dismiss',
-  Full: 'This desk is at its limit of {count} layouts. Delete one to make room.',
+  Full: 'This desk is at its limit of {most} layouts. Delete one to make room.',
   'Not kept': 'This browser has no room to keep layouts, so changes last only until the page closes.',
   'Not read': 'Your account’s layouts can’t be reached. This is this computer’s copy, and the desk keeps trying.',
   'Still saving': 'Your latest layout changes are safe on this computer. Your account hasn’t taken them, and the desk keeps trying.',

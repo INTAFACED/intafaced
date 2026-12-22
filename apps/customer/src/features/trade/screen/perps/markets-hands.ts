@@ -89,11 +89,7 @@ export interface RowMove {
   after: boolean;
 }
 
-export function dropPlace(
-  rows: readonly { symbol: string; middle: number }[],
-  symbol: string,
-  y: number,
-): Pick<RowMove, 'target' | 'after'> {
+function dropPlace(rows: readonly { symbol: string; middle: number }[], symbol: string, y: number): Pick<RowMove, 'target' | 'after'> {
   const at = rows.findIndex((row) => y < row.middle);
   const from = rows.findIndex((row) => row.symbol === symbol);
   const to = at < 0 ? rows.length : at;

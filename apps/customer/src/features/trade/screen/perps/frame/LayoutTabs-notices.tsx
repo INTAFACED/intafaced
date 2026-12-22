@@ -52,7 +52,7 @@ export function LayoutNotices({ blocked, unblock }: { blocked: boolean; unblock:
       {notice ? (
         <p className="lt-notice" data-testid="perps-layouts-notice" data-kind={notice.kind}>
           <span>
-            {notice.kind === 'full' ? t('Full', { count: DESK_LAYOUTS_HARD_MAX }) : t(WORDS[notice.kind][0], { name: notice.name })}
+            {notice.kind === 'full' ? t('Full', { most: DESK_LAYOUTS_HARD_MAX }) : t(WORDS[notice.kind][0], { name: notice.name })}
           </span>
           {notice.kind === 'full' ? null : (
             <Button
