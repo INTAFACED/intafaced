@@ -1,7 +1,8 @@
 .dp {
-  --dp-row: 1.5rem;
-  --dp-head: 1.25rem;
-  --dp-middle: 2.25rem;
+  --lit-row-h: 1.5rem;
+  --dp-row: var(--lit-row-h);
+  --dp-head: 1.375rem;
+  --dp-middle: 2rem;
   container: dp / inline-size;
   flex: 1 1 auto;
   min-block-size: 0;

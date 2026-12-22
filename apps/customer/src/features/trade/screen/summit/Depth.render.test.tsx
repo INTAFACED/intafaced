@@ -6,6 +6,7 @@ import { TestSessionProvider } from '../../../session';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { VenueReadContext, type SharedRead, type VenueReadOverride } from '../../venue/shared-read';
 import type { ChartLayers } from '../futures/desk-parts';
+import { DeskViewProvider } from '../futures/desk-view';
 import { Depth } from './Depth';
 import { DepthTape } from './DepthTape';
 
@@ -38,6 +39,7 @@ let world: { bids: Levels; asks: Levels; prints: object[]; orders: Partial<Venue
 let toTicket: ReturnType<typeof vi.fn<ChartLayers['toTicket']>>;
 let keep: ReturnType<typeof vi.fn>;
 let position: VenuePosition | null;
+let hidden: boolean;
 
 const print = (tradeId: string, price: string, amount: string, takerSide: string | null) => ({
   tradeId,
@@ -73,7 +75,9 @@ const draw = (Part: typeof Depth | typeof DepthTape, kept: object) =>
     root.render(
       <TestSessionProvider value={{ api: { rest: async () => ({ ok: false }) }, userId: null } as never}>
         <VenueReadContext.Provider value={override}>
-          <Part id="depth" market={MARKET} venueName="TEST venue" layers={layers()} kept={kept} keep={keep as never} />
+          <DeskViewProvider value={{ hideBalances: hidden }}>
+            <Part id="depth" market={MARKET} venueName="TEST venue" layers={layers()} kept={kept} keep={keep as never} />
+          </DeskViewProvider>
         </VenueReadContext.Provider>
       </TestSessionProvider>,
     ),
@@ -116,6 +120,7 @@ beforeEach(() => {
   toTicket = vi.fn(() => true);
   keep = vi.fn();
   position = null;
+  hidden = false;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -222,6 +227,26 @@ describe('the order book', () => {
     expect(one('perps-book-position').textContent).toBe('Long 2 at 99');
   });
 
+  // Catches: privacy mode leaving the entry price, an own order's size or the row the trader entered at on screen, in either view; each is plain text no type marks as private.
+  it.each(['book', 'ladder'])('shows none of the trader’s own figures in the %s while balances are hidden', async (view) => {
+    position = { symbol: 'BTC-PERP', side: 'long', size: '2', entryPrice: '99', unrealisedPnl: '3' } as VenuePosition;
+    world.orders = [{ symbol: 'BTC-PERP', side: 'buy', price: '100', remaining: '0.3', trigger: null }];
+    hidden = true;
+    await mount(Depth, { view });
+    expect(one('perps-book-position').textContent).toBe('Long •••••• at ••••••');
+    expect(one('perps-book-open-pnl').textContent).toBe('••••••');
+    expect(all('perps-book-mine')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-entry]')).toHaveLength(0);
+    expect(host.textContent).not.toContain('0.30');
+  });
+
+  // Catches: the ladder's last price drawn as a key that does nothing, because its handlers sit on the table under it; the key is enabled and named either way.
+  it('fills the ticket from the ladder’s last price', async () => {
+    await mount(Depth, { view: 'ladder' });
+    await click(one('perps-book-last'));
+    expect(toTicket).toHaveBeenCalledWith('buy', expect.objectContaining({ price: '100.5', review: false }));
+  });
+
   // Catches: an empty side drawn as blank rows with a made-up spread, which looks like a book still loading; an empty list is a valid read.
   it('says when one side is empty instead of drawing it', async () => {
     world.asks = [];
@@ -307,13 +332,16 @@ describe('the trades tape', () => {
     expect(rows()[1]!.textContent).toContain('Seller hit the bid');
   });
 
-  // Catches: the tape colouring the last trade by who took it and the ladder by its direction, so one price is green and red at once; each part is right alone.
-  it('turns the last trade the way the ladder does, whoever took it', async () => {
+  // Catches: one last trade drawn green in one panel and red in the other, or with an arrow in only one; each part is right alone.
+  it('draws the last trade as plainly as the book does, whoever took it', async () => {
     world.prints = [print('t2', '99', '1', 'buy'), print('t1', '99', '1', 'buy'), print('t0', '100', '1', 'sell')];
     await mount(DepthTape);
-    const tape = one('perps-tape-last').parentElement!.dataset.direction;
+    const tape = one('perps-tape-last').parentElement!;
+    const drawn = [tape.textContent, tape.dataset.direction];
     await mount(Depth);
-    expect([tape, one('perps-book-last').parentElement!.dataset.direction]).toEqual(['down', 'down']);
+    const book = one('perps-book-last').parentElement!;
+    expect(drawn).toEqual(['Last99', undefined]);
+    expect([book.textContent, book.dataset.direction]).toEqual(['Last99', undefined]);
   });
 
   // Catches: a floor that hides every trade and leaves an empty tape with no word, or takes the last trade away with the small ones; an empty list is valid.

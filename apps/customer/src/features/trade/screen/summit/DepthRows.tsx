@@ -3,8 +3,8 @@ import { Button } from '@intafaced/ui/lit';
 import type { DepthSide } from './depth-rows';
 
 export const ROW_REM = 1.5;
-export const HEAD_REM = 1.25;
-export const MIDDLE_REM = 2.25;
+export const HEAD_REM = 1.375;
+export const MIDDLE_REM = 2;
 
 const shareStyle = (share: string): CSSProperties & Record<`--${string}`, string> => ({ '--dp-share': share });
 
