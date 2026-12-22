@@ -1,29 +1,57 @@
 import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
 import { test } from '@playwright/test';
+
 useDemoNode();
-test('probe', async ({ page }) => {
-  test.setTimeout(90_000);
-  await openDesk(page, 1024, 768, async () => {
+
+const dump = (page) =>
+  page.evaluate(async () => {
+    const out = [];
+    for (const table of document.querySelectorAll('.lt-table')) {
+      if (!table.checkVisibility() || !/Markets|Scan|Results|market/i.test(table.caption?.textContent ?? '')) continue;
+      const scroller = table.parentElement;
+      out.push(`TABLE ${table.caption?.textContent} view=${table.hasAttribute('data-view')} rows=${table.tBodies[0]?.rows.length} parent=${scroller.className} sw=${scroller.scrollWidth} cw=${scroller.clientWidth}`);
+      for (const to of [0, 70]) {
+        scroller.scrollLeft = to;
+        for (let i = 0; i < 30; i++) await new Promise((next) => requestAnimationFrame(next));
+        const box = scroller.getBoundingClientRect();
+        out.push(`at ${scroller.scrollLeft} box ${box.left.toFixed(1)}-${box.right.toFixed(1)} heads=${table.querySelectorAll('thead th').length}`);
+        for (const row of [table.tHead.rows[0], ...[...table.tBodies[0].rows].slice(0, 5)])
+          out.push(
+            `${row.dataset.selected ?? '-'} n=${row.cells.length} ` +
+              [...row.cells]
+                .map((cell) => {
+                  const a = cell.getBoundingClientRect();
+                  const r = document.createRange();
+                  r.selectNodeContents(cell);
+                  const t = r.getBoundingClientRect();
+                  const s = getComputedStyle(cell);
+                  return `[${cell.textContent.slice(0, 12)}|${cell.dataset.colKey ?? ''}|${a.left.toFixed(1)}-${a.right.toFixed(1)}|t${t.left.toFixed(1)}-${t.right.toFixed(1)}|p${s.paddingLeft},${s.paddingRight}|${s.position}|${cell.dataset.align}|${cell.hasAttribute('data-cut') ? 'CUT' : ''}]`;
+                })
+                .join(' '),
+          );
+      }
+    }
+    return out;
+  });
+
+test('probe spot', async ({ page }) => {
+  await openDesk(page, 2560, 1440, () => publishLiveFigures(page), '/trade/spot/PURR-USDC');
+  await page.waitForTimeout(4000);
+  throw new Error('PROBE ' + (await dump(page)).join(' || '));
+});
+test('probe trade and scanner', async ({ page }) => {
+  await openDesk(page, 2560, 1440, async () => {
     await publishLiveFigures(page);
     await routeBusyAccount(page);
   });
-  const blotter = page.getByTestId('venue-blotter');
-  await blotter.getByRole('button', { name: 'History', exact: true }).click();
-  await blotter.getByRole('button', { name: 'Orders', exact: true }).click();
-  const row = blotter.locator('tr[data-client-order-id$="820002"]');
-  await row.hover();
-  await page.waitForTimeout(500);
-  const out = await row.evaluate((tr) => {
-    const again = tr.querySelector('[data-cell="again"]');
-    const chain = [];
-    for (let el = again; el && !el.matches('.sm-cell'); el = el.parentElement) {
-      const s = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      chain.push(`${el.tagName}.${el.className}[${el.dataset.testid ?? ''}] ${Math.round(r.left)}-${Math.round(r.right)} ${Math.round(r.top)}-${Math.round(r.bottom)} pos=${s.position} end=${s.right} ox=${s.overflowX} sl=${el.scrollLeft} sw=${el.scrollWidth} cw=${el.clientWidth} d=${s.display} ct=${s.containerType}/${s.containerName}`);
-    }
-    return chain;
-  });
-  console.log('PROBE\n' + out.join('\n'));
-  throw new Error('PROBE Error: ' + out.join(' || '));
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-trade').first().click();
+  await page.waitForTimeout(3000);
+  const first = await dump(page);
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-scanner').first().click();
+  await page.waitForTimeout(6000);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/probe-scanner.png` });
+  throw new Error('PROBE ' + [...first, 'SCANNER', ...(await dump(page))].join(' || '));
 });
