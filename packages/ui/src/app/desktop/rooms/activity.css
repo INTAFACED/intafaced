@@ -48,22 +48,16 @@
   }
   .act-days {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--app-sp-1);
     margin: 0;
     min-inline-size: 0;
   }
   .act-days figcaption {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--app-sp-3);
-    white-space: nowrap;
-  }
-  .act-days figcaption .act-note {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: end;
+    column-gap: var(--app-sp-3);
   }
   .act-bars {
     display: grid;

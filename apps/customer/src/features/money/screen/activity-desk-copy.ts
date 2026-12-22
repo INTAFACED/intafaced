@@ -23,8 +23,8 @@ export const activityDeskCopy = defineCopy('money.activity-desk', {
   'Day unreported': { one: '{count} amount not reported', other: '{count} amounts not reported' },
   'Days chart': 'Records per day, last 30 days',
   'Days chart words': {
-    one: '{count} record over 30 days · busiest {day}',
-    other: '{count} records over 30 days · busiest {day}',
+    one: '{count} record · busiest: {day}',
+    other: '{count} records · busiest: {day}',
   },
   'Other kind': 'Other',
   'Days none': 'No records in the last 30 days',
