@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseType, ticketField } from './ticket.test-util';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import type { OrderIntent, VenueIntent, VenueMarket, VenueUp } from '../../venue-api';
+import { SummitMode } from '../summit/summit-context';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 import { TestSessionProvider } from '../../../session';
@@ -43,11 +44,12 @@ const {
   orderByClientId: vi.fn(),
   walletSign: vi.fn(),
   routePreview: vi.fn(),
-  held: { exits: [] as unknown[], approved: true, signs: false },
+  held: { exits: [] as unknown[], approved: true, signs: false, positions: [] as unknown[], orders: [] as unknown[] },
 }));
 
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
-const emptyRead = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+const readOf = (value: unknown[]) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
+const emptyRead = readOf([]);
 vi.mock('./VenueProtect', async (original) => {
   const real = await original<typeof import('./VenueProtect')>();
   return {
@@ -143,8 +145,8 @@ afterEach(() => {
   host.remove();
 });
 
-function render(status: VenueUp = STATUS) {
-  root = createRoot(host);
+function render(status: VenueUp = STATUS, summit = false) {
+  root ??= createRoot(host);
   const mounted = root;
   act(() =>
     mounted.render(
@@ -153,7 +155,7 @@ function render(status: VenueUp = STATUS) {
         risk
         resource
         wallet={{ sign: walletSign }}
-        account={{ balances: emptyRead, positions: emptyRead, openOrders: emptyRead, fills: emptyRead }}
+        account={{ balances: emptyRead, positions: readOf(held.positions), openOrders: readOf(held.orders), fills: emptyRead }}
         actions={{ run, resend: vi.fn() }}
         api={{
           preview,
@@ -167,6 +169,7 @@ function render(status: VenueUp = STATUS) {
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
         }}
         read={(_fn: unknown, key: string) => {
+          if (key.startsWith('protections:')) return { data: { protections: [] }, failure: null, reload: vi.fn() };
           if (key.startsWith('entry-exits:')) return { data: { exits: held.exits }, failure: null, reload: vi.fn() };
           if (key.startsWith('protection-agent:')) return { data: { approved: held.approved }, failure: null, reload: vi.fn() };
           if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
@@ -190,7 +193,9 @@ function render(status: VenueUp = STATUS) {
         }}
       >
         <TestSessionProvider value={{ api: {}, userId: null }}>
-          <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          <SummitMode.Provider value={summit}>
+            <VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
+          </SummitMode.Provider>
         </TestSessionProvider>
       </TestVenueProvider>,
     ),
@@ -247,6 +252,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(ASOF));
   mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
   held.exits = [];
+  held.positions = [];
+  held.orders = [];
   held.approved = true;
   held.signs = false;
   run.mockReset().mockImplementation(answers(FILLED));
@@ -266,8 +273,9 @@ async function reviewLong(
   kind: 'Market' | 'Limit',
   exits: { stop?: string; target?: string } = { stop: '85000' },
   status: VenueUp = STATUS,
+  summit = false,
 ) {
-  render(status);
+  render(status, summit);
   await chooseType(kind);
   type(ticketField('Size (BTC)'), '0.8');
   if (kind === 'Limit') type(ticketField('Price'), '89000');
@@ -275,8 +283,8 @@ async function reviewLong(
   if (exits.target) type(ticketField('Take profit (optional)'), exits.target);
   await press(button(ticket(), 'Review long'));
 }
-async function confirm(sheet = 'venue-review') {
-  await press(button(shown(sheet)!, 'Open long'));
+async function confirm(sheet = 'venue-review', key = 'Open long') {
+  await press(button(shown(sheet)!, key));
   await act(async () => {});
 }
 
@@ -441,4 +449,60 @@ it('a service that doesn’t offer it keeps today’s path, and the review says 
   await confirm();
   expect(sentKinds()).toEqual(['place_order']);
   expect(createProtection).toHaveBeenCalledTimes(1);
+});
+
+describe('an add to a long that has no stop, with a stop of its own', () => {
+  const long = (size: string) => ({
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size,
+    entryPrice: '88000',
+    markPrice: '90000',
+    liquidationPrice: { known: false },
+    unrealisedPnl: '0',
+    margin: '1000',
+    leverageBps: 100000,
+    marginMode: 'isolated',
+  });
+  const receipt = () => shown('venue-stop-receipt');
+  const add = async () => {
+    held.positions = [long('0.2')];
+    await reviewLong('Market', { stop: '85000' }, STATUS, true);
+    expect(['after-fill', 'new-stop', 'without-stop'].map(reviewed)).toEqual(['Long 1 BTC', '0.8 BTC at 85,000', '0.2 BTC']);
+    await confirm('venue-review', 'Add to long');
+  };
+  const venueShows = (positions: unknown[], orders: unknown[]) => {
+    held.positions = positions;
+    held.orders = orders;
+    render(STATUS, true);
+  };
+
+  // Catches: "Filled" read as "all of it is stopped": the cover said from what was sent, or from a position and a list of orders that don't agree yet; the figures have tests of their own and none sends an order.
+  it('is answered with what the stop covers, once the venue shows both the size and the stop', async () => {
+    await add();
+    expect(receipt()?.dataset.cover).toBe('checking');
+    expect(receipt()?.textContent).toBe('0.8 BTC filledChecking stop coverage…');
+    venueShows([long('1')], []);
+    expect(receipt()?.dataset.cover).toBe('checking');
+    const [, stop] = (run.mock.calls[0]![0] as Group).orders;
+    const rests = {
+      ...order(stop!, { remaining: '0.8', amount: '0.8', status: 'open' }),
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      reduceOnly: true,
+    };
+    const trigger = { price: '85000', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null };
+    venueShows([long('1')], [{ ...rests, type: 'stop_loss', price: '76500', timeInForce: 'GTC', averagePrice: null, trigger }]);
+    expect(receipt()?.querySelector('[role="status"]')?.textContent).toBe('0.8 BTC filledStop covers 0.8 of 1 BTC');
+    expect(reviewed('after-fill'), 'the review keeps what was confirmed').toBe('Long 1 BTC');
+  });
+
+  // Catches: a stop the venue refused leaving "Checking…" on a position that has none; the refusal and the figure live in different states of the ticket.
+  it('says there is no stop at once when the venue refused it', async () => {
+    run.mockImplementation(answers((entry) => [FILLED(entry, [])[0], refusedLeg]));
+    await add();
+    venueShows([long('1')], []);
+    expect(receipt()?.querySelector('[role="status"]')?.textContent).toBe('0.8 BTC filledNo stop on 1 BTC');
+    expect(button(receipt()!, 'Exit orders')).toBeTruthy();
+  });
 });
