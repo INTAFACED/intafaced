@@ -345,6 +345,7 @@ describe('no order may trade far past the price now, whoever sends it', () => {
     expect(await run(door(50).d, close('48000'))).toBe('passed');
     expect(await run(door(50).d, close('30000'))).toBe(FAR);
     expect(await run(door(50, { bid: null, ask: null }).d, close('30000'))).toBe('passed');
+    expect(await run(door(50, { bid: null, ask: null }, undefined, undefined, a('60000')).d, close('30000'))).toBe('passed');
   });
 
   it("an order near the venue's own price goes though the order book stands elsewhere; far from both, it does not", async () => {

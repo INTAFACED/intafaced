@@ -1284,8 +1284,8 @@ export class UserVenueDoor {
     if (lastMark !== null && !past(lastMark)) return;
     const read = venue.bestPrices?.(intent.symbol);
     const best = intent.reduceOnly ? await read?.catch(() => null) : await read;
-    if (intent.reduceOnly && !best) return;
-    const now = (intent.side === 'buy' ? best?.value.ask : best?.value.bid) ?? lastMark;
+    const readNow = (intent.side === 'buy' ? best?.value.ask : best?.value.bid) ?? null;
+    const now = intent.reduceOnly ? readNow : (readNow ?? lastMark);
     if (now === null || now <= 0n) {
       const takesNow = intent.type === 'market' || intent.timeInForce === 'IOC';
       if (kind === 'spot' || !takesNow || intent.reduceOnly) return;
