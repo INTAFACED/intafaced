@@ -312,15 +312,16 @@ button.ds-avatar {
   }
 }
 
-/* A toast: an ink pill of a panel, the page's own colours turned over. */
-:root:where([data-product='desk']) [data-slot='toast'] {
+/* A toast: an ink pill of a panel, the page's own colours turned over. The trading desk draws its notices on its own glass
+   (the kit's components.css), so its words keep the desk's colours. */
+:root:where([data-product='desk']:not(:has([data-lit-choices='control']))) [data-slot='toast'] {
   border: 0;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-text-1);
   color: var(--lit-page);
   box-shadow: var(--lit-glass-shadow);
 }
-:root:where([data-product='desk']) [data-slot='toast'] :is(p, span, div, button) {
+:root:where([data-product='desk']:not(:has([data-lit-choices='control']))) [data-slot='toast'] :is(p, span, div, button) {
   color: inherit;
 }
 

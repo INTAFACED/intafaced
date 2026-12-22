@@ -119,6 +119,7 @@ describe('RoutedReview builder-fee approval placement', () => {
             title="Review order"
             route={ROUTE}
             intent={INTENT}
+            tick="0.1"
             status={STATUS}
             owner="0x2222222222222222222222222222222222222222"
             run={vi.fn()}

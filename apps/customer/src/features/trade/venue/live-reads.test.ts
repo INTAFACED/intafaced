@@ -70,7 +70,7 @@ describe('the live reads', () => {
   });
 
   it('an interval the stream does not carry stays on its poll', () => {
-    expect(liveCandles('BTC-PERP', '1w', 240)).toBeUndefined();
+    expect(liveCandles('BTC-PERP', '8h', 240)).toBeUndefined();
     expect(liveCandles('BTC-PERP', '15m', 240)?.channel).toEqual({ ch: 'candles', market: 'BTC-PERP', interval: '15m' });
   });
 
