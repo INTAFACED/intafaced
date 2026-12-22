@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DecimalInput } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { displayAmount, displayCents } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
 import type { ExitEntry, ExitUnit } from './ticket-draft';
@@ -8,6 +9,8 @@ import { signedMoney } from './loss-words';
 import { ticketEntryCopy } from './ticket-entry-copy';
 
 const PRECISION = 18;
+
+const unsigned = (value: string) => value.replace(/^-/, '');
 
 const NAMES = {
   stop_loss: { loss: 'Loss at stop', gain: 'Result at stop' },
@@ -48,9 +51,18 @@ export function TicketExit({
   hide: (text: string) => string;
 }) {
   const e = ticketEntryCopy.useCopy().t;
+  const desktop = useAppProduct() === 'desktop';
   const [held, setHeld] = useState<{ unit: ExitUnit; text: string } | null>(null);
   const text = entry.unit === unit || entry.text === '' ? entry.text : held?.unit === unit ? held.text : shown;
   const side = result?.money == null ? null : result.money.startsWith('-') ? 'loss' : 'gain';
+  const says = (money: string, came: 'loss' | 'gain', at: string) =>
+    desktop
+      ? e('Exit says', { name: e(NAMES[kind][came]), price: displayAmount(at), money: hide(signedMoney(money, market.quoteAsset)) })
+      : e(came === 'loss' ? 'Exit says lose' : 'Exit says win', {
+          price: displayAmount(at),
+          money: hide(displayCents(unsigned(money))),
+          quote: market.quoteAsset,
+        });
   const onMargin = result === null ? null : percentOfMargin(result.money, margin);
   return (
     <>
@@ -89,11 +101,7 @@ export function TicketExit({
           <span>
             {result.money === null || side === null
               ? e('Exit says at', { price: displayAmount(price) })
-              : `${e('Exit says', {
-                  name: e(NAMES[kind][side]),
-                  price: displayAmount(price),
-                  money: hide(signedMoney(result.money, market.quoteAsset)),
-                })}, ${e(result.afterFees ? 'Exit after fees' : 'Exit before fees')}`}
+              : `${says(result.money, side, price)}, ${e(result.afterFees ? 'Exit after fees' : 'Exit before fees')}`}
           </span>
           <span>
             {onMargin === null

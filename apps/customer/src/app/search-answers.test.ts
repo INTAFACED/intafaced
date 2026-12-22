@@ -288,7 +288,7 @@ describe('a whole trade in one line', () => {
     const fact = (key: string) => row.trade?.facts.find((one) => one.key === key);
     expect(fact('entry')?.value).toBe('50,000');
     expect(fact('stop')).toMatchObject({ label: 'Loss at stop, est.', trend: 'loss' });
-    expect(fact('target')).toMatchObject({ label: 'Gain at target', trend: 'gain' });
+    expect(fact('target')).toMatchObject({ label: 'Gain at target, est.', trend: 'gain' });
     expect(row.trade?.rule?.target?.label).toMatch(/^Target [\d,]+ 2R$/);
     expect(row.trade?.lines.join(' ')).toContain('At most $');
   });

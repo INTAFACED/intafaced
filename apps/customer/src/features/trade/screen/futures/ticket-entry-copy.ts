@@ -42,6 +42,8 @@ export const ticketEntryCopy = defineCopy('trade.futures.venue.entry', {
   'Exit unit percent': '% from entry',
   'Exit unit money': '{quote} won or lost',
   'Exit says at': 'At {price}. Type a size to see what it wins or loses',
+  'Exit says win': 'At {price}: wins about {money} {quote}',
+  'Exit says lose': 'At {price}: loses about {money} {quote}',
   'Exit says': '{name} {money} at {price}',
   'Loss at stop': LOSS_AT_STOP,
   'Result at stop': RESULT_AT_STOP,
