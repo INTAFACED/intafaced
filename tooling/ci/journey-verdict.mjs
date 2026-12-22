@@ -13,6 +13,7 @@ import { ghResetWait, pause, runGh } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { api, artifactJson, listArtifacts } from './shard-download.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
+import { isLaunch } from './launch-journeys.mjs';
 
 export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_FILE = 'real-app-journeys.yml';
@@ -411,10 +412,20 @@ export function downloadReport(
 }
 export const moneyGuardAt = (root) => moneySteps(json(join(root, 'docs/roadmap/journeys.json')));
 
-export const rootInputs = (root, baselineFile) => ({
-  baseline: json(baselineFile ?? join(root, BASELINE_PATH)),
-  money: moneyGuardAt(root),
-});
+export function rootInputs(root, baselineFile) {
+  const journeys = json(join(root, 'docs/roadmap/journeys.json'));
+  return {
+    baseline: json(baselineFile ?? join(root, BASELINE_PATH)),
+    money: moneySteps(journeys),
+    launch: journeys.filter(isLaunch).map((j) => j.id),
+  };
+}
+
+/** The launch journeys none of these walk files is for: their walks left the code, and a launch journey always counts. */
+export const withoutWalk = (launch, files) => {
+  const walked = new Set(files.map(journeyOfFile));
+  return launch.filter((id) => !walked.has(id));
+};
 
 /** The issues the baseline's broken steps name, each with its comments or the reason it couldn't be read. */
 export function regressionIssues(repo, baseline) {
@@ -442,6 +453,7 @@ const listed = (rows) => (rows.length ? rows : ['None.']);
 
 function mainVerdict({ report, inputs }) {
   const planned = JSON.parse(process.env.SHARDS || '[]').flatMap((shard) => shard.split(' '));
+  if (!process.env.JOURNEYS_TARGET) planned.push(...withoutWalk(inputs.launch, planned).map((id) => `${id}: it has no walk left`));
   let before = [];
   let unread = null;
   try {

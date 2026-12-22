@@ -8,6 +8,7 @@ import {
   downloadReport,
   JOURNEYS_ARTIFACT,
   judgeOwn,
+  withoutWalk,
   readProven,
   provenAt,
   journeyOfFile,
@@ -174,6 +175,13 @@ test('judgeOwn: a proven step that fails, is skipped or is missing in the run is
     judgeOwn({ newest: all({ 'J-b-01#1': 'unexpected' }), proven, money, listed }).red.map((r) => r.step),
     ['J-b-01#1'],
   );
+});
+
+// Catches: a launch journey's deleted walk no longer turning main red. No other test deletes a walk from the folder.
+test('a launch journey whose walks left the code is named', () => {
+  const walks = ['J-a-01.pw.mjs', 'J-a-01-part.pw.mjs', 'paper-options.pw.mjs'];
+  assert.deepEqual(withoutWalk(['J-a-01', 'J-b-01'], walks), ['J-b-01']);
+  assert.deepEqual(withoutWalk(['J-a-01'], walks.slice(1)), []);
 });
 
 test('judgeOwn: money steps keep their rules off the list; an unreadable list, and a test proving part of a proven step, are red', () => {
