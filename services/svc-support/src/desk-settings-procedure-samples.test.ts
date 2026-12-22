@@ -170,7 +170,6 @@ const supportRouter = createSupportRouter(
   part<SupportService>('support'),
   u,
   u,
-  u,
   part<ContactBook>('contact'),
   part<AttachmentSettingsBook>('attachments'),
   u,
