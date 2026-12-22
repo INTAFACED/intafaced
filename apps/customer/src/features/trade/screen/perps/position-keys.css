@@ -76,15 +76,15 @@
       left top,
       left bottom;
     background-size:
-      0% 2px,
+      0% 0.125rem,
       0% 100%,
-      100% 2px;
+      100% 0.125rem;
   }
   & .pd-hold-key[data-holding] {
     background-size:
-      100% 2px,
+      100% 0.125rem,
       100% 100%,
-      100% 2px;
+      100% 0.125rem;
     transition: background-size 650ms linear;
   }
   & .pd-hold-key[data-hold='review']:not(:disabled) .pd-hold-words::after {
@@ -139,14 +139,14 @@
     .pd-hold-key[data-holding] {
     transition: none;
     background-size:
-      0% 2px,
+      0% 0.125rem,
       100% 100%,
-      100% 2px;
+      100% 0.125rem;
   }
 }
 
 /* In a panel narrower than one line for all of it, the figures stand over the keys: 24 high, so a position keeps its height. */
-@container blotter (width < 90rem) {
+@container blotter (width < 81.375rem) {
   .pd[data-summit-surface]
     .pd-blotter
     [data-testid='venue-positions']
@@ -157,7 +157,7 @@
     --pd-key-h: 1.5rem;
   }
 }
-@container blotter (50rem <= width < 90rem) {
+@container blotter (50rem <= width < 81.375rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] {
     position: sticky;
     inset-inline-end: 0.75rem;
@@ -182,7 +182,7 @@
   }
 }
 /* One line for all of it still fits a little narrower when the figures and the first three keys stand closer. */
-@container blotter (90rem <= width < 97rem) {
+@container blotter (81.375rem <= width < 97rem) {
   .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table :is(th, td) {
     padding-inline-end: 0.4375rem;
   }
