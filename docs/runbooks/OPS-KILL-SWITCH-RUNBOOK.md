@@ -5,7 +5,7 @@ The rule: the edge fails closed, and nobody's funds are ever trapped. Money-path
 ## Not live
 
 - Per-flag overrides on the console are browser-session preview until a durable flag store lands; kill state is per edge host; the console has no operator SSO (P0 residual: do not expose `apps/admin` without network ACL / SSO; optional gate `ADMIN_BFF_SHARED_SECRET` with header `x-intafaced-admin-bff`). Ledger controls on `/ledger` other than the list need `ADMIN_TREASURY_TOKEN`.
-- Kill state survives restart only through `EDGE_KILL_STATE_PATH`. A new host or `edgestate` volume has none, so the edge halts every module until an operator records all on: `docker compose -f docker-compose.apps.yml exec -T svc-edge sh -c 'printf %s "{\"killed\":[]}" > "$EDGE_KILL_STATE_PATH"'`, then restart svc-edge (`.github/workflows/stack-rehearsal.yml` does this).
+- Kill state survives restart only through `EDGE_KILL_STATE_PATH`. A new host or `edgestate` volume has none, so the edge halts every module until an operator records all on: `docker compose -f docker-compose.apps.yml exec -T svc-edge sh -c 'printf %s "{\"killed\":[]}" > "$EDGE_KILL_STATE_PATH"'`, then restart svc-edge.
 
 ## Rule of the switch (must hold during an incident)
 
