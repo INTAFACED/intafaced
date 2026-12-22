@@ -7,6 +7,7 @@ import { CandleHub } from './candle-hub.js';
 import { MUX_MAX_PENDING_OPS } from './protocol.js';
 import type { MarketResolver } from './resolver.js';
 import { MuxSession, type MuxSessionDeps, type MuxSocket } from './session.js';
+import { PriceHub } from './price-hub.js';
 import { TickerHub, type TickerRow } from './ticker-hub.js';
 
 const BTC = 'BTC-USDT';
@@ -117,6 +118,7 @@ function rig(overrides: Partial<MuxSessionDeps> = {}, hubMax = 50, source: Depth
   });
   const tickers = new TickerHub({ highWaterBytes: 1000, maxLagTicks: 3, maxConnections: hubMax, throttleMs: 1000 });
   const candles = new CandleHub({ highWaterBytes: 1000, maxLagTicks: 3, maxConnections: hubMax });
+  const prices = new PriceHub({ highWaterBytes: 1000, maxLagTicks: 3, maxConnections: hubMax, onWatched: () => undefined });
   const socket = new FakeSocket();
   const clock = { now: 1_000_000 };
   const deps: MuxSessionDeps = {
@@ -124,6 +126,7 @@ function rig(overrides: Partial<MuxSessionDeps> = {}, hubMax = 50, source: Depth
     trades,
     tickers,
     candles,
+    prices,
     resolver: resolverOver(depth),
     maxSubscriptions: 10,
     maxOpsPerSecond: 100,
