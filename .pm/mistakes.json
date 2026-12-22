@@ -3112,5 +3112,194 @@
     "repl": "read.data?.value ?? null",
     "why": "one failed list of markets takes the positions off the screen",
     "origin": "own8"
+  },
+  {
+    "id": "k-read-failed",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx",
+    "find": "} else if (answer.code === 'trade.venue_action_unknown') {",
+    "repl": "} else {",
+    "why": "a lost order whose check fails says nothing was sent",
+    "origin": "own9"
+  },
+  {
+    "id": "k-refused-placed",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx",
+    "find": "if (state === 'accepted') {",
+    "repl": "if (state === 'accepted' || state === 'refused') {",
+    "why": "a refused order says it was placed after a reload",
+    "origin": "own9"
+  },
+  {
+    "id": "k-refused-kept",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx",
+    "find": "          dropUncertainOrder(userId);\n          setUncertain(null);\n          const refusal = answer.data.refusal;",
+    "repl": "          const refusal = answer.data.refusal;",
+    "why": "after a refusal read back, no order can be placed any more",
+    "origin": "own9"
+  },
+  {
+    "id": "k-nokey",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx",
+    "find": "uncertain && uncertain.owner === owner && held?.pendingOrder?.key",
+    "repl": "uncertain && held && uncertain.owner === owner && held.pendingOrder?.key",
+    "why": "a lost order is forgotten when the page is loaded again without its key",
+    "origin": "own9"
+  },
+  {
+    "id": "k-404-kept",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx",
+    "find": "        dropUncertainOrder(userId);\n        setUncertain(null);\n        setSaid({ tone: 'status', text: t('orderNotSent') });\n      }\n      return answer;",
+    "repl": "        setSaid({ tone: 'status', text: t('orderNotSent') });\n      }\n      return answer;",
+    "why": "an order the service never had goes on blocking the next one",
+    "origin": "own9"
+  },
+  {
+    "id": "k-place-while",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/TradingSession.tsx",
+    "find": "use !== 'use' || orphaned) return;",
+    "repl": "use !== 'use') return;",
+    "why": "a second order goes out while the first is still unknown",
+    "origin": "own9"
+  },
+  {
+    "id": "k-credit-old",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/venue-wallet/VenueWalletRoom.tsx",
+    "find": "      if (next) setFigure(next);\n      if (!listed.ok) continue;",
+    "repl": "      if (!listed.ok) continue;",
+    "why": "after a deposit is credited the balance from before stays on the screen",
+    "origin": "own9"
+  },
+  {
+    "id": "k-credit-order",
+    "group": "inside",
+    "file": "apps/customer/src/features/protocol/venue-wallet/VenueWalletRoom.tsx",
+    "find": "      const listed = await account.deposits(owner);\n      if (!mounted.current) return;\n      const next = await readVenueFigure(account, summary, owner);",
+    "repl": "      const next = await readVenueFigure(account, summary, owner);\n      if (!mounted.current) return;\n      const listed = await account.deposits(owner);",
+    "why": "the balance is read before the list, so credited stands beside the figure from before",
+    "origin": "own9"
+  },
+  {
+    "id": "k-main-self",
+    "group": "inside",
+    "file": "apps/customer/src/features/money/spaces/SpacesRoom.tsx",
+    "find": "const own = space.kind === 'named' && currentSpace(",
+    "repl": "const own = currentSpace(",
+    "why": "Main offers to move its money into itself",
+    "origin": "own9"
+  },
+  {
+    "id": "k-loan-elig",
+    "group": "inside",
+    "file": "apps/customer/src/features/money/LoanApply.tsx",
+    "find": "eligibility.resource.status === 'ready' && eligibility.resource.data.eligible;",
+    "repl": "eligibility.resource.status === 'ready';",
+    "why": "somebody who does not qualify can open a loan",
+    "origin": "own9"
+  },
+  {
+    "id": "k-loan-fee",
+    "group": "inside",
+    "file": "apps/customer/src/features/money/LoanApply.tsx",
+    "find": "if (fee.status === 'not_set') {",
+    "repl": "if ((fee.status as string) === 'unset') {",
+    "why": "a loan fee that was never published is drawn as a fee",
+    "origin": "own9"
+  },
+  {
+    "id": "k-loan-collect",
+    "group": "inside",
+    "file": "apps/customer/src/features/money/LoanApply.tsx",
+    "find": "{!fee.collectable && (",
+    "repl": "{false && (",
+    "why": "a loan fee that cannot be collected says nothing",
+    "origin": "own9"
+  },
+  {
+    "id": "k-loan-amount",
+    "group": "inside",
+    "file": "apps/customer/src/features/money/LoanApply.tsx",
+    "find": "t('feeAmount', { amount: amount(principal, fees.assetId) })",
+    "repl": "t('feeAmount', { amount: fees.assetId })",
+    "why": "the loan fee no longer says on which amount",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-date",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-api.ts",
+    "find": "!s.positiveAmount.safeParse(payload.amount).success ||\n      !Number.isFinite(Date.parse(event.ts))",
+    "repl": "!s.positiveAmount.safeParse(payload.amount).success",
+    "why": "a refund record with an impossible date counts as proof",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-owner",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-api.ts",
+    "find": "    const history = await api.call(PAY_PAYMENT_HISTORY, { paymentId, limit: 200 });\n    if (!current(isCurrent)) return refusal('context_changed', 'aborted');",
+    "repl": "    const history = await api.call(PAY_PAYMENT_HISTORY, { paymentId, limit: 200 });",
+    "why": "a refund history that arrives after the account changed is still read",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-over",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-api.ts",
+    "find": "parseAmount(payment.data.capturedAmount) - parseAmount(payment.data.refundedAmount)",
+    "repl": "parseAmount(payment.data.capturedAmount)",
+    "why": "more can be refunded than is left of the payment",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-restore",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-api.ts",
+    "find": "if (returned.status === 'empty' && !known",
+    "repl": "if (returned.status !== 'unreadable' && !known",
+    "why": "an unknown refund in another tab is forgotten",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-restore-shut",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-api.ts",
+    "find": "if (returned.status === 'empty' && !known",
+    "repl": "if (returned.status === 'unreadable' && !known",
+    "why": "an empty record is reported as broken while another tab checks",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-busy",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-copy.ts",
+    "find": "  if (busy) return 'busy';\n",
+    "repl": "",
+    "why": "a refund another tab is checking reads as something to correct",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-word",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-copy.ts",
+    "find": "return referenceHeld ? 'notConfirmed' : 'readFailed';",
+    "repl": "return 'notConfirmed';",
+    "why": "a refund that was never sent reads as not confirmed",
+    "origin": "own9"
+  },
+  {
+    "id": "k-ref-retry",
+    "group": "inside",
+    "file": "apps/customer/src/features/pay/merchant-refund-copy.ts",
+    "find": "return referenceHeld ? 'notConfirmed' : 'readFailed';",
+    "repl": "return 'readFailed';",
+    "why": "a refund whose outcome is unknown says to try again",
+    "origin": "own9"
   }
 ]
