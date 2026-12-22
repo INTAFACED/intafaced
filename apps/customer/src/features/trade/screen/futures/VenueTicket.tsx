@@ -1351,7 +1351,7 @@ export function Ticket({
   const reviewWithEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = event.target;
     if (!desktop || event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat) return;
-    if (!(box instanceof HTMLInputElement) || box.inputMode !== 'decimal' || box.closest('[data-lit-part="leverage-step"]')) return;
+    if (!(box instanceof HTMLInputElement) || box.getAttribute('inputmode') !== 'decimal' || box.closest('[data-lit-part="leverage-step"]')) return;
     event.preventDefault();
     if (short === null && !addFunds) void (ladder ? requestReview(openLadderReview) : openReview());
   };
