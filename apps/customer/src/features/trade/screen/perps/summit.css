@@ -332,7 +332,7 @@
     block-size: 2.125rem;
   }
   & .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll {
-    max-block-size: max(4rem, 100cqb - 7rem);
+    max-block-size: max(4rem, min(50cqb, 100cqb - 7rem));
   }
   /* A shallow panel needs one close and its two fills, including both column headings. */
   @container positions (height < 10.25rem) and (width > 56.875rem) {
