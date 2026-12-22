@@ -96,6 +96,6 @@ export const moreCopy = defineCopy('more', {
   'Room checking': 'Checking the service',
   'Room open': 'Open: its service answers',
   'Room not_answering': 'Not answering right now',
-  'Room parked owner.decision': 'Parked: how a result settles waits on an owner decision',
+  'Room parked owner.decision': 'Parked: how a result is settled is not decided',
   'Room parked after.launch': 'Parked until after launch',
 });
