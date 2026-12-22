@@ -159,7 +159,7 @@ test(`${J} #2 moves 1 TEST BTC from the main venue account to a venue sub-accoun
       builderFee: null,
     });
     expect(rested.definite && rested.accepted, JSON.stringify(rested)).toBe(true);
-    // The desk's Limit buy form (the first of the buy and sell forms), reviewed once the venue's own preview answers.
+    // The desk's Limit buy, the side the ticket opens on, reviewed once the venue's own preview answers.
     await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
     await page.getByRole('textbox', { name: 'Price' }).first().fill(buy.price);
     const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview');
@@ -203,6 +203,8 @@ test(`${J} #2 moves 1 TEST BTC from the main venue account to a venue sub-accoun
   const address = page.getByTestId('venue-wallet-address');
   await connectWhenAsked(page, address);
   await expect(address).toHaveText(wallet.address);
+  // The sub-accounts stay folded under their own name in the account panel, below the balances, until a person opens them.
+  await page.getByTestId('venue-account').locator('summary').filter({ hasText: 'Your sub-accounts' }).click();
   const panel = page.getByTestId('venue-sub-accounts');
   await panel.getByLabel('Name for a new sub-account').fill(SUB_NAME);
   await panel.getByRole('button', { name: 'Open sub-account' }).click();
@@ -219,6 +221,7 @@ test(`${J} #2 moves 1 TEST BTC from the main venue account to a venue sub-accoun
   await panel.getByLabel('Coin to move', { exact: true }).selectOption('BTC');
   await panel.getByLabel('Amount to move', { exact: true }).fill(MOVE);
   await panel.getByRole('button', { name: 'Move to sub-account' }).click();
+  await page.getByTestId('sub-account-review').getByRole('button', { name: 'Confirm move', exact: true }).click();
   // The open's answer is cleared when the move starts, so the line below is the move's own answer.
   await expect(panel.getByTestId('venue-outcome')).toHaveCount(0);
   await continueInWallet(page);
