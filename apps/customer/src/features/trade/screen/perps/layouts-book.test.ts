@@ -446,7 +446,7 @@ describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
     const book = await device().open('a', a.io);
     const trade = named(book, 'Trade').desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
-    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
+    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 15 });
     expect(named(book, 'Mine').desk).toEqual(theirs.desk);
     expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: BEFORE.orders!.y });
     expect(a.held.writes).toBe(0);

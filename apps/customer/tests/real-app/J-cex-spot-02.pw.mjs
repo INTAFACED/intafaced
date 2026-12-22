@@ -411,7 +411,9 @@ test(`${J} #5 sends the same client id with a different price: refused with a ty
   const open = await venueOpen(owner);
   // The same client id with a different price.
   const other = '9';
-  await expect(ownField).toHaveValue(ownId);
+  // The ticket empties once the venue has taken the order, so the person types the same id again.
+  await expect(ownField).toHaveValue('');
+  await ownField.fill(ownId);
   const refusedAnswer = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST',
   );

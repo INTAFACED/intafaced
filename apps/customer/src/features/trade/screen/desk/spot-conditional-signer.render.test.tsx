@@ -244,6 +244,19 @@ describe('a spot conditional order is placed, changed and cancelled only after i
     expect(new Set(ids).size).toBe(1);
   });
 
+  // Catches: a stop whose first answer was lost, sent again at a new trigger and called the same order while the old trigger stays armed; the types allow it.
+  it('a changed trigger after a lost answer says the earlier order holds the old one', async () => {
+    createSpotOrder.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'TEST no answer' });
+    await show();
+    await placeStopLimit();
+    createSpotOrder.mockResolvedValueOnce({ ok: true, data: { restsOn: 'engine', conditional: ARMED, reused: true, entry: null } });
+    type('Trigger price', '96');
+    await press('Review');
+    await confirm('Place order');
+    expect(shown('spot-conditional-refusal')).toContain('with its price at 95 USDC. This change wasn’t sent.');
+    expect(shown('spot-conditional-outcome')).toBeNull();
+  });
+
   // Catches: "Save" and "Cancel" on a waiting order sent on one press.
   it('Save and Cancel on a waiting order each open a review and send only what it showed', async () => {
     holds(ARMED);
