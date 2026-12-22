@@ -61,6 +61,8 @@ import { betaRooms } from '../../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../protocol';
 import { priceStepOf } from '../perps/price-step';
 import { NO_STANDING, useStandingOrder } from '../perps/ticket-defaults';
+import { useStopTyped } from '../../../../shared/draft-stop';
+import { rememberRisk } from '../../../../shared/last-risk';
 import { useReveal } from '../../../../shared/reveal';
 import { keepRowsInRoom } from '../../../../shared/rows-in-room';
 import {
@@ -466,6 +468,8 @@ export function Ticket({
   const exitNow = (kind: ExitKind) => exitPriceOf(kind, exits[kind], exits.basis);
   const stopNow = exitNow('stop_loss');
   const stopLoss = stopNow.ok ? stopNow.price : '';
+  useWhenSet(review && fromRisk ? risk : null, (amount) => rememberRisk({ in: 'dollars', amount }));
+  useStopTyped('ticket', market.symbol, desktop && !reduceOnly && stopLoss ? stopLoss : null);
   const fundingRow = useTicketFundingRow(market, side);
   const liquidationEstimate = summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
   const coveredByAccount = side === 'buy' && summary?.liquidationOnAccount != null && parseAmount(summary.liquidationOnAccount) === 0n;
