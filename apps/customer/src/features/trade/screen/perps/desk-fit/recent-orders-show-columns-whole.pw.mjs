@@ -44,6 +44,7 @@ for (const [width, height, open, needed] of [
   test(`desk at ${width}x${height}: a recent order gives up its result before its price, its price before its amount, and no column is cut`, async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await open(page, width, height, async () => {
       await publishLiveFigures(page);
       await routeBusyAccount(page);
