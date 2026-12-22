@@ -63,7 +63,7 @@ test('desk at 1440x900: a layout made from a preset is renamed and keeps its nam
   await menu.getByRole('menuitem', { name: 'Delete', exact: true }).click();
   let ask = page.getByRole('alertdialog', { name: 'Delete Scalping desk?' });
   await expect(ask).toBeVisible();
-  await expect(ask).toContainText('This cannot be undone.');
+  await expect(ask).toContainText('You can undo this');
   await ask.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(ask).toHaveCount(0);
   await expect.poll(() => tabNames(page)).toEqual([...first, 'Scalping desk']);

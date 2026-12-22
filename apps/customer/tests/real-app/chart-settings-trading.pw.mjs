@@ -17,6 +17,7 @@ import {
 } from './venue.mjs';
 import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.mjs';
 import { builderFeeIfAsked, chooseOrderType, exitOrdersOf, protectionsOn } from './perp-desk-orders.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // intafaced#13831: the chart settings' Trading page and Show alerts, pressed on the futures desk at 1440x900 on a real TEST
 // position and resting orders on the stack's TEST venue simulator (packages/venue-sim): the person's TEST USDC, position
@@ -119,6 +120,7 @@ async function armOnVenue(dialog, kind, fields) {
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await confirmArm(page);
   const answer = await sent;
   expect(answer.status(), await answer.text()).toBe(200);
   await continueInWallet(page);
@@ -268,6 +270,7 @@ test(`chart settings Trading #1 holds a TEST long with an exit order of each kin
   await dialog.getByRole('textbox', { name: 'Trailing distance', exact: true }).fill(TRAIL);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await confirmArm(page);
   const trailing = await sent;
   expect(trailing.status(), await trailing.text()).toBe(201);
   await page.keyboard.press('Escape');
