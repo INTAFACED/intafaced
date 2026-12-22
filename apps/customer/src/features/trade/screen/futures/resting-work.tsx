@@ -10,6 +10,7 @@ import { useRowsMarket } from '../perps/panel-market';
 import { useCancelOne } from './cancel-one';
 import { chartOrderMenuCopy } from './chart-orders-copy';
 import { useBalance } from './desk-view';
+import './resting-work.css';
 
 const MARKETS_MS = 60_000;
 
@@ -67,7 +68,9 @@ export function WorkResting({ owner, status, children }: { owner: string; status
         foot: (
           <>
             {one.review}
-            <OutcomeLine result={one.last?.answer ?? null} owner={owner} onSession={one.again} />
+            <div className="pd-resting-answer">
+              <OutcomeLine result={one.last?.answer ?? null} owner={owner} onSession={one.again} />
+            </div>
             {editing ? (
               <VenueEditOrder
                 key={editing.venueClientOrderId ?? ''}

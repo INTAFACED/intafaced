@@ -62,12 +62,15 @@ export interface StudiesBarProps {
   menu?: {
     managing: boolean;
     rows: (studies: readonly StudyMenuRow[], add: () => void) => ReactNode;
+    legend?: { keys: (study: StudyMenuRow) => ReactNode; more: (count: number) => string };
   };
 }
 
 export interface StudyMenuRow {
   id: string;
   name: string;
+  title: string;
+  params: string;
   note: string | null;
   shown: boolean;
   open: () => void;
@@ -427,9 +430,26 @@ export function StudiesBar({
       });
     });
 
+  const menuRow = (s: StudyInstance): StudyMenuRow => ({
+    id: s.id,
+    name: nameOf(s),
+    title: word(studyDef(s.kind).name),
+    params: studyValues(s),
+    note: noteOf(s),
+    shown: shownOn(s, interval),
+    open: () => setEditing(s.id),
+    toggle: () => toggleHere(s.id),
+    remove: () => remove(s.id),
+  });
+  const legend = menu?.legend;
+  const keyed = (s: StudyInstance) =>
+    legend ? { name: word(studyDef(s.kind).short), params: studyValues(s), keys: legend.keys(menuRow(s)) } : { name: chipText(s, word) };
+
   const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
     const study = store.studies.find((x) => x.id === id);
     const result = resultFor(id);
+    if (study && legend && pane === 'price' && offered(study) && !shownOn(study, interval))
+      return [{ id, ...keyed(study), color: `var(${colourVar(study.color)})`, values: [], off: true }];
     if (!study || result?.status !== 'ready') return [];
     const at = cursor ?? lastTime;
     const lines = result.series
@@ -439,7 +459,7 @@ export function StudiesBar({
         text: (at === null ? null : valueAt(x, at)) ?? '—',
         color: x.style === 'line' ? `var(${colourVar(x.color)})` : undefined,
       }));
-    return lines.length === 0 ? [] : [{ id, name: chipText(study, word), color: lines[0]!.color, values: lines }];
+    return lines.length === 0 ? [] : [{ id, ...keyed(study), color: lines[0]!.color, values: lines }];
   };
 
   const paneControls = (s: StudyInstance) => {
@@ -639,21 +659,11 @@ export function StudiesBar({
           element={host.element}
           heights={() => host.chart.panes().map((pane) => pane.getHeight())}
           labels={paneOrder.flatMap((id) => labelOf(id, 'own'))}
-          onPrice={shown.flatMap((s) => labelOf(s.id, 'price'))}
+          onPrice={(legend ? store.studies : shown).flatMap((s) => labelOf(s.id, 'price'))}
+          more={legend?.more}
         />
       ) : null}
-      {menu?.rows(
-        store.studies.map((s) => ({
-          id: s.id,
-          name: nameOf(s),
-          note: noteOf(s),
-          shown: shownOn(s, interval),
-          open: () => setEditing(s.id),
-          toggle: () => toggleHere(s.id),
-          remove: () => remove(s.id),
-        })),
-        () => setAdding(true),
-      )}
+      {menu?.rows(store.studies.map(menuRow), () => setAdding(true))}
       {menu ? (
         <div className="st-managed" hidden={!menu.managing}>
           {parts}

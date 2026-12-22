@@ -73,6 +73,14 @@ const reachOrders = (rail: TagRail) => {
     return hands;
   };
 };
+const heldInPlace = (items: readonly SceneItem[]): readonly SceneItem[] => {
+  const held = items.find((item) => item.at === 'draft');
+  const from = held?.tags[0]?.at;
+  if (!held || from === undefined) return items;
+  const others = items.filter((item) => item !== held);
+  const after = others.findIndex((item) => item.at !== 'view' || item.tags[0]!.at < from);
+  return others.toSpliced(after === -1 ? others.length : after, 0, held);
+};
 const ordersIn = (item: SceneItem | undefined): string[] => item?.tags.flatMap((tag) => tag.order ?? []) ?? [];
 const GRIPS = ['stop', 'target', 'entry'] as const satisfies readonly GripKind[];
 const DRAFT_ID = 'draft';
@@ -163,7 +171,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
 
   const stage = host.element.parentElement;
   if (!stage) return null;
-  const items = layer.now()?.scene.items ?? [];
+  const items = heldInPlace(layer.now()?.scene.items ?? []);
   const shown = items.find((item) => item.id === open);
   const single = rail.orders && !held && shown && ordersIn(shown).length === 1 && shown.tags.length === 1 ? shown : null;
   const close = () => setOpen(null);

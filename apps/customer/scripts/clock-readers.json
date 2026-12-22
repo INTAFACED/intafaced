@@ -274,6 +274,7 @@
     "src/features/trade/screen/perps/desk-render/partial-fill-recent-orders.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/place-again.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/positions-table.render.test.tsx",
+    "src/features/trade/screen/perps/desk-render/recent-order-keys.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/settings.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/signed-out-desk.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/trading-keys-market.render.test.tsx",
