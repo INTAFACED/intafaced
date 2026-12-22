@@ -8,7 +8,7 @@ import { add, Amount, dec, FILLS_PAGE, isClosingPerpFill, marketName, Money, num
 import { dayAndTime } from './time';
 import type { Resource } from '../../../shared/resource';
 
-const SHOWN = 5;
+export const SHOWN = 5;
 
 type Activity = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; fills: VenueFill[]; full: boolean };
 
@@ -27,7 +27,7 @@ const deskFill = (trade: Trade): VenueFill => ({
   filledAt: trade.datetime,
 });
 
-function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean): Activity {
+export function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean): Activity {
   const onDesk = own && account.status === 'ready' && account.data.wallets === 0;
   const desk = useFills(false, onDesk);
   if (!onDesk) {

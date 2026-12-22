@@ -149,7 +149,8 @@ for (const figure of FIGURES) {
       await page.goto(path);
       await page.waitForLoadState('networkidle').catch(() => {});
       await connectDemoWallet(page, { signedIn: true });
-      if (how.press) await page.locator(how.press).click();
+      const key = how.press && page.locator(how.press);
+      if (key && !(await key.evaluate((node) => node.closest('details')?.open === true))) await key.click();
       let last = null;
       const settled = async () => {
         const now = amount(await shown(page, how), how.pick);
@@ -305,7 +306,7 @@ test('Positions and Exposure show their last column whole at 1024x900 with the s
   await page.setViewportSize({ width: 1024, height: 900 });
   const past = (table, heading) =>
     table.evaluate((node, heading) => {
-      const box = node.closest('.hd-assets, .hd-block, .portfolio-panels');
+      const box = node.closest('.hd-assets, .hd-block, .app-gridscroll');
       const edge = box.getBoundingClientRect().left + box.clientWidth;
       const at = [...node.tHead.rows[0].cells].findIndex((cell) => cell.textContent.trim() === heading);
       const cells = [...node.rows].map((row) => row.cells[at]);
@@ -320,15 +321,19 @@ test('Positions and Exposure show their last column whole at 1024x900 with the s
   for (const room of ['/home', '/trade']) {
     await page.goto(room);
     await connectDemoWallet(page, { signedIn: true });
-    await expect(page.locator('#root :is(.ws-side, .portfolio-companion)')).toBeVisible();
+    await expect(page.locator('#root .ws-side')).toBeVisible();
     if (room === '/home') {
       const exposure = page.locator('#root .hd-table');
       await expect(exposure).toContainText('$14,980,');
       await expect.poll(() => past(exposure, 'Spot 24h impact'), { message: 'Exposure on Home' }).toEqual(whole);
       await page.getByTestId('portfolio-positions').click();
+      await expect(positions).toContainText('−$384,567.89');
+      await expect.poll(() => past(positions, 'Unrealised P&L'), { message: 'Positions on Home' }).toEqual(whole);
+      continue;
     }
-    await expect(positions).toContainText('−$384,567.89');
-    await expect.poll(() => past(positions, 'Unrealised P&L'), { message: 'Positions on ' + room }).toEqual(whole);
+    const markets = page.getByRole('grid', { name: 'Markets', exact: true });
+    await expect(markets.locator('[data-symbol="BTC-PERP"] [data-cell="impact"]')).toContainText(/\$\d{3},\d{3}\.\d\d/);
+    await expect.poll(() => past(markets, 'Your 24h'), { message: 'Your 24h on Markets' }).toEqual(whole);
   }
 });
 
@@ -355,13 +360,13 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   const beforeNet = await ethNet.innerText();
   await page.locator('#root .hd-asset-tools a[href="/trade"]').click();
   await expect(page.getByTestId('if-markets')).toBeVisible();
-  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="net"]')).toHaveText(beforeNet);
-  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="exposure"]')).toHaveText('$696.74');
-  await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="exposure"]')).toHaveText('−$4,978.50');
+  await expect(page.locator('.mk-quote')).toContainText('PURR');
+  await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="hold"]')).toHaveText('$696.74');
+  await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="hold"]')).toContainText('−$4,978.50');
   await expect(page.locator('[data-symbol="ETH-PERP"] [data-cell="impact"]')).not.toHaveText(/9\.66/);
   await expect(order).toHaveValue('100');
   await expect(stress.getByRole('button', { name: '+5%', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.locator('.portfolio-snapshot a[href="/home"]').click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect(order).toHaveValue('100');
   await expect(ticket).toContainText('0.02 PURR');
   const review = ticket.getByRole('button', { name: 'Review buy', exact: true });
@@ -378,6 +383,10 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await holding.filter({ hasText: 'Ethereum' }).getByRole('button').click();
   await expect(page.locator('#root .hd-asset-head')).toContainText('ETH');
   await expect(page.getByRole('button', { name: 'Buy PURR' })).toHaveCount(0);
+  await page.locator('#root .hd-asset-tools a[href="/trade"]').click();
+  await expect(page.locator('.mk-quote')).toContainText('ETH');
+  await expect(page.locator('.mk-yours tr[data-kind="total"]')).toContainText(beforeNet);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Home', exact: true }).click();
   await purr.click();
   await expect(order).toHaveValue('');
   await purr.press('ArrowDown');
@@ -444,9 +453,9 @@ test('desktop portfolio preserves the details choice and reopens the watchlist',
   await watch.click();
   const favorites = page.getByTestId('mkt-tabs').getByRole('button', { name: /^Favorites/ });
   await expect(favorites).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.portfolio-companion')).toBeHidden();
+  await expect(page.locator('#root .ws-side')).toBeHidden();
   await page.getByRole('button', { name: 'Show details' }).click();
-  await expect(page.locator('.portfolio-companion')).toBeVisible();
+  await expect(page.locator('#root .ws-side')).toBeVisible();
   await page.getByRole('button', { name: /^All 10$/ }).click();
   await expect(page.locator('[data-symbol="PURR-USDC"]')).toBeVisible();
   await watch.click();

@@ -106,7 +106,7 @@ const quoteFor = (spend: string, quoteKey: string) => {
   };
 };
 
-const amountBox = () => host.querySelector('dialog .app-tradesheet__entry input') as HTMLInputElement;
+const amountBox = () => host.querySelector('[data-testid="cvt-card"] .app-tradesheet__entry input') as HTMLInputElement;
 function type(value: string) {
   const input = amountBox();
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;

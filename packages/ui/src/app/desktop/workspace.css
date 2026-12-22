@@ -116,6 +116,9 @@
 .ws-side .ws-pane:not([data-flush]) > .ws-body {
   padding-inline: var(--app-pad);
 }
+.ws-head h1 {
+  flex: none;
+}
 .ws-head :is(h1, h2, h3) {
   display: flex;
   align-items: baseline;

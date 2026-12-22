@@ -27,11 +27,11 @@ const absOf = (value: string | null): string | null => {
   return parsed === null ? null : str(parsed < 0n ? -parsed : parsed);
 };
 
-function coinPrice(value: string | null, tickSize?: string | null) {
+export function coinPrice(value: string | null, tickSize?: string | null) {
   return tickSize && (tickSize.split('.')[1]?.replace(/0+$/, '').length ?? 0) > 2 ? num.marketPrice({ tickSize }, value) : num.price(value);
 }
 
-function Price({
+export function Price({
   value,
   unit,
   testId = 'price',
@@ -64,7 +64,7 @@ function Price({
 
 const ARROW = { up: 'M12 6.5 18.5 17h-13z', down: 'M12 17.5 5.5 7h13z' } as const;
 
-function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
+export function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
   const size = move ? absOf(move.change) : null;
   const value = size === null ? null : `${num.price(size)}${move?.changeRatio ? ` (${num.share(absOf(move.changeRatio))})` : ''}`;
   const direction = value === null ? 'flat' : (move?.direction ?? 'flat');
@@ -92,7 +92,7 @@ function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
   );
 }
 
-function rove(event: KeyboardEvent<HTMLDivElement>) {
+export function rove(event: KeyboardEvent<HTMLDivElement>) {
   const buttons = [...event.currentTarget.querySelectorAll('button')];
   const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
   if (at < 0) return;
@@ -139,25 +139,7 @@ export function CoinHead({ asset, name, market }: { asset: string; name: string 
   );
 }
 
-export function PriceCard({
-  asset,
-  name,
-  market,
-  symbol,
-  quote,
-  tickSize,
-  perpetual,
-  keys,
-}: {
-  asset: string;
-  name: string | null;
-  market: ReactNode;
-  symbol: string;
-  quote: string;
-  tickSize?: string | null;
-  perpetual: boolean;
-  keys: ReactNode;
-}) {
+export function usePriceRange(symbol: string) {
   const { t } = coinCopy.useCopy();
   const { timeZone } = usePreferences();
   const ticker = useCoinTicker(symbol);
@@ -207,6 +189,30 @@ export function PriceCard({
           ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
           : t(RANGE_SUFFIX[rangeId]);
 
+  return { ticker, tickerRow, live, rangeId, setRangeId, interval, candles, day, scrub, setScrubAt, move, suffix };
+}
+
+export function PriceCard({
+  asset,
+  name,
+  market,
+  symbol,
+  quote,
+  tickSize,
+  perpetual,
+  keys,
+}: {
+  asset: string;
+  name: string | null;
+  market: ReactNode;
+  symbol: string;
+  quote: string;
+  tickSize?: string | null;
+  perpetual: boolean;
+  keys: ReactNode;
+}) {
+  const { t } = coinCopy.useCopy();
+  const { ticker, tickerRow, live, rangeId, setRangeId, interval, candles, day, scrub, setScrubAt, move, suffix } = usePriceRange(symbol);
   return (
     <HeroBalance testId="coin-price-card" chartClass="coin-hero" label={t('{name} price', { name: name ?? asset })}>
       <div className="app-balance" data-testid="coin-price-card__figure">
@@ -291,14 +297,14 @@ function DayFigures({
   );
 }
 
-function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
+export function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
   const { t } = coinCopy.useCopy();
   if (ticker.status === 'error' || ticker.status === 'refused')
     return <Problem load={ticker} title={t('Couldn’t load the price')} testId="coin-price-failed" />;
   return <Empty testId="coin-price-failed" name={t('Couldn’t load the price')} />;
 }
 
-function ChartBody({
+export function ChartBody({
   interval,
   quote,
   tickSize,

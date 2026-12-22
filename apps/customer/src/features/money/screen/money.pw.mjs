@@ -995,7 +995,7 @@ test("Activity rows take the kit's row height", async ({ page }) => {
   await mock(page);
   await open(page, ALL);
   await expect(page.getByTestId('money-act')).toHaveCount(10);
-  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await token(page, '--app-row-2'));
+  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await appRow(page));
 });
 
 test('activity: rows in plain words, signed amounts, local time, completed', async ({ page }) => {
@@ -1053,7 +1053,7 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     '7 Oct, 09:00',
   ]);
   expect(new Set(await texts(page.getByTestId('money-act__done')))).toEqual(new Set(['Completed', 'Filled']));
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await token(page, '--app-row-2'));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
 
   await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
@@ -1185,7 +1185,7 @@ test('activity empty: a way forward', async ({ page }) => {
   const block = page.getByTestId('money-state');
   await expect(block).toContainText('No activity yet');
   await expect(block).toContainText('Trades, deposits and withdrawals show here.');
-  await expect(page.getByTestId('money-month')).toHaveCount(0);
+  await expect(page.getByTestId('money-month')).toContainText(/Records read\s*0$/);
   await shootBoth(page, 'activity-empty');
   await block.getByRole('button', { name: 'Deposit' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
