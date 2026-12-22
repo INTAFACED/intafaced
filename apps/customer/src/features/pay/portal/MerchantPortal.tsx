@@ -1,4 +1,4 @@
-import { Children, isValidElement, useMemo, type ReactElement, type ReactNode } from 'react';
+import { Children, isValidElement, useMemo, type ReactNode } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useSession } from '../../session';
 import { createPortalApi } from './api';
@@ -58,7 +58,7 @@ function PortalRooms({
 }
 
 const actionWords = (action: ReactNode): ReactNode =>
-  isValidElement(action) ? Children.toArray((action as ReactElement<{ children?: ReactNode }>).props.children) : undefined;
+  isValidElement<{ children?: ReactNode }>(action) ? Children.toArray(action.props.children) : undefined;
 
 function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomContext; pay?: BusinessPayApi | null }) {
   const room = rooms[route.room];
@@ -78,7 +78,7 @@ function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomC
   return (
     <PortalFrame
       route={route}
-      desk={noBusiness}
+      desk={ctx.access.access.status === 'none'}
       ownTitle={deskStart || (!noBusiness && room.ownTitle === true)}
       actionOff={noBusiness}
       actionReason={noBusiness ? undefined : headerActionReason(route.room, ctx.access, pay)}
