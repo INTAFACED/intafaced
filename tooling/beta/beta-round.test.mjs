@@ -394,6 +394,16 @@ test('an update cut off halfway still goes back to the last good version when th
       assert.deepEqual([end.state, end.sha], ['up', OLD], `${status.state}, main ${target.slice(0, 1)}`);
       assert.equal(end.refused.sha, NEW);
     }
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'updating', sha: NEW, target: OLD }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: { sha: NEW, reason: 'it did not start' } }));
+  const known = fakes(paths, { head: NEW });
+  assert.equal((await round(paths, known.io)).sha, OLD);
+  assert.ok(steps(known.seen).indexOf('checkout') < steps(known.seen).indexOf('launch'), 'a version already refused is not started again');
+  const first = home();
+  const bad = fakes(first, { head: NEW, checkFor: () => ({ ok: false, lines: ['FAIL x'] }) });
+  assert.equal((await round(first, bad.io)).state, 'refused');
+  assert.equal(JSON.parse(fs.readFileSync(first.served, 'utf8')).good, null, 'a version that never came up is never the one to go back to');
 });
 
 // Catches: services restarting under an open page, because the round after a cut-off way back took its half-built files for built.
