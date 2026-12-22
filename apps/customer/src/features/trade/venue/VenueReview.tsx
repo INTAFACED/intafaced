@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
-import { displayAmount, parseAmount } from '../../../shared/money';
+import { parseAmount } from '../../../shared/money';
+import { amountAtStep } from './own-step';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
-import { AsOfLine, Known, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
+import { AsOfLine, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
 export const bpsPercent = (bps: number): string => String(bps / 100);
@@ -56,12 +57,7 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
   const { t } = venueCopy.useCopy();
   if (fillsNothing(p)) return t('Builder none no fill');
   if (!carriesBuilderFee(p)) return t('Builder none spot buy');
-  return (
-    <>
-      <Known value={p.builderFee.known ? { known: true, value: p.builderFee.value.amount } : { known: false }} />{' '}
-      {p.builderFee.known ? p.builderFee.value.asset : ''}
-    </>
-  );
+  return <KnownAmount value={p.builderFee} />;
 }
 
 export function ReviewDialog({
@@ -184,14 +180,13 @@ export function ReviewDialog({
           <div>
             <dt>{t('Venue locks')}</dt>
             <dd className="lt-num lt-end" data-line="lock">
-              {displayAmount(p.lock.amount)} {p.lock.asset}
+              {amountAtStep(p.lock.amount, p.lock.asset)} {p.lock.asset}
             </dd>
           </div>
           <div>
             <dt>{t('Venue fee')}</dt>
             <dd className="lt-num lt-end" data-line="venue-fee">
-              <Known value={p.venueFee.known ? { known: true, value: p.venueFee.value.amount } : { known: false }} />{' '}
-              {p.venueFee.known ? p.venueFee.value.asset : ''}
+              <KnownAmount value={p.venueFee} />
             </dd>
           </div>
           <div>

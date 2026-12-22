@@ -1,9 +1,9 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
-import type { SendReview } from './use-send-review';
-import { AsOfLine } from './VenueKit';
-import { venueCopy } from './venue-copy';
+import type { SendReview } from '../../venue/use-send-review';
+import { AsOfLine } from '../../venue/VenueKit';
+import { venueCopy } from '../../venue/venue-copy';
 
 const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
   if (e.repeat) e.preventDefault();

@@ -56,7 +56,7 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Split too many': 'Splitting requires {parts}, but {venue} takes at most {max} in one signed action.',
   'Split order count': { one: '{count} order', other: '{count} orders' },
   'Split button': { one: 'Place as {count} order', other: 'Place as {count} orders' },
-  'Split review title': { one: 'Review split: {count} order ({side})', other: 'Review split: {count} orders ({side})' },
+  'Split review title': { one: 'Review split: {count} order ({does})', other: 'Review split: {count} orders ({does})' },
   'Split review row': 'Placed as',
   'Split review value': {
     one: '{count} order within {venue}’s max order limit ({sizes})',

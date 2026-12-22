@@ -19,6 +19,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { confirmArm } from './venue-exits.mjs';
 
 // J-charts-desk-25 "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown,
 // size in dollars and sounds", in the running app. One test per step, titled "J-charts-desk-25 #<n>", run in order in one
@@ -177,7 +178,9 @@ async function marketLong(size) {
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   await builderFeeIfAsked(review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review()
+    .getByRole('button', { name: /^Open long$|^Add to long$/ })
+    .click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await review().getByRole('button', { name: 'Back', exact: true }).click();
@@ -215,6 +218,7 @@ async function arm(dialog, kind, fields) {
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+  await confirmArm(page);
   return sent;
 }
 
@@ -416,9 +420,15 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
   const stepSeconds = Number(step[1]) * UNIT[step[2]];
 
   const countdown = page.getByRole('timer');
-  await expect(countdown).toHaveCount(0);
+  await expect(countdown).toBeVisible({ timeout: 20_000 });
   await settingsAt('chart-price');
   const toggle = page.getByTestId('perps-settings-chart-countdown');
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await closeSettings();
+  await expect(countdown).toHaveCount(0);
+  await settingsAt('chart-price');
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
@@ -431,9 +441,9 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
     const { text, name } = await countdown.evaluate((el) => ({ text: el.textContent.trim(), name: el.getAttribute('aria-label') }));
     const now = Date.now() / 1000;
     expect(name).toBe(`Candle closes in ${text}`);
-    const parts = /^(?:(\d+):)?(\d{2}):(\d{2})$/.exec(text);
+    const parts = /^(?:(\d+)h )?(\d+)m(?: (\d+)s)?$/.exec(text);
     expect(parts, `the countdown reads ${text}`).toBeTruthy();
-    const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3]);
+    const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3] ?? 0);
     // Never more than one candle's length nor nothing, so a countdown off by a whole candle fails the gap below.
     expect(shown, `the countdown reads ${text}`).toBeGreaterThan(0);
     expect(shown, `the countdown reads ${text}`).toBeLessThanOrEqual(stepSeconds);
@@ -493,7 +503,9 @@ test(`${J} #4 types an order size in dollars and opens the review: the size in d
 
   // Sent: the venue holds exactly the base size the review showed, at the price typed.
   await builderFeeIfAsked(review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review()
+    .getByRole('button', { name: /^Open long$|^Add to long$/ })
+    .click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
   const placed = await until(
@@ -584,7 +596,9 @@ test(`${J} #6 places a resting entry with a stop and a target, opens another mar
   await ticket().getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(review()).toBeVisible();
   await builderFeeIfAsked(review());
-  await review().getByRole('button', { name: 'Open long', exact: true }).click();
+  await review()
+    .getByRole('button', { name: /^Open long$|^Add to long$/ })
+    .click();
   await continueInWallet(page);
   await expect(review().getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
   // The take profit and stop loss attached to the resting entry, signed in the wallet.
