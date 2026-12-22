@@ -15,6 +15,8 @@ import { clearTopOf, useChartOverlay } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
 import { observeResize, useEventListener } from '../../../../shared/outside';
 import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
+import { Bell } from 'lucide-react';
+import { useTagRail } from '../tag-rail';
 
 type Note = { tone: 'good' | 'bad'; text: string };
 
@@ -40,6 +42,11 @@ const CONDITION_KEY = {
   greater_than: 'Chart alert above',
   less_than: 'Chart alert below',
 } as const satisfies Record<AlertCondition, string>;
+
+const CONDITION_SIGN = { crossing: '⇅', crossing_up: '↗', crossing_down: '↘', greater_than: '≥', less_than: '≤' } as const satisfies Record<
+  AlertCondition,
+  string
+>;
 
 const HANDLE_FIRST_PX = 8;
 const HANDLE_GAP_PX = 8;
@@ -137,6 +144,7 @@ export function AlertLevels({
   const [note, setNote] = useState<Note | null>(null);
   const [starts, setStarts] = useState<Starts>({});
   const signedIn = userId !== null;
+  const rail = useTagRail();
 
   const layOut = (overlay: HTMLDivElement | null) => {
     if (!overlay) return;
@@ -183,7 +191,7 @@ export function AlertLevels({
     draw: (now, before) => {
       if (before) for (const line of before.lines.values()) before.host.main.removePriceLine(line);
       if (!now || !levels) return null;
-      const colour = boxColours(now.element)('--lit-text-1');
+      const colour = boxColours(now.element)(rail ? '--lit-text-2' : '--lit-text-1');
       const lines = new Map(
         shown.map((alert) => [
           alert.id,
@@ -191,8 +199,8 @@ export function AlertLevels({
             price: chartValue(heldAt(alert)),
             color: colour,
             lineWidth: 1,
-            lineStyle: 1,
-            axisLabelVisible: true,
+            lineStyle: rail ? 2 : 1,
+            axisLabelVisible: !rail,
             title: '',
           }),
         ]),
@@ -334,18 +342,27 @@ export function AlertLevels({
   const overlay =
     stage && host && levels
       ? createPortal(
-          <ChartOverlay data-testid="chart-alerts-overlay" ref={layOut}>
+          <ChartOverlay data-testid="chart-alerts-overlay" ref={rail ? undefined : layOut}>
             {shown.map((alert) => {
               const y = drag?.alert.id === alert.id ? drag.y : yOf(heldAt(alert));
-              if (y === null) return null;
+              if (y === null && !rail) return null;
               const level = words(alert, priceOf(alert));
+              const sign = CONDITION_SIGN[alert.condition ?? 'greater_than'];
+              const shownPrice = priceWords(priceOf(alert));
+              const visit = (element: HTMLElement | null) =>
+                element && rail
+                  ? rail.holdGuest(alert.id, { element, words: sign, price: priceOf(alert), shownPrice, held: drag?.alert.id === alert.id })
+                  : undefined;
               return (
                 <ChartMark
                   key={alert.id}
                   as="button"
                   kind="alert"
-                  y={alertHandleHeight(y, pricePane(host), clearTop)}
-                  x={starts[alert.id]}
+                  y={rail ? 0 : alertHandleHeight(y ?? 0, pricePane(host), clearTop)}
+                  x={rail ? 0 : starts[alert.id]}
+                  ref={visit}
+                  className={rail ? 'chart-guest' : undefined}
+                  title={rail ? level : undefined}
                   data-testid="chart-alert-line"
                   data-alert-id={alert.id}
                   data-price={priceOf(alert)}
@@ -365,7 +382,16 @@ export function AlertLevels({
                     carried.current = false;
                   }}
                 >
-                  {level}
+                  {rail ? (
+                    <>
+                      <span className="chart-guest-rule">
+                        <Bell size={10} aria-hidden /> {sign}
+                      </span>
+                      <span>{shownPrice}</span>
+                    </>
+                  ) : (
+                    level
+                  )}
                 </ChartMark>
               );
             })}

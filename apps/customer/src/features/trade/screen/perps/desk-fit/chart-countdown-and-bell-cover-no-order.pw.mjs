@@ -52,7 +52,14 @@ const underTheScaleMarks = (page) =>
         if (row.every(([r, g, b, alpha]) => alpha > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 100)) tagUnderBell += 1 / by;
       }
     }
-    return { read, inked, tagUnderBell, pressable: Math.min(key.width, key.height) };
+    const tagsUnder = (over) =>
+      [...chart.querySelectorAll('.chart-tag, .chart-guest')].filter((el) => {
+        const at = el.getBoundingClientRect();
+        const across = Math.min(at.right, over.right) - Math.max(at.left, over.left);
+        return across > 0.5 && Math.min(at.bottom, over.bottom) - Math.max(at.top, over.top) > 0.5;
+      }).length;
+    const tags = tagsUnder(box) + tagsUnder(key);
+    return { read, inked, tagUnderBell, tags, pressable: Math.min(key.width, key.height) };
   });
 
 for (const [width, height] of [
@@ -114,10 +121,10 @@ for (const [width, height] of [
         const found = await underTheScaleMarks(page);
         expect(found.read, `${name}: the scale under the countdown was read`).toBeGreaterThan(100);
         expect(found.pressable, 'the bell stays a whole target').toBeGreaterThanOrEqual(24);
-        if (found.inked === 0 && found.tagUnderBell <= EDGE_OF_A_TAG_PX) continue;
+        if (found.inked === 0 && found.tagUnderBell <= EDGE_OF_A_TAG_PX && found.tags === 0) continue;
         if (!covered.some((one) => one.startsWith(name))) await shot(page, `countdown-${width}-${n}-covers`);
         covered.push(
-          `${name}, ${press * PX_A_PRESS}px up the scale: ${found.inked} of ${found.read} px under the countdown, ${found.tagUnderBell}px of a tag under the bell`,
+          `${name}, ${press * PX_A_PRESS}px up the scale: ${found.inked} of ${found.read} px under the countdown, ${found.tagUnderBell}px of a tag under the bell, ${found.tags} tags under either`,
         );
       }
       await page.mouse.up();

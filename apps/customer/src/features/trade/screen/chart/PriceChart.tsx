@@ -10,6 +10,7 @@ import { useSeriesMarkers } from '../../../../shared/series-markers';
 import type { Candle } from '../../../../data/types';
 import { deskFace } from '../../desk-face';
 import { useSummit } from '../summit/summit-context';
+import { airFor, FULL_CHART } from '../perps/chart-air';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../../charts';
 import {
@@ -109,6 +110,8 @@ export interface ChartOrderLine {
   dashed?: boolean;
   entry?: { side: string; size: string; result: string };
   kind?: 'entry' | 'stop' | 'target' | 'liquidation';
+  size?: string;
+  full?: string;
   axisOnly?: boolean;
 }
 
@@ -164,6 +167,9 @@ const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
 export const RIGHT_ROOM_PX = 44;
+const SCALE_TYPE = 11.5;
+const SCALE_TICKS = 3;
+const SCALE_ROOM_PX = 80;
 
 interface Zone {
   language: string;
@@ -232,6 +238,7 @@ export function PriceChart({
   zone.current = { language, timeZone };
   const opening = useRef({ bare, opensAt, summit });
   opening.current = { bare, opensAt, summit };
+  const drawsOwnTags = () => opening.current.bare && opening.current.summit;
 
   const [follow] = useState(() => ({
     move: (param: CrosshairParam) => setHover(param.time ?? null),
@@ -249,18 +256,19 @@ export function PriceChart({
   const buildChart = (lib: Engine, element: HTMLElement) => {
     const c = readColors(element);
     if (hasEmptyColour(c)) return;
+    const tagged = drawsOwnTags();
     const api = lib.createChart(element, {
       autoSize: true,
       layout: {
         background: { type: 'solid', color: c.bg },
-        textColor: c.text,
+        textColor: tagged ? boxColours(element)('--lit-text-3') : c.text,
         fontFamily: getComputedStyle(element).fontFamily,
-        fontSize: PRICE_AXIS_TYPE,
+        fontSize: tagged ? SCALE_TYPE : PRICE_AXIS_TYPE,
         attributionLogo: true,
         panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
       },
       grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-      rightPriceScale: { borderVisible: false, entireTextOnly: true },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, ...(tagged ? { tickMarkDensity: SCALE_TICKS } : {}) },
       localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
       timeScale: {
         borderVisible: false,
@@ -268,7 +276,9 @@ export function PriceChart({
         secondsVisible: false,
         ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,
-        ...(opening.current.summit ? { rightOffsetPixels: RIGHT_ROOM_PX } : {}),
+        ...(opening.current.summit
+          ? { rightOffsetPixels: tagged ? airFor(element.clientWidth - SCALE_ROOM_PX, FULL_CHART) : RIGHT_ROOM_PX }
+          : {}),
         tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
       },
       crosshair: { mode: 0 },
@@ -358,7 +368,7 @@ export function PriceChart({
         priceFormat: clearOfTags,
         autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
       });
-      own.attachPrimitive(clearance.primitive);
+      if (!drawsOwnTags()) own.attachPrimitive(clearance.primitive);
       averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
       if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
       setReady((n) => n + 1);
@@ -431,7 +441,8 @@ export function PriceChart({
         color: order.tone === 'neutral' ? c.text : (order.tone ?? (order.side === 'buy' ? 'up' : 'down')) === 'up' ? c.up : c.down,
         lineWidth: 1,
         lineStyle: order.dashed === false ? 0 : 2,
-        axisLabelVisible: true,
+        axisLabelVisible: !drawsOwnTags(),
+        lineVisible: !drawsOwnTags(),
         ...(ink && order.tone !== 'neutral' ? { axisLabelTextColor: ink } : {}),
         ...(order.axisOnly ? { axisLabelColor: boxColours(host.current)('--lit-solid-bg-raised'), axisLabelTextColor: c.accent } : {}),
         title: order.axisOnly ? '' : (order.title ?? (order.side === 'buy' ? labels.buy : labels.sell)),
@@ -464,8 +475,10 @@ export function PriceChart({
     chart,
     ready > 0 && summit,
     () => {
-      const labelBackgroundColor = boxColours(host.current)('--lit-solid-bg-raised');
-      return { crosshair: { vertLine: { labelBackgroundColor }, horzLine: { labelBackgroundColor } } };
+      const colour = boxColours(host.current);
+      const labelBackgroundColor = colour('--lit-solid-bg-raised');
+      const line = drawsOwnTags() ? { labelVisible: false, style: 2, color: colour('--pc-crosshair') } : {};
+      return { crosshair: { vertLine: { labelBackgroundColor, ...line }, horzLine: { labelBackgroundColor, ...line } } };
     },
     String(ready > 0),
   );
@@ -492,6 +505,7 @@ export function PriceChart({
           : seriesColours(mode, (mode === 'bars' && !own) || mode === 'columns' ? { ...c, ...parts.other } : c, own)),
         ...mainSeriesLook(look, symbol, candleShaped(mode) ? { up: c.up, down: c.down, parts } : null),
         ...(behind ? { lastValueVisible: false, title: '' } : {}),
+        ...(drawsOwnTags() ? { lastValueVisible: false, priceLineVisible: false, title: '' } : {}),
       };
     },
     JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours, behind]),

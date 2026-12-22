@@ -156,7 +156,7 @@ it('puts what needs a trader first, with each position’s stop in a column of i
   expect(symbols()).toEqual(['CCC-PERP', 'BBB-PERP', 'DDD-PERP', 'AAA-PERP']);
   expect(cell('BBB-PERP', 'stop')).toBe('No stop');
   expect(cell('AAA-PERP', 'stop')).toBe('80.0');
-  expect(cell('DDD-PERP', 'stop')).toContain('part');
+  expect(cell('DDD-PERP', 'stop')).toContain('Partial 50%');
   expect(host.querySelector('tr[data-symbol="CCC-PERP"] [data-cell="liquidation"] .pd-liq-away')?.getAttribute('data-away')).toBe(
     '2.00% away',
   );
