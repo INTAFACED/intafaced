@@ -608,7 +608,7 @@ test(`${J} #6 opens history: every wallet, venue and partner movement with its s
   // Every movement each source reports, one row each, and nothing else: no line of our own ledger.
   const { displayName: venueName } = await venueInfo();
   const sourceLabel = {
-    wallet: 'Your wallet on Base Sepolia test network',
+    wallet: 'Your wallet on Base Sepolia',
     venue: `Your venue account on ${venueName}`,
     partner: `Your account at ${PARTNER_BANK}`,
   };

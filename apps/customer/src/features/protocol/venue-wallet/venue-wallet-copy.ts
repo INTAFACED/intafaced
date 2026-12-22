@@ -71,7 +71,6 @@ const en = {
   venueBalanceValue: '{amount} USDC',
   venueBalanceAsOf: 'The venue’s figure as of',
   venueBalanceUnread: 'The venue’s figure could not be read.',
-  venueTest: 'Sandbox venue: simulated figures.',
   depositSent: 'Your wallet sent {amount} USDC to the venue. Waiting for the venue to credit it.',
   depositCredited: 'The venue credited {amount} USDC.',
   depositUncredited:
