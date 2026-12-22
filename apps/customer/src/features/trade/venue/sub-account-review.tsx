@@ -1,3 +1,4 @@
+import type { subAccountAssets } from '../venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { SendReviewSheet } from './SendReviewSheet';
 import { useSendReview } from './use-send-review';
@@ -7,7 +8,7 @@ import { venueCopy } from './venue-copy';
 export interface SubAccountMove {
   readonly subAccount: string;
   readonly name: string;
-  readonly asset: string;
+  readonly asset: ReturnType<typeof subAccountAssets>[number];
   readonly amount: string;
 }
 interface MoveFacts {

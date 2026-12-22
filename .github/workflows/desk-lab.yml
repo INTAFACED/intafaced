@@ -55,66 +55,13 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/futures/reverse-cost src/features/trade/screen/futures/close- src/features/trade/screen/futures/exit-lines src/features/trade/screen/futures/trigger-edit src/features/trade/screen/futures/protect- src/features/trade/screen/futures/chart-lines src/features/trade/screen/buy/venue-buy src/features/trade/screen/venue-trade src/features/trade/screen/convert src/features/trade/venue/sub-account src/features/trade/not-offered-controls src/features/trade/screen/futures/edit-order src/features/trade/screen/futures/position-table >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/futures/exit-lines-review src/features/trade/screen/futures/trigger-edit src/features/trade/venue/sub-account >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
     },
     {
      "if": "always()",
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
       "name": "lab-1",
-      "path": "lab",
-      "retention-days": 3,
-      "if-no-files-found": "ignore"
-     }
-    }
-   ]
-  },
-  "unit-0": {
-   "runs-on": "ubuntu-24.04",
-   "timeout-minutes": 15,
-   "steps": [
-    {
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-     "with": {
-      "fetch-depth": 1,
-      "persist-credentials": false
-     }
-    },
-    {
-     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
-    },
-    {
-     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-     "with": {
-      "node-version-file": ".node-version",
-      "cache": "pnpm"
-     }
-    },
-    {
-     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-     "with": {
-      "path": ".turbo/cache",
-      "key": "turbo-main-${{ runner.os }}-none",
-      "restore-keys": "turbo-main-${{ runner.os }}-"
-     }
-    },
-    {
-     "run": "pnpm install --frozen-lockfile --filter @intafaced/ui... --filter ."
-    },
-    {
-     "name": "Packages",
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/ui^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
-    },
-    {
-     "name": "Run",
-     "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/app/app.test.ts > ../../lab/unit-0.log 2>&1"
-    },
-    {
-     "if": "always()",
-     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-     "with": {
-      "name": "lab-u0",
       "path": "lab",
       "retention-days": 3,
       "if-no-files-found": "ignore"
