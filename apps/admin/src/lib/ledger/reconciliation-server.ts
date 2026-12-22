@@ -107,7 +107,7 @@ export async function sendTreasuryControl(founderUserId: string, door: ControlDo
   return postTreasury(founderUserId, DOOR_PATH[door], body);
 }
 
-export async function postTreasury(founderUserId: string, path: `/admin/ledger/${string}`, body: unknown): Promise<TreasuryAnswer> {
+async function postTreasury(founderUserId: string, path: `/admin/ledger/${string}`, body: unknown): Promise<TreasuryAnswer> {
   const transport = treasuryWriteTransport(founderUserId);
   if ('blocked' in transport) return { reached: false, sent: false, ...transport.blocked };
   try {

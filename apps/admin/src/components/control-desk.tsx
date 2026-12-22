@@ -90,7 +90,6 @@ export interface ControlDeskProps {
   readonly consequence: string;
   readonly blockedButtonLabel: string;
   readonly formHold?: string | null;
-  readonly stepUpNote?: string | null;
   readonly onChanged: () => void;
   readonly children?: ReactNode;
 }
@@ -103,7 +102,6 @@ export function ControlDesk({
   consequence,
   blockedButtonLabel,
   formHold = null,
-  stepUpNote = null,
   onChanged,
   children,
 }: ControlDeskProps) {
@@ -196,7 +194,6 @@ export function ControlDesk({
           userId={userId}
           blockedReason={blockedReason}
           onChanged={onChanged}
-          stepUpNote={stepUpNote}
         />
       </div>
     </div>

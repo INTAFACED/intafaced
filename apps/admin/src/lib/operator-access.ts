@@ -8,15 +8,12 @@ export type OperatorAccess = { readonly kind: 'founder' } | { readonly kind: 'st
 const STAFF_TEST_ENV = 'local' as const;
 
 const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
-  crm: 'accounts',
   accounts: 'accounts',
   support: 'accounts',
   killswitches: 'flags',
-  launch: 'settings',
   jurisdiction: 'settings',
   tools: 'settings',
   notify: 'settings',
-  'academy-ops': 'settings',
   'more-ops': 'settings',
   ledger: 'ledger',
   'custody-ops': 'ledger',
@@ -24,7 +21,6 @@ const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
   'bank-ops': 'payments',
   'pay-ops': 'payments',
   'p2p-ops': 'trading',
-  'protocol-ops': 'trading',
   tradeops: 'trading',
   'identity-ops': 'authentication',
 };

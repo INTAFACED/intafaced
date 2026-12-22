@@ -125,7 +125,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Entry exits': 'Stops and targets on resting orders',
   'Entry exit waits': '{symbol}: {kind} at {price} is set as the order fills.',
   'Entry exit unprotected': '{symbol}: {unprotected} filled with no {kind}.',
-  'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Set it with the position’s exit orders.',
+  'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Close the position, or set a new one with its exit orders.',
   'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',

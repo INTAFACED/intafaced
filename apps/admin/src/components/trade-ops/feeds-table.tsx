@@ -1,7 +1,6 @@
-import Link from 'next/link';
-import { FEED_STATE_LABEL, feedHref, utcSecond, type FeedRow } from '@/lib/trade-ops/feeds-model';
+import { FEED_STATE_LABEL, utcSecond, type FeedRow } from '@/lib/trade-ops/feeds-model';
 
-export function FeedsTable({ rows, link = true }: { rows: readonly FeedRow[]; link?: boolean }) {
+export function FeedsTable({ rows }: { rows: readonly FeedRow[] }) {
   return (
     <table className="w-full text-sm" aria-label="Candle streams">
       <thead>
@@ -24,7 +23,7 @@ export function FeedsTable({ rows, link = true }: { rows: readonly FeedRow[]; li
         {rows.map((row) => (
           <tr key={row.symbol} data-symbol={row.symbol} data-state={row.state} className="border-t border-line">
             <th scope="row" className="py-1 pr-4 text-left font-medium">
-              {link ? <Link href={feedHref(row.symbol)}>{row.symbol}</Link> : row.symbol}
+              {row.symbol}
               {row.test ? <span className="ml-2 text-xs text-fg-3">TEST</span> : null}
             </th>
             <td className="py-1 pr-4" data-field="state">
