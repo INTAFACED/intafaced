@@ -22,7 +22,7 @@ for (const { width, height, tab } of [
     await page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: tab, exact: true }).click();
     const panel = page.getByTestId('perps-blotter');
     if (tab === 'Trade') await panel.getByRole('button', { name: 'All figures and actions for' }).first().click();
-    await expect(panel.getByRole('button', { name: 'Reverse' }).first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: /^Flip / }).first()).toBeVisible();
     const cut = await panel.evaluate((box) => {
       const edge = box.getBoundingClientRect();
       return [...box.querySelectorAll('tr[data-symbol] button')]

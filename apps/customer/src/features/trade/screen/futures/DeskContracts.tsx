@@ -7,7 +7,6 @@ import { VerifyFirstNote } from '../../../../shared/verify-first';
 import { venueMarketNamed } from '../desk/market';
 import { usePublicStep } from '../../venue/public-reads';
 import { usePublicState, useWithPublicTiers } from '../../venue/public-figures';
-import { useVenueRead } from '../../venue/shared-read';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import {
@@ -17,7 +16,6 @@ import {
   useOwner,
   useOwnMadeWalletConnectedOnEveryDevice,
   useVenueActions,
-  useVenueApi,
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
@@ -29,7 +27,7 @@ import { DeskEmpty } from '../perps/desk-empty';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { futuresVenueCopy } from './venue-copy';
 import { VenueTiers } from './VenueRisk';
-import { withOwnRates, type FeeWait } from './own-rates';
+import { useOwnRates } from './use-own-rates';
 import { useBreakeven } from './use-breakeven';
 import { BreakevenReview } from './BreakevenReview';
 import { NextStep, SignInStep } from './NextStep';
@@ -344,22 +342,4 @@ export function Contracts({
       {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );
-}
-
-const FEE_TIER_POLL_MS = 60_000;
-const FEE_TIER_RETRY_MS = 10_000;
-
-function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): { perps: VenueMarket[]; feeWait: FeeWait | null } {
-  const venue = useVenueApi();
-  const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);
-  const tier = useVenueRead(
-    (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
-    needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
-    FEE_TIER_POLL_MS,
-    undefined,
-    FEE_TIER_RETRY_MS,
-  );
-  const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
-  const priced = useMemo(() => withOwnRates(perps, own), [perps, own]);
-  return { perps: priced, feeWait: needed && tier.data === null ? { detail: tier.failure?.message || null } : null };
 }

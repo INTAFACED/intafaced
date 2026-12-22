@@ -3159,6 +3159,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
   function hip3Venue(now: number = NOW) {
     const fake = fakeVenue();
     fake.info.perpDexs = () => PERP_DEXS;
+    fake.info.perpConciseAnnotations = () => [];
     fake.info.metaAndAssetCtxs = (b) =>
       b.dex === 'xyz' ? [XYZ_META, XYZ_CTXS] : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
     const venue = new HyperliquidTestnetUserVenue({
@@ -3487,6 +3488,47 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(symbols.some((s) => s.startsWith('xyz:'))).toBe(false);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/^venue listing: the perp DEX xyz is left out: /);
+  });
+
+  // Catches: one odd row, or the whole names read failing, taking the market list down with it or wiping the names people already use; the live answer mixes rows with and without a name and no schema stands between it and the listing.
+  it('markets: the names the venue publishes come with its markets; an odd or failed answer changes no market and no name', async () => {
+    const { fake } = hip3Venue();
+    const warnings: string[] = [];
+    let now = NOW;
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(now),
+      timeoutMs: 50,
+      perpDexs: ['xyz'],
+      warn: (message) => warnings.push(message),
+    });
+    const listed = async () => {
+      await venue.markets(null);
+      const all = (await venue.markets(null)).value;
+      return {
+        symbols: all.map((m) => m.symbol),
+        tsla: all.find((m) => m.symbol === 'xyz:TSLA-PERP')?.names,
+        hood: all.find((m) => m.symbol === 'xyz:HOOD-PERP')?.names,
+      };
+    };
+    fake.info.perpConciseAnnotations = () => [
+      ['xyz:TSLA', { category: 'stocks', displayName: 'TSLA', keywords: ['tesla', 7, '\u202Eevil', 'x'.repeat(33), 'past the fourth'] }],
+      ['xyz:HOOD', { category: 'stocks' }],
+      ['xyz:HOOD', null],
+      'not a row',
+    ];
+    const first = await listed();
+    expect(first.tsla).toEqual({ display: 'TSLA', words: ['tesla'] });
+    expect(first.hood).toBeUndefined();
+    for (const odd of [() => null, () => ({ error: 'busy' }), undefined]) {
+      now += 6 * 60_000;
+      if (odd) fake.info.perpConciseAnnotations = odd;
+      else delete fake.info.perpConciseAnnotations;
+      expect(await listed()).toEqual(first);
+    }
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toMatch(/^venue listing: market names kept as last read: /);
   });
 
   it('a failing perpDexs read leaves every named DEX out with a warning; the main markets stay listed', async () => {

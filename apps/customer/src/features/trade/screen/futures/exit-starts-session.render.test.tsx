@@ -249,7 +249,7 @@ describe('getting out of a position with no trading session running', () => {
     await press('Breakeven');
     await press('Start trading session');
     await vi.waitFor(() => expect(document.querySelector('[data-testid="breakeven-review"]')).not.toBeNull(), { timeout: 4_000 });
-    expect(button('Confirm breakeven')).toBeDefined();
+    expect(button('Confirm stop to entry')).toBeDefined();
     expect(world.submitted).toEqual(['session']);
   });
 
