@@ -52,7 +52,7 @@ async function freshCode() {
   return next.code;
 }
 
-const { customerApi, saveAndApprove, saveAndApproveByApi } = withdrawKit(J, run);
+const { customerApi, saveAndApprove } = withdrawKit(J, run);
 
 /** A fresh TEST outside address: nobody's, on no list. */
 const outsideAddress = () => `0x${randomBytes(20).toString('hex')}`;
@@ -75,10 +75,15 @@ test.beforeAll(async ({ browser }) => {
     const base = outsideAddress();
     const ethereum = outsideAddress();
     run.reset({ account: { ...who, userId: session.userId }, secret, step, base, ethereum });
-    // The two outside addresses, saved and approved by their emailed links (J-wallet-04 #5): one on the screens, one by
-    // the same calls. Then both past their cooling-off.
-    await saveAndApprove(page, browser, who, 'TEST partner Base wallet', 'base', base);
-    await saveAndApproveByApi('TEST partner Ethereum wallet', 'ethereum', ethereum);
+    // The two outside addresses, saved and approved by their emailed links (J-wallet-04 #5) in one other browser, then past
+    // their cooling-off.
+    const signedIn = await browser.newContext();
+    try {
+      await saveAndApprove(page, browser, who, 'TEST partner Base wallet', 'base', base, { signedIn });
+      await saveAndApprove(page, browser, who, 'TEST partner Ethereum wallet', 'ethereum', ethereum, { signedIn });
+    } finally {
+      await signedIn.close();
+    }
     expect(tool('local-test-stack.mjs', 'age-addresses', who.email, '25')).toContain('2 saved address(es)');
   } finally {
     await page.close();
