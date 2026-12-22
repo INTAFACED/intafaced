@@ -62,8 +62,6 @@ import { ActionMenu, ALT_ENTER, Keys, MOD_KEY, type RowAction } from './search-m
 import { useOwnAccount, type OwnFigures } from './search-own';
 import { runsOf, sameKeys, settle } from './search-settle';
 import type { Held, Kind } from './TopSearch';
-import { useStopTyped } from '../shared/draft-stop';
-import { rememberRisk } from '../shared/last-risk';
 
 const finderCopy = defineCopy('customer.finder', {
   'Hide balances': 'Hide balances',
@@ -569,7 +567,6 @@ function SearchPanel({
         setQuery('');
         close();
         inputRef.current?.blur();
-        if (traded?.risk && act.ask.kind === 'order' && act.ask.risk) rememberRisk(traded.risk);
         if (!askDesk(act.ask).deskIsOpen) navigate(act.desk);
         return;
       }
@@ -610,10 +607,6 @@ function SearchPanel({
     t: answers.t,
   };
   const answer = ask ? answerAsk(ask, world) : null;
-  const traded = ask?.verb === 'buy' || ask?.verb === 'sell' || ask?.verb === 'between' ? ask : null;
-  const stopAt = traded?.stop?.in === 'price' ? traded.stop.price : null;
-  const stopOn = index?.tradable.find((one) => one.perp && one.coin === traded?.coin)?.symbol;
-  useStopTyped('search', stopOn ?? null, stopAt);
   const cancelOf = (coin: string): RowAction[] => {
     const [cancel] = own.orders ? answerAsk({ verb: 'cancel', coin, side: null, unread: [] }, world).rows : [];
     return cancel ? [actionOf(cancel)] : [];
