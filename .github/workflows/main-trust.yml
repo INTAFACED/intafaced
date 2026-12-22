@@ -1,6 +1,6 @@
-# What follows a merge: a run on main that ends red tells the pull request that broke it (tooling/ci/main-trust.mjs), and
-# each merge brings the pull requests waiting to go in up to date. Nothing here takes a change back (Nino, 22 Dec 2026,
-# project-state#5207).
+# What follows a merge: a run on main that ends red tells the pull request that broke it (tooling/ci/main-trust.mjs), CI
+# only once its failed jobs have failed twice, and each merge brings the pull requests waiting to go in up to date.
+# Nothing here takes a change back (Nino, 22 Dec 2026, project-state#5207).
 name: Main trust
 
 on:
@@ -31,9 +31,17 @@ jobs:
     timeout-minutes: 10 # healthy run: seconds
     permissions:
       contents: read # the commits between two runs
-      actions: read # main's runs, their jobs and reports
+      actions: write # main's runs, their jobs and reports, and the one re-run
       pull-requests: write # the comment on the pull request
     steps:
+      # Never the walks: one about money that fails and then passes stays failed (tooling/ci/journey-verdict.mjs).
+      - name: Run CI's failed jobs once more
+        id: again
+        if: github.event.workflow_run.name == 'CI' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: gh run rerun "$RUN" --failed -R "$GITHUB_REPOSITORY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -41,6 +49,7 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Tell it what fails
+        if: steps.again.outcome == 'skipped'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN: ${{ inputs.run || github.event.workflow_run.id }}

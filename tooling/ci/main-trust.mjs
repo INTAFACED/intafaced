@@ -15,8 +15,8 @@ const RED = new Set(['failure', 'timed_out']);
 const SHOWN = 12;
 
 /**
- * The red runs that can be judged now that `run` has ended, each with the last run before it that has a verdict. Main's
- * runs overlap, so a run is judged once the one before it has ended too: `run` itself, and the run after it. `runs`: one
+ * The red runs that can be judged now that `run` has ended, each with the runs before it, the newest first. Main's runs
+ * overlap, so a run is judged once the one before it has ended too: `run` itself, and the run after it. `runs`: one
  * workflow's on one branch. A cancelled run has no verdict, so its commits are looked at with the next one's.
  */
 export function toJudge(run, runs) {
@@ -25,14 +25,23 @@ export function toJudge(run, runs) {
   if (at < 0) return [];
   return [line[at], line[at + 1]]
     .filter((r) => r?.status === 'completed' && RED.has(r.conclusion))
-    .map((red) => ({ red, before: line[line.indexOf(red) - 1] }))
-    .filter(({ before }) => before?.status === 'completed');
+    .map((red) => ({ red, before: line.slice(0, line.indexOf(red)).reverse() }))
+    .filter(({ before }) => before[0]?.status === 'completed');
+}
+
+/** The newest of `before` that says what it failed, and what. One that died before its verdict clears nobody. */
+export async function lastThatSays(before, failingIn) {
+  for (const run of before) {
+    const failed = run.status === 'completed' ? await failingIn(run) : null;
+    if (failed) return { run, failed };
+  }
+  return null;
 }
 
 /** What `red` fails and `before` did not. `null`: a run that ended before it could say what it fails. */
 export const newlyFailing = (red, before) => {
-  if (!red) return before ? [{ what: 'the run ended before it could say what fails' }] : [];
-  const known = new Set((before ?? []).map((f) => f.what));
+  if (!red) return [{ what: 'the run ended before it could say what fails' }];
+  const known = new Set(before.map((f) => f.what));
   return red.filter((f) => !known.has(f.what));
 };
 
@@ -59,7 +68,7 @@ export function message({ red, before, failing, pull, others, repo }) {
     '',
     `Nothing takes it back for you. **Fix it in a new pull request now, or take it back:** \`gh pr revert ${pull} -R ${repo}\`. Until main passes again, the beta stays on the last version that passed everything.`,
     '',
-    `If a machine or the network failed and not this change, run it again: \`gh run rerun ${red.id} -R ${repo}\`. A walk about money stays failed on this version however often it runs.`,
+    `If it isn't yours (a machine, the network, a test that fails at random), run it again: \`gh run rerun ${red.id} -R ${repo}\`. A walk about money stays failed on this version however often it runs.`,
   ].join('\n');
 }
 
@@ -98,8 +107,14 @@ async function main(id, print) {
   const runs = listed.workflow_runs.filter((r) => (branch === 'main' ? isMainRun(r, repo) : r.event === 'workflow_dispatch'));
   const pairs = toJudge(run, runs);
   if (!pairs.length) console.log(`run ${run.run_number} ended ${run.conclusion}: nothing to tell now`);
-  for (const { red, before } of pairs) {
-    const failing = newlyFailing(await failingIn(repo, red), await failingIn(repo, before));
+  for (const { red, before: earlier } of pairs) {
+    const last = await lastThatSays(earlier, (r) => failingIn(repo, r));
+    if (!last) {
+      console.log(`run ${red.run_number}: no run before it says what it failed, so nobody is told`);
+      continue;
+    }
+    const before = last.run;
+    const failing = newlyFailing(await failingIn(repo, red), last.failed);
     if (!failing.length) {
       console.log(`run ${red.run_number} fails nothing that run ${before.run_number} didn't`);
       continue;
