@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { useAccountMode } from '../../account/AccountMode';
 import { draftId, keys, type VenueBalance } from '../../venue-api';
 import { keepsDraft, useVenueActions, type ActionResult } from '../../venue/VenueKit';
-import { useAppProduct } from '@intafaced/ui/product';
 import { formatAmount } from '../../../../shared/money';
 import { useSendReview, type SendReview } from '../../venue/use-send-review';
 import type { TradeCopy } from './copy';
@@ -41,7 +40,6 @@ export function useMoveToSpot(
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const phone = useAppProduct() === 'phone';
   const free = futuresFree(mode, balances);
   const freeNow = useRef(free);
   freeNow.current = free;
@@ -68,7 +66,7 @@ export function useMoveToSpot(
   async function move(amount: string) {
     if (busy || review.stage !== 'idle') return;
     setMessage(null);
-    if (phone || pending !== null) return send(amount);
+    if (pending !== null) return send(amount);
     await review.open(amount);
   }
 

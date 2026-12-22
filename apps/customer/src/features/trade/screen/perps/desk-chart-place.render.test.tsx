@@ -50,12 +50,12 @@ describe('?open=chart opens the Chart focus layout on the market (#13043)', () =
   it('refuses by name an interval the feed does not offer, and the chart stays at its own (J-charts-desk-01 #8)', () => {
     const chart = () => host.querySelector('[data-testid="perps-chart"]');
     const note = () => chart()?.querySelector('[data-code="trade.datafeed.interval_unsupported"]');
-    history.replaceState(null, '', `${CHART_FOCUS}&interval=3d`);
+    history.replaceState(null, '', `${CHART_FOCUS}&interval=25h`);
     render(atAddress());
     expect(shown()).toBe('Chart focus');
     expect(chart()?.querySelector('[data-testid="perps-chart-interval"]')?.textContent).toContain('5m');
     expect(note()?.getAttribute('role')).toBe('status');
-    expect(note()?.textContent).toBe('This chart doesn’t offer the 3d interval Pick one of the intervals above. The chart stays at 5m.');
+    expect(note()?.textContent).toBe('This chart doesn’t offer the 25h interval Pick one of the intervals above. The chart stays at 5m.');
     unmount();
     for (const path of [`${CHART_FOCUS}&interval=1h`, CHART_FOCUS]) {
       history.replaceState(null, '', path);

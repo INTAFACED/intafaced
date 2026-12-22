@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useSyncExternalStore } 
 import type { ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
+import { watchAccountMoves, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { isNotOffered } from '../venue-api';
@@ -12,6 +13,7 @@ export type SharedRead<T> = {
   failure: Extract<ApiResult<T>, { ok: false }> | null;
   reload: () => void;
   live?: boolean;
+  lastSaid?: T | null;
 };
 
 export interface LiveRead<T> {
@@ -117,6 +119,8 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   market = next;
   return was;
 }
+
+export const watchLive: LiveMarket['watch'] = (channel, watcher) => market.watch(channel, watcher);
 
 export type VenueReadOverride = (load: Load<unknown>, key: string) => SharedRead<unknown>;
 export const VenueReadContext = createContext<VenueReadOverride | null>(null);
@@ -255,6 +259,18 @@ function restart(entry: Entry) {
   start(entry);
 }
 
+const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
+  state: ['b:', 'p:', 'perps-account-summary:'],
+  orders: ['o:'],
+  fills: ['f:'],
+};
+
+function readMoved(owner: string, part: AccountPart) {
+  for (const entry of entries.values()) {
+    if (SHOWN_BY[part].some((shown) => `${entry.key.toLowerCase()}:`.startsWith(`${shown}${owner}:`))) restart(entry);
+  }
+}
+
 export function reloadAllVenueReads() {
   for (const entry of entries.values()) restart(entry);
 }
@@ -378,7 +394,9 @@ function watchTheLink(): () => void {
   const page = typeof document === 'undefined' ? null : document;
   page?.addEventListener('visibilitychange', shown);
   const stopLink = watchLink((event) => void ((event === 'woke' || event === 'online') && catchUp()));
+  const stopMoves = watchAccountMoves(readMoved);
   return () => {
+    stopMoves();
     page?.removeEventListener('visibilitychange', shown);
     stopLink();
   };
@@ -393,7 +411,15 @@ function catchUp() {
   }
 }
 
+function lastSaidOf(entry: Entry, data: unknown, failure: Failure): unknown {
+  if (data !== null || failure === null) return null;
+  const newest = newestOf(entry);
+  if (newest === null) return entry.snapshot.lastSaid ?? null;
+  return plain(newest) && entry.asOf !== null ? { ...newest, asOf: entry.asOf } : newest;
+}
+
 function publish(entry: Entry, data: unknown, failure: Failure) {
+  const lastSaid = lastSaidOf(entry, data, failure);
   entry.unpainted = null;
   entry.paint.drop();
   const before = entry.snapshot;
@@ -410,7 +436,7 @@ function publish(entry: Entry, data: unknown, failure: Failure) {
   }
   stampWith(entry, stamp);
   if (typeof next === 'object' && next !== null) answers.set(next, entry);
-  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live };
+  entry.snapshot = { data: next, failure: nextFailure, reload: before.reload, live, lastSaid };
   for (const listener of entry.listeners) listener();
   for (const clock of entry.clocks) clock();
 }

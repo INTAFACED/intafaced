@@ -102,7 +102,7 @@ const warned = () => [...document.querySelectorAll('[data-testid="leaves-less-st
 const sentIds = () =>
   run.mock.calls.map(([intent]) => (intent.kind === 'cancel_orders' ? intent.orders.map((o) => o.venueClientOrderId) : []));
 
-function showMany(orders: VenueOrder[]) {
+function showMany(orders: VenueOrder[], most = 20) {
   venue.orders = orders;
   act(() =>
     root.render(
@@ -111,7 +111,7 @@ function showMany(orders: VenueOrder[]) {
           orders={orders}
           market={MARKET}
           markets={[MARKET]}
-          status={STATUS}
+          status={{ ...STATUS, cancelsPerAction: most }}
           owner={OWNER}
           run={run}
           selected={orders.slice(0, 1)}
@@ -206,6 +206,34 @@ describe('cancelling many orders is one review of a fixed list', () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1]).toEqual(run.mock.calls[0]);
   });
+
+  // Catches: "Cancel all" refused outright because the venue takes fewer orders in one request than are open.
+  it('more orders than one request takes go out in as many as it needs, after the one confirm that said so', async () => {
+    showMany([buy('0x01'), buy('0x02'), buy('0x03')], 2);
+    await press('Cancel all in ETH-PERP (3)');
+    expect(document.querySelector('[data-testid="venue-cancel-ask"]')?.textContent).toContain(
+      '3 open orders are cancelled. TEST venue takes at most 2 in one request',
+    );
+    expect(run).not.toHaveBeenCalled();
+    await confirm('Cancel 3 orders');
+    expect(sentIds()).toEqual([['0x01', '0x02'], ['0x03']]);
+    expect(new Set(run.mock.calls.map(([, opts]) => opts?.actionKey)).size).toBe(2);
+    expect(document.querySelectorAll('[data-testid="venue-cancel-lines"] [data-ok="yes"]')).toHaveLength(3);
+  });
+
+  // Catches: a later request with no answer read as done, or pressing again repeating the request that was already taken.
+  it('when a later request gets no answer it says so, and pressing again asks about that one only, under its own key', async () => {
+    run.mockResolvedValueOnce(accepted(2)).mockResolvedValueOnce({ kind: 'unknown', clientOrderId: null, nonce: null });
+    showMany([buy('0x01'), buy('0x02'), buy('0x03')], 2);
+    await press('Cancel all in ETH-PERP (3)');
+    await confirm('Cancel 3 orders');
+    expect(document.querySelectorAll('[data-testid="venue-cancel-lines"] li')).toHaveLength(2);
+    expect(document.querySelector('[data-testid="venue-cancel-ask"]')?.textContent).toContain('The venue has given no definite answer');
+    await press('Cancel 1 order');
+    expect(sentIds()).toEqual([['0x01', '0x02'], ['0x03'], ['0x03']]);
+    expect(run.mock.calls[2]).toEqual(run.mock.calls[1]);
+    expect(document.querySelectorAll('[data-testid="venue-cancel-lines"] [data-ok="yes"]')).toHaveLength(3);
+  });
 });
 
 function Row({ order }: { order: VenueOrder }) {
@@ -237,6 +265,16 @@ describe('cancelling one order from a table', () => {
     showRow(buy('0x01'));
     await press('Cancel row');
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ venueClientOrderId: '0x01' }), {});
+  });
+
+  // Catches: a target cancelled with nothing said about the stop that stays, which reads as if the position were bare.
+  it('a target says how much of the position its stop still covers', async () => {
+    const target = { ...stop('0x03'), trigger: { ...stop('0x03').trigger!, price: '2900', role: 'take_profit' } } as VenueOrder;
+    showRow(target);
+    venue.orders = [target, stop('0x02', '0.1')];
+    await press('Cancel row');
+    expect(document.querySelector('[data-line="stop-left"]')?.textContent).toBe('On 0.1 ETH of it');
+    expect(warned()).toEqual([]);
   });
 
   // Catches: a stop cancelled from the orders table at one press, leaving the position with none and saying nothing.

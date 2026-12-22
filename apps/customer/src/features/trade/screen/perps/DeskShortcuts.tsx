@@ -9,6 +9,7 @@ import { keptSettings, notSavedKey, useDeskSettingsRecord } from './desk-setting
 import {
   KEY_ACTION_WORDS,
   boundKey,
+  freeSizeKeys,
   keyParts,
   keyRefusalOf,
   recordedKey,
@@ -16,21 +17,23 @@ import {
   withDeskKey,
   type DeskKey,
   type DeskKeyAction,
+  type KeyMarket,
   type KeyRefusal,
 } from './desk-keys';
 import { QUICK_TOOLS } from './drawing-keys';
 import { MODIFIERS } from './modifier-keys';
 
 type Key = PlainSettingsKey;
-const MARKET_KEYS = ['Key flatten', 'Key close position', 'Key cancel orders'] as const;
-type MarketKey = (typeof MARKET_KEYS)[number];
-const namesMarket = (what: string): what is MarketKey => MARKET_KEYS.some((one) => one === what);
+const MARKET_KEYS = { 'Key flatten': 'flatten', 'Key close position': 'closePosition', 'Key cancel orders': 'cancelOrders' } as const;
+type MarketKey = keyof typeof MARKET_KEYS;
+const namesMarket = (what: string): what is MarketKey => what in MARKET_KEYS;
 type Tab = 'general' | 'trading' | 'chart';
 
 interface Shortcut {
   what: Key | MarketKey;
   ways: readonly (readonly string[])[];
   action?: DeskKeyAction;
+  sizeKeys?: true;
 }
 interface Group {
   title: Key;
@@ -85,6 +88,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key buy limit', ways: [], action: 'buyLimit' },
         { what: 'Key sell limit', ways: [], action: 'sellLimit' },
         { what: 'Key size', ways: [], action: 'focusSize' },
+        { what: 'Key size keys', ways: [], sizeKeys: true },
         { what: 'Key flatten', ways: [], action: 'flatten' },
         { what: 'Key close position', ways: [], action: 'closePosition' },
         { what: 'Key cancel orders', ways: [], action: 'cancelOrders' },
@@ -140,7 +144,7 @@ export function ShortcutsDialog({
   onClose,
   returnTo,
 }: {
-  keyMarket: string;
+  keyMarket: KeyMarket;
   onClose: () => void;
   returnTo?: () => HTMLElement | null;
 }) {
@@ -153,7 +157,8 @@ export function ShortcutsDialog({
   const [recording, setRecording] = useState<DeskKeyAction | null>(null);
   const [said, setSaid] = useState<{ text: string; problem: boolean; at: DeskKeyAction | null } | null>(null);
   const [offer, setOffer] = useState<{ action: DeskKeyAction; key: DeskKey } | null>(null);
-  const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: keyMarket }) : t(what));
+  const wordsOf = (what: Key | MarketKey) => (namesMarket(what) ? t(what, { symbol: keyMarket.symbol }) : t(what));
+  const worksHere = ({ what }: Shortcut) => !namesMarket(what) || keyMarket.acts.includes(MARKET_KEYS[what]);
   const nameOf = (action: DeskKeyAction) => wordsOf(KEY_ACTION_WORDS[action]);
   const shown = (key: DeskKey) => keyParts(key, ALT).join('+');
   const write = async (next: Parameters<typeof change>[0], done: string, at: DeskKeyAction | null) => {
@@ -280,7 +285,7 @@ export function ShortcutsDialog({
             <div key={group.title} className="lo-kb-section" data-testid="perps-shortcuts-group">
               <h3 className="lo-kb-title">{t(group.title)}</h3>
               <dl>
-                {group.keys.map((key) => (
+                {group.keys.filter(worksHere).map((key) => (
                   <div key={key.what} className="lo-kb-row">
                     <dt className="lo-kb-label">{wordsOf(key.what)}</dt>
                     <dd className="lo-keys" data-testid={key.action ? `perps-shortcuts-key-${key.action}` : undefined}>
@@ -296,16 +301,18 @@ export function ShortcutsDialog({
                           onKey={record1(key.action)}
                         />
                       ) : null}
-                      {key.ways.map((way, index) => (
-                        <Fragment key={way.join('+')}>
-                          {index > 0 ? <span className="lo-key-or">{t('or')}</span> : null}
-                          {way.map((one) => (
-                            <kbd key={one} className="lo-key">
-                              {one}
-                            </kbd>
-                          ))}
-                        </Fragment>
-                      ))}
+                      {(key.sizeKeys ? [freeSizeKeys(keys).flatMap((one) => (one ? keyParts(one, ALT) : []))] : key.ways).map(
+                        (way, index) => (
+                          <Fragment key={way.join('+')}>
+                            {index > 0 ? <span className="lo-key-or">{t('or')}</span> : null}
+                            {way.map((one) => (
+                              <kbd key={one} className="lo-key">
+                                {one}
+                              </kbd>
+                            ))}
+                          </Fragment>
+                        ),
+                      )}
                     </dd>
                     {key.action ? <dd className="lo-key-said">{note(key.action)}</dd> : null}
                   </div>

@@ -1,0 +1,86 @@
+{
+ "name": "Desk lab",
+ "on": {
+  "push": {
+   "branches": [
+    "proto/lab-82-probe-b0a1233"
+   ]
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "jobs": {
+  "probe": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\necho aW1wb3J0IHsgdGVzdCB9IGZyb20gJ0BwbGF5d3JpZ2h0L3Rlc3QnOwppbXBvcnQgeyBjb25uZWN0RGVtb1dhbGxldCwgcHJlcGFyZURlbW9QYWdlLCBzdGFydERlbW9Ob2RlIH0gZnJvbSAnLi4vLi4vdGVzdHMvZGVtby13b3JsZC9wYWdlLm1qcyc7CmxldCBub2RlOwp0ZXN0LmJlZm9yZUFsbChhc3luYyAoKSA9PiB7IG5vZGUgPSBhd2FpdCBzdGFydERlbW9Ob2RlKCk7IH0pOwp0ZXN0LmFmdGVyQWxsKGFzeW5jICgpID0+IG5vZGU/LmNsb3NlKCkpOwpjb25zdCBST09NUyA9IFsnL2hvbWUnLCAnL3RyYWRlL2Z1dHVyZXMnLCAnL3RyYWRlL3Bvc2l0aW9ucyddOwpmb3IgKGxldCBpID0gMDsgaSA8IDM2OyBpKyspIHsKICB0ZXN0KGBnbyAke2l9YCwgYXN5bmMgKHsgcGFnZSB9KSA9PiB7CiAgICB0ZXN0LnNldFRpbWVvdXQoMTcwMDAwKTsKICAgIGF3YWl0IHBhZ2Uuc2V0Vmlld3BvcnRTaXplKHsgd2lkdGg6IDE0NDAsIGhlaWdodDogOTAwIH0pOwogICAgYXdhaXQgcHJlcGFyZURlbW9QYWdlKHBhZ2UsIHsgc2lnbmVkSW46IHRydWUsIG5vZGU6IG5vZGUudXJsLCByZWZ1c2FsOiB7IGNvZGU6ICd4JywgbWVzc2FnZTogJ25vJyB9IH0pOwogICAgY29uc3QgcmVxcyA9IFtdLCBlcnJzID0gW107CiAgICBwYWdlLm9uKCdyZXF1ZXN0JywgKHIpID0+IHJlcXMucHVzaChbRGF0ZS5ub3coKSwgJ3EnLCByLnVybCgpLnJlcGxhY2UoL15odHRwcz86XC9cL1teL10rLywgJycpLnNsaWNlKDAsIDExMCldKSk7CiAgICBwYWdlLm9uKCdyZXF1ZXN0ZmFpbGVkJywgKHIpID0+IHJlcXMucHVzaChbRGF0ZS5ub3coKSwgJ3gnLCByLnVybCgpLnNsaWNlKDAsIDExMCkgKyAnICcgKyByLmZhaWx1cmUoKT8uZXJyb3JUZXh0XSkpOwogICAgcGFnZS5vbignd2Vic29ja2V0JywgKHcpID0+IHJlcXMucHVzaChbRGF0ZS5ub3coKSwgJ3cnLCB3LnVybCgpXSkpOwogICAgcGFnZS5vbigncGFnZWVycm9yJywgKGUpID0+IGVycnMucHVzaChTdHJpbmcoZSkuc2xpY2UoMCwgMjAwKSkpOwogICAgcGFnZS5vbignY29uc29sZScsIChtKSA9PiBtLnR5cGUoKSA9PT0gJ2Vycm9yJyAmJiBlcnJzLnB1c2gobS50ZXh0KCkuc2xpY2UoMCwgMjAwKSkpOwogICAgY29uc3Qgb3BlbiA9IG5ldyBNYXAoKTsgcGFnZS5vbigncmVxdWVzdCcsIChyKSA9PiBvcGVuLnNldChyLCBEYXRlLm5vdygpKSk7IGNvbnN0IGVuZCA9IChyKSA9PiBvcGVuLmRlbGV0ZShyKTsgcGFnZS5vbigncmVxdWVzdGZpbmlzaGVkJywgZW5kKTsgcGFnZS5vbigncmVxdWVzdGZhaWxlZCcsIGVuZCk7CiAgICBmb3IgKGNvbnN0IHBhdGggb2YgUk9PTVMpIHsKICAgICAgY29uc3QgdDAgPSBEYXRlLm5vdygpOwogICAgICBhd2FpdCBwYWdlLmdvdG8ocGF0aCk7CiAgICAgIGNvbnN0IGlkbGUgPSBhd2FpdCBwYWdlLndhaXRGb3JMb2FkU3RhdGUoJ25ldHdvcmtpZGxlJywgeyB0aW1lb3V0OiAyNTAwMCB9KS50aGVuKCgpID0+IERhdGUubm93KCkgLSB0MCwgKCkgPT4gbnVsbCk7CiAgICAgIGNvbnN0IGNvbm5lY3QgPSBwYWdlLmdldEJ5Um9sZSgnYnV0dG9uJywgeyBuYW1lOiAnQ29ubmVjdCBEZW1vIFdhbGxldCcgfSkuZmlyc3QoKTsKICAgICAgY29uc3Qgc2VlbiA9IGF3YWl0IGNvbm5lY3Qud2FpdEZvcih7IHN0YXRlOiAndmlzaWJsZScsIHRpbWVvdXQ6IDEyMDAwIH0pLnRoZW4oKCkgPT4gRGF0ZS5ub3coKSAtIHQwLCAoKSA9PiBudWxsKTsKICAgICAgaWYgKGlkbGUgPT09IG51bGwgfHwgc2VlbiA9PT0gbnVsbCkgewogICAgICAgIGNvbnN0IGRvbSA9IGF3YWl0IHBhZ2UuZXZhbHVhdGUoKCkgPT4gKHsgdXJsOiBsb2NhdGlvbi5ocmVmLCBsb2FkOiBbLi4uZG9jdW1lbnQucXVlcnlTZWxlY3RvckFsbCgnLmxvYWRpbmcsIFthcmlhLWJ1c3k9InRydWUiXSwgLnJvb20tbG9hZGluZycpXS5zbGljZSgwLCA2KS5tYXAoKGUpID0+IGUub3V0ZXJIVE1MLnNsaWNlKDAsIDE2MCkpLCB0ZXh0OiBkb2N1bWVudC5ib2R5LmlubmVyVGV4dC5yZXBsYWNlKC9ccysvZywgJyAnKS5zbGljZSgwLCA1MDApLCBidG46IFsuLi5kb2N1bWVudC5xdWVyeVNlbGVjdG9yQWxsKCdidXR0b24nKV0ubWFwKChiKSA9PiBiLnRleHRDb250ZW50LnRyaW0oKSkuZmlsdGVyKCh4KSA9PiAvd2FsbGV0fGNvbm5lY3R8c2lnbi9pLnRlc3QoeCkpLnNsaWNlKDAsIDgpLCB2aXM6IGRvY3VtZW50LnZpc2liaWxpdHlTdGF0ZSB9KSkuY2F0Y2goKGUpID0+ICh7IGVycjogU3RyaW5nKGUpLnNsaWNlKDAsIDIwMCkgfSkpOwogICAgICAgIGNvbnN0IG5vdyA9IERhdGUubm93KCk7IGNvbnN0IGNvdW50ID0ge307IGZvciAoY29uc3QgW2F0LCBrLCB1XSBvZiByZXFzKSBpZiAobm93IC0gYXQgPCAxMjAwMCkgY291bnRbayArICcgJyArIHUuc3BsaXQoJz8nKVswXV0gPSAoY291bnRbayArICcgJyArIHUuc3BsaXQoJz8nKVswXV0gPz8gMCkgKyAxOwogICAgICAgIGNvbnNvbGUubG9nKCdQUk9CRSBIQU5HICcgKyBKU09OLnN0cmluZ2lmeSh7IGksIHBhdGgsIGlkbGUsIHNlZW4sIGRvbSwgbGFzdDEyczogY291bnQsIHN0aWxsT3BlbjogWy4uLm9wZW5dLm1hcCgoW3IsIGF0XSkgPT4gW25vdyAtIGF0LCByLnVybCgpLnNsaWNlKDAsIDEyMCldKS5zbGljZSgwLCAxMCksIGVycnM6IGVycnMuc2xpY2UoLTYpIH0pKTsKICAgICAgfSBlbHNlIGNvbnNvbGUubG9nKCdQUk9CRSBvayAnICsgSlNPTi5zdHJpbmdpZnkoeyBpLCBwYXRoLCBpZGxlLCBzZWVuIH0pKTsKICAgICAgYXdhaXQgY29ubmVjdERlbW9XYWxsZXQocGFnZSwgeyBzaWduZWRJbjogdHJ1ZSB9KTsKICAgIH0KICB9KTsKfQo= | base64 -d > apps/customer/src/app/one-figure.pw.mjs; pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs > lab/checks.log 2>&1; grep PROBE lab/checks.log > lab/probe.log"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-probe",
+      "path": "lab\n!lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "shots-probe",
+      "path": "lab/shots",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  }
+ }
+}
