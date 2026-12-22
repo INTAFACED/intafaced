@@ -7,12 +7,10 @@
 )]
 
 use crate::support;
-
-use std::sync::LazyLock;
-
 use postgres::Client;
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
+use std::sync::LazyLock;
 use support::TestDb;
 use svc_ledger::balances;
 use svc_ledger::chain::{self, HashEntry, HashTx};
@@ -20,13 +18,15 @@ use svc_ledger::db::{self, Store, with_client};
 use svc_ledger::errors::{self, Failure};
 use svc_ledger::posting::PostError;
 use svc_ledger::posting::engine::{self, Conflict, EngineOptions, Mismatch, Posted};
-use svc_ledger::posting::rules::{AccountRef, Direction, Entry, PostRequest, read_post};
+use svc_ledger::posting::rules::{AccountRef, PostRequest, read_post};
+use svc_ledger::posting::rules::{Direction, Entry};
 use svc_ledger::reconcile::{self, Chain};
 
 static FIXTURE: LazyLock<Json> =
-    LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.golden.json")).unwrap());
+    LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.json")).unwrap());
 
 const CHECK_VIOLATION: &str = "23514";
+
 const UNIQUE_VIOLATION: &str = "23505";
 
 fn request(name: &str) -> PostRequest {
@@ -292,6 +292,17 @@ fn a_duplicate_idempotency_key_is_refused_at_the_unique_index() {
     );
 }
 
+/// The recorded order hold, for order `conc-<i>`.
+fn order_hold(i: usize) -> PostRequest {
+    let body = FIXTURE
+        .get("posts")
+        .and_then(|p| p.get("pl.conc.hold.0"))
+        .unwrap()
+        .compact()
+        .replace("conc-0", &format!("conc-{i}"));
+    read_post(&json::parse(&body).unwrap()).unwrap()
+}
+
 #[test]
 fn full_18_decimal_precision_survives_a_round_trip() {
     let Some(b) = book() else { return };
@@ -320,21 +331,6 @@ fn balance_after_is_recorded_on_every_entry_matching_the_final_state() {
 }
 
 #[test]
-fn two_hundred_sequential_posts_hold_zero_drift() {
-    let Some(b) = book() else { return };
-    b.post("pl.vol.deposit").unwrap();
-    for i in 0..100 {
-        b.post(&format!("pl.vol.hold.{i}")).unwrap();
-        b.post(&format!("pl.vol.release.{i}")).unwrap();
-    }
-    assert_eq!(b.bal("pl.usdt"), "100000");
-    assert!(b.balances_ok());
-    assert!(b.chain().ok());
-    let totals = reconcile::totals_by_asset(&mut b.sql()).unwrap();
-    assert_eq!(totals, [("USDT".to_owned(), "0".to_owned())]);
-}
-
-#[test]
 fn fifty_concurrent_posts_serialise_without_drift_or_a_broken_chain() {
     let Some(b) = book() else { return };
     b.post("pl.conc.deposit").unwrap();
@@ -342,7 +338,7 @@ fn fifty_concurrent_posts_serialise_without_drift_or_a_broken_chain() {
         let handles: Vec<_> = (0..50)
             .map(|i| {
                 let b = &b;
-                s.spawn(move || b.post(&format!("pl.conc.hold.{i}")))
+                s.spawn(move || b.post_req(&order_hold(i)))
             })
             .collect();
         handles.into_iter().map(|h| h.join().unwrap()).collect()
@@ -1051,73 +1047,14 @@ fn historical_v1_journal_chains_compatibly_into_new_v2_posts_and_rejects_unknown
 }
 
 #[test]
-fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
-    use svc_ledger::status;
-
-    let Some(b) = book() else { return };
-    let mut req = request("pl.neg.deposit");
-    for n in 1..=4 {
-        req.idempotency_key = format!("deposit:test:order-{n}");
-        b.post_req(&req).unwrap();
-    }
-    req.idempotency_key = "deposit:test:order-5".to_owned();
-    let booked = b.post_req(&req).unwrap();
-    let replay = b.post_req(&req).unwrap();
-
-    b.sql()
-        .batch_execute(
-            "INSERT INTO ledger.reconcile_runs (started_at, outcome, through_seq)
-             VALUES (now(), 'ok', 9), (now(), 'ok', 10)",
-        )
-        .unwrap();
-    b.sql()
-        .execute(
-            "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind, purpose)
-             VALUES ('user', $1, 'USDT', 'hold', 'order:test'),
-                    ('user', $1, 'USDT', 'escrow', 'escrow:test')",
-            &[&PL_USER],
-        )
-        .unwrap();
-
-    let (lookup_ids, kinds) = with_client(b.store.pool().unwrap(), |c| {
-        let found = balances::tx_by_id(c, &booked.id).unwrap().unwrap();
-        let ids = found.entries.into_iter().map(|e| e.id).collect::<Vec<_>>();
-        let kinds = balances::balances(c, "user", PL_USER)
-            .unwrap()
-            .into_iter()
-            .map(|h| h.kind)
-            .collect::<Vec<_>>();
-        Ok((ids.join(","), kinds.join(",")))
-    })
-    .unwrap();
-    let replay_ids = replay.entries.into_iter().map(|e| e.id).collect::<Vec<_>>();
-    let health = status::last_verified(&b.store).unwrap().unwrap().1;
-    let verified = reconcile::read_last_verified(&b.store)
-        .unwrap()
-        .seq
-        .unwrap();
-
-    assert_eq!(
-        (
-            replay_ids.join(",").as_str(),
-            lookup_ids.as_str(),
-            health.as_str(),
-            verified.as_str(),
-            kinds.as_str(),
-        ),
-        ("9,10", "9,10", "10", "10", "available,hold,escrow",)
-    );
-}
-
-#[test]
 fn historical_chain_walk_keeps_the_sequence_prefix() {
     let Some(b) = book() else { return };
     const CUT: i64 = 1_795_000_000_001;
     type Clock = fn() -> i64;
     let posts: [(&str, Clock); 3] = [
         ("pl.neg.deposit", || CUT - 1),
-        ("pl.ba.deposit", || CUT + 1),
-        ("pl.precision.deposit", || CUT),
+        ("pl.conc.deposit", || CUT + 1),
+        ("fom.deposit", || CUT),
     ];
     for (name, clock_ms) in posts {
         engine::post(

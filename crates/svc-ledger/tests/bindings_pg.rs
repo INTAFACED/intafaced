@@ -7,7 +7,6 @@
 )]
 
 use crate::support;
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s::Mode;
@@ -457,17 +456,6 @@ fn fee_refuses_a_hold_retried_with_another_fee_or_rail_than_the_posted_one_at_on
     assert_eq!(hold_of(&k, "f14:0"), "26.5");
 }
 
-#[test]
-fn fee_leaves_a_fee_less_withdrawal_exactly_as_before_part_settle_and_reverse_included() {
-    let Some((_db, k)) = fee_book() else { return };
-    funded(&k, "f7:0");
-    let bank = |name: &str| k.keyed("svc-bank", "/trpc/post", &wf(name));
-    booked(bank("holdF7"));
-    booked(bank("settleF7Part"));
-    booked(bank("reverseF7Part"));
-    assert_eq!(hold_of(&k, "f7:0"), "0");
-}
-
 fn wr(name: &str) -> Json {
     fx(&["withdrawReturn", name])
 }
@@ -576,4 +564,15 @@ fn return_refuses_a_key_that_names_another_withdrawal_than_its_meta() {
     settled(&k, "settledW6");
     refused(k.direct(&wr("returnW6KeyW1")), WITHDRAW_RETURN_UNBOUND);
     refused(k.direct(&wr("returnW6MetaW1")), WITHDRAW_RETURN_UNBOUND);
+}
+
+#[test]
+fn fee_leaves_a_fee_less_withdrawal_exactly_as_before_part_settle_and_reverse_included() {
+    let Some((_db, k)) = fee_book() else { return };
+    funded(&k, "f7:0");
+    let bank = |name: &str| k.keyed("svc-bank", "/trpc/post", &wf(name));
+    booked(bank("holdF7"));
+    booked(bank("settleF7Part"));
+    booked(bank("reverseF7Part"));
+    assert_eq!(hold_of(&k, "f7:0"), "0");
 }

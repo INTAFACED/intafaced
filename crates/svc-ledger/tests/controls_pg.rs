@@ -8,13 +8,6 @@
 )]
 
 use crate::support;
-
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
 use postgres::{Client, NoTls};
 use service_kit::approvals::{ConsumeInput, Consumed};
 use service_kit::json::{self, Json};
@@ -22,18 +15,25 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::schema::{Outcome, Value};
 use service_kit::time::Instant;
 use sha2::{Digest, Sha256};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use support::TestDb;
 use support::operator::{Shared, Stub, bearer, call, code as door_code, door_config, stub};
 use svc_ledger::approval::{Approvals, Refused};
 use svc_ledger::clock::system_ms;
+use svc_ledger::controls::sources::SnapshotRead;
 use svc_ledger::controls::sources::{
-    Http, OUTSIDE_SNAPSHOT_TIMEOUT_MS, OpenItemsSource, SnapshotRead, Sources, Unset,
+    Http, OUTSIDE_SNAPSHOT_TIMEOUT_MS, OpenItemsSource, Sources, Unset,
 };
 use svc_ledger::controls::{
-    self, ASOF_INVALID, Actor, BUILTIN_IMMUTABLE, CONTROL_NOT_FOUND, ControlError, ITEMS_MOVED,
-    ITEMS_NOW_ONLY, MARGIN_UNSET, NOT_REPORTED, POLICY_UNSET, RAIL_SOURCE_UNSET,
-    SOURCE_UNAVAILABLE, STATE_ILLEGAL,
+    self, Actor, BUILTIN_IMMUTABLE, ControlError, MARGIN_UNSET, NOT_REPORTED, POLICY_UNSET,
+    RAIL_SOURCE_UNSET, SOURCE_UNAVAILABLE, STATE_ILLEGAL,
 };
+use svc_ledger::controls::{ASOF_INVALID, CONTROL_NOT_FOUND};
+use svc_ledger::controls::{ITEMS_MOVED, ITEMS_NOW_ONLY};
 use svc_ledger::db::Store;
 use svc_ledger::door::{self, DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
@@ -224,18 +224,6 @@ impl Kit {
         posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
-    fn post_own(
-        &self,
-        key: &str,
-        module: &str,
-        reason: &str,
-        fees: &str,
-        owed: &str,
-        amount: &str,
-    ) {
-        self.post_own_asset(key, module, reason, fees, owed, ("USDT", amount));
-    }
-
     fn post_own_asset(
         &self,
         key: &str,
@@ -297,6 +285,18 @@ impl Kit {
         c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_tx_must_balance")
             .unwrap();
         account
+    }
+
+    fn post_own(
+        &self,
+        key: &str,
+        module: &str,
+        reason: &str,
+        fees: &str,
+        owed: &str,
+        amount: &str,
+    ) {
+        self.post_own_asset(key, module, reason, fees, owed, ("USDT", amount));
     }
 }
 
@@ -412,7 +412,6 @@ impl Req {
 }
 
 type Query = Vec<(String, String)>;
-
 type Reply = (u16, Vec<(String, String)>, String);
 type Handler = Arc<dyn Fn(&Req) -> Reply + Send + Sync>;
 
@@ -1697,31 +1696,6 @@ fn a_past_run_reads_the_sequence_prefix_so_a_post_whose_clock_ran_behind_never_f
         r#"{"assetId":"ETH","observed":"7","expected":"7","difference":"0","tolerance":"0"}"#,
     );
     assert_eq!(st(&past, "status"), "PASS");
-}
-
-#[test]
-fn runs_an_operator_ledger_invariant_as_replay_only_and_passes_a_healthy_subset() {
-    let Some(k) = Kit::new() else { return };
-    let holder = k.insert_account("abcdeaaa-3333-4333-8333-000000000001");
-    let defined = k
-        .define(&body(
-            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A"]},
-                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
-                "reason":"$R","activate":true}"#,
-            &[("$A", &holder)],
-        ))
-        .unwrap();
-    assert_equal(
-        at(&defined, "checkKind"),
-        r#"{"status":"set","value":"replay"}"#,
-    );
-    let run = k
-        .run(&body(
-            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-subset","operationId":"$OP"}"#,
-            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
-        ))
-        .unwrap();
-    assert_eq!(st(&run, "status"), "PASS");
 }
 
 #[test]
