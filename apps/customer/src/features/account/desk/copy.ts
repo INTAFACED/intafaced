@@ -14,7 +14,6 @@ const messages = {
   security: 'Security',
   postQuantum: 'Post-quantum account',
   apiKeys: 'API keys',
-  tradingPermissions: 'Trading permissions',
   agents: 'Agents',
   fees: 'Fees',
   helpRequests: 'Help and requests',

@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { add, dec, str } from '../../../../data/decimal';
-import { displayAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
 import { useWallet } from '../../../protocol';
-import { WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
+import { useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type PreparedAnswer, type VenueUp } from '../../venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import type { GridBot, GridRequest, RoomApi } from './api';
@@ -14,7 +13,6 @@ import { KeyValue } from './kit';
 import { InfoNote, RefusalNote } from './notes';
 
 type Typed = PreparedAnswer['prepared']['typedData'];
-export const WALLET_CODES: ReadonlySet<string> = new Set(['trade.bots_grid_wallet_rejected', 'trade.bots_grid_wallet_failed']);
 
 type Signed = { ok: true; signature: string } | { ok: false; failure: Failure };
 
@@ -161,23 +159,6 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   return { owner, markets: spot, last, create, sign };
 }
 
-export function GridWallet({ status }: { status: VenueUp }) {
-  const { t } = roomCopy.useCopy();
-  return (
-    <>
-      <InfoNote>
-        {t(
-          'The bot trades on your own {venue} account, under an agent permission your wallet signs once. It can place and cancel orders there, never withdraw.',
-          {
-            venue: status.venue.displayName,
-          },
-        )}{' '}
-      </InfoNote>
-      <WalletBar />
-    </>
-  );
-}
-
 export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomApi; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const owner = useOwner();
@@ -207,43 +188,5 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
       {waits ? <PermissionPrompt revoke={isRevoke} renew={isRenew} disabled={!owner || busy} onSign={() => void signNow()} /> : null}
       {failure ? <RefusalNote failure={failure} /> : null}
     </>
-  );
-}
-
-export function venueFeeItems(bot: GridBot, t: ReturnType<typeof roomCopy.useCopy>['t']) {
-  const fees = bot.fees ?? [];
-  if (fees.length === 0) return [{ label: t('Fees'), value: t('None') }];
-  return fees.flatMap((f) => [
-    { label: t('Venue fees ({asset})', { asset: f.asset }), value: `${displayAmount(f.venueFee)} ${f.asset}` },
-    { label: t('Our builder fee ({asset})', { asset: f.asset }), value: `${displayAmount(f.builderFee)} ${f.asset}` },
-  ]);
-}
-
-export function VenueGridWithdraw({ bot, api }: { bot: GridBot; api: RoomApi }) {
-  const { t } = roomCopy.useCopy();
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [busy, setBusy] = useState(false);
-  const ask = async () => {
-    setBusy(true);
-    const answer = await api.gridWithdraw({
-      botId: bot.botId,
-      requestId: `grid-withdraw-${Date.now().toString(36)}`,
-      asset: bot.quoteAsset,
-      amount: '',
-      stepUpApprovalId: null,
-    });
-    setBusy(false);
-    setFailure(answer.ok ? failed('trade.bots_grid_withdraw_not_permitted') : answer);
-  };
-  return (
-    <section aria-label={t('Withdraw')}>
-      <InfoNote>{t('You withdraw from the venue with your own wallet. The bot’s agent permission can’t withdraw.')}</InfoNote>
-      <div className="lt-actions">
-        <Button onClick={() => void ask()} disabled={busy}>
-          {t('Withdraw through the bot')}
-        </Button>
-      </div>
-      {failure ? <RefusalNote failure={failure} /> : null}
-    </section>
   );
 }

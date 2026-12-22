@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { SessionProvider, TestSessionProvider } from '../features/session';
 import { PublicRoutes } from '../features/public/PublicRoutes';
-import { inExchangeFrame } from '../features/protocol/shell-state';
 import { Shell } from './Shell';
 import { appTab } from './app-links';
 import { findRoom } from './navigation';
@@ -82,14 +81,11 @@ describe("the shared bars are the drawing's (#15490)", () => {
     expect(await footer('/about-us', false)).toBe(true);
   });
 
-  // Catches: beta wallet routes falling back to Web3Shell (wrong nav, solid white silhouette avatar), support ticket sub-screen showing avatar + open search instead of Back + title + search + bell, or legacy public-footer leaking onto beta routes; no type ties shell routing, phone bar, or footer omission together.
+  // Catches: beta wallet routes losing the app's own bar, support ticket sub-screen showing avatar + open search instead of Back + title + search + bell, or legacy public-footer leaking onto beta routes; no type ties shell routing, phone bar, or footer omission together.
   it('unifies consumer AppShell across beta wallet, support ticket, and public beta routes (project-state decision PR #4930, project-state decision PR #4936)', async () => {
     for (const walletPath of ['/wallet', '/wallet/venue', '/wallet/embedded', '/wallet/send']) {
-      expect(inExchangeFrame(walletPath)).toBe(true);
       expect(await phone(walletPath)).toEqual({ title: 'Wallet', back: 'Back to Money', lit: 'Money' });
     }
-    expect(inExchangeFrame('/wallet/activity')).toBe(false);
-    expect(inExchangeFrame('/dex')).toBe(false);
 
     const api = {
       query: () => new Promise(() => undefined),

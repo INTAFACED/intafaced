@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const css = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '');
 
-const ROOMS = ['./options/', './otc/', './execution/', './margin/', './rooms/'];
+const ROOMS = ['./options/', './otc/', './rooms/'];
 const roomFiles = ROOMS.flatMap((dir) =>
   readdirSync(new URL(dir, import.meta.url))
     .filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))
@@ -19,12 +19,6 @@ describe('the trading desks draw on the desk kit only (#13995)', () => {
     const classes = [...read(file).matchAll(/className="([^"]*)"/g)].map((m) => m[1]);
     expect(classes.filter((c) => OLD_CLASS.test(` ${c} `))).toEqual([]);
     expect(read(file)).not.toMatch(/var\(--if-(?:lime|line-stronger|fg|panel)\)/);
-  });
-
-  it('the iceberg form names its Lead trade switch with the kit Switch, not a raw checkbox', () => {
-    const src = read('./execution/IcebergTab.tsx');
-    expect(src).not.toMatch(/<input\b/);
-    expect(src).toMatch(/<Switch\b[^>]*label=\{t\('Lead trade'\)\}/);
   });
 
   it("the venue spot desk's chart market is the kit's select field", () => {

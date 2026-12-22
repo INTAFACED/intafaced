@@ -156,7 +156,7 @@ export function TestWalletProvider({
   );
 }
 
-export function WalletGate({ children }: { children: ReactNode }) {
+function WalletGate({ children }: { children: ReactNode }) {
   const { status } = useWallet();
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);

@@ -193,13 +193,6 @@ export const personRooms = areaRooms('person', personCopy, [
     hidden: true,
     screen: 'account',
   },
-  {
-    path: '/uc/trading-permissions',
-    title: 'Trading permissions',
-    description: 'The builder fee you let us charge on each venue, and its revoke',
-    area: 'person',
-    screen: 'account',
-  },
   { path: '/verification', title: 'Verification', description: 'Verification status and documents', area: 'person', screen: 'account' },
   { path: '/identbusiness', title: 'Business verification', description: 'Open a verified company account', area: 'person' },
   { path: '/view', title: 'Display', description: 'Theme, language and display preferences', area: 'person', screen: 'account' },
@@ -219,7 +212,5 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'Loyalty tier, fee multiplier, next tier and VIP trial pass',
     area: 'person',
   },
-  { path: '/uc/invitingmining', title: 'Invitations', description: 'Your invitation activity', area: 'person' },
-  { path: '/uc/paydividends', title: 'Dividend records', description: 'Your dividend history', area: 'person' },
   { path: '/uc/trade', title: 'Trading settings', description: 'Personal trade settings', area: 'person', alias: '/view', inPlace: true },
 ]);

@@ -59,14 +59,6 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
     '/trade/positions',
     '/trade/journal',
     '/trade/risk/rules',
-    '/trade/margin',
-    '/trade/options',
-    '/trade/copy',
-    '/trade/bots',
-    '/otc',
-    '/execution',
-    '/quant',
-    '/quant/editor',
     '/pay/send',
     '/pay/receive',
     '/pay/request',
@@ -74,7 +66,6 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
     '/pay/global',
     '/p2p',
     '/pay/merchant',
-    '/academy',
     '/more',
     '/support',
     '/view',
@@ -87,12 +78,6 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
     '/bank/ramps': 'bank-ramps',
     '/bank/analytics': 'bank-analytics',
     '/bank/business': 'bank-business',
-    '/trade/options': 'margin-futures-options',
-    '/trade/copy': 'copy',
-    '/otc': 'execution-quote',
-    '/execution': 'execution-quote',
-    '/quant': 'quant',
-    '/quant/editor': 'quant',
     '/pay/request': 'request-bills-global',
     '/pay/bills': 'request-bills-global',
     '/pay/global': 'request-bills-global',
@@ -205,129 +190,9 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
 
   // The step's picture: a blocked room found by its name, its row in the search with where it lives.
   await page.goto('/home');
-  const panel = await search(page, rooms.find((room) => room.path === '/quant')?.title ?? 'Algo');
+  const panel = await search(page, rooms.find((room) => room.path === '/pay/request').title);
   await expect(panel.getByRole('option').first()).toBeVisible();
   await stepPicture();
-});
-
-// #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it.
-// A room is a page of its own when it is no alias, no parameter route, not hidden from search, not a founder desk and not
-// one of the merchant portal's inner pages (reached from Merchant home; Merchant home and Business approvals are the way in).
-// It is listed under its door, or under Web3, Account or Information for the rooms outside every door.
-const ownPage = (room) =>
-  !room.alias &&
-  !room.hidden &&
-  room.area !== 'team' &&
-  !/[:*]/.test(room.path) &&
-  (!room.business || room.path === '/pay/merchant' || room.path === '/bank/business') &&
-  !isHiddenPath(room.path);
-const groupOf = (room) =>
-  room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;
-// What each Web3 tile's blocker words mean, and where its room lists that blocker in full: the room tab and the action.
-const WEB3 = [
-  {
-    href: '/dex',
-    name: 'DEX',
-    words: { 'nothing submits trades': ['/dex', 'swap', 'no_execution_path'], 'not audited': ['/dex', 'swap', 'not_audited'] },
-  },
-  {
-    href: '/chain',
-    name: 'Chain',
-    words: {
-      'no chain service': ['/chain/validators', 'stake', 'no_chain_service'],
-      'not audited': ['/chain/validators', 'stake', 'not_audited'],
-    },
-  },
-  {
-    href: '/protocol',
-    name: 'Protocol',
-    words: {
-      'not audited': ['/protocol', 'smartAccount', 'not_audited'],
-      'no bridge service': ['/protocol/rails', 'bridge', 'no_bridge_service'],
-    },
-  },
-];
-
-test(`${J} #2 More and All services list every room from the one route table, with /chain, /dex and /protocol under Web3 and their blockers`, async ({
-  page,
-  stepPicture,
-}) => {
-  test.setTimeout(180_000);
-  await signIn(page, who);
-  await page.goto('/more');
-  const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'More', exact: true })).toBeVisible();
-
-  // All services: one link for every room of the route table that is a page of its own, under its group, and nothing else.
-  const index = main.locator('section[aria-labelledby="more-all-services"]');
-  await expect(index.getByRole('heading', { name: 'All services', exact: true })).toBeVisible();
-  const expected = new Map();
-  for (const room of rooms.filter(ownPage)) {
-    const group = groupOf(room);
-    if (!group) throw new Error(`${room.path} has no door or area group`);
-    if (![...expected.values()].some((paths) => paths.includes(room.path)))
-      expected.set(group, [...(expected.get(group) ?? []), room.path]);
-  }
-  expect([...expected.values()].flat().length, 'rooms in the route table that are pages of their own').toBeGreaterThan(100);
-  const shown = await index.locator('section[aria-labelledby^="more-index-"]').evaluateAll((groups) =>
-    groups.map((group) => ({
-      id: group.getAttribute('aria-labelledby').replace('more-index-', ''),
-      links: [...group.querySelectorAll('a')].map((link) => ({ href: link.getAttribute('href'), text: link.textContent.trim() })),
-    })),
-  );
-  expect(shown.map((group) => group.id).sort(), 'the groups').toEqual([...expected.keys()].sort());
-  for (const group of shown) {
-    expect(group.links.map((link) => link.href).sort(), `${group.id}: a link for every room, and only those`).toEqual(
-      [...expected.get(group.id)].sort(),
-    );
-    for (const link of group.links) expect(link.text, `${link.href} is named`).not.toBe('');
-  }
-
-  // No hand-edited list: the index follows the route table, so rooms with no More tile are listed all the same. A room added
-  // to the table is in `expected` on the next run and must show here, with no tile edit.
-  const tiles = new Set(await main.getByTestId('more-tile').evaluateAll((links) => links.map((link) => link.getAttribute('href'))));
-  const untiled = [...expected.values()].flat().filter((path) => !tiles.has(path));
-  expect(untiled.length, 'rooms listed with no tile of their own').toBeGreaterThan(50);
-  for (const path of untiled) await expect(index.locator(`a[href="${path}"]`), `${path} listed without a tile`).toHaveCount(1);
-
-  // Web3: /dex, /chain and /protocol are tiles in the Web3 section, each naming its blockers, and are listed under Web3.
-  const web3 = main.locator('section[aria-labelledby="more-web3"]');
-  await expect(web3.getByRole('heading', { name: 'Web3', exact: true })).toBeVisible();
-  const web3Index = index.locator('section[aria-labelledby="more-index-Web3"]');
-  for (const { href, name, words } of WEB3) {
-    const tile = web3.locator(`a[href="${href}"]`);
-    await expect(tile, `${href} tile under Web3`).toHaveCount(1);
-    await expect(tile.getByTestId('more-tile__title')).toHaveText(name);
-    const line = tile.getByTestId('more-tile__line');
-    await expect(line, `${href} names its blockers`).toHaveText(`Blocked: ${Object.keys(words).join(' · ')}`);
-    expect(await line.evaluate((node) => node.scrollWidth <= node.clientWidth), `${href}'s blockers are read whole`).toBe(true);
-    await expect(web3Index.locator(`a[href="${href}"]`), `${href} listed under Web3`).toHaveText(name);
-  }
-  await expect(index.getByRole('link', { name: 'chain', exact: true })).toHaveCount(0);
-
-  // Each blocker a tile names is one its room lists in full, for the room's own action.
-  for (const { href, words } of WEB3) {
-    for (const [word, [at, action, code]] of Object.entries(words)) {
-      await page.goto(at);
-      const row = page.locator(`main [data-action="${action}"]`);
-      await expect(row.getByRole('button').first(), `${href}: ${action} is refused`).toBeDisabled();
-      await row.locator('summary').click();
-      await expect(row.locator(`[data-blocker="${code}"]`).first(), `${href} "${word}": its room lists ${code}`).toBeVisible();
-    }
-  }
-
-  // A tile opens its room, which is all there with honest labels: never INTACHAIN, never "coming soon".
-  await page.goto('/more');
-  await expect(web3.locator('a[href="/chain"]').getByTestId('more-tile__line')).toHaveText(
-    `Blocked: ${Object.keys(WEB3[1].words).join(' · ')}`,
-  );
-  await expect(index.getByRole('heading', { name: 'All services', exact: true })).toBeVisible();
-  await stepPicture();
-  await web3.locator('a[href="/chain"]').click();
-  await expect(page).toHaveURL(/\/chain$/);
-  await expect(page.locator('main h1')).toHaveText('Chain');
-  await expect(page.locator('main')).toContainText('Not INTACHAIN · not audited');
-  await expect(page.locator('main')).not.toContainText(/coming soon/i);
 });
 
 test(`${J} #3 typing "earn" in the header search shows Money > Earn with its path, and Enter opens /bank/earn`, async ({
@@ -345,27 +210,6 @@ test(`${J} #3 typing "earn" in the header search shows Money > Earn with its pat
   await stepPicture();
   await page.getByRole('combobox', { name: 'Search markets', exact: true }).press('Enter');
   await expect(page).toHaveURL(/\/bank\/earn/);
-});
-
-test(`${J} #4 typing "chain" lists the parked room with the words that it opens to its blockers, and it opens /chain`, async ({
-  page,
-  stepPicture,
-}) => {
-  await signIn(page, who);
-  await page.goto('/home');
-  const panel = await search(page, 'chain');
-  const row = panel.getByRole('option').filter({ hasText: 'More > Chain' });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText('Opens to its blockers');
-  // The first row is Chain; Enter opens the active row.
-  await expect(panel.getByRole('option').first()).toContainText('More > Chain');
-  await stepPicture();
-  await page.getByRole('combobox', { name: 'Search markets', exact: true }).press('Enter');
-  await expect(page).toHaveURL(/\/chain$/);
-  // /chain names what it waits for: it is not INTACHAIN and not audited, and it is never "coming soon".
-  await expect(page.locator('main h1')).toHaveText('Chain');
-  await expect(page.locator('main')).toContainText('Not INTACHAIN · not audited');
-  await expect(page.locator('main')).not.toContainText(/coming soon/i);
 });
 
 /** One authenticated call through Edge as `who`; the answer's data, or an error naming the refusal. */

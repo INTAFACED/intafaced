@@ -148,9 +148,7 @@ function OnChainSigner({ owner, chainId }: { owner: string; chainId: number }) {
     return (
       <>
         {label}
-        <p role="status">
-          {t('accountNone')} <a href={WALLET_SECTIONS.accounts}>{t('openAccounts')}</a>
-        </p>
+        <p role="status">{t('accountNone')}</p>
       </>
     );
   return (

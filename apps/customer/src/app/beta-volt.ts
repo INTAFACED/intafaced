@@ -66,9 +66,9 @@ export function betaShownHref(
   return hides('/home') ? '/' : '/home';
 }
 
-export type BetaNeed = 'business' | 'venue' | 'staking' | 'vaults';
+export type BetaNeed = 'business' | 'venue';
 export type BetaAccess = Readonly<Record<BetaNeed, boolean>>;
-const NONE: BetaAccess = { business: false, venue: false, staking: false, vaults: false };
+const NONE: BetaAccess = { business: false, venue: false };
 let access: BetaAccess = NONE;
 const followers = new Set<() => void>();
 let telling = false;

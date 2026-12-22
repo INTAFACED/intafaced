@@ -8,8 +8,8 @@ import { Button } from '@intafaced/ui/lit';
 import { navigate } from '../../app/location';
 import { useApi, useSession } from '../session';
 import { academyLmsCopy as copy } from './academy-lms-copy';
-import { academyCourseHref, formatDay } from './academy-lms';
-import { itemTypeLabel, pathLabel } from './academy-labels';
+import { formatDay } from './academy-lms';
+import { itemTypeLabel } from './academy-labels';
 import { AcademyRefusal } from './academy-refusal';
 import { KitGuardedButton } from './academy-guarded';
 import { Section, Waiting } from './volt-parts';
@@ -194,9 +194,6 @@ function CourseOutlineView({ outline, current }: { outline: AcademyCourseOutline
   );
   return (
     <nav className="lt-stack" aria-label={t('outlineTitle')} data-academy-outline={outline.slug}>
-      <a className="lt-link lt-link-alone" href={academyCourseHref(outline.slug)}>
-        {pathLabel(t, outline.slug)}
-      </a>
       <ol className="lt-stack">
         {outline.items.map((row) => {
           const why = reason(row);

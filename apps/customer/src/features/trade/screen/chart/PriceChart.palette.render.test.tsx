@@ -57,7 +57,7 @@ const chartApi = new Proxy(
           : anything,
   },
 );
-const win: { LightweightCharts?: unknown } = window;
+const win = window as { LightweightCharts?: unknown };
 
 let styles: HTMLStyleElement[] = [];
 let mountPoint: HTMLDivElement;

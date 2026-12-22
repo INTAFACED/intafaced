@@ -36,7 +36,6 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 const SECTION_PATHS: Readonly<Record<Exclude<MiningTab, 'Overview'>, string>> = {
   Workers: '/mining/workers',
-  Shares: '/mining/shares',
   Rewards: '/mining/rewards',
   Status: '/mining/status',
 };
@@ -72,7 +71,6 @@ export function MiningRoom({ paper }: { paper: boolean }) {
           items={[
             { value: 'Overview', label: depth.t('tabOverview') },
             { value: 'Workers', label: depth.t('tabWorkers') },
-            { value: 'Shares', label: depth.t('tabShares') },
             { value: 'Rewards', label: depth.t('tabRewards') },
             { value: 'Status', label: depth.t('tabStatus') },
           ]}

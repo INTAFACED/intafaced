@@ -123,7 +123,6 @@ describe('linkFor', () => {
       ['/verification', '/verification'],
       ['/uc/safe', '/uc/safe'],
       ['/uc/account', '/uc/account'],
-      ['/token', '/token'],
       ['/pay/request/r1', '/pay/request/r1'],
       ['/money/activity?tab=transfers', '/money/activity?tab=transfers'],
       ['/uc/recharge?asset=BTC&network=btc', '/uc/recharge?asset=BTC&network=btc'],
@@ -153,7 +152,7 @@ describe('linkFor', () => {
     expect(linkFor({ kind: 'x', href: '/settings/verification' })).toBe('/verification');
     expect(linkFor({ kind: 'alert.price.crossed', href: '/markets/BTC-PERP' })).toBe('/trade/perps?symbol=BTC-PERP');
     expect(linkFor({ kind: 'x', href: '/profile/rank' })).toBe('/uc/account');
-    expect(linkFor({ kind: 'x', href: '/token/stakes/s1' })).toBe('/token');
+    expect(linkFor({ kind: 'x', href: '/token/stakes/s1' })).toBe(null);
     expect(linkFor({ kind: 'x', href: '/p2p/trades/a%20b' })).toBe('/p2p/orders/a%20b');
     expect(linkFor({ kind: 'x', href: '/trade/futures/positions/p1' })).toBe('/trade/futures');
   });

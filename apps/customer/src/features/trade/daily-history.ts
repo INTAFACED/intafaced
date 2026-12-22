@@ -15,7 +15,7 @@ export class DailyHistoryError extends Error {
     this.name = 'DailyHistoryError';
   }
 }
-export function utc8DailyStart(timestampMs: number): number {
+function utc8DailyStart(timestampMs: number): number {
   return Math.floor((timestampMs + OFFSET) / DAY) * DAY - OFFSET;
 }
 export function dailyHistoryWindow(requestedAtMs: number): DailyHistoryWindow {

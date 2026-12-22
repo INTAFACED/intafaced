@@ -23,7 +23,7 @@ import { FeesPage, feesPart } from './FeesPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
-import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
+import { GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
 const FOOTER = [
@@ -126,8 +126,6 @@ export function PublicRoutes({
           <GuestVerify />
         ) : path === '/support/guest/request' ? (
           <GuestRequest />
-        ) : path === '/support/chat' ? (
-          <GuestChat />
         ) : path === '/support/new' ? (
           <GuestNewRequest />
         ) : path === '/partner' ? (

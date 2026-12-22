@@ -1,23 +1,11 @@
 // World: book, gates, restart
 import { randomBytes } from 'node:crypto';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, restartService, toUnits, fromUnits } from './stack.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
-import { installTestWallet, testWalletKey } from './test-wallet.mjs';
-import { connectWhenAsked } from './dex.mjs';
-import {
-  continueInWallet,
-  openVenueDesk,
-  openVenuePage,
-  TEST_VENUE,
-  TEST_VENUE_B,
-  testVenueInfoAt,
-  venueOk,
-  venueForThisFile,
-  venueInfo,
-  venueRecord,
-} from './venue.mjs';
+import { api, journeyState, toUnits, fromUnits } from './stack.mjs';
+import { signUp, verify } from './desk.mjs';
+import { testWalletKey } from './test-wallet.mjs';
+import { openVenueDesk, TEST_VENUE, TEST_VENUE_B, testVenueInfoAt, venueOk, venueForThisFile, venueRecord } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-30, "I see the builder-fee approval I gave INTAFACED, revoke it, and know why an approval can fail", in
@@ -26,7 +14,6 @@ import { moreOrderOptions } from './ticket-more.mjs';
 // record, read straight from each TEST venue here and never through our door; a revoke is the venue's approval of zero,
 // signed by the person's main wallet. The ledger posts nothing. Every figure is TEST.
 const J = 'J-derivatives-30';
-const SETTINGS = '/uc/trading-permissions';
 const DESK = '/trade/futures';
 const SYMBOL = 'BTC-PERP';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
@@ -77,7 +64,7 @@ async function readyToTrade(venue, key) {
 
 function state() {
   const s = run.read();
-  if (!s.account || !s.walletKey || !s.secondKey) throw new Error(`${J} #1 made no person and wallets, so this step has no one to act as`);
+  if (!s.account || !s.walletKey || !s.secondKey) throw new Error(`${J} #4 made no person and wallets, so this step has no one to act as`);
   return s;
 }
 const ownerOf = (key) => privateKeyToAccount(key).address.toLowerCase();
@@ -88,11 +75,23 @@ async function ours(client) {
   return status.builder;
 }
 
-const rowOf = (page, venue) =>
-  page.getByTestId('trading-permissions').locator(`tr[data-testid="trading-permission-row"][data-venue="${venue.id}"]`);
-const cell = (row, name) => row.locator(`[data-cell="${name}"]`);
-/** "0.5 bps of each order" for a venue's or our own figure. */
-const bpsWords = (bps) => `${bps} bps of each order`;
+/** The journey's start: a TEST person who approved our builder at both venues and took it back at the first. */
+async function approvedThenRevoked(page) {
+  const person = await signUp(page, 'vperm');
+  await verify(page, person);
+  run.reset({ account: person, walletKey: testWalletKey(), secondKey: testWalletKey(), startedAt: new Date().toISOString() });
+  const s = state();
+  const v = await both();
+  const builder = await ours(await api(s.account));
+  const approve = (venue, maxFeeBps) => ownAction(venue, s.walletKey, { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps });
+  for (const venue of [v.a, v.b]) {
+    await readyToTrade(venue, s.walletKey);
+    await approve(venue, builder.feeBps);
+  }
+  await approve(v.a, '0');
+  run.write({ revokedVenue: v.a.id });
+}
+
 /** Every POST the page makes to one door route, counted from now. */
 function posts(page, route) {
   const seen = [];
@@ -102,233 +101,11 @@ function posts(page, route) {
   return seen;
 }
 
-/** The Trading permissions page with the person's main wallet connected. */
-const permissions = (page, s, key = s.walletKey) => openVenuePage(page, s.account, SETTINGS, key);
-
-test(`${J} #1 opens Settings, Trading permissions: each venue where they approved our builder fee, with the most they approved as the venue reports it, beside the fee the owner published; a blank published fee reads "not set"; a venue that can't be read reads "unknown"`, async ({
-  page,
-}) => {
-  test.setTimeout(420_000);
-  const person = await signUp(page, 'vperm');
-  await verify(page, person);
-  run.reset({ account: person, walletKey: testWalletKey(), secondKey: testWalletKey(), startedAt: new Date().toISOString() });
-  const s = state();
-  const v = await both();
-  const owner = ownerOf(s.walletKey);
-  const client = await api(person);
-  const builder = await ours(client);
-
-  // The journey's start: the main wallet approved our builder fee on both venues (J-derivatives-28 #8), and holds an
-  // agent key for trading on the first.
-  for (const venue of [v.a, v.b]) {
-    await readyToTrade(venue, s.walletKey);
-    await ownAction(venue, s.walletKey, { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps });
-  }
-  const agentKey = generatePrivateKey();
-  await ownAction(v.a, s.walletKey, {
-    kind: 'approve_agent',
-    agentAddress: ownerOf(agentKey),
-    agentName: 'TEST agent',
-    validUntil: null,
-  });
-  run.write({ agentKey });
-
-  // Settings, then Trading permissions, as a person reaches it.
-  const { chainId } = await venueInfo();
-  const wallet = await installTestWallet(page, { chainId, privateKey: s.walletKey });
-  await signIn(page, person);
-  await page.goto('/uc/account');
-  await page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${SETTINGS}$`));
-  const address = page.getByTestId('venue-wallet-address');
-  await connectWhenAsked(page, address);
-  await expect(address).toHaveText(wallet.address.toLowerCase());
-
-  // Each venue's own record of the approval, beside the fee we publish.
-  for (const venue of [v.a, v.b]) {
-    const approved = await approvalOf(venue, owner, builder.address);
-    expect(toUnits(approved)).toBe(toUnits(builder.feeBps));
-    const row = rowOf(page, venue);
-    await expect(row).toContainText(venue.displayName);
-    await expect(row.getByTestId('venue-test')).toHaveCount(0);
-    await expect(row).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
-    await expect(cell(row, 'approved')).toHaveText(bpsWords(approved));
-    await expect(cell(row, 'published')).toHaveText(bpsWords(builder.feeBps));
-    await expect(cell(row, 'state')).toContainText('Approved');
-  }
-
-  // A venue that can't be read reads "unknown", never a figure; the other still reads the venue's own.
-  await switchDown(v.b, true);
-  try {
-    const row = rowOf(page, v.b);
-    await expect(row).toHaveAttribute('data-state', 'unknown', { timeout: 15_000 });
-    await expect(cell(row, 'approved')).toHaveText('Unknown');
-    await expect(cell(row, 'state')).toContainText('Unknown');
-    await expect(row.getByRole('button', { name: 'Revoke', exact: true })).toHaveCount(0);
-    await expect(rowOf(page, v.a)).toHaveAttribute('data-state', 'approved');
-  } finally {
-    await switchDown(v.b, false);
-  }
-  await expect(rowOf(page, v.b)).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
-
-  // A blank published fee reads "not set"; each venue's approval is still read from the venue.
-  try {
-    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'two', LOCAL_STACK_USER_VENUE_BUILDER_FEE: 'off' });
-    const blank = (await client.get('/api/v1/venue/status')).body;
-    expect(blank.builder).toBeNull();
-    expect(blank.builderAddress).toBe(builder.address);
-    await page.reload();
-    await connectWhenAsked(page, address);
-    for (const venue of [v.a, v.b]) {
-      const row = rowOf(page, venue);
-      await expect(row).toHaveAttribute('data-state', 'approved', { timeout: 30_000 });
-      await expect(cell(row, 'published')).toHaveText('Not set');
-      await expect(cell(row, 'approved')).toHaveText(bpsWords(await approvalOf(venue, owner, builder.address)));
-    }
-  } finally {
-    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'two', LOCAL_STACK_USER_VENUE_BUILDER_FEE: null });
-  }
-  // Reading asked the wallet for nothing.
-  expect(wallet.requests).toHaveLength(0);
-});
-
-test(`${J} #2 presses Revoke on one venue while only the agent key is available to sign: the main wallet is asked to sign, never the agent key; with no main wallet signature, refused before sending and the approval stays as the venue reports it`, async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  const s = state();
-  const { agentKey } = run.read();
-  const v = await both();
-  const owner = ownerOf(s.walletKey);
-  const client = await api(s.account);
-  const builder = await ours(client);
-  const before = await approvalOf(v.a, owner, builder.address);
-  expect(toUnits(before)).toBe(toUnits(builder.feeBps));
-  // The agent key is the person's, live on the venue.
-  expect((await venueRecord(owner, '/agents', {}, v.a.base)).value.map((a) => a.address)).toContain(ownerOf(agentKey));
-
-  // The agent key can't be the signer: our door refuses its revoke before anything is prepared.
-  const revoke = { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: '0' };
-  const byAgent = await client.post('/api/v1/venue/prepare', {
-    venueId: v.a.id,
-    owner,
-    signer: { role: 'agent', address: ownerOf(agentKey) },
-    intent: revoke,
-    actionKey: `builder-revoke:${owner}:${v.a.id}:${J}-agent`,
-  });
-  expect(byAgent.status, JSON.stringify(byAgent.body).slice(0, 300)).toBe(422);
-  expect(byAgent.body.refusal?.code).toBe('agent_not_permitted');
-  // Nor its signature over the main wallet's revoke: refused before it is stored or sent.
-  const prep = await client.post('/api/v1/venue/prepare', {
-    venueId: v.a.id,
-    owner,
-    signer: { role: 'owner', address: owner },
-    intent: revoke,
-    actionKey: `builder-revoke:${owner}:${v.a.id}:${J}-agent-signature`,
-  });
-  expect(prep.status, JSON.stringify(prep.body).slice(0, 300)).toBe(200);
-  const t = prep.body.prepared.typedData;
-  const agentSignature = await privateKeyToAccount(agentKey).signTypedData({
-    domain: t.domain,
-    types: t.types,
-    primaryType: t.primaryType,
-    message: t.message,
-  });
-  const sentByAgent = await client.post('/api/v1/venue/submit', {
-    actionKey: prep.body.actionKey,
-    signature: { digest: prep.body.prepared.digest, signature: agentSignature, signedBy: owner },
-  });
-  expect(sentByAgent.status, JSON.stringify(sentByAgent.body).slice(0, 300)).not.toBe(200);
-  expect(await approvalOf(v.a, owner, builder.address)).toBe(before);
-
-  // In the app: Revoke asks the main wallet, which doesn't sign; nothing is sent and the approval stays.
-  const wallet = await permissions(page, s);
-  const row = rowOf(page, v.a);
-  await expect(row).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
-  const prepares = posts(page, 'prepare');
-  const submits = posts(page, 'submit');
-  await row.getByRole('button', { name: 'Revoke', exact: true }).click();
-  const sheet = page.getByTestId('trading-permission-revoke');
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator('[data-line="revoke-words"]')).toContainText(
-    `Your main wallet ${owner} signs one revoke on ${v.a.displayName}`,
-  );
-  await expect(sheet.locator('[data-line="revoke-words"]')).toContainText('An agent key can’t sign a revoke');
-  wallet.rejectNext();
-  await sheet.getByRole('button', { name: 'Revoke in wallet', exact: true }).click();
-  await continueInWallet(page);
-  await expect(page.getByTestId('trading-permission-refused')).toHaveText(
-    `Not revoked: a revoke needs your main wallet’s signature, and an agent key can’t sign it. Nothing was sent; the approval stays as ${v.a.displayName} reports it.`,
-  );
-  // The main wallet was asked, once, for its own address; the door prepared it for the owner, never the agent.
-  expect(wallet.requests).toHaveLength(1);
-  expect(wallet.requests[0].method).toBe('eth_signTypedData_v4');
-  expect(String(wallet.requests[0].params[0]).toLowerCase()).toBe(owner);
-  expect(prepares).toHaveLength(1);
-  expect(prepares[0]).toMatchObject({ venueId: v.a.id, owner, signer: { role: 'owner', address: owner }, intent: revoke });
-  expect(submits).toHaveLength(0);
-  expect(await approvalOf(v.a, owner, builder.address)).toBe(before);
-  await expect(row).toHaveAttribute('data-state', 'approved');
-  await expect(cell(row, 'approved')).toHaveText(bpsWords(before));
-});
-
-test(`${J} #3 presses Revoke on that venue and signs with their main wallet: one signed venue action, sent once; the venue then reports no approval for our builder address and the row reads revoked`, async ({
-  page,
-}) => {
-  test.setTimeout(300_000);
-  const s = state();
-  const v = await both();
-  const owner = ownerOf(s.walletKey);
-  const builder = await ours(await api(s.account));
-  const wallet = await permissions(page, s);
-  const row = rowOf(page, v.a);
-  await expect(row).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
-  const prepares = posts(page, 'prepare');
-  const submits = posts(page, 'submit');
-  await row.getByRole('button', { name: 'Revoke', exact: true }).click();
-  const sheet = page.getByTestId('trading-permission-revoke');
-  const revokeButton = sheet.getByRole('button', { name: 'Revoke in wallet', exact: true });
-  await revokeButton.click();
-  await continueInWallet(page);
-  await expect(page.getByTestId('trading-permission-revoked')).toHaveText(
-    `Revoked on ${v.a.displayName}: the venue now reports no approval for us.`,
-    { timeout: 20_000 },
-  );
-  // One signature from the main wallet, one action prepared and sent once.
-  expect(wallet.requests).toHaveLength(1);
-  expect(String(wallet.requests[0].params[0]).toLowerCase()).toBe(owner);
-  expect(prepares).toHaveLength(1);
-  expect(prepares[0]).toMatchObject({ venueId: v.a.id, signer: { role: 'owner', address: owner } });
-  expect(prepares[0].intent).toEqual({ kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: '0' });
-  expect(prepares[0].actionKey).toMatch(new RegExp(`^builder-revoke:${owner}:`));
-  expect(submits).toHaveLength(1);
-  expect(submits[0].actionKey).toBe(prepares[0].actionKey);
-  // The venue's own record: no approval for our builder address.
-  expect(await approvalOf(v.a, owner, builder.address)).toBe('0');
-  await expect(row).toHaveAttribute('data-state', 'revoked', { timeout: 15_000 });
-  await expect(cell(row, 'state')).toContainText('Revoked');
-  await expect(cell(row, 'approved')).toHaveText('None');
-  await expect(row.getByRole('button', { name: 'Revoke', exact: true })).toHaveCount(0);
-  // The other venue's approval is untouched.
-  expect(toUnits(await approvalOf(v.b, owner, builder.address))).toBe(toUnits(builder.feeBps));
-  // Sent once: the door holds the one answer under that key; the same key again signs and sends nothing.
-  const again = await (
-    await api(s.account)
-  ).post('/api/v1/venue/prepare', {
-    venueId: v.a.id,
-    owner,
-    signer: { role: 'owner', address: owner },
-    intent: prepares[0].intent,
-    actionKey: prepares[0].actionKey,
-  });
-  expect(again.body).toMatchObject({ reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
-  run.write({ revokedVenue: v.a.id });
-});
-
 test(`${J} #4 confirms an order on that venue: the approval signature of J-derivatives-28 #8 is asked for again before the order is signed; declining sends no order and says why`, async ({
   page,
 }) => {
   test.setTimeout(300_000);
+  await approvedThenRevoked(page);
   const s = state();
   const v = await both();
   const owner = ownerOf(s.walletKey);
