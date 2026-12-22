@@ -209,7 +209,7 @@ export class VenueEntryExits {
     if (!entry) {
       const age = this.deps.now().getTime() - Math.min(...rows.map((row) => row.createdAt.getTime()));
       if (age < ENTRY_LANDS_MS) return true;
-      if (await this.neverLands(rows[0]!, age))
+      if (await this.neverLands(rows, age))
         for (const row of rows) await this.deps.store.end(row.id, this.deps.now(), { status: 'cancelled' });
       return false;
     }
@@ -249,9 +249,9 @@ export class VenueEntryExits {
     return approved;
   }
 
-  private async neverLands(row: EntryExit, age: number): Promise<boolean> {
-    const actionKey = actionKeyOfEntry(row.entryKey);
-    if (actionKey === null) return false;
+  private async neverLands([row]: readonly EntryExit[], age: number): Promise<boolean> {
+    const actionKey = row ? actionKeyOfEntry(row.entryKey) : null;
+    if (!row || actionKey === null) return false;
     const said = (await this.deps.door.stored(engineActor(row.userId, 'none'), actionKey))?.lastOutcome;
     return said?.definite ? !said.accepted : age > SIGNED_LASTS_MS;
   }
