@@ -63,7 +63,6 @@ import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
-import { AtMark } from './at-mark';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { VenueDeadMan } from '../desk/VenueDeadMan';
@@ -544,14 +543,14 @@ function PositionsTable({
       key: 'value',
       label: t('Market value'),
       align: 'end',
-      cell: (row) => <AtMark position={row}>{(at) => money(positionValue(at))}</AtMark>,
+      cell: (row) => money(positionValue(row)),
       cellMarks: () => ({ 'data-cell': 'value' }),
     },
     {
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => <AtMark position={row}>{(at) => <MarketPrice value={at.markPrice} tick={tickOf(row.symbol)} />}</AtMark>,
+      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
@@ -573,11 +572,7 @@ function PositionsTable({
       label: summit || !docked ? t('Position open result') : pos('Result'),
       chooserLabel: t('Position open result'),
       align: 'end',
-      cell: (row) => (
-        <AtMark position={row} signed>
-          {(at) => shown(onDesk(signedMoney(at.unrealisedPnl), at.unrealisedPnl))}
-        </AtMark>
-      ),
+      cell: (row) => shown(onDesk(signedMoney(row.unrealisedPnl), row.unrealisedPnl)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
@@ -585,11 +580,7 @@ function PositionsTable({
       label: docked ? pos('Result percent') : t('Open result percent'),
       chooserLabel: t('Open result percent'),
       align: 'end',
-      cell: (row) => (
-        <AtMark position={row} signed>
-          {(at) => pct(openResultRatio(at))}
-        </AtMark>
-      ),
+      cell: (row) => pct(openResultRatio(row)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised-pct', ...signOf(row.unrealisedPnl) }),
     },
     {

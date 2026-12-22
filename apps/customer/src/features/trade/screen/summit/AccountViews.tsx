@@ -4,7 +4,6 @@ import { LastSaidLine } from '../../venue/LastSaidLine';
 import { saidBy } from '../../venue/last-said';
 import { useVenueAccount } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
-import { AtMark } from '../futures/at-mark';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { perpsCopy } from '../perps/copy';
 import { linkCopy } from '../perps/link-copy';
@@ -111,9 +110,7 @@ function Exposure({ held }: { held: readonly VenuePosition[] }) {
           <PickRow key={i} symbol={p.symbol}>
             <td>{t(p.side === 'long' ? 'Long' : 'Short')}</td>
             <td>{displayAmount(p.size)}</td>
-            <td>
-              <AtMark position={p}>{(at) => displayAmount(at.markPrice)}</AtMark>
-            </td>
+            <td>{displayAmount(p.markPrice)}</td>
           </PickRow>
         ))}
       </tbody>
