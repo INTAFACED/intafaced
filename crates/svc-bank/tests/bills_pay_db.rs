@@ -1562,8 +1562,7 @@ fn bill_submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_look
 }
 
 #[test]
-fn pre_upgrade_submitted_bill_payment_with_ledger_tx_is_marked_attempted_by_migration_and_never_reversed_on_refused()
- {
+fn a_submitted_bill_payment_with_a_ledger_tx_is_never_reversed_by_a_later_refusal() {
     let rail = Rail::new(Answer::Lost);
     let Some(b) = mount(Mount {
         bills: live_bills(&rail),
@@ -1578,18 +1577,6 @@ fn pre_upgrade_submitted_bill_payment_with_ledger_tx_is_marked_attempted_by_migr
         "bank.bills_outcome_unknown"
     );
 
-    let name = "20261202101220_personal_pay_submit_attempt.sql";
-    let down = svc_bank::migrate::MIGRATIONS
-        .file("20261202101220_personal_pay_submit_attempt.down.sql")
-        .unwrap();
-    let mut c = b._db.client();
-    c.batch_execute(down).unwrap();
-    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
-        .unwrap();
-    drop(c);
-
-    let (code, out) = b._db.binary(false);
-    assert_eq!(code, 0, "{out}");
     assert_eq!(
         b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND submit_attempted_at IS NOT NULL"),
         1

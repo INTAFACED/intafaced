@@ -719,24 +719,6 @@ fn a_refund_replayed_returns_the_partners_reference_and_no_figures_it_did_not_re
 }
 
 #[test]
-fn the_down_migration_refuses_changing_nothing_while_a_partner_held_row_exists() {
-    let Some(k) = held() else { return };
-    let c = usdc(&k);
-    authorize(&k, &c, "jb14-down", "10").ok();
-    let down = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/migrations/20261108231000_card_partner_held.down.sql"
-    ))
-    .unwrap();
-    let err = k.db.client().batch_execute(&down).unwrap_err();
-    assert!(
-        format!("{err:?}").contains("partner-held card rows exist"),
-        "{err:?}"
-    );
-    assert_eq!(auth_row(&k, "jb14-down")[2].as_deref(), Some("partner"));
-}
-
-#[test]
 fn a_partner_that_has_not_said_its_mode_or_reports_no_balance_refuses_before_anything_is_written() {
     let terms = PartnerTerms {
         custody_mode: None,

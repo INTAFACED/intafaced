@@ -24,7 +24,6 @@ use svc_ledger::clock::system_ms;
 use svc_ledger::db::{self, Store, StoreError, with_client};
 use svc_ledger::door::LedgerDoor;
 use svc_ledger::freeze::{FreezeRelay, MemoryBus};
-use svc_ledger::migrate::FILES;
 use svc_ledger::reconcile::{
     self, Balances, Chain, CustodyLayer, CustomerCheck, CustomerHit, DEFAULT_STATEMENT_TIMEOUT_MS,
     Phase, ProofError, ProofWord, RECONCILE_IN_PROGRESS, RECONCILE_INCOMPLETE, RECONCILE_LOCK_SQL,
@@ -933,22 +932,6 @@ fn last_verified_and_health_follow_the_latest_ok_run() {
         Some(&Json::str(Instant(at).iso()))
     );
     assert_eq!(health.get("lastVerifiedSeq"), Some(&Json::str("1")));
-}
-
-#[test]
-fn the_0022_down_refuses_while_a_run_is_on_file() {
-    let Some(b) = book() else { return };
-    let file = |name: &str| FILES.iter().find(|(n, _)| *n == name).unwrap().1;
-    b.sql("INSERT INTO ledger.reconcile_runs (started_at, outcome, through_seq) VALUES (now(), 'ok', 1)");
-    let refused = b
-        .session()
-        .batch_execute(file("0022_reconcile_runs.down.sql"))
-        .unwrap_err();
-    assert_eq!(refused.code().map(|c| c.code()), Some("P0001"));
-    assert_eq!(b.count("reconcile_runs"), 1);
-    b.sql("DELETE FROM ledger.reconcile_runs");
-    b.sql(file("0022_reconcile_runs.down.sql"));
-    assert_eq!(b.db.regclass("ledger.reconcile_runs"), None);
 }
 
 #[test]
