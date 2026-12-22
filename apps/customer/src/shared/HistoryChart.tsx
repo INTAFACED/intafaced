@@ -2,6 +2,7 @@ import { ScaleChart, type ScaleProps } from '@intafaced/ui/app';
 import { num } from '../data/figures';
 import { TIMEFRAME_MS } from '../data/derive';
 import { observeResize } from './outside';
+import { useProduct } from './product';
 import { chartValue } from './chart-value';
 import { defineCopy } from './i18n';
 
@@ -110,6 +111,7 @@ export function HistoryChart({
   inspect?: (value: string) => string;
 }) {
   const { t } = copy.useCopy();
+  const desktop = useProduct() === 'desktop';
   const format = (v: string) => {
     if (kind !== 'market') return num.historyMoney(v, kind === 'pnl', true);
     const price = num.historyAxisPrice(v, tickSize);
@@ -120,6 +122,7 @@ export function HistoryChart({
   const activity = kind === 'balance' ? 'USD' : asset ? t('shortVolume', { base: asset }) : '';
   return (
     <ScaleChart
+      presentation={desktop ? 'trace' : 'standard'}
       {...rest}
       chartValue={chartValue}
       observeResize={observeResize}

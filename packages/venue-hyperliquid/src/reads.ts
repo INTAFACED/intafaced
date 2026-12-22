@@ -83,6 +83,7 @@ import {
   HOUR_MS,
   NO_ACCOUNT,
   type HyperliquidTestnetOptions,
+  type OpenMarketStream,
   type Json,
 } from './core.js';
 import { homeTermsAt } from './home-hours.js';
@@ -185,8 +186,8 @@ function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number
 export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
-  protected constructor(options: HyperliquidTestnetOptions) {
-    super(options);
+  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
+    super(options, openStream);
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {

@@ -47,6 +47,9 @@ const messages = {
   'Valued on this device at {time}': 'Worked out on this device at {time}, from the latest prices it could read.',
   'Stable coins rule':
     'USDT, USDC and USD count as exactly $1. Any other coin is valued at the last trade on its USDT market, or its USDC market if it has no USDT market. A coin with no price is listed as not counted, never as zero.',
+  'Stable coins short': 'USDT, USDC and USD count as exactly $1.',
+  'Other coins short': 'Any other coin: the last trade on its USDT market, or its USDC market if it has none.',
+  'No price short': 'A coin with no price is listed as not counted, never as zero.',
   'Priced by': 'Priced by',
   'Counted at exactly $1': 'Counted at exactly $1',
   'Last trade on {market}': 'Last trade on {market}',
