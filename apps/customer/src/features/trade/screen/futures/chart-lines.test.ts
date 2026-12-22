@@ -154,6 +154,6 @@ describe('the position’s lines', () => {
     );
     const losing = position({ unrealisedPnl: '-480' });
     const [down] = positionLines(losing, []);
-    expect(chartLineOf(down!, t, losing, 'percent').title).toBe('Line entry percent:{"side":"side_long","size":"0.5","result":"-1.00"}');
+    expect(chartLineOf(down!, t, losing, 'percent').title).toBe('Line entry percent:{"side":"side_long","size":"0.5","result":"−1.00"}');
   });
 });

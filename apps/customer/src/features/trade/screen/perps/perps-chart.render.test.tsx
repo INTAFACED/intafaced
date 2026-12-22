@@ -607,8 +607,8 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '-0.01001 USDC Today']);
+    expect(both('0')).toEqual(['+0.00 USDC', '0 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 

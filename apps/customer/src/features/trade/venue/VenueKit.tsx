@@ -32,6 +32,7 @@ import { VENUE_POLL_MS } from './poll';
 import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../screen/futures/desk-view';
+import { onDesk, signedText } from '../screen/futures/signed';
 import { useRowPick } from '../screen/perps/panel-market';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
@@ -677,7 +678,10 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
+              cell: (r) => {
+                const realised = (r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—';
+                return shown(desk ? onDesk(signedText(realised), realised) : realised);
+              },
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
@@ -751,6 +755,12 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
         source: word(t, 'source', o.trigger.source),
       })
     : word(t, 'type', o.type);
+}
+
+export function shortTriggerWords(t: ReturnType<typeof venueCopy.useCopy>['t'], { trigger }: VenueOrder, hidden: boolean): string | null {
+  return trigger
+    ? t('trigger_short', { kind: word(t, 'type', trigger.role), price: hidden ? HIDDEN_MASK : displayAmount(trigger.price) })
+    : null;
 }
 
 export function OrdersTable({

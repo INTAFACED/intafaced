@@ -28,6 +28,7 @@ export const preloadBlotter = () => Promise.all([Blotter.preload(), RecentOrders
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';
+import { OwnWait, TableComing } from './OwnWait';
 
 export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
   return feeBasis(
@@ -88,12 +89,23 @@ export function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'acc
 }
 
 export function BlotterRead(props: Omit<React.ComponentProps<typeof Blotter>, 'account'>) {
-  return <Blotter {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+  const account = useVenueAccount(props.owner, { positions: true });
+  const venueName = props.status.venue.displayName;
+  return (
+    <OwnWait reading={<TableComing of={props.only ?? 'positions'} titled={!props.only} venueName={venueName} />}>
+      <Blotter {...props} account={account} />
+    </OwnWait>
+  );
 }
 
 export function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentOrders>, 'fills'>) {
   const account = useVenueAccount(props.owner, { positions: true });
-  return <RecentOrders {...props} fills={account.fills.data?.value ?? null} />;
+  const reading = props.panel ? <TableComing of="orders" venueName={props.panel.venueName} /> : null;
+  return (
+    <OwnWait reading={reading}>
+      <RecentOrders {...props} fills={account.fills.data?.value ?? null} />
+    </OwnWait>
+  );
 }
 
 export function TicketBalances({

@@ -93,6 +93,13 @@ export function dayDate(at: When, zone: Zone = shown, now: number = Date.now(), 
   return `${p.day} ${p.month} ${p.year}`;
 }
 
+export function rowTime(at: When, zone: Zone = shown, now: number = Date.now()): string {
+  if (Number.isNaN(instant(at))) return NO_TIME;
+  return dayIn(at, zone) === dayIn(now, zone)
+    ? clockTime(at, zone, { seconds: true })
+    : `${dayDate(at, zone, now)}, ${clockTime(at, zone)}`;
+}
+
 export function dayHeading(at: When, zone: Zone = shown, now: number = Date.now()): string {
   const ms = instant(at);
   if (Number.isNaN(ms)) return NO_TIME;

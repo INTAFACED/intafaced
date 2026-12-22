@@ -114,15 +114,15 @@ const line = (kind: 'stop' | 'target') => document.querySelector(`[data-testid="
 describe('the chart’s stop and target lines under privacy mode', () => {
   it('privacy off: each line carries its profit or loss in the quote asset', () => {
     draw(false);
-    expect(line('stop')).toContain('-7.50 USDC');
+    expect(line('stop')).toContain('−7.50 USDC');
     expect(line('target')).toContain('+10.00 USDC');
   });
 
   // Catches: the chart's stop label going back to the raw fraction, -7.49385 USDC; the other line tests use whole-cent results, so they cannot tell.
   it('a stop whose loss is no whole cent labels it to the cent, never the raw fraction (#14972)', () => {
     draw(false, ['2850.123', '3200']);
-    expect(line('stop')).toContain('-7.49 USDC');
-    expect(line('stop')).not.toContain('-7.49385');
+    expect(line('stop')).toContain('−7.49 USDC');
+    expect(line('stop')).not.toContain('7.49385');
   });
 
   it('privacy on: no line, price or handle is drawn, for the eye or a screen reader; all return when shown (#12734)', () => {
@@ -130,7 +130,7 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     expect(document.querySelector('[data-testid^="exit-line-"]')).toBeNull();
     expect(document.body.innerHTML).not.toMatch(/2,?850|3,?200|3,?000/);
     draw(false);
-    expect(line('stop')).toContain('Stop 2,850 · -7.50 USDC');
+    expect(line('stop')).toContain('Stop 2,850 · −7.50 USDC');
     expect(line('target')).toContain('Target 3,200 · +10.00 USDC');
   });
 });

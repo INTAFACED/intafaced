@@ -12,6 +12,7 @@ import { Explained } from '../futures/explained';
 import { historyCopy } from '../futures/history-copy';
 import { HISTORY_RANGES, rangeStart, type HistoryRange } from '../futures/history-model';
 import { signOf } from '../futures/history-tables';
+import { onDesk, signedMoney } from '../futures/signed';
 import { VENUE_FILLS_KEPT } from './day-results';
 import { pnlByMarket, type MarketPnl } from './pnl-by-market';
 import { pnlCopy } from './pnl-copy';
@@ -66,12 +67,15 @@ export function MarketResults({
   );
   const rows = seen?.rows ?? [];
   const sorting = useDeskTable('pnl-markets', rows, SORT, true, { columnId: 'net', direction: 'desc' });
-  const money = (value: string | null) => (value === null ? UNKNOWN : shown(fmtPrice(value, '0.01')));
+  const money = (value: string | null, signed: boolean) => {
+    const text = fmtPrice(value, '0.01');
+    return value === null ? UNKNOWN : shown(signed ? onDesk(signedMoney(value), text) : text);
+  };
   const sum = (key: 'realised' | 'fees' | 'funding' | 'net', label: string, signed: boolean): Column<MarketPnl> => ({
     key,
     label,
     align: 'end',
-    cell: (r) => <Explained words={r[key] === null ? t('Day unknown') : null}>{money(r[key])}</Explained>,
+    cell: (r) => <Explained words={r[key] === null ? t('Day unknown') : null}>{money(r[key], signed)}</Explained>,
     cellMarks: (r) => ({ 'data-cell': key, ...(signed && !hideBalances ? signOf(r[key]) : {}) }),
   });
   const total = seen?.total;
@@ -96,7 +100,7 @@ export function MarketResults({
       {total && rows.length > 0 ? (
         <p className="pdl-figure lt-num" data-testid="perps-pnl-markets-total">
           <span className="lt-signed" data-direction={hideBalances ? 'flat' : (signOf(total.net ?? total.realised)['data-sign'] ?? 'flat')}>
-            {money(total.net ?? total.realised)} {asset}
+            {money(total.net ?? total.realised, true)} {asset}
           </span>{' '}
           <small className="pdl-note">{t(total.net === null ? 'Markets before costs' : 'Markets after costs')}</small>
         </p>
