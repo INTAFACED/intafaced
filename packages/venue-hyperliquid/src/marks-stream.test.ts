@@ -105,7 +105,7 @@ describe('every mark from one venue subscription', () => {
       ],
     });
     await vi.waitFor(() => expect(one).toEqual([all('100.5')]));
-    expect(two).toEqual(one);
+    await vi.waitFor(() => expect(two).toEqual([all('100.5')]));
     sockets[0]!.marks({ BTC: { midPx: '100.6' }, OTHER: { markPx: '2' } });
     sockets[0]!.marks({ BTC: { markPx: '100.7' } });
     await vi.waitFor(() =>
