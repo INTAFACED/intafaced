@@ -151,6 +151,10 @@
   flex-direction: column;
   gap: 0.5234375rem;
 }
+/* The scan's two keys in the panel's bar stand side by side, before ⋮. */
+.chrome-actions > span:has(> .pd-head-table-key) {
+  display: contents;
+}
 /* The desk's scanner: its name with what changed since it was saved, the filters on it, then one line with the count, how
    old the figures are and the scan's keys. The line keeps its height whatever it says, so no row moves under it. */
 .scan-head {
@@ -252,19 +256,30 @@
     position: sticky;
     z-index: 2;
     inset-block-start: 0;
-    background: var(--panel);
   }
   .pds-table .lt-table[data-view] tr > :first-child {
     position: sticky;
     z-index: 1;
     inset-inline-start: 0;
+  }
+  /* What stays in view is painted with the room's own light, held to the window as the room is, so no edge shows. */
+  .pds-table .lt-table[data-view] :is(thead th, tr > :first-child) {
     background: var(--panel);
+  }
+  .pd[data-summit-surface] .pds-table .lt-table[data-view] :is(thead th, tr > :first-child) {
+    background:
+      linear-gradient(var(--ds-summit-panel) 0 0), var(--ds-summit-zenith), var(--ds-summit-aura), var(--ds-summit-horizon),
+      var(--ds-summit-ground);
+    background-attachment: fixed;
   }
   .pds-table .lt-table[data-view] thead th:first-child {
     z-index: 3;
   }
-  .pds-table .lt-table[data-view] tbody tr:is([data-selected], :hover) > :first-child {
+  .pds .pds-table .lt-table[data-view] tbody tr:is([data-selected], :hover) > :first-child {
     background: var(--lit-solid-bg-raised);
+  }
+  .pds-table .lt-market-name > .lit-asset {
+    display: none;
   }
   .pds-table .lt-table[data-view] :is(th, td) {
     padding-inline: 0.5rem;
@@ -281,6 +296,20 @@
   }
   .pds-table .pds-charts {
     padding-inline: 0.75rem;
+  }
+}
+/* A panel far wider than its figures keeps them beside their market: the room left over lies past the last column. */
+@container scan (min-width: 64rem) {
+  .pds-table .lt-table[data-view]:not([data-sized]) tr > :first-child {
+    inline-size: 14rem;
+  }
+  .pds-table .lt-table[data-view]:not([data-sized]) tr > :not(:first-child) {
+    inline-size: 10rem;
+  }
+  .pds-table .lt-table[data-view]:not([data-sized]) tr:not([data-empty])::after {
+    content: '';
+    display: table-cell;
+    border-block-end: 1px solid var(--lit-line);
   }
 }
 @container scan (max-width: 33rem) {
@@ -303,6 +332,9 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+.scan-bounds > :nth-child(3):nth-last-child(3) {
+  grid-column: 1 / -1;
 }
 .scan-manage {
   display: flex;
