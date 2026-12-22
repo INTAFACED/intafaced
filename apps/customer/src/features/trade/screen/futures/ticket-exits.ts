@@ -21,7 +21,7 @@ export type ExitPrice =
   | { readonly ok: false; readonly reason: 'blank' | 'no_entry' | 'no_size' | 'under_fees' | 'past_zero' };
 
 export interface ExitResult {
-  readonly money: string;
+  readonly money: string | null;
   readonly afterFees: boolean;
   readonly movePercent: string;
 }
@@ -83,9 +83,11 @@ export function exitPriceOf(kind: ExitKind, entry: ExitEntry, basis: ExitBasis):
 export function exitResultAt(price: string, basis: ExitBasis): ExitResult | null {
   const at = positive(price);
   const from = positive(basis.entry);
-  const size = positive(basis.size);
-  if (at === null || from === null || size === null) return null;
+  if (at === null || from === null) return null;
   const moved = basis.side === 'buy' ? at - from : from - at;
+  const movePercent = formatAmount(downDiv(moved * HUNDRED, from));
+  const size = positive(basis.size);
+  if (size === null) return { money: null, afterFees: false, movePercent };
   const gross = downDiv(moved * size, ONE);
   const fees = feesOf(basis);
   const paid = fees === null ? 0n : upDiv(upDiv(from * size, ONE) * fees.in, BPS) + upDiv(upDiv(at * size, ONE) * fees.out, BPS);
@@ -93,7 +95,7 @@ export function exitResultAt(price: string, basis: ExitBasis): ExitResult | null
   return {
     money: formatAmount(net),
     afterFees: fees !== null,
-    movePercent: formatAmount(downDiv(moved * HUNDRED, from)),
+    movePercent,
   };
 }
 
@@ -103,14 +105,14 @@ export function exitShownIn(unit: ExitUnit, kind: ExitKind, entry: ExitEntry, ba
   if (!resolved.ok) return '';
   if (unit === 'price') return resolved.price;
   const result = exitResultAt(resolved.price, basis);
-  const signed = result === null ? null : amountOrNull(unit === 'percent' ? result.movePercent : result.money);
+  const signed = result && amountOrNull(unit === 'percent' ? result.movePercent : result.money);
   if (signed === null) return '';
   const typedAs = kind === 'take_profit' ? signed : -signed;
   const cent = ONE / 100n;
   return typedAs > 0n ? formatAmount((typedAs / cent) * cent) : '';
 }
 
-export function percentOfMargin(money: string, margin: string | null): string | null {
+export function percentOfMargin(money: string | null, margin: string | null): string | null {
   const put = positive(margin);
-  return put === null ? null : formatAmount(downDiv(parseAmount(money) * HUNDRED, put));
+  return put === null || money === null ? null : formatAmount(downDiv(parseAmount(money) * HUNDRED, put));
 }
