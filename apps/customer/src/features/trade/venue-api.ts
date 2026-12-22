@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
+import type { UiMessage } from '../../shared/ui-copy';
 import type { WalletRead, WalletReader } from './venue/wallet-reads';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
@@ -416,6 +417,19 @@ function refusedOf(api: ApiClient) {
 const offerOf = (path: string, query: Record<string, string | undefined>): string =>
   JSON.stringify([path, Object.entries(query).filter(([name, value]) => value !== undefined && !VARIES_WITHIN_AN_OFFER.has(name))]);
 
+const READ_WORDS: Partial<Record<UiMessage['key'], 'serviceNoAnswer' | 'unreadableRead' | 'unverifiedRead'>> = {
+  connectionUncertain: 'serviceNoAnswer',
+  gatewayUncertain: 'serviceNoAnswer',
+  unreadableWrite: 'unreadableRead',
+  unverifiedWrite: 'unverifiedRead',
+};
+
+function sendsNothing<T>(answer: ApiResult<T>): ApiResult<T> {
+  if (answer.ok || answer.reason !== 'uncertain') return answer;
+  const key = answer.messageCopy && READ_WORDS[answer.messageCopy.key];
+  return { ...answer, ...(key ? authoredRefusal('unreachable', { key }) : {}), reason: 'unreachable' };
+}
+
 export function venueApi(api: ApiClient) {
   const refused = refusedOf(api);
   const read = async <T>(
@@ -441,6 +455,8 @@ export function venueApi(api: ApiClient) {
   };
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
+  const ask = async <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
+    sendsNothing(await write(path, schema, body));
   const ownRead = async <T>(
     which: WalletRead,
     path: string,
@@ -584,13 +600,13 @@ export function venueApi(api: ApiClient) {
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     marketVenues: (symbol: string, owner: string, side: 'buy' | 'sell', signal?: AbortSignal) =>
       api.rest(`/venue/markets/${encodeURIComponent(symbol)}/venues`, marketVenuesSchema, { query: { owner, side }, signal }),
-    routePreview: (owner: string, intent: OrderIntent) => write('/route-preview', routePreviewSchema, { owner, intent }),
+    routePreview: (owner: string, intent: OrderIntent) => ask('/route-preview', routePreviewSchema, { owner, intent }),
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
       ownRead('orderByClientId', '/orders/by-client-id', asOf(venueOrderSchema.nullable()), { owner, clientOrderId, venueId }, signal),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, asOf(venueWithdrawalSchema.nullable()), { query: { owner }, signal }),
     preview: (owner: string, intent: OrderIntent, wait?: HoldWait) =>
-      throughHeldReads(() => write('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
+      throughHeldReads(() => ask('/preview', asOf(venuePreviewSchema), { owner, intent }), wait),
     prepare: (input: {
       owner: string;
       subAccount?: string | null;
@@ -604,7 +620,7 @@ export function venueApi(api: ApiClient) {
       instant?: boolean;
     }) =>
       throughHeldReads(() =>
-        write('/prepare', preparedAnswerSchema, {
+        ask('/prepare', preparedAnswerSchema, {
           ...(input.venueId ? { venueId: input.venueId } : {}),
           ...(input.subAccount ? { subAccount: input.subAccount } : {}),
           owner: input.owner,
@@ -637,7 +653,7 @@ export function venueApi(api: ApiClient) {
     moveTrigger: (input: TriggerMoveRequest) => write('/protections/move', triggerMoveAnswerSchema, input),
     spotOrders: (owner: string, signal?: AbortSignal) => read('/spot-orders', spotConditionalListSchema, { owner }, signal),
     createSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders', spotConditionalCreatedSchema, input),
-    reviewSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders/review', spotFeeReviewSchema, input),
+    reviewSpotOrder: (input: SpotConditionalRequest) => ask('/spot-orders/review', spotFeeReviewSchema, input),
     modifySpotOrder: (id: string, body: { triggerPrice: string; limitPrice?: string }) =>
       api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'PATCH', body }),
     cancelSpotOrder: (id: string) => api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'DELETE' }),
