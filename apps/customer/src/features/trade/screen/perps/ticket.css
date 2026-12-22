@@ -557,16 +557,19 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.375rem 0.625rem;
-  margin: 0;
-  padding: 0.5rem 0;
+  margin: 0 0 -0.375rem;
+  padding: 0 0 0.375rem;
   border: 0;
   border-block-end: 1px solid var(--lit-line);
   background: none;
 }
+.pd .pdt-session button {
+  min-block-size: 1.75rem;
+}
 .pd .pdt-session:not(:has(> [data-session='none'])) > p {
   grid-column: 1 / -1;
 }
-.pd .pdt-session > :is(p:not([data-testid='venue-session-line']), .pdt-session-keys, a) {
+.pd .pdt-session > :is(p:not([data-session]), .pdt-session-keys, a) {
   grid-column: 1 / -1;
 }
 .pd .pdt-session p {

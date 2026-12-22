@@ -31,7 +31,7 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
   const endsAt = line.line === 'live' ? line.validUntil : null;
   const now = useNow(endsAt ? LOOK_AGAIN_MS : null);
   const answer = said ? (
-    <p role={said.tone} className={said.tone === 'alert' ? 'lt-refusal' : 'lt-note'} data-testid="venue-session-said">
+    <p role={said.tone} className={said.tone === 'alert' ? 'lt-refusal' : 'lt-note'}>
       {said.text}
     </p>
   ) : null;
@@ -46,7 +46,7 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
           {t('Session ends at', { time: clockTime(endsAt, timeZone) })}
         </p>
         <div className="pdt-session-keys">
-          <Button size="sm" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-renew">
+          <Button size="sm" disabled={busy !== null} onClick={() => void start()}>
             {busy === 'start' ? t('Session starting') : t('Session start new')}
           </Button>
           <Button
@@ -67,17 +67,18 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
   }
   const { replaces } = session;
   return (
-    <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session">
-      <p role="status" className="lt-note" data-testid="venue-session-line" data-session={line.line}>
+    <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session-offer">
+      <p role="status" className="lt-note" data-session={line.line}>
         {line.line === 'none'
-          ? t('Session offer', { count: TRADING_SESSION_HOURS })
-          : `${line.line === 'elsewhere' ? t('Session left this tab') : notRunningText(line.line, session.current, t)} ${t('Session offer', { count: TRADING_SESSION_HOURS })}`}
+          ? null
+          : `${line.line === 'elsewhere' ? t('Session left this tab') : notRunningText(line.line, session.current, t)} `}
+        {t('Session lasts', { count: TRADING_SESSION_HOURS })}
       </p>
-      <Button size="sm" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
+      <Button size="sm" disabled={busy !== null} title={t('Session offer', { count: TRADING_SESSION_HOURS })} onClick={() => void start()}>
         {busy === 'start' ? t('Session starting') : t('Session start')}
       </Button>
       {replaces ? (
-        <p role="status" className="lt-note" data-testid="venue-session-replaces" data-started-in={replaces.startedIn}>
+        <p role="status" className="lt-note">
           {t(replaces.startedIn === 'another_sign_in' ? 'Session start replaces other' : 'Session start replaces here', {
             time: stamp(replaces.startedAt, timeZone),
           })}
