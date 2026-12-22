@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import type { Candle } from '../../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import { boxColours } from '../../../shared/box-colours';
+import { nextOpen } from '../../../shared/chart-intervals';
 import type { ChartInterval } from '../../trade';
-import { stepOf } from '../../trade';
 import { countdownText, countdownWords, secondsToClose, useClockSecond } from './candle-countdown';
 import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
@@ -43,7 +43,7 @@ export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false
     <Countdown
       host={host}
       openMs={newest.t}
-      stepMs={stepOf(interval)}
+      stepMs={nextOpen(interval, newest.t) - newest.t}
       offsetMs={offsetMs}
       pin={pinned ? { price: newest.c, labelled: look.mainMarkers && look.mainPriceLabel } : null}
       textOf={worded ? countdownWords : countdownText}

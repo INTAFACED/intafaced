@@ -79,6 +79,28 @@ describe('Recent orders and History name a stop loss and a take profit by their 
     for (const [id, words] of Object.entries(expected)) expect(typeOf(history, id), id).toBe(words);
   });
 
+  // Catches: a stop that fired now standing hours down the history under the time it was placed; the wire carries both times and types accept either.
+  it('gives a stop that fired the time it fired, above orders placed since it was, and says when it was placed', () => {
+    const since = { ...row({ venueClientOrderId: '0x99', status: 'filled', filled: '0.03' }), placedAt: '2026-12-05T04:00:00Z' };
+    mockState.recent = [
+      since,
+      row({
+        venueClientOrderId: '0x52',
+        status: 'filled',
+        filled: '0.03',
+        trigger: { ...trigger('stop_loss', '1455', 'triggered'), triggeredAt: '2026-12-05T06:30:00Z' } as VenueOrder['trigger'],
+        origin: 'stop',
+      }),
+    ];
+    mockState.orders = [];
+    render(perps());
+    const rows = [...host.querySelectorAll('[data-testid="perps-recent-orders"] tr[data-client-order-id]')];
+    expect(rows.map((one) => one.getAttribute('data-client-order-id'))).toEqual(['0x52', '0x99']);
+    const at = rows[0]!.querySelector('td[data-cell="time"] time')!;
+    expect(at.getAttribute('datetime')).toBe('2026-12-05T06:30:00Z');
+    expect(at.getAttribute('title')).toMatch(/^Fired .+, placed .+/);
+  });
+
   it('with balances hidden, names the stop loss but masks where it triggers', () => {
     mockState.recent = [
       row({

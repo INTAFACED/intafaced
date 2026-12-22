@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueOrder, VenuePosition } from '../../venue-api';
+import type { ProtectionView, VenueOrder, VenuePosition } from '../../venue-api';
 import { dec, str, sub, times } from '../../../../data/decimal';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from './desk-view';
@@ -173,7 +173,7 @@ describe('RiskStrip on a computer', () => {
   const eth = { ...position, symbol: 'ETH-PERP', side: 'short', entryPrice: '3000', markPrice: '2900', size: '1' } as VenuePosition;
   const cell = (id: string) => host.querySelector(`[data-testid="${id}"]`)!;
   const draw = (props: Partial<React.ComponentProps<typeof RiskStrip>>) =>
-    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} quote="USDC" netAt={net} {...props} />));
+    act(() => root.render(<RiskStrip positions={[position]} orders={[stop]} protections={[]} quote="USDC" netAt={net} {...props} />));
 
   // Catches: the stop total printed as if every position had one, or the unprotected market never named; riskOf's own tests don't show which words the customer reads.
   it('with a stop on one of two positions, the stop total is Incomplete and the position without one is listed by its market', () => {
@@ -198,6 +198,26 @@ describe('RiskStrip on a computer', () => {
     draw({ orders: [] });
     expect(text('venue-risk-stops')).toBe('None set');
     expect(text('venue-risk-targets')).toBe('None set');
+  });
+
+  // Catches: the account calling a position unprotected while its stops are unread, or while our own engine holds one the venue’s order list never shows; both lists are typed the same whether they were read or not.
+  it('stops not read yet read Unknown, and a stop our engine holds is no missing stop', () => {
+    draw({ positions: [position, eth], protections: null });
+    expect(text('venue-risk-stops')).toBe('Unknown');
+    expect(cell('venue-risk-stops').getAttribute('data-unknown')).toBe('stops');
+    expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
+    const engine = {
+      symbol: 'ETH-PERP',
+      side: 'buy',
+      role: 'stop_loss',
+      restsOn: 'engine',
+      status: 'armed',
+      triggerPrice: '3100',
+      quantity: '1',
+    };
+    draw({ positions: [position, eth], protections: [engine as ProtectionView] });
+    expect(text('venue-risk-stops')).toBe('Incomplete');
+    expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
   });
 
   // Catches: a stop for part of a position totalled as if it closed all of it; the number is right for what it covers, so no value check fails.

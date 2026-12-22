@@ -158,7 +158,7 @@
 }
 [data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] {
   background: color-mix(in srgb, var(--pdm-pick) 8%, transparent);
-  box-shadow: inset 2px 0 var(--pdm-pick);
+  box-shadow: inset 0.125rem 0 var(--pdm-pick);
 }
 [data-type='watchlist']:has(.color-chip[data-group='none']) {
   --pdm-pick: var(--lit-text-1);
@@ -255,6 +255,12 @@
     .pdm-table .lt-market-full {
       font-size: var(--lit-type-label-size);
     }
+    .pdm-table .lt-table-dense th[data-col-key='dayChange'] {
+      min-inline-size: 16.2cqi;
+    }
+    .pdm-table .lt-table-dense th[data-col-key='dayChangePct'] {
+      min-inline-size: 16.8cqi;
+    }
   }
   .pdm-test {
     position: absolute;
@@ -298,9 +304,20 @@
   max-block-size: max(3.25rem, 1.5rem + round(down, 100% - 1.5rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
 }
 
-/* A new price tints only the digits that changed, and fades. */
+/* A row whose figure is not the column's own (a spot market's last trade in a list of marks) says which it is. */
+.pdm-figure {
+  margin-inline-end: 0.3515625rem;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+
+/* A new price tints only the digits that changed, and fades. The two beats are one fade under two names: taking turns restarts it
+   without replacing the element, which would make the browser match the whole desk's styles again for every price. */
 .pdm-tick {
   animation: pdm-tick 900ms var(--lit-ease);
+}
+.pdm-tick[data-beat='1'] {
+  animation-name: pdm-tick-again;
 }
 .pdm-tick[data-way='up'] {
   --pdm-way: var(--lit-up-text);
@@ -314,8 +331,14 @@
     color: var(--pdm-way, currentcolor);
   }
 }
+@keyframes pdm-tick-again {
+  from,
+  40% {
+    color: var(--pdm-way, currentcolor);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .pdm-tick {
+  .pdm-tick[data-beat] {
     animation: none;
   }
 }
@@ -513,11 +536,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pdm-hit-live {
+  flex: none;
+  margin-inline-start: auto;
+}
 .pdm-hit-figures {
   display: flex;
-  flex: none;
   gap: 0.4375rem;
-  margin-inline-start: auto;
   font-weight: 400;
 }
 /* A widget head's own market search: its results lie over the window beside the field. */

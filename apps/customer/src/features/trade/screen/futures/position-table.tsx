@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import type { Column } from '@intafaced/ui/lit/templates';
-import { fmtPct, fmtPrice, UNKNOWN } from '../../../../data';
+import { fmtPct, fmtPrice } from '../../../../data';
 import { dec } from '../../../../data/decimal';
 import { displayAmount, displayCents, formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -11,6 +11,7 @@ import { rowTime } from '../../../../shared/time';
 import { useFreshAsOf } from '../../venue/shared-read';
 import type { VenueMarket, VenuePosition } from '../../venue-api';
 import { venueProtectCopy } from './venue-protect-copy';
+import { useAtMarks } from './at-mark';
 import { useBalance, useDeskView } from './desk-view';
 import { Explained } from './explained';
 import { signOf } from './history-tables';
@@ -62,7 +63,7 @@ export function StopCell({ stop, tick }: { stop: StopState; tick: string | null 
   const { t } = positionCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   const shown = useBalance();
-  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{UNKNOWN}</Explained>;
+  if (stop.kind === 'unread') return <Explained words={t('Stop unread')}>{t('Unknown')}</Explained>;
   if (stop.kind === 'none')
     return (
       <Explained words={t('No stop said')} as={<span className="pd-stop-none" />}>
@@ -194,7 +195,7 @@ function TotalsAsOf({ of }: { of: { asOf: string } | null }) {
 }
 
 export function PositionTotals({
-  rows,
+  rows: held,
   perps,
   hidden,
   at,
@@ -209,6 +210,7 @@ export function PositionTotals({
   const { t } = positionCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
+  const rows = useAtMarks(held);
   const unit = unitOf(rows, perps);
   if (!at) return null;
   const figure = (column: string, name: string, value: string | null, signed: boolean) =>

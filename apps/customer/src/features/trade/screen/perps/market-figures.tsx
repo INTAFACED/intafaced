@@ -23,7 +23,7 @@ export function TickPrice({ value }: { value: string | null }) {
     <span data-slot="price" className="lt-num" dir="ltr">
       {same}
       {moved === '' ? null : (
-        <span key={tick.count} className="pdm-tick" data-way={way ?? undefined}>
+        <span className="pdm-tick" data-way={way ?? undefined} data-beat={tick.count % 2}>
           {moved}
         </span>
       )}

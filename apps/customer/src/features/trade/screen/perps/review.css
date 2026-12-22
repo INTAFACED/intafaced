@@ -64,6 +64,10 @@
     text-align: end;
     overflow-wrap: anywhere;
   }
+  /* A value starts as a sentence does, whatever its words are used for elsewhere; a market keeps its own letters. */
+  & .lt-kv > div > dd:not([data-line='market'])::first-letter {
+    text-transform: uppercase;
+  }
   & .lt-kv > div > dd[data-line='builder-approval'] {
     text-align: start;
   }

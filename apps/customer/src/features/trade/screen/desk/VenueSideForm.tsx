@@ -32,7 +32,7 @@ import { AccessStep, focusMissingStep } from '../futures/AccessStep';
 import { deskCopy as signInCopy } from '../futures/desk-copy';
 import { usePublicStep } from '../../venue/public-reads';
 import { TicketSize } from '../futures/TicketSize';
-import { NO_EXIT, type ExitEntry, type ExitUnit, type SizeUnit } from '../futures/ticket-draft';
+import { NO_EXIT, useHeldWhile, type ExitEntry, type ExitUnit, type SizeUnit } from '../futures/ticket-draft';
 import { ticketEntryCopy } from '../futures/ticket-entry-copy';
 import type { ExitBasis, ExitKind } from '../futures/ticket-exits';
 import { shareOfSize, sizeOfShare, toCents } from '../futures/ticket-size';
@@ -70,6 +70,7 @@ import {
   type VenueSide,
 } from './venue-desk';
 import { priceStepOf } from '../perps/price-step';
+import { NO_STANDING, type StandingOrder } from '../perps/ticket-defaults';
 import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
@@ -102,6 +103,7 @@ export interface TicketHandle {
   key: (type: VenueOrderType, at: string, worst: string | null) => void;
   focus: () => void;
   sayMissing: () => void;
+  sizeKey: (at: number) => void;
 }
 
 type Live =
@@ -118,6 +120,8 @@ export interface DeskTicket {
   head: ReactNode;
   timing: ReactNode;
   more: ReactNode;
+  standing: StandingOrder;
+  onTyped: () => void;
 }
 
 const NO_EXITS: Readonly<Record<ExitKind, ExitEntry>> = { take_profit: NO_EXIT, stop_loss: NO_EXIT };
@@ -212,16 +216,24 @@ export function VenueSideForm({
     setTypedPrice(next);
     setOwnPrice(next !== '');
   };
-  const [amount, setAmount] = useState('');
+  const [typedAmount, setAmount] = useState('');
   const [chosenUnit, setUnit] = useState<SizeUnit | null>(null);
-  const unit = chosenUnit ?? sizeUnit;
-  const [shownUnit, setShownUnit] = useState<SizeUnit | null>(null);
+  const [pickedUnit, setShownUnit] = useState<SizeUnit | null>(null);
+  const [sizeTyped, setSizeTyped] = useState(false);
+  const [inSize, setInSize] = useState(false);
+  const standing = useHeldWhile(inSize, desk?.standing ?? NO_STANDING);
+  const defaultSize = sizeTyped ? null : standing.size;
+  const unit = defaultSize?.unit ?? chosenUnit ?? sizeUnit;
+  const shownUnit = pickedUnit ?? (standing.size && sizeTyped && unit !== 'share' ? unit : (standing.size?.unit ?? sizeUnit));
   const amountId = useId();
   const valueId = useId();
   const priceId = useId();
   const [asked, setAsked] = useState(false);
-  const [value, setValue] = useState('');
-  const [share, setShare] = useState('');
+  const [typedValue, setValue] = useState('');
+  const [typedShare, setShare] = useState('');
+  const amount = defaultSize ? (defaultSize.unit === 'base' ? defaultSize.amount : '') : typedAmount;
+  const value = defaultSize ? (defaultSize.unit === 'quote' ? defaultSize.amount : '') : typedValue;
+  const share = defaultSize ? (defaultSize.unit === 'share' ? defaultSize.amount : '') : typedShare;
   const [exitUnit, setExitUnit] = useState<ExitUnit>('price');
   const [exitEntries, setExitEntries] = useState(NO_EXITS);
   const [exitRaw, setExitRaw] = useState(NOTHING_TYPED);
@@ -287,7 +299,7 @@ export function VenueSideForm({
     setProblem(null);
   }
   const bookSide = side === 'buy' ? ask : bid;
-  const holdsPrice = inPrice || amount.trim() !== '' || value.trim() !== '' || share.trim() !== '';
+  const holdsPrice = inPrice || typedAmount.trim() !== '' || typedValue.trim() !== '' || typedShare.trim() !== '';
   if (desk && !holdsPrice && bookPrice !== null) setBookPrice(null);
   if (desk && holdsPrice && bookPrice === null && bookSide !== null) setBookPrice(bookSide);
   const price = desk && !ownPrice ? (bookPrice ?? bookSide ?? '') : typedPrice;
@@ -356,7 +368,7 @@ export function VenueSideForm({
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
 
-  const previewKey = owner && intent && signature ? `${keyOf(venue)}|${owner}|${signature}` : null;
+  const previewKey = owner && intent && signature && !defaultSize ? `${keyOf(venue)}|${owner}|${signature}` : null;
   const [answered, setAnswered] = useState<{ key: string; live: Live; done: boolean } | null>(null);
   const live: Live | null =
     previewKey === null || signature === null ? null : answered?.key === previewKey ? answered.live : { signature, state: 'checking' };
@@ -391,7 +403,14 @@ export function VenueSideForm({
   );
 
   const verb = side === 'buy' ? d('Buy asset', { asset: market.baseAsset }) : d('Sell asset', { asset: market.baseAsset });
-  const short = live?.state === 'ok' && live.signature === signature && balances ? lockShortfall(live.preview.value, balances) : null;
+  const lockAsset = side === 'buy' ? market.quoteAsset : market.baseAsset;
+  const defaultLock = defaultSize && sizedAmount ? (side === 'buy' ? valueOf(sizedAmount, sizedAt) : sizedAmount) : null;
+  const short =
+    live?.state === 'ok' && live.signature === signature && balances
+      ? lockShortfall(live.preview.value, balances)
+      : defaultLock && balances
+        ? lockShortfall({ lock: { asset: lockAsset, amount: defaultLock } }, balances)
+        : null;
   const refusedNow = live?.state === 'refused' && live.signature === signature;
   const spotOffer = side === 'buy' && market.kind === 'spot' && (spotRows !== null || accountMode.state === 'unknown');
   const tagBad = tagProblem(tag);
@@ -465,7 +484,8 @@ export function VenueSideForm({
     const answer = await venue.preview(owner, intent);
     if (!answer.ok)
       return setProblem(answer.code === BUILDER_FEE_BLANK ? v('Builder fee owner blank') : t('Not placeable', { detail: answer.message }));
-    if (balances && lockShortfall(answer.data.value, balances)) return;
+    const lacking = balances && lockShortfall(answer.data.value, balances);
+    if (lacking) return setProblem(notEnoughFree(lacking));
     const legs = await exitLegs(intent, exits.exits);
     if ('problem' in legs) return setProblem(legs.problem);
     setMoved(false);
@@ -480,17 +500,21 @@ export function VenueSideForm({
   }
 
   const typeInCoins = (size: string) => {
+    setSizeTyped(size !== '');
     setUnit('base');
     setValue('');
     setShare('');
     setAmount(size);
   };
-  const take = ({ type: kind, price: at, amount: size, worst: worstNow, atOnce = null }: TicketPick): Promise<void> | undefined => {
+  const take = (
+    { type: kind, price: at, amount: size, worst: worstNow, atOnce = null }: TicketPick,
+    ownDefault = false,
+  ): Promise<void> | undefined => {
     setPrice(kind === 'limit' ? at : '');
     setResult(null);
     setProblem(null);
     if (size.trim() === '' && desk) return;
-    typeInCoins(size);
+    if (!ownDefault) typeInCoins(size);
     if (size.trim() === '') return;
     const basis = { ...exitBasis, entry: kind === 'limit' ? at.trim() || null : (ask ?? worstNow), size };
     const wanted = exitsOn(basis, kind === 'limit' ? basis.entry : worstNow);
@@ -517,16 +541,20 @@ export function VenueSideForm({
     void reviewOf(order, null, wanted.exits);
   };
   useImperativeHandle(handle, () => ({
-    pick: take,
+    pick: (picked) => take(picked),
     key(kind, at, worstNow) {
       const sized = boughtAt(sizingAt(kind, at, worstNow)) ?? sharedAt(sizingAt(kind, at, worstNow));
       if (sized && !sized.ok) return setPrice(kind === 'limit' ? at : '');
-      take({ type: kind, price: at, amount: sized ? sized.size : amount, worst: worstNow });
+      take({ type: kind, price: at, amount: sized ? sized.size : amount, worst: worstNow }, defaultSize !== null);
     },
     focus: () => document.getElementById(unit === 'quote' && !desk ? valueId : amountId)?.focus(),
     sayMissing() {
       sayWhatIsMissing();
       focusMissingStep(document.getElementById(`dk-reason-${side}`)?.closest('form') ?? null);
+    },
+    sizeKey(at) {
+      const size = standing.keys.amounts[at];
+      if (size !== undefined && !(standing.keys.unit === 'share' && largest === null)) typeSize(standing.keys.unit, size);
     },
     price(at: string) {
       setPrice(at);
@@ -605,6 +633,7 @@ export function VenueSideForm({
     setResult(answer);
     if (!keepsDraft(answer) || refusedAtHeldWorst(answer)) draft?.settle(order.clientOrderKey);
     onPlaced(order, answer, tag.trim());
+    emptyOnceAccepted(answer);
   }
 
   async function confirm() {
@@ -669,6 +698,7 @@ export function VenueSideForm({
     setResult(answer);
     if ('expireAt' in terms || !keepsDraft(answer) || answer.kind === 'unknown') draft?.settle(order.clientOrderKey);
     onPlaced(placed, answer, tag.trim());
+    emptyOnceAccepted(answer);
   }
 
   const saysOf = (size: string, worth: string) => ({
@@ -677,7 +707,7 @@ export function VenueSideForm({
     value: displayCents(worth),
     quote: market.quoteAsset,
   });
-  const clearTicket = () => {
+  const nothingAsked = () => {
     typeInCoins('');
     setPrice('');
     setExitEntries(NO_EXITS);
@@ -686,8 +716,14 @@ export function VenueSideForm({
     setAsked(false);
     setTag('');
     setOwnId('');
+  };
+  const clearTicket = () => {
+    nothingAsked();
     setResult(null);
     setProblem(null);
+  };
+  const emptyOnceAccepted = (answer: ActionResult) => {
+    if (desk && answer.kind === 'outcome' && answer.outcome.accepted) nothingAsked();
   };
   const edit = (apply: () => void) => {
     apply();
@@ -695,6 +731,16 @@ export function VenueSideForm({
     setResult(null);
     setProblem(null);
   };
+
+  const typeSize = (as: SizeUnit, text: string) =>
+    edit(() => {
+      desk?.onTyped();
+      setSizeTyped(text !== '' || standing.size !== null);
+      setUnit(as);
+      setAmount(as === 'base' ? text : '');
+      setValue(as === 'quote' ? text : '');
+      setShare(as === 'share' ? text : '');
+    });
 
   const named = (
     <>
@@ -916,7 +962,7 @@ export function VenueSideForm({
     const worth = sizedAmount ? valueOf(sizedAmount, type === 'limit' ? price : (bookSide ?? worst)) : null;
     const shareNow = sizedAmount ? shareOfSize(sizedAmount, largest) : null;
     const shareProblem =
-      shared && !shared.ok && share.trim() !== ''
+      shared && !shared.ok && share.trim() !== '' && !(defaultSize && (shared.reason === 'unread' || shared.reason === 'none'))
         ? shared.reason === 'unread'
           ? s('Share unread', { base: market.baseAsset, quote: market.quoteAsset })
           : shared.reason === 'none'
@@ -934,7 +980,7 @@ export function VenueSideForm({
           : parseAmount(largest) === 0n
             ? s('Nothing free', { asset: side === 'buy' ? market.quoteAsset : market.baseAsset })
             : e('Size blank', { size: balance(displayAmount(largest)), base: market.baseAsset }));
-    const sizeName = (shownUnit ?? sizeUnit) === 'quote' ? valueLabel : d('Amount');
+    const sizeName = shownUnit === 'quote' ? valueLabel : d('Amount');
     return (
       <form
         data-testid="dk-form"
@@ -950,27 +996,23 @@ export function VenueSideForm({
           <TicketSize
             id={amountId}
             market={market}
-            unit={shownUnit ?? sizeUnit}
+            unit={shownUnit}
             typedIn={unit}
             typed={unit === 'share' ? share : unit === 'quote' ? value : amount}
             shown={{ base: sizedAmount, quote: comes === null ? '' : toCents(comes), share: shareNow ?? '' }}
             share={unit === 'share' ? share : shareNow}
+            keys={standing.keys}
+            standing={defaultSize !== null}
             sharesReady={largest !== null}
             reduceOnly={false}
             readOnly={false}
             errorId={shareProblem ? `${amountId}-problem` : undefined}
+            saysId={`${amountId}-says`}
             labels={{ size: sizeName, share: s('Share label', { size: d('Amount') }) }}
             places={{ base: amountPlaces, quote: pricePlaces, share: SHARE_PLACES }}
             onUnit={setShownUnit}
-            onType={(next, text) =>
-              edit(() => {
-                setUnit(next);
-                setAmount(next === 'base' ? text : '');
-                setValue(next === 'quote' ? text : '');
-                setShare(next === 'share' ? text : '');
-              })
-            }
-            onFocusChange={() => undefined}
+            onType={typeSize}
+            onFocusChange={setInSize}
           />
           {shareProblem ? (
             <p className="lt-note lt-note-bad" role="alert" id={`${amountId}-problem`} data-testid="venue-ticket-share-problem">
@@ -982,8 +1024,16 @@ export function VenueSideForm({
             <p
               className="lt-note pdt-size-says"
               data-testid={bought?.ok ? 'perps-ticket-value-size' : 'perps-ticket-size-says'}
+              id={`${amountId}-says`}
               data-size={sizedAmount || undefined}
+              data-default={defaultSize ? '' : undefined}
             >
+              {defaultSize ? (
+                <>
+                  <strong>{e('Size is default')}</strong>
+                  {' · '}
+                </>
+              ) : null}
               {sizeSays}
             </p>
           )}
@@ -1015,6 +1065,7 @@ export function VenueSideForm({
               }}
               onValueChange={(next) =>
                 edit(() => {
+                  desk.onTyped();
                   setTypedPrice(next);
                   setOwnPrice(true);
                 })

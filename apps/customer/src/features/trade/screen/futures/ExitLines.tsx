@@ -18,6 +18,7 @@ import { exitMoved, withAcceptedMoves } from './accepted-moves';
 import { useNewStop } from './use-new-stop';
 import type { ChartOrderHost } from '../../../charts';
 import { pricePane } from '../../../charts';
+import { AtMark } from './at-mark';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { closableSize, exitOf, netAt, openingStop, rAt, samePrice, stopPricesOf, type FeeBasis } from './exit-figures';
@@ -73,7 +74,7 @@ const deviceStore = (): Storage | null => {
 };
 
 export interface ExitLinesProps {
-  entry?: ChartOrderLine['entry'];
+  entryOf?: (held: VenuePosition) => ChartOrderLine['entry'];
   host: ChartOrderHost | null;
   market: VenueMarket;
   owner: string;
@@ -87,7 +88,7 @@ export interface ExitLinesProps {
 }
 
 export function ExitLines({
-  entry,
+  entryOf,
   host,
   market,
   owner,
@@ -103,7 +104,7 @@ export function ExitLines({
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
   const onDesk = useOnDesk();
-  const tag = onDesk ? entry : undefined;
+  const tag = onDesk && position ? entryOf?.(position) : undefined;
   const bar = useOpenBar(onDesk ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
@@ -445,7 +446,14 @@ export function ExitLines({
                     <span>
                       {tag.side} {tag.size}
                     </span>
-                    {tag.result && <span data-sign={tag.result.startsWith('-') ? 'down' : 'up'}>{tag.result}</span>}
+                    {tag.result && (
+                      <AtMark position={position}>
+                        {(at) => {
+                          const result = entryOf?.(at)?.result;
+                          return <span data-sign={result?.startsWith('-') ? 'down' : 'up'}>{result}</span>;
+                        }}
+                      </AtMark>
+                    )}
                   </span>
                 ) : (
                   t('Entry line', { price: priceAtTick(position.entryPrice, market.tickSize) })

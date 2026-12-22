@@ -552,6 +552,40 @@
 .pd [data-testid='perps-ticket'] .pdt-size:has(select) > .lt-field:first-child input {
   padding-inline-end: 4.5rem;
 }
+.pd .pdt-session {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  margin: 0;
+  padding: 0 0 0.375rem;
+  border: 0;
+  border-block-end: 1px solid var(--lit-line);
+  background: none;
+}
+.pd .pdt-session button {
+  min-block-size: 1.75rem;
+}
+.pd .pdt-session:not(:has(> :is([data-session='none'], [data-session='ending']))) > p {
+  grid-column: 1 / -1;
+}
+.pd .pdt-session > :is(p:not([data-session]), a) {
+  grid-column: 1 / -1;
+}
+.pd .pdt-session p {
+  margin: 0;
+  color: var(--lit-text-2);
+}
+.pd .pdt-session p.lt-refusal {
+  color: var(--lit-down-text);
+}
+.pd .pdt-session-keys {
+  display: flex;
+  gap: 0.375rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-size[data-default] > .lt-field:first-child input {
+  color: var(--lit-text-2);
+}
 .pd [data-testid='perps-ticket'] .pdt-size > .lt-field + .lt-field > span {
   position: absolute;
   inline-size: 0.0625rem;
