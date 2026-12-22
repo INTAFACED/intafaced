@@ -11,6 +11,7 @@ export type StudyKind =
   | 'volume'
   | 'volume-delta'
   | 'volume-profile'
+  | 'candle-profile'
   | 'obv'
   | 'mfi'
   | 'rsi'
@@ -58,6 +59,7 @@ export interface StudyDef {
   aliases: readonly string[];
   inputs: readonly InputDef[];
   needs: 'bars' | 'tape' | 'higher' | 'funding' | 'served';
+  about?: string;
 }
 
 export const RATING_SIGNALS = [
@@ -77,6 +79,8 @@ export const weightKey = (id: string): string => `w${id.charAt(0).toUpperCase()}
 const period = (key: string, label: string, value: string): InputDef => ({ key, label, kind: 'period', default: value });
 const value = (key: string, label: string, usual: string): InputDef => ({ key, label, kind: 'number', default: usual });
 const source: InputDef = { key: 'source', label: 'Source', kind: 'source', default: 'close' };
+
+const PROFILE_COUNT = "An estimate: each visible candle's volume is spread evenly from its low to its high.";
 
 export const STUDIES: readonly StudyDef[] = [
   {
@@ -186,6 +190,16 @@ export const STUDIES: readonly StudyDef[] = [
     aliases: ['profile', 'volume by price', 'poc'],
     inputs: [{ key: 'bins', label: 'Price bins', kind: 'period', default: '24' }],
     needs: 'tape',
+  },
+  {
+    kind: 'candle-profile',
+    name: 'Volume profile from candles',
+    short: 'Profile (estimate)',
+    category: 'volume',
+    aliases: ['profile', 'volume by price', 'poc', 'visible range', 'vpvr', 'value area'],
+    inputs: [period('rows', 'Price rows', '48')],
+    needs: 'bars',
+    about: PROFILE_COUNT,
   },
   {
     kind: 'obv',
