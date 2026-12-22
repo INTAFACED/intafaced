@@ -876,6 +876,7 @@
   }
   .pnl-coin {
     display: inline-flex;
+    vertical-align: middle;
     align-items: center;
     gap: var(--app-sp-2);
     color: var(--app-text-1);
@@ -886,6 +887,7 @@
     text-decoration: underline;
   }
   .pnl-rank {
+    vertical-align: middle;
     margin-inline-start: var(--app-sp-2);
     padding-inline: var(--app-sp-1);
     border: var(--app-hairline) solid var(--app-line-2);

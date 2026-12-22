@@ -372,7 +372,7 @@ export function DeskEmpty({
   );
   return (
     <>
-      <Workspace label={t('Activity')} side={side} sideLabel={t('Next')} testId="money-desk">
+      <Workspace label={t('Activity')} side={side} sideLabel={t('Next')} testId="if-money">
         {summary}
         {notice}
         {arriving ? (
