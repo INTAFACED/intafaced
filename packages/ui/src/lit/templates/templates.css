@@ -1815,8 +1815,9 @@ button.lt-tab:focus-visible {
   cursor: grabbing;
 }
 /* The handle may be shorter than its words (a head padded to the redesign's measures): the ring goes round the head. */
-.lt-dialog-move:focus-visible {
+.lt-sheet-head > .lt-dialog-move:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 .lt-sheet-head:has(> .lt-dialog-move:focus-visible) {
   outline: 2px solid var(--lit-focus);
@@ -2856,6 +2857,24 @@ button.lt-tab:focus-visible {
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='4'],
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='5'] {
   background: color-mix(in srgb, var(--lit-accent) 38%, transparent);
+}
+
+/* On desktop the accent is the main action's colour, so a part takes a colour of its own (desktop-look.test.ts holds it). */
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='0'] {
+  background: color-mix(in srgb, var(--lit-link-1) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='1'] {
+  background: color-mix(in srgb, var(--lit-link-3) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='2'] {
+  background: color-mix(in srgb, var(--lit-link-2) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='3'] {
+  background: color-mix(in srgb, var(--lit-link-4) 80%, transparent);
+}
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='4'],
+:root[data-product='desktop'] :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='5'] {
+  background: color-mix(in srgb, var(--lit-text-1) 48%, transparent);
 }
 
 /* Figures are isolated left-to-right (a minus sign and currency stay in place) but sit where the page's text starts. */

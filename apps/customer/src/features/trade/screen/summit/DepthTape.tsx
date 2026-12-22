@@ -14,7 +14,7 @@ import { TAPE_FLOORS, TAPE_LARGE, readTapeChoice, type TapeChoice } from './dept
 import { depthCopy } from './depth-copy';
 import { stepFocus, usePaced, usePointed, usePricePicks, type PricePick } from './depth-hooks';
 import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
-import { placesFor, sizeWords, turnOf } from './depth-rows';
+import { placesFor, sizeWords } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
 import '../perps/depth.css';
 
@@ -170,7 +170,6 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
   ];
   const floorWords = choice.from === null ? t('All trades') : t('From value', { value: short(choice.from), quote });
   const lastTrade = trades?.[0] ?? null;
-  const turn = turnOf(trades?.map((trade) => trade.price) ?? []);
 
   return (
     <aside
@@ -205,17 +204,11 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
         />
       </div>
       <p className="dp-middle" data-testid="perps-tape-summary">
-        <span className="dp-last" data-direction={turn}>
+        <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           <strong data-testid="perps-tape-last">
             {lastTrade ? displayAmount(lastTrade.price, pricePlaces) : t(trades || tape.failure ? 'No last' : 'Not known')}
           </strong>
-          {lastTrade ? (
-            <>
-              <span aria-hidden="true">{DIRECTION_GLYPH[turn]}</span>
-              <span className="lit-sr"> {t(turn === 'up' ? 'Last up' : turn === 'down' ? 'Last down' : 'Last same')}</span>
-            </>
-          ) : null}
         </span>
         {listed.length > 0 ? (
           <span

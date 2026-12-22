@@ -53,6 +53,7 @@ const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
 const preview = vi.fn();
 const bestPrices = vi.fn();
+const run = vi.fn();
 const read = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
 const bookRead = (symbol: string) => ({
   asOf: ASOF,
@@ -79,6 +80,7 @@ beforeEach(() => {
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({ ok: true, data: bookRead(symbol) }));
+  run.mockReset();
   preview.mockReset();
   preview.mockImplementation(async (_owner: string, intent: { symbol: string }) => ({
     ok: true,
@@ -129,7 +131,7 @@ function show(symbol = 'BTC-PERP') {
           openOrders: read([]),
           fills: read([]),
         }}
-        actions={{ run: vi.fn(), resend: vi.fn() }}
+        actions={{ run, resend: vi.fn() }}
         api={{
           preview,
           bestPrices,
@@ -256,6 +258,31 @@ describe('the draft', () => {
     expect(kept()).toEqual(['Short', '91000', '0.02', '93000']);
   });
 
+  // Catches: a sent order coming back filled in after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
+  it.each([
+    [
+      'accepted',
+      { kind: 'outcome', outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF }, clientOrderId: null },
+      '',
+    ],
+    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ''],
+    ['turned down in the wallet', { kind: 'rejected' }, '0.02'],
+  ])('is kept only while its order is not sent: %s', async (_says, answer, sizeAfter) => {
+    run.mockResolvedValue(answer);
+    show();
+    await type(size(), '0.02');
+    await press('Review long');
+    await press('Open long', review()!);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(size().value).toBe('0.02');
+    books['BTC-PERP'] = { bid: '90090', ask: '90100' };
+    await act(async () => price().focus());
+    await act(async () => price().blur());
+    leave();
+    show();
+    expect(size().value).toBe(sizeAfter);
+  });
+
   // Catches: Tab through the price freezing it at the book of that moment, so the order goes at a price nobody chose.
   it('a price only tabbed through goes on following the book, and never moves while the caret is in it', async () => {
     show();
@@ -373,6 +400,30 @@ describe('a mistake', () => {
     await type(exit('stop_loss'), '88000');
     await press('Review long');
     expect(line('stop_loss').dataset.price).toBe('88000');
+  });
+
+  // Catches: Review doing nothing and saying nothing on a phone, whose exit boxes keep any text a keyboard or a paste puts in them.
+  it('on a phone, an exit that is not a number says so when Review is pressed, and nothing is sent', async () => {
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
+    try {
+      show();
+      const box = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+      await type(price(), '90000');
+      await type(size(), '0.01');
+      for (const name of ['Stop loss (optional)', 'Take profit (optional)']) {
+        await type(box(name), 'abc');
+        await press('Review long');
+        expect(at('venue-ticket')!.textContent, name).toContain('Not a number we can read');
+        expect(box(name).value).toBe('abc');
+        await type(box(name), '');
+      }
+      expect(preview).not.toHaveBeenCalled();
+      await press('Review long');
+      expect(review()).not.toBeNull();
+    } finally {
+      leave();
+      vi.unstubAllGlobals();
+    }
   });
 
   // Catches: a price, size or exit the venue would refuse explained at the foot of the ticket, or only after the entry is placed.

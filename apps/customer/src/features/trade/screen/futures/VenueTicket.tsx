@@ -211,7 +211,7 @@ export function Ticket({
   } | null>(null);
   const desktop = useAppProduct() === 'desktop';
   const offersLimit = market.orderTypes.includes('limit');
-  const { draft, edit, touched } = useTicketDraft(
+  const { draft, edit, sent, touched } = useTicketDraft(
     owner,
     `${status.venue.id}:${market.symbol}`,
     blankDraft(offersLimit || !market.orderTypes.includes('market') ? 'limit' : 'market', market.quoteAsset),
@@ -222,6 +222,7 @@ export function Ticket({
   const typedPrice = draft.price;
   const unit = draft.unit ?? (view.orders?.sizeUnit === 'quote' ? 'quote' : 'base');
   const limitTif = ticketTimeInForce(draft.tif ?? chosenTif, view.orders, market.timeInForce);
+  const ownTif = limitTif !== ticketTimeInForce(null, view.orders, market.timeInForce);
   useWhenSet(draft.tif !== null && draft.tif !== chosenTif ? draft.tif : null, chooseTif);
   const e = ticketEntryCopy.useCopy().t;
   const [attached, setAttached] = useState<Attached | null>(null);
@@ -296,7 +297,8 @@ export function Ticket({
   const [last, setLast] = useState<ActionResult | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
   const notices = useToastIfAny();
-  const answered = (answer: ActionResult) => {
+  const answered = (answer: ActionResult, partlySent = false) => {
+    if (partlySent || answer.kind === 'unknown' || (answer.kind === 'outcome' && answer.outcome.accepted)) sent();
     setLast(answer);
     notices?.add({ title: outcomeText(v, answer) });
   };
@@ -1091,7 +1093,7 @@ export function Ticket({
     const { answer, legs } = await sendReviewed(splitReview);
     sending.current = false;
     setSplitResult(answer);
-    answered(answer);
+    answered(answer, legs.length > 0);
     account.reload();
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
     if (!accepted && legs.length === 0) return;
@@ -1863,7 +1865,7 @@ export function Ticket({
                 clearChecks();
               }}
             />
-            {desktop ? null : <p className="lt-note">{t('Ticket time in force default')}</p>}
+            {desktop && !ownTif ? null : <p className="lt-note">{t('Ticket time in force default')}</p>}
           </div>
         ) : null}
         {type === 'limit' && (band || !desktop) ? (
