@@ -14,12 +14,11 @@ const tell = (event: LinkEvent) => {
 };
 
 function start(): () => void {
-  let seenAt: number | null = null;
+  let seenAt = Date.now();
   const look = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    const now = Date.now();
-    const away = seenAt === null ? 0 : now - seenAt;
-    seenAt = now;
+    const away = Date.now() - seenAt;
+    seenAt = Date.now();
     if (away >= SLEPT_MS) tell('woke');
   };
   const timer = setInterval(look, TICK_MS);
