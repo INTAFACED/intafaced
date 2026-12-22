@@ -457,35 +457,65 @@
     font-size: 12px;
   }
   & .finder-foot {
+    justify-content: space-between;
     background: transparent;
     border: 0;
-    padding-inline: var(--app-cmd-sp-foot);
+    padding: var(--app-cmd-sp-hair) 0 var(--app-sp-2);
     block-size: var(--app-cmd-foot-h);
   }
-  & .finder-pane {
-    gap: 0;
-    position: absolute;
-    z-index: 2;
-    inset-inline-end: var(--app-sp-2);
-    inset-block-end: var(--app-sp-2);
+  & .finder-tools > :only-child {
+    margin-inline-start: auto;
+  }
+  & .finder-capsule,
+  & .finder-mark {
+    background: var(--ink-bar);
+    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
+  }
+  & .finder-mark {
+    display: grid;
+    place-items: center;
+    inline-size: var(--app-cmd-key-h);
+    min-inline-size: var(--app-cmd-key-h);
+    min-block-size: var(--app-cmd-key-h);
+    padding: 0;
+    border-radius: 50%;
+    color: var(--app-text-1);
+  }
+  & .finder-capsule {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-block-size: var(--app-cmd-key-h);
+    padding-inline: var(--app-cmd-sp-14);
+    gap: var(--app-cmd-sp-18);
+    border-radius: var(--app-r-sheet);
+    font-size: var(--app-t-label);
+  }
+  & .finder-pane,
+  & .finder-pane[open] {
+    display: block;
     padding: 0;
     overflow: visible;
+    max-block-size: none;
   }
   & .finder-pane summary {
     display: flex;
     align-items: center;
     gap: var(--app-sp-2);
     min-block-size: var(--app-cmd-key-h);
-    padding: var(--app-cmd-sp-foot) var(--app-sp-3);
-    border-radius: var(--app-r-sheet);
-    background: var(--ink-bar);
-    box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
+    padding: 0;
     font-size: var(--app-t-label);
+  }
+  & .finder-away {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
   }
   & .finder-actions {
     position: absolute;
+    z-index: 3;
     inset-inline-end: 0;
-    inset-block-end: var(--app-cmd-sp-menu);
+    inset-block-end: 0;
     inline-size: 350px;
     border-radius: var(--app-cmd-r-menu);
     padding: var(--app-cmd-sp-10);
@@ -501,7 +531,7 @@
   & .finder-actions:has(.finder-menu) {
     display: flex;
     flex-direction: column;
-    max-block-size: min(400px, 74dvh);
+    max-block-size: min(440px, 74dvh);
     padding: 6px;
     overflow: hidden;
   }
@@ -533,22 +563,42 @@
   & .finder-menu__row[aria-selected='true'] {
     background: #f6faf81c;
   }
-  & .finder-menu ~ .app-lines {
+  & .finder-facts {
     flex: none;
-    margin-block-start: 6px;
-    padding: 6px 10px 2px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 6px 0 0;
+    padding: 8px 10px 2px;
     border-block-start: 1px solid var(--app-line);
     font-size: 12px;
+    line-height: 16px;
+  }
+  & .finder-facts dt {
+    color: var(--app-text-3);
+  }
+  & .finder-facts dd {
+    margin: 0;
   }
   & .finder-menu__field {
     flex: none;
     margin-block-start: 6px;
-    padding: 9px 10px 5px;
+    padding: 9px 10px 7px;
     border-block-start: 1px solid var(--app-line);
   }
   & .finder-menu__field input {
     inline-size: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+    color: var(--app-text-1);
     font-size: 13px;
+  }
+  & .finder-menu__field input::placeholder {
+    color: var(--app-text-3);
+    opacity: 1;
   }
   & .finder-keys {
     display: grid;
@@ -567,9 +617,6 @@
   }
   & .finder-actions :is(a, button):is(:hover, :focus-visible) {
     background: var(--app-cmd-menu-on);
-  }
-  & .finder-body:has(.finder-pane) + .finder-foot {
-    padding-inline-end: 132px;
   }
   & .finder-foot__go {
     color: var(--app-text-1);
