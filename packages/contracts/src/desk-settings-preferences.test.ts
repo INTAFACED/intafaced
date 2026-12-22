@@ -14,7 +14,7 @@ import {
 const key = (code: string, shift = false, alt = false) => ({ code, shift, alt });
 
 describe('the desk keys a person can change', () => {
-  it('starts every action on its key today, each one it may take and held by it alone', () => {
+  it('starts every action on its key today, each one it may take and held by it alone, and the two that close or cancel on none', () => {
     expect(DESK_KEY_DEFAULTS).toEqual({
       buyMarket: key('KeyB'),
       sellMarket: key('KeyS'),
@@ -22,15 +22,19 @@ describe('the desk keys a person can change', () => {
       sellLimit: key('KeyS', true),
       focusSize: key('KeyQ', true),
       flatten: key('KeyF'),
+      closePosition: null,
+      cancelOrders: null,
       settings: key('Comma'),
       previousLayout: key('ArrowLeft', false, true),
       nextLayout: key('ArrowRight', false, true),
       newLayout: key('KeyN', false, true),
     });
     for (const action of DESK_KEY_ACTIONS) {
-      expect(deskKeyRefusal(action, DESK_KEY_DEFAULTS[action])).toBeNull();
-      expect(deskKeyHolder(undefined, action, DESK_KEY_DEFAULTS[action])).toBeNull();
-      expect(boundKey(undefined, action)).toEqual(DESK_KEY_DEFAULTS[action]);
+      const start = DESK_KEY_DEFAULTS[action];
+      expect(boundKey(undefined, action)).toEqual(start);
+      if (!start) continue;
+      expect(deskKeyRefusal(action, start)).toBeNull();
+      expect(deskKeyHolder(undefined, action, start)).toBeNull();
     }
   });
 
@@ -39,6 +43,16 @@ describe('the desk keys a person can change', () => {
     expect(boundKey(keys, 'buyMarket')).toEqual(key('KeyJ'));
     expect(boundKey(keys, 'sellLimit')).toBeNull();
     expect(boundKey(keys, 'flatten')).toEqual(key('KeyF'));
+  });
+
+  // Catches: keys saved before the close and cancel actions existed refused or rewritten, so a person's own keys are lost; the schema's type cannot say what an older record held.
+  it('reads keys saved before an action existed as they were, with that action on no key', () => {
+    const saved = { keys: { bound: { buyMarket: key('KeyJ'), flatten: null } } };
+    const read = deskSettingsValueSchema.parse(saved);
+    expect(read).toEqual(saved);
+    expect(boundKey(read.keys, 'closePosition')).toBeNull();
+    expect(boundKey(read.keys, 'cancelOrders')).toBeNull();
+    expect(deskKeyHolder(read.keys, 'closePosition', key('KeyJ'))).toBe('buyMarket');
   });
 
   it('names why an action cannot take a key', () => {

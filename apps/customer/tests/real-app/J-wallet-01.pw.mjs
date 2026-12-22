@@ -10,6 +10,7 @@ import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { fundAtPartner, holdAtPartner, setPartner } from './partner.mjs';
 import {
   continueInWallet,
+  pressWithdraw,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -688,7 +689,7 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
     await desk.goto(DESK);
     await expect(desk.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
     await connectWhenAsked(desk, desk.getByTestId('venue-wallet-address').filter({ hasText: new RegExp(owner, 'i') }));
-    const panel = desk.getByRole('region', { name: /venue account/i });
+    const panel = desk.locator('section[data-type]', { has: desk.getByTestId('venue-account') });
     const placesOf = (scope) =>
       scope
         .getByRole('term')
@@ -713,7 +714,7 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
 
     // The venue withdrawal: the same row and precision; one place finer is refused before the step-up, and an amount at
     // the list's precision goes on to it.
-    await panel.getByRole('button', { name: /^Withdraw/ }).click();
+    await pressWithdraw(panel);
     const withdraw = desk.getByRole('dialog', { name: /withdraw/i });
     const amount = withdraw.getByRole('textbox', { name: `Amount (${route.asset})`, exact: true });
     await expect(amount).toBeVisible();

@@ -48,7 +48,8 @@ for (const { width, height } of [
         }),
       );
       expect(radios.length).toBeGreaterThan(1);
-      for (const one of radios) expect([one.size, one.round, one.still, one.hidden, one.words]).toEqual([[13, 13], true, true, true, 24]);
+      const tall = group === groups[2] ? 32 : 24;
+      for (const one of radios) expect([one.size, one.round, one.still, one.hidden, one.words]).toEqual([[13, 13], true, true, true, tall]);
       expect(radios.filter((one) => one.checked)).toHaveLength(1);
       expect(new Set(radios.map((one) => one.look)).size, JSON.stringify(radios)).toBe(1);
     }
