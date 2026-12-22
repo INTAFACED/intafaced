@@ -15,6 +15,7 @@ export type ApprovalEndpoint =
   | '/api/accounts/selfies'
   | '/api/accounts/kyc-approve'
   | '/api/accounts/tier'
+  | '/api/accounts/limits'
   | '/api/accounts/holds'
   | '/api/ledger-freeze'
   | '/api/ledger-reconciliation/run'

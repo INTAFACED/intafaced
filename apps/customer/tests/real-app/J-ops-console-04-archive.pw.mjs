@@ -267,6 +267,10 @@ test('J-ops-console-04 #10 archive only a closed customer, then every edit contr
   await fillHold(a);
   await expect(a.getByTestId('hold-place-why')).toContainText('identity.account_archived');
   await expect(a.getByTestId('hold-place').getByRole('button', { name: 'Place the hold' })).toBeDisabled();
+  // Limit overrides: no override form is drawn, and the panel says why.
+  const limits = a.getByTestId('account-limits');
+  await expect(limits).toContainText('identity.account_archived');
+  await expect(limits.locator('#limit-asset')).toHaveCount(0);
   // Freeze and unfreeze: the record is closed and restricted, so the restrict form is not offered, and the unfreeze desk is
   // drawn switched off, saying identity.account_archived (#6981); the read-only note names both.
   await expect(a.getByTestId('account-readonly-note')).toContainText('cannot be frozen, unfrozen');

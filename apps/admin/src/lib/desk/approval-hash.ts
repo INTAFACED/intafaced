@@ -92,6 +92,16 @@ export function payloadHashFor(request: DeskRequest): string {
       return shaIdentity(request.userId, { action: 'archive', reasonCode: request.reasonCode, reason: request.reason });
     case 'identity.account.tier_move':
       return shaIdentity(request.userId, { action: 'tier_move', tierId: request.tierId, reason: request.reason });
+    case 'identity.account.limit_override':
+      return shaIdentity(request.userId, {
+        action: 'limit_override',
+        rail: request.rail,
+        assetId: request.assetId,
+        perTx: request.perTx ?? '',
+        rolling24h: request.rolling24h ?? '',
+        expiresAt: request.expiresAt,
+        reason: request.reason,
+      });
     case 'bank.card.status':
       return shaBank('bank.ops.setCardStatus', { cardId: request.cardId, status: request.status });
     case 'bank.card.funding':
@@ -244,6 +254,15 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
     case 'identity.account.tier_move':
       return {
         actionType: 'identity.account_tier_move',
+        targetService: 'svc-identity',
+        targetId: request.userId,
+        expectedVersion: request.version,
+        payloadHash,
+        policyVersion: 'v1',
+      };
+    case 'identity.account.limit_override':
+      return {
+        actionType: 'identity.change_limit',
         targetService: 'svc-identity',
         targetId: request.userId,
         expectedVersion: request.version,
