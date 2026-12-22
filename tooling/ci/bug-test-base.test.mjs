@@ -201,7 +201,6 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'services/svc-protocol/test/forge/X.t.sol',
     'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
-    'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
     'tooling/ci/test-catches.json',
     'apps/customer/src/features/trade/screen/perps/testing/desk-render.test-util.tsx',
@@ -225,10 +224,6 @@ test('test paths stay at the head; everything else goes back to the base', () =>
 test('how each test runs here, and the kinds named as a gap', () => {
   assert.equal(kindOf('tooling/ci/a.test.mjs', "import { test } from 'node:test';", {}), 'node');
   assert.equal(kindOf('packages/a/src/a.test.ts', "import { it } from 'vitest';", { scripts: { test: 'vitest run' } }), 'vitest');
-  assert.equal(
-    kindOf('apps/customer/src/a.test.tsx', '', { scripts: { test: 'node ../../tooling/vitest/run-all.mjs vite.config.ts' } }),
-    'vitest',
-  );
   assert.match(kindOf('apps/customer/tests/real-app/J-x.pw.mjs', '', {}).gap, /real-app journey test/);
   assert.match(kindOf('crates/a/tests/it.rs', '', {}).gap, /Rust/);
   assert.match(kindOf('services/svc-protocol/test/forge/X.t.sol', '', {}).gap, /forge test.*CI's forge job runs it on the head/);
@@ -240,10 +235,6 @@ test('how each test runs here, and the kinds named as a gap', () => {
   assert.equal(kindOf('packages/sbe-codec/src/main/java/io/intafaced/sbe/SbeCodec.java', '', {}), null);
   assert.match(kindOf('apps/invitation/a.test.js', '', { scripts: { test: 'node a.golden.js' } }).gap, /neither vitest nor node:test/);
   assert.equal(kindOf('tooling/ci/fixtures/case.json', '', {}), null);
-  assert.deepEqual(vitestConfigs('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), [
-    'vite.config.ts',
-    'vitest.render.config.ts',
-  ]);
   assert.deepEqual(vitestConfigs('vitest run'), [null]);
   assert.deepEqual(vitestConfigs('vitest run --config vitest.unit.config.ts'), ['vitest.unit.config.ts']);
 });
@@ -1378,14 +1369,7 @@ test('a later check replayed on the found commit: shown when it fails there and 
     const both = replay(found);
     assert.equal(both.status, 1, both.stdout);
     assert.match(both.stdout, /::error::.*does not pass on main/);
-    const job = [
-      'ci/bug-test-base.mjs',
-      'ci/bug-test-base-reporter.mjs',
-      'ci/github-fetch.mjs',
-      'ci/api-budget.mjs',
-      'ci/api-count.mjs',
-      'vitest/run-all.mjs',
-    ];
+    const job = ['ci/bug-test-base.mjs', 'ci/bug-test-base-reporter.mjs', 'ci/github-fetch.mjs', 'ci/api-budget.mjs', 'ci/api-count.mjs'];
     r.commit(
       {
         ...Object.fromEntries(job.map((p) => [`tooling/${p}`, readFileSync(join(SCRIPT, '..', '..', p), 'utf8')])),
