@@ -4,7 +4,7 @@ import '@intafaced/ui/app/rooms/ticket.css';
 import { useFormMarkets, type FormMarkets, type MarketRow } from '../../../../data';
 import { useVenueMarketStates, useVenueTickersIf, venueMarketRow } from '../../../../data/venue-market-states';
 import { marketFor, coinOptions } from '../buy/order-plan';
-import { DeskPrices } from './TradeDesk';
+import { DeskPrices, type Verb } from './TradeDesk';
 import { CostLadder, FactsPane, FuturesPane, HourTable, MarketStrip, PriceHistory, PublicBook } from './VisitorMarket';
 import { busiest } from './visitor-math';
 
@@ -24,31 +24,39 @@ function usePerpOf(base: string | null): MarketRow | null {
   }, [states, base]);
 }
 
-export function VisitorDesk({
-  chosen,
-  onPick,
-  side = 'buy',
-}: {
-  chosen: string | null;
-  onPick: (base: string) => void;
-  side?: 'buy' | 'sell';
-}) {
+function useVisitorMarket(chosen: string | null): { markets: FormMarkets['markets']; coin: string | null; market: MarketRow | null } {
   const form = useFormMarkets();
   const { markets } = form;
-  const desktop = useAppProduct() === 'desktop';
   const lead = useBusiestCoin(form);
   const coins = markets.status === 'ready' ? coinOptions(markets.data) : [];
   const coin = coins.find((c) => c.base === chosen) ?? (chosen === null ? (coins.find((c) => c.base === lead) ?? coins[0]) : undefined);
   const spot = coin ? marketFor(coin) : null;
   const perp = usePerpOf(spot ? null : chosen);
+  return { markets, coin: coin?.base ?? null, market: spot ?? perp };
+}
+
+export function VisitorAside({ chosen, side = 'buy' }: { chosen: string | null; side?: 'buy' | 'sell' }) {
+  const { markets, market } = useVisitorMarket(chosen);
+  if (markets.status !== 'ready' || !market) return null;
+  return (
+    <>
+      <CostLadder compact market={market} side={side} />
+      <FuturesPane compact base={market.base} />
+    </>
+  );
+}
+
+export function VisitorDesk({ chosen, onPick, verb }: { chosen: string | null; onPick: (base: string) => void; verb: Verb }) {
+  const desktop = useAppProduct() === 'desktop';
+  const { markets, coin, market } = useVisitorMarket(chosen);
   if (markets.status !== 'ready') return null;
-  const market = spot ?? perp;
   const prices = (
     <DeskPrices
       visitor
       pairs={markets.data}
       balances={null}
-      chosen={coin?.base ?? null}
+      chosen={coin}
+      verb={verb}
       onOpen={(base) => {
         if (base) onPick(base);
       }}
@@ -68,10 +76,6 @@ export function VisitorDesk({
       <PaneRow cols="minmax(0, 1.65fr) minmax(0, 1fr)">
         <PriceHistory key={market.symbol} market={market} />
         <PublicBook market={market} />
-      </PaneRow>
-      <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
-        <CostLadder market={market} side={side} />
-        <FuturesPane base={market.base} />
       </PaneRow>
       <PaneRow cols="minmax(0, 1.5fr) minmax(0, 1fr)">
         <HourTable market={market} />

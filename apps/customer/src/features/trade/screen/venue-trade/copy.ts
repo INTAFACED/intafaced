@@ -314,20 +314,44 @@ const messages = {
   Solana: 'Solana',
   'USD Coin': 'USD Coin',
   Tether: 'Tether',
+  Hyperliquid: 'Hyperliquid',
+  Avalanche: 'Avalanche',
+  Chainlink: 'Chainlink',
+  Arbitrum: 'Arbitrum',
+  Dogecoin: 'Dogecoin',
+  Sui: 'Sui',
+  Purr: 'Purr',
+  Aave: 'Aave',
+  Cardano: 'Cardano',
+  Polkadot: 'Polkadot',
+  'NEAR Protocol': 'NEAR Protocol',
+  Uniswap: 'Uniswap',
 } as const;
 
 export const venueTradeCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.venueTrade', messages);
 export type TradeCopy = ReturnType<typeof venueTradeCopy.useCopy>['t'];
 
 const NAMES = {
-  BTC: 'Bitcoin',
   UBTC: 'Bitcoin',
-  ETH: 'Ethereum',
   UETH: 'Ethereum',
-  SOL: 'Solana',
   USOL: 'Solana',
-  USDC: 'USD Coin',
+  BTC: 'Bitcoin',
+  ETH: 'Ethereum',
+  SOL: 'Solana',
+  HYPE: 'Hyperliquid',
+  AVAX: 'Avalanche',
+  LINK: 'Chainlink',
+  ARB: 'Arbitrum',
+  DOGE: 'Dogecoin',
+  SUI: 'Sui',
+  PURR: 'Purr',
+  AAVE: 'Aave',
+  ADA: 'Cardano',
+  DOT: 'Polkadot',
+  NEAR: 'NEAR Protocol',
+  UNI: 'Uniswap',
   USDT: 'Tether',
+  USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
 export const coinNameOf = (asset: string, t: TradeCopy): string | null =>

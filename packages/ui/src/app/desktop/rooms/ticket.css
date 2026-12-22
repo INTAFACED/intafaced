@@ -483,6 +483,22 @@
   .tk.tk--own {
     padding: 0;
   }
+  .tk-side {
+    display: flex;
+    flex-direction: column;
+    max-block-size: calc(100dvh - var(--app-topbar-laptop));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .tk-side > * {
+    flex: none;
+  }
+  .tk-side > * + *,
+  .tk-aside > * + * {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
   .tk--own > :not(dialog) {
     max-inline-size: none;
     inline-size: 100%;
@@ -576,7 +592,12 @@
     font-size: var(--app-t-label);
   }
   .tk-spark {
-    inline-size: 12%;
+    inline-size: 30%;
+  }
+  @media (max-width: 1999px) {
+    .tk-spark {
+      inline-size: 12%;
+    }
   }
   .tk-spark svg {
     display: block;
