@@ -12,6 +12,7 @@ import {
   otherTraderKey,
   otherTraderRun,
   sameDecimal,
+  sameSigned,
   testDeposit,
   testVenue,
   venueBalance,
@@ -163,7 +164,7 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   const sent = venueWrites(page);
 
   // Open the Calculator tab inside the venue blotter and compute for typed inputs: 10 XRSK, entry 100, exit 110, 5x.
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Calculator', exact: true }).click();
+  await page.getByTestId('perps-blotter').getByRole('button', { name: 'Calculator', exact: true }).click();
   const panel = page.getByTestId('venue-calculator');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('Nothing is placed, held or saved.');
@@ -189,15 +190,15 @@ test(`${J} #1 opens the standalone margin and P&L calculator: margin, liquidatio
   expect(await valueOf('Notional')).toBe('1,000 USDC');
   expect(await valueOf('Margin tier')).toBe('Tier 1 (up to 20x, maintenance 2.5%)');
   expect(await valueOf('Maintenance margin')).toBe('25 USDC');
-  expect(await valueOf('P&L at exit')).toBe('100 USDC');
-  expect(await valueOf('Return on margin')).toBe('50.00%');
+  expect(await valueOf('P&L at exit')).toBe('+100 USDC');
+  expect(await valueOf('Return on margin')).toBe('+50.00%');
   // Estimated fees: (1000 + 1100) * (takerFeeBps + builderFeeBps) / 10000.
   const rateBps = toUnits(m.takerFeeBps.value) + toUnits(builderFeeBps);
   const expectedFees = (toUnits('2100') * rateBps) / 10_000n / 10n ** 18n;
   const shownFees = (await valueOf('Estimated fees (open and close)')).replace(/ USDC$/, '');
   const shownNet = (await valueOf('P&L after fees')).replace(/ USDC$/, '');
   expect(sameDecimal(shownFees, fromUnits(expectedFees))).toBe(true);
-  expect(sameDecimal(shownNet, fromUnits(toUnits('100') - expectedFees))).toBe(true);
+  expect(sameSigned(shownNet, fromUnits(toUnits('100') - expectedFees))).toBe(true);
 
   // Every formula is named on screen.
   const formulas = panel.getByTestId('venue-calculator-formulas');
@@ -472,7 +473,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     expect(lockedDuring > 0n).toBe(true);
 
     // Cancel both split children from the Open orders tab so the account is clean for the rest of the step.
-    await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+    await page.getByTestId('perps-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
     for (const o of open) {
       const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`);
       await expect(row).toBeVisible({ timeout: 20_000 });
@@ -614,14 +615,14 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
     await expect(tierStep).toContainText(`Tier 2 requires 5% maintenance margin on ${SYMBOL}.`);
     await expect(tierStep).toContainText(`Leverage 5x. Tier 2 allows up to 10x on ${SYMBOL}.`);
 
-    const openBtn = sheet.getByRole('button', { name: 'Open long', exact: true });
-    await expect(openBtn).toBeDisabled();
+    const addBtn = sheet.getByRole('button', { name: 'Add to long', exact: true });
+    await expect(addBtn).toBeDisabled();
     await stepPicture();
 
     const sigsBefore = signatures(wallet);
     await tierStep.getByRole('checkbox', { name: 'I accept tier 2', exact: true }).click();
-    await expect(openBtn).toBeEnabled();
-    await openBtn.click();
+    await expect(addBtn).toBeEnabled();
+    await addBtn.click();
     await continueInWallet(page);
     await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 20_000 });
     expect(signatures(wallet)).toBe(sigsBefore + 1);
@@ -659,7 +660,7 @@ test(`${J} #6 adds size that crosses a tier threshold: a confirm step names the 
     await ticket.getByRole('button', { name: 'Review short', exact: true }).click();
     await expect(sheet).toBeVisible({ timeout: 20_000 });
     await expect(sheet.getByTestId('venue-tier-confirm')).toHaveCount(0);
-    await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
+    await sheet.getByRole('button', { name: 'Close long', exact: true }).click();
     await continueInWallet(page);
     await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 20_000 });
     await expect.poll(async () => (await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === SYMBOL).length).toBe(0);
