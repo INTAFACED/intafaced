@@ -10,6 +10,7 @@ import {
   marketTick,
   openVenueDesk,
   sameDecimal,
+  sameSigned,
   testDeposit,
   testVenue,
   venueForThisFile,
@@ -376,7 +377,7 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   await page.getByTestId('venue-blotter').getByRole('button', { name: 'History' }).click();
   const closed = page.getByTestId('venue-history').locator(`tr[data-closed="${SYMBOL}"]`);
   await expect(closed).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
+  await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
 
   // Our ledger posts our builder fee once per fill, at the venue's amount (the poster's own cadence), and nothing of

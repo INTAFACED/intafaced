@@ -13,6 +13,7 @@ import { historyCopy } from './history-copy';
 import { oneUnit, type HistoryTrade } from './history-model';
 import { MoreRows, useRowsInSteps } from './history-steps';
 import { futuresVenueCopy } from './venue-copy';
+import { signedText } from './signed';
 import { moneyUnit } from './venue-history-logic';
 
 export function signOf(value: string | null): Record<string, string> {
@@ -58,15 +59,18 @@ export function ClosedTradesTable({
   const pick = useRowPick(trades, tradeKey, symbolOf);
   const unit = oneUnit(trades.map((r) => r.feeAsset));
   const inUnit = (name: string) => (unit === null ? name : t('In unit', { name, unit }));
-  const money = (value: string | null, asset: string | null) =>
-    value === null ? UNKNOWN : unit !== null || asset === null ? shown(displayAmount(value)) : `${shown(displayAmount(value))} ${asset}`;
+  const money = (value: string | null, asset: string | null, signed: boolean) => {
+    if (value === null) return UNKNOWN;
+    const text = shown(signed ? signedText(displayAmount(value)) : displayAmount(value));
+    return unit !== null || asset === null ? text : `${text} ${asset}`;
+  };
   const price = (r: HistoryTrade, value: string | null) => shown(fmtPrice(value, tickOf(r.symbol)));
   const sum = (key: string, name: string, read: (r: HistoryTrade) => string | null, signed = false): Column<HistoryTrade> => ({
     key,
     label: inUnit(name),
     chooserLabel: name,
     align: 'end',
-    cell: (r) => money(read(r), r.feeAsset),
+    cell: (r) => money(read(r), r.feeAsset, signed),
     cellMarks: (r) => ({ 'data-cell': key, ...(signed && !hideBalances ? signOf(read(r)) : {}) }),
   });
   return (
@@ -110,7 +114,7 @@ export function ClosedTradesTable({
           sum('realised', v('Realised result'), (r) => r.realised, true),
           sum('venue-fees', v('Venue fee'), (r) => r.venueFee),
           sum('builder-fees', v('Our builder fee'), (r) => r.builderFee),
-          sum('funding', t('Funding'), (r) => r.funding),
+          sum('funding', t('Funding'), (r) => r.funding, true),
           sum('net', t('Net'), (r) => r.net, true),
         ])}
         rows={steps.drawn}
@@ -199,7 +203,7 @@ export function DeskFillsTable({ fills, list }: { fills: readonly VenueFill[]; l
             key: 'realised',
             label: v('Realised result'),
             align: 'end',
-            cell: (f) => (f.realisedPnl === null ? UNKNOWN : shown(displayAmount(f.realisedPnl))),
+            cell: (f) => (f.realisedPnl === null ? UNKNOWN : shown(signedText(displayAmount(f.realisedPnl)))),
             cellMarks: (f) => ({ 'data-cell': 'realised', ...(hideBalances ? {} : signOf(f.realisedPnl)) }),
           },
         ])}

@@ -6,6 +6,7 @@ import type { VenueMarket } from '../../venue-api';
 import { ReadProblem, useVenueAccount } from '../../venue/VenueKit';
 import type { ChartLayers } from '../futures/desk-parts';
 import { useDeskView } from '../futures/desk-view';
+import { signedMoney } from '../futures/signed';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_ROWS } from '../desk/VenueMarketData';
 import { useVenueTape } from '../../venue/live-reads';
@@ -452,7 +453,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
           </span>
           {pnl === null ? null : (
             <span className="lt-signed" data-direction={pnlTurn} aria-label={t('Open pnl name')} data-testid="perps-book-open-pnl">
-              {hideBalances ? HIDDEN_MASK : `${pnl.startsWith('-') ? '−' : '+'}${displayAmount(pnl.replace(/^-/, ''), 2)}`}
+              {hideBalances ? HIDDEN_MASK : signedMoney(pnl)}
             </span>
           )}
         </p>

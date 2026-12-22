@@ -16,6 +16,8 @@ import {
   positionsReadTimes,
   recordPerpDesk,
   sameDecimal,
+  sameSigned,
+  signedLook,
   signedByWhatSigns,
   startVenueSession,
   testDeposit,
@@ -484,7 +486,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
+    await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(signedLook(p.unrealisedPnl, { cents: true }), { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(grouped(p.margin), { timeout: 2_000 });
     if (p.liquidationPrice.known)
       await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
@@ -601,10 +603,10 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   for (const f of closing) {
     const shown = page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`);
     await expect(shown).toBeVisible({ timeout: 20_000 });
-    await expect.poll(async () => sameDecimal(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
+    await expect.poll(async () => sameSigned(await shown.locator('[data-cell="realised"]').innerText(), f.realisedPnl)).toBe(true);
   }
   const closed = await closedRow(page, closing);
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
+  await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), fromUnits(realised))).toBe(true);
 
   // Our ledger posts only our builder fee: for every fill of this position that carries it (both closes do) one transaction
   // under the fill's own key, our fee exactly as the venue charged it, in two postings; a fill without it posts nothing;
@@ -656,7 +658,7 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
     fills.filter((f) => f.realisedPnl !== null),
   );
   await expect(closed).toBeVisible({ timeout: 20_000 });
-  await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
+  await expect.poll(async () => sameSigned(await closed.locator('[data-cell="realised"]').innerText(), realised)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="venue-fees"]').innerText(), venueFees)).toBe(true);
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
   expect(toUnits(builderFees) > 0n).toBe(true);

@@ -25,6 +25,7 @@ import { clockTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import { SignInLink, WalletStep } from '../futures/NextStep';
+import { onDesk, signedText } from '../futures/signed';
 import {
   NOT_OFFERED,
   RANGE_NAME,
@@ -48,7 +49,7 @@ import { useDeskPlace, useScrolledTo } from './places';
 export type { PnlView };
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
-const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
+const withSign = (value: string) => onDesk(signedText(value), value.startsWith('-') ? value : `+${value}`);
 const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known: false } | undefined): readonly TimePoint[] =>
   series?.known ? series.value : [];
 
