@@ -5,11 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { deskAskWaiting } from '../../../../shared/desk-ask';
 import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit';
 import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
+const SUMMARY = {
+  asset: 'USDC',
+  equity: '5000',
+  free: '5000',
+  withdrawable: '5000',
+  usedMargin: '0',
+  maintenanceMargin: '0',
+  marginRatio: { known: false },
+};
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TEST_NOW_MS);
@@ -158,9 +168,9 @@ function render() {
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
           if (key.startsWith('levchg:') && world.leverageChange)
             return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
-          if (key.startsWith('calc-account-summary:') && world.crossAvailable)
+          if (key.startsWith('perps-account-summary:') && world.crossAvailable)
             return {
-              data: { asOf: '2026-11-27T00:00:00Z', value: { crossAvailable: { known: true, value: world.crossAvailable } } },
+              data: { asOf: '2026-11-27T00:00:00Z', value: { ...SUMMARY, crossAvailable: { known: true, value: world.crossAvailable } } },
               failure: null,
               reload: vi.fn(),
             };
@@ -255,6 +265,9 @@ function renderFramed() {
                 <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
                 <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
                 <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+                <button type="button" data-testid="key-close" onClick={() => parts.keys.closePosition()} />
+                <button type="button" data-testid="key-cancel" onClick={() => parts.keys.cancelOrders()} />
+                <button type="button" data-testid="key-flatten" onClick={() => parts.keys.holdFlatten()} />
               </>
             )}
           />
@@ -317,6 +330,32 @@ describe("the desk's trading keys reach the order form before any wallet", () =>
     click('key-sell-market');
     expect(previewInput('Price')).toBeNull();
     expect(pressed()).toEqual(['Short', 'Market']);
+  });
+
+  // Catches: a close, cancel or flatten key that says nothing without a wallet, or whose ask stays behind and opens a review once one is connected.
+  it.each(['key-close', 'key-cancel', 'key-flatten'])(
+    '%s says which step is missing, puts focus on it, and leaves nothing waiting',
+    (id) => {
+      world.wallets = [{ info: { uuid: 'w1', name: 'TEST wallet' } }];
+      renderFramed();
+      const said = () => host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent;
+      expect(said()).toBeUndefined();
+      click(id);
+      expect(said()).toBe('Connect your wallet to trade on your venue account.');
+      expect(document.activeElement?.textContent).toBe('Connect TEST wallet');
+      expect(deskAskWaiting()).toBeNull();
+      expect(world.run).not.toHaveBeenCalled();
+    },
+  );
+
+  // Catches: a person whose wallet is connected, on another network, told to connect it.
+  it('on another network the cancel key names the network and offers the switch', () => {
+    world.wallets = [{ info: { uuid: 'w1', name: 'TEST wallet' } }];
+    world.wrongNetwork = true;
+    renderFramed();
+    click('key-cancel');
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('another network');
+    expect(document.activeElement?.textContent).toBe('Switch your wallet to the venue’s network to trade');
   });
 
   it('on a market the venue takes no limit on, the limit key says so and carries no price', () => {
@@ -489,8 +528,10 @@ describe('the leverage setting beside the order form', () => {
     expect(margin().querySelector('[data-testid="venue-outcome"]')).toBeNull();
   });
 
-  it('on an open position, states the venue’s margin difference before the setting is signed', () => {
+  it('on an open position, states the venue’s margin difference before the setting is signed', async () => {
     world.owner = '0x1111111111111111111111111111111111111111';
+    const [recorded] = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 })).positions;
+    world.positions = [{ ...recorded!, symbol: 'BTC-PERP', size: '0.01' }];
     world.leverageChange = {
       symbol: 'BTC-PERP',
       leverageBps: 50_000,
@@ -726,7 +767,7 @@ describe('issue 15813: leverage set at the head of the ticket, its margin before
     expect(short.row.startsWith(short.warned!)).toBe(true);
     expect(short.row).toContain('With your whole account behind it');
     expect(shown('5000').row).toMatch(/^None: your whole account covers this order/);
-    expect(shown(null).row).toContain('If only this order’s margin backs it');
+    expect(shown(null).row).toBe('Not known: your whole account counts, and its figures aren’t read');
   });
 });
 

@@ -37,6 +37,7 @@ import { grouped } from './home-steps.mjs';
 const J = 'J-derivatives-01';
 const DESK = '/trade/futures';
 const EXIT_TYPES = ['Stop market', 'Stop limit', 'Take profit', 'Take profit limit', 'Trailing stop'];
+const ENTRY_TYPES = ['Breakout entry', 'Touch entry'];
 const SYMBOL = 'BTC-PERP';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /** The TEST open of #6 and #8: a market long of TEST 0.1 BTC, at most TEST 60100 (the TEST ladder's asks start at 60010). */
@@ -500,8 +501,16 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
     await expect(page.getByTestId('protect-dialog')).toHaveCount(0);
     await expect(types).toHaveAttribute('data-value', 'limit');
   }
-  await list.click();
-  await expect(types.getByRole('option', { name: /not offered/ })).toHaveCount(0);
+  // An entry that waits for its price is an order type this venue doesn't take: listed with that refusal, and choosing it
+  // keeps the type it had and sends nothing.
+  for (const name of ENTRY_TYPES) {
+    if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
+    await types.getByRole('option', { name: `${name}: not offered by this venue`, exact: true }).click();
+    await expect(page.getByTestId('venue-ticket')).toContainText(`${name}: not offered by this venue (`);
+    await expect(types).toHaveAttribute('data-value', 'limit');
+  }
+  if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
+  await expect(types.getByRole('option', { name: /not offered/ })).toHaveCount(ENTRY_TYPES.length);
   await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   await types.getByRole('option', { name: 'Limit', exact: true }).click();
   await expect(types).toHaveAttribute('data-value', 'limit');

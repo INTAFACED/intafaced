@@ -9,14 +9,14 @@ import { useDeskSettingsRecord } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
 import { OverlayIcon } from './overlay-parts';
 import { DeskTips } from './overlay-tips';
-import { boundKey, keyParts, useBoundKeys } from './desk-keys';
+import { boundKey, keyParts, useBoundKeys, type KeyMarket } from './desk-keys';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import { askedToOpen } from './popover';
 import { useDeskPlace } from './places';
 import { ConnectDevice } from '../../../account';
 import { MODIFIERS } from './modifier-keys';
-import type { Page } from './DeskSettingsDialog';
+import type { DeskKeyMarket, Page } from './DeskSettingsDialog';
 import './desk-settings.css';
 
 const SettingsDialog = lazyPart(() => import('./DeskSettingsDialog'));
@@ -30,11 +30,13 @@ export function DeskSettingsKey({
   container,
   owner = null,
   keyMarket,
+  keyMarketKind,
   folded,
 }: {
   container?: React.RefObject<HTMLElement | null>;
   owner?: string | null;
-  keyMarket: string;
+  keyMarket: KeyMarket;
+  keyMarketKind?: DeskKeyMarket['kind'];
   folded?: { close: () => void; key: () => HTMLElement | null };
 }) {
   const record = useDeskSettingsRecord();
@@ -119,7 +121,17 @@ export function DeskSettingsKey({
         ]}
       />
       {open
-        ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
+        ? inLayer(
+            <SettingsDialog
+              page={open}
+              setPage={setOpen}
+              onClose={close}
+              record={record}
+              owner={owner}
+              market={keyMarketKind ? { kind: keyMarketKind, symbol: keyMarket.symbol } : null}
+              returnTo={keyBack}
+            />,
+          )
         : null}
       {pairing ? inLayer(<ConnectDevice onClose={() => setPairing(false)} returnTo={keyBack} />) : null}
       {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
