@@ -8,22 +8,31 @@ const look = (key) =>
   key.evaluate((el) => {
     const css = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    const icon = el.querySelector('svg').getBoundingClientRect();
     return {
       tag: el.tagName,
-      size: [Math.round(r.width), Math.round(r.height)],
-      icon: [Math.round(icon.width), Math.round(icon.height)],
-      padding: [css.paddingBlockStart, css.paddingInlineEnd, css.paddingBlockEnd, css.paddingInlineStart].map((v) =>
-        Math.round(Number.parseFloat(v)),
-      ),
+      height: Math.round(r.height),
+      words: el.textContent,
+      whole: el.scrollWidth <= el.clientWidth + 1,
       radius: css.borderTopLeftRadius,
       filled: css.backgroundColor !== 'rgba(0, 0, 0, 0)',
       fade: css.transitionDuration.split(',').some((d) => Number.parseFloat(d) > 0),
     };
   });
-const SQUARE = { tag: 'BUTTON', size: [32, 32], icon: [16, 16], padding: [8, 8, 8, 8], radius: '4px', filled: true, fade: false };
+const KEY = { tag: 'BUTTON', height: 28, words: 'Flatten', whole: true, radius: '4px', filled: true, fade: false };
+const place = (root) =>
+  root.evaluate((el) => {
+    const box = (id) => el.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+    const [k, short, all] = [box('perps-book-flatten'), box('perps-book-short'), el.getBoundingClientRect()];
+    return {
+      afterShort: k.left >= short.right,
+      sameTop: Math.abs(k.top - short.top) <= 1,
+      inside: k.left >= all.left && k.right <= all.right,
+    };
+  });
 
-test('desk at 1710x985: the book and the ladder panel each have the redesign’s 32px Flatten square in their head', async ({ page }) => {
+test('desk at 1710x985: the chart book and the ladder panel each have one 28px Flatten key, in words, beside Long and Short', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -35,39 +44,26 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
-  const key = column.getByTestId('perps-book-head-flatten');
+  const key = column.getByTestId('perps-book-flatten');
   await expect(key).toBeVisible();
-  await expect(column.getByTestId('perps-book-orders')).toContainText('2 open orders');
-  if (process.env.PERPS_FIT_SHOTS) await column.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/book-head-flatten-1710.png` });
+  await expect(column.getByTestId('perps-book-said')).toHaveText('2 orders outside view');
+  if (process.env.PERPS_FIT_SHOTS) await column.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/book-flatten-1710.png` });
   await expect(key).toBeEnabled();
   await expect(key).toHaveAccessibleName(/^Hold to review closing everything on \S+$/);
   await page.mouse.move(1, 1);
-  const rest = await look(key);
-  expect(rest).toEqual(SQUARE);
-  await key.hover();
-  const over = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
-  await page.mouse.move(1, 1);
-  const before = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
-  expect(over, 'its fill stays under the pointer').toBe(before);
+  expect(await look(key)).toEqual(KEY);
+  expect(await place(column)).toEqual({ afterShort: true, sameTop: true, inside: true });
 
   await page.getByTestId('perps-panel-add').click();
   await page.getByTestId('perps-gallery-depth').click();
   await page.keyboard.press('Escape');
   const panel = page.getByTestId('perps-depth');
   await expect(panel.getByTestId('perps-book-row').first()).toBeVisible();
-  if (process.env.PERPS_FIT_SHOTS) await panel.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/ladder-head-flatten-1710.png` });
-  const ladderKey = panel.getByTestId('perps-book-head-flatten');
+  if (process.env.PERPS_FIT_SHOTS) await panel.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/ladder-flatten-1710.png` });
   await page.mouse.move(1, 1);
-  expect(await look(ladderKey)).toEqual(SQUARE);
-  const place = await panel.evaluate((root) => {
-    const box = (id) => root.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
-    const k = box('perps-book-head-flatten');
-    const o = box('perps-book-orders');
-    const p = root.getBoundingClientRect();
-    return { beforeOrders: k.right <= o.left, sameTop: Math.abs(k.top - o.top) <= 1, inside: k.left >= p.left && k.right <= p.right };
-  });
-  expect(place).toEqual({ beforeOrders: true, sameTop: true, inside: true });
-  await expect(panel.getByTestId('perps-book-flatten')).toHaveText('Flatten');
+  await expect(panel.getByTestId('perps-book-flatten')).toHaveCount(1);
+  expect(await look(panel.getByTestId('perps-book-flatten'))).toEqual(KEY);
+  expect(await place(panel)).toEqual({ afterShort: true, sameTop: true, inside: true });
 });
 
 test('desk at 390x844: the book head’s Flatten is whole and big enough for a finger', async ({ page }) => {
