@@ -51,7 +51,7 @@ export interface MarketStreamOptions {
   readonly reconnectMs?: number;
   readonly warn?: (message: string) => void;
   readonly account?: AccountFeed;
-  readonly inflate?: (base64: string) => string;
+  readonly unpack?: (base64: string) => string;
 }
 
 export const BOOK_FRESH_MS = 2_000;
@@ -196,7 +196,7 @@ export class HyperliquidMarketStream {
   private readonly reconnectMs: number;
   private readonly warn: (message: string) => void;
   private readonly account: AccountFeed | null;
-  private readonly inflate: ((base64: string) => string) | null;
+  private readonly unpack: ((base64: string) => string) | null;
   private neverOpened = 0;
   private socket: { ws: MarketStreamSocket; open: boolean; heardMs: number } | null = null;
   private stopTicks: (() => void) | null = null;
@@ -234,7 +234,7 @@ export class HyperliquidMarketStream {
     this.reconnectMs = options.reconnectMs ?? RECONNECT_MS;
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     this.account = options.account ?? null;
-    this.inflate = options.inflate ?? null;
+    this.unpack = options.unpack ?? null;
   }
 
   get live(): number {
@@ -336,7 +336,7 @@ export class HyperliquidMarketStream {
   }
 
   watchMarks(watcher: MarksStreamWatcher): () => void {
-    if (this.inflate === null) {
+    if (this.unpack === null) {
       watcher.onRefusal('venue market stream cannot read compressed marks here');
       return () => {};
     }
@@ -607,7 +607,7 @@ export class HyperliquidMarketStream {
   private onL2(payload: Json, now: number): void {
     let message: L2Message;
     try {
-      message = l2Message(payload);
+      message = l2Message(payload, this.unpack);
     } catch (error) {
       const named = isObj(payload) ? [payload.s, payload.u].filter(isObj).map((part) => part.coin ?? part.c) : [];
       const [coin] = named;
@@ -666,10 +666,10 @@ export class HyperliquidMarketStream {
 
   private hearMarks(payload: unknown): void {
     const sub = this.subs.get(`fastAssetCtxs:${EVERY_COIN}`);
-    if (sub?.liveSinceMs == null || this.inflate === null) return;
+    if (sub?.liveSinceMs == null || this.unpack === null) return;
     let pushed: unknown = null;
     try {
-      pushed = JSON.parse(this.inflate(String(payload)));
+      pushed = JSON.parse(this.unpack(String(payload)));
     } catch (error) {
       this.warn(`venue market stream: unreadable marks: ${messageOf(error)}`);
     }

@@ -169,7 +169,6 @@ export interface HyperliquidTestnetOptions {
         readonly after?: (ms: number, run: () => void) => () => void;
         readonly reconnectMs?: number;
       };
-  readonly inflate?: (base64: string) => string;
   readonly onAccountMoved?: (move: AccountMove) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
   readonly onStreamed?: (body: Record<string, Json>, text: string) => void;
@@ -261,7 +260,7 @@ export function arr(value: Json | undefined, what: string): Json[] {
   return value;
 }
 
-/** The stream unpacks with Node's zlib, so the server's venue opens it and the browser's wallet reads never load it. */
+/** The server's stream unpacks with Node's zlib; the browser's follows only the trader's own account, which comes unpacked, and never loads it. */
 export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMarketStream;
 
 export abstract class HyperliquidCore {
@@ -370,7 +369,6 @@ export abstract class HyperliquidCore {
             clock: this.clock,
             warn: (message) => this.warn(message),
             ...(account === null ? {} : { account }),
-            ...(options.inflate ? { inflate: options.inflate } : {}),
             ...(stream === true
               ? {}
               : {
