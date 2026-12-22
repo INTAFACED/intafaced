@@ -106,6 +106,7 @@ export { type DrawingDoc, type DrawingLimits, EMPTY_DOC, parseDoc, TONES as DRAW
 export { type Replay, REPLAY_SPEEDS, replayBars, type ReplayRefusal, type ReplaySpeed, replayStart, useReplay } from './screen/replay';
 export { latestPlace, useLatestLabel } from './screen/latest-label';
 export { useMarkCandles } from './screen/mark-candles';
-export { useReadClock } from './screen/candle-countdown';
+export { countdownText, secondsToClose, useClockSecond, useReadClock } from './screen/candle-countdown';
+export { createTagRail, type ExitTags, type GripKind, type GuestTag, TagRailContext, type TagRail, useTagRail } from './screen/tag-rail';
 export { newestPrintMs, useVenueChartMarkets, type VenueMarketsRead, venueStatusInputs } from './screen/venue-charts';
 export { viewKeys } from './screen/chart-keys';

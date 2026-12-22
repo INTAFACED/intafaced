@@ -15,7 +15,7 @@ for (const [width, height] of [
     test.setTimeout(90_000);
     await openDesk(page, width, height);
     const closedAt = (found) => found.evaluateAll((all) => all.map((one) => one.dataset.closedAt).sort());
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     await blotter.getByRole('button', { name: 'Last 90 days', exact: true }).click();
     await expect(blotter.locator('tr[data-closed]')).toHaveCount(10, { timeout: 30_000 });

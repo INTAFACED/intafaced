@@ -1,0 +1,282 @@
+/*
+ * The chart's own marks in Summit: one quiet tag for every order and exit, the last price with its clock, and what a tag
+ * says when it is pointed at. tag-layer.ts sets where each one stands, tag-paint.ts draws the lines between them.
+ */
+.chart-tags {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.chart-tags > .chart-tag,
+.chart-last,
+.chart-last-clock,
+.chart-last-name {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chart-tags > .chart-tag[hidden],
+.chart-last[hidden],
+.chart-last-clock[hidden],
+.chart-last-name[hidden] {
+  display: none;
+}
+.chart-tags > .chart-tag {
+  --tag-ink: var(--lit-text-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  block-size: 1.125rem;
+  min-block-size: 0;
+  padding: 0 0.4375rem 0 0.5rem;
+  border: 0;
+  border-radius: 0.1875rem;
+  background: var(--lit-solid-bg-raised);
+  box-shadow: inset 2px 0 0 var(--tag-ink);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 510;
+  line-height: 1.125rem;
+  cursor: default;
+  pointer-events: auto;
+}
+/* A target of 24, however slim the tag is drawn. */
+.chart-tags > .chart-tag::before {
+  content: '';
+  position: absolute;
+  inset: -0.1875rem 0;
+}
+.chart-tags > .chart-tag[data-tone='up'] {
+  --tag-ink: var(--market-up-text);
+}
+.chart-tags > .chart-tag[data-tone='down'] {
+  --tag-ink: var(--market-down-text);
+}
+.chart-tag-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--tag-ink);
+  font-weight: 540;
+}
+.chart-tag-price {
+  flex: none;
+}
+.chart-tags > .chart-tag:is([data-at='above'], [data-at='below'], [data-at='more']) {
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0 0.375rem;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tag-ink) 35%, transparent);
+  color: var(--tag-ink);
+  font-weight: 495;
+}
+.chart-tags > .chart-tag:is([data-at='above'], [data-at='below'], [data-at='more']) > .chart-tag-words {
+  font-weight: inherit;
+}
+.chart-tags > .chart-tag[data-at='draft'] {
+  z-index: 1;
+  outline: 1px dashed var(--tag-ink);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+/* In the smallest chart the orders are ticks at the plot's edge, and that edge says them all. */
+.chart-tags > .chart-tag[data-at='edge'] {
+  block-size: calc(100% - 1.625rem);
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+}
+.chart-tags > .chart-tag[data-at='edge'] > .chart-tag-words {
+  visibility: hidden;
+}
+.chart-tags > .chart-tag[data-grip] {
+  cursor: ns-resize;
+  touch-action: none;
+}
+.chart-tags > .chart-tag:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--lit-text-1) 9%, var(--lit-solid-bg-raised));
+}
+
+.chart-last,
+.chart-last-clock {
+  z-index: 3;
+  padding-inline-end: 0.4375rem;
+  text-align: end;
+  pointer-events: none;
+}
+.chart-last {
+  block-size: 1.3125rem;
+  border-start-start-radius: 0.1875rem;
+  border-start-end-radius: 0.1875rem;
+  font-size: var(--lit-type-body-size);
+  font-weight: 620;
+  line-height: 1.3125rem;
+}
+.chart-last-clock {
+  block-size: 1rem;
+  border-end-start-radius: 0.1875rem;
+  border-end-end-radius: 0.1875rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 470;
+  line-height: 1rem;
+}
+.chart-last-name {
+  z-index: 3;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  line-height: 1.125rem;
+  pointer-events: none;
+}
+.chart-last-name > span {
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 0.1875rem;
+  background: var(--lit-solid-bg-raised);
+}
+
+.chart-tag-detail {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  gap: 0.25rem;
+  max-block-size: 60%;
+  margin-inline-end: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--ds-summit-rim, var(--lit-line-strong));
+  border-radius: 0.25rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tag-detail > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.chart-tag-detail b {
+  color: var(--lit-text-1);
+  font-weight: 510;
+}
+.chart-tag-detail > [data-tone='up'] > span {
+  color: var(--market-up-text);
+}
+.chart-tag-detail > [data-tone='down'] > span {
+  color: var(--market-down-text);
+}
+
+/* An alert's level is a tag too: dark, with a bell, its relation and its price. */
+.pd .chart-body .lt-chart-mark.chart-guest {
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem;
+  box-sizing: border-box;
+  block-size: 1.125rem;
+  min-block-size: 0;
+  padding: 0 0.4375rem 0 0.375rem;
+  border: 0;
+  border-radius: 0.1875rem;
+  color: var(--lit-text-1);
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+}
+.pd .chart-body .lt-chart-mark.chart-guest::before {
+  content: '';
+  position: absolute;
+  inset: -0.1875rem 0;
+}
+.pd .chart-body .lt-chart-mark.chart-guest[hidden] {
+  display: none;
+}
+.chart-guest-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--lit-text-2);
+}
+
+/* The left edge: what an exit or the entry would bring, said once and quietly. Under a bar it waits for the pointer. */
+@container room (min-width: 1024px) {
+  .pd[data-summit-surface]
+    .chart-body
+    .lt-chart-mark:is([data-testid='exit-line-stop'], [data-testid='exit-line-target'], [data-entry-side]) {
+    margin-inline-start: 0.0625rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--lit-text-2);
+    line-height: 1.125rem;
+  }
+  .pd[data-summit-surface] .chart-body .lt-chart-mark:is(.exit-label, [data-draft]) {
+    padding: 0 0.4375rem;
+    background: var(--lit-solid-bg-raised);
+  }
+  .pd[data-summit-surface] .chart-body .lt-chart-mark :is(.exit-label, .sm-position-tag) {
+    display: inline-flex;
+    gap: 0.375rem;
+    padding-inline: 0.4375rem;
+    border-radius: 0.1875rem;
+    background: var(--lit-solid-bg-raised);
+    box-shadow: none;
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    font-weight: 495;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.125rem;
+    white-space: nowrap;
+  }
+  .chart-body .lt-chart-mark :is(.exit-label, .sm-position-tag) [data-sign] {
+    font-weight: 530;
+  }
+  .chart-body .exit-label [data-sign='up'] {
+    color: var(--market-up-text);
+  }
+  .chart-body .exit-label [data-sign='down'] {
+    color: var(--market-down-text);
+  }
+  .chart-body .lt-chart-mark[data-quiet]:not(:hover, :focus-visible, :focus-within) {
+    opacity: 0;
+  }
+  .pd[data-summit-surface] .pd-room .chart-panel .lt-chart-mark[data-testid='exit-line-entry-actions'] {
+    margin-inline-start: 0.0625rem;
+    border: 0;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-start-end-radius: 0.1875rem;
+    border-end-end-radius: 0.1875rem;
+    background: var(--lit-solid-bg-raised);
+    box-shadow: inset 1px 0 0 var(--ds-summit-rim);
+    translate: 0 0.1875rem;
+    & > button {
+      position: relative;
+      block-size: 1.125rem;
+      min-block-size: 0;
+      padding: 0 0.4375rem;
+      background: none;
+      color: var(--lit-text-1);
+      font-weight: 530;
+      line-height: 1.125rem;
+    }
+    & > button::before {
+      content: '';
+      position: absolute;
+      inset: -0.1875rem 0;
+    }
+  }
+}

@@ -126,7 +126,7 @@ async function flatten(page, owner, exits) {
   }
   const earlier = await left();
   if (earlier.length > 0) {
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     await blotter.getByRole('button', { name: 'Open orders', exact: true }).click();
     const open = page.getByTestId('venue-open-orders');
     await expect(open).toBeVisible();

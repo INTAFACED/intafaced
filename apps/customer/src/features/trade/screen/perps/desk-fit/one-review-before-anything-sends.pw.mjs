@@ -67,7 +67,7 @@ for (const [width, height] of [
       await routeOwnerSignedReview(page);
       await routeBreakeven(page);
     });
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     const btc = blotter.getByTestId('venue-positions').locator('tr[data-symbol="BTC-PERP"]');
     await expect(btc).toBeVisible({ timeout: 30_000 });
 
