@@ -7,7 +7,7 @@ for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the scanner's ready-made scan keys are small quiet keys on one wash, and the chosen one is brighter with a check`, async ({
+  test(`desk at ${width}x${height}: the scanner's ready-made scan keys are S03's solid grey keys, Add filter has no fill`, async ({
     page,
   }) => {
     await openDesk(page, width, height);
@@ -17,18 +17,19 @@ for (const { width, height } of [
     const read = () =>
       chips.evaluate((group) => {
         const probe = document.createElement('span');
-        probe.style.cssText = 'background: var(--ds-summit-wash); color: var(--lit-text-2); border-radius: var(--lit-radius-chip)';
+        probe.style.cssText = 'background: var(--lit-solid-bg-raised); color: var(--lit-text-1); border-radius: var(--lit-radius-chip)';
         group.append(probe);
         const kit = getComputedStyle(probe);
-        const tokens = { wash: kit.backgroundColor, quiet: kit.color, chip: kit.borderTopLeftRadius };
+        const tokens = { raised: kit.backgroundColor, text1: kit.color, chip: kit.borderTopLeftRadius };
         probe.remove();
         return [...group.querySelectorAll('.scan-chip')].map((key) => {
           const cs = getComputedStyle(key);
           return {
             words: key.textContent.trim(),
-            filled: cs.backgroundColor === tokens.wash && tokens.wash !== 'rgba(0, 0, 0, 0)',
+            filled: cs.backgroundColor === tokens.raised,
+            clear: cs.backgroundColor === 'rgba(0, 0, 0, 0)',
             edge: cs.borderTopWidth,
-            quiet: cs.color === tokens.quiet,
+            mainText: cs.color === tokens.text1,
             weight: cs.fontWeight,
             corners: cs.borderTopLeftRadius === tokens.chip ? 'chip' : cs.borderTopLeftRadius,
             inset: cs.paddingInlineStart,
@@ -37,46 +38,34 @@ for (const { width, height } of [
         });
       });
     const keys = await read();
-    expect(keys.map((k) => k.words)).toContain('Add filter');
-    expect(keys.length).toBeGreaterThan(1);
-    for (const k of keys)
-      expect([k.filled, k.edge, k.quiet, k.weight, k.corners, k.inset, k.ring], k.words).toEqual([
+    const ready = keys.filter((k) => k.words !== 'Add filter');
+    expect(ready.length).toBeGreaterThan(0);
+    for (const k of ready)
+      expect([k.filled, k.edge, k.mainText, k.weight, k.corners, k.inset, k.ring], k.words).toEqual([
         true,
         '0px',
         true,
-        '540',
+        '700',
         'chip',
-        '8px',
+        '9px',
         'none',
       ]);
+    const add = keys.find((k) => k.words === 'Add filter');
+    expect([add.clear, add.edge, add.mainText, add.weight], 'Add filter').toEqual([true, '0px', true, '700']);
 
     await chips.locator('.scan-chip').first().click();
-    if (width < 1710) {
-      const now = page.getByTestId('perps-scan-starts');
-      await expect(now).toHaveText('Biggest gainers');
-      await now.click();
-      const first = page.getByRole('menuitemradio', { name: 'Biggest gainers', exact: true });
-      await expect(first).toHaveAttribute('aria-checked', 'true');
-      await expect(page.getByRole('menuitemradio', { name: 'Every market', exact: true })).toHaveAttribute('aria-checked', 'false');
-      return;
-    }
     await expect(page.locator('.scan-chip[aria-pressed="true"]').first()).toBeVisible();
     const on = await page
       .locator('.scan-chip[aria-pressed="true"]')
       .first()
       .evaluate((key) => {
         const probe = document.createElement('span');
-        probe.style.color = 'var(--lit-text-1)';
+        probe.style.color = 'var(--green)';
         key.append(probe);
-        const bright = getComputedStyle(probe).color;
+        const green = getComputedStyle(probe).color;
         probe.remove();
         const cs = getComputedStyle(key);
-        const mark = getComputedStyle(key, '::before');
-        return {
-          bright: cs.color === bright,
-          checked: mark.content !== 'none' && mark.borderBottomWidth !== '0px',
-          edge: cs.borderTopWidth,
-        };
+        return { ringInUp: cs.boxShadow.includes(green) && cs.boxShadow.includes('inset'), edge: cs.borderTopWidth };
       });
-    expect(on).toEqual({ bright: true, checked: true, edge: '0px' });
+    expect(on).toEqual({ ringInUp: true, edge: '0px' });
   });

@@ -1,4 +1,3 @@
-import { ChartBook } from '../summit/ChartBook';
 import { useOnDesk } from '../summit/on-desk';
 import { useSummit } from '../summit/summit-context';
 import { Fragment, memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -735,27 +734,14 @@ export function PerpsChart({
               setAutoScale={turnAutoScale}
             />
           </div>
-          {onDesk ? (
-            <ChartBook
-              id={bookId}
-              market={market}
-              venueName={venueName}
-              layers={layers}
-              hidden={!bookOpen}
-              layer={head.layer}
-              over={leftOut.book ? () => setBookOver(false) : null}
-              foot={!leftOut.foot}
-            />
-          ) : (
-            <BookColumn
-              id={bookId}
-              market={market}
-              venueName={venueName}
-              layers={layers}
-              hidden={!bookOpen}
-              spot={spot ? { onPickPrice: spot.onPickPrice } : undefined}
-            />
-          )}
+          <BookColumn
+            id={bookId}
+            market={market}
+            venueName={venueName}
+            layers={layers}
+            hidden={!bookOpen}
+            spot={spot ? { onPickPrice: inSummit ? undefined : spot.onPickPrice } : undefined}
+          />
         </div>
         {spot?.below && (!inSummit || spot.domOpen) ? (
           <div className="pdc-below" data-testid="perps-chart-below">

@@ -31,7 +31,7 @@ for (const { width, height } of [
         grey: getComputedStyle(key).color === getComputedStyle(menu).color,
       };
     });
-    expect(drawn).toEqual({ beforeMenu: true, gap: 24, level: true, mark: 12, grey: true });
+    expect(drawn).toEqual({ beforeMenu: true, gap: 26, level: true, mark: 12, grey: true });
 
     await add.click();
     await expect(page.locator('.pdm-search')).toBeVisible();

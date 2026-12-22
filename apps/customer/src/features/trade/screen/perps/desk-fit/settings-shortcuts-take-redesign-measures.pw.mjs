@@ -3,16 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-const rimOf = (page) =>
-  page.locator('.pd[data-summit-surface]').evaluate((desk) => {
-    const probe = document.createElement('span');
-    probe.style.color = 'var(--ds-summit-rim)';
-    desk.append(probe);
-    const rim = getComputedStyle(probe).color;
-    probe.remove();
-    return rim;
-  });
-
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -44,30 +34,30 @@ for (const [width, height] of [
     const box = await boxOf(dialog);
     expect(box.top).toBeCloseTo(154, 0);
     expect(await sized(dialog, 'border-top-color', 'border-top-left-radius')).toEqual({
-      'border-top-color': await rimOf(page),
+      'border-top-color': 'rgba(0, 0, 0, 0)',
       'border-top-left-radius': '8px',
     });
     expect((await boxOf(dialog.locator('.lt-sheet-head'))).height).toBeCloseTo(36, 0);
     expect(await sized(dialog.locator('.lt-sheet-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
-      'font-weight': '580',
+      'font-weight': '700',
     });
     const nav = dialog.locator('.lo-settings-nav');
-    expect((await boxOf(nav)).width).toBeCloseTo(136, 0);
+    expect((await boxOf(nav)).width).toBeCloseTo(144, 0);
     const item = await boxOf(page.getByTestId('perps-settings-tab-display'));
-    expect([Math.round(item.width), Math.round(item.height)]).toEqual([128, 26]);
+    expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 24]);
     const spilt = await nav
       .locator('.lo-nav-btn')
       .evaluateAll((all) => all.filter((b) => b.scrollHeight > b.clientHeight).map((b) => b.textContent));
     expect(spilt).toEqual([]);
-    expect((await boxOf(nav.locator('.lo-nav-head').first())).left, 'a heading starts over its pages’ words').toBeCloseTo(item.left + 8, 0);
+    expect((await boxOf(nav.locator('.lo-nav-head').first())).left).toBeCloseTo(item.left, 0);
     const content = await boxOf(dialog.locator('.lo-settings-content'));
-    expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(28, 0);
+    expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(32, 0);
     const accessible = page.getByTestId('perps-settings-accessible');
     const words = await boxOf(accessible.locator('.lo-row-label'));
     const accessibleTrack = await boxOf(accessible.locator('.lo-switch-track'));
     expect(accessibleTrack.left - words.right).toBeCloseTo(12, 0);
-    expect(content.right - 16 - accessibleTrack.right).toBeCloseTo(0, 0);
+    expect(content.right - 24 - accessibleTrack.right).toBeCloseTo(0, 0);
     expect(await cutIn(dialog)).toEqual([]);
 
     await page.getByTestId('perps-settings-tab-chart-display').click();
@@ -90,14 +80,14 @@ for (const [width, height] of [
     await page.getByTestId('perps-menu-shortcuts').click();
     const shortcuts = page.getByTestId('perps-shortcuts');
     await expect(shortcuts).toBeVisible();
-    expect((await boxOf(shortcuts)).width).toBeCloseTo(524, 0);
+    expect((await boxOf(shortcuts)).width).toBeCloseTo(520, 0);
     const rail = await boxOf(shortcuts.locator('[role="tablist"]'));
     const panel = await boxOf(shortcuts.locator('[role="tabpanel"]'));
-    expect(rail.width).toBeCloseTo(136, 0);
+    expect(rail.width).toBeCloseTo(120, 0);
     expect(rail.right).toBeLessThanOrEqual(panel.left + 0.5);
     const chosen = await boxOf(shortcuts.locator('[role="tab"][aria-selected="true"]'));
+    expect(panel.left - chosen.right, 'the chosen group stands clear of its keys').toBeGreaterThanOrEqual(8);
     const row = shortcuts.locator('.lo-kb-row').first();
-    expect((await boxOf(row)).left - chosen.right, 'the chosen group stands clear of its keys').toBeGreaterThanOrEqual(8);
     expect((await boxOf(row)).height).toBeCloseTo(46, 0);
     const kbd = row.locator('kbd').first();
     expect((await boxOf(kbd)).height).toBeCloseTo(28, 0);

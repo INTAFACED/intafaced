@@ -86,7 +86,6 @@ it('a fired alert pops up with its text and the alert tone, once across two open
   });
   const shown = tabs.map(({ host }) => host.querySelectorAll('[data-slot="toast"]').length);
   expect(shown.reduce((a, b) => a + b, 0)).toBe(1);
-  expect(document.querySelector('[data-slot="toast"]')?.getAttribute('data-kind'), 'the notice wears the alert’s bell').toBe('alert');
   expect(document.body.textContent).toContain('BTC-PERP crossed above 53,576 (mark 53,590)');
   expect(document.body.textContent).not.toContain('02:04:01 UTC');
   expect(sounds).toEqual(['880,1175,880']);

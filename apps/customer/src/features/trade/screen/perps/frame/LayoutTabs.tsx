@@ -46,12 +46,9 @@ function fitLayoutStrip(strip: HTMLElement | null) {
   };
   const markCut = () => {
     const box = strip.getBoundingClientRect();
-    const shown = strip.querySelector<HTMLElement>(':scope > .tab-pill--active');
-    const over = strip.hasAttribute('data-reordering') ? undefined : shown?.getBoundingClientRect();
     for (const tab of strip.querySelectorAll<HTMLElement>(':scope > .tab-pill')) {
       const at = tab.getBoundingClientRect();
-      const under = tab !== shown && over !== undefined && at.left < over.right - 0.5 && at.right > over.left + 0.5;
-      tab.toggleAttribute('data-cut', under || at.left < box.left - 0.5 || at.right > box.right + 0.5);
+      tab.toggleAttribute('data-cut', at.left < box.left - 0.5 || at.right > box.right + 0.5);
     }
   };
   const fit = () => {

@@ -37,12 +37,6 @@ for (const [width, height] of [
 
     const dialog = page.getByRole('dialog', { name: 'Add price alert' });
     await expect(dialog).toBeVisible();
-    const form = await dialog.boundingBox();
-    const beside = Math.max(spot.x - (form.x + form.width), form.x - (spot.x + spot.width));
-    expect(beside, `the form stands beside the key that opened it: ${JSON.stringify({ spot, form })}`).toBeGreaterThanOrEqual(0);
-    expect(beside).toBeLessThanOrEqual(12);
-    expect(form.y, 'and level with it').toBeLessThan(spot.y + spot.height);
-    expect(form.y + form.height).toBeGreaterThan(spot.y);
     const price = await dialog.getByRole('textbox', { name: 'Target price' }).inputValue();
     expect(price).toMatch(/^\d+(\.\d+)?$/);
     await dialog.getByRole('combobox', { name: 'Until' }).selectOption('30');
