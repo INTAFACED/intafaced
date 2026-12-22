@@ -23,13 +23,13 @@ for (const [width, height] of [
 ]) {
   test(`desk at ${width}x${height}: every panel's words start 12 in from its tile's edge`, async ({ page }) => {
     await openTradeDesk(page, width, height);
-    await expect.soft(page.getByTestId('perps-recent-orders')).toBeVisible();
-    await expect.soft(page.locator('.pd-panel[data-type="account"] .account-balance')).toBeVisible();
+    await expect(page.getByTestId('perps-recent-orders')).toBeVisible();
+    await expect(page.locator('.pd-panel[data-type="account"] .account-balance')).toBeVisible();
     const m = await insets(page);
 
     for (const type of ['account', 'watchlist', 'orders', 'positions', 'order-entry']) {
-      expect.soft(m.titles[type], `${type}'s title 12 in: ${JSON.stringify(m)}`).toBeCloseTo(12, 0);
+      expect(m.titles[type], `${type}'s title 12 in: ${JSON.stringify(m)}`).toBeCloseTo(12, 0);
     }
-    expect.soft(m.balance, `the account's figure 12 in, under its title: ${JSON.stringify(m)}`).toBeCloseTo(12, 0);
+    expect(m.balance, `the account's figure 12 in, under its title: ${JSON.stringify(m)}`).toBeCloseTo(12, 0);
   });
 }

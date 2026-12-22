@@ -7,12 +7,14 @@ for (const { width, height } of [
   { width: 1710, height: 985 },
   { width: 1440, height: 900 },
 ])
-  test(`desk at ${width}x${height}: the account tile's Overview is 13px medium, as every widget title, in the main text, as written`, async ({ page }) => {
+  test(`desk at ${width}x${height}: the account tile's Overview is 13px medium, as every widget title, in the main text, as written`, async ({
+    page,
+  }) => {
     await openDesk(page, width, height);
     await page.getByTestId('perps-layout-add').first().click();
     await page.getByTestId('perps-preset-options').first().click();
     const title = page.locator('.account-overview .overview-title').first();
-    await expect.soft(title).toBeVisible();
+    await expect(title).toBeVisible();
     const drawn = await title.evaluate((el) => {
       const cs = getComputedStyle(el);
       const value = el.parentElement.querySelector('.overview-label');
@@ -27,7 +29,7 @@ for (const { width, height } of [
         startsWithRows: value ? Math.abs(el.getBoundingClientRect().left - value.getBoundingClientRect().left) <= 0.5 : true,
       };
     });
-    expect.soft(drawn).toEqual({
+    expect(drawn).toEqual({
       words: 'Overview',
       transform: 'none',
       fontSize: 13,

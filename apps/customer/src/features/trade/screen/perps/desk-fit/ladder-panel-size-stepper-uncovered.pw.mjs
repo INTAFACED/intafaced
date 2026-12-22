@@ -22,7 +22,7 @@ for (const [width, height] of [
     await page.getByTestId('perps-gallery-depth').click();
     await page.keyboard.press('Escape');
     const panel = page.getByTestId('perps-depth');
-    await expect.soft(panel.getByTestId('perps-book-row').first()).toBeVisible();
+    await expect(panel.getByTestId('perps-book-row').first()).toBeVisible();
 
     const m = await panel.evaluate((root) => {
       const size = root.querySelector('[data-testid="perps-book-size"]');
@@ -32,7 +32,10 @@ for (const [width, height] of [
       const box = (el) => el.getBoundingClientRect();
       const part = (el) => {
         const b = box(el);
-        const inside = b.left >= box(size).left - 0.5 && b.right <= box(size).right + 0.5 && (b.right <= box(short).left + 0.5 || b.top >= box(short).bottom - 0.5);
+        const inside =
+          b.left >= box(size).left - 0.5 &&
+          b.right <= box(size).right + 0.5 &&
+          (b.right <= box(short).left + 0.5 || b.top >= box(short).bottom - 0.5);
         const points = [
           [b.left + 4, b.top + 4],
           [b.right - 4, b.top + 4],
@@ -50,9 +53,9 @@ for (const [width, height] of [
     });
     const at = JSON.stringify(m);
     for (const key of ['less', 'input', 'more']) {
-      expect.soft(m[key].width, `${key} ${at}`).toBeGreaterThan(0);
-      expect.soft(m[key].inside, `${key} ${at}`).toBe(true);
-      expect.soft(m[key].covered, `${key} ${at}`).toEqual([]);
+      expect(m[key].width, `${key} ${at}`).toBeGreaterThan(0);
+      expect(m[key].inside, `${key} ${at}`).toBe(true);
+      expect(m[key].covered, `${key} ${at}`).toEqual([]);
     }
 
     const value = panel.getByTestId('perps-book-size').locator('input');

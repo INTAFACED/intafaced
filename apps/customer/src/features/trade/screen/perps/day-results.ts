@@ -48,13 +48,7 @@ export function resultOf(f: VenueFill, asset: string): Amount | null {
   );
 }
 
-export function dayResults(
-  fills: readonly VenueFill[],
-  month: string,
-  asset: string,
-  now: number,
-  payments: readonly VenueFundingPayment[] = [],
-): DayResult[] {
+export function dayResults(fills: readonly VenueFill[], month: string, asset: string, now: number): DayResult[] {
   const times = fills.map((f) => Date.parse(f.filledAt));
   const lastPartDay = fills.length >= VENUE_FILLS_KEPT ? utcDay(times.reduce((a, b) => Math.min(a, b))) : null;
   const sums = new Map<string, Amount | null>();
@@ -64,11 +58,6 @@ export function dayResults(
     const result = resultOf(f, asset);
     sums.set(day, sum === null || result === null ? null : add(sum ?? ZERO, result));
   });
-  for (const p of payments) {
-    const day = utcDay(Date.parse(p.periodAt));
-    const sum = sums.get(day);
-    sums.set(day, sum === null || moneyUnit(p.asset) !== asset ? null : add(sum ?? ZERO, parseAmount(p.amount)));
-  }
   const today = utcDay(now);
   return weeksOf(month)
     .flat()
@@ -86,13 +75,26 @@ export interface MonthSum {
   readonly up: number;
   readonly down: number;
   readonly unknown: number;
+  readonly funding: string | null;
+  readonly net: string | null;
 }
 
-export function monthSum(days: readonly DayResult[]): MonthSum | null {
+export function monthFunding(payments: readonly VenueFundingPayment[], month: string, asset: string): string | null {
+  const paid = payments.filter((p) => utcMonth(Date.parse(p.periodAt)) === month);
+  return paid.some((p) => moneyUnit(p.asset) !== asset)
+    ? null
+    : formatAmount(paid.reduce((sum, p) => add(sum, parseAmount(p.amount)), ZERO));
+}
+
+export function monthSum(days: readonly DayResult[], funding: string | null): MonthSum | null {
   const known = days.flatMap((d) => (d.state === 'result' ? [parseAmount(d.result)] : []));
-  if (known.length === 0) return null;
+  const paid = funding === null ? null : parseAmount(funding);
+  if (known.length === 0 && (paid === null || paid === ZERO)) return null;
+  const result = known.reduce((sum, one) => add(sum, one), ZERO);
   return {
-    result: formatAmount(known.reduce((sum, one) => add(sum, one), ZERO)),
+    result: formatAmount(result),
+    funding,
+    net: paid === null ? null : formatAmount(add(result, paid)),
     up: known.filter((one) => one > ZERO).length,
     down: known.filter((one) => one < ZERO).length,
     unknown: days.filter((d) => d.state === 'unknown').length,

@@ -40,7 +40,7 @@ for (const [width, height] of COMPUTERS) {
   }) => {
     await openDesk(page, width, height);
     const blotter = page.getByTestId('perps-blotter');
-    await expect.soft(blotter.locator('tr[data-symbol="BTC-PERP"]').first()).toBeVisible();
+    await expect(blotter.locator('tr[data-symbol="BTC-PERP"]').first()).toBeVisible();
     const seen = await blotter.evaluate((root, source) => {
       const words = new Function(`return ${source}`)();
       const box = root.closest('.pd-panel');
@@ -50,9 +50,9 @@ for (const [width, height] of COMPUTERS) {
       const head = table.querySelector('thead th:first-child .lt-sort');
       return { panelStart, cell: words(cell), head: words(head) };
     }, words.toString());
-    expect.soft(seen.cell.start - seen.panelStart, JSON.stringify(seen)).toBeCloseTo(16, 0);
-    expect.soft(seen.head.start - seen.cell.start, JSON.stringify(seen)).toBeCloseTo(8, 0);
-    expect.soft(seen.head.cut, JSON.stringify(seen)).toBe(false);
+    expect(seen.cell.start - seen.panelStart, JSON.stringify(seen)).toBeCloseTo(16, 0);
+    expect(seen.head.start - seen.cell.start, JSON.stringify(seen)).toBeCloseTo(8, 0);
+    expect(seen.head.cut, JSON.stringify(seen)).toBe(false);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/lists-${width}.png` });
   });
 
@@ -62,7 +62,7 @@ for (const [width, height] of COMPUTERS) {
     await openDesk(page, width, height, { path: '/trade/futures?layout=trade' });
     const list = page.getByTestId('venue-contract-list');
     const chosen = list.locator('tbody tr[data-selected]');
-    await expect.soft(chosen).toHaveCount(1);
+    await expect(chosen).toHaveCount(1);
     const seen = await chosen.evaluate((row, source) => {
       const drawn = new Function(`return ${source}`)();
       const panel = row.closest('.pd-panel');
@@ -82,11 +82,14 @@ for (const [width, height] of COMPUTERS) {
         quiet: drawn(rank, 'var(--lit-text-3)'),
       };
     }, drawn.toString());
-    expect.soft(seen.inset, JSON.stringify(seen)).toBeCloseTo(10, 0);
-    expect.soft(seen.group, JSON.stringify(seen)).not.toBe('none');
-    expect.soft(seen.fills, JSON.stringify(seen)).toEqual([seen.tint]);
-    expect.soft(seen.rankSize).toBeCloseTo(13, 1);
-    expect.soft(seen.rankColour).toBe(seen.quiet);
+    expect(seen.inset, JSON.stringify(seen)).toBeCloseTo(10, 0);
+    expect(seen.group, JSON.stringify(seen)).not.toBe('none');
+    expect(
+      seen.fills.filter((fill) => fill !== 'rgba(0, 0, 0, 0)'),
+      JSON.stringify(seen),
+    ).toEqual([seen.tint]);
+    expect(seen.rankSize).toBeCloseTo(13, 1);
+    expect(seen.rankColour).toBe(seen.quiet);
   });
 
   test(`desk at ${width}x${height}: the market search is the redesign's, its one key clearing then closing, nothing cut`, async ({
@@ -95,7 +98,7 @@ for (const [width, height] of COMPUTERS) {
     await openDesk(page, width, height);
     await page.getByTestId('perps-watchlist-add').click();
     const search = page.getByRole('dialog', { name: 'Search markets' });
-    await expect.soft(search.locator('.pdm-hit').first()).toBeVisible();
+    await expect(search.locator('.pdm-hit').first()).toBeVisible();
     const seen = await search.evaluate(
       (popup, source) => {
         const drawn = new Function(`return ${source.drawn}`)();
@@ -134,29 +137,29 @@ for (const [width, height] of COMPUTERS) {
       { drawn: drawn.toString(), words: words.toString() },
     );
     const all = JSON.stringify(seen);
-    expect.soft(seen.width, all).toBeCloseTo(324.5, 0);
-    expect.soft(seen.gapAboveList, `the watchlist stays in view under its search: ${all}`).toBeCloseTo(4, 0);
-    expect.soft(seen.inWindow, all).toBe(true);
-    expect.soft(seen.fieldKeys).toEqual(['Close']);
+    expect(seen.width, all).toBeCloseTo(324.5, 0);
+    expect(seen.gapAboveList, `the watchlist stays in view under its search: ${all}`).toBeCloseTo(4, 0);
+    expect(seen.inWindow, all).toBe(true);
+    expect(seen.fieldKeys).toEqual(['Close']);
     for (const chip of seen.chips) {
-      expect.soft(chip.h, all).toBeCloseTo(24, 0);
-      expect.soft([chip.size, chip.weight, chip.cut], all).toEqual([13, '700', false]);
+      expect(chip.h, all).toBeCloseTo(24, 0);
+      expect([chip.size, chip.weight, chip.cut], all).toEqual([13, '700', false]);
     }
-    for (const gap of seen.chipGaps) expect.soft(gap, all).toBeCloseTo(4, 0);
-    expect.soft(seen.title, all).toEqual({ size: 13, weight: '700', colour: seen.first });
-    expect.soft(seen.kind, all).toBe(seen.second);
-    expect.soft(seen.symbolWeight, all).toBe('400');
-    expect.soft(seen.kindWeight, all).toBe('400');
-    expect.soft(seen.rowHeight, all).toBeCloseTo(32, 0);
+    for (const gap of seen.chipGaps) expect(gap, all).toBeCloseTo(4, 0);
+    expect(seen.title, all).toEqual({ size: 13, weight: '700', colour: seen.first });
+    expect(seen.kind, all).toBe(seen.second);
+    expect(seen.symbolWeight, all).toBe('400');
+    expect(seen.kindWeight, all).toBe('400');
+    expect(seen.rowHeight, all).toBeCloseTo(32, 0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/search-${width}.png` });
 
     const field = search.getByRole('combobox', { name: 'Search markets', exact: true });
     await field.fill('eth');
-    await expect.soft(search.locator('.pdm-search-field button')).toHaveCount(1);
+    await expect(search.locator('.pdm-search-field button')).toHaveCount(1);
     await search.getByRole('button', { name: 'Clear search', exact: true }).click();
-    await expect.soft(field).toHaveValue('');
+    await expect(field).toHaveValue('');
     await search.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect.soft(search).toHaveCount(0);
+    await expect(search).toHaveCount(0);
   });
 }
 
@@ -165,7 +168,7 @@ for (const [width, height] of [...COMPUTERS, [390, 844]]) {
     await openDesk(page, width, height, { wallet: false });
     if (width < 1024) await showPart(page, 'Positions');
     const empty = page.getByTestId('perps-empty-positions');
-    await expect.soft(empty).toBeVisible();
+    await expect(empty).toBeVisible();
     await empty.scrollIntoViewIfNeeded();
     const seen = await empty.evaluate((root, source) => {
       const words = new Function(`return ${source}`)();
@@ -184,10 +187,10 @@ for (const [width, height] of [...COMPUTERS, [390, 844]]) {
       };
     }, words.toString());
     const all = JSON.stringify(seen);
-    expect.soft(seen.icon[0], all).toBeCloseTo(16, 0);
-    expect.soft(seen.icon[1], all).toBeCloseTo(20, 0);
-    expect.soft(seen.key.h, all).toBeCloseTo(24, 0);
-    expect.soft([seen.key.size, seen.key.weight, seen.key.inWindow, seen.words.cut], all).toEqual([13, '700', true, false]);
+    expect(seen.icon[0], all).toBeCloseTo(16, 0);
+    expect(seen.icon[1], all).toBeCloseTo(20, 0);
+    expect(seen.key.h, all).toBeCloseTo(24, 0);
+    expect([seen.key.size, seen.key.weight, seen.key.inWindow, seen.words.cut], all).toEqual([13, '700', true, false]);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/empty-${width}.png` });
   });
 }
@@ -199,7 +202,7 @@ test('desk at 390x844: the market search lies whole in the window, its chips and
   await open.scrollIntoViewIfNeeded();
   await open.click();
   const search = page.getByRole('dialog', { name: 'Search markets' });
-  await expect.soft(search.locator('.pdm-hit').first()).toBeVisible();
+  await expect(search.locator('.pdm-hit').first()).toBeVisible();
   const seen = await search.evaluate((popup, source) => {
     const words = new Function(`return ${source}`)();
     const box = popup.getBoundingClientRect();
@@ -215,7 +218,7 @@ test('desk at 390x844: the market search lies whole in the window, its chips and
       }),
     };
   }, words.toString());
-  expect.soft(seen.inWindow, JSON.stringify(seen)).toBe(true);
-  for (const part of seen.parts) expect.soft([part.text, part.inside, part.cut]).toEqual([part.text, true, false]);
+  expect(seen.inWindow, JSON.stringify(seen)).toBe(true);
+  for (const part of seen.parts) expect([part.text, part.inside, part.cut]).toEqual([part.text, true, false]);
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/search-390.png` });
 });

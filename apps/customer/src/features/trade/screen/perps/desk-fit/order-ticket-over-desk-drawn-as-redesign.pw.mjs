@@ -17,15 +17,15 @@ for (const [width, height] of [
       await showPart(page, 'Order');
       await page.getByTestId('perps-ticket').getByRole('button', { name: 'Panel menu' }).click();
       await page.getByTestId('perps-ticket-remove').click();
-      await expect.soft(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Order', exact: true })).toHaveCount(0);
-      await expect.soft(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Chart', exact: true })).toHaveAttribute(
+      await expect(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Order', exact: true })).toHaveCount(0);
+      await expect(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Chart', exact: true })).toHaveAttribute(
         'aria-pressed',
         'true',
       );
     }
     await page.getByTestId('perps-chart-long').click();
     const card = page.getByTestId('perps-floating-ticket');
-    await expect.soft(card).toBeInViewport({ ratio: 0.5 });
+    await expect(card).toBeInViewport({ ratio: 0.5 });
     const ticket = card.getByTestId('perps-ticket');
     const price = ticket.getByRole('textbox', { name: 'Price', exact: true });
     await price.focus();
@@ -103,19 +103,19 @@ for (const [width, height] of [
       }),
     );
 
-    expect.soft(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
-    expect.soft(look.title).toEqual({ size: '16px', gap: '8px', market: '700' });
-    expect.soft(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
-    expect.soft(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
-    expect.soft(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);
-    expect.soft(look.bidAsk).toEqual({ underName: true, size: '10.5px', color: look.text2 });
-    expect.soft(look.estimate).toEqual(['700', look.text2]);
-    expect.soft(look.keys).toEqual([
+    expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
+    expect(look.title).toEqual({ size: width < 1024 ? '17px' : '16px', gap: '8px', market: '700' });
+    expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
+    expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
+    expect(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);
+    expect(look.bidAsk).toEqual({ underName: true, size: width < 1024 ? '10.5px' : '11px', color: look.text2 });
+    expect(look.estimate).toEqual(['700', look.text2]);
+    expect(look.keys).toEqual([
       [32, '4px', '700'],
       [32, '4px', '700'],
     ]);
-    expect.soft(look.keyGap).toBe('8px');
-    expect.soft(look.cut).toEqual([]);
+    expect(look.keyGap).toBe('8px');
+    expect(look.cut).toEqual([]);
   });
 }
 

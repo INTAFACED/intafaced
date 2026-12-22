@@ -18,8 +18,8 @@ for (const [width, height] of [
     page,
   }) => {
     await openTradeDesk(page, width, height);
-    await expect.soft(page.locator('[data-panel="positions"] [data-testid="venue-blotter"]')).toBeVisible();
-    await expect.soft(page.getByRole('button', { name: /^Close \d+%$/ }).first()).toBeVisible();
+    await expect(page.locator('[data-panel="positions"] [data-testid="venue-blotter"]')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Close \d+%$/ }).first()).toBeVisible();
     const seen = await page.evaluate((titles) => {
       const out = {};
       for (const [id, selector] of Object.entries(titles)) {
@@ -60,8 +60,8 @@ for (const [width, height] of [
       return out;
     }, TITLES);
     const why = JSON.stringify(seen);
-    for (const id of Object.keys(TITLES)) expect.soft(seen[id], `${id}: ${why}`).toEqual({ offset: 8, type: '13px/540/20px' });
-    expect.soft(seen.tabsUnderTitle, why).toBe(true);
-    expect.soft(seen.tabsOneLine, why).toBe(true);
-    for (const key of ['deposit', 'close']) expect.soft(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
+    for (const id of Object.keys(TITLES)) expect(seen[id], `${id}: ${why}`).toEqual({ offset: 8, type: '13px/540/20px' });
+    expect(seen.tabsUnderTitle, why).toBe(true);
+    expect(seen.tabsOneLine, why).toBe(true);
+    for (const key of ['deposit', 'close']) expect(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
   });

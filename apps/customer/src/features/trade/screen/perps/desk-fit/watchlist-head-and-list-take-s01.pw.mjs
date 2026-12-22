@@ -13,19 +13,19 @@ for (const { width, height } of [
     await openTradeDesk(page, width, height, () => publishLiveFigures(page));
     const panel = page.locator('section.pd-panel[data-type="watchlist"]').first();
     const list = panel.getByTestId('perps-watchlist');
-    await expect.soft(list.locator('tbody tr').first()).toBeVisible();
-    await expect.soft(list.getByRole('row')).not.toHaveCount(3);
+    await expect(list.locator('tbody tr').first()).toBeVisible();
+    await expect(list.getByRole('row')).not.toHaveCount(3);
 
     const head = panel.locator(':scope > .pd-panel-head');
     const keys = await head
       .locator('.chrome-actions button')
       .evaluateAll((all) => all.filter((b) => b.getClientRects().length > 0).map((b) => b.getAttribute('aria-label')));
-    expect.soft(keys).toEqual(['Customise view', 'Add a market to Watchlist', 'Panel menu']);
-    await expect.soft(panel.getByTestId('perps-market-search-open')).toHaveCount(0);
-    await expect.soft(head.locator('.chrome-search, .pd-head-search')).toHaveCount(0);
+    expect(keys).toEqual(['Customise view', 'Add a market to Watchlist', 'Panel menu']);
+    await expect(panel.getByTestId('perps-market-search-open')).toHaveCount(0);
+    await expect(head.locator('.chrome-search, .pd-head-search')).toHaveCount(0);
 
-    await expect.soft(list.getByTestId('perps-markets-tabs')).toHaveCount(0);
-    await expect.soft(list.locator('.lt-table-key')).toHaveCount(0);
+    await expect(list.getByTestId('perps-markets-tabs')).toHaveCount(0);
+    await expect(list.locator('.lt-table-key')).toHaveCount(0);
     const seen = await list.evaluate((el) => {
       const panel = el.closest('[data-type="watchlist"]').getBoundingClientRect();
       const title = el.querySelector('[data-panel-title]');
@@ -63,26 +63,26 @@ for (const { width, height } of [
       };
     });
     const said = JSON.stringify(seen);
-    expect.soft(seen.nameCut, said).toBe(false);
-    expect.soft(seen.drawnBetween, said).toEqual([]);
+    expect(seen.nameCut, said).toBe(false);
+    expect(seen.drawnBetween, said).toEqual([]);
     // Catches: the headings set further from the list's name than the desk's one title distance; no other test reads this gap
-    expect.soft(seen.nameToHeads, said).toBeGreaterThanOrEqual(28);
-    expect.soft(seen.nameToHeads, said).toBeLessThanOrEqual(30);
-    expect.soft(seen.rankHeadDrawn, said).toBeGreaterThan(0);
-    expect.soft(seen.rankIn, said).toBeCloseTo(10, 0);
+    expect(seen.nameToHeads, said).toBeGreaterThanOrEqual(28);
+    expect(seen.nameToHeads, said).toBeLessThanOrEqual(30);
+    expect(seen.rankHeadDrawn, said).toBeGreaterThan(0);
+    expect(seen.rankIn, said).toBeCloseTo(10, 0);
     // Catches: the rank column narrower than S01's, so the market's words start nearer the ranks; no other test reads
     if (width === 1710) {
-      expect.soft(seen.marketIn, said).toBeGreaterThanOrEqual(49);
-      expect.soft(seen.marketIn, said).toBeLessThanOrEqual(51);
-      expect.soft(seen.firstMarketIn, said).toBe(seen.marketIn);
+      expect(seen.marketIn, said).toBeGreaterThanOrEqual(49);
+      expect(seen.marketIn, said).toBeLessThanOrEqual(51);
+      expect(seen.firstMarketIn, said).toBe(seen.marketIn);
     }
 
     await list.getByTestId('perps-watchlist-switch').click();
     const menu = page.getByTestId('perps-watchlist-menu');
-    await expect.soft(menu.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Gainers', 'Losers', 'Favourites']);
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Gainers', 'Losers', 'Favourites']);
     await menu.getByRole('menuitemradio', { name: 'Gainers' }).click();
-    await expect.soft(list.getByTestId('perps-watchlist-switch')).toHaveText('Gainers');
+    await expect(list.getByTestId('perps-watchlist-switch')).toHaveText('Gainers');
 
     await head.getByRole('button', { name: 'Customise view' }).click();
-    await expect.soft(page.getByRole('dialog', { name: /^Arrange/ })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /^Arrange/ })).toBeVisible();
   });
