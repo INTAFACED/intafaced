@@ -65,7 +65,9 @@ test('desk at 1440x900: an alert on the position’s price has one label, its wh
 
   const handle = page.getByTestId('chart-alert-line');
   await expect(handle).toHaveCount(1);
-  await expect(handle).toHaveText(`Alert: At or above ${level} USDC`);
+  const [whole, ...part] = level.split('.');
+  const shown = [Number(whole).toLocaleString('en-US'), ...part].join('.');
+  await expect(handle).toHaveText(`Alert: At or above ${shown} USDC`);
   await expect(handle).toBeInViewport({ ratio: 1 });
 
   const fit = await handle.evaluate((el) => {
