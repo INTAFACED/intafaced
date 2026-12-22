@@ -33,7 +33,6 @@ export default ({ c, secrets, urlOf, PORTS, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_
       TRADE_URL: urlOf('trade'),
       IDENTITY_URL: urlOf('identity'),
       IDENTITY_OWNERSHIP_SECRET: secrets.wsAuthority,
-      WS_STATUS_READ_SECRET: secrets.wsStatusRead,
       EDGE_ALLOWED_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN}`,
       ...profileEnvFor('ws', 'test'),
       ...(PUBLIC_ORIGIN ? { WS_TRUST_PROXY: '127.0.0.1' } : {}),

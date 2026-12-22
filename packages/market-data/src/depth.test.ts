@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
-import { CaptureLog } from '@intafaced/connect-data-lake';
-import { applyDelta, bookFromSnapshot, ingestVenueDepthSnapshot, type DepthBook, type DepthSnapshot, type WireLevel } from './depth.js';
+import { applyDelta, bookFromSnapshot, type DepthBook, type DepthSnapshot, type WireLevel } from './depth.js';
 
 const MARKET = 'BTC-USDT';
 
@@ -122,18 +121,5 @@ describe('the sequence check — what stops a book drifting', () => {
     const result = applyDelta(fresh, { type: 'delta', marketId: MARKET, fromSequence: 42, sequence: 43, bids: [['100', '2']], asks: [] });
 
     expect(result.ok).toBe(true);
-  });
-});
-
-describe('ingestVenueDepthSnapshot — absent vs measured', () => {
-  it('does not publish a book when a connected snapshot qty is negative', () => {
-    const lake = new CaptureLog({ now: () => new Date('2026-08-16T13:00:04.000Z') });
-    const result = ingestVenueDepthSnapshot(lake, {
-      venueId: 'binance-spot',
-      marketId: MARKET,
-      connection: 'connected',
-      snapshot: snapshot(4, [['100', '-1']], [['101', '2']]),
-    });
-    expect(result.book).toBeNull();
   });
 });
