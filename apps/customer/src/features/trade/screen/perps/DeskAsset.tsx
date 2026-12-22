@@ -9,6 +9,8 @@ import {
   fmtUsd,
   UNKNOWN,
   useVenueDays,
+  useAtVenueMark,
+  useVenueMark,
   useVenueTickers,
   useVenueYear,
   venuePrices,
@@ -50,7 +52,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   const { symbol } = market;
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
-  const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[symbol] : undefined);
   const venue = useVenueApi();
   const best = useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, VENUE_POLL_MS);
   const quote = best.failure ? null : (best.data?.value ?? null);
@@ -58,7 +60,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   const day = days.status === 'ready' ? days.data[symbol] : undefined;
   const yearRead = useVenueYear(symbol);
   const year = yearRead.status === 'ready' ? yearRead.data : [];
-  const mark = market.mark.known ? market.mark.value : null;
+  const mark = useVenueMark(symbol, market.mark.known ? market.mark.value : null);
   const price = (value: string | null) => fmtPrice(value, market.tickSize);
   const inBaseAsset = (value: string | null | undefined) =>
     value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: market.baseAsset }) : UNKNOWN;
