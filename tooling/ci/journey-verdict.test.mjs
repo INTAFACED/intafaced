@@ -57,6 +57,20 @@ test("main's verdict: every walk passes, and one about money passes at its first
   assert.deepEqual(failedOn(report(retried('J-a-01 #1', undefined, 'failed', 'skipped'))).length, 1, 'a retry that did not run');
 });
 
+// Catches: a payment that failed on this version counting as proven because somebody ran the whole run again.
+test('running a version again clears a walk that failed, unless it is about money', () => {
+  const both = report(ok('J-a-01 #1'), ok('J-a-01 #2'));
+  const before = [
+    { walk: 'J-a-01 #1', file: 'J-a-01.pw.mjs', state: 'failed', money: true, why: 'paid twice' },
+    { walk: 'J-a-01 #2', file: 'J-a-01.pw.mjs', state: 'failed', money: false, why: 'slow' },
+  ];
+  const got = judgeMain({ report: both, planned: [], money: MONEY, baseline: { steps: [] }, before });
+  assert.deepEqual(
+    got.failed.map((r) => [r.walk, r.state, r.why]),
+    [['J-a-01 #1', 'flaky', 'paid twice']],
+  );
+});
+
 // Catches: a walk that never ran counting as one that passed.
 test("main's verdict: a walk that was skipped, or whose file never ran, is no pass; one not built yet may fail", () => {
   assert.deepEqual(failedOn(report(ok('J-a-01 #1'), skip('J-a-01 #2'))), [['J-a-01 #2', false, '']]);
@@ -341,7 +355,15 @@ test('planted through the verdict itself: a pull request is judged against the p
       };
       delete env.JOURNEYS_TARGET;
       const failedOut = join(dir, 'failed.json');
-      const args = ['--fetch', '--report', join(dir, 'report.json'), '--baseline', join(dir, 'baseline.json'), '--failed-out', failedOut];
+      const args = [
+        ...(main ? [] : ['--fetch']),
+        '--report',
+        join(dir, 'report.json'),
+        '--baseline',
+        join(dir, 'baseline.json'),
+        '--failed-out',
+        failedOut,
+      ];
       const r = spawnSync(process.execPath, [verdict, ...args], { cwd: dir, env, encoding: 'utf8' });
       return { ...r, failed: main ? JSON.parse(readFileSync(failedOut, 'utf8')) : null };
     } finally {

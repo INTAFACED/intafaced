@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileCustody, journeyIdOf, readLaunchJourneyIds } from './launch-custody.mjs';
+import { JOURNEYS_JSON, fileCustody, journeyIdOf, readLaunchJourneyIds } from './launch-custody.mjs';
+import { isLaunch } from '../ci/launch-journeys.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
@@ -22,11 +23,14 @@ export function journeyFiles(dir) {
     .sort();
 }
 
+export const launchJourneys = (journeys) => new Set(journeys.filter(isLaunch).map((j) => j.id));
+const readLaunch = () => launchJourneys(JSON.parse(fs.readFileSync(JOURNEYS_JSON, 'utf8')));
+
 /** What main runs after every merge: the walks of the launch journeys, and the ones that belong to no single journey. */
-export function launchFiles(files, launchIds) {
+export function launchFiles(files, launch = readLaunch()) {
   return files.filter((f) => {
     const id = journeyIdOf(f);
-    return id === null || launchIds.has(id);
+    return id === null || launch.has(id);
   });
 }
 
@@ -224,7 +228,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const launchIds = readLaunchJourneyIds();
   const all = journeyFiles(JOURNEY_DIR);
-  const files = only === null ? launchFiles(all, launchIds) : targetFiles(only, all);
+  const files = only === null ? launchFiles(all) : targetFiles(only, all);
   const read = argv.flatMap((a, i) => (argv[i - 1] === '--report' && fs.existsSync(a) ? [readReport(a)] : []));
   if (!read.length) console.error('journey-shards: no report from a finished run, so every step counts the same');
   const past = longestDurations(read.map((r) => fileDurations(r)));
