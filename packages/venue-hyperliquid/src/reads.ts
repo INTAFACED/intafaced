@@ -1762,7 +1762,7 @@ function triggerOf(
       source: 'mark',
       role: TAKES.test(orderType) ? 'take_profit' : 'stop_loss',
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
-      triggeredAt: null,
+      triggeredAt: typeof raw.firedAt === 'number' ? new Date(int(raw.firedAt, 'fired time')) : null,
       failure: status === 'rejected' ? (TRIGGER_FAILURES.get(venueStatus ?? '') ?? 'the venue rejected the order its trigger sent') : null,
     },
   };
@@ -1799,11 +1799,13 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
  * A stop that fired loses its trigger on its last entry: the venue writes `isTrigger: false`, `triggerPx: "0.0"` and the
  * time it fired as `timestamp`. Its trigger and the time it was placed are taken
  * from its earliest entry that still carries the trigger, in whatever order the venue lists them, so it still reads as the stop the person placed.
+ * The time it fired is its `triggered` entry's `statusTimestamp`, else the `timestamp` of the order the venue made from it.
  */
 function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
   const best = new Map<string, { [key: string]: Json }>();
   const triggers = new Map<string, { [key: string]: Json }>();
+  const firedAt = new Map<string, number>();
   const keyOf = (e: { [key: string]: Json }) => {
     const oid = obj(e.order, 'historical order.order').oid;
     return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
@@ -1815,6 +1817,7 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     if (key === null) continue;
     const order = obj(e.order, 'historical order.order');
     const was = triggers.get(key);
+    if (e.status === 'triggered' && at(e) > 0) firedAt.set(key, at(e));
     if (order.isTrigger === true && (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')))
       triggers.set(key, order);
     const kept = best.get(key);
@@ -1826,9 +1829,12 @@ function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
     if (best.get(key) !== e) return [];
     const order = obj(e.order, 'historical order.order');
     const placed = triggers.get(key);
-    if (!placed || order.isTrigger === true) return [e];
+    const fired = firedAt.get(key) ?? null;
+    if (!placed || order.isTrigger === true) return [fired === null ? e : { ...e, order: { ...order, firedAt: fired } }];
     const { triggerPx = null, timestamp = null } = placed;
-    return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
+    return [
+      { ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: fired ?? order.timestamp ?? null } },
+    ];
   });
 }
 

@@ -160,7 +160,7 @@ export function useBreakeven(
         for (const step of answer.data.steps) {
           const result = await sign(step, exitSignatures).catch(() => null);
           if (result === null || result.kind === 'unknown') {
-            if (step.does === 'place_stop') exitUnanswered(stopOf(reviewed), step.prepared.venueClientOrderId);
+            if (step.does === 'place_stop') exitUnanswered(stopOf(reviewed), step.prepared);
             return { kind: 'refused', refusal: { message: '', code: null, unknown: step.does }, again: false };
           }
           if (step.does === 'place_stop' && result.kind === 'outcome') exitAnswered(stopOf(reviewed));

@@ -36,7 +36,8 @@ const recordFrames = (page) =>
       const chart = document.querySelector('[data-testid="perps-chart"] input.chart-symbol');
       if (chart) linked.chartName = chart.value;
       const ticket = document.querySelector('[data-testid="perps-ticket"]');
-      const size = [...(ticket?.querySelectorAll('label') ?? [])].map((one) => one.textContent.match(/^Size \((\w+)\)/)?.[1]).find(Boolean);
+      const nameOf = (field) => field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? '';
+      const size = [...(ticket?.querySelectorAll('input') ?? [])].map((one) => nameOf(one).match(/^Size \((\w+)\)/)?.[1]).find(Boolean);
       if (size) linked.ticketSize = `${size}-PERP`;
       const row = document.querySelector('[data-testid="venue-positions"] tr[data-selected]');
       if (row) linked.positionRow = row.dataset.symbol;
