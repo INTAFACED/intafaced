@@ -2,9 +2,9 @@ const THIN = /[.,:;'’|·\s()iljt1fI]/;
 const FAT = /[mwMW@%◇]/;
 const FIGURE = /[0-9]/;
 const emOf = (c: string) => (FIGURE.test(c) ? 0.64 : THIN.test(c) ? 0.36 : FAT.test(c) ? 0.95 : 0.64);
-export const widthOf = (words: string, px: number) => [...words].reduce((sum, c) => sum + emOf(c), 0) * px;
+const widthOf = (words: string, px: number) => [...words].reduce((sum, c) => sum + emOf(c), 0) * px;
 
-export const BIG_FROM_PX = 280;
+const BIG_FROM_PX = 280;
 const GAP = 6;
 const TAG = 10;
 const TICK_UNDER_PX = 180;

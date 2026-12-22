@@ -74,6 +74,7 @@ export const depthCopy = defineCopy('trade.summit.depth', {
   'No update': 'No update for {age}',
   Seconds: '{n} s',
   Minutes: '{n} min',
+  'As of time': 'As of {time}',
   Hours: '{n} h',
   Halted: 'Trading is halted',
   'Cancel only': 'Cancels only: no new orders',

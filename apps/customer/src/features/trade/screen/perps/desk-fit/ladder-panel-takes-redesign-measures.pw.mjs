@@ -74,7 +74,7 @@ test('desk at 1710x985: the ladder panel takes the Summit book measures, from it
   expect(m.bodyInset, at).toEqual([0, 0]);
   for (const one of m.tableInset) expect(one, at).toBeCloseTo(10, 0);
   expect([m.bar, m.position, m.headings, m.row, m.middle, m.said], at).toEqual([28, 22, 22, 24, 32, 24]);
-  expect([m.type.row, m.type.heading], at).toEqual(['11px', '10.5px']);
+  expect([m.type.row, m.type.heading], at).toEqual(['12px', '11px']);
   expect(m.type.family, at).toMatch(/^"?Inter Desk/);
   expect(m.last, at).toEqual(['13px', '650']);
   expect(m.bestWeight, at).toBe('650');

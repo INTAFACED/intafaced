@@ -145,6 +145,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Narrowed to market': 'Showing {asset} only. Show every market',
   'Panel menu': 'Panel menu',
   'Customise view': 'Customise view',
+  'Withdraw key': 'Withdraw',
   'Scan columns': 'Columns',
   'Scan export': 'Export CSV',
   'Reset layout': 'Reset layout',

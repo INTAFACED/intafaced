@@ -13,7 +13,10 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
   expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
   for (const id of ['perps-orders', 'perps-blotter']) {
     const panel = page.getByTestId(id);
-    const title = panel.locator('[data-panel-title]').locator('visible=true').first();
+    const title =
+      id === 'perps-blotter'
+        ? panel.locator('.pd-head-tabs :is([aria-selected="true"], [aria-pressed="true"])').first()
+        : panel.locator('[data-panel-title]').locator('visible=true').first();
     await expect(panel.getByTestId('venue-test')).toHaveCount(0);
     await expect(title).toBeInViewport({ ratio: 1 });
     expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${id}: title fits whole`).toBe(true);

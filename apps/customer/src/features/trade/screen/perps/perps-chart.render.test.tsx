@@ -651,8 +651,8 @@ describe('the perp chart panel', () => {
       );
       return [column, byId('perps-account-today').textContent];
     };
-    expect(both('0')).toEqual(['+0.00 USDC', '0.00']);
-    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001']);
+    expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '−0.01001 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
   });
 
@@ -705,11 +705,11 @@ describe('the perp chart panel', () => {
     const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
     expect(day([yesterday, { at: '2026-12-01T00:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       '+10.00 USDC',
-      '+10.00',
+      '+10 USDC Today',
     ]);
     expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
       'Not known',
-      'Unavailable',
+      'Today’s P&L isn’t available.',
     ]);
   });
 
@@ -1046,9 +1046,9 @@ describe('the chart’s own book on the desk', () => {
     [...book().querySelectorAll('[data-testid="perps-book-price"]')].find((el) => el.textContent === price)!;
 
   // Catches: the chart going back to a book of its own, with a second set of keys and words, while the book widget keeps the new one; both draw a full book.
-  it('is the desk’s one book, behind the names Book and trades and Last trades', () => {
+  it('is the desk’s one book, behind the names Order book and Last trades', () => {
     draw(layers());
-    expect([...book().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(['Book and trades', 'Last trades']);
+    expect([...book().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(['Order book', 'Last trades']);
     expect(book().querySelector('table.dp-table[data-view="book"]')).not.toBeNull();
     expect(book().querySelectorAll('[data-testid="perps-book-group"]')).toHaveLength(1);
     expect(

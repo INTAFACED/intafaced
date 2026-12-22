@@ -27,7 +27,7 @@ import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts } from './DeskAlerts';
-import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
+import { alertAskedInAddress, pressedInPanel, type AlertDialogState } from './alerts-open';
 import { AccountSheet } from './DeskAccount';
 import { DeskAsks } from './DeskAsks';
 import { accountSheetAsked } from './account-sheet-address';
@@ -429,7 +429,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
     updateDesk,
     applyLink,
     layoutId: layout.id,
-    openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
+    openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price, near: pressedInPanel() }),
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
     liveCharts: () => liveChartIds(state),

@@ -879,6 +879,54 @@ describe('what a person may choose for an alert, and see of it afterwards (#1633
     expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
   });
 
+  // Catches: the line under the target naming the mark while the alert watches the bid, so the trader measures from the wrong price; both are prices.
+  it('names the price the alert watches under its target, and never the mark for one it can’t read', async () => {
+    await open({ mode: 'create', symbol: 'BTC-PERP', price: '61000' });
+    const said = () => q('[data-testid="perps-alert-dialog"]')!.textContent;
+    expect(said()).toContain('Mark: 60,000');
+    for (const [source, words] of [
+      ['bid', 'Best bid: not known'],
+      ['ask', 'Best ask: not known'],
+      ['last', 'Last trade: not known'],
+    ] as const) {
+      type(choice('Price watched'), source);
+      expect(said(), source).toContain(words);
+      expect(said(), source).not.toContain('Mark:');
+    }
+    type(choice('Price watched'), 'mark');
+    expect(said()).toContain('Mark: 60,000');
+  });
+
+  // Catches: an alert shown as On, with no word, on a market the venue took off its list, where it can never fire; its state is a valid one.
+  it('warns on an alert still on or paused whose market is no longer listed, and only there', async () => {
+    const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+    const gone = { marketId: 'GONE-PERP', market: { kind: 'venue', symbol: 'GONE-PERP' } } as const;
+    answers['notify.alerts'] = () =>
+      trpc({
+        items: [
+          row({ id: id(1), ...gone }),
+          row({ id: id(2), ...gone, status: 'stopped' }),
+          row({ id: id(3), ...gone, status: 'fired', firedAt: '2026-12-12T09:30:00.000Z' }),
+          row({ id: id(4) }),
+        ],
+        evaluation: LIVE,
+      });
+    await open(null, true);
+    act(() => byText('Manage')!.click());
+    const warned = [...host.querySelectorAll('[data-testid="perps-alert-row"]')].map((one) => [
+      one.querySelector('.pda-row-market')!.firstChild!.textContent,
+      one.querySelector('[data-testid="perps-alert-state"]')!.textContent,
+      one.querySelector('[data-testid="perps-alert-unlisted"]')?.textContent ?? null,
+    ]);
+    const words = 'This market is no longer listed, so this can’t fire now.';
+    expect(warned.toSorted((a, b) => String(a).localeCompare(String(b)))).toEqual([
+      ['BTC-PERP', 'On', null],
+      ['GONE-PERP', 'Fired', null],
+      ['GONE-PERP', 'On', words],
+      ['GONE-PERP', 'Paused', words],
+    ]);
+  });
+
   // Catches: a paused, fired or run-out alert that is missing or offers a key that can't work; every state is a valid one.
   it('lists every alert with its state, end, note and last change, and only the control its state has', async () => {
     const id = (n: number) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;

@@ -2271,6 +2271,9 @@ button.lt-tab:focus-visible {
   .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
     padding-inline-start: 1.203125rem;
   }
+  [data-lit-choices='control'] .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: 1.625rem;
+  }
 }
 .lt-table-key,
 .lt-table-menu-text,

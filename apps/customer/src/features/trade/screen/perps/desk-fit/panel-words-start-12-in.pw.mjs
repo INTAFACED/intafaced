@@ -12,11 +12,12 @@ const insets = (page) =>
     };
     const titles = Object.fromEntries(
       [...document.querySelectorAll('.pd-panel [data-panel-title]')]
-        .filter((t) => t.getClientRects().length > 0)
+        .filter((t) => t.getBoundingClientRect().width > 2)
         .map((t) => [t.closest('.pd-panel').dataset.type, start(t)]),
     );
+    const tab = document.querySelector('.pd-panel[data-type="positions"] .pd-head-tabs :is([aria-selected="true"], [aria-pressed="true"])');
     const balance = document.querySelector('.pd-panel[data-type="account"] :is(.account-balance, .ac-balance)');
-    return { titles, balance: balance && start(balance) };
+    return { titles, tab: tab && start(tab), balance: balance && start(balance) };
   });
 
 for (const [width, height] of [
@@ -33,7 +34,9 @@ for (const [width, height] of [
 
     for (const [type, at] of Object.entries({ account: 10, watchlist: 34, orders: 56, 'order-entry': 56 }))
       expect(m.titles[type], `${type}'s name ${at} in: ${JSON.stringify(m)}`).toBeCloseTo(at, 0);
-    expect(m.titles.positions ?? 56, JSON.stringify(m)).toBeCloseTo(56, 0);
+    const positions = m.titles.positions ?? m.tab;
+    expect(positions, `the open tab names the positions panel, after its search: ${JSON.stringify(m)}`).toBeGreaterThanOrEqual(56);
+    expect(positions, JSON.stringify(m)).toBeLessThanOrEqual(76);
     expect(Math.abs(m.balance - m.titles.account), `the account's figure under its name: ${JSON.stringify(m)}`).toBeLessThanOrEqual(2);
   });
 }

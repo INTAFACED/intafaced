@@ -296,7 +296,7 @@ export function DeskScanner({
         <PopoverTrigger render={<Button tone="quiet" size="sm" />} data-testid="perps-scan-columns" data-scan-more="">
           {s('columns')}
         </PopoverTrigger>
-        <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('columns')}>
+        <PopoverContent align="start" sideOffset={4} className="pds-form" aria-label={s('columns')}>
           <div>
             <div className="lt-stack" role="group" aria-label={s('columns')}>
               {offered.map((column) => (
@@ -385,7 +385,7 @@ export function DeskScanner({
               keys,
             )
           : null}
-        <PopoverContent anchor={head} align="start" sideOffset={2} className="pds-form" aria-label={s('filters')}>
+        <PopoverContent anchor={head} align="start" sideOffset={4} className="pds-form" aria-label={s('filters')}>
           <form aria-label={s('filters')} onSubmit={submit}>
             <Select
               label={s('kind')}
@@ -442,7 +442,7 @@ export function DeskScanner({
               </span>
             </PopoverTrigger>
           </InPanelHead>
-          <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
+          <PopoverContent align="start" sideOffset={4} className="pds-form" aria-label={s('saved')}>
             {userId === null ? (
               <p>
                 {s('signInToSave')}{' '}

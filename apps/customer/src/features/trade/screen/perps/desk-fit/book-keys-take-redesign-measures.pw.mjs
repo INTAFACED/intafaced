@@ -90,6 +90,8 @@ test('the chart book keeps Obsidian actions distinct from candle colours, includ
   }
   await book.getByTestId('perps-book-short').focus();
   await page.keyboard.press('Tab');
+  await expect(book.getByTestId('perps-book-flatten')).toBeFocused();
+  await page.keyboard.press('Tab');
   const limit = book.getByTestId('perps-book-long-limit');
   await expect(limit).toBeFocused();
   await expect(limit).toHaveCSS('background-color', palette.bid.ink);

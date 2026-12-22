@@ -65,5 +65,5 @@ test('desk at 1440x900: the chart book keeps its size stepper over Long, Short a
   expect(order).toEqual({ afterAsks: true, beforeBids: true });
   await column.getByRole('tab', { name: 'Last trades' }).click();
   const newest = (await column.getByTestId('perps-tape-row').first().locator('td').first().textContent()).trim();
-  expect(lastText).toBe(newest);
+  expect(lastText).toBe(newest.replace(/^[▲▼]/, ''));
 });

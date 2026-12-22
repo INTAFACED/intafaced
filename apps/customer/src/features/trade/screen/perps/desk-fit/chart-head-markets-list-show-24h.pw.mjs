@@ -30,7 +30,7 @@ for (const [width, height] of DESK_SIZES) {
     await routeDayTicker(page);
     await deskReady(page, '/trade/futures?layout=trade');
     const head = page.getByTestId('perps-chart').getByTestId('perps-chart-change');
-    await expect(head).toHaveText('−3,813 (−6.09%) 24h');
+    await expect(head).toHaveText('−6.09% 24h');
     const row = page.getByTestId('perps-watchlist').locator('[data-symbol="BTC-PERP"]');
     await expect(row).toContainText('−3,813');
     await expect(row).toContainText('−6.09%');

@@ -52,7 +52,7 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
   await expect(type).toHaveAttribute('data-value', 'limit');
   await expect(price).toHaveValue(BEST_ASK);
   await expect(size).toHaveValue('0.00101');
-  await expect(column.getByTestId('perps-book-said')).toHaveText('On the ticket. Nothing sent.');
+  await expect(column.getByTestId('perps-book-said')).toContainText('On the ticket. Nothing sent.');
 
   const bid = column
     .locator('[data-testid="perps-book-row"][data-side="bid"]')
@@ -72,6 +72,9 @@ test('desk at 1440x900: a book price fills the ticket at its price and the book 
   await column.getByRole('button', { name: 'Set the ticket to long on BTC-PERP', exact: true }).click();
   await expect(side('Long')).toHaveAttribute('aria-pressed', 'true');
   await expect(size).toHaveValue('0.00102');
+
+  await page.getByTestId('venue-book-tape-toggle').click();
+  await expect(column, 'the key that opened the book is never under it').toBeHidden();
 
   await page.waitForLoadState('networkidle').catch(() => {});
   expect(sent, 'no press sends an order').toEqual([]);

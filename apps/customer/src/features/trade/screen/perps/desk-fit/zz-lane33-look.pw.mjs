@@ -67,8 +67,32 @@ test('look 1440 pops', async ({ page }) => {
     ['book-group', () => page.locator('[data-type="depth"] [data-testid="perps-book-group"]').first().click()],
     ['book-show', () => page.locator('[data-type="depth"] [data-testid="perps-book-show"]').first().click()],
     ['interval', () => page.getByTestId('perps-chart-interval').first().click()],
-    ['settings', () => page.getByTestId('perps-settings').first().click()],
     ['account-menu', () => page.locator('[data-type="account"] .chrome-btn').first().click()],
+    ['studies', () => page.getByTestId('perps-chart-studies').first().click()],
+    ['alerts', () => page.getByTestId('perps-alerts-bell').click()],
+    ['alert-form', () => page.getByTestId('perps-chart').first().getByRole('button', { name: 'Set an alert at the last price' }).click()],
+    [
+      'settings',
+      async () => {
+        await page.getByTestId('perps-settings-key').click();
+        await page.getByTestId('perps-menu-settings').click();
+        await page.getByTestId('perps-settings-display').waitFor();
+      },
+    ],
+    [
+      'shortcuts',
+      async () => {
+        await page.getByTestId('perps-settings-key').click();
+        await page.getByTestId('perps-menu-shortcuts').click();
+        await page.getByTestId('perps-shortcuts').waitFor();
+      },
+    ],
+    [
+      'icons',
+      async () => {
+        await page.getByTestId('perps-layouts').getByRole('button', { name: 'Summit', exact: true }).click({ button: 'right' });
+      },
+    ],
   ];
   page.setDefaultTimeout(8_000);
   for (const [name, go] of steps) {

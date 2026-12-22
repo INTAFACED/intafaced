@@ -445,6 +445,7 @@
 }
 .dp-said {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   margin: 0;
   padding-inline: 0.125rem;
@@ -532,6 +533,11 @@
   border-radius: var(--lit-radius-chip);
   font-size: var(--lit-type-label-size);
   font-weight: 560;
+  transition: none;
+}
+.dp .dp-keys > .pdc-flatten {
+  inline-size: 100%;
+  margin: 0;
 }
 .dp .dp-keys > .dp-limit {
   grid-column: 1 / -1;
@@ -556,6 +562,15 @@
   min-inline-size: 0;
   min-block-size: 1.75rem;
   padding: 0;
+}
+/* The ring that says where the keys are goes round the whole stepper: pressing the figure changes nothing on it. */
+.pd .dp-size input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.dp-size:has(input:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 1px;
 }
 .dp-size-value {
   display: flex;

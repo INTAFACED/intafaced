@@ -273,6 +273,17 @@ export function LayoutPanel({
         ]
       : panel.type === 'account'
         ? [
+            ...(parts.kind === 'spot'
+              ? [
+                  {
+                    key: 'withdraw',
+                    label: t('Withdraw key'),
+                    onSelect: () =>
+                      layer.current?.querySelector<HTMLElement>(`[data-testid="${testId}"] .ac-head-keys > :last-child`)?.click(),
+                    testId: `${testId}-withdraw`,
+                  },
+                ]
+              : []),
             {
               key: 'figures',
               label: m(hideBalances ? 'Show figures' : 'Hide figures'),

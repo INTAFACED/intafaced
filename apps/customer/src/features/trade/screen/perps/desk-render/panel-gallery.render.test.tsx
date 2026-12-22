@@ -32,7 +32,7 @@ describe("/trade/perps's panel gallery", () => {
     remove('perps-markets');
     expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
     openGallery();
-    expect(card('order-entry').disabled).toBe(true);
+    expect(card('order-entry').getAttribute('aria-disabled')).toBe('true');
     expect(card('order-entry').textContent).toContain('On the desk');
     press(card('watchlist'));
     expect(panels()).toEqual(TRADE);
@@ -42,7 +42,7 @@ describe("/trade/perps's panel gallery", () => {
       press(card(type));
     }
     openGallery();
-    expect(card('watchlist').disabled).toBe(true);
+    expect(card('watchlist').getAttribute('aria-disabled')).toBe('true');
     for (const id of ['perps-depth', 'perps-tape']) expect(panels()).toContain(id);
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
     expect(size.value).toBe('0.25');

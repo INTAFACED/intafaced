@@ -5,6 +5,8 @@ import { liveBook } from '../../venue/live-reads';
 import { useFreshAsOf, useVenueRead, type SharedRead } from '../../venue/shared-read';
 import { VENUE_POLL_MS } from '../../venue/poll';
 import { useAsOfText, useVenueApi } from '../../venue/VenueKit';
+import { usePreferences } from '../../../../shared/preferences';
+import { clockTime, dayIn } from '../../../../shared/time';
 import { useSeenAt } from '../perps/desk-data-status';
 import { depthCopy } from './depth-copy';
 
@@ -34,7 +36,10 @@ export function useBookState(read: SharedRead<{ asOf: string }>, market: VenueMa
   const asOf = useFreshAsOf(read.data);
   const seen = useSeenAt(asOf);
   const stamp = useAsOfText();
+  const { timeZone } = usePreferences();
   const now = useNow(1_000);
+  const asOfWords = (iso: string) =>
+    dayIn(iso, timeZone) === dayIn(now, timeZone) ? t('As of time', { time: clockTime(iso, timeZone, { seconds: true }) }) : stamp(iso);
   const quiet = read.data === null || seen === null ? 0 : now - seen;
   const behind = asOf === null ? 0 : now - Date.parse(asOf);
   const old = behind >= CLOCKS_APART_MS;
@@ -48,7 +53,7 @@ export function useBookState(read: SharedRead<{ asOf: string }>, market: VenueMa
   const stopped = old || quiet >= QUIET_MS ? age : null;
   const closed = market.status && market.status in CLOSED ? CLOSED[market.status as keyof typeof CLOSED] : null;
   if (closed) return { kind: 'closed', words: t(closed), stopped } as const;
-  if (stopped) return { kind: 'stopped', words: old && asOf ? stamp(asOf) : t('No update', { age: stopped }), stopped } as const;
+  if (stopped) return { kind: 'stopped', words: old && asOf ? asOfWords(asOf) : t('No update', { age: stopped }), stopped } as const;
   if (read.data === null) return { kind: 'waiting', words: '', stopped } as const;
   return read.live
     ? ({ kind: 'live', words: t('Live'), stopped } as const)

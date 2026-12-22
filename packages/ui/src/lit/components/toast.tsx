@@ -5,6 +5,7 @@ export interface ToastOptions {
   title: string;
   description?: string;
   timeout?: number;
+  kind?: 'alert';
 }
 
 interface Shown extends ToastOptions {
@@ -53,6 +54,7 @@ function ToastItem({
     <div
       className="lit-toast"
       data-slot="toast"
+      data-kind={toast.kind}
       data-leaving={toast.leaving ? true : undefined}
       onAnimationEnd={(e) => {
         if (e.animationName === 'lit-toast-stack-out') onGone?.(id);
