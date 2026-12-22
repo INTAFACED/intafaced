@@ -2000,5 +2000,49 @@
     "why": "a cancelled venue order counts as still open",
     "origin": "#10045",
     "first": false
+  },
+  {
+    "id": "X01",
+    "group": "extra",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconciler.rs",
+    "find": "                freeze_as_reconciliation(ledger, RECONCILE_MISMATCH_REASON)?;\n",
+    "repl": "",
+    "why": "the books do not match, the freeze could not be saved, and the timer does not try it again",
+    "origin": "#16465 body",
+    "first": false
+  },
+  {
+    "id": "X02",
+    "group": "extra",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconciler.rs",
+    "find": "            Some(Ok(false)) => Ok(()),\n            _ => Err(e),",
+    "repl": "            _ => Ok(()),",
+    "why": "a freeze that failed is reported as done",
+    "origin": "#16465 body",
+    "first": false
+  },
+  {
+    "id": "X03",
+    "group": "extra",
+    "svc": "svc-ledger",
+    "file": "crates/svc-ledger/src/reconciler.rs",
+    "find": "        if let Err(e) = freeze_as_reconciliation(ledger, RECONCILE_UNPROVEN_REASON) {\n            state.skip_ticks = 0;\n            return Err(e);\n        }\n",
+    "repl": "        let _ = freeze_as_reconciliation(ledger, RECONCILE_UNPROVEN_REASON);\n",
+    "why": "after three unfinished checks the freeze fails, and the timer logs the book as frozen",
+    "origin": "#16465 body",
+    "first": false
+  },
+  {
+    "id": "X04",
+    "group": "extra",
+    "svc": "svc-bank",
+    "file": "crates/svc-bank/src/dispute_desk/store.rs",
+    "find": "rules::judge_locked(seen(&f), seen(&locked), side",
+    "repl": "rules::judge_locked(seen(&locked), seen(&locked), side",
+    "why": "an approval read for one state of a case is used after the case moved",
+    "origin": "#16365",
+    "first": false
   }
 ]

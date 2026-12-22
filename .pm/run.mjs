@@ -24,10 +24,16 @@ const keep = (o) => {
 const sh = (cmd, args, opts = {}) =>
   spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 29, timeout: (opts.min ?? 25) * 60000, killSignal: 'SIGKILL', ...opts });
 
-function vitest(svc, files, min) {
+function vitest(svc, files, min, related) {
   const out = join(OUT, 'v.json');
   rmSync(out, { force: true });
-  const args = ['exec', 'vitest', 'run', ...files, '--reporter=json', `--outputFile=${out}`];
+  const args = [
+    'exec',
+    'vitest',
+    ...(related ? ['related', '--run', related] : ['run', ...files]),
+    '--reporter=json',
+    `--outputFile=${out}`,
+  ];
   const t = Date.now();
   const r = sh('pnpm', args, { cwd: join(ROOT, dirOf(svc)), min });
   const sec = Math.round((Date.now() - t) / 1000);
@@ -124,13 +130,19 @@ for (const item of job.items) {
         keep({ id, svc: item.svc, set: job.set, broken: built });
         continue;
       }
+      const same = new Set([...keptFiles].map((f) => relative(dirOf(item.svc), f)));
       let how = 'all';
       if (rust) r = cargo(item.svc, []);
       else if (job.set === 'old' && !pkg) {
-        // The kept tests already missed it, so only the tests the draft cut are asked.
-        r = vitest(item.svc, files, 45);
+        // The kept tests already missed it: first the tests that import the changed file, then, when none fails, every test the draft cut or shortened.
+        r = vitest(item.svc, [], 45, relative(dirOf(item.svc), m.file));
+        how = 'related';
+        if (!r.failed.some((f) => !known.has(f.file) && !same.has(f.file))) {
+          r = vitest(item.svc, files, 45);
+          how = 'all';
+        }
       } else r = vitest(item.svc, files, 25);
-      let fresh = r.failed.filter((f) => !known.has(keyOf(f, rust)));
+      let fresh = r.failed.filter((f) => !known.has(keyOf(f, rust)) && !(job.set === 'old' && !rust && same.has(f.file)));
       // A failure counts only when it fails again with the mistake still in.
       const again = [];
       if (fresh.length) {

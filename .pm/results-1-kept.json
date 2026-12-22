@@ -1,0 +1,1341 @@
+[
+  {
+    "job": "kept-agents",
+    "id": "X10",
+    "svc": "svc-agents",
+    "caught": true,
+    "by": ["::metering_pg::a_team_run_is_owed_by_the_business_naming_the_member_and_collected_once_from_the_business"]
+  },
+  {
+    "job": "kept-bank",
+    "id": "B01",
+    "svc": "svc-bank",
+    "caught": true,
+    "by": ["::transfers_terms_db::the_daily_limit_counts_what_was_posted_today_and_a_fresh_reservation_and_a_quote_leaves_out_a_stale_one"]
+  },
+  {
+    "job": "kept-bank",
+    "id": "B02",
+    "svc": "svc-bank",
+    "caught": true,
+    "by": [
+      "::transfers_terms_db::publishes_the_figures_and_the_send_path_enforces_them",
+      "::transfers_terms_db::the_daily_limit_counts_what_was_posted_today_and_a_fresh_reservation_and_a_quote_leaves_out_a_stale_one"
+    ]
+  },
+  {
+    "job": "kept-bank",
+    "id": "B03",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-bank",
+    "id": "B04",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-bank",
+    "id": "B05",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-bank",
+    "id": "B06",
+    "svc": "svc-bank",
+    "caught": true,
+    "by": ["::card_ops_ledger_db::declines_above_the_per_authorisation_ceiling"]
+  },
+  {
+    "job": "kept-bank",
+    "id": "B07",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-bank",
+    "id": "B08",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-bank",
+    "id": "B09",
+    "svc": "svc-bank",
+    "caught": true,
+    "by": ["::business_payouts_db::at_or_above_the_threshold_it_waits_for_a_different_approver_then_sends_once"]
+  },
+  {
+    "job": "kept-bank",
+    "id": "B10",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-bank",
+    "id": "B11",
+    "svc": "svc-bank",
+    "caught": true,
+    "by": [
+      "::transfers_schedules_db::a_refused_run_whose_earlier_post_may_still_land_stays_pending_until_its_key_decides_it",
+      "::transfers_schedules_db::recovers_a_post_then_lock_crash_as_settled_never_rejected_with_money_moved"
+    ]
+  },
+  {
+    "job": "kept-bank",
+    "id": "F12422",
+    "svc": "svc-bank",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "E01",
+    "svc": "svc-edge",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "E02",
+    "svc": "svc-edge",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "E03",
+    "svc": "svc-edge",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "E04",
+    "svc": "svc-edge",
+    "caught": true,
+    "by": ["src/api-key-account-session.test.ts", "src/sub-account-key-route.property.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "E05",
+    "svc": "svc-edge",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "E06",
+    "svc": "svc-edge",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "F10017",
+    "svc": "svc-edge",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "F12384b",
+    "svc": "svc-edge",
+    "caught": true,
+    "by": ["src/embedded-wallet-s2s-door.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "V01",
+    "svc": "events",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "V02",
+    "svc": "events",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "F4612",
+    "svc": "config",
+    "caught": true,
+    "by": ["src/local-test-guard.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "F4611",
+    "svc": "config",
+    "caught": true,
+    "by": ["src/local-test-guard.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "F10604",
+    "svc": "contracts",
+    "caught": true,
+    "by": ["src/trpc-error-reply.property.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C01",
+    "svc": "ledger-client",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C02",
+    "svc": "ledger-client",
+    "caught": true,
+    "by": ["src/money.property.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C03",
+    "svc": "ledger-client",
+    "caught": true,
+    "by": ["src/post-outcome.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C04",
+    "svc": "ledger-client",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C05",
+    "svc": "ledger-client",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C06",
+    "svc": "ledger-client",
+    "caught": true,
+    "by": ["src/recipes/pay-amounts.property.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C07",
+    "svc": "ledger-client",
+    "caught": true,
+    "by": ["src/ledger.test.ts", "src/testing/conformance-harness.test.ts"]
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C08",
+    "svc": "ledger-client",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-packages",
+    "id": "C09",
+    "svc": "ledger-client",
+    "caught": true,
+    "by": ["src/recipes/conversion.test.ts", "src/recipes/pay-amounts.property.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F8906",
+    "svc": "svc-protocol",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F10030",
+    "svc": "svc-protocol",
+    "caught": true,
+    "by": ["src/bridge/transfers.pg.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F10031",
+    "svc": "svc-protocol",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F10332",
+    "svc": "svc-protocol",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F11567",
+    "svc": "svc-protocol",
+    "caught": true,
+    "by": ["src/embedded-wallet/paid-signatures.pg.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F12384",
+    "svc": "svc-protocol",
+    "caught": true,
+    "by": ["src/embedded-wallet/paid-signatures.pg.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F13748",
+    "svc": "svc-protocol",
+    "caught": true,
+    "by": ["src/pq-account/relay-cap.pg.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F7469",
+    "svc": "svc-indexer",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F7470",
+    "svc": "svc-ws",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F11027",
+    "svc": "svc-ws",
+    "caught": true,
+    "by": ["src/drop-copy/key-ip-stream.test.ts", "src/private/key-ip-stream.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "N01",
+    "svc": "svc-token",
+    "caught": true,
+    "by": ["src/token-service.test.ts"]
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "N02",
+    "svc": "svc-token",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F12651",
+    "svc": "venue-contracts",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-edge-shared-chain",
+    "id": "F10045",
+    "svc": "venue-contracts",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I01",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I02",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I03",
+    "svc": "svc-identity",
+    "caught": true,
+    "by": ["src/identity.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I04",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I05",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I06",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I07",
+    "svc": "svc-identity",
+    "caught": true,
+    "by": ["src/orgs/org-last-admin.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I08",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I09",
+    "svc": "svc-identity",
+    "caught": true,
+    "by": ["src/identity.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "I10",
+    "svc": "svc-identity",
+    "caught": true,
+    "by": ["src/auth/factor-step-up-lock.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F4543",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F12423",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F4545",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F4618",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F6596",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F9167",
+    "svc": "svc-identity",
+    "caught": true,
+    "by": ["src/auth/sign-up.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F9938",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F12688",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10101",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10102",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10103",
+    "svc": "svc-identity",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F12385",
+    "svc": "svc-identity",
+    "caught": true,
+    "by": ["src/embedded-wallet/turnkey.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "R01",
+    "svc": "svc-campaigns",
+    "caught": true,
+    "by": ["src/reward-payer.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "R02",
+    "svc": "svc-campaigns",
+    "caught": true,
+    "by": ["src/reward-payer.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "R03",
+    "svc": "svc-campaigns",
+    "caught": true,
+    "by": ["src/reward-payer.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "R04",
+    "svc": "svc-campaigns",
+    "caught": true,
+    "by": ["src/fee-rebate.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "R05",
+    "svc": "svc-campaigns",
+    "caught": true,
+    "by": ["src/fee-rebate.pg.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F8904",
+    "svc": "svc-campaigns",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F9995",
+    "svc": "svc-campaigns",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10261",
+    "svc": "svc-campaigns",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F12638",
+    "svc": "svc-campaigns",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F12638b",
+    "svc": "svc-campaigns",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F6509",
+    "svc": "svc-support",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10353",
+    "svc": "svc-support",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10355",
+    "svc": "svc-support",
+    "caught": true,
+    "by": ["src/comment-secrets.router.test.ts"]
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F10357",
+    "svc": "svc-support",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F12764",
+    "svc": "svc-ops",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-identity-rewards",
+    "id": "F7044",
+    "svc": "svc-ops",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L01",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": [
+      "::operator_reverse_pg::a_frozen_ledger_refuses_with_nothing_booked_and_after_the_thaw_the_same_call_books_once",
+      "::post_recipe_pg::pg_frozen_refused_412_a_definite_refusal_nothing_booked_after_the_thaw_the_same_call_books_once",
+      "::posting_pg::a_frozen_book_refuses_a_new_post_and_writes_nothing_but_answers_a_booked_one",
+      "::posting_pg::a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next"
+    ]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L02",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": ["::posting_pg::a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next"]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L03",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": [
+      "::queued_post_pg::an_order_hold_queued_past_the_wait_is_refused_and_holds_nothing",
+      "::queued_post_pg::an_order_hold_signed_on_a_clock_running_ahead_is_refused",
+      "::queued_post_pg::an_order_hold_fresh_when_it_arrives_but_past_the_bound_by_its_commit_is_refused"
+    ]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L04",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": [
+      "::invariants_pg::the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model",
+      "::post_recipe_pg::bank_earn_funds_a_pool_opens_a_position_pays_a_day_and_closes_it_each_once_under_its_business_key",
+      "::post_recipe_pg::pg_the_same_key_with_a_different_body_is_refused_409_idempotency_conflict_the_first_booking_stands"
+    ]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L05",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": [
+      "::engine_pg::a_spend_that_would_take_a_user_negative_is_refused_without_writing",
+      "::engine_pg::a_release_and_a_confirm_racing_for_the_same_remainder_exactly_one_posts",
+      "::engine_pg::merchant_proceeds_upserts_a_module_row_and_refuses_a_debit_past_zero",
+      "::engine_pg::one_staff_hold_never_draws_on_another"
+    ]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L06",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": [
+      "::invariants::a_book_of_accepted_posts_conserves_every_asset_and_keeps_every_balance_in_its_sign",
+      "::invariants::an_operator_reversal_returns_every_own_account_to_where_it_was",
+      "::invariants::every_post_the_ledger_accepts_is_balanced_paired_purposed_and_owned",
+      "::posting_parity::every_recorded_post_is_judged_hashed_and_refused_as_the_typescript_does"
+    ]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L07",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": ["::invariants::every_post_the_ledger_accepts_is_balanced_paired_purposed_and_owned"]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "L08",
+    "svc": "svc-ledger",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-ledger",
+    "id": "F12629",
+    "svc": "svc-ledger",
+    "caught": true,
+    "by": ["::controls::tests::duplicate_asset_rows_in_outside_report_are_refused_as_error_and_two_reporters_still_sum"]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "K01",
+    "svc": "service-kit",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-ledger",
+    "id": "K02",
+    "svc": "service-kit",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-ledger",
+    "id": "K03",
+    "svc": "service-kit",
+    "caught": true,
+    "by": [
+      "::s2s_verify::tests::a_shared_secret_call_is_accepted_bound_to_its_body_and_refused_on_another",
+      "::extreme_input_fails_closed::an_extreme_service_timestamp_is_stale_not_a_panic"
+    ]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "K04",
+    "svc": "service-kit",
+    "caught": true,
+    "by": ["::s2s_verify::tests::a_key_signed_call_is_accepted_once_and_a_replay_refused"]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "K05",
+    "svc": "service-kit",
+    "caught": true,
+    "by": ["::s2s_verify::tests::a_key_signed_call_is_accepted_once_and_a_replay_refused"]
+  },
+  {
+    "job": "kept-ledger",
+    "id": "F12935",
+    "svc": "service-kit",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X01",
+    "svc": "svc-matching",
+    "caught": true,
+    "by": [
+      "::book_differential::realistic_flow_matches_the_reference",
+      "::book_differential::uniform_flow_matches_the_reference",
+      "::order_rules::post_only_refuses_a_post_only_that_would_take"
+    ]
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X02",
+    "svc": "svc-matching",
+    "caught": true,
+    "by": [
+      "::book_differential::hand_worked_amend_priority_and_maker_only_refusals",
+      "::book_differential::realistic_flow_matches_the_reference",
+      "::book_differential::uniform_flow_matches_the_reference",
+      "::order_rules::fok_short_book_cancels_the_whole_no_partial_leftover_no_invented_fill"
+    ]
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X03",
+    "svc": "svc-matching",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X04",
+    "svc": "svc-matching",
+    "caught": true,
+    "by": ["::serve::pulls_a_resting_order_whose_hold_is_smaller_than_the_remaining_size"]
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X05",
+    "svc": "svc-matching",
+    "caught": true,
+    "by": ["::serve::sizes_a_buy_hold_as_ceil_price_times_remaining_and_a_sell_hold_as_remaining"]
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X06",
+    "svc": "svc-matching",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X07",
+    "svc": "svc-matching",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X08",
+    "svc": "svc-tax",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-matching-tax",
+    "id": "X09",
+    "svc": "svc-tax",
+    "caught": true,
+    "by": ["::lot_book::fifo_realises_200_and_leaves_the_200_lot_open"]
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P01",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P02",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P03",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P04",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P05",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P06",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P07",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P08",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P09",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P10",
+    "svc": "svc-pay",
+    "caught": true,
+    "by": ["src/single-use-link.db.test.ts"]
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P11",
+    "svc": "svc-pay",
+    "caught": true,
+    "by": ["test/isolation/merchant.isolation.test.ts"]
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "P12",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F4537",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F4538",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F12767",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F12767b",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F16091",
+    "svc": "svc-pay",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "Q01",
+    "svc": "svc-p2p",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "Q02",
+    "svc": "svc-p2p",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "Q03",
+    "svc": "svc-p2p",
+    "caught": true,
+    "by": [
+      "src/contract-escrow.money.test.ts",
+      "src/escrow-lock-recovery.money.test.ts",
+      "src/p2p-service.test.ts",
+      "src/take-counterparty.test.ts"
+    ]
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "Q04",
+    "svc": "svc-p2p",
+    "caught": true,
+    "by": ["src/contract-escrow.money.test.ts"]
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "Q05",
+    "svc": "svc-p2p",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "Q06",
+    "svc": "svc-p2p",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F4689",
+    "svc": "svc-p2p",
+    "caught": true,
+    "by": ["src/take-counterparty.test.ts"]
+  },
+  {
+    "job": "kept-pay-p2p",
+    "id": "F11824",
+    "svc": "svc-p2p",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "T01",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "T04",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/protections.test.ts"]
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "T07",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "T10",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/daily-loss-limit.test.ts"]
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F4591",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F4725b",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F8886",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F11690",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F11222",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F12393",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F12404",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F12624",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/user-venue-door.wallet-connection.test.ts"]
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F12651b",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F12976",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F13682",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-1",
+    "id": "F8845",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "T02",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "T05",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "T08",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "T11",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F4679",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F6874",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/spot/trade-service.test.ts"]
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F8887",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F10046",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F11753",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F12394",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F12405",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F12774",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/user-venue-door.trading-restriction.test.ts", "src/venue/user-venue-door.wallet-connection.test.ts"]
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F12954",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F12985",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F14007",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/venue-convert.money.test.ts"]
+  },
+  {
+    "job": "kept-trade-2",
+    "id": "F12651",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "T03",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "T06",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": [
+      "src/futures/adl-pairing.money.test.ts",
+      "src/futures/matched-liquidation.money.test.ts",
+      "src/futures/position-close-concurrency.test.ts",
+      "src/futures/position-service.test.ts"
+    ]
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "T09",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "T12",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F4725a",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F6920",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F10044",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F11070",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F12346",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F12394b",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F12462",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/spot/trade-service.test.ts"]
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F12637",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F12975",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F13511",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/user-venue-door.lost-cancel.test.ts"]
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F4677",
+    "svc": "svc-trade",
+    "caught": false,
+    "by": []
+  },
+  {
+    "job": "kept-trade-3",
+    "id": "F10045",
+    "svc": "svc-trade",
+    "caught": true,
+    "by": ["src/venue/spot-conditionals.test.ts"]
+  }
+]

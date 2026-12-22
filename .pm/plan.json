@@ -1,184 +1,110 @@
 [
   {
-    "name": "trade-1",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "set": "kept",
+    "name": "ledger",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
     "items": [
       {
-        "svc": "svc-trade",
-        "ids": [
-          "T01",
-          "T04",
-          "T07",
-          "T10",
-          "F4591",
-          "F4725b",
-          "F8886",
-          "F11690",
-          "F11222",
-          "F12393",
-          "F12404",
-          "F12624",
-          "F12651b",
-          "F12976",
-          "F13682",
-          "F8845"
-        ]
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "name": "trade-2",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "set": "kept",
-    "items": [
-      {
-        "svc": "svc-trade",
-        "ids": [
-          "T02",
-          "T05",
-          "T08",
-          "T11",
-          "F4679",
-          "F6874",
-          "F8887",
-          "F10046",
-          "F11753",
-          "F12394",
-          "F12405",
-          "F12774",
-          "F12954",
-          "F12985",
-          "F14007",
-          "F12651"
-        ]
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "name": "trade-3",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "set": "kept",
-    "items": [
-      {
-        "svc": "svc-trade",
-        "ids": [
-          "T03",
-          "T06",
-          "T09",
-          "T12",
-          "F4725a",
-          "F6920",
-          "F10044",
-          "F11070",
-          "F12346",
-          "F12394b",
-          "F12462",
-          "F12637",
-          "F12975",
-          "F13511",
-          "F4677",
-          "F10045"
-        ]
-      }
-    ],
-    "ts": true,
-    "rust": false,
-    "evm": false,
-    "java": false,
-    "svcs": "svc-trade",
-    "cache": "rest"
-  },
-  {
-    "name": "pay-p2p",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "set": "kept",
-    "items": [
-      {
-        "svc": "svc-pay",
-        "ids": [
-          "P01",
-          "P02",
-          "P03",
-          "P04",
-          "P05",
-          "P06",
-          "P07",
-          "P08",
-          "P09",
-          "P10",
-          "P11",
-          "P12",
-          "F4537",
-          "F4538",
-          "F12767",
-          "F12767b",
-          "F16091"
-        ]
+        "svc": "svc-ledger",
+        "ids": ["L08", "X01", "X02", "X03"]
       },
       {
-        "svc": "svc-p2p",
-        "ids": ["Q01", "Q02", "Q03", "Q04", "Q05", "Q06", "F4689", "F11824"]
+        "svc": "service-kit",
+        "ids": ["K01", "K02", "F12935"]
       }
     ],
-    "ts": true,
-    "rust": false,
+    "ts": false,
+    "rust": true,
     "evm": false,
     "java": false,
-    "svcs": "svc-pay svc-p2p",
-    "cache": "rest"
+    "svcs": "",
+    "cache": "svc-ledger-1"
   },
   {
-    "name": "identity-rewards",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
     "set": "kept",
+    "name": "ledger-x",
+    "ref": "02827e40ab378cfd31ca3ec0cc720f743742038b",
+    "items": [
+      {
+        "svc": "svc-ledger",
+        "ids": ["X01", "X02", "X03"]
+      }
+    ],
+    "cache": "svc-ledger-1"
+  },
+  {
+    "name": "bank",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-bank",
+        "ids": ["B03", "B04", "B05", "B07", "B08", "B10", "F12422", "X04"]
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "cache": "svc-bank-1"
+  },
+  {
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
+    "set": "kept",
+    "name": "bank-x",
+    "ref": "64e0dea4de9730a7b9e199ed294c0b4cc03c2b57",
+    "items": [
+      {
+        "svc": "svc-bank",
+        "ids": ["X04"]
+      }
+    ],
+    "cache": "svc-bank-1"
+  },
+  {
+    "name": "identity-1",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
     "items": [
       {
         "svc": "svc-identity",
-        "ids": [
-          "I01",
-          "I02",
-          "I03",
-          "I04",
-          "I05",
-          "I06",
-          "I07",
-          "I08",
-          "I09",
-          "I10",
-          "F4543",
-          "F12423",
-          "F4545",
-          "F4618",
-          "F6596",
-          "F9167",
-          "F9938",
-          "F12688",
-          "F10101",
-          "F10102",
-          "F10103",
-          "F12385"
-        ]
+        "ids": ["F10101", "F10103", "F12688", "F4545", "F6596", "I01", "I04", "I06"]
+      }
+    ],
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-identity",
+    "cache": "rest",
+    "skipFiles": "skip-identity-1.txt"
+  },
+  {
+    "name": "identity-2",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-identity",
+        "ids": ["F10102", "F12423", "F4543", "F4618", "F9938", "I02", "I05", "I08"]
       },
       {
         "svc": "svc-campaigns",
-        "ids": ["R01", "R02", "R03", "R04", "R05", "F8904", "F9995", "F10261", "F12638", "F12638b"]
+        "ids": ["F10261", "F12638", "F12638b", "F8904", "F9995"]
       },
       {
         "svc": "svc-support",
-        "ids": ["F6509", "F10353", "F10355", "F10357"]
+        "ids": ["F10353", "F10357", "F6509"]
       },
       {
         "svc": "svc-ops",
@@ -190,16 +116,78 @@
     "evm": false,
     "java": false,
     "svcs": "svc-identity svc-campaigns svc-support svc-ops",
+    "cache": "rest",
+    "skipFiles": "skip-identity-2.txt"
+  },
+  {
+    "name": "pay-1",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-pay",
+        "ids": ["F12767", "F16091", "F4538", "P02", "P04", "P06", "P08", "P12"]
+      }
+    ],
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-pay",
+    "cache": "rest",
+    "skipFiles": "skip-pay-1.txt"
+  },
+  {
+    "name": "pay-2",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-pay",
+        "ids": ["F12767b", "F4537", "P01", "P03", "P05", "P07", "P09"]
+      },
+      {
+        "svc": "svc-p2p",
+        "ids": ["F11824", "Q01", "Q02", "Q05", "Q06"]
+      }
+    ],
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-pay svc-p2p",
+    "cache": "rest",
+    "skipFiles": "skip-pay-2.txt"
+  },
+  {
+    "name": "matching-tax",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-matching",
+        "ids": ["X03", "X06", "X07"]
+      },
+      {
+        "svc": "svc-tax",
+        "ids": ["X08"]
+      }
+    ],
+    "ts": false,
+    "rust": true,
+    "evm": false,
+    "java": false,
+    "svcs": "",
     "cache": "rest"
   },
   {
-    "name": "edge-shared-chain",
-    "ref": "ac406ef056577539c88165f598979912c88cd26d",
-    "set": "kept",
+    "name": "chain",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
     "items": [
       {
         "svc": "svc-protocol",
-        "ids": ["F8906", "F10030", "F10031", "F10332", "F11567", "F12384", "F13748"]
+        "ids": ["F10031", "F10332", "F8906"]
       },
       {
         "svc": "svc-indexer",
@@ -207,15 +195,15 @@
       },
       {
         "svc": "svc-ws",
-        "ids": ["F7470", "F11027"]
+        "ids": ["F7470"]
       },
       {
         "svc": "svc-token",
-        "ids": ["N01", "N02"]
+        "ids": ["N02"]
       },
       {
         "svc": "venue-contracts",
-        "ids": ["F12651", "F10045"]
+        "ids": ["F12651"]
       }
     ],
     "ts": true,
@@ -223,115 +211,123 @@
     "evm": true,
     "java": true,
     "svcs": "svc-protocol svc-indexer svc-ws svc-token venue-contracts",
-    "cache": "rest"
-  },
-  {
-    "name": "ledger",
-    "ref": "02827e40ab378cfd31ca3ec0cc720f743742038b",
-    "set": "kept",
-    "items": [
-      {
-        "svc": "svc-ledger",
-        "ids": ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "F12629"]
-      },
-      {
-        "svc": "service-kit",
-        "ids": ["K01", "K02", "K03", "K04", "K05", "F12935"]
-      }
-    ],
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-ledger-1"
-  },
-  {
-    "name": "bank",
-    "ref": "64e0dea4de9730a7b9e199ed294c0b4cc03c2b57",
-    "set": "kept",
-    "items": [
-      {
-        "svc": "svc-bank",
-        "ids": ["B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", "B10", "B11", "F12422"]
-      }
-    ],
-    "ts": false,
-    "rust": true,
-    "evm": false,
-    "java": false,
-    "svcs": "",
-    "cache": "svc-bank-1"
+    "cache": "rest",
+    "skipFiles": "skip-chain.txt"
   },
   {
     "name": "edge-packages",
-    "ref": "07fa38c1913260b9bf26bb58e91703012c63ab5a",
-    "set": "kept",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
     "items": [
       {
         "svc": "svc-edge",
-        "ids": ["E01", "E02", "E03", "E04", "E05", "E06", "F10017", "F12384b"]
+        "ids": ["E01", "E02", "E03", "E05", "E06", "F10017"]
       },
       {
         "svc": "events",
         "ids": ["V01", "V02"]
       },
       {
-        "svc": "config",
-        "ids": ["F4612", "F4611"]
-      },
-      {
-        "svc": "contracts",
-        "ids": ["F10604"]
-      },
-      {
         "svc": "ledger-client",
-        "ids": ["C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09"]
+        "ids": ["C01", "C04", "C05", "C08"]
       }
     ],
     "ts": true,
     "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "svc-edge events config contracts ledger-client",
-    "cache": "rest"
+    "svcs": "svc-edge events ledger-client",
+    "cache": "rest",
+    "skipFiles": "skip-edge-packages.txt"
   },
   {
-    "name": "matching-tax",
-    "ref": "64e0dea4de9730a7b9e199ed294c0b4cc03c2b57",
-    "set": "kept",
+    "name": "trade-1",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
     "items": [
       {
-        "svc": "svc-matching",
-        "ids": ["X01", "X02", "X03", "X04", "X05", "X06", "X07"]
-      },
-      {
-        "svc": "svc-tax",
-        "ids": ["X08", "X09"]
+        "svc": "svc-trade",
+        "ids": ["F10044", "F11753", "F12404", "F12975", "F4677", "F8845", "T03", "T11", "F12651"]
       }
     ],
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "rest"
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "skipFiles": "skip-trade-1.txt"
   },
   {
-    "name": "agents",
-    "ref": "ac406ef056577539c88165f598979912c88cd26d",
-    "set": "kept",
+    "name": "trade-2",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
     "items": [
       {
-        "svc": "svc-agents",
-        "ids": ["X10"]
+        "svc": "svc-trade",
+        "ids": ["F10046", "F12346", "F12405", "F12976", "F4679", "F8886", "T05", "T12"]
       }
     ],
-    "ts": false,
-    "rust": true,
+    "ts": true,
+    "rust": false,
     "evm": false,
     "java": false,
-    "svcs": "",
-    "cache": "svc-agents-1"
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "skipFiles": "skip-trade-2.txt"
+  },
+  {
+    "name": "trade-3",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "ids": ["F11070", "F12393", "F12637", "F12985", "F4725a", "F8887", "T07"]
+      }
+    ],
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "skipFiles": "skip-trade-3.txt"
+  },
+  {
+    "name": "trade-4",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "ids": ["F11222", "F12394", "F12651b", "F13682", "F4725b", "T01", "T08"]
+      }
+    ],
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "skipFiles": "skip-trade-4.txt"
+  },
+  {
+    "name": "trade-5",
+    "ref": "fd72ee6b20d32418ceb21502532d6ee06a3fa035",
+    "set": "old",
+    "items": [
+      {
+        "svc": "svc-trade",
+        "ids": ["F11690", "F12394b", "F12954", "F4591", "F6920", "T02", "T09"]
+      }
+    ],
+    "ts": true,
+    "rust": false,
+    "evm": false,
+    "java": false,
+    "svcs": "svc-trade",
+    "cache": "rest",
+    "skipFiles": "skip-trade-5.txt"
   }
 ]
