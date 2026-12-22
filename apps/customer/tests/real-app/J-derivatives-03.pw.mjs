@@ -139,11 +139,16 @@ async function protect(page) {
   return dialog;
 }
 
-/** Choose a kind and a source, fill its fields, and press Arm protection; answers the create's response. */
-async function arm(page, dialog, kind, source, fields) {
+/** Choose a kind and a source, and fill its fields. */
+async function fillExit(dialog, kind, source, fields) {
   await dialog.getByRole('button', { name: kind, exact: true }).click();
   await dialog.getByRole('button', { name: source, exact: true }).click();
   for (const [label, value] of fields) await dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
+}
+
+/** Fill an exit order, press Arm protection and confirm its review; answers the create's response. */
+async function arm(page, dialog, kind, source, fields) {
+  await fillExit(dialog, kind, source, fields);
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Arm exit order' }).click();
   await confirmArm(page);
@@ -240,23 +245,38 @@ test(`${J} #2 sets a take profit on the wrong side of the mark: refused with the
   const before = await openOrders(owner);
   const ours = await protections(owner);
   const dialog = await protect(page);
-  const signs = [];
-  page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/prepare') && signs.push(r.url()));
-  // The mark is 3000; a take profit that sells at 2950 is below it, so it would fire at once.
-  const answer = await arm(page, dialog, 'Take profit', 'Mark', [
+  const writes = [];
+  page.on('request', (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|protections)$/.test(r.url()) && writes.push(r.url()));
+  // The mark is 3000; a take profit that sells at 2950 is below it, so it would fire at once. The desk says so and opens
+  // no review.
+  await fillExit(dialog, 'Take profit', 'Mark', [
     ['Size to close', '1'],
     ['Trigger price', '2950'],
   ]);
-  expect(answer.status()).toBe(400);
-  expect((await answer.json()).error).toBe('trade.protection_wrong_side');
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText(
-    'That price is on the wrong side of the mark price (now 3000): it must be above it. Nothing was saved.',
+  await dialog.getByRole('button', { name: 'Arm exit order' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'The mark price is 3,000 now, so a take profit at 2,950 would fire at once. It has to be above the mark. Nothing was sent.',
   );
-  await expect(alert).toContainText('Code: trade.protection_wrong_side');
-  // Nothing stored and nothing built: no wallet sheet, nothing prepared, the venue's orders and ours as they were.
+  await expect(page.getByTestId('protect-arm-review')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toHaveCount(0);
-  expect(signs).toHaveLength(0);
+  expect(writes).toHaveLength(0);
+  // The same order asked of the service itself, past the desk: refused by name.
+  const refused = await (
+    await api(state().account)
+  ).post('/api/v1/venue/protections', {
+    owner,
+    symbol: SYMBOL,
+    kind: 'take_profit',
+    side: 'sell',
+    quantity: '1',
+    triggerSource: 'mark',
+    triggerPrice: '2950',
+    clientOrderId: `j03-wrong-side-${randomBytes(6).toString('hex')}`,
+    signer: { role: 'owner', address: owner },
+  });
+  expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+  expect(refused.body.error).toBe('trade.protection_wrong_side');
+  // Nothing stored and nothing built: the venue's orders and ours as they were.
   expect(await openOrders(owner)).toEqual(before);
   expect((await protections(owner)).length).toBe(ours.length);
 });

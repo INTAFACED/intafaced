@@ -647,7 +647,7 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   const loss = netAt(basis, at);
   expect(loss < 0n).toBe(true);
   await expect(entry).toHaveAttribute('data-net', fromUnits(loss));
-  await expect(entry).toContainText(`New stop ${at} · -`);
+  await expect(entry).toContainText(`New stop ${at} · −`);
   await expect(entry).toContainText('not sent');
   expect(writes).toEqual([]);
   await letGoAndConfirm(letGo, 'entry', at, 'Confirm stop');
