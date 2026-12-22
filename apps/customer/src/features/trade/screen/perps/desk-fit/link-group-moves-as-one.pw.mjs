@@ -90,7 +90,10 @@ const paintOf = (page, type) =>
   page
     .locator(`[data-type="${type}"] tbody tr[data-selected]`)
     .first()
-    .evaluate((row) => [...row.cells].map((cell) => getComputedStyle(cell).backgroundColor));
+    .evaluate((row) => {
+      const colourOf = (one) => getComputedStyle(one).backgroundColor;
+      return [...row.cells].map((cell) => (colourOf(cell) === 'rgba(0, 0, 0, 0)' ? colourOf(row) : colourOf(cell)));
+    });
 const listRow = (page, type, symbol) => page.locator(`[data-type="${type}"] tbody tr[data-symbol="${symbol}"]`).first();
 
 for (const [width, height] of [
