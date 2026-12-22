@@ -49,7 +49,7 @@ export const TEST_STAND_INS = {
   LITELLM_MASTER_KEY: 'TEST-rehearsal-gateway-not-started',
 };
 
-export const TEST_NETWORK = {
+const TEST_NETWORK = {
   PROTOCOL_CHAIN_ID: '84532',
   PROTOCOL_RPC_URL: 'https://base-sepolia-rpc.invalid',
   INDEXER_RPC_URL: 'https://base-sepolia-rpc.invalid',
@@ -59,7 +59,7 @@ export const TEST_NETWORK = {
   PROTOCOL_TOKEN_FACTORY_ADDRESS: '',
 };
 
-export const DEPLOY_KEYS = ['API_KEY_SIGNING_ENC_KEY', 'IDENTITY_MAIL_GATEWAY_KEY'];
+const DEPLOY_KEYS = ['API_KEY_SIGNING_ENC_KEY', 'IDENTITY_MAIL_GATEWAY_KEY'];
 
 const LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/;
 const DB_PASSWORD = /\$\{(SVC_([A-Z0-9_]+)_DB_PASSWORD):-/g;

@@ -23,7 +23,7 @@ async function gateChainId() {
   }
 }
 
-export function recordedUsdToken(stateDir, read = (file) => fs.readFileSync(file, 'utf8')) {
+function recordedUsdToken(stateDir, read = (file) => fs.readFileSync(file, 'utf8')) {
   try {
     const address = JSON.parse(read(chainRecordPath(stateDir))).tokens?.USD?.address;
     return /^0x[0-9a-fA-F]{40}$/.test(address ?? '') ? address : null;

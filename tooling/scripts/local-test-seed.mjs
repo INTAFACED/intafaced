@@ -42,21 +42,21 @@ import { profileOff } from './local-stack-profile.mjs';
 const SCRIPT = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 
-export const MARKER_FILE = 'LOCAL-TEST-STACK.json';
-export const MARKER_KIND = 'intafaced-local-test-stack';
+const MARKER_FILE = 'LOCAL-TEST-STACK.json';
+const MARKER_KIND = 'intafaced-local-test-stack';
 export const FUNDS_LABEL = 'LOCAL TEST FUNDS — not real money';
-export const LOCAL_TEST_FUNDER_ID = '00000000-0000-4000-8000-00000000c0de';
-export const NAME_PREFIX = 'TEST · ';
-export const NAME_SUFFIX = '(local test, not a real rate)';
-export const LOAN_RESERVE_FUNDING_ID = 'local-test-seed-loan-reserve-USDT';
+const LOCAL_TEST_FUNDER_ID = '00000000-0000-4000-8000-00000000c0de';
+const NAME_PREFIX = 'TEST · ';
+const NAME_SUFFIX = '(local test, not a real rate)';
+const LOAN_RESERVE_FUNDING_ID = 'local-test-seed-loan-reserve-USDT';
 export const LOAN_RESERVE_AMOUNT = '1000000';
-export const P2P_METHOD_ID = 'local_test_bank';
-export const P2P_COUNTRY = '*';
-export const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
-export const LIST_LIMIT = 200;
-export const MAX_AGE_DAYS = 31;
+const P2P_METHOD_ID = 'local_test_bank';
+const P2P_COUNTRY = '*';
+const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
+const LIST_LIMIT = 200;
+const MAX_AGE_DAYS = 31;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const MAX_POOL_FUNDING = '1000000';
+const MAX_POOL_FUNDING = '1000000';
 const TEST_POOL_NAME = /^TEST[ ·]/;
 
 const DECIMAL = /^\d+(\.\d+)?$/;
@@ -105,7 +105,7 @@ export const TEST_HOUSE_INVENTORY = [
   { assetId: 'IFC', amount: '1000000' },
 ];
 
-export const TEST_P2P_FIELDS = [
+const TEST_P2P_FIELDS = [
   { key: 'holder', label: 'TEST holder name' },
   { key: 'reference', label: 'TEST reference' },
 ];
@@ -117,7 +117,7 @@ export class GuardError extends Error {
   }
 }
 
-export function defaultStateDir(env = process.env) {
+function defaultStateDir(env = process.env) {
   try {
     return localStackState(os.homedir(), env);
   } catch (err) {
@@ -125,16 +125,16 @@ export function defaultStateDir(env = process.env) {
   }
 }
 
-export function earnPoolName(row) {
+function earnPoolName(row) {
   const kind = row.kind === 'fixed' ? `fixed ${row.termDays} days` : 'flexible';
   return `${NAME_PREFIX}${row.assetId} ${kind} ${row.aprBps} bps ${NAME_SUFFIX}`;
 }
 
-export function earnFundingId(row) {
+function earnFundingId(row) {
   return `local-test-seed-${row.slug}`;
 }
 
-export function houseSeedId(assetId) {
+function houseSeedId(assetId) {
   return `LOCAL-TEST-seed-house-${assetId}-v1`;
 }
 
@@ -150,7 +150,7 @@ function assertLabelledName(name) {
   }
 }
 
-export function assertTestTables() {
+function assertTestTables() {
   const slugs = new Set();
   for (const row of TEST_EARN) {
     if (slugs.has(row.slug)) throw new GuardError(`refusing: duplicate earn slug ${row.slug}`);
@@ -234,7 +234,7 @@ function ledgerUrlOf(marker) {
   return `http://127.0.0.1:${port}`;
 }
 
-export function guardSeed(env, stateDir, io = defaultIo) {
+function guardSeed(env, stateDir, io = defaultIo) {
   if (env.LOCAL_TEST === undefined) {
     throw new GuardError('refusing: set LOCAL_TEST=1 to confirm this is the local test stack on this machine.');
   }
@@ -328,7 +328,7 @@ async function fundFromLocalTestDeposit(deps, { slug, assetId, amount, recipe })
   await postRecipe(deps, recipe(deps.userAvailable(LOCAL_TEST_FUNDER_ID, assetId)));
 }
 
-export async function applyEarn(deps, rows = TEST_EARN) {
+async function applyEarn(deps, rows = TEST_EARN) {
   assertTestTables();
   const open = await openNamed(() => deps.earn.listPools(undefined, LIST_LIMIT), 'bank.earn_rate_unset');
   const openNames = new Set(open.filter((pool) => pool.status === undefined || pool.status === 'open').map((pool) => pool.name));
@@ -373,7 +373,7 @@ export async function applyEarn(deps, rows = TEST_EARN) {
   return { created, skipped };
 }
 
-export async function applyLoans(deps, rows = TEST_LOANS) {
+async function applyLoans(deps, rows = TEST_LOANS) {
   assertTestTables();
   const open = await openNamed(() => deps.loans.listProducts(undefined, LIST_LIMIT), 'bank.loan_products_unset');
   let created = 0;
@@ -414,7 +414,7 @@ export async function applyLoans(deps, rows = TEST_LOANS) {
   return { created, skipped };
 }
 
-export async function applyHouse(deps, rows = TEST_HOUSE_INVENTORY) {
+async function applyHouse(deps, rows = TEST_HOUSE_INVENTORY) {
   assertTestTables();
   let posted = 0;
   for (const row of rows) {
@@ -434,7 +434,7 @@ export async function applyHouse(deps, rows = TEST_HOUSE_INVENTORY) {
   return { posted };
 }
 
-export async function applyP2p(deps) {
+async function applyP2p(deps) {
   const schema = await deps.instruments.registerMethodSchema({
     methodId: P2P_METHOD_ID,
     country: P2P_COUNTRY,
@@ -463,14 +463,14 @@ export async function applyAll(deps, { custodyLayer = 'on', p2pOff = profileOff(
   return { earn, loans, house, p2p, lines };
 }
 
-export async function applyHomeContent(deps, { noticeMinutes } = {}) {
+async function applyHomeContent(deps, { noticeMinutes } = {}) {
   const wired = deps.home ? await deps.home() : null;
   if (!wired) throw new Error('home: no enrolled founder pair on this stack, so Home cannot be seeded (run local-founder-seed.mjs enrol)');
   const lines = await applyHome(wired, noticeMinutes === undefined ? {} : { noticeMs: noticeMinutes * 60_000 });
   return { lines: [...lines, FUNDS_LABEL] };
 }
 
-export async function unseedAll(deps) {
+async function unseedAll(deps) {
   const poolNames = TEST_EARN.map((row) => earnPoolName(row));
   const productNames = TEST_LOANS.map((row) => row.name);
   const pools = await deps.closePools(poolNames);
@@ -495,7 +495,7 @@ export async function unseedAll(deps) {
   };
 }
 
-export async function ageLoan(deps, loanId, days) {
+async function ageLoan(deps, loanId, days) {
   if (typeof loanId !== 'string' || !UUID.test(loanId)) throw new GuardError('refusing: age-loan needs a loan id (a UUID)');
   if (!/^\d+$/.test(String(days)) || Number(days) < 1 || Number(days) > MAX_AGE_DAYS) {
     throw new GuardError(`refusing: age-loan needs whole days from 1 to ${MAX_AGE_DAYS}`);
@@ -509,7 +509,7 @@ export async function ageLoan(deps, loanId, days) {
   };
 }
 
-export async function fundEarnPool(deps, poolId, amount, ref) {
+async function fundEarnPool(deps, poolId, amount, ref) {
   assertTestTables();
   if (typeof poolId !== 'string' || !UUID.test(poolId)) throw new GuardError('refusing: fund-earn-pool needs a pool id (a UUID)');
   if (typeof ref !== 'string' || !/^[A-Za-z0-9-]{4,64}$/.test(ref)) {
@@ -533,7 +533,7 @@ export async function fundEarnPool(deps, poolId, amount, ref) {
   return { lines: [`pool ${poolId}: reserve funded ${amount} ${pool.assetId} (ref ${ref})`, FUNDS_LABEL] };
 }
 
-export async function fundLoanReserve(deps, assetId, amount, ref) {
+async function fundLoanReserve(deps, assetId, amount, ref) {
   assertTestTables();
   if (typeof assetId !== 'string' || !/^[A-Z0-9]{2,16}$/.test(assetId)) {
     throw new GuardError('refusing: fund-loan-reserve needs an asset id (2 to 16 capitals or digits)');
@@ -559,7 +559,7 @@ export async function fundLoanReserve(deps, assetId, amount, ref) {
   return { lines: [`loan reserve ${assetId}: funded ${amount} (ref ${ref})`, FUNDS_LABEL] };
 }
 
-export async function endEarnUnbonding(deps, positionId) {
+async function endEarnUnbonding(deps, positionId) {
   if (typeof positionId !== 'string' || !UUID.test(positionId)) {
     throw new GuardError('refusing: end-earn-unbonding needs a saving id (a UUID)');
   }
@@ -568,7 +568,7 @@ export async function endEarnUnbonding(deps, positionId) {
   return { ...ended, lines: [`saving ${positionId}: unbonding ends ${ended.unbondsAt} (moved back)`, FUNDS_LABEL] };
 }
 
-export async function ageEarnPosition(deps, positionId, days) {
+async function ageEarnPosition(deps, positionId, days) {
   if (typeof positionId !== 'string' || !UUID.test(positionId)) {
     throw new GuardError('refusing: age-earn-position needs a saving id (a UUID)');
   }
@@ -580,7 +580,7 @@ export async function ageEarnPosition(deps, positionId, days) {
   return { ...aged, lines: [`saving ${positionId}: opened ${aged.openedAt} (moved back ${days} days)`, FUNDS_LABEL] };
 }
 
-export async function statusReport(deps, now = new Date()) {
+async function statusReport(deps, now = new Date()) {
   const asOf = now.toISOString();
   const pools = await deps.readPools(TEST_EARN.map((row) => earnPoolName(row)));
   const products = await deps.readProducts(TEST_LOANS.map((row) => row.name));
@@ -641,7 +641,7 @@ async function signedCall(plan, contracts, route, body) {
   return JSON.parse(text);
 }
 
-export function resolvePostgres(repo) {
+function resolvePostgres(repo) {
   const pkg = path.join(repo, 'services', 'svc-p2p', 'package.json');
   try {
     const loaded = createRequire(pkg)('postgres');
@@ -652,7 +652,7 @@ export function resolvePostgres(repo) {
   }
 }
 
-export const HOME_WALLET_FILE = 'home-wallet.json';
+const HOME_WALLET_FILE = 'home-wallet.json';
 const HOME_WALLET_KIND = 'intafaced-local-test-home-wallet';
 
 async function viemAccounts() {
@@ -794,14 +794,14 @@ function homeDeps(plan) {
     })());
 }
 
-export const BANK_BIN = path.join(REPO, 'crates', 'svc-bank', 'dist', 'svc-bank');
+const BANK_BIN = path.join(REPO, 'crates', 'svc-bank', 'dist', 'svc-bank');
 
-export function earnPoolId(name) {
+function earnPoolId(name) {
   const h = createHash('sha256').update(`local-test-seed earn pool: ${name}`).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-export function bankSeed(plan, formatAmount, run = execFileSync) {
+function bankSeed(plan, formatAmount, run = execFileSync) {
   return (op, input) => {
     const wire = JSON.stringify(input, (_k, v) => (typeof v === 'bigint' ? formatAmount(v) : v));
     let out;
@@ -829,7 +829,7 @@ export function bankSeed(plan, formatAmount, run = execFileSync) {
   };
 }
 
-export async function openLocal(plan) {
+async function openLocal(plan) {
   const postgres = resolvePostgres(REPO);
   let ledgerClient;
   let contracts;

@@ -118,7 +118,7 @@ export function assertLocalTestFounderTarget({ marker, stateDir, edgeUrl }) {
   return { vaultPath, edgeUrl: expected };
 }
 
-export function assertVaultShape(vault) {
+function assertVaultShape(vault) {
   if (!vault || vault.kind !== VAULT_KIND) {
     throw new GuardError('refusing: founder vault is not a local test stack vault');
   }
@@ -230,7 +230,7 @@ export function founderIdentityEnv(vault) {
   return env;
 }
 
-export function founderPinStampFromEnv(env) {
+function founderPinStampFromEnv(env) {
   return {
     inviteExpiresAt: env?.IDENTITY_FOUNDER_INVITE_EXPIRES_AT ?? null,
     nitroUserId: env?.IDENTITY_FOUNDER_NITRO_USER_ID ?? null,

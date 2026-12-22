@@ -10,7 +10,7 @@ export const BETA_BACKUP_AT = '19:17';
 const RETRY_AFTER_MS = 2 * 60 * 60_000;
 const STALE_AFTER_MS = 26 * 60 * 60_000;
 const OFF_BOX_STALE_MS = 50 * 60 * 60_000;
-export const KEEP_LOCAL = 3;
+const KEEP_LOCAL = 3;
 const KEEP_DAYS = 14;
 const STATE_FILES = ['invited.json', 'granted.json', 'testnet-funded.json', 'reports.json', 'served.json'];
 const STACK_FILES = ['secrets.json'];
@@ -250,7 +250,7 @@ export function backupLimit(record, now = Date.now(), taken = null) {
   return { name, state: 'ok', line: `backup: ${what}` };
 }
 
-export function readBackupEnv(file) {
+function readBackupEnv(file) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');

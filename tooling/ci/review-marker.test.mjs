@@ -14,7 +14,6 @@ const reasonCases = [
   [['services/svc-new/src/a.ts'], false],
   [['services/svc-unread/src/a.ts'], false],
   [['tooling/scripts/local-test-gates.mjs'], false],
-  [['tooling/pay-sim/src/cli.ts'], false],
   [['tooling/coverage.yaml'], false],
   [['apps/customer/src/assets/logo.png'], true],
   [['apps/customer/src/features/home/screen/index.tsx'], true],

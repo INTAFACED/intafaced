@@ -287,7 +287,7 @@ const PG_OS_USER = localPgOsUser();
 const PNPM_PATH = [path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].join(':');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const CHAIN_START_BUDGET_MS = 120_000;
+const CHAIN_START_BUDGET_MS = 120_000;
 const say = (line = '') => process.stdout.write(`${line}\n`);
 const fail = (msg, code = 1) => {
   process.stderr.write(`\nlocal-test-stack: ${msg}\n`);
@@ -441,7 +441,7 @@ export function loadOrCreateSecrets() {
   return s;
 }
 
-export const S2S_SERVICES = [
+const S2S_SERVICES = [
   'svc-academy',
   'svc-agents',
   'svc-bank',
@@ -466,7 +466,7 @@ export const S2S_SERVICES = [
   'svc-ws',
 ];
 
-export function newServiceKey(svc) {
+function newServiceKey(svc) {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   return {
     kid: `${svc}.local`,
@@ -475,7 +475,7 @@ export function newServiceKey(svc) {
   };
 }
 
-export function serviceKeyMatches(svc, k) {
+function serviceKeyMatches(svc, k) {
   if (k?.kid !== `${svc}.local` || typeof k.key !== 'string' || typeof k.x !== 'string') return false;
   try {
     const priv = crypto.createPrivateKey({ key: Buffer.from(k.key, 'base64url'), format: 'der', type: 'pkcs8' });
@@ -487,7 +487,7 @@ export function serviceKeyMatches(svc, k) {
 
 const keyrings = new WeakMap();
 
-export function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
+function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
   if (mode === undefined || mode === '' || mode === 'off') return {};
   if (mode !== 'dual') throw new Error(`LOCAL_STACK_S2S must be off or dual (keypair would refuse the local fund and seed scripts)`);
   const keys = secrets.s2sKeys ?? {};
@@ -540,7 +540,7 @@ function ownedAlive(rec) {
   return processRecordMatches(rec, readProcessIdentity(rec?.pid));
 }
 
-export function offOverrides(env = process.env) {
+function offOverrides(env = process.env) {
   return Object.keys(env)
     .filter((k) => /^LOCAL_STACK_[A-Z0-9_]+$/.test(k) && env[k] === 'off' && !STACK_START_SETTINGS.has(k))
     .sort();
@@ -842,7 +842,7 @@ function runPnpmAsync(args, label, extraEnv = {}, cmd = 'pnpm') {
   });
 }
 
-export async function inPool(items, limit, task) {
+async function inPool(items, limit, task) {
   const queue = [...items];
   const lane = async () => {
     while (queue.length) await task(queue.shift());
@@ -862,7 +862,7 @@ function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) 
   return r.status === 0;
 }
 
-export function serviceSettingsMoved(stamp, { repo, head, edits }) {
+function serviceSettingsMoved(stamp, { repo, head, edits }) {
   return !buildStillFresh(
     { stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.settingsEdits },
     { repo, head, edits },
@@ -872,9 +872,9 @@ export function serviceSettingsMoved(stamp, { repo, head, edits }) {
 
 const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
 
-export const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
+const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
-export function worktreeEdits(paths, exclude = [], repo = REPO) {
+function worktreeEdits(paths, exclude = [], repo = REPO) {
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];
   const status = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...spec], { cwd: repo });
   if (status.status !== 0 || status.error) return `unreadable:${Date.now()}`;
@@ -903,25 +903,25 @@ export function buildStillFresh({ stampRepo, stampHead, stampEdits }, { repo, he
 
 const newBuildId = () => `${new Date().toISOString()}-${crypto.randomBytes(4).toString('hex')}`;
 
-export function backendDecision({ rebuild = false, stamp, repo, head, edits, customerOk = true, missing = [] }, unchanged) {
+function backendDecision({ rebuild = false, stamp, repo, head, edits, customerOk = true, missing = [] }, unchanged) {
   const fresh =
     !rebuild &&
     buildStillFresh({ stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.edits }, { repo, head, edits }, unchanged);
   return fresh && customerOk ? (missing.length === 0 ? 'none' : 'missing') : 'full';
 }
 
-export function settingsMark(env) {
+function settingsMark(env) {
   const entries = Object.entries(env ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-export function onCurrentSettings(rec, settings) {
+function onCurrentSettings(rec, settings) {
   return rec?.settings === settings;
 }
 
-export const restartsOnSettings = (env = process.env) => env.LOCAL_STACK_RESTART_ON_SETTINGS === 'on';
+const restartsOnSettings = (env = process.env) => env.LOCAL_STACK_RESTART_ON_SETTINGS === 'on';
 
-export function restartReason(rec, build, settings) {
+function restartReason(rec, build, settings) {
   if (!onCurrentBuild(rec, build)) return 'the new build';
   if (settings !== undefined && !onCurrentSettings(rec, settings)) return 'new settings';
   return null;
@@ -1039,7 +1039,7 @@ function cmdCustomerDist(args) {
 
 const betaVoltBuild = () => process.env.INTAFACED_BETA_VOLT_ONLY === '1';
 
-export function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
+function ownCustomerDistOk(stamp, { indexExists, teamUrl = TEAM_TLS_ORIGIN, betaVolt = betaVoltBuild() }) {
   return (
     indexExists &&
     stamp.customerBuilt !== false &&
@@ -1089,7 +1089,7 @@ function ensureAdminBuilt(rebuild) {
   );
 }
 
-export function swapBuild(next, dist) {
+function swapBuild(next, dist) {
   if (!fs.existsSync(path.join(next, 'index.html'))) throw new Error(`no finished build in ${next}; ${dist} is unchanged`);
   const old = `${dist}-old`;
   fs.rmSync(old, { recursive: true, force: true });
@@ -1143,7 +1143,7 @@ function crateAndPathDeps(dir, seen = new Set()) {
   return [...seen];
 }
 
-export function rustBinInputs(name, repo = REPO) {
+function rustBinInputs(name, repo = REPO) {
   const walk = (dir) =>
     fs.existsSync(dir)
       ? fs
@@ -1494,7 +1494,7 @@ const SERVICES = [
   edge,
 ];
 
-export function startDependencies(defs, def, envOf = (d) => d.env()) {
+function startDependencies(defs, def, envOf = (d) => d.env()) {
   const port = (d) => String(envOf(d).HTTP_PORT);
   const values = Object.values(envOf(def)).map(String);
   const before = defs.slice(0, defs.indexOf(def));
@@ -1504,13 +1504,13 @@ export function startDependencies(defs, def, envOf = (d) => d.env()) {
   });
 }
 
-export function absentWhy(name, chain) {
+function absentWhy(name, chain) {
   if (name === 'indexer' && !chain)
     return 'no TEST chain to follow (no anvil binary, or the chain is not running); the explorer reads answer as a service that did not answer';
   return null;
 }
 
-export async function startServices(all, { chain = testChain(), start = startNodeService } = {}) {
+async function startServices(all, { chain = testChain(), start = startNodeService } = {}) {
   const defs = all.filter((d) => {
     const why = absentWhy(d.name, chain);
     if (why) say(`  ${d.name}: not started, ${why}`);
@@ -1572,7 +1572,7 @@ function screeningEnv() {
 }
 const screeningSet = () => Boolean(screeningEnv().INTAFACED_SANCTIONS_REGIONS);
 
-export function vendorKeys(names, file = path.join(STATE, 'vendors.local.json'), why = 'this start') {
+function vendorKeys(names, file = path.join(STATE, 'vendors.local.json'), why = 'this start') {
   let parsed = null;
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -1639,9 +1639,9 @@ function testChain() {
   };
 }
 
-export const CHAIN_DERIVED = [{ service: 'indexer', schema: 'indexer' }];
+const CHAIN_DERIVED = [{ service: 'indexer', schema: 'indexer' }];
 
-export function emptySchemaSql(schema) {
+function emptySchemaSql(schema) {
   if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error(`not a schema name: ${schema}`);
   return `SET lock_timeout = '10s';
 DO $$ DECLARE t text; BEGIN
@@ -1651,7 +1651,7 @@ DO $$ DECLARE t text; BEGIN
 END $$;`;
 }
 
-export async function forgetOldChain(secrets, { procs = readProcs(), alive = ownedAlive, stop = stopProc, run = psql } = {}) {
+async function forgetOldChain(secrets, { procs = readProcs(), alive = ownedAlive, stop = stopProc, run = psql } = {}) {
   const stopped = [];
   for (const { service, schema } of CHAIN_DERIVED) {
     if (alive(procs[service])) {
@@ -1690,7 +1690,7 @@ async function startTestChain(secrets) {
   return afterSeed({ seeded, renewed, forget: () => forgetOldChain(secrets) });
 }
 
-export async function startNewAnvil(
+async function startNewAnvil(
   procs,
   bin,
   {
@@ -1718,7 +1718,7 @@ export async function startNewAnvil(
   return true;
 }
 
-export async function waitForChain({
+async function waitForChain({
   ask = rpcChainId,
   alive = () => ownedAlive(readProcs().chain),
   pause = sleep,
@@ -1738,7 +1738,7 @@ export async function waitForChain({
   }
 }
 
-export function afterSeed({ seeded, renewed, forget, stop = fail }) {
+function afterSeed({ seeded, renewed, forget, stop = fail }) {
   if (seeded.status !== 0) stop(`seeding the TEST chain failed:\n${seeded.output}`);
   return renewed ? forget() : [];
 }
@@ -1797,12 +1797,12 @@ function opsOutreachEnv() {
   };
 }
 
-export function portDecision({ owned, healthy, portInUse }) {
+function portDecision({ owned, healthy, portInUse }) {
   if (owned) return healthy ? 'ready' : 'wait';
   return portInUse ? 'refuse' : 'start';
 }
 
-export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
+async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   const env = def.env();
   const port = Number(env.HTTP_PORT);
   const procs = readProcs();
@@ -1944,12 +1944,12 @@ async function pinOpsFounders() {
   await startNodeService(serviceDefs(readJson(P.secrets)).find((d) => d.name === 'ops'));
 }
 
-export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
+function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML) {
   if (!owned || status !== 200) return 'start';
   return text.includes(banner) ? 'ready' : 'restart';
 }
 
-export async function bannerSiteReady(name, rec, url, port, io = {}) {
+async function bannerSiteReady(name, rec, url, port, io = {}) {
   const { alive = ownedAlive, get = httpGet, stop = stopProc, open = portOpen } = io;
   const owned = alive(rec);
   const res = owned ? await get(url, 2000) : { status: 0, text: '' };
@@ -1963,7 +1963,7 @@ export async function bannerSiteReady(name, rec, url, port, io = {}) {
   return false;
 }
 
-export function customerSiteEnv(env = process.env) {
+function customerSiteEnv(env = process.env) {
   const origin = publicOrigin(env);
   return {
     ...baseEnv(),
@@ -1973,7 +1973,7 @@ export function customerSiteEnv(env = process.env) {
   };
 }
 
-export async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('customerBuild');
   await stop('customer', readProcs().customer, build, PORTS.customer);
   const procs = readProcs();
@@ -1984,7 +1984,7 @@ export async function startCustomer({ stop = stopForNewBuild, ready = bannerSite
   await waitHealthy('customer', url, pid, 20_000);
 }
 
-export async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
+async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
   const build = currentBuild('backendBuild');
   await stop('video-store', readProcs()['video-store'], build, PORTS['video-store']);
   const procs = readProcs();
@@ -1996,7 +1996,7 @@ export async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) 
   await waitHealthy('video-store', url, pid, 20_000);
 }
 
-export async function startRailStatements({ stop = stopForNewBuild } = {}) {
+async function startRailStatements({ stop = stopForNewBuild } = {}) {
   const build = currentBuild('backendBuild');
   await stop('rail-statements', readProcs()['rail-statements'], build, PORTS['rail-statements']);
   const procs = readProcs();
@@ -2007,7 +2007,7 @@ export async function startRailStatements({ stop = stopForNewBuild } = {}) {
   await waitHealthy('rail-statements', url, pid, 20_000);
 }
 
-export function testWalletProviderEnv(env = process.env) {
+function testWalletProviderEnv(env = process.env) {
   const origin = publicOrigin(env);
   return {
     ...baseEnv(),
@@ -2017,7 +2017,7 @@ export function testWalletProviderEnv(env = process.env) {
   };
 }
 
-export async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
+async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   const build = currentBuild('backendBuild');
   await stop('test-wallet-provider', readProcs()['test-wallet-provider'], build, PORTS['test-wallet-provider']);
   const procs = readProcs();
@@ -2030,7 +2030,7 @@ export async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   await waitHealthy('test-wallet-provider', url, pid, 20_000);
 }
 
-export function userVenueOn(env = process.env) {
+function userVenueOn(env = process.env) {
   try {
     return userVenueSwitchOn(env.LOCAL_STACK_USER_VENUE);
   } catch (err) {
@@ -2038,7 +2038,7 @@ export function userVenueOn(env = process.env) {
   }
 }
 
-export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
+function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
   const strictOn =
     typeof strict === 'boolean' ? strict : venueSimStrictOn(env.LOCAL_STACK_VENUE_SIM_STRICT, startCustodyLayer(env) === 'off');
   return {
@@ -2100,7 +2100,7 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   await waitHealthy(name, url, pid, 20_000);
 }
 
-export function venueAnswersFor(healthText, kind, hl, strict = false) {
+function venueAnswersFor(healthText, kind, hl, strict = false) {
   let parsed = null;
   try {
     parsed = JSON.parse(healthText);
@@ -2112,7 +2112,7 @@ export function venueAnswersFor(healthText, kind, hl, strict = false) {
   return source !== null && source.kind === kind && source.recording === hl.recording && source.trader === hl.trader;
 }
 
-export async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('invitationBuild');
   await stop('invitation', readProcs().invitation, build, PORTS.invitation);
   const procs = readProcs();
@@ -2135,7 +2135,7 @@ function writeApexStandIn() {
   );
 }
 
-export async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('customerBuild');
   await stop('apex', readProcs().apex, build, PORTS.apex);
   const procs = readProcs();
@@ -2178,7 +2178,7 @@ function treasuryHeldUntil(rec) {
   return Number.isFinite(until) && until > Date.now() ? until : null;
 }
 
-export async function startAdmin(secrets, { stop = stopForNewBuild } = {}) {
+async function startAdmin(secrets, { stop = stopForNewBuild } = {}) {
   let procs = readProcs();
   const url = `${ADMIN_ORIGIN}/login`;
   let treasury = null;
@@ -2232,7 +2232,7 @@ export async function startTeamTls({ stop = stopForNewBuild } = {}) {
   fail(`team-tls did not answer at ${TEAM_TLS_ORIGIN}/login within 20s (see ${path.join(P.logs, 'team-tls.log')})`);
 }
 
-export const consoleServer = (handle) => http.createServer({ keepAliveTimeout: 0 }, (rq, rs) => handle(rq, rs));
+const consoleServer = (handle) => http.createServer({ keepAliveTimeout: 0 }, (rq, rs) => handle(rq, rs));
 
 async function serveAdmin(port = PORTS.admin) {
   const req = createRequire(path.join(P.admin, 'package.json'));
@@ -2253,7 +2253,7 @@ function serviceNames() {
   return serviceDefs(PLAN_SECRETS).map((d) => d.name);
 }
 
-export async function indexerHalt(get = httpGet) {
+async function indexerHalt(get = httpGet) {
   const r = await get(`${urlOf('indexer')}/ready`, 2500);
   try {
     const body = JSON.parse(r.text);
@@ -2263,7 +2263,7 @@ export async function indexerHalt(get = httpGet) {
   }
 }
 
-export async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
+async function settledHealth(read, { alive, windowMs = 20_000, pauseMs = 500, now = Date.now, pause = sleep }) {
   const t0 = now();
   let r = await read();
   while (r.status === 0 && alive() && now() - t0 < windowMs) {
@@ -2370,7 +2370,7 @@ async function healthTable({ gateMarket = false } = {}) {
   return healthAllOk(rows, { gateMarket, marketBad });
 }
 
-export async function natsHealthRow({
+async function natsHealthRow({
   procs,
   read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
 }) {
@@ -2378,7 +2378,7 @@ export async function natsHealthRow({
   return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
 }
 
-export async function serviceHealthRow(
+async function serviceHealthRow(
   n,
   {
     procs,
@@ -2396,28 +2396,28 @@ export async function serviceHealthRow(
   return [`svc-${n}`, PORTS[n], procs[n]?.pid ?? '-', state];
 }
 
-export function adaptersWanted(env = process.env) {
+function adaptersWanted(env = process.env) {
   const venues = userVenueOn(env) ? userVenueCount(env.LOCAL_STACK_USER_VENUE) : 0;
   return { 'test-venue': venues >= 1, 'test-venue-b': venues === 2, 'test-wallet-provider': !profileOff('test-wallet-provider', env) };
 }
 
-export const PROFILE_OFF = 'off (not in this profile)';
+const PROFILE_OFF = 'off (not in this profile)';
 
 const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(name.split(' ')[0]) ? PROFILE_OFF : state];
 
-export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet }) {
+async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet }) {
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
   const adapter = await get(`${urlOf(name)}/health`, 2500);
   return [`${name} (TEST)`, PORTS[name], procs[name].pid ?? '-', adapter.status === 200 ? 'ok (TEST)' : `DOWN (${adapter.status})`];
 }
 
-export function adminWantedBy(flags, only, recorded) {
+function adminWantedBy(flags, only, recorded) {
   if (flags.includes('--no-admin')) return false;
   if (!only || only.includes('admin') || only.includes('team-tls')) return true;
   return recorded !== 'off';
 }
 
-export function consoleRows({ adminWanted, admin, teamTls }) {
+function consoleRows({ adminWanted, admin, teamTls }) {
   const off = 'off (--no-admin; bring it up: pnpm local:stack restart admin)';
   const adminUp = admin.status === 200;
   return [
@@ -2426,19 +2426,11 @@ export function consoleRows({ adminWanted, admin, teamTls }) {
   ];
 }
 
-export function healthAllOk(rows, { gateMarket = false, marketBad = false } = {}) {
+function healthAllOk(rows, { gateMarket = false, marketBad = false } = {}) {
   return rows.slice(0, -1).every((r) => /^(ok|absent|off)\b/.test(String(r[3]))) && !(gateMarket && marketBad);
 }
 
-export async function stopThenMigrate({
-  wanted,
-  procs,
-  build,
-  secrets,
-  alive = ownedAlive,
-  stop = stopForNewBuild,
-  migrateSchemas = migrate,
-}) {
+async function stopThenMigrate({ wanted, procs, build, secrets, alive = ownedAlive, stop = stopForNewBuild, migrateSchemas = migrate }) {
   const toStart = wanted.filter((d) => !alive(procs[d.name]) || !onCurrentBuild(procs[d.name], build));
   for (const d of toStart) await stop(d.name, procs[d.name], build, PORTS[d.name]);
   await migrateSchemas(
@@ -2448,7 +2440,7 @@ export async function stopThenMigrate({
   return toStart;
 }
 
-export async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas = migrate }) {
+async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas = migrate }) {
   const extra = renewed.filter((name) => !toStart.some((d) => d.name === name));
   if (extra.length)
     await migrateSchemas(
@@ -2458,7 +2450,7 @@ export async function migrateRenewed({ renewed, toStart, secrets, migrateSchemas
   return extra;
 }
 
-export function withRenewed(wanted, defs, renewed) {
+function withRenewed(wanted, defs, renewed) {
   return [...wanted, ...defs.filter((d) => renewed.includes(d.name) && !wanted.some((w) => w.name === d.name))];
 }
 
@@ -2551,7 +2543,7 @@ function runOnSlot(slot, state) {
   process.exit(r.status ?? 1);
 }
 
-export function ownerGone(
+function ownerGone(
   claim,
   { alive = (pid) => Boolean(readProcessIdentity(pid)), identity = readProcessIdentity, cwds = processCwds, parents = processParents } = {},
 ) {
@@ -2594,7 +2586,7 @@ const LAUNCHERS = new Set([
   'script',
   'time',
 ]);
-export function agentOwner(parents = processParents, names = processNames, identity = readProcessIdentity) {
+function agentOwner(parents = processParents, names = processNames, identity = readProcessIdentity) {
   const ppid = parents();
   const comm = names();
   if (!ppid || !comm) return null;
@@ -3010,7 +3002,7 @@ function restartNames() {
   ];
 }
 
-export async function cmdRestart(
+async function cmdRestart(
   names,
   { take = takeSlot, refuse = refuseOtherStack, stop = cmdStop, start = cmdStart, adminWanted = () => readText(P.adminWanted) } = {},
 ) {
@@ -3097,7 +3089,7 @@ function serveSigningPage(site, req, res) {
 }
 
 const API_SECURITY = apiSecurityHeaders();
-export const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
+const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
 const CSP_REPORT_PATH = '/__csp-report';
 
 export function customerSecurityHeaders(env = process.env) {
@@ -3115,7 +3107,7 @@ const SITES = {
   apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: P.apexDist, error: null }), headers: () => ({}), noApi: true },
 };
 
-export function cspReportRows(body, at = new Date().toISOString()) {
+function cspReportRows(body, at = new Date().toISOString()) {
   let parsed;
   try {
     parsed = JSON.parse(body);
@@ -3141,13 +3133,13 @@ export function cspReportRows(body, at = new Date().toISOString()) {
 }
 
 const STATUS_BADGE_PATH = '/api/notify/status/badge.svg';
-export function apiCacheControl(pathname, upstream) {
+function apiCacheControl(pathname, upstream) {
   return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
 }
 
 const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
 
-export function proxyHeaders(req, { upgrade = false } = {}) {
+function proxyHeaders(req, { upgrade = false } = {}) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const lk = k.toLowerCase();
@@ -3160,7 +3152,7 @@ export function proxyHeaders(req, { upgrade = false } = {}) {
   return headers;
 }
 
-export function forwardedFor(incoming, peer, behindFront) {
+function forwardedFor(incoming, peer, behindFront) {
   const prior = (Array.isArray(incoming) ? incoming.join(', ') : String(incoming ?? '')).trim();
   return behindFront && prior ? `${prior}, ${peer}` : peer;
 }
@@ -4249,7 +4241,7 @@ function chainArgs(rawArgs) {
   return { args, label, index };
 }
 
-export function chainTxHash(address, label) {
+function chainTxHash(address, label) {
   return `0x${crypto.createHash('sha256').update(`local-test-chain-deposit:${address}:${label}`).digest('hex')}`;
 }
 
@@ -4505,7 +4497,7 @@ async function deliverCardSandbox(payload) {
   return { status: res.status, text: await res.text() };
 }
 
-export function cardTermsPayload(merchantId, termsJson, now = new Date()) {
+function cardTermsPayload(merchantId, termsJson, now = new Date()) {
   if (!/^[0-9a-f-]{36}$/i.test(merchantId ?? '')) throw new Error(`bad merchant id: ${merchantId}`);
   let terms;
   try {

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 export const REPORT_REPO = 'INTAFACED/intafaced';
-export const REPORT_LABELS = Object.freeze(['bug', 'beta']);
+const REPORT_LABELS = Object.freeze(['bug', 'beta']);
 const STAGE_WORDS = {
   signedUp: 'signed up',
   wallet: 'wallet made',
@@ -38,7 +38,7 @@ function stuckFacts(row) {
 
 const READ_ON_BOX = "Read the tester's whole record on the box: `node tooling/beta/beta-host.mjs testers`.";
 
-export const REPORTS_PER_DAY = 10;
+const REPORTS_PER_DAY = 10;
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const idleLine = (row) => `- \`${row.accountId}\` at "${stageOf(row)}": ${row.stuck}`;
 

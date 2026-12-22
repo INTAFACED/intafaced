@@ -78,9 +78,9 @@ const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
 export const MAILBOX_URL = `https://${MAIL_PUBLIC_HOST}/`;
 const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upstreamOrigin: 'http://localhost:6210' };
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
-export const SITE_ORIGIN = 'https://intafaced.com';
+const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
-export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
+const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
 const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
 const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220'];
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
@@ -275,7 +275,7 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null, site 
   return out;
 }
 
-export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
   for (const o of loopbacks) {
     if (location === o || location.startsWith(`${o}/`)) return publicOrigin + location.slice(o.length);
   }
@@ -318,10 +318,10 @@ function refuse(res, status, body) {
 
 const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
-export const OWN_CODE_PATH = '/__beta/code';
+const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
-export const ANSWER_PATH = '/__beta/answer';
+const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
@@ -523,7 +523,7 @@ h1{margin:0;font-size:24px;line-height:30px;font-weight:400;max-inline-size:22ch
 @media (min-width:1024px){.brand{padding-block-end:32px}main{padding-block-end:64px}.card{padding:48px 32px 32px}}
 @media (prefers-reduced-motion:reduce){.track .now::before{animation:none;background-position:32% 0}.live i{animation:none}}`;
 
-export function holdPage(kind, status = null) {
+function holdPage(kind, status = null) {
   const copy = HOLD_COPY[kind] ?? HOLD_COPY.closed;
   const updating = kind === 'updating';
   const since = instant(updating ? status?.since : holdOf(status) === 'closed' ? status?.at : null);
@@ -552,7 +552,7 @@ export function holdPage(kind, status = null) {
 </section></main><script>${HOLD_SCRIPT}</script></body></html>`;
 }
 
-export const WATCH_SCRIPT =
+const WATCH_SCRIPT =
   `(()=>{let seen;let used=false;const edits=new WeakSet();if(typeof addEventListener==='function'){addEventListener('input',e=>edits.add(e.target),true);for(const k of ['pointerdown','keydown','wheel'])addEventListener(k,()=>{used=true},{capture:true,passive:true})}
 ` +
   `const editing=()=>typeof document!=='undefined'&&Array.from(document.querySelectorAll('input,textarea,select,[contenteditable]')).some(el=>edits.has(el));
@@ -572,7 +572,7 @@ function withWatch(html, tour = false) {
   return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
 }
 
-export const TOUR_COOKIE = 'intafaced_tour';
+const TOUR_COOKIE = 'intafaced_tour';
 const TOUR_ON_PATH = '/__tour/on';
 const TOUR_OFF_PATH = '/__tour/off';
 const TOUR_SCRIPT_PATH = '/__tour/tour.js';
@@ -591,7 +591,7 @@ function tourNext(url) {
   return `${SITE_ORIGIN}/`;
 }
 
-export function tourScript(viewer) {
+function tourScript(viewer) {
   return `(()=>{'use strict';
 const V=${JSON.stringify(String(viewer))},K='intafaced-tour',D='local-test.invalid';
 const load=()=>{try{return JSON.parse(localStorage.getItem(K))||{}}catch{return{}}};
@@ -952,7 +952,7 @@ export function frontApp({
 
 const LOOPBACK_ORIGIN_RE = /http:\/\/(?:localhost|127\.0\.0\.1):6210/g;
 
-export function frontMail({ upstream = MAIL.upstream } = {}) {
+function frontMail({ upstream = MAIL.upstream } = {}) {
   return http.createServer((req, res) => {
     if (!MAIL_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const viewer = viewerFromAccess(req.headers);
@@ -992,7 +992,7 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
   });
 }
 
-export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFile = path.join(dir, 'invited.json'), cacheMs = 1000 } = {}) {
+function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFile = path.join(dir, 'invited.json'), cacheMs = 1000 } = {}) {
   refuseLiveFilesUnderTest({ invitedFile });
   const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
   return http.createServer((req, res) => {

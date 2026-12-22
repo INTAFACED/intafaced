@@ -10,7 +10,7 @@ import { readTestnet } from './beta-testnet.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 export const ACCOUNT_CALL_MSG = 'edge.account_call';
-export const STUCK_AFTER_MS = 30 * 60_000;
+const STUCK_AFTER_MS = 30 * 60_000;
 const STAGES = Object.freeze(['signedUp', 'wallet', 'funded', 'desk', 'firstOrder']);
 const STAGE_WORDS = {
   signedUp: 'signed up',
@@ -93,7 +93,7 @@ function readLinesFrom(file, from, each) {
   }
 }
 
-export function compactCalls(calls) {
+function compactCalls(calls) {
   const keep = new Set();
   const firsts = new Set();
   let previewAt = null;
@@ -118,7 +118,7 @@ export function compactCalls(calls) {
   return calls.filter((_, i) => keep.has(i));
 }
 
-export function readCallsSince({ file, cursor, accountIds }) {
+function readCallsSince({ file, cursor, accountIds }) {
   const calls = new Map(Object.entries(cursor?.calls ?? {}).map(([id, list]) => [id, [...list]]));
   let read = 0;
   const each = (text) => {
@@ -142,7 +142,7 @@ export function readCallsSince({ file, cursor, accountIds }) {
   return { calls, read, cursor: { offset, copiedAt, calls: Object.fromEntries(calls) } };
 }
 
-export function readFrontEvents(file) {
+function readFrontEvents(file) {
   const events = [];
   for (const f of [`${file}.1`, file]) {
     let text = '';
@@ -270,7 +270,7 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
   };
 }
 
-export function moveCount(answers) {
+function moveCount(answers) {
   const count = Object.fromEntries(MOVE_ANSWERS.map((a) => [a, 0]));
   for (const [viewer, kept] of Object.entries(answers?.viewers ?? {}))
     if (!agentsInvite(viewer) && MOVE_ANSWERS.includes(kept?.answer)) count[kept.answer]++;

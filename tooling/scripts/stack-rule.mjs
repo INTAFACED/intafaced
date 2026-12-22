@@ -6,7 +6,7 @@ import { SHARED_SLOTS } from './local-test-facts.mjs';
 export const BETA_SLOT = RULE.beta;
 export const STACK_GIB = RULE.stackGiB;
 export const QUEUE_MINUTES = RULE.queueMinutes;
-export const KEEP_FREE = RULE.keepFree;
+const KEEP_FREE = RULE.keepFree;
 
 export function memoryShort(meminfo) {
   const kb = (k) => Number(meminfo.match(new RegExp(`^${k}:\\s+(\\d+) kB`, 'm'))?.[1]);
@@ -20,7 +20,7 @@ export function memoryShort(meminfo) {
 }
 
 const VISIBLE = [/^apps\/(customer|admin|invitation|mobile)\/(?!tests\/)/, /^packages\/(ui|i18n)\//];
-export const visibleFiles = (files) => files.filter((f) => VISIBLE.some((re) => re.test(f)));
+const visibleFiles = (files) => files.filter((f) => VISIBLE.some((re) => re.test(f)));
 
 export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
 

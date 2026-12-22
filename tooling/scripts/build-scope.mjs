@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
-export const BUILD_SCOPE_SWITCH = 'LOCAL_STACK_BUILD_SCOPE';
+const BUILD_SCOPE_SWITCH = 'LOCAL_STACK_BUILD_SCOPE';
 const BUILD_WEIGHT = '10';
 
 const systemdRunOnPath = () => spawnSync('sh', ['-c', 'command -v systemd-run'], { encoding: 'utf8' }).stdout?.trim() || '';

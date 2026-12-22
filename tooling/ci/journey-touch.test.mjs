@@ -348,7 +348,6 @@ test('FACTORY_SCRIPTS, planted: a script the run reaches, a new script and the a
     'tooling/scripts/journey-fund.mjs',
     'tooling/scripts/journey-fund.d.mts',
     'tooling/scripts/look-codemod.mjs',
-    'tooling/scripts/sdk-from-openapi.ts',
     'tooling/scripts/fixtures/fail-fast-retries/plain.pw.mjs',
     'tooling/scripts/new-tool.mjs',
     'tooling/scripts/ci-checks.mjs.bak',
@@ -794,7 +793,6 @@ test('planted 4 (theo-01 part 2): a named stack-file pull request seals on the l
 
 const VENUE_READS = 'apps/customer/tests/real-app/venue-reads.mjs';
 const LOOK_FIXTURES = 'apps/customer/tests/real-app/look-fixtures.mjs';
-const SDK_SPEC = 'sdks/python/openapi/payments.openapi.json';
 const HELPERS = new Map([
   ...IMPORTS,
   ['venue-reads.mjs', 'export const readVenue = () => 1;'],
@@ -807,12 +805,6 @@ const HELPERS = new Map([
 ]);
 const namedWith = (texts, ids = ['J-bank-13']) =>
   namedInputs({ ids, journeyFiles: HEAD_FILES, importers: (ps) => stackImporters(ps, texts) });
-
-test('14 Nov, #8321: an SDK file (sdks/python) runs no journeys', () => {
-  assert.equal(pathKind(SDK_SPEC).kind, 'none');
-  assert.equal(pathKind('sdks/python/intafaced_pay/operations.py').kind, 'none');
-  assert.deepEqual(journeyTouch([...product, SDK_SPEC], () => true, null, namedWith(HELPERS)).files, ['J-bank-13.pw.mjs']);
-});
 
 test('14 Nov, #8322: a named change to venue-reads.mjs runs the journeys importing it, directly or through a helper', () => {
   const v = journeyTouch([VENUE_READS], () => true, null, namedWith(HELPERS));

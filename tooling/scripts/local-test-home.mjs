@@ -37,11 +37,11 @@ export {
   HOME_NOTICE_TITLE,
   HOME_NOTICE_DAYS,
 };
-export const TRANSFER_RECEIVED_KIND = 'pay.transfer_received';
-export const HOME_TRANSFER_ID = 'local-test-home:transfer:v1';
-export const HOME_FUND_IDS = Object.freeze({ a: 'local-test-home:fund:a:v1', b: 'local-test-home:fund:b:v1' });
-export const HOME_VENUE_REF = 'local-test-home:venue-deposit:v1';
-export const NOTICE_WINDOW_MS = HOME_NOTICE_DAYS * 24 * 60 * 60_000;
+const TRANSFER_RECEIVED_KIND = 'pay.transfer_received';
+const HOME_TRANSFER_ID = 'local-test-home:transfer:v1';
+const HOME_FUND_IDS = Object.freeze({ a: 'local-test-home:fund:a:v1', b: 'local-test-home:fund:b:v1' });
+const HOME_VENUE_REF = 'local-test-home:venue-deposit:v1';
+const NOTICE_WINDOW_MS = HOME_NOTICE_DAYS * 24 * 60 * 60_000;
 const WAIT_MS = 150_000;
 
 const data = (res, what) => {

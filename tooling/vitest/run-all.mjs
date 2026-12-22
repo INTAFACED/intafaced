@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const CONFIG = /config\.[cm]?[jt]s$/;
+const CONFIG = /config\.[cm]?[jt]s$/;
 
 export function plan(argv) {
   const configs = argv.filter((a) => CONFIG.test(a));

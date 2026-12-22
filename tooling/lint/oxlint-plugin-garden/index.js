@@ -6,6 +6,7 @@ import { deepEntryRules } from './deep-entry-rule.js';
 import { effectRules } from './effect-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
 import { holdReleaseDoorRules } from './hold-release-door-rule.js';
+import { journeySqlReadRules } from './journey-sql-read-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
 import { madeUpPrincipalRules } from './made-up-principal-rule.js';
 import { moneyRules } from './money-rules.js';
@@ -18,18 +19,6 @@ import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { useSharedHelper } from './duplicate-rules.js';
 import { venueNumberRules } from './venue-number-rule.js';
-import { boxOwnReadRules } from './box-own-read-rule.js';
-import { callByNameRules } from './call-by-name-rule.js';
-import { handClockRules } from './hand-clock-rule.js';
-import { localeFormatRules } from './locale-format-rule.js';
-import { ownMarketReadRules } from './own-market-read-rule.js';
-import { repeatRules } from './repeat-rules.js';
-import { restartServiceRules } from './restart-service-rule.js';
-import { runtimeSwapRules } from './runtime-swap-rule.js';
-import { signInInStepRules } from './sign-in-in-step-rule.js';
-import { sourceTextTestRules } from './source-text-test-rule.js';
-import { storedSearchRules } from './stored-search-rule.js';
-import { tradingWalletRules } from './trading-wallet-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -216,6 +205,7 @@ export default {
     ...effectRules,
     ...historyCommentRules,
     ...holdReleaseDoorRules,
+    ...journeySqlReadRules,
     ...kitLookRules,
     ...madeUpPrincipalRules,
     ...moneyRules,
@@ -227,17 +217,5 @@ export default {
     ...unlockedReadRules,
     ...unreadReadRules,
     ...venueNumberRules,
-    ...boxOwnReadRules,
-    ...callByNameRules,
-    ...handClockRules,
-    ...localeFormatRules,
-    ...ownMarketReadRules,
-    ...repeatRules,
-    ...restartServiceRules,
-    ...runtimeSwapRules,
-    ...signInInStepRules,
-    ...sourceTextTestRules,
-    ...storedSearchRules,
-    ...tradingWalletRules,
   },
 };

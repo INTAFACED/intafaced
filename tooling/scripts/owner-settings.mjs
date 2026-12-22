@@ -219,7 +219,7 @@ export async function render(data) {
   return prettier.format(renderRaw(data), { ...config, parser: 'markdown' });
 }
 
-export function profileExports(profile, appEnv = process.env.APP_ENV) {
+function profileExports(profile, appEnv = process.env.APP_ENV) {
   if (appEnv !== 'dev' && appEnv !== 'test') {
     throw new Error(`The TEST owner profile loads only when APP_ENV is dev or test (APP_ENV=${appEnv ?? 'unset'}).`);
   }

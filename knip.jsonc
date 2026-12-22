@@ -29,12 +29,11 @@
         "crates/*/scripts/*.mjs",
         // Started by hand: the svc-dex bench's request mix.
         "tooling/bench/shadow/dex-requests.mjs",
-        // Started by path: the codemods' oxlint plugins (jsPlugins) and the setup script runtime-safety.test.mjs runs.
+        // Started by path: the codemods' oxlint plugins (jsPlugins).
         "tooling/lint/*-codemod-plugin.js",
-        "tooling/scripts/setup-github.mjs",
         "*.{mjs,js,cjs,ts}",
       ],
-      "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}", "!tooling/pay-sim/**"],
+      "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}"],
     },
     "{apps,services,packages,tooling,sites}/*": {
       "entry": [

@@ -10,7 +10,7 @@ const REPO = join(HERE, '..', '..');
 const TSC = join(REPO, 'node_modules', 'typescript', 'lib', 'tsc.js');
 const TSRS = join(REPO, 'node_modules', 'tsrs', 'bin', 'tsrs');
 
-export const checkerOf = (env = process.env) => (env.CI || !existsSync(TSRS) ? 'tsc' : 'tsrs');
+const checkerOf = (env = process.env) => (env.CI || !existsSync(TSRS) ? 'tsc' : 'tsrs');
 
 const PASS_THROUGH = new Set([
   '--build',
@@ -32,7 +32,7 @@ const PASS_THROUGH = new Set([
   '--generateTrace',
 ]);
 
-export function planOf(argv, cwd, checker = 'tsc') {
+function planOf(argv, cwd, checker = 'tsc') {
   if (argv.some((a) => PASS_THROUGH.has(a.split('=')[0]))) return { args: argv };
   if (argv.some((a) => !a.startsWith('-') && /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(a))) return { args: argv };
   if (!argv.includes('--noEmit')) return checker === 'tsrs' ? { args: argv, checker } : { args: argv };
@@ -53,7 +53,7 @@ const git = (cwd, ...a) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-export function seedOf(project, checker = 'tsc') {
+function seedOf(project, checker = 'tsc') {
   const cwd = dirname(project);
   const top = git(cwd, 'rev-parse', '--show-toplevel');
   const common = git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir');
@@ -117,7 +117,7 @@ const readJson = (file) => {
   }
 };
 
-export function forgetAnswers(buildInfo, info, { every = false } = {}) {
+function forgetAnswers(buildInfo, info, { every = false } = {}) {
   const ids = every
     ? info.fileNames.map((_, i) => i + 1)
     : (info.semanticDiagnosticsPerFile ?? []).map((e) => (Array.isArray(e) ? e[0] : e));
@@ -129,7 +129,7 @@ export function forgetAnswers(buildInfo, info, { every = false } = {}) {
 /**
  * External: TypeScript 7.0 (typescript-go v7.0.2, internal/execute/incremental/affectedfileshandler.go, getFilesAffectedBy and handleDtsMayChangeOfAffectedFile) re-checks only the changed files when a file that declares globals changes its declarations; every other file keeps its stored answer.
  */
-export function skippedDependents(before, after) {
+function skippedDependents(before, after) {
   const sig = (fi) => (typeof fi === 'string' ? fi : fi.noSignature ? '' : fi.signature || fi.version);
   const refsOf = (b) => {
     const m = new Map();
@@ -183,7 +183,7 @@ function tsc(args, cwd, { capture = false, checker = 'tsc' } = {}) {
   });
 }
 
-export const errorsOf = (text) => text.split('\n').filter((l) => /\berror TS\d+:/.test(l));
+const errorsOf = (text) => text.split('\n').filter((l) => /\berror TS\d+:/.test(l));
 
 async function build(args, cwd) {
   const first = await tsc(args, cwd, { capture: true, checker: 'tsrs' });

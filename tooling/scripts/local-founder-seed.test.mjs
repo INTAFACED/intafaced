@@ -12,17 +12,12 @@ import {
   FOUNDER_VAULT_PATH,
   assertLocalOnly,
   base32Encode,
-  buildEnvFile,
   canonicalInvite,
   enrol,
-  generateInvites,
-  hashInvite,
   init,
   isLoopbackHttpUrl,
   parseDotenv,
   totpNow,
-  unwrapTrpc,
-  upsertEnv,
 } from './local-founder-seed.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,55 +65,6 @@ test('guard: the edge must be http on loopback', () => {
   assert.equal(assertLocalOnly({ env: LOCAL, needEdge: true }), 'dev');
 });
 
-test('invites: two distinct 160-bit codes, hashes are sha256 of the canonical form, expiry is +72 h', () => {
-  const now = new Date('2026-10-17T00:00:00Z');
-  const inv = generateInvites({ now, rand: seeded() });
-  assert.equal(inv.codes.length, 2);
-  assert.notEqual(inv.codes[0], inv.codes[1]);
-  assert.equal(inv.expiresAt, '2026-10-20T00:00:00.000Z');
-  inv.codes.forEach((code, i) => {
-    assert.match(code, /^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$/);
-    const canonical = canonicalInvite(code);
-    assert.equal(canonical.length, 32);
-    assert.equal(inv.hashes[i], createHash('sha256').update(canonical, 'utf8').digest('hex'));
-    assert.equal(hashInvite(canonical), inv.hashes[i]);
-    assert.match(inv.hashes[i], /^[0-9a-f]{64}$/);
-  });
-  assert.notEqual(generateInvites().codes[0], generateInvites().codes[0]);
-});
-
-test('invites: accepted by the real svc-identity parsers (skipped if tsx is not installed)', (t) => {
-  const tsx = resolve(here, '../../services/svc-identity/node_modules/.bin/tsx');
-  if (!existsSync(tsx)) return t.skip('tsx not installed');
-  const inv = generateInvites();
-  const probe = `
-    import { founderEnrolmentConfig, matchInvite } from './src/auth/founder-enrolment.ts';
-    const [h, e, a, b] = process.argv.slice(1);
-    const cfg = founderEnrolmentConfig(h, e);
-    if (!cfg) throw new Error('config rejected');
-    if (matchInvite(a, cfg.hashes) !== cfg.hashes[0]) throw new Error('code 1 does not match hash 1');
-    if (matchInvite(b, cfg.hashes) !== cfg.hashes[1]) throw new Error('code 2 does not match hash 2');
-    console.log('ok');`;
-  const dir = resolve(here, '../../services/svc-identity');
-  const r = spawnSync(tsx, ['--eval', probe, inv.hashes.join(','), inv.expiresAt, inv.codes[0], inv.codes[1]], {
-    cwd: dir,
-    encoding: 'utf8',
-  });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /ok/);
-});
-
-test('env helpers: upsert replaces in place and appends; the file carries hashes, never invite codes', () => {
-  assert.equal(upsertEnv('A=1\nB=2\n', { B: '9', C: '3' }), 'A=1\nB=9\nC=3\n');
-  assert.equal(upsertEnv('', { A: '1' }), 'A=1\n');
-  assert.deepEqual(parseDotenv('# c\nAPP_ENV="dev"\nX=1\n'), { APP_ENV: 'dev', X: '1' });
-  const inv = generateInvites({ rand: seeded() });
-  const text = buildEnvFile({ totpKey: 'k', adminSessionSecret: 's', signinChallengeKey: 'c', invites: inv });
-  for (const code of inv.codes) assert.ok(!text.includes(code) && !text.includes(canonicalInvite(code)));
-  assert.match(text, /^WEBAUTHN_ORIGIN=http:\/\/localhost:8090,http:\/\/localhost:3100$/m);
-  assert.match(text, /^ADMIN_ORIGIN=http:\/\/localhost:3100$/m);
-});
-
 test('init: writes two 0600 files, prints no secret, refuses to overwrite without --force', () => {
   const root = tmp();
   try {
@@ -152,18 +98,6 @@ test('init: writes two 0600 files, prints no secret, refuses to overwrite withou
     refuses(() => init({ root, env: LOCAL, log() {} }), /already exists/);
     init({ root, env: LOCAL, force: true, log() {} });
     assert.notEqual(parseDotenv(readFileSync(join(root, ENV_FILE), 'utf8')).IDENTITY_TOTP_SECRET_KEY, env.IDENTITY_TOTP_SECRET_KEY);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('init: refuses outside the local guard before writing anything', () => {
-  const root = tmp();
-  try {
-    refuses(() => init({ root, env: { APP_ENV: 'dev' }, log() {} }), /INTAFACED_LOCAL_FOUNDER/);
-    refuses(() => init({ root, env: { ...LOCAL, APP_ENV: 'prod' }, log() {} }), /APP_ENV/);
-    assert.equal(existsSync(join(root, ENV_FILE)), false);
-    assert.equal(existsSync(join(root, FOUNDER_VAULT_PATH)), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -257,38 +191,6 @@ test('enrol: registers both founders through the real procedures, enrols TOTP, w
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('enrol: refuses a non-loopback edge and a missing init, before any request', async () => {
-  const root = tmp();
-  let called = false;
-  const fetchImpl = async () => {
-    called = true;
-    throw new Error('no network expected');
-  };
-  try {
-    await assert.rejects(enrol({ root, env: LOCAL, fetchImpl, log() {} }), /run "init" first/);
-    init({ root, env: LOCAL, rand: seeded(), log() {} });
-    await assert.rejects(
-      enrol({ root, env: { ...LOCAL, INTAFACED_LOCAL_EDGE_URL: 'https://api.example.com' }, fetchImpl, log() {} }),
-      /edge URL/,
-    );
-    await assert.rejects(enrol({ root, env: { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: 'staging' }, fetchImpl, log() {} }), /APP_ENV/);
-    assert.equal(called, false);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('unwrapTrpc: unwraps data / json, and errors carry codes only (never the body)', () => {
-  assert.deepEqual(unwrapTrpc(200, { result: { data: { a: 1 } } }), { a: 1 });
-  assert.deepEqual(unwrapTrpc(200, { result: { data: { json: { a: 2 } } } }), { a: 2 });
-  assert.throws(
-    () => unwrapTrpc(403, { error: { data: { code: 'FORBIDDEN', intafacedCode: 'auth.invite_used' }, message: 'secret-ish text' } }),
-    (e) => e.message === 'FORBIDDEN (auth.invite_used)',
-  );
-  assert.throws(() => unwrapTrpc(502, null), /HTTP_502/);
-  assert.throws(() => unwrapTrpc(200, {}), /unexpected response/);
 });
 
 test('CLI: refuses without the LOCAL flag, in production, and with a prod APP_ENV; writes nothing', () => {

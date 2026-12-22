@@ -30,12 +30,11 @@ test("the seal's tree is the commit's: its files and their text, read through gi
 
 test('the scan finds what the journeys run and the unit-test jobs are known to use, and not what they are known not to', () => {
   const { journeys, tests } = scan();
-  for (const f of ['tooling/uiproof/playwright-browsers.mjs', 'tooling/vitest/budget.mjs', 'tooling/pay-sim/src/cli.ts'])
+  for (const f of ['tooling/uiproof/playwright-browsers.mjs', 'tooling/vitest/budget.mjs'])
     assert.ok(covers(journeys, f), `the journeys run reaches ${f}`);
   for (const f of [
     'tooling/design/RECIPE.md',
     'tooling/design/volt-recipe.mjs',
-    'tooling/codemod/tsc-entry/rewrite.mjs',
     'tooling/beta/beta-host.mjs',
     'tooling/t3/setup-worktree.mjs',
   ])
@@ -51,7 +50,6 @@ test('the scan finds what the journeys run and the unit-test jobs are known to u
     'tooling/scripts/tooling-tests.mjs',
     'tooling/lint/deep-entries.test.mjs',
     'tooling/lint/deep-entries.mjs',
-    'tooling/pay-sim/src/cli.ts',
   ])
     assert.ok(covers(tests, f), `the unit-test jobs run or read ${f}`);
   for (const f of ['tooling/ci/gates.mjs', 'tooling/ci/ci-review.mjs', '.github/workflows/merge-seal.yml', 'tooling/design/RECIPE.md'])
@@ -181,7 +179,6 @@ test('a change that reaches the unit-test jobs keeps full tests; non-unit-test t
     ['.github/workflows/ci.yml'],
     ['tooling/ci/test-shards.mjs'],
     ['tooling/ci/test-shards.mjs', 'services/svc-bank/src/a.ts'],
-    ['tooling/pay-sim/src/simulator.ts'],
     ['tooling/vitest/budget.mjs'],
     ['tooling/vitest/timed-shard.mjs'],
     ['tooling/ci/test-file-seconds.json'],
@@ -252,7 +249,6 @@ test('#9552 and the factory pull requests: tooling that reaches no journey runs 
       'tooling/design/volt-keep-ids.mjs',
       'tooling/design/volt-keep-ids.test.mjs',
     ],
-    ['tooling/codemod/tsc-entry/rewrite.mjs'],
     ['tooling/beta/beta-host.mjs', 'tooling/beta/beta-host.test.mjs'],
     ['tooling/ci/ci-review.mjs', 'tooling/ci/ci-review.test.mjs', '.github/workflows/ci-review.yml', 'AGENTS.md'],
   ]) {

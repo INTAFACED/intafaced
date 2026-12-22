@@ -4,7 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-export const JOURNEYS_DIR = join(ROOT, 'apps/customer/tests/real-app');
+const JOURNEYS_DIR = join(ROOT, 'apps/customer/tests/real-app');
 
 export const READS_PAST = /candle|ohlcv|kline|chart|tape|\/trades\b|backtest|sparkline/i;
 
@@ -47,7 +47,7 @@ export function historyFor(files, opts = {}) {
   return { history: reasons.length ? 'journeys' : 'none', reasons };
 }
 
-export function historyForShard(plan, n, opts = {}) {
+function historyForShard(plan, n, opts = {}) {
   let shards;
   try {
     shards = JSON.parse(plan);

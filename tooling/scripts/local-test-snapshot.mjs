@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export const SEED_ENTRIES = [
+const SEED_ENTRIES = [
   'tooling/scripts/local-test-stack.mjs',
   'tooling/scripts/local-test-gates.mjs',
   'tooling/scripts/local-test-market.mjs',
   'services/svc-protocol/scripts/seed-test-chain.ts',
 ];
 
-export const SEED_INPUT_GLOBS = [
+const SEED_INPUT_GLOBS = [
   'pnpm-lock.yaml',
   '.node-version',
   '.github/workflows/real-app-journeys.yml',
@@ -37,11 +37,11 @@ export const MAX_AGE_HOURS = 2;
 
 export const REFRESH_AFTER_MINUTES = 60;
 
-export const snapshotPrefix = (key) => `real-app-journeys-snapshot-${key}-`;
+const snapshotPrefix = (key) => `real-app-journeys-snapshot-${key}-`;
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
 
-export function resolveImport(fromFile, spec, exists) {
+function resolveImport(fromFile, spec, exists) {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec));
   const tries = [base];
   if (/\.(m?js)$/.test(base)) tries.push(base.replace(/\.(m?)js$/, '.$1ts'));
@@ -49,7 +49,7 @@ export function resolveImport(fromFile, spec, exists) {
   return tries.find((t) => !t.startsWith('..') && exists(t));
 }
 
-export function importClosure(entries, { read, exists }) {
+function importClosure(entries, { read, exists }) {
   const seen = new Set();
   const queue = [...entries];
   while (queue.length) {
@@ -64,7 +64,7 @@ export function importClosure(entries, { read, exists }) {
   return [...seen];
 }
 
-export function gitListed(root, globs) {
+function gitListed(root, globs) {
   const r = spawnSync('git', ['ls-files', '-z', '--', ...globs.map((g) => `:(glob)${g}`)], {
     cwd: root,
     encoding: 'utf8',
@@ -74,13 +74,13 @@ export function gitListed(root, globs) {
   return r.stdout.split('\0').filter(Boolean);
 }
 
-export function snapshotInputs({ root = REPO, list = (g) => gitListed(root, g) } = {}) {
+function snapshotInputs({ root = REPO, list = (g) => gitListed(root, g) } = {}) {
   const exists = (f) => fs.existsSync(path.join(root, f)) && fs.statSync(path.join(root, f)).isFile();
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
   return [...new Set([...importClosure(SEED_ENTRIES, { read, exists }), ...list(SEED_INPUT_GLOBS)])].sort();
 }
 
-export function snapshotKey(opts = {}) {
+function snapshotKey(opts = {}) {
   const root = opts.root ?? REPO;
   const hash = crypto.createHash('sha256');
   for (const f of snapshotInputs(opts))
@@ -102,7 +102,7 @@ function seedCode(root = REPO) {
   return crypto.createHash('sha256').update(r.stdout).digest('hex').slice(0, 16);
 }
 
-export function snapshotFresh(seededAt, now = Date.now()) {
+function snapshotFresh(seededAt, now = Date.now()) {
   const t = Date.parse(String(seededAt).trim());
   if (!Number.isFinite(t)) return { fresh: false, why: `its seeding time "${String(seededAt).trim()}" can't be read` };
   const minutes = Math.round((now - t) / 60000);
@@ -111,7 +111,7 @@ export function snapshotFresh(seededAt, now = Date.now()) {
   return { fresh: true, why: `it was seeded ${minutes} minutes ago` };
 }
 
-export function snapshotDue(caches, key, now = Date.now()) {
+function snapshotDue(caches, key, now = Date.now()) {
   const times = caches
     .filter((c) => String(c.key).startsWith(snapshotPrefix(key)))
     .map((c) => Date.parse(c.created_at))
@@ -122,7 +122,7 @@ export function snapshotDue(caches, key, now = Date.now()) {
   return { due: false, why: `the newest of ${key} was kept ${minutes} minutes ago` };
 }
 
-export function snapshotsToDrop(caches, kept, now = Date.now()) {
+function snapshotsToDrop(caches, kept, now = Date.now()) {
   const sameKey = kept.replace(/-\d+-\d+$/, '-');
   return caches
     .filter((c) => String(c.key).startsWith('real-app-journeys-snapshot-') && c.key !== kept)
