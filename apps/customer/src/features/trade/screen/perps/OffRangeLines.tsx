@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
 import { clearTopOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
-import { displayAmount } from '../../../../shared/money';
+import { priceAtTick } from '../../venue/own-step';
 import type { ChartSeries } from '../../../charts';
 import { PRICE_AXIS_TYPE, pricePane, type PricePaneHost, rowsBesideScale } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -88,10 +88,12 @@ export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => vo
 export function OffRangeLines({
   host,
   lines,
+  tick,
   countsDown = false,
 }: {
   host: OffRangeHost | null;
   lines: readonly ChartOrderLine[];
+  tick: string;
   countsDown?: boolean;
 }) {
   const { t } = perpsChartCopy.useCopy();
@@ -188,7 +190,7 @@ export function OffRangeLines({
   return (
     <>
       {lines.map((line, n) => {
-        const price = displayAmount(line.price);
+        const price = priceAtTick(line.price, tick);
         const title = line.title ?? t(line.side === 'buy' ? 'Side buy' : 'Side sell');
         return (
           <span

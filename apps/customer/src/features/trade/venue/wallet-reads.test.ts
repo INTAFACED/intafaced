@@ -144,6 +144,26 @@ function testNetwork() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the desk's own-wallet reads", () => {
+  // Catches: the live account stream dialling the exchange itself from a unit run, where only `fetch` had a stand-in.
+  it('ask for the live account at the venue the door names, on a socket that no unit run can open', async () => {
+    testNetwork();
+    const dialled: string[] = [];
+    const Socket = globalThis.WebSocket;
+    vi.stubGlobal(
+      'WebSocket',
+      class extends Socket {
+        constructor(url: string) {
+          super(url);
+          dialled.push(url);
+        }
+      },
+    );
+    const read = await venueApi(door({ ...STATUS, walletReads: NAMED }).api).balances(OWNER);
+    expect(read.ok).toBe(true);
+    expect(dialled).toEqual(['wss://api.hyperliquid-testnet.xyz/ws']);
+    expect(() => new Socket('wss://api.hyperliquid-testnet.xyz/ws').send('{}')).toThrow('from a unit test');
+  });
+
   it('go from this browser to the venue the door names, by the owner address, and read as the door would answer', async () => {
     const sent = testNetwork();
     const { api, asked } = door({ ...STATUS, walletReads: NAMED });

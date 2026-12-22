@@ -1,7 +1,7 @@
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../venue-api';
-import { closableSize } from './exit-figures';
+import { closableSize, guardsNow } from './exit-figures';
 
 export interface Uncovered {
   readonly symbol: string;
@@ -27,7 +27,7 @@ const num = (value: string): Scaled => dec(value) ?? ZERO;
 
 function closes(order: VenueOrder, p: VenuePosition): boolean {
   const against = p.side === 'long' ? 'sell' : 'buy';
-  return order.symbol === p.symbol && order.side === against && order.reduceOnly && order.trigger?.state === 'waiting';
+  return order.symbol === p.symbol && order.side === against && order.reduceOnly && guardsNow(order);
 }
 
 const isStop = (o: VenueOrder) => /stop/.test(o.trigger?.role ?? o.type);

@@ -7,6 +7,7 @@ import { BookLadder, Button, HIDDEN_MASK, StateBlock, TradeTape, moveFocusByArro
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
+import { moneyAtCent, moneyAtStep, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
 import { readAhead, useFreshAsOf, useFreshStep, useVenueRead } from '../../venue/shared-read';
@@ -37,11 +38,18 @@ import { unofferedChartInterval } from './places';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
-import { isChartInterval } from '../desk/chart-setting';
-import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../chart/candles';
-import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import {
+  baseDepth,
+  baseOf,
+  CHART_INTERVALS,
+  intervalMs,
+  isChartInterval,
+  MORE_INTERVALS,
+  type ChartInterval,
+  type ListedInterval,
+} from '../../../../shared/chart-intervals';
 import { PriceChart } from '../chart/PriceChart';
-import { priceFormat, stepOf } from '../chart/chart-data';
+import { priceFormat } from '../chart/chart-data';
 import {
   BOOK_DEPTH,
   CANDLE_LIMIT,
@@ -53,9 +61,10 @@ import {
   withDepth,
 } from '../desk/VenueMarketData';
 import { zoneName } from '../desk/time';
-import { useVenueTickers, venuePrices } from '../../../../data';
+import { useAtVenueMark, useVenueTickers, venuePrices } from '../../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
+import { useAtMarks } from '../futures/at-mark';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -76,7 +85,8 @@ import { DeskChartAlerts } from './DeskChartAlerts';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
-import { useSame, useSteady } from './perps-chart-steady';
+import { useChartPriceStep } from './chart-price-step';
+import { useFurthestBack, useSame, useSteady } from './perps-chart-steady';
 import { useLeftOut } from './small-chart';
 import { ChartFoot } from './PerpsChartFoot';
 import { ChartHead, OrderBar } from './PerpsChartHead';
@@ -92,7 +102,7 @@ import './chart.css';
 import './small-chart.css';
 import { clockTime, stamp } from '../../../../shared/time';
 
-const candleKeyOf = (symbol: string, interval: ChartInterval, limit: number) =>
+const candleKeyOf = (symbol: string, interval: ListedInterval, limit: number) =>
   `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
 const NO_MARKETS: readonly DeskMarket[] = [];
 const ChartTools = memo(DeskChartTools);
@@ -100,7 +110,7 @@ const NO_BARS: readonly never[] = [];
 const NO_LINES: readonly ChartOrderLine[] = [];
 const NO_FILLS: readonly never[] = [];
 const NO_ITEMS: readonly MenuItemSpec[] = [];
-const NO_INTERVALS: readonly ChartInterval[] = [];
+const NO_INTERVALS: readonly ListedInterval[] = [];
 const MARK_WORDS = { stop: 'Mark stop', target: 'Mark target', liquidation: 'Mark liquidation' } as const;
 
 function useKeptCandles<B extends readonly unknown[]>(
@@ -267,22 +277,22 @@ export function PerpsChart({
   const shownFavourites = useSame(servedFavourites(favourites, servedIntervals));
   const unoffered = unofferedChartInterval(useLocation(), servedIntervals);
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
-  const candleKey = candleKeyOf(symbol, interval, limit);
+  const base = baseOf(interval);
+  const depth = baseDepth(interval, limit);
+  const candleKey = candleKeyOf(symbol, base, depth);
   const unverified = useUnverified();
   const candles = useVenueRead(
-    (signal) => venue.candles(symbol, interval, limit, signal),
+    (signal) => venue.candles(symbol, base, depth, signal),
     candleKey,
     VENUE_POLL_MS,
-    liveCandles(symbol, interval, limit),
+    liveCandles(symbol, base, depth),
     VENUE_POLL_MS,
     true,
   );
-  useMarketExpected(followsRows, (next) =>
-    readAhead(candleKeyOf(next, interval, limit), (signal) => venue.candles(next, interval, limit, signal)),
-  );
+  useMarketExpected(followsRows, (next) => readAhead(candleKeyOf(next, base, depth), (signal) => venue.candles(next, base, depth, signal)));
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const [newestTrade, setNewestTrade] = useState<NewestTrade | null>(null);
-  const candleNow = useFreshStep(candles.data, stepOf(interval));
+  const candleNow = useFreshStep(candles.data, intervalMs(base));
   const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
     [candles.data, candleNow, interval, limit],
@@ -320,8 +330,9 @@ export function PerpsChart({
     chartKey,
     interval: chartInterval,
     fillsView: !onMark,
-    read: (before) => venue.candles(symbol, chartInterval, OLDER_PAGE, undefined, before),
+    read: (before) => venue.candles(symbol, baseOf(chartInterval), OLDER_PAGE, undefined, before),
   });
+  const readBack = useFurthestBack(older.reach);
   const loaded = onMark ? priceSource.bars : older.bars;
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
   const replaying = replay.active !== null;
@@ -408,14 +419,15 @@ export function PerpsChart({
   else if (candles.failure) drawnBefore.current = false;
   const firstRead = chart === null && candles.failure === null;
   const latest = chart?.[chart.length - 1];
-  const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
+  const priceStep = useChartPriceStep(market, latest?.c ?? null, spot !== undefined && inSummit);
+  const latestText = latest ? priceFormat(priceStep, language).formatter(chartValue(latest.c)) : '';
   useLatestLabel(host, {
     price: latest?.c,
     text: look.mainName ? `${symbol} ${latestText}` : latestText,
     shown: look.mainMarkers && look.mainPriceLabel,
     behind,
   });
-  const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[symbol] : undefined);
   const setView = (next: ChartView) => {
     if (next.picked !== picked || next.range !== range) revealPhonePlot(host);
     saveView(next);
@@ -546,7 +558,7 @@ export function PerpsChart({
                   colourToken={chartColourToken(look, accessibleColours)}
                   interval={chartInterval}
                   resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
-                  tickSize={market.tickSize}
+                  tickSize={priceStep}
                   orderLines={chartLines}
                   fills={NO_FILLS}
                   timeZone={zoneName(timeZone)}
@@ -612,7 +624,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} countsDown={!replaying} />}
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} tick={priceStep} countsDown={!replaying} />}
               <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
               {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
@@ -629,7 +641,7 @@ export function PerpsChart({
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
                   {ownLines.map((line, n) => (
                     <li key={n} data-testid="chart-account-line" data-price={line.price} data-tone={line.tone ?? line.side}>
-                      {t('Account line', { title: line.title ?? '', price: displayAmount(line.price) })}
+                      {t('Account line', { title: line.title ?? '', price: priceAtTick(line.price, priceStep) })}
                     </li>
                   ))}
                 </ul>
@@ -680,6 +692,7 @@ export function PerpsChart({
               onClose={endMenu}
               own={own}
               small={leftOut.tags}
+              needsFrom={onMark || replaying || range ? undefined : readBack}
             />
             <Fragment key={`orders:${symbol}`}>
               {layers.orders?.(chart !== null && chart.length > 0 && !replaying && !leftOut.tags ? host : null)}
@@ -744,12 +757,12 @@ function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] 
   return [held.host === host ? held.on : autoScaleOf(host), (on) => setHeld({ host, on })];
 }
 
-function menuIntervals(served: readonly string[]): ChartInterval[] {
-  return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
+function menuIntervals(served: readonly string[]): ListedInterval[] {
+  return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(baseOf(id))).sort((a, b) => intervalMs(a) - intervalMs(b));
 }
 
-const servedFavourites = (favourites: readonly string[], served: readonly ChartInterval[]): ChartInterval[] =>
-  favourites.filter((id): id is ChartInterval => (served as readonly string[]).includes(id));
+const servedFavourites = (favourites: readonly string[], served: readonly ListedInterval[]): ListedInterval[] =>
+  favourites.filter((id): id is ListedInterval => (served as readonly string[]).includes(id));
 
 const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
 
@@ -1057,6 +1070,7 @@ function PnlHead({
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
   const history = useAccountHistory(owner, 'day');
+  const [position] = useAtMarks(layers.position ? [layers.position] : []);
   if (useUnverified()) return null;
   if (!owner)
     return (
@@ -1067,16 +1081,17 @@ function PnlHead({
   const day = dayPnl(history.data?.value.pnl ?? null);
   const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const masked = hideBalances || hidePnl;
-  const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`);
+  const money = (v: string, written: (bare: string) => string) =>
+    masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${written(v.replace(/^-/, ''))} ${quote}`;
   const direction = (v: string) => (masked ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
-  const open = layers.position?.unrealisedPnl ?? null;
+  const open = position?.unrealisedPnl ?? null;
   return (
     <div className="pdc-pnl" data-testid="perps-book-pnl">
       <dl className="pdc-pnl-figures">
         <div>
           <dt>{t('Open P&L')}</dt>
           <dd className="lt-num lt-signed" data-direction={open ? direction(open) : undefined} data-testid="perps-book-open-pnl">
-            {open ? money(open) : '—'}
+            {open ? money(open, moneyAtCent) : '—'}
           </dd>
         </div>
         <div>
@@ -1086,7 +1101,15 @@ function PnlHead({
             data-direction={layers.position && day ? direction(day) : undefined}
             data-testid="perps-book-day-pnl"
           >
-            {!layers.position ? '—' : day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
+            {!layers.position
+              ? '—'
+              : day
+                ? money(day, moneyAtStep)
+                : history.data
+                  ? t('Not published')
+                  : history.failure
+                    ? t('Not read')
+                    : '…'}
           </dd>
         </div>
       </dl>

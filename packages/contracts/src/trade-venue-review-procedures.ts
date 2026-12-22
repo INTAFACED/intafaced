@@ -88,6 +88,7 @@ const PREVIEW_AMOUNTS = [
   'rates.takerFeeBps|0.value',
   'fill|0.value.amount',
   'fill|0.value.averagePrice',
+  'atTrigger.holds|0.value',
   'perpetual.initialMargin|0.value',
   'perpetual.liquidationPrice|0.value',
   'perpetual.riskTier.maintenanceRate',

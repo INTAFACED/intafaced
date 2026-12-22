@@ -1296,8 +1296,13 @@ export const venueOrderFilled = defineEvent(
     amount: amountSchema,
     test: z.boolean(),
     filledAt: z.string().datetime({ offset: true }),
+    exit: z.object({ as: z.enum(['stop_loss', 'take_profit', 'liquidation']), trigger: amountSchema.nullable() }).optional(),
+    result: signedAmountSchema.optional(),
+    fee: signedAmountSchema.optional(),
+    asset: z.string().min(1).max(32).optional(),
+    stillOpen: amountSchema.optional(),
   }),
-  "One fill of a person's own order on their venue account, spot or perpetual. svc-trade's balance watch publishes each fill it has not seen before it records it, republishing until recorded; consumers dedupe on (fillKey).",
+  "One fill of a person's own order on their venue account, spot or perpetual, or all new fills of one stop, target or liquidation together (exit). svc-trade's balance watch publishes each fill it has not seen before it records it, republishing until recorded; consumers dedupe on (fillKey). result, fee and stillOpen come with a fill that made a perpetual position smaller, as the venue states them; one it did not state is left out.",
 );
 
 export const walletArrivalConfirmed = defineEvent(

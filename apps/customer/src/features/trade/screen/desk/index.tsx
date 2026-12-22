@@ -11,7 +11,7 @@ import { BookPanel, STALE_BOOK_MS, Tape, type BookPick } from './OrderBook';
 import { ArrangeBar, ArrangeChrome, DeskLayoutMenu, dropTarget, useDeskLayout } from './DeskLayout';
 import { isUntouched, type WidgetId } from './workspace';
 import type { SavedDeskLayout } from './saved-layouts';
-import type { ChartInterval } from '../chart/candles';
+import type { ListedInterval } from '../../../../shared/chart-intervals';
 import { navigate } from '../../../../app/location';
 import { BottomTabs, type BottomTab } from './BottomTabs';
 import { ChartPanel } from './ChartPanel';
@@ -115,7 +115,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const bookFrame = useMemo(() => ({ 'data-widget': 'book' as const, ...dropTarget(desk, 'book') }), [desk]);
   const bookName = widgetName('book');
   const bookChrome = useMemo(() => <ArrangeChrome desk={desk} id="book" name={bookName} />, [desk, bookName]);
-  const [requestedInterval, setRequestedInterval] = useState<{ interval: ChartInterval; nonce: number } | null>(null);
+  const [requestedInterval, setRequestedInterval] = useState<{ interval: ListedInterval; nonce: number } | null>(null);
   const onOpenLayout = useCallback(
     (opened: SavedDeskLayout) => {
       setRequestedInterval((previous) => ({ interval: opened.interval, nonce: (previous?.nonce ?? 0) + 1 }));

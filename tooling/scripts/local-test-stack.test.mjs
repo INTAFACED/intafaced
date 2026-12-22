@@ -1359,7 +1359,7 @@ console.log('local-test-stack: customer folder override checks passed');
   );
   assert.match(
     customerSecurityHeaders({ LOCAL_STACK_USER_VENUE: 'hl-testnet' })['Content-Security-Policy'],
-    /connect-src 'self' http:\/\/localhost:14500 https:\/\/api\.hyperliquid-testnet\.xyz https:\/\/api\.turnkey\.com;/,
+    /connect-src 'self' http:\/\/localhost:14500 https:\/\/api\.hyperliquid-testnet\.xyz wss:\/\/api\.hyperliquid-testnet\.xyz https:\/\/api\.turnkey\.com;/,
   );
   for (const venue of ['hl-recorded', 'on', undefined])
     assert.doesNotMatch(
