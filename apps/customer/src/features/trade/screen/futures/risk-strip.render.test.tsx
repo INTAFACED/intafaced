@@ -235,7 +235,7 @@ describe('RiskStrip on a computer', () => {
     act(() =>
       root.render(
         <DeskViewProvider value={{ hideBalances: true }}>
-          <RiskStrip positions={[position, eth]} orders={[stop]} quote="USDC" netAt={net} />
+          <RiskStrip positions={[position, eth]} orders={[stop]} protections={[]} quote="USDC" netAt={net} />
         </DeskViewProvider>,
       ),
     );
