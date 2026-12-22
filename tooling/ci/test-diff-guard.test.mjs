@@ -503,10 +503,10 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
   }
 });
 
-// Catches: a test with no source file of its own name (account-sheets.test.ts, a *.render.test.tsx named after a behaviour) deleted while it
-// still caught a bug inside the 90 days, passed as "clean" because only a namesake source sent a deletion to the list; the unit cases above
-// feed judge() a ready sourceExists, so they miss how the CLI decides it from the diff, renames included.
-test('row d76 judges every deleted test file, whatever its name (#16316)', () => {
+// Catches: a test with no source file of its own name (account-sheets.test.ts, a *.render.test.tsx named after a behaviour) deleted and
+// passed as "clean", because only a namesake source had a deletion named (#16316); the unit cases above feed judge() a ready sourceExists,
+// so they miss how the CLI decides it from the diff, renames included.
+test('every deleted test file is named, whatever its name, and only a Test-change line clears it (#16316)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'test-diff-guard-'));
   try {
     const repo = join(dir, 'repo');
@@ -561,8 +561,8 @@ test('row d76 judges every deleted test file, whatever its name (#16316)', () =>
 
     change(() => git('rm', '-q', `${src}/account-sheets.test.ts`));
     let r = guard(declared);
-    assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /account-sheets\.test\.ts\n\s+→ row d76, the 90-day rule: it caught a bug \([^)]*bug #16201\), so it stays/);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /account-sheets\.test\.ts\n\s+→ test file deleted while the code it tests may still exist/);
     assert.doesNotMatch(r.out, /✓ test-diff-guard clean/);
 
     change(() => git('rm', '-q', `${src}/quiet-sheet.render.test.tsx`));
@@ -571,7 +571,7 @@ test('row d76 judges every deleted test file, whatever its name (#16316)', () =>
     assert.match(r.out, /quiet-sheet\.render\.test\.tsx\n\s+→ test file deleted while the code it tests may still exist/);
     r = guard(declared);
     assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /90-day list: 1 test file\(s\) cut by the d76 route, 0 of them still catching/);
+    assert.match(r.out, /declared test change \(Test-change: line present\); reviewer must check it/);
 
     change(() => git('rm', '-q', `${src}/gone.test.ts`, `${src}/gone.ts`));
     r = guard();

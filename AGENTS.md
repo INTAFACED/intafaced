@@ -30,7 +30,7 @@ Within the floor, these win over what an agent or a reviewer would prefer.
 - **You have a standing yes** to push branches, open pull requests and delete files through one. Nothing waits for a person.
 - **One pull request may carry one whole journey** across services, money and security code included, when it can be reviewed and undone safely.
 - **The front end is React** (held by `tooling/ci/boundary-scan.mjs`).
-- **Nothing is hidden.** A room that isn't ready is visible, with its real blocker named and its full layout, and it refuses honestly. Never write "coming soon" (held by `garden/no-promise-copy`). Never call Base "INTACHAIN mainnet" and never set `audited: true`, because the audit is done outside (held by `garden/no-unsealed-claim`).
+- **The app holds only what people can use** (project-state decision PR #5314). A feature the beta hides waits in git, at the tag `before-purge-2026-12-22`, until its turn comes. A room that is in the app is visible, with its real blocker named and its full layout, and it refuses honestly. Never write "coming soon" (held by `garden/no-promise-copy`). Never call Base "INTACHAIN mainnet" and never set `audited: true`, because the audit is done outside (held by `garden/no-unsealed-claim`).
 
 ## What INTAFACED must always be
 

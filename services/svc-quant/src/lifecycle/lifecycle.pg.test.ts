@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { rewriteSchemaSql } from '@intafaced/db/testing';
 import { createPostgresLifecycleRepository } from './postgres-repository.js';
 import type { RecordPromotion } from './repository.js';
 
@@ -43,6 +44,10 @@ function promotion(key: string, approved: boolean): RecordPromotion {
   };
 }
 
+const schemaFiles = readdirSync(join(SERVICE, 'drizzle'))
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
+
 describe('lifecycle store on Postgres (AL-lifecycle-01)', () => {
   const sql = postgres(testDatabaseUrl(), { max: 8, onnotice: () => undefined });
   const repo = createPostgresLifecycleRepository(sql, SCHEMA);
@@ -50,11 +55,8 @@ describe('lifecycle store on Postgres (AL-lifecycle-01)', () => {
   beforeAll(async () => {
     await sql.unsafe(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
     await sql.unsafe(`CREATE SCHEMA "${SCHEMA}"`);
-    const migration = readFileSync(join(SERVICE, 'drizzle/20261112120000_quant_lifecycle.sql'), 'utf8').replaceAll(
-      '"quant"',
-      `"${SCHEMA}"`,
-    );
-    await sql.unsafe(migration);
+    for (const file of schemaFiles)
+      await sql.unsafe(rewriteSchemaSql(readFileSync(join(SERVICE, 'drizzle', file), 'utf8'), 'quant', SCHEMA));
   });
 
   afterAll(async () => {
