@@ -6,7 +6,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { dayTime } from '../desk/time';
 import { typedDecimal } from '../kit-parts';
-import { SheetLine, SheetLines, SheetNotice, SheetState } from '../sheet-parts';
+import { SheetLine, SheetLines, SheetNotice, SheetState, signInHref } from '../sheet-parts';
 import type { ConvertBounds, OtcConvertQuote, RfqFill, RoomApi } from '../rooms/api';
 import { compareDecimals } from '../rooms/math';
 import { ROOM_INTERVALS, useNow, usePrivateRead, useRoomApi } from '../rooms/read';
@@ -217,6 +217,16 @@ export function OtcConvert() {
     q.settleWindowMs == null
       ? t('OTC settles by expiry', { time: at(q.expiresAt) ?? '—' })
       : t('OTC settles within', { seconds: String(Math.round(q.settleWindowMs / 1000)) });
+
+  if (!writer.signedIn)
+    return (
+      <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel">
+        <div className="app-panel__head">
+          <h2 className="app-head">{t('OTC title')}</h2>
+        </div>
+        <SheetState kind="empty" title={t('OTC sign in')} body={t('OTC lead')} action={{ label: t('Sign in'), href: signInHref() }} />
+      </section>
+    );
 
   return (
     <section id={OTC_DESK_ID} tabIndex={-1} aria-label={t('OTC title')} className="app-panel">
