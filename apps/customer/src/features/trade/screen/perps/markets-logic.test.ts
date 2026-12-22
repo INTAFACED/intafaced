@@ -3,7 +3,9 @@ import type { VenueMarket } from '../../venue-api';
 import type { QuoteRow } from './quotes/desk-quotes-state';
 import { pressSort, sortRowsBy, type SortState } from '@intafaced/ui/lit/templates';
 import { sortableOf } from '../../venue/table-view';
+import type { TickerRow } from '../../../../data';
 import {
+  busiestFirst,
   dailyFigures,
   DESK_ROW_KEYS,
   deskPathOf,
@@ -107,6 +109,25 @@ describe('rows', () => {
       'SOL-PERP',
     ]);
     expect(sortDeskRows(rows, { columnId: 'market', direction: 'desc' }).map((r) => r.id)).toEqual(['SOL-PERP', 'ETH-PERP', 'BTC-PERP']);
+  });
+});
+
+describe('busiest first', () => {
+  const traded = (volumes: Record<string, string | null>) =>
+    Object.fromEntries(Object.entries(volumes).map(([symbol, quoteVolume24h]) => [symbol, { symbol, quoteVolume24h } as TickerRow]));
+
+  // Catches: a market nobody trades taking a chart's place, or the order of the venue's list passing for its volume.
+  it('ranks markets by the day’s volume and leaves out any with none, however long the figures are', () => {
+    const volumes = { 'BTC-PERP': '900719925474099267.25', 'ETH-PERP': '0', 'SOL-PERP': '900719925474099267.5', 'PURR-USDC': null };
+    expect(busiestFirst(LISTING, traded(volumes))).toEqual(['SOL-PERP', 'BTC-PERP']);
+    expect(busiestFirst(LISTING, traded({ 'BTC-PERP': '0', 'ETH-PERP': '0' }))).toEqual([]);
+  });
+
+  // Catches: volumes that could not be read being taken for markets without a trade.
+  it('without volumes it ranks by the money held open, and without that it keeps the venue’s order', () => {
+    expect(busiestFirst(LISTING, traded({ 'BTC-PERP': null }))).toEqual(['ETH-PERP', 'BTC-PERP', 'PURR-USDC']);
+    const unread = [market('BTC-PERP', 'perpetual'), market('ETH-PERP', 'perpetual', { mark: '3100' }), market('SOL-PERP', 'perpetual')];
+    expect(busiestFirst(unread)).toEqual(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
   });
 });
 

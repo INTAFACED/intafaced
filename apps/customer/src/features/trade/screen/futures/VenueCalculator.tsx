@@ -201,7 +201,10 @@ export function VenueCalculator({
               { label: t('P&L at exit'), value: result(shown.result.pnl, notEntered) },
               {
                 label: t('Return on margin'),
-                value: shown.result.roePercent === null ? notEntered : fmtPctPoints(shown.result.roePercent, { signed: appProductNow() === 'desktop' }),
+                value:
+                  shown.result.roePercent === null
+                    ? notEntered
+                    : fmtPctPoints(shown.result.roePercent, { signed: appProductNow() === 'desktop' }),
               },
               {
                 label: t('Estimated fees'),

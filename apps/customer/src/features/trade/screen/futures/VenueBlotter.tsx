@@ -11,7 +11,7 @@ import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
-import { stamp } from '../../../../shared/time';
+import { rowTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useVenueRead } from '../../venue/shared-read';
 import {
@@ -51,6 +51,7 @@ import {
   useEventTime,
   ReadProblem,
   orderTypeWords,
+  shortTriggerWords,
 } from '../../venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
@@ -1066,6 +1067,24 @@ function placeAgainFill(order: VenueOrder): TicketFill | null {
   return price === null ? { size: order.amount } : { size: order.amount, price };
 }
 
+const MOST_NEEDED_FIRST = [
+  'market',
+  'status',
+  'side',
+  'type',
+  'amount',
+  'limit',
+  'time',
+  'filled',
+  'avg-fill-price',
+  'total',
+  'realised',
+  'again',
+];
+
+const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
+  columns.toSorted((a, b) => MOST_NEEDED_FIRST.indexOf(a.key) - MOST_NEEDED_FIRST.indexOf(b.key));
+
 export function RecentOrders({
   owner,
   fills,
@@ -1085,6 +1104,7 @@ export function RecentOrders({
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const time = useEventTime();
+  const { timeZone } = usePreferences();
   const h = historyCopy.useCopy().t;
   const venue = useVenueApi();
   const summit = useSummit();
@@ -1132,6 +1152,122 @@ export function RecentOrders({
       <ReadingRows of="orders" venueName={panel.venueName} />
     );
   if (rows.length === 0 && !panel) return null;
+  const columns: Column<VenueOrderHistoryEntry>[] = [
+    { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
+    {
+      key: 'status',
+      label: v('Status'),
+      cell: (r) => {
+        const part = partialEnd(r.order);
+        return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+      },
+      cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
+    },
+    {
+      key: 'side',
+      label: v('Side'),
+      cell: (r) => word(v, 'side', r.order.side),
+      cellMarks: (r) => ({ 'data-side': r.order.side }),
+    },
+    {
+      key: 'type',
+      label: v('Type'),
+      cell: (r) => {
+        const words = orderTypeWords(v, r.order, hideBalances);
+        const short = docked ? shortTriggerWords(v, r.order, hideBalances) : null;
+        if (short === null) return words;
+        return (
+          <span className="pd-type" data-short={short} title={words}>
+            <span>{words}</span>
+          </span>
+        );
+      },
+      cellMarks: () => ({ 'data-cell': 'type' }),
+    },
+    {
+      key: 'amount',
+      label: v('Amount'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(r.order.amount)),
+      cellMarks: () => ({ 'data-cell': 'amount' }),
+    },
+    {
+      key: 'filled',
+      label: v('Filled'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(r.order.filled)),
+      cellMarks: () => ({ 'data-cell': 'filled' }),
+    },
+    {
+      key: 'avg-fill-price',
+      label: t('Avg fill price'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
+      cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
+    },
+    {
+      key: 'limit',
+      label: t('Limit'),
+      align: 'end',
+      cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
+      cellMarks: () => ({ 'data-cell': 'limit' }),
+    },
+    {
+      key: 'total',
+      label: t('Total cost'),
+      align: 'end',
+      cell: (r) => shown(fmtPrice(recentOrderTotal(r.order, fillsByOrder), '0.01')),
+      cellMarks: () => ({ 'data-cell': 'total' }),
+    },
+    {
+      key: 'realised',
+      label: t('Order realised'),
+      align: 'end',
+      cell: (r) => {
+        const realised = recentOrderRealised(r.order, fillsByOrder);
+        return shown(onDesk(signedMoney(realised), fmtPrice(realised, '0.01')));
+      },
+      cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
+    },
+    docked
+      ? {
+          key: 'time',
+          label: v('Time'),
+          align: 'end',
+          cell: (r: VenueOrderHistoryEntry) => (
+            <time dateTime={r.placedAt} title={time(r.placedAt)}>
+              {rowTime(r.placedAt, timeZone)}
+            </time>
+          ),
+          cellMarks: () => ({ 'data-cell': 'time' }),
+        }
+      : { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
+    ...(panel?.placeAgain
+      ? [
+          {
+            key: 'again',
+            label: '',
+            cell: (r: VenueOrderHistoryEntry) => {
+              const fill = placeAgainFill(r.order);
+              const press = fill ? panel.placeAgain!(r.order, fill) : null;
+              if (!press) return null;
+              const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
+              return (
+                <Button
+                  tone="secondary"
+                  size="sm"
+                  aria-label={t(hideBalances ? 'Place again on hidden row' : 'Place again on row', words)}
+                  onClick={press}
+                >
+                  {t('Place again')}
+                </Button>
+              );
+            },
+            cellMarks: () => ({ 'data-cell': 'again' }),
+          },
+        ]
+      : []),
+  ];
   return (
     <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
       <RowsNote total={latest?.length} shown={latestHere?.length} />
@@ -1142,101 +1278,7 @@ export function RecentOrders({
         scroll
         {...sorting.tableProps}
         {...pick}
-        columns={sorting.columns([
-          { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
-          {
-            key: 'status',
-            label: v('Status'),
-            cell: (r) => {
-              const part = partialEnd(r.order);
-              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
-            },
-            cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
-          },
-          {
-            key: 'side',
-            label: v('Side'),
-            cell: (r) => word(v, 'side', r.order.side),
-            cellMarks: (r) => ({ 'data-side': r.order.side }),
-          },
-          {
-            key: 'type',
-            label: v('Type'),
-            cell: (r) => orderTypeWords(v, r.order, hideBalances),
-            cellMarks: () => ({ 'data-cell': 'type' }),
-          },
-          {
-            key: 'amount',
-            label: v('Amount'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(r.order.amount)),
-            cellMarks: () => ({ 'data-cell': 'amount' }),
-          },
-          {
-            key: 'filled',
-            label: v('Filled'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(r.order.filled)),
-            cellMarks: () => ({ 'data-cell': 'filled' }),
-          },
-          {
-            key: 'avg-fill-price',
-            label: t('Avg fill price'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
-            cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
-          },
-          {
-            key: 'limit',
-            label: t('Limit'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
-            cellMarks: () => ({ 'data-cell': 'limit' }),
-          },
-          {
-            key: 'total',
-            label: t('Total cost'),
-            align: 'end',
-            cell: (r) => shown(fmtPrice(recentOrderTotal(r.order, fillsByOrder), '0.01')),
-            cellMarks: () => ({ 'data-cell': 'total' }),
-          },
-          {
-            key: 'realised',
-            label: t('Order realised'),
-            align: 'end',
-            cell: (r) => {
-              const realised = recentOrderRealised(r.order, fillsByOrder);
-              return shown(onDesk(signedMoney(realised), fmtPrice(realised, '0.01')));
-            },
-            cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
-          },
-          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
-          ...(panel?.placeAgain
-            ? [
-                {
-                  key: 'again',
-                  label: '',
-                  cell: (r: VenueOrderHistoryEntry) => {
-                    const fill = placeAgainFill(r.order);
-                    const press = fill ? panel.placeAgain!(r.order, fill) : null;
-                    if (!press) return null;
-                    const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
-                    return (
-                      <Button
-                        tone="secondary"
-                        size="sm"
-                        aria-label={t(hideBalances ? 'Place again on hidden row' : 'Place again on row', words)}
-                        onClick={press}
-                      >
-                        {t('Place again')}
-                      </Button>
-                    );
-                  },
-                  cellMarks: () => ({ 'data-cell': 'again' }),
-                },
-              ]
-            : []),
-        ])}
+        columns={sorting.columns(docked ? mostNeededFirst(columns) : columns)}
         rows={sorting.rows}
         rowKey={recentKey}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
