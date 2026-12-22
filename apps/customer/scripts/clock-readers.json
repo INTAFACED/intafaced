@@ -275,6 +275,7 @@
     "src/features/trade/screen/perps/desk-render/trigger-orders-recent.render.test.tsx",
     "src/features/trade/screen/perps/desk-render/unread-and-focus.render.test.tsx",
     "src/features/trade/screen/perps/desk-scanner-screen.render.test.tsx",
+    "src/features/trade/screen/perps/desk-second-device.render.test.tsx",
     "src/features/trade/screen/perps/desk-studies-offered.render.test.tsx",
     "src/features/trade/screen/perps/frame/phone-menu-folds.render.test.tsx",
     "src/features/trade/screen/perps/limit-price-follows-book.render.test.tsx",
