@@ -2,13 +2,28 @@ import { Icon, SearchInput, type IconName } from '@intafaced/ui/app';
 import { useId, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useWhenSet } from '../shared/outside';
 
+const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
+export const MOD_KEY = isMac ? '⌘' : 'Ctrl';
+export const ALT_ENTER: readonly string[] = isMac ? ['⌥↵'] : ['Alt', '↵'];
+
+export function Keys({ of }: { of: readonly string[] }) {
+  return (
+    <span className="finder-keycaps">
+      {of.map((key) => (
+        <kbd key={key} className="finder-kbd">
+          {key}
+        </kbd>
+      ))}
+    </span>
+  );
+}
+
 export interface RowAction {
   key: string;
   label: string;
   icon: IconName;
   run: () => void;
-  keys?: string;
-  pressed?: boolean;
+  keys?: readonly string[];
 }
 
 export function ActionMenu({
@@ -22,7 +37,7 @@ export function ActionMenu({
   menu: RefObject<HTMLDetailsElement | null>;
   back: () => void;
   title: ReactNode;
-  words: { name: string; keys: string; narrow: string; none: string };
+  words: { name: string; narrow: string; none: string };
   actions: readonly RowAction[];
   facts?: ReactNode;
 }) {
@@ -41,6 +56,13 @@ export function ActionMenu({
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape') {
+      if (menu.current) menu.current.open = false;
+      back();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (step && shown.length) setAt((cursor + step + shown.length) % shown.length);
     else if (event.key === 'Enter') {
@@ -63,8 +85,8 @@ export function ActionMenu({
         }
       }}
     >
-      <summary aria-keyshortcuts="Meta+K Control+K Alt+Enter">
-        {words.name} <kbd className="finder-kbd">{words.keys}</kbd>
+      <summary aria-keyshortcuts="Meta+K Control+K">
+        {words.name} <Keys of={[MOD_KEY, 'K']} />
       </summary>
       {open && (
         <div
@@ -79,32 +101,34 @@ export function ActionMenu({
       )}
       <div className="finder-actions">
         <div className="finder-menu__title">{title}</div>
-        <ul id={id} role="listbox" aria-label={words.name} className="finder-menu">
-          {shown.map((action, position) => (
-            <li
-              key={action.key}
-              id={`${id}-${position}`}
-              role="option"
-              aria-selected={open && position === cursor}
-              className="finder-menu__row"
-              onMouseMove={() => {
-                if (position !== cursor) setAt(position);
-              }}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => run(action)}
-            >
-              <Icon name={action.icon} small />
-              <span>{action.label}</span>
-              {action.keys ? <kbd className="finder-kbd">{action.keys}</kbd> : null}
-            </li>
-          ))}
-        </ul>
-        {shown.length ? null : (
-          <p className="finder-note" role="status">
-            {words.none}
-          </p>
-        )}
-        {facts}
+        <div className="finder-menu__scroll">
+          <ul id={id} role="listbox" aria-label={words.name} className="finder-menu">
+            {shown.map((action, position) => (
+              <li
+                key={action.key}
+                id={`${id}-${position}`}
+                role="option"
+                aria-selected={open && position === cursor}
+                className="finder-menu__row"
+                onMouseMove={() => {
+                  if (position !== cursor) setAt(position);
+                }}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => run(action)}
+              >
+                <Icon name={action.icon} small />
+                <span>{action.label}</span>
+                {action.keys ? <Keys of={action.keys} /> : null}
+              </li>
+            ))}
+          </ul>
+          {shown.length ? null : (
+            <p className="finder-note" role="status">
+              {words.none}
+            </p>
+          )}
+          {facts}
+        </div>
         <div className="finder-menu__field">
           <SearchInput
             role="combobox"
