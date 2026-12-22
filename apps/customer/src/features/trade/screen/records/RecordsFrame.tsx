@@ -61,7 +61,7 @@ export function RecordsSignedOut({ room }: { room: RecordsRoom }) {
     <RecordsFrame room={room}>
       <section className="rec-state" aria-labelledby="rec-signed-out">
         <h2 className="app-head" id="rec-signed-out">
-          {t('signedOutTitle')}
+          {t(`signedOut_${room}`)}
         </h2>
         <PaneEmpty
           action={

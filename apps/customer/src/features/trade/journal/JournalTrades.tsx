@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 import { ButtonLink } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
@@ -22,13 +23,22 @@ const figure = (value: string) => displayAmount(value);
 
 const when = (iso: string) => dates.stamp(iso, undefined, Date.now(), true);
 
-export function JournalTrades({ journal, picked }: { journal: TradeJournal; picked: string | null }) {
+export function JournalTrades({
+  journal,
+  picked,
+  side = null,
+}: {
+  journal: TradeJournal;
+  picked: string | null;
+  side?: HTMLElement | null;
+}) {
   const { t } = journalTradesCopy.useCopy();
   const trade = picked ? (journal.trades.find((x) => x.tradeId === picked) ?? null) : null;
+  const detail = trade ? <TradeDetail trade={trade} journal={journal} t={t} /> : null;
   return (
     <section className="lt-stack" aria-label={t('Journal caption')} data-testid="journal-trades">
       <Summary journal={journal} t={t} />
-      {trade ? <TradeDetail trade={trade} journal={journal} t={t} /> : null}
+      {side && detail ? createPortal(<div className="rec-picked">{detail}</div>, side) : detail}
       <Trades journal={journal} picked={trade?.tradeId ?? null} t={t} />
     </section>
   );

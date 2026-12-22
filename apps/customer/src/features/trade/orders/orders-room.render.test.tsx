@@ -55,9 +55,10 @@ async function renderPath(path: string, userId: string | null) {
 }
 
 describe('Trade > Orders', () => {
-  it('with venue trading on, opens the desk (its skeleton while it loads), never the spot order history', async () => {
+  it('with venue trading on, opens the trading records room on the desktop (its skeleton while it loads), never the spot order history', async () => {
     const html = await renderPath('/trade/orders', 'u-1');
-    expect(html).toContain('data-ghost="chart"');
+    expect(html).toContain('data-testid="records-room"');
+    expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('You have no past orders');
   });
 

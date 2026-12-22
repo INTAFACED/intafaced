@@ -1,9 +1,10 @@
 import { SCALE, dec } from '../../../../data/decimal';
 import { PLUS, fmtAmount, fmtPct } from '../../../../data/format';
-import type { Trend } from '@intafaced/ui/app';
 import { recordsCopy } from './records-copy';
 
-export function trendOf(value: string | null | undefined): Trend {
+export type Gain = 'gain' | 'loss' | undefined;
+
+export function trendOf(value: string | null | undefined): Gain {
   const parsed = dec(value);
   return parsed === null || parsed === 0n ? undefined : parsed > 0n ? 'gain' : 'loss';
 }

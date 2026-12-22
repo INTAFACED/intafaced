@@ -10,7 +10,12 @@ export const recordsCopy = defineCopy('trade.records', {
   downloads: 'Data downloads',
   side: 'Details',
   opening: 'Opening your trading records…',
-  signedOutTitle: 'Sign in to see your trading records',
+  signedOut_orders: 'Sign in to see your orders',
+  signedOut_positions: 'Sign in to see your positions',
+  signedOut_journal: 'Sign in to see your journal',
+  signedOut_account: 'Sign in to see your trading account',
+  signedOut_rules: 'Sign in to set your risk rules',
+  signedOut_downloads: 'Sign in to download market data',
   signedOutBody:
     'Your orders, positions, journal, trading account and risk rules live on your own venue account. Sign in, then connect the wallet that owns it.',
   signIn: 'Sign in',
