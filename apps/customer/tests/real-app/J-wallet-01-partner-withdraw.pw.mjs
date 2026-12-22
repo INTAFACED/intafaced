@@ -194,6 +194,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
 }) => {
   test.setTimeout(300_000);
   const who = account();
+  // One API session for the whole file: its reads and the partner's switches are not what this checks a code for.
   const session = await api(who, { totpCode: await freshCode() });
   const ledgerStart = await session.balances();
   const start = Number(await partnerMainBalance(session.userId));
@@ -237,7 +238,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
   await expect(over).toHaveAttribute('data-code', 'bank.partner_send_over_withdrawable');
   await expect(over).toContainText(`${start} USDT`);
 
-  await setPartner(who, { fee: 'unknown' }, { code: freshCode });
+  await setPartner(who, { fee: 'unknown' }, { session });
   try {
     await fill(form, { network: 'base', address: state().base, amount: '5' });
     await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
@@ -246,7 +247,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
     await expect(unknown.locator('[data-cell="fee"]')).toHaveText(`not known: ${PARTNER_BANK} has not said its fee`);
     await expect(form.getByRole('button', { name: 'Withdraw 5 USDT', exact: true })).toBeDisabled();
   } finally {
-    await setPartner(who, { fee: 'known' }, { code: freshCode });
+    await setPartner(who, { fee: 'known' }, { session });
   }
   expect(sendMoves(await partnerBookMoves(session.userId))).toHaveLength(sentBefore);
   expect(Number(await partnerMainBalance(session.userId))).toBe(start);
