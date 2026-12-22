@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
+import { useAppProduct } from '@intafaced/ui/product';
 import { navigate } from '../../../../app/location';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
@@ -28,6 +29,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { VenueTiers } from './VenueRisk';
 import { withOwnRates, type FeeWait } from './own-rates';
 import { useBreakeven } from './use-breakeven';
+import { BreakevenReview } from './BreakevenReview';
 import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
@@ -52,7 +54,7 @@ import {
   type AccountRowBase,
   preloadBlotter,
 } from './desk-reads';
-import { MarketMarginStep } from './VenueFuturesDesk';
+import { MarketMarginStep } from './MarketMarginStep';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
@@ -142,7 +144,7 @@ export function Contracts({
   const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
-  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing);
+  const breakeven = useBreakeven(owner ?? '', reloadAccount, session.signing, (symbol) => perps.find((m) => m.symbol === symbol));
   const { side, setSide, ticketRef, openTicket, takeTicket, flattenHold, keys, toTicketOn, toTicketField, waitsWhy } = useTicketKeys(
     market,
     choose,
@@ -167,8 +169,16 @@ export function Contracts({
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
     chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
+  const desktop = useAppProduct() === 'desktop';
+  const preview = (
+    <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+  );
   const ticket =
-    step === 'sign-in' ? (
+    desktop && unverified ? (
+      <div className="lt-stack" ref={ticketRef}>
+        {preview}
+      </div>
+    ) : step === 'sign-in' ? (
       <div className="lt-stack" ref={ticketRef}>
         <SignInStep why={desk('Sign in ticket reason', { contract: market.symbol })} testId="venue-ticket-sign-in" />
       </div>
@@ -186,10 +196,8 @@ export function Contracts({
       </div>
     ) : (
       <div className="lt-stack" ref={ticketRef}>
-        {owner ? null : (
-          <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
-        )}
-        {owner ? null : <WalletBar />}
+        {owner ? null : preview}
+        {owner || desktop ? null : <WalletBar />}
         {owner ? (
           <TicketRead
             key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}
@@ -212,7 +220,7 @@ export function Contracts({
           />
         ) : null}
         {owner ? <WalletBar /> : null}
-        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} standing={desktop} /> : null}
         {owner && market.marginAccount?.known ? (
           <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} />
         ) : null}
@@ -294,6 +302,7 @@ export function Contracts({
         }}
       />
       {fillSounds}
+      {breakeven.review.shown ? <BreakevenReview review={breakeven.review} shown={breakeven.review.shown} /> : null}
     </DeskSessionScope>
   );
 }

@@ -18,7 +18,6 @@ import { navigate } from '../../../../app/location';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { limitTimeInForce, useDeskView } from '../futures/desk-view';
-import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
 import { VenueDeskTicker } from './VenueDeskTicker';
@@ -38,7 +37,7 @@ interface SpotOrders {
   owner: string | null;
   account: VenueAccount;
   run: RunAction;
-  cancel: (order: VenueOrder) => Promise<CancelOutcome>;
+  cancel: (order: VenueOrder) => void;
   finished: VenueOrder[];
   tagOf: (clientOrderId: string) => string | undefined;
 }
@@ -92,7 +91,7 @@ export function SpotTables({
         <OrdersTable
           orders={account.openOrders.data}
           read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
-          onCancel={(o) => void cancel(o)}
+          onCancel={cancel}
           isPerpetual={perpetualIn(markets)}
           tagOf={tagOf}
           onEdit={owner ? setEditing : undefined}
@@ -138,7 +137,7 @@ export function SpotTables({
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
         <FillsTable fills={account.fills.data} symbol={market.symbol} tagOf={tagOf} />
-        <OrdersTable orders={null} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
+        <OrdersTable orders={null} onCancel={cancel} finished={finished} tagOf={tagOf} />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
         <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
@@ -279,7 +278,7 @@ export function SpotDeskFrame({
       <OrdersTable
         orders={orders.account.openOrders.data}
         read={{ failure: orders.account.openOrders.failure, venueName: status.venue.displayName }}
-        onCancel={(o) => void orders.cancel(o)}
+        onCancel={orders.cancel}
         isPerpetual={perpetualIn(markets)}
         tagOf={orders.tagOf}
       />

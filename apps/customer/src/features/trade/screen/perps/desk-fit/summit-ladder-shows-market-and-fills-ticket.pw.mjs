@@ -26,6 +26,10 @@ const choose = async (page, trigger, item) => {
   await page.getByTestId(item).click();
   await page.keyboard.press('Escape');
 };
+const pressMiddle = async (page, target) => {
+  const { x, y, width, height } = await target.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+};
 const cutWords = (panel) =>
   panel.locator('aside').evaluate((root) =>
     [...root.querySelectorAll('td, th, button, p, span')]
@@ -48,6 +52,7 @@ for (const [width, height] of [
   [2560, 1440],
   [5120, 1440],
 ]) {
+  // Catches: the middle of the book off centre or a heading cut at one of the desk's three sizes, a row whose size takes no click, or a click that sends an order; only a real layout and pointer show them.
   test(`Summit at ${width}x${height}: the book keeps its middle in the middle, the ladder keeps every price step, and a price fills the ticket`, async ({
     page,
   }) => {
@@ -74,12 +79,18 @@ for (const [width, height] of [
     await expect(panel.getByTestId('perps-book-said')).toContainText('Nothing sent.');
     await expect(page.getByTestId('venue-review')).toHaveCount(0);
     await shoot(page, `desk-book-${width}`);
+    const deeper = panel.locator('[data-testid="perps-book-row"][data-side="ask"]').first();
+    await pressMiddle(page, deeper.getByTestId('perps-book-amount'));
+    await expect(ticket.getByTestId('perps-ticket-price')).toHaveValue(await deeper.getByRole('button').getAttribute('data-at'));
 
     await choose(page, 'perps-book-show', 'perps-book-view-ladder');
     await expect(panel.locator('[data-testid="perps-book-row"][data-side="gap"]').first()).toBeAttached();
     await expect(panel.locator('[data-testid="perps-book-row"][data-best]')).toHaveCount(2);
     expect(await cutWords(panel)).toEqual([]);
     await shoot(panel, `ladder-${width}`);
+    const empty = panel.locator('[data-testid="perps-book-row"][data-side="gap"] [data-lane="buy"]').first();
+    await pressMiddle(page, empty);
+    await expect(ticket.getByTestId('perps-ticket-price')).toHaveValue(await empty.getByRole('button').getAttribute('data-at'));
     const steps = panel.getByTestId('perps-book-price');
     const before = await steps.allTextContents();
     await panel.locator('table').hover();
@@ -91,6 +102,7 @@ for (const [width, height] of [
   });
 }
 
+// Catches: a thin or one-sided book drawn as if it were still loading, at the narrowest desk; its words and rows have to fit there.
 test('Summit at 1440x900: a one-sided book and a thin book say what is missing', async ({ page }) => {
   await open(page, 1440, 900, { asks: [], bids: BOOK.value.bids.slice(0, 2) });
   const panel = page.getByTestId('perps-depth');
@@ -100,6 +112,7 @@ test('Summit at 1440x900: a one-sided book and a thin book say what is missing',
   await shoot(panel, 'book-one-sided-1440');
 });
 
+// Catches: the last trade leaving the tape with the small ones a floor hides, or its summary line cut; that is a matter of layout.
 test('Summit at 2560x1440: the tape keeps the last trade in view, hides small trades and marks large ones', async ({ page }) => {
   await open(page, 2560, 1440);
   const panel = page.getByTestId('perps-tape');
@@ -115,6 +128,7 @@ test('Summit at 2560x1440: the tape keeps the last trade in view, hides small tr
   await shoot(panel, 'tape-floor-2560');
 });
 
+// Catches: the desk's shared hover painting over a level's depth bar, or the trader's own marks missing from the ladder; styles from two files meet only in a browser.
 test('Summit at 2560x1440: grouped wide, the ladder marks the trader’s own orders and entry, and a pointed price keeps its bar', async ({
   page,
 }) => {

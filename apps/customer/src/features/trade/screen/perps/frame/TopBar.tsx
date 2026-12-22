@@ -6,6 +6,7 @@ import { barSlot } from '../../../../../shared/bar-slots';
 import type { DeskParts } from '../../futures/VenueFuturesDesk';
 import { perpsCopy } from '../copy';
 import { DeskSettingsKey } from '../DeskSettings';
+import { DeskAlertsBell } from '../DeskAlertsBell';
 import { DeskNews } from '../DeskNews';
 import { useNewsUnseen } from '../desk-news';
 import { DeskIcon } from '../desk-icons';
@@ -73,19 +74,7 @@ export function TopBar({
         </p>
         <div className="topbar-right">
           {gallery}
-          <Button
-            ref={bell}
-            tone="bare"
-            className="topbar-icon"
-            aria-label={t('Alerts')}
-            title={t('Alerts')}
-            aria-expanded={alertsOpen}
-            aria-pressed={alertsOpen}
-            onClick={toggleAlerts}
-            data-testid="perps-alerts-bell"
-          >
-            <DeskIcon name="bell" size={18} />
-          </Button>
+          <DeskAlertsBell bell={bell} open={alertsOpen} toggle={toggleAlerts} />
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
           <DeskSettingsKey

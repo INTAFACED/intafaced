@@ -28,10 +28,12 @@ export interface SetAside {
 export type BrowserStore = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
 
 const layoutId = deskPerpLayoutSchema.shape.id;
+const orderSchema = z.object({ ids: z.array(layoutId), at: z.string().datetime() });
+const versionSchema = z.number().int();
 
 export const NOTHING_UNSENT: Omit<DeviceCopy, keyof PerpLayouts> = { pending: {}, bases: {}, order: null, version: 0 };
 
-export function objectIn(raw: string | null): Record<string, unknown> | null {
+function objectIn(raw: string | null): Record<string, unknown> | null {
   if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(raw);
@@ -41,7 +43,7 @@ export function objectIn(raw: string | null): Record<string, unknown> | null {
   }
 }
 
-export function drawableDesk(stored: unknown): DeskWorkspaceV2 | null {
+function drawableDesk(stored: unknown): DeskWorkspaceV2 | null {
   const parsed = deskWorkspaceSchema.safeParse(stored);
   if (!parsed.success) return null;
   const desk = withCurrentPreset(readDeskWorkspace(parsed.data));
@@ -80,8 +82,8 @@ export function readUnsent(raw: string | null): Omit<DeviceCopy, keyof PerpLayou
     const read = pending[id] ? readLayout({ ...(base as object), id }) : null;
     if (read) bases[id] = { name: read.name, desk: read.desk };
   }
-  const order = z.object({ ids: z.array(layoutId), at: z.string().datetime() }).safeParse(value?.order).data ?? null;
-  return { pending, bases, order, version: z.number().int().safeParse(value?.version).data ?? 0 };
+  const order = orderSchema.safeParse(value?.order).data ?? null;
+  return { pending, bases, order, version: versionSchema.safeParse(value?.version).data ?? 0 };
 }
 
 const ASIDE_MOST = 12;

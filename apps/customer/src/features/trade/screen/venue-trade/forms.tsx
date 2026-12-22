@@ -87,6 +87,8 @@ function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () 
   const vt = venueConvertCopy.useCopy().t;
   const { conversion, pair, cap } = trade;
   const converting = trade.tab === 'convert';
+  const { move } = trade;
+  const moveSaid = move?.message ?? move?.review.problem ?? (move?.review.changed ? t('Move changed') : null);
   return (
     <>
       {trade.tooLarge && cap ? (
@@ -129,9 +131,9 @@ function Notices({ trade, t, onDesk }: { trade: Trade; t: TradeCopy; onDesk: () 
           {trade.limitReview.problem}
         </SheetNotice>
       ) : null}
-      {trade.move?.message ? (
+      {moveSaid ? (
         <SheetNotice role="status" testId="move-message">
-          {trade.move.message}
+          {moveSaid}
         </SheetNotice>
       ) : null}
     </>
@@ -180,6 +182,20 @@ function Foot({
   if (from === PAY && !trade.partner && (trade.empty || trade.short) && free !== null) {
     const inside = units(move?.free) ?? 0n;
     const needed = spend === null ? inside : spend - (units(free) ?? 0n);
+    const asked = move?.review.shown;
+    if (move && asked)
+      return (
+        <SheetFootEnd
+          what={<What label={t('Move leaves', { kept: `${cents(asked.left)} ${PAY}` })} value={`${num.exactPrice(asked.amount)} ${PAY}`} />}
+        >
+          <Key variant="quiet" onClick={move.review.close}>
+            {t('Cancel move')}
+          </Key>
+          <Key variant="lime" data-testid="move-to-spot-confirm" disabled={!move.review.armed} onClick={() => void move.review.confirm()}>
+            {t('Confirm move')}
+          </Key>
+        </SheetFootEnd>
+      );
     if (move && (move.pending !== null || (inside > 0n && needed > 0n && needed <= inside)))
       return (
         <SheetFootEnd what={<What label={t('In your futures balance')} value={`${cents(move.free)} ${PAY}`} />}>
@@ -244,7 +260,14 @@ function Foot({
 
 type FormParts = { body: ReactNode; foot: ReactNode };
 
-export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => void, inline = false): FormParts {
+export function useBuySellForm(
+  trade: Trade,
+  open: OpenStep,
+  onDeposit: () => void,
+  place: 'sheet' | 'home' | 'command' = 'sheet',
+): FormParts {
+  const inline = place === 'home';
+  const short = place !== 'sheet';
   const { t } = venueTradeCopy.useCopy();
   const { base, pair, conversion } = trade;
   const buying = trade.tab === 'buy';
@@ -323,9 +346,9 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           }
         />
       </div>
-      {inline ? (
+      {short ? (
         <>
-          {entry.warn ? (
+          {!inline ? null : entry.warn ? (
             <span role="alert" data-testid={trade.short ? 'cvt-short' : 'cvt-too-small'}>
               {entry.warn}
             </span>
@@ -433,12 +456,12 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       t={t}
       onDeposit={onDeposit}
       inline={inline}
-      label={buying ? t(inline ? 'Budget' : 'Order amount') : t('You get about')}
+      label={buying ? t(short ? 'Budget' : 'Order amount') : t('You get about')}
       value={
-        inline && !trade.ready
+        short && !trade.ready
           ? t('No quote')
           : buying
-            ? inline && trade.ready && trade.quote
+            ? short && trade.ready && trade.quote
               ? t('Up to {value}', { value: `${num.exact(trade.quote.maxCost)} ${PAY}` })
               : trade.byCoin && trade.spend !== null
                 ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
@@ -452,7 +475,7 @@ export function useBuySellForm(trade: Trade, open: OpenStep, onDeposit: () => vo
           <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
             {asking ? t('Getting a price') : buying ? t('Review buy') : t('Review sell')}
           </Key>
-        ) : inline ? (
+        ) : short ? (
           <Key variant="quiet" disabled>
             {buying ? t('Review buy') : t('Review sell')}
           </Key>
@@ -618,30 +641,32 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
         </>
       )}
       <Notices trade={trade} t={t} onDesk={() => open('desk')} />
-      <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
     </>
   );
   const foot = (
-    <Foot
-      trade={trade}
-      t={t}
-      onDeposit={onDeposit}
-      label={t('You get about')}
-      value={`${trade.getAbout === null ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
-      action={
-        trade.resting ? (
-          trade.canRest ? (
-            <Key variant="lime" disabled={pricing} aria-busy={pricing || undefined} onClick={() => void trade.reviewLimit()}>
-              {pricing ? t('Getting a price') : vt('Review limit convert')}
+    <>
+      <AmountPad label={t('Amount keys')} deleteLabel={t('Delete')} onKey={(next) => entry.type(next(trade.amount))} />
+      <Foot
+        trade={trade}
+        t={t}
+        onDeposit={onDeposit}
+        label={t('You get about')}
+        value={`${trade.getAbout === null ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
+        action={
+          trade.resting ? (
+            trade.canRest ? (
+              <Key variant="lime" disabled={pricing} aria-busy={pricing || undefined} onClick={() => void trade.reviewLimit()}>
+                {pricing ? t('Getting a price') : vt('Review limit convert')}
+              </Key>
+            ) : null
+          ) : trade.ready ? (
+            <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
+              {asking ? t('Getting a price') : t('Preview conversion')}
             </Key>
           ) : null
-        ) : trade.ready ? (
-          <Key variant="lime" disabled={asking} aria-busy={asking || undefined} onClick={() => void trade.review()}>
-            {asking ? t('Getting a price') : t('Preview conversion')}
-          </Key>
-        ) : null
-      }
-    />
+        }
+      />
+    </>
   );
   return { body, foot };
 }
