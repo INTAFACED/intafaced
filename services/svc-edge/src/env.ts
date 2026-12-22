@@ -32,9 +32,6 @@ const schema = baseEnvSchema
 
       MATCHING_EDGE_SIGNING_SECRET: z.string().min(32).optional(),
 
-      WS_STATUS_URL: z.string().url().optional(),
-      WS_STATUS_READ_SECRET: z.string().min(32).optional(),
-
       EDGE_PRINCIPAL_PRIVATE_KEY: z.string().min(40).optional(),
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: z.coerce.number().int().min(1).max(300).optional(),
 

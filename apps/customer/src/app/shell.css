@@ -604,3 +604,49 @@
     padding-block-end: 0;
   }
 }
+
+/* The account menu on a desktop, as the desktop redesign draws it: one dense list at the desktop's row height, who you
+   are on top, the same rows and order as on a phone. */
+@media (min-width: 1024px) {
+  :root [data-palette='trace'] .tb-account-menu {
+    inline-size: calc(var(--app-sp-7) * 5.75);
+    padding-block: var(--app-sp-1);
+  }
+  :root [data-palette='trace'] .tb-account-summary {
+    gap: 0;
+    min-block-size: 0;
+    padding: var(--app-sp-2) var(--app-sp-3) var(--app-sp-3);
+  }
+  :root [data-palette='trace'] .tb-account-summary strong {
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+  }
+  :root [data-palette='trace'] .tb-account-summary small,
+  :root [data-palette='trace'] .tb-account-heading,
+  :root [data-palette='trace'] .tb-account-note {
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  :root [data-palette='trace'] .tb-account-heading {
+    padding: var(--app-sp-2) var(--app-sp-3) var(--app-sp-1);
+  }
+  :root [data-palette='trace'] :where(.tb-account-item) {
+    min-block-size: var(--app-row-receipt);
+    padding: var(--app-sp-1) var(--app-sp-3);
+    border-radius: 0;
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+  }
+  :root [data-palette='trace'] .tb-account-divider {
+    margin-block: var(--app-sp-1);
+  }
+  :root [data-palette='trace'] .tb-account-language {
+    padding: var(--app-sp-2) var(--app-sp-3);
+    font-size: var(--app-t-label);
+  }
+  :root [data-palette='trace'] .tb-account-language select {
+    min-block-size: var(--app-field-h);
+    block-size: var(--app-field-h);
+    font-size: var(--app-t-body);
+  }
+}

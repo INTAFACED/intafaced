@@ -6,7 +6,7 @@ import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
-import { describeVenueAggregationPolicy } from '@intafaced/venue-adapter';
+import { PUBLIC_MARKET_DATA_VENUE_IDS } from '@intafaced/venue-adapter';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ActionApprovalConsumeError,
@@ -242,9 +242,8 @@ describe('venue, network and wallet-route registries', () => {
     });
 
     it('the known venue keys mirror the venue-adapter factory list', () => {
-      const ids = describeVenueAggregationPolicy().publicMarketDataVenueIds;
-      expect(ids.length).toBeGreaterThan(0);
-      expect([...KNOWN_VENUE_KEYS].sort()).toEqual([...ids].sort());
+      expect(PUBLIC_MARKET_DATA_VENUE_IDS.length).toBeGreaterThan(0);
+      expect([...KNOWN_VENUE_KEYS].sort()).toEqual([...PUBLIC_MARKET_DATA_VENUE_IDS].sort());
     });
 
     it('refuses an inverted min and max', async () => {

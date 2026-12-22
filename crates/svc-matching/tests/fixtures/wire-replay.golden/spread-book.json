@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
   },
-  "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=10 limit-10 svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
-  },
   "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=10 limit-10 svc-ledger": {
     "status": 404,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "blank GET /spreads/BTC-CAL-MAR-JUN/book no-limit svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "blank GET /spreads/BTC-CAL-MAR-JUN/book no-limit svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=0 limit-0 svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=0 limit-0 svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -140,11 +125,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=501 limit-501 svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=501 limit-501 svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=ten limit-word svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "blank GET /spreads/BTC-CAL-MAR-JUN/book?limit=ten limit-word svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -230,11 +205,6 @@
     "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
   },
   "blank GET /spreads/NOPE-SPREAD/book?limit=10 unlisted svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
-  },
-  "blank GET /spreads/NOPE-SPREAD/book?limit=10 unlisted svc-execution": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"spreadId\":\"BTC-CAL-MAR-JUN\",\"instrument\":{\"spreadId\":\"BTC-CAL-MAR-JUN\",\"kind\":\"calendar\",\"legs\":[{\"symbol\":\"BTC-27MAR\",\"side\":\"sell\",\"ratio\":\"1\"},{\"symbol\":\"BTC-26JUN\",\"side\":\"buy\",\"ratio\":\"1\"}],\"tick\":\"0.5\",\"lot\":\"0.001\"},\"bids\":[],\"asks\":[[\"-5\",\"2\"],[\"150\",\"2\"]],\"sequence\":2,\"bestBid\":null,\"bestAsk\":\"-5\",\"lastPrice\":null,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
   },
-  "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=10 limit-10 svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"spreadId\":\"BTC-CAL-MAR-JUN\",\"instrument\":{\"spreadId\":\"BTC-CAL-MAR-JUN\",\"kind\":\"calendar\",\"legs\":[{\"symbol\":\"BTC-27MAR\",\"side\":\"sell\",\"ratio\":\"1\"},{\"symbol\":\"BTC-26JUN\",\"side\":\"buy\",\"ratio\":\"1\"}],\"tick\":\"0.5\",\"lot\":\"0.001\"},\"bids\":[],\"asks\":[[\"-5\",\"2\"],[\"150\",\"2\"]],\"sequence\":2,\"bestBid\":null,\"bestAsk\":\"-5\",\"lastPrice\":null,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
-  },
   "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=10 limit-10 svc-ledger": {
     "status": 200,
     "type": "application/json; charset=utf-8",
@@ -320,11 +285,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "set GET /spreads/BTC-CAL-MAR-JUN/book no-limit svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "set GET /spreads/BTC-CAL-MAR-JUN/book no-limit svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=0 limit-0 svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=0 limit-0 svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -410,11 +365,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=501 limit-501 svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=501 limit-501 svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=ten limit-word svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "set GET /spreads/BTC-CAL-MAR-JUN/book?limit=ten limit-word svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -500,11 +445,6 @@
     "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
   },
   "set GET /spreads/NOPE-SPREAD/book?limit=10 unlisted svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
-  },
-  "set GET /spreads/NOPE-SPREAD/book?limit=10 unlisted svc-execution": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"spread_unlisted\",\"message\":\"matching.spread_unlisted\"}"
