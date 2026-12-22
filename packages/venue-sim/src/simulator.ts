@@ -643,6 +643,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       proofLevel: 'simulator',
       figureStaleAfterMs: TEST_VENUE_FIGURE_STALE_AFTER_MS,
       signsExpiry: true,
+      reduceOnly: { oversized: 'rejects' },
       agentValidityMaxMs: TEST_VENUE_AGENT_VALIDITY_MAX_MS,
       namedAgentsOnMain: MAX_NAMED_AGENTS_MAIN,
       agentPermissionReach: 'own_account_only',

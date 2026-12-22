@@ -858,10 +858,10 @@ ALTER TABLE ONLY notify.alert_fires
     ADD CONSTRAINT alert_fires_pkey PRIMARY KEY (alert_id, seq);
 
 ALTER TABLE ONLY notify.alert_owner_values
-    ADD CONSTRAINT alert_owner_values_client_request_id_key UNIQUE (client_request_id);
+    ADD CONSTRAINT alert_owner_values_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notify.alert_owner_values
-    ADD CONSTRAINT alert_owner_values_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT alert_owner_values_client_request_id_key UNIQUE (client_request_id);
 
 ALTER TABLE ONLY notify.alert_triggers
     ADD CONSTRAINT alert_triggers_pkey PRIMARY KEY (alert_id);
@@ -894,10 +894,10 @@ ALTER TABLE ONLY notify.deliveries
     ADD CONSTRAINT deliveries_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notify.digest_holds
-    ADD CONSTRAINT digest_holds_once UNIQUE (notification_id, channel);
+    ADD CONSTRAINT digest_holds_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notify.digest_holds
-    ADD CONSTRAINT digest_holds_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT digest_holds_once UNIQUE (notification_id, channel);
 
 ALTER TABLE ONLY notify.digest_prefs
     ADD CONSTRAINT digest_prefs_pkey PRIMARY KEY (user_id);
@@ -915,10 +915,10 @@ ALTER TABLE ONLY notify.guest_erasure_requests
     ADD CONSTRAINT guest_erasure_requests_pkey PRIMARY KEY (request_id);
 
 ALTER TABLE ONLY notify.guest_notifications
-    ADD CONSTRAINT guest_notifications_business_key_key UNIQUE (business_key);
+    ADD CONSTRAINT guest_notifications_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notify.guest_notifications
-    ADD CONSTRAINT guest_notifications_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT guest_notifications_business_key_key UNIQUE (business_key);
 
 ALTER TABLE ONLY notify.guest_verification_erasures
     ADD CONSTRAINT guest_verification_erasures_pkey PRIMARY KEY (producer, guest_request_id);
@@ -948,10 +948,10 @@ ALTER TABLE ONLY notify.notice_approval_uses
     ADD CONSTRAINT notice_approval_uses_pkey PRIMARY KEY (approval_id);
 
 ALTER TABLE ONLY notify.notices
-    ADD CONSTRAINT notices_draft_request_uq UNIQUE (author_id, client_request_id);
+    ADD CONSTRAINT notices_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notify.notices
-    ADD CONSTRAINT notices_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT notices_draft_request_uq UNIQUE (author_id, client_request_id);
 
 ALTER TABLE ONLY notify.notifications
     ADD CONSTRAINT notifications_pkey PRIMARY KEY (id);
@@ -966,16 +966,16 @@ ALTER TABLE ONLY notify.recipient_health
     ADD CONSTRAINT recipient_health_pkey PRIMARY KEY (user_id, channel);
 
 ALTER TABLE ONLY notify.recipient_release_audit
-    ADD CONSTRAINT recipient_release_audit_key_uq UNIQUE (user_id, channel, reason_id);
-
-ALTER TABLE ONLY notify.recipient_release_audit
     ADD CONSTRAINT recipient_release_audit_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY notify.reconciliation_alert_feed
-    ADD CONSTRAINT reconciliation_alert_feed_alert_sequence_uq UNIQUE (alert_id, sequence);
+ALTER TABLE ONLY notify.recipient_release_audit
+    ADD CONSTRAINT recipient_release_audit_key_uq UNIQUE (user_id, channel, reason_id);
 
 ALTER TABLE ONLY notify.reconciliation_alert_feed
     ADD CONSTRAINT reconciliation_alert_feed_pkey PRIMARY KEY (event_key);
+
+ALTER TABLE ONLY notify.reconciliation_alert_feed
+    ADD CONSTRAINT reconciliation_alert_feed_alert_sequence_uq UNIQUE (alert_id, sequence);
 
 ALTER TABLE ONLY notify.security_check_readings
     ADD CONSTRAINT security_check_readings_pkey PRIMARY KEY (check_id, observed_at);
@@ -1002,19 +1002,19 @@ ALTER TABLE ONLY notify.status_postmortem_approval_uses
     ADD CONSTRAINT status_postmortem_approval_uses_pkey PRIMARY KEY (approval_id);
 
 ALTER TABLE ONLY notify.status_postmortems
-    ADD CONSTRAINT status_postmortems_approval_id_key UNIQUE (approval_id);
+    ADD CONSTRAINT status_postmortems_pkey PRIMARY KEY (incident_id);
 
 ALTER TABLE ONLY notify.status_postmortems
-    ADD CONSTRAINT status_postmortems_pkey PRIMARY KEY (incident_id);
+    ADD CONSTRAINT status_postmortems_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE ONLY notify.status_readings
     ADD CONSTRAINT status_readings_pkey PRIMARY KEY (component_id, observed_at);
 
 ALTER TABLE ONLY notify.status_subscribers
-    ADD CONSTRAINT status_subscribers_email_key UNIQUE (email);
+    ADD CONSTRAINT status_subscribers_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY notify.status_subscribers
-    ADD CONSTRAINT status_subscribers_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT status_subscribers_email_key UNIQUE (email);
 
 ALTER TABLE ONLY notify.system_notice_reads
     ADD CONSTRAINT system_notice_reads_pkey PRIMARY KEY (notice_id, user_id);
@@ -1035,10 +1035,10 @@ ALTER TABLE ONLY notify.telegram_link_codes
     ADD CONSTRAINT telegram_link_codes_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY notify.telegram_links
-    ADD CONSTRAINT telegram_links_chat_id_key UNIQUE (chat_id);
+    ADD CONSTRAINT telegram_links_pkey PRIMARY KEY (user_id);
 
 ALTER TABLE ONLY notify.telegram_links
-    ADD CONSTRAINT telegram_links_pkey PRIMARY KEY (user_id);
+    ADD CONSTRAINT telegram_links_chat_id_key UNIQUE (chat_id);
 
 ALTER TABLE ONLY notify.telegram_marks
     ADD CONSTRAINT telegram_marks_pkey PRIMARY KEY (user_id, mark);
@@ -1052,15 +1052,15 @@ ALTER TABLE ONLY notify.topic_prefs
 ALTER TABLE ONLY notify.watchlist_alerts
     ADD CONSTRAINT watchlist_alerts_pkey PRIMARY KEY (id);
 
-CREATE INDEX alert_fires_fired_idx ON notify.alert_fires USING btree (fired_at);
-
 CREATE INDEX alert_fires_user_fired_idx ON notify.alert_fires USING btree (user_id, fired_at DESC);
+
+CREATE INDEX alert_fires_fired_idx ON notify.alert_fires USING btree (fired_at);
 
 CREATE INDEX alert_owner_values_slot_idx ON notify.alert_owner_values USING btree (key, COALESCE(plan, ''::text), id DESC);
 
-CREATE INDEX alert_triggers_fired_idx ON notify.alert_triggers USING btree (fired_at);
-
 CREATE INDEX alert_triggers_user_fired_idx ON notify.alert_triggers USING btree (user_id, fired_at DESC);
+
+CREATE INDEX alert_triggers_fired_idx ON notify.alert_triggers USING btree (fired_at);
 
 CREATE INDEX alert_webhook_deliveries_due_idx ON notify.alert_webhook_deliveries USING btree (next_attempt_at) WHERE (status = 'pending'::text);
 
@@ -1076,11 +1076,11 @@ CREATE INDEX channel_targets_verified_idx ON notify.channel_targets USING btree 
 
 CREATE UNIQUE INDEX contact_policy_versions_approval_uq ON notify.contact_policy_versions USING btree (approval_id);
 
-CREATE INDEX deliveries_lease_idx ON notify.deliveries USING btree (lease_until) WHERE ((status = 'pending'::text) AND (lease_until IS NOT NULL));
-
 CREATE UNIQUE INDEX deliveries_notification_channel_idx ON notify.deliveries USING btree (notification_id, channel);
 
 CREATE INDEX deliveries_status_idx ON notify.deliveries USING btree (status, channel) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text]));
+
+CREATE INDEX deliveries_lease_idx ON notify.deliveries USING btree (lease_until) WHERE ((status = 'pending'::text) AND (lease_until IS NOT NULL));
 
 CREATE INDEX digest_holds_due_idx ON notify.digest_holds USING btree (user_id, hold_until) WHERE (summary_id IS NULL);
 
@@ -1094,11 +1094,11 @@ CREATE UNIQUE INDEX message_templates_approval_uq ON notify.message_templates US
 
 CREATE UNIQUE INDEX notices_approval_uq ON notify.notices USING btree (approval_id) WHERE (approval_id IS NOT NULL);
 
-CREATE INDEX notices_parent_idx ON notify.notices USING btree (parent_id) WHERE (parent_id IS NOT NULL);
-
 CREATE UNIQUE INDEX notices_publish_request_uq ON notify.notices USING btree (author_id, publish_client_request_id) WHERE (publish_client_request_id IS NOT NULL);
 
 CREATE INDEX notices_published_idx ON notify.notices USING btree (kind, published_at DESC) WHERE (status = 'published'::text);
+
+CREATE INDEX notices_parent_idx ON notify.notices USING btree (parent_id) WHERE (parent_id IS NOT NULL);
 
 CREATE INDEX notices_scope_idx ON notify.notices USING btree (asset, network) WHERE (asset IS NOT NULL);
 
@@ -1106,19 +1106,19 @@ CREATE UNIQUE INDEX notifications_source_dedupe_idx ON notify.notifications USIN
 
 CREATE INDEX notifications_user_created_idx ON notify.notifications USING btree (user_id, created_at DESC);
 
-CREATE INDEX price_alerts_expiry_active_idx ON notify.price_alerts USING btree (expires_at) WHERE ((status = ANY (ARRAY['active'::text, 'stopped'::text])) AND (expires_at IS NOT NULL));
+CREATE INDEX price_alerts_user_created_idx ON notify.price_alerts USING btree (user_id, created_at DESC);
 
 CREATE INDEX price_alerts_market_active_idx ON notify.price_alerts USING btree (market_id) WHERE (status = 'active'::text);
 
-CREATE INDEX price_alerts_user_created_idx ON notify.price_alerts USING btree (user_id, created_at DESC);
+CREATE INDEX price_alerts_expiry_active_idx ON notify.price_alerts USING btree (expires_at) WHERE ((status = ANY (ARRAY['active'::text, 'stopped'::text])) AND (expires_at IS NOT NULL));
 
 CREATE INDEX recipient_health_quarantined_idx ON notify.recipient_health USING btree (quarantined_at DESC) WHERE (quarantined_at IS NOT NULL);
 
 CREATE INDEX reconciliation_alert_feed_alert_idx ON notify.reconciliation_alert_feed USING btree (alert_id, sequence);
 
-CREATE INDEX status_deliveries_event_idx ON notify.status_deliveries USING btree (event);
-
 CREATE INDEX status_deliveries_subscriber_idx ON notify.status_deliveries USING btree (subscriber_id);
+
+CREATE INDEX status_deliveries_event_idx ON notify.status_deliveries USING btree (event);
 
 CREATE INDEX status_readings_observed_idx ON notify.status_readings USING btree (observed_at);
 
@@ -1130,11 +1130,11 @@ CREATE INDEX telegram_alerts_unsent_idx ON notify.telegram_alerts USING btree (c
 
 CREATE INDEX telegram_link_codes_digest_idx ON notify.telegram_link_codes USING btree (digest);
 
+CREATE INDEX watchlist_alerts_user_idx ON notify.watchlist_alerts USING btree (user_id, created_at DESC);
+
 CREATE INDEX watchlist_alerts_active_idx ON notify.watchlist_alerts USING btree (created_at) WHERE (status = 'active'::text);
 
 CREATE UNIQUE INDEX watchlist_alerts_one_follow_idx ON notify.watchlist_alerts USING btree (user_id, list_id, condition, target_price) WHERE (status = 'active'::text);
-
-CREATE INDEX watchlist_alerts_user_idx ON notify.watchlist_alerts USING btree (user_id, created_at DESC);
 
 CREATE TRIGGER channel_settings_history_append_only BEFORE DELETE OR UPDATE ON notify.channel_settings_history FOR EACH ROW EXECUTE FUNCTION notify.append_only();
 
@@ -1169,17 +1169,17 @@ ALTER TABLE ONLY notify.digest_holds
 ALTER TABLE ONLY notify.digest_holds
     ADD CONSTRAINT digest_holds_summary_id_fkey FOREIGN KEY (summary_id) REFERENCES notify.digest_summaries(id);
 
+ALTER TABLE ONLY notify.notices
+    ADD CONSTRAINT notices_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES notify.notices(id);
+
+ALTER TABLE ONLY notify.system_notice_reads
+    ADD CONSTRAINT system_notice_reads_notice_id_fkey FOREIGN KEY (notice_id) REFERENCES notify.system_notices(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY notify.status_deliveries
+    ADD CONSTRAINT status_deliveries_subscriber_id_fkey FOREIGN KEY (subscriber_id) REFERENCES notify.status_subscribers(id);
+
 ALTER TABLE ONLY notify.maintenance_moves
     ADD CONSTRAINT maintenance_moves_notice_id_fkey FOREIGN KEY (notice_id) REFERENCES notify.notices(id);
 
 ALTER TABLE ONLY notify.maintenance_reminders
     ADD CONSTRAINT maintenance_reminders_notice_id_fkey FOREIGN KEY (notice_id) REFERENCES notify.notices(id);
-
-ALTER TABLE ONLY notify.notices
-    ADD CONSTRAINT notices_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES notify.notices(id);
-
-ALTER TABLE ONLY notify.status_deliveries
-    ADD CONSTRAINT status_deliveries_subscriber_id_fkey FOREIGN KEY (subscriber_id) REFERENCES notify.status_subscribers(id);
-
-ALTER TABLE ONLY notify.system_notice_reads
-    ADD CONSTRAINT system_notice_reads_notice_id_fkey FOREIGN KEY (notice_id) REFERENCES notify.system_notices(id) ON DELETE CASCADE;

@@ -762,16 +762,16 @@ ALTER TABLE ONLY campaigns.code_batches
     ADD CONSTRAINT code_batches_reference_uq UNIQUE (campaign_id, reference);
 
 ALTER TABLE ONLY campaigns.code_publications
-    ADD CONSTRAINT code_publications_batch_id_key UNIQUE (batch_id);
-
-ALTER TABLE ONLY campaigns.code_publications
     ADD CONSTRAINT code_publications_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY campaigns.competition_entries
-    ADD CONSTRAINT competition_entries_one_seat UNIQUE (campaign_id, seat);
+ALTER TABLE ONLY campaigns.code_publications
+    ADD CONSTRAINT code_publications_batch_id_key UNIQUE (batch_id);
 
 ALTER TABLE ONLY campaigns.competition_entries
     ADD CONSTRAINT competition_entries_pkey PRIMARY KEY (campaign_id, account_id);
+
+ALTER TABLE ONLY campaigns.competition_entries
+    ADD CONSTRAINT competition_entries_one_seat UNIQUE (campaign_id, seat);
 
 ALTER TABLE ONLY campaigns.competition_fills
     ADD CONSTRAINT competition_fills_pkey PRIMARY KEY (campaign_id, venue_id, venue_account, fill_id);
@@ -801,19 +801,19 @@ ALTER TABLE ONLY campaigns.draw_seeds
     ADD CONSTRAINT draw_seeds_pkey PRIMARY KEY (campaign_id);
 
 ALTER TABLE ONLY campaigns.drop_claims
-    ADD CONSTRAINT drop_claims_one_per_account UNIQUE (drop_id, account_id);
+    ADD CONSTRAINT drop_claims_pkey PRIMARY KEY (claim_key);
 
 ALTER TABLE ONLY campaigns.drop_claims
-    ADD CONSTRAINT drop_claims_pkey PRIMARY KEY (claim_key);
+    ADD CONSTRAINT drop_claims_one_per_account UNIQUE (drop_id, account_id);
 
 ALTER TABLE ONLY campaigns.drops
     ADD CONSTRAINT drops_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY campaigns.eligibility_reviews
-    ADD CONSTRAINT eligibility_reviews_one_per_account UNIQUE (campaign_id, account_id);
+    ADD CONSTRAINT eligibility_reviews_pkey PRIMARY KEY (review_key);
 
 ALTER TABLE ONLY campaigns.eligibility_reviews
-    ADD CONSTRAINT eligibility_reviews_pkey PRIMARY KEY (review_key);
+    ADD CONSTRAINT eligibility_reviews_one_per_account UNIQUE (campaign_id, account_id);
 
 ALTER TABLE ONLY campaigns.export_jobs
     ADD CONSTRAINT export_jobs_pkey PRIMARY KEY (id);
@@ -837,10 +837,10 @@ ALTER TABLE ONLY campaigns.lock_progress
     ADD CONSTRAINT lock_progress_pkey PRIMARY KEY (reward_key, event_id);
 
 ALTER TABLE ONLY campaigns.participations
-    ADD CONSTRAINT participations_one_per_account UNIQUE (campaign_id, account_id);
+    ADD CONSTRAINT participations_pkey PRIMARY KEY (participation_key);
 
 ALTER TABLE ONLY campaigns.participations
-    ADD CONSTRAINT participations_pkey PRIMARY KEY (participation_key);
+    ADD CONSTRAINT participations_one_per_account UNIQUE (campaign_id, account_id);
 
 ALTER TABLE ONLY campaigns.pool_day_shares
     ADD CONSTRAINT pool_day_shares_pkey PRIMARY KEY (campaign_id, day, account_id);
@@ -861,16 +861,16 @@ ALTER TABLE ONLY campaigns.referral_invitees
     ADD CONSTRAINT referral_invitees_pkey PRIMARY KEY (invitee_id);
 
 ALTER TABLE ONLY campaigns.reward_intents
-    ADD CONSTRAINT reward_intents_one_per_period UNIQUE (campaign_id, account_id, period);
-
-ALTER TABLE ONLY campaigns.reward_intents
     ADD CONSTRAINT reward_intents_pkey PRIMARY KEY (reward_key);
 
-ALTER TABLE ONLY campaigns.reward_payments
-    ADD CONSTRAINT reward_payments_chain_tx_key UNIQUE (chain_tx);
+ALTER TABLE ONLY campaigns.reward_intents
+    ADD CONSTRAINT reward_intents_one_per_period UNIQUE (campaign_id, account_id, period);
 
 ALTER TABLE ONLY campaigns.reward_payments
     ADD CONSTRAINT reward_payments_pkey PRIMARY KEY (reward_key);
+
+ALTER TABLE ONLY campaigns.reward_payments
+    ADD CONSTRAINT reward_payments_chain_tx_key UNIQUE (chain_tx);
 
 ALTER TABLE ONLY campaigns.risk_actions
     ADD CONSTRAINT risk_actions_pkey PRIMARY KEY (id);
@@ -900,13 +900,13 @@ ALTER TABLE ONLY campaigns.voucher_attempts
     ADD CONSTRAINT voucher_attempts_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY campaigns.vouchers
-    ADD CONSTRAINT vouchers_code_uq UNIQUE (campaign_id, code);
+    ADD CONSTRAINT vouchers_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY campaigns.vouchers
     ADD CONSTRAINT vouchers_issue_key_key UNIQUE (issue_key);
 
 ALTER TABLE ONLY campaigns.vouchers
-    ADD CONSTRAINT vouchers_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT vouchers_code_uq UNIQUE (campaign_id, code);
 
 ALTER TABLE ONLY campaigns.welcome_accounts
     ADD CONSTRAINT welcome_accounts_pkey PRIMARY KEY (account_id);
@@ -928,9 +928,9 @@ CREATE INDEX drop_claims_account_idx ON campaigns.drop_claims USING btree (accou
 
 CREATE INDEX eligibility_reviews_queue_idx ON campaigns.eligibility_reviews USING btree (state, created_at);
 
-CREATE INDEX export_jobs_campaign_idx ON campaigns.export_jobs USING btree (campaign_id, requested_at DESC);
-
 CREATE INDEX export_jobs_key_idx ON campaigns.export_jobs USING btree (export_key, requested_at DESC);
+
+CREATE INDEX export_jobs_campaign_idx ON campaigns.export_jobs USING btree (campaign_id, requested_at DESC);
 
 CREATE INDEX fee_rebate_accruals_voucher_idx ON campaigns.fee_rebate_accruals USING btree (voucher_id, sequence);
 
@@ -942,7 +942,7 @@ CREATE INDEX redemption_attempts_key_idx ON campaigns.redemption_attempts USING 
 
 CREATE INDEX referral_invitees_referrer_idx ON campaigns.referral_invitees USING btree (referrer_id, attached_at, invitee_id);
 
-CREATE INDEX reward_intents_account_idx ON campaigns.reward_intents USING btree (campaign_id, account_id, created_at);
+CREATE INDEX reward_intents_open_idx ON campaigns.reward_intents USING btree (state, last_attempt_at) WHERE (state = ANY (ARRAY['qualified'::text, 'posting'::text, 'pending_funding'::text, 'pending_retry'::text, 'unknown'::text]));
 
 CREATE INDEX reward_intents_campaign_idx ON campaigns.reward_intents USING btree (campaign_id, state);
 
@@ -950,13 +950,13 @@ CREATE INDEX reward_intents_held_idx ON campaigns.reward_intents USING btree (ho
 
 CREATE INDEX reward_intents_locked_idx ON campaigns.reward_intents USING btree (lock_until) WHERE (state = ANY (ARRAY['locked'::text, 'settling'::text]));
 
-CREATE INDEX reward_intents_open_idx ON campaigns.reward_intents USING btree (state, last_attempt_at) WHERE (state = ANY (ARRAY['qualified'::text, 'posting'::text, 'pending_funding'::text, 'pending_retry'::text, 'unknown'::text]));
+CREATE INDEX reward_intents_account_idx ON campaigns.reward_intents USING btree (campaign_id, account_id, created_at);
 
 CREATE INDEX reward_payments_open_idx ON campaigns.reward_payments USING btree (state) WHERE (state = ANY (ARRAY['sending'::text, 'sent'::text]));
 
-CREATE INDEX risk_actions_account_idx ON campaigns.risk_actions USING btree (account_id, created_at);
-
 CREATE UNIQUE INDEX risk_actions_once_idx ON campaigns.risk_actions USING btree (action, reward_key) WHERE (reward_key IS NOT NULL);
+
+CREATE INDEX risk_actions_account_idx ON campaigns.risk_actions USING btree (account_id, created_at);
 
 CREATE INDEX risk_signals_account_idx ON campaigns.risk_signals USING btree (account_id);
 
@@ -966,11 +966,7 @@ CREATE INDEX voucher_attempts_account_idx ON campaigns.voucher_attempts USING bt
 
 CREATE INDEX voucher_attempts_source_idx ON campaigns.voucher_attempts USING btree (source, at) WHERE (source IS NOT NULL);
 
-CREATE INDEX vouchers_batch_idx ON campaigns.vouchers USING btree (batch_id) WHERE (batch_id IS NOT NULL);
-
 CREATE INDEX vouchers_campaign_idx ON campaigns.vouchers USING btree (campaign_id, created_at);
-
-CREATE UNIQUE INDEX vouchers_code_hash_uq ON campaigns.vouchers USING btree (code_hash);
 
 CREATE INDEX vouchers_code_idx ON campaigns.vouchers USING btree (code);
 
@@ -978,20 +974,78 @@ CREATE INDEX vouchers_owner_idx ON campaigns.vouchers USING btree (claimed_by, c
 
 CREATE INDEX vouchers_use_by_idx ON campaigns.vouchers USING btree (use_by) WHERE (state = ANY (ARRAY['claimed'::text, 'partially_used'::text, 'used'::text]));
 
+CREATE UNIQUE INDEX vouchers_code_hash_uq ON campaigns.vouchers USING btree (code_hash);
+
+CREATE INDEX vouchers_batch_idx ON campaigns.vouchers USING btree (batch_id) WHERE (batch_id IS NOT NULL);
+
+ALTER TABLE ONLY campaigns.drops
+    ADD CONSTRAINT drops_season_id_fkey FOREIGN KEY (season_id) REFERENCES campaigns.seasons(id);
+
+ALTER TABLE ONLY campaigns.drop_claims
+    ADD CONSTRAINT drop_claims_drop_id_fkey FOREIGN KEY (drop_id) REFERENCES campaigns.drops(id);
+
+ALTER TABLE ONLY campaigns.participations
+    ADD CONSTRAINT participations_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.eligibility_reviews
+    ADD CONSTRAINT eligibility_reviews_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.task_progress
+    ADD CONSTRAINT task_progress_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.task_completions
+    ADD CONSTRAINT task_completions_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.reward_intents
+    ADD CONSTRAINT reward_intents_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.redemption_attempts
+    ADD CONSTRAINT redemption_attempts_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
+
+ALTER TABLE ONLY campaigns.lock_progress
+    ADD CONSTRAINT lock_progress_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
+
 ALTER TABLE ONLY campaigns.campaign_changes
     ADD CONSTRAINT campaign_changes_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
 
 ALTER TABLE ONLY campaigns.campaign_revisions
     ADD CONSTRAINT campaign_revisions_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
 
+ALTER TABLE ONLY campaigns.vouchers
+    ADD CONSTRAINT vouchers_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.vouchers
+    ADD CONSTRAINT vouchers_revision_fk FOREIGN KEY (campaign_id, revision) REFERENCES campaigns.campaign_revisions(campaign_id, revision);
+
+ALTER TABLE ONLY campaigns.welcome_accounts
+    ADD CONSTRAINT welcome_accounts_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.fee_saver_uses
+    ADD CONSTRAINT fee_saver_uses_voucher_id_fkey FOREIGN KEY (voucher_id) REFERENCES campaigns.vouchers(id);
+
 ALTER TABLE ONLY campaigns.code_batches
     ADD CONSTRAINT code_batches_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.vouchers
+    ADD CONSTRAINT vouchers_batch_fk FOREIGN KEY (batch_id) REFERENCES campaigns.code_batches(id);
 
 ALTER TABLE ONLY campaigns.code_publications
     ADD CONSTRAINT code_publications_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES campaigns.code_batches(id);
 
 ALTER TABLE ONLY campaigns.code_publications
     ADD CONSTRAINT code_publications_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.export_jobs
+    ADD CONSTRAINT export_jobs_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.reward_payments
+    ADD CONSTRAINT reward_payments_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
+
+ALTER TABLE ONLY campaigns.referral_invitees
+    ADD CONSTRAINT referral_invitees_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.referral_events
+    ADD CONSTRAINT referral_events_invitee_id_fkey FOREIGN KEY (invitee_id) REFERENCES campaigns.referral_invitees(invitee_id);
 
 ALTER TABLE ONLY campaigns.competition_entries
     ADD CONSTRAINT competition_entries_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
@@ -1005,71 +1059,29 @@ ALTER TABLE ONLY campaigns.competition_milestones
 ALTER TABLE ONLY campaigns.competition_settlements
     ADD CONSTRAINT competition_settlements_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
 
+ALTER TABLE ONLY campaigns.draw_seeds
+    ADD CONSTRAINT draw_seeds_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.draw_reads
+    ADD CONSTRAINT draw_reads_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+
+ALTER TABLE ONLY campaigns.draw_chances
+    ADD CONSTRAINT draw_chances_campaign_id_account_id_fkey FOREIGN KEY (campaign_id, account_id) REFERENCES campaigns.draw_reads(campaign_id, account_id);
+
 ALTER TABLE ONLY campaigns.distribution_runs
     ADD CONSTRAINT distribution_runs_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
 
 ALTER TABLE ONLY campaigns.distribution_standings
     ADD CONSTRAINT distribution_standings_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.distribution_runs(campaign_id);
 
-ALTER TABLE ONLY campaigns.draw_chances
-    ADD CONSTRAINT draw_chances_campaign_id_account_id_fkey FOREIGN KEY (campaign_id, account_id) REFERENCES campaigns.draw_reads(campaign_id, account_id);
-
-ALTER TABLE ONLY campaigns.draw_reads
-    ADD CONSTRAINT draw_reads_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.draw_seeds
-    ADD CONSTRAINT draw_seeds_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.drop_claims
-    ADD CONSTRAINT drop_claims_drop_id_fkey FOREIGN KEY (drop_id) REFERENCES campaigns.drops(id);
-
-ALTER TABLE ONLY campaigns.drops
-    ADD CONSTRAINT drops_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.drops
-    ADD CONSTRAINT drops_season_id_fkey FOREIGN KEY (season_id) REFERENCES campaigns.seasons(id);
-
-ALTER TABLE ONLY campaigns.eligibility_reviews
-    ADD CONSTRAINT eligibility_reviews_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.export_jobs
-    ADD CONSTRAINT export_jobs_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.fee_rebate_accruals
-    ADD CONSTRAINT fee_rebate_accruals_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
-
-ALTER TABLE ONLY campaigns.fee_rebate_accruals
-    ADD CONSTRAINT fee_rebate_accruals_voucher_id_fkey FOREIGN KEY (voucher_id) REFERENCES campaigns.vouchers(id);
-
-ALTER TABLE ONLY campaigns.fee_saver_uses
-    ADD CONSTRAINT fee_saver_uses_voucher_id_fkey FOREIGN KEY (voucher_id) REFERENCES campaigns.vouchers(id);
-
-ALTER TABLE ONLY campaigns.lock_progress
-    ADD CONSTRAINT lock_progress_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
-
-ALTER TABLE ONLY campaigns.participations
-    ADD CONSTRAINT participations_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+ALTER TABLE ONLY campaigns.pool_days
+    ADD CONSTRAINT pool_days_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
 
 ALTER TABLE ONLY campaigns.pool_day_shares
     ADD CONSTRAINT pool_day_shares_campaign_id_day_fkey FOREIGN KEY (campaign_id, day) REFERENCES campaigns.pool_days(campaign_id, day);
 
-ALTER TABLE ONLY campaigns.pool_days
-    ADD CONSTRAINT pool_days_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.redemption_attempts
-    ADD CONSTRAINT redemption_attempts_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
-
-ALTER TABLE ONLY campaigns.referral_events
-    ADD CONSTRAINT referral_events_invitee_id_fkey FOREIGN KEY (invitee_id) REFERENCES campaigns.referral_invitees(invitee_id);
-
-ALTER TABLE ONLY campaigns.referral_invitees
-    ADD CONSTRAINT referral_invitees_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.reward_intents
-    ADD CONSTRAINT reward_intents_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.reward_payments
-    ADD CONSTRAINT reward_payments_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
+ALTER TABLE ONLY campaigns.risk_appeals
+    ADD CONSTRAINT risk_appeals_account_id_fkey FOREIGN KEY (account_id) REFERENCES campaigns.risk_cases(account_id);
 
 ALTER TABLE ONLY campaigns.risk_actions
     ADD CONSTRAINT risk_actions_account_id_fkey FOREIGN KEY (account_id) REFERENCES campaigns.risk_cases(account_id);
@@ -1077,26 +1089,14 @@ ALTER TABLE ONLY campaigns.risk_actions
 ALTER TABLE ONLY campaigns.risk_actions
     ADD CONSTRAINT risk_actions_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
 
-ALTER TABLE ONLY campaigns.risk_appeals
-    ADD CONSTRAINT risk_appeals_account_id_fkey FOREIGN KEY (account_id) REFERENCES campaigns.risk_cases(account_id);
-
 ALTER TABLE ONLY campaigns.risk_reclaims
     ADD CONSTRAINT risk_reclaims_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
 
-ALTER TABLE ONLY campaigns.task_completions
-    ADD CONSTRAINT task_completions_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+ALTER TABLE ONLY campaigns.fee_rebate_accruals
+    ADD CONSTRAINT fee_rebate_accruals_voucher_id_fkey FOREIGN KEY (voucher_id) REFERENCES campaigns.vouchers(id);
 
-ALTER TABLE ONLY campaigns.task_progress
-    ADD CONSTRAINT task_progress_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+ALTER TABLE ONLY campaigns.fee_rebate_accruals
+    ADD CONSTRAINT fee_rebate_accruals_reward_key_fkey FOREIGN KEY (reward_key) REFERENCES campaigns.reward_intents(reward_key);
 
-ALTER TABLE ONLY campaigns.vouchers
-    ADD CONSTRAINT vouchers_batch_fk FOREIGN KEY (batch_id) REFERENCES campaigns.code_batches(id);
-
-ALTER TABLE ONLY campaigns.vouchers
-    ADD CONSTRAINT vouchers_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
-
-ALTER TABLE ONLY campaigns.vouchers
-    ADD CONSTRAINT vouchers_revision_fk FOREIGN KEY (campaign_id, revision) REFERENCES campaigns.campaign_revisions(campaign_id, revision);
-
-ALTER TABLE ONLY campaigns.welcome_accounts
-    ADD CONSTRAINT welcome_accounts_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);
+ALTER TABLE ONLY campaigns.drops
+    ADD CONSTRAINT drops_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns.campaigns(id);

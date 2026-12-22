@@ -244,10 +244,10 @@ ALTER TABLE ONLY indexer.explorer_tx_seen
     ADD CONSTRAINT explorer_tx_seen_pkey PRIMARY KEY (chain_id, hash);
 
 ALTER TABLE ONLY indexer.explorer_txs
-    ADD CONSTRAINT explorer_txs_index_uq UNIQUE (chain_id, block_hash, tx_index);
+    ADD CONSTRAINT explorer_txs_pkey PRIMARY KEY (chain_id, hash);
 
 ALTER TABLE ONLY indexer.explorer_txs
-    ADD CONSTRAINT explorer_txs_pkey PRIMARY KEY (chain_id, hash);
+    ADD CONSTRAINT explorer_txs_index_uq UNIQUE (chain_id, block_hash, tx_index);
 
 ALTER TABLE ONLY indexer.fills
     ADD CONSTRAINT fills_pkey PRIMARY KEY (chain_id, block_hash, log_index);
@@ -289,32 +289,41 @@ CREATE INDEX explorer_transfers_to ON indexer.explorer_transfers USING btree (ch
 
 CREATE INDEX explorer_transfers_token ON indexer.explorer_transfers USING btree (chain_id, token);
 
+CREATE INDEX explorer_txs_sender_nonce ON indexer.explorer_txs USING btree (chain_id, from_address, nonce);
+
 CREATE INDEX explorer_txs_recipient ON indexer.explorer_txs USING btree (chain_id, to_address);
 
-CREATE INDEX explorer_txs_sender_nonce ON indexer.explorer_txs USING btree (chain_id, from_address, nonce);
+CREATE INDEX fills_market_idx ON indexer.fills USING btree (chain_id, market, block_height DESC, log_index DESC);
 
 CREATE INDEX fills_height_idx ON indexer.fills USING btree (chain_id, block_height);
 
 CREATE INDEX fills_maker_idx ON indexer.fills USING btree (chain_id, maker, block_height DESC);
 
-CREATE INDEX fills_market_idx ON indexer.fills USING btree (chain_id, market, block_height DESC, log_index DESC);
-
 CREATE INDEX fills_taker_idx ON indexer.fills USING btree (chain_id, taker, block_height DESC);
 
-CREATE INDEX positions_account_idx ON indexer.positions USING btree (chain_id, account, block_height DESC);
-
 CREATE INDEX positions_current_idx ON indexer.positions USING btree (chain_id, market, account, block_height DESC);
+
+CREATE INDEX positions_account_idx ON indexer.positions USING btree (chain_id, account, block_height DESC);
 
 CREATE INDEX positions_height_idx ON indexer.positions USING btree (chain_id, block_height);
 
 ALTER TABLE ONLY indexer.explorer_block_facts
     ADD CONSTRAINT explorer_block_facts_block_fk FOREIGN KEY (chain_id, hash) REFERENCES indexer.blocks(chain_id, hash) ON DELETE CASCADE;
 
-ALTER TABLE ONLY indexer.explorer_block_traces
-    ADD CONSTRAINT explorer_block_traces_block_fk FOREIGN KEY (chain_id, block_hash) REFERENCES indexer.blocks(chain_id, hash) ON DELETE CASCADE;
+ALTER TABLE ONLY indexer.explorer_txs
+    ADD CONSTRAINT explorer_txs_block_fk FOREIGN KEY (chain_id, block_hash) REFERENCES indexer.blocks(chain_id, hash) ON DELETE CASCADE;
+
+ALTER TABLE ONLY indexer.explorer_tx_logs
+    ADD CONSTRAINT explorer_tx_logs_tx_fk FOREIGN KEY (chain_id, tx_hash) REFERENCES indexer.explorer_txs(chain_id, hash) ON DELETE CASCADE;
+
+ALTER TABLE ONLY indexer.explorer_transfers
+    ADD CONSTRAINT explorer_transfers_log_fk FOREIGN KEY (chain_id, tx_hash, log_index) REFERENCES indexer.explorer_tx_logs(chain_id, tx_hash, log_index) ON DELETE CASCADE;
 
 ALTER TABLE ONLY indexer.explorer_internal_txs
     ADD CONSTRAINT explorer_internal_txs_tx_fk FOREIGN KEY (chain_id, tx_hash) REFERENCES indexer.explorer_txs(chain_id, hash) ON DELETE CASCADE;
+
+ALTER TABLE ONLY indexer.explorer_block_traces
+    ADD CONSTRAINT explorer_block_traces_block_fk FOREIGN KEY (chain_id, block_hash) REFERENCES indexer.blocks(chain_id, hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY indexer.explorer_pools
     ADD CONSTRAINT explorer_pools_log_fk FOREIGN KEY (chain_id, tx_hash, log_index) REFERENCES indexer.explorer_tx_logs(chain_id, tx_hash, log_index) ON DELETE CASCADE;
@@ -324,12 +333,3 @@ ALTER TABLE ONLY indexer.explorer_swaps
 
 ALTER TABLE ONLY indexer.explorer_syncs
     ADD CONSTRAINT explorer_syncs_log_fk FOREIGN KEY (chain_id, tx_hash, log_index) REFERENCES indexer.explorer_tx_logs(chain_id, tx_hash, log_index) ON DELETE CASCADE;
-
-ALTER TABLE ONLY indexer.explorer_transfers
-    ADD CONSTRAINT explorer_transfers_log_fk FOREIGN KEY (chain_id, tx_hash, log_index) REFERENCES indexer.explorer_tx_logs(chain_id, tx_hash, log_index) ON DELETE CASCADE;
-
-ALTER TABLE ONLY indexer.explorer_tx_logs
-    ADD CONSTRAINT explorer_tx_logs_tx_fk FOREIGN KEY (chain_id, tx_hash) REFERENCES indexer.explorer_txs(chain_id, hash) ON DELETE CASCADE;
-
-ALTER TABLE ONLY indexer.explorer_txs
-    ADD CONSTRAINT explorer_txs_block_fk FOREIGN KEY (chain_id, block_hash) REFERENCES indexer.blocks(chain_id, hash) ON DELETE CASCADE;

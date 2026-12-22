@@ -3586,25 +3586,25 @@ ALTER TABLE ONLY bank.api_move_quotes
     ADD CONSTRAINT api_move_quotes_pkey PRIMARY KEY (quote_id);
 
 ALTER TABLE ONLY bank.api_moves
-    ADD CONSTRAINT api_moves_partner_key_key UNIQUE (partner_key);
-
-ALTER TABLE ONLY bank.api_moves
     ADD CONSTRAINT api_moves_pkey PRIMARY KEY (user_id, dedupe_id);
 
+ALTER TABLE ONLY bank.api_moves
+    ADD CONSTRAINT api_moves_partner_key_key UNIQUE (partner_key);
+
 ALTER TABLE ONLY bank.api_payments
-    ADD CONSTRAINT api_payments_key_uq UNIQUE (user_id, idempotency_key);
+    ADD CONSTRAINT api_payments_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.api_payments
     ADD CONSTRAINT api_payments_partner_key_key UNIQUE (partner_key);
 
 ALTER TABLE ONLY bank.api_payments
-    ADD CONSTRAINT api_payments_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY bank.api_transfer_events
-    ADD CONSTRAINT api_transfer_events_once_uq UNIQUE (payment_id, version);
+    ADD CONSTRAINT api_payments_key_uq UNIQUE (user_id, idempotency_key);
 
 ALTER TABLE ONLY bank.api_transfer_events
     ADD CONSTRAINT api_transfer_events_pkey PRIMARY KEY (event_id);
+
+ALTER TABLE ONLY bank.api_transfer_events
+    ADD CONSTRAINT api_transfer_events_once_uq UNIQUE (payment_id, version);
 
 ALTER TABLE ONLY bank.api_webhook_deliveries
     ADD CONSTRAINT api_webhook_deliveries_pkey PRIMARY KEY (event_id, endpoint_id);
@@ -3613,10 +3613,10 @@ ALTER TABLE ONLY bank.api_webhook_endpoints
     ADD CONSTRAINT api_webhook_endpoints_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.asset_pause_history
-    ADD CONSTRAINT asset_pause_history_change_key_uq UNIQUE (change_key);
+    ADD CONSTRAINT asset_pause_history_pkey PRIMARY KEY (asset_id, revision);
 
 ALTER TABLE ONLY bank.asset_pause_history
-    ADD CONSTRAINT asset_pause_history_pkey PRIMARY KEY (asset_id, revision);
+    ADD CONSTRAINT asset_pause_history_change_key_uq UNIQUE (change_key);
 
 ALTER TABLE ONLY bank.asset_pauses
     ADD CONSTRAINT asset_pauses_pkey PRIMARY KEY (asset_id);
@@ -3649,16 +3649,16 @@ ALTER TABLE ONLY bank.bill_split_parts
     ADD CONSTRAINT bill_split_parts_pkey PRIMARY KEY (split_id, "position");
 
 ALTER TABLE ONLY bank.bill_split_parts
-    ADD CONSTRAINT bill_split_parts_request_uq UNIQUE (request_id);
-
-ALTER TABLE ONLY bank.bill_split_parts
     ADD CONSTRAINT bill_split_parts_user_uq UNIQUE (split_id, user_id);
 
-ALTER TABLE ONLY bank.bill_splits
-    ADD CONSTRAINT bill_splits_idem_uq UNIQUE (payee_user_id, idempotency_key);
+ALTER TABLE ONLY bank.bill_split_parts
+    ADD CONSTRAINT bill_split_parts_request_uq UNIQUE (request_id);
 
 ALTER TABLE ONLY bank.bill_splits
     ADD CONSTRAINT bill_splits_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY bank.bill_splits
+    ADD CONSTRAINT bill_splits_idem_uq UNIQUE (payee_user_id, idempotency_key);
 
 ALTER TABLE ONLY bank.bills_pots
     ADD CONSTRAINT bills_pots_pkey PRIMARY KEY (user_id, asset_id);
@@ -3676,10 +3676,10 @@ ALTER TABLE ONLY bank.business_accounting_connections
     ADD CONSTRAINT business_accounting_connections_pkey PRIMARY KEY (account_id);
 
 ALTER TABLE ONLY bank.business_accounts
-    ADD CONSTRAINT business_accounts_id_asset_key UNIQUE (id, asset_id);
+    ADD CONSTRAINT business_accounts_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_accounts
-    ADD CONSTRAINT business_accounts_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT business_accounts_id_asset_key UNIQUE (id, asset_id);
 
 ALTER TABLE ONLY bank.business_advisors
     ADD CONSTRAINT business_advisors_pkey PRIMARY KEY (account_id, user_id);
@@ -3697,7 +3697,7 @@ ALTER TABLE ONLY bank.business_bill_limits
     ADD CONSTRAINT business_bill_limits_pkey PRIMARY KEY (account_id);
 
 ALTER TABLE ONLY bank.business_bill_payments
-    ADD CONSTRAINT business_bill_payments_attempt_uq UNIQUE (bill_id, attempt);
+    ADD CONSTRAINT business_bill_payments_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_bill_payments
     ADD CONSTRAINT business_bill_payments_partner_key_key UNIQUE (partner_key);
@@ -3706,13 +3706,13 @@ ALTER TABLE ONLY bank.business_bill_payments
     ADD CONSTRAINT business_bill_payments_partner_move_id_key UNIQUE (partner_move_id);
 
 ALTER TABLE ONLY bank.business_bill_payments
-    ADD CONSTRAINT business_bill_payments_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY bank.business_bill_payments
     ADD CONSTRAINT business_bill_payments_return_key_key UNIQUE (return_key);
 
 ALTER TABLE ONLY bank.business_bill_payments
     ADD CONSTRAINT business_bill_payments_return_move_id_key UNIQUE (return_move_id);
+
+ALTER TABLE ONLY bank.business_bill_payments
+    ADD CONSTRAINT business_bill_payments_attempt_uq UNIQUE (bill_id, attempt);
 
 ALTER TABLE ONLY bank.business_bill_splits
     ADD CONSTRAINT business_bill_splits_pkey PRIMARY KEY (payment_id, line);
@@ -3730,19 +3730,19 @@ ALTER TABLE ONLY bank.business_bulk_lines
     ADD CONSTRAINT business_bulk_lines_pkey PRIMARY KEY (run_id, line);
 
 ALTER TABLE ONLY bank.business_bulk_runs
-    ADD CONSTRAINT business_bulk_runs_partner_key_key UNIQUE (partner_key);
+    ADD CONSTRAINT business_bulk_runs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_bulk_runs
-    ADD CONSTRAINT business_bulk_runs_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT business_bulk_runs_partner_key_key UNIQUE (partner_key);
 
 ALTER TABLE ONLY bank.business_card_limit_requests
     ADD CONSTRAINT business_card_limit_requests_pkey PRIMARY KEY (purchase_id);
 
 ALTER TABLE ONLY bank.business_card_purchases
-    ADD CONSTRAINT business_card_purchases_partner_key_key UNIQUE (partner_key);
+    ADD CONSTRAINT business_card_purchases_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_card_purchases
-    ADD CONSTRAINT business_card_purchases_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT business_card_purchases_partner_key_key UNIQUE (partner_key);
 
 ALTER TABLE ONLY bank.business_cards
     ADD CONSTRAINT business_cards_pkey PRIMARY KEY (id);
@@ -3757,10 +3757,10 @@ ALTER TABLE ONLY bank.business_contractor_batch_lines
     ADD CONSTRAINT business_contractor_batch_lines_pkey PRIMARY KEY (batch_id, invoice_id);
 
 ALTER TABLE ONLY bank.business_contractor_batches
-    ADD CONSTRAINT business_contractor_batches_partner_key_key UNIQUE (partner_key);
+    ADD CONSTRAINT business_contractor_batches_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_contractor_batches
-    ADD CONSTRAINT business_contractor_batches_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT business_contractor_batches_partner_key_key UNIQUE (partner_key);
 
 ALTER TABLE ONLY bank.business_contractor_invites
     ADD CONSTRAINT business_contractor_invites_pkey PRIMARY KEY (id);
@@ -3781,13 +3781,13 @@ ALTER TABLE ONLY bank.business_crypto_payroll_members
     ADD CONSTRAINT business_crypto_payroll_members_pkey PRIMARY KEY (payroll_id, contractor_id);
 
 ALTER TABLE ONLY bank.business_crypto_payroll_runs
-    ADD CONSTRAINT business_crypto_payroll_runs_payroll_id_period_key UNIQUE (payroll_id, period);
-
-ALTER TABLE ONLY bank.business_crypto_payroll_runs
     ADD CONSTRAINT business_crypto_payroll_runs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_crypto_payroll_runs
     ADD CONSTRAINT business_crypto_payroll_runs_run_key_key UNIQUE (run_key);
+
+ALTER TABLE ONLY bank.business_crypto_payroll_runs
+    ADD CONSTRAINT business_crypto_payroll_runs_payroll_id_period_key UNIQUE (payroll_id, period);
 
 ALTER TABLE ONLY bank.business_crypto_payrolls
     ADD CONSTRAINT business_crypto_payrolls_pkey PRIMARY KEY (id);
@@ -3826,22 +3826,22 @@ ALTER TABLE ONLY bank.business_payment_rules
     ADD CONSTRAINT business_payment_rules_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_payments
+    ADD CONSTRAINT business_payments_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY bank.business_payments
     ADD CONSTRAINT business_payments_partner_key_key UNIQUE (partner_key);
 
 ALTER TABLE ONLY bank.business_payments
     ADD CONSTRAINT business_payments_partner_move_id_key UNIQUE (partner_move_id);
 
-ALTER TABLE ONLY bank.business_payments
-    ADD CONSTRAINT business_payments_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY bank.business_payroll_lines
     ADD CONSTRAINT business_payroll_lines_pkey PRIMARY KEY (payroll_id, to_space_id);
 
 ALTER TABLE ONLY bank.business_payroll_runs
-    ADD CONSTRAINT business_payroll_runs_ledger_tx_id_key UNIQUE (ledger_tx_id);
+    ADD CONSTRAINT business_payroll_runs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_payroll_runs
-    ADD CONSTRAINT business_payroll_runs_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT business_payroll_runs_ledger_tx_id_key UNIQUE (ledger_tx_id);
 
 ALTER TABLE ONLY bank.business_payroll_wallet_offers
     ADD CONSTRAINT business_payroll_wallet_offers_pkey PRIMARY KEY (id);
@@ -3859,10 +3859,10 @@ ALTER TABLE ONLY bank.business_receipts
     ADD CONSTRAINT business_receipts_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_reimbursements
-    ADD CONSTRAINT business_reimbursements_partner_key_key UNIQUE (partner_key);
+    ADD CONSTRAINT business_reimbursements_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.business_reimbursements
-    ADD CONSTRAINT business_reimbursements_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT business_reimbursements_partner_key_key UNIQUE (partner_key);
 
 ALTER TABLE ONLY bank.card_3ds_challenges
     ADD CONSTRAINT card_3ds_challenges_pkey PRIMARY KEY (id);
@@ -3880,10 +3880,10 @@ ALTER TABLE ONLY bank.card_bulk_batches
     ADD CONSTRAINT card_bulk_batches_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.card_bulk_cards
-    ADD CONSTRAINT card_bulk_cards_card_id_key UNIQUE (card_id);
+    ADD CONSTRAINT card_bulk_cards_pkey PRIMARY KEY (batch_id, row_no);
 
 ALTER TABLE ONLY bank.card_bulk_cards
-    ADD CONSTRAINT card_bulk_cards_pkey PRIMARY KEY (batch_id, row_no);
+    ADD CONSTRAINT card_bulk_cards_card_id_key UNIQUE (card_id);
 
 ALTER TABLE ONLY bank.card_cardholders
     ADD CONSTRAINT card_cardholders_pkey PRIMARY KEY (id);
@@ -3904,22 +3904,22 @@ ALTER TABLE ONLY bank.card_conversions
     ADD CONSTRAINT card_conversions_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.card_dispute_events
-    ADD CONSTRAINT card_dispute_events_event_key_key UNIQUE (event_key);
+    ADD CONSTRAINT card_dispute_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.card_dispute_events
-    ADD CONSTRAINT card_dispute_events_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT card_dispute_events_event_key_key UNIQUE (event_key);
 
 ALTER TABLE ONLY bank.card_dispute_events
     ADD CONSTRAINT card_dispute_events_seq UNIQUE (dispute_id, sequence);
 
 ALTER TABLE ONLY bank.card_disputes
-    ADD CONSTRAINT card_disputes_authorization_id_key UNIQUE (authorization_id);
+    ADD CONSTRAINT card_disputes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.card_disputes
     ADD CONSTRAINT card_disputes_case_key_key UNIQUE (case_key);
 
 ALTER TABLE ONLY bank.card_disputes
-    ADD CONSTRAINT card_disputes_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT card_disputes_authorization_id_key UNIQUE (authorization_id);
 
 ALTER TABLE ONLY bank.card_fraud_reports
     ADD CONSTRAINT card_fraud_reports_pkey PRIMARY KEY (id);
@@ -3985,10 +3985,10 @@ ALTER TABLE ONLY bank.customer_onramps
     ADD CONSTRAINT customer_onramps_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.dd_collections
-    ADD CONSTRAINT dd_collections_once_uq UNIQUE (mandate_id, collection_id);
+    ADD CONSTRAINT dd_collections_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.dd_collections
-    ADD CONSTRAINT dd_collections_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT dd_collections_once_uq UNIQUE (mandate_id, collection_id);
 
 ALTER TABLE ONLY bank.dd_mandates
     ADD CONSTRAINT dd_mandates_pkey PRIMARY KEY (id);
@@ -4003,10 +4003,10 @@ ALTER TABLE ONLY bank.destination_approval_links
     ADD CONSTRAINT destination_approval_links_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.destination_fraud_list_history
-    ADD CONSTRAINT destination_fraud_list_history_change_key_uq UNIQUE (change_key);
+    ADD CONSTRAINT destination_fraud_list_history_pkey PRIMARY KEY (network, address_key, revision);
 
 ALTER TABLE ONLY bank.destination_fraud_list_history
-    ADD CONSTRAINT destination_fraud_list_history_pkey PRIMARY KEY (network, address_key, revision);
+    ADD CONSTRAINT destination_fraud_list_history_change_key_uq UNIQUE (change_key);
 
 ALTER TABLE ONLY bank.destination_fraud_list
     ADD CONSTRAINT destination_fraud_list_pkey PRIMARY KEY (network, address_key);
@@ -4045,10 +4045,10 @@ ALTER TABLE ONLY bank.global_recipients
     ADD CONSTRAINT global_recipients_user_key_uq UNIQUE (user_id, idempotency_key);
 
 ALTER TABLE ONLY bank.global_send_holds
-    ADD CONSTRAINT global_send_holds_key_uq UNIQUE (hold_key);
+    ADD CONSTRAINT global_send_holds_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.global_send_holds
-    ADD CONSTRAINT global_send_holds_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT global_send_holds_key_uq UNIQUE (hold_key);
 
 ALTER TABLE ONLY bank.global_sends
     ADD CONSTRAINT global_sends_pkey PRIMARY KEY (id);
@@ -4066,10 +4066,10 @@ ALTER TABLE ONLY bank.income_sorter_run_legs
     ADD CONSTRAINT income_sorter_run_legs_pkey PRIMARY KEY (run_id, "position");
 
 ALTER TABLE ONLY bank.income_sorter_runs
-    ADD CONSTRAINT income_sorter_runs_credit_uq UNIQUE (credit_transfer_id);
+    ADD CONSTRAINT income_sorter_runs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.income_sorter_runs
-    ADD CONSTRAINT income_sorter_runs_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT income_sorter_runs_credit_uq UNIQUE (credit_transfer_id);
 
 ALTER TABLE ONLY bank.income_sorters
     ADD CONSTRAINT income_sorters_pkey PRIMARY KEY (id);
@@ -4105,10 +4105,10 @@ ALTER TABLE ONLY bank.loan_margin_calls
     ADD CONSTRAINT loan_margin_calls_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.loan_product_rate_changes
-    ADD CONSTRAINT loan_product_rate_changes_approval_id_key UNIQUE (approval_id);
+    ADD CONSTRAINT loan_product_rate_changes_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.loan_product_rate_changes
-    ADD CONSTRAINT loan_product_rate_changes_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT loan_product_rate_changes_approval_id_key UNIQUE (approval_id);
 
 ALTER TABLE bank.loan_products
     ADD CONSTRAINT loan_products_bps_bounded CHECK (((apr_bps >= 0) AND (apr_bps <= 1000000) AND (penalty_bps >= 0) AND (penalty_bps <= 10000) AND (max_tranche_bps > 0) AND (max_tranche_bps <= 10000) AND (grace_seconds >= 0))) NOT VALID;
@@ -4135,10 +4135,10 @@ ALTER TABLE ONLY bank.partner_refusal_counts
     ADD CONSTRAINT partner_refusal_counts_pkey PRIMARY KEY (day, refused_by, cause, kind);
 
 ALTER TABLE ONLY bank.partner_stop_history
-    ADD CONSTRAINT partner_stop_history_change_key_uq UNIQUE (change_key);
+    ADD CONSTRAINT partner_stop_history_pkey PRIMARY KEY (partner_id, revision);
 
 ALTER TABLE ONLY bank.partner_stop_history
-    ADD CONSTRAINT partner_stop_history_pkey PRIMARY KEY (partner_id, revision);
+    ADD CONSTRAINT partner_stop_history_change_key_uq UNIQUE (change_key);
 
 ALTER TABLE ONLY bank.partner_stops
     ADD CONSTRAINT partner_stops_pkey PRIMARY KEY (partner_id);
@@ -4150,34 +4150,34 @@ ALTER TABLE ONLY bank.pay_group_expense_parts
     ADD CONSTRAINT pay_group_expense_parts_user_uq UNIQUE (expense_id, user_id);
 
 ALTER TABLE ONLY bank.pay_group_expenses
-    ADD CONSTRAINT pay_group_expenses_idem_uq UNIQUE (group_id, idempotency_key);
-
-ALTER TABLE ONLY bank.pay_group_expenses
     ADD CONSTRAINT pay_group_expenses_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY bank.pay_group_members
-    ADD CONSTRAINT pay_group_members_ordinal_uq UNIQUE (group_id, ordinal);
+ALTER TABLE ONLY bank.pay_group_expenses
+    ADD CONSTRAINT pay_group_expenses_idem_uq UNIQUE (group_id, idempotency_key);
 
 ALTER TABLE ONLY bank.pay_group_members
     ADD CONSTRAINT pay_group_members_pkey PRIMARY KEY (group_id, user_id);
 
-ALTER TABLE ONLY bank.pay_groups
-    ADD CONSTRAINT pay_groups_idem_uq UNIQUE (created_by, idempotency_key);
+ALTER TABLE ONLY bank.pay_group_members
+    ADD CONSTRAINT pay_group_members_ordinal_uq UNIQUE (group_id, ordinal);
 
 ALTER TABLE ONLY bank.pay_groups
     ADD CONSTRAINT pay_groups_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY bank.pay_links
-    ADD CONSTRAINT pay_links_key_uq UNIQUE (owner_user_id, client_key);
+ALTER TABLE ONLY bank.pay_groups
+    ADD CONSTRAINT pay_groups_idem_uq UNIQUE (created_by, idempotency_key);
 
 ALTER TABLE ONLY bank.pay_links
     ADD CONSTRAINT pay_links_pkey PRIMARY KEY (link_id);
 
-ALTER TABLE ONLY bank.pay_yourself_moves
-    ADD CONSTRAINT pay_yourself_moves_move_key_key UNIQUE (move_key);
+ALTER TABLE ONLY bank.pay_links
+    ADD CONSTRAINT pay_links_key_uq UNIQUE (owner_user_id, client_key);
 
 ALTER TABLE ONLY bank.pay_yourself_moves
     ADD CONSTRAINT pay_yourself_moves_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY bank.pay_yourself_moves
+    ADD CONSTRAINT pay_yourself_moves_move_key_key UNIQUE (move_key);
 
 ALTER TABLE ONLY bank.pay_yourself_rules
     ADD CONSTRAINT pay_yourself_rules_pkey PRIMARY KEY (id);
@@ -4189,10 +4189,10 @@ ALTER TABLE ONLY bank.payment_dispute_decision_limits
     ADD CONSTRAINT payment_dispute_decision_limits_pkey PRIMARY KEY (asset_id);
 
 ALTER TABLE ONLY bank.payment_dispute_desk_asks
-    ADD CONSTRAINT payment_dispute_desk_asks_key_uq UNIQUE (dispute_id, ask_key);
+    ADD CONSTRAINT payment_dispute_desk_asks_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.payment_dispute_desk_asks
-    ADD CONSTRAINT payment_dispute_desk_asks_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT payment_dispute_desk_asks_key_uq UNIQUE (dispute_id, ask_key);
 
 ALTER TABLE ONLY bank.payment_dispute_desk_decisions
     ADD CONSTRAINT payment_dispute_desk_decisions_pkey PRIMARY KEY (dispute_id, seq);
@@ -4201,16 +4201,16 @@ ALTER TABLE ONLY bank.payment_dispute_desk_terms
     ADD CONSTRAINT payment_dispute_desk_terms_pkey PRIMARY KEY (scope);
 
 ALTER TABLE ONLY bank.payment_dispute_events
-    ADD CONSTRAINT payment_dispute_events_key_uq UNIQUE (dispute_id, event_key);
-
-ALTER TABLE ONLY bank.payment_dispute_events
     ADD CONSTRAINT payment_dispute_events_pkey PRIMARY KEY (dispute_id, seq);
 
-ALTER TABLE ONLY bank.payment_dispute_offers
-    ADD CONSTRAINT payment_dispute_offers_key_uq UNIQUE (dispute_id, offer_key);
+ALTER TABLE ONLY bank.payment_dispute_events
+    ADD CONSTRAINT payment_dispute_events_key_uq UNIQUE (dispute_id, event_key);
 
 ALTER TABLE ONLY bank.payment_dispute_offers
     ADD CONSTRAINT payment_dispute_offers_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY bank.payment_dispute_offers
+    ADD CONSTRAINT payment_dispute_offers_key_uq UNIQUE (dispute_id, offer_key);
 
 ALTER TABLE ONLY bank.payment_dispute_terms
     ADD CONSTRAINT payment_dispute_terms_pkey PRIMARY KEY (scope);
@@ -4222,16 +4222,10 @@ ALTER TABLE ONLY bank.payment_disputes
     ADD CONSTRAINT payment_disputes_transfer_uq UNIQUE (transfer_id);
 
 ALTER TABLE ONLY bank.personal_refund_asks
-    ADD CONSTRAINT personal_refund_asks_idem_uq UNIQUE (asker_user_id, idempotency_key);
-
-ALTER TABLE ONLY bank.personal_refund_asks
     ADD CONSTRAINT personal_refund_asks_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY bank.personal_refunds
-    ADD CONSTRAINT personal_refunds_ask_uq UNIQUE (ask_id);
-
-ALTER TABLE ONLY bank.personal_refunds
-    ADD CONSTRAINT personal_refunds_ledger_uq UNIQUE (ledger_tx_id);
+ALTER TABLE ONLY bank.personal_refund_asks
+    ADD CONSTRAINT personal_refund_asks_idem_uq UNIQUE (asker_user_id, idempotency_key);
 
 ALTER TABLE ONLY bank.personal_refunds
     ADD CONSTRAINT personal_refunds_pkey PRIMARY KEY (refund_id);
@@ -4239,11 +4233,17 @@ ALTER TABLE ONLY bank.personal_refunds
 ALTER TABLE ONLY bank.personal_refunds
     ADD CONSTRAINT personal_refunds_sequence_uq UNIQUE (transfer_id, sequence);
 
-ALTER TABLE ONLY bank.personal_request_blocks
-    ADD CONSTRAINT personal_request_blocks_pair_uq UNIQUE (user_id, blocked_user_id);
+ALTER TABLE ONLY bank.personal_refunds
+    ADD CONSTRAINT personal_refunds_ledger_uq UNIQUE (ledger_tx_id);
+
+ALTER TABLE ONLY bank.personal_refunds
+    ADD CONSTRAINT personal_refunds_ask_uq UNIQUE (ask_id);
 
 ALTER TABLE ONLY bank.personal_request_blocks
     ADD CONSTRAINT personal_request_blocks_pkey PRIMARY KEY (key);
+
+ALTER TABLE ONLY bank.personal_request_blocks
+    ADD CONSTRAINT personal_request_blocks_pair_uq UNIQUE (user_id, blocked_user_id);
 
 ALTER TABLE ONLY bank.personal_request_reminds
     ADD CONSTRAINT personal_request_reminds_pkey PRIMARY KEY (request_id, idempotency_key);
@@ -4252,19 +4252,19 @@ ALTER TABLE ONLY bank.personal_request_reminds
     ADD CONSTRAINT personal_request_reminds_seq_uq UNIQUE (request_id, sequence);
 
 ALTER TABLE ONLY bank.personal_request_reports
-    ADD CONSTRAINT personal_request_reports_key_key UNIQUE (key);
+    ADD CONSTRAINT personal_request_reports_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.personal_request_reports
-    ADD CONSTRAINT personal_request_reports_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT personal_request_reports_key_key UNIQUE (key);
 
 ALTER TABLE ONLY bank.personal_request_reports
     ADD CONSTRAINT personal_request_reports_request_id_key UNIQUE (request_id);
 
 ALTER TABLE ONLY bank.personal_requests
-    ADD CONSTRAINT personal_requests_idem_uq UNIQUE (payee_user_id, idempotency_key);
+    ADD CONSTRAINT personal_requests_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.personal_requests
-    ADD CONSTRAINT personal_requests_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT personal_requests_idem_uq UNIQUE (payee_user_id, idempotency_key);
 
 ALTER TABLE ONLY bank.personal_send_reviews
     ADD CONSTRAINT personal_send_reviews_pkey PRIMARY KEY (transfer_id);
@@ -4273,16 +4273,15 @@ ALTER TABLE ONLY bank.personal_transfer_terms
     ADD CONSTRAINT personal_transfer_terms_pkey PRIMARY KEY (asset_id);
 
 ALTER TABLE ONLY bank.personal_transfers
-    ADD CONSTRAINT personal_transfers_ledger_uq UNIQUE (ledger_tx_id);
-
-ALTER TABLE ONLY bank.personal_transfers
-    ADD CONSTRAINT personal_transfers_partner_move_uq UNIQUE (partner_move_id);
-
-ALTER TABLE ONLY bank.personal_transfers
     ADD CONSTRAINT personal_transfers_pkey PRIMARY KEY (transfer_id);
 
 ALTER TABLE ONLY bank.personal_transfers
+    ADD CONSTRAINT personal_transfers_ledger_uq UNIQUE (ledger_tx_id);
+
+ALTER TABLE ONLY bank.personal_transfers
     ADD CONSTRAINT personal_transfers_request_uq UNIQUE (request_id);
+
+CREATE INDEX personal_transfers_from_day_idx ON bank.personal_transfers USING btree (from_user_id, asset_id, created_at DESC);
 
 ALTER TABLE ONLY bank.rail_payees
     ADD CONSTRAINT rail_payees_pkey PRIMARY KEY (id);
@@ -4306,22 +4305,22 @@ ALTER TABLE ONLY bank.received_holds
     ADD CONSTRAINT received_holds_pkey PRIMARY KEY (transfer_id);
 
 ALTER TABLE ONLY bank.recovery_claims
-    ADD CONSTRAINT recovery_claims_owner_uq UNIQUE (owner_user_id);
-
-ALTER TABLE ONLY bank.recovery_claims
     ADD CONSTRAINT recovery_claims_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY bank.recovery_sweeps
-    ADD CONSTRAINT recovery_sweeps_key_uq UNIQUE (idempotency_key);
+ALTER TABLE ONLY bank.recovery_claims
+    ADD CONSTRAINT recovery_claims_owner_uq UNIQUE (owner_user_id);
 
 ALTER TABLE ONLY bank.recovery_sweeps
     ADD CONSTRAINT recovery_sweeps_pkey PRIMARY KEY (claim_id, round, account_key);
 
-ALTER TABLE ONLY bank.reminder_rules
-    ADD CONSTRAINT reminder_rules_key_uq UNIQUE (rule_key);
+ALTER TABLE ONLY bank.recovery_sweeps
+    ADD CONSTRAINT recovery_sweeps_key_uq UNIQUE (idempotency_key);
 
 ALTER TABLE ONLY bank.reminder_rules
     ADD CONSTRAINT reminder_rules_pkey PRIMARY KEY (user_id);
+
+ALTER TABLE ONLY bank.reminder_rules
+    ADD CONSTRAINT reminder_rules_key_uq UNIQUE (rule_key);
 
 ALTER TABLE ONLY bank.salary_credits
     ADD CONSTRAINT salary_credits_pkey PRIMARY KEY (network_id);
@@ -4333,10 +4332,10 @@ ALTER TABLE ONLY bank.schedule_revisions
     ADD CONSTRAINT schedule_revisions_pkey PRIMARY KEY (schedule_id, revision);
 
 ALTER TABLE ONLY bank.scheduled_notices
-    ADD CONSTRAINT scheduled_notices_once_uq UNIQUE (schedule_id, occurrence, kind);
+    ADD CONSTRAINT scheduled_notices_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.scheduled_notices
-    ADD CONSTRAINT scheduled_notices_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT scheduled_notices_once_uq UNIQUE (schedule_id, occurrence, kind);
 
 ALTER TABLE ONLY bank.scheduled_transfers
     ADD CONSTRAINT scheduled_transfers_pkey PRIMARY KEY (id);
@@ -4345,10 +4344,10 @@ ALTER TABLE ONLY bank.shared_pot_activity
     ADD CONSTRAINT shared_pot_activity_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.shared_pot_cards
-    ADD CONSTRAINT shared_pot_cards_card_uq UNIQUE (card_id);
+    ADD CONSTRAINT shared_pot_cards_pkey PRIMARY KEY (space_id);
 
 ALTER TABLE ONLY bank.shared_pot_cards
-    ADD CONSTRAINT shared_pot_cards_pkey PRIMARY KEY (space_id);
+    ADD CONSTRAINT shared_pot_cards_card_uq UNIQUE (card_id);
 
 ALTER TABLE ONLY bank.shared_pot_invites
     ADD CONSTRAINT shared_pot_invites_pkey PRIMARY KEY (id);
@@ -4363,10 +4362,10 @@ ALTER TABLE ONLY bank.split_pay_terms
     ADD CONSTRAINT split_pay_terms_pkey PRIMARY KEY (asset_id);
 
 ALTER TABLE ONLY bank.statement_jobs
-    ADD CONSTRAINT statement_jobs_key_uq UNIQUE (user_id, key);
+    ADD CONSTRAINT statement_jobs_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY bank.statement_jobs
-    ADD CONSTRAINT statement_jobs_pkey PRIMARY KEY (id);
+    ADD CONSTRAINT statement_jobs_key_uq UNIQUE (user_id, key);
 
 ALTER TABLE ONLY bank.step_up_uses
     ADD CONSTRAINT step_up_uses_pkey PRIMARY KEY (approval_id);
@@ -4377,8 +4376,7 @@ ALTER TABLE ONLY bank.transfer_executions
 ALTER TABLE ONLY bank.transfer_messages
     ADD CONSTRAINT transfer_messages_pkey PRIMARY KEY (transfer_id);
 
-ALTER TABLE ONLY bank.user_withdraw_destinations
-    ADD CONSTRAINT user_withdraw_destinations_pkey PRIMARY KEY (destination_id);
+CREATE INDEX user_withdraw_destinations_user_idx ON bank.user_withdraw_destinations USING btree (user_id);
 
 ALTER TABLE ONLY bank.wallet_ownership_proofs
     ADD CONSTRAINT wallet_ownership_proofs_pkey PRIMARY KEY (id);
@@ -4398,13 +4396,13 @@ CREATE INDEX api_webhook_deliveries_due_idx ON bank.api_webhook_deliveries USING
 
 CREATE INDEX api_webhook_endpoints_user_idx ON bank.api_webhook_endpoints USING btree (user_id, created_at);
 
+CREATE INDEX auto_invest_rules_user_idx ON bank.auto_invest_rules USING btree (user_id, status);
+
 CREATE INDEX auto_invest_rules_active_idx ON bank.auto_invest_rules USING btree (status) WHERE (status = 'active'::bank.auto_invest_rule_status);
 
 CREATE UNIQUE INDEX auto_invest_rules_one_active_roundup ON bank.auto_invest_rules USING btree (user_id, asset_id) WHERE ((kind = 'card_roundup'::bank.auto_invest_kind) AND (status = 'active'::bank.auto_invest_rule_status));
 
 CREATE INDEX auto_invest_rules_target_space_idx ON bank.auto_invest_rules USING btree (target_space_id) WHERE (target_space_id IS NOT NULL);
-
-CREATE INDEX auto_invest_rules_user_idx ON bank.auto_invest_rules USING btree (user_id, status);
 
 CREATE INDEX auto_invest_runs_rule_idx ON bank.auto_invest_runs USING btree (rule_id, created_at);
 
@@ -4440,9 +4438,9 @@ CREATE UNIQUE INDEX business_contractor_invoices_number_uq ON bank.business_cont
 
 CREATE INDEX business_contractors_account_idx ON bank.business_contractors USING btree (account_id, created_at);
 
-CREATE INDEX business_control_account_idx ON bank.business_control_requests USING btree (account_id, created_at);
-
 CREATE UNIQUE INDEX business_control_one_pending ON bank.business_control_requests USING btree (account_id, kind) WHERE (status = 'pending'::text);
+
+CREATE INDEX business_control_account_idx ON bank.business_control_requests USING btree (account_id, created_at);
 
 CREATE UNIQUE INDEX business_custom_roles_name_uq ON bank.business_custom_roles USING btree (account_id, lower(name));
 
@@ -4468,11 +4466,11 @@ CREATE UNIQUE INDEX card_3ds_challenges_ref_uq ON bank.card_3ds_challenges USING
 
 CREATE UNIQUE INDEX card_address_changes_request_idx ON bank.card_address_changes USING btree (card_id, request_id);
 
+CREATE UNIQUE INDEX card_authorizations_ref_idx ON bank.card_authorizations USING btree (card_id, authorization_ref);
+
 CREATE INDEX card_authorizations_card_idx ON bank.card_authorizations USING btree (card_id, status);
 
 CREATE INDEX card_authorizations_recurring_idx ON bank.card_authorizations USING btree (card_id, decided_at) WHERE recurring;
-
-CREATE UNIQUE INDEX card_authorizations_ref_idx ON bank.card_authorizations USING btree (card_id, authorization_ref);
 
 CREATE INDEX card_cardholders_status_idx ON bank.card_cardholders USING btree (status, created_at);
 
@@ -4494,9 +4492,9 @@ CREATE UNIQUE INDEX card_programme_rules_one_active ON bank.card_programme_rules
 
 CREATE INDEX card_secret_audits_card_idx ON bank.card_secret_audits USING btree (card_id, created_at);
 
-CREATE INDEX card_settlements_auth_idx ON bank.card_settlements USING btree (authorization_id, status);
-
 CREATE UNIQUE INDEX card_settlements_seq_idx ON bank.card_settlements USING btree (authorization_id, sequence);
+
+CREATE INDEX card_settlements_auth_idx ON bank.card_settlements USING btree (authorization_id, status);
 
 CREATE INDEX card_status_events_card_idx ON bank.card_status_events USING btree (card_id, at);
 
@@ -4508,15 +4506,15 @@ CREATE UNIQUE INDEX cards_issuer_ref_idx ON bank.cards USING btree (issuer, issu
 
 CREATE INDEX cards_user_status_idx ON bank.cards USING btree (user_id, status);
 
-CREATE UNIQUE INDEX cash_out_requests_partner_move_idx ON bank.cash_out_requests USING btree (partner_move_id) WHERE (partner_move_id IS NOT NULL);
+CREATE INDEX cash_out_requests_user_idx ON bank.cash_out_requests USING btree (user_id, created_at DESC);
 
 CREATE UNIQUE INDEX cash_out_requests_payout_ref_idx ON bank.cash_out_requests USING btree (payout_rail, payout_ref) WHERE (payout_ref IS NOT NULL);
 
 CREATE INDEX cash_out_requests_processing_idx ON bank.cash_out_requests USING btree (created_at) WHERE (status = 'processing'::text);
 
-CREATE INDEX cash_out_requests_stray_sweep_idx ON bank.cash_out_requests USING btree (COALESCE(stray_checked_at, drive_refused_at)) WHERE ((status = 'refused'::text) AND (custodian IS NOT NULL) AND (partner_back_move_id IS NULL) AND (drive_refused_at IS NOT NULL));
+CREATE UNIQUE INDEX cash_out_requests_partner_move_idx ON bank.cash_out_requests USING btree (partner_move_id) WHERE (partner_move_id IS NOT NULL);
 
-CREATE INDEX cash_out_requests_user_idx ON bank.cash_out_requests USING btree (user_id, created_at DESC);
+CREATE INDEX cash_out_requests_stray_sweep_idx ON bank.cash_out_requests USING btree (COALESCE(stray_checked_at, drive_refused_at)) WHERE ((status = 'refused'::text) AND (custodian IS NOT NULL) AND (partner_back_move_id IS NULL) AND (drive_refused_at IS NOT NULL));
 
 CREATE INDEX customer_onramps_user_idx ON bank.customer_onramps USING btree (user_id, created_at);
 
@@ -4526,9 +4524,9 @@ CREATE INDEX dd_collections_user_idx ON bank.dd_collections USING btree (user_id
 
 CREATE INDEX dd_mandates_user_idx ON bank.dd_mandates USING btree (user_id, created_at);
 
-CREATE UNIQUE INDEX destination_approval_links_seq_idx ON bank.destination_approval_links USING btree (destination_id, seq);
-
 CREATE UNIQUE INDEX destination_approval_links_token_idx ON bank.destination_approval_links USING btree (token_hash);
+
+CREATE UNIQUE INDEX destination_approval_links_seq_idx ON bank.destination_approval_links USING btree (destination_id, seq);
 
 CREATE INDEX destination_fraud_list_listed_idx ON bank.destination_fraud_list USING btree (address_key) WHERE listed;
 
@@ -4538,29 +4536,29 @@ CREATE INDEX earn_pools_asset_status_idx ON bank.earn_pools USING btree (asset_i
 
 CREATE INDEX earn_positions_pool_status_idx ON bank.earn_positions USING btree (pool_id, status);
 
-CREATE INDEX earn_positions_unbonds_at_idx ON bank.earn_positions USING btree (unbonds_at) WHERE ((status = 'active'::bank.position_status) AND (unbonds_at IS NOT NULL));
-
 CREATE INDEX earn_positions_user_status_idx ON bank.earn_positions USING btree (user_id, status);
 
-CREATE UNIQUE INDEX earn_rate_changes_approval_uq ON bank.earn_rate_changes USING btree (approval_id) WHERE (approval_id IS NOT NULL);
+CREATE INDEX earn_positions_unbonds_at_idx ON bank.earn_positions USING btree (unbonds_at) WHERE ((status = 'active'::bank.position_status) AND (unbonds_at IS NOT NULL));
 
 CREATE UNIQUE INDEX earn_rate_changes_pool_effective_uq ON bank.earn_rate_changes USING btree (pool_id, effective_at);
+
+CREATE UNIQUE INDEX earn_rate_changes_approval_uq ON bank.earn_rate_changes USING btree (approval_id) WHERE (approval_id IS NOT NULL);
 
 CREATE INDEX global_quotes_user_idx ON bank.global_quotes USING btree (user_id, created_at);
 
 CREATE INDEX global_recipients_user_idx ON bank.global_recipients USING btree (user_id, created_at DESC);
 
-CREATE UNIQUE INDEX global_send_holds_open_uq ON bank.global_send_holds USING btree (send_id) WHERE (state = ANY (ARRAY['requested'::text, 'under_review'::text]));
-
 CREATE INDEX global_send_holds_queue_idx ON bank.global_send_holds USING btree (created_at DESC, id DESC) WHERE (state <> 'released'::text);
 
-CREATE UNIQUE INDEX global_sends_quote_uq ON bank.global_sends USING btree (quote_id) WHERE ((quote_id IS NOT NULL) AND (status <> ALL (ARRAY['failed'::text, 'cancelled'::text])));
+CREATE UNIQUE INDEX global_send_holds_open_uq ON bank.global_send_holds USING btree (send_id) WHERE (state = ANY (ARRAY['requested'::text, 'under_review'::text]));
 
-CREATE INDEX global_sends_recall_idx ON bank.global_sends USING btree (recall_requested_at) WHERE (recall_requested_at IS NOT NULL);
+CREATE INDEX global_sends_user_idx ON bank.global_sends USING btree (user_id, created_at DESC, id DESC);
 
 CREATE UNIQUE INDEX global_sends_return_ref_uq ON bank.global_sends USING btree (return_ref) WHERE (return_ref IS NOT NULL);
 
-CREATE INDEX global_sends_user_idx ON bank.global_sends USING btree (user_id, created_at DESC, id DESC);
+CREATE INDEX global_sends_recall_idx ON bank.global_sends USING btree (recall_requested_at) WHERE (recall_requested_at IS NOT NULL);
+
+CREATE UNIQUE INDEX global_sends_quote_uq ON bank.global_sends USING btree (quote_id) WHERE ((quote_id IS NOT NULL) AND (status <> ALL (ARRAY['failed'::text, 'cancelled'::text])));
 
 CREATE INDEX income_sorter_run_legs_pending_idx ON bank.income_sorter_run_legs USING btree (run_id) WHERE (status = 'pending'::text);
 
@@ -4568,15 +4566,15 @@ CREATE INDEX income_sorter_runs_sorter_idx ON bank.income_sorter_runs USING btre
 
 CREATE UNIQUE INDEX income_sorters_one_active_uq ON bank.income_sorters USING btree (user_id, asset_id) WHERE (status = 'active'::text);
 
+CREATE UNIQUE INDEX interest_accruals_pool_date_idx ON bank.interest_accruals USING btree (pool_id, accrual_date);
+
 CREATE INDEX interest_accruals_date_idx ON bank.interest_accruals USING btree (accrual_date);
 
 CREATE INDEX interest_accruals_planned_payouts_idx ON bank.interest_accruals USING gin (planned_payouts jsonb_path_ops);
 
-CREATE UNIQUE INDEX interest_accruals_pool_date_idx ON bank.interest_accruals USING btree (pool_id, accrual_date);
+CREATE UNIQUE INDEX limit_increase_requests_open_uq ON bank.limit_increase_requests USING btree (user_id, asset_id, kind) WHERE (status = 'open'::text);
 
 CREATE INDEX limit_increase_requests_granted_idx ON bank.limit_increase_requests USING btree (user_id, asset_id, kind, decided_at DESC) WHERE (status = 'approved'::text);
-
-CREATE UNIQUE INDEX limit_increase_requests_open_uq ON bank.limit_increase_requests USING btree (user_id, asset_id, kind) WHERE (status = 'open'::text);
 
 CREATE UNIQUE INDEX linked_bank_accounts_active_iban_idx ON bank.linked_bank_accounts USING btree (user_id, iban) WHERE (removed_at IS NULL);
 
@@ -4586,39 +4584,39 @@ CREATE UNIQUE INDEX loan_adjustments_approval_idx ON bank.loan_adjustments USING
 
 CREATE INDEX loan_adjustments_loan_idx ON bank.loan_adjustments USING btree (loan_id, created_at);
 
-CREATE INDEX loan_collateral_events_loan_idx ON bank.loan_collateral_events USING btree (loan_id, status);
-
 CREATE UNIQUE INDEX loan_collateral_events_seq_idx ON bank.loan_collateral_events USING btree (loan_id, sequence);
 
-CREATE INDEX loan_interest_accruals_date_idx ON bank.loan_interest_accruals USING btree (accrual_date);
+CREATE INDEX loan_collateral_events_loan_idx ON bank.loan_collateral_events USING btree (loan_id, status);
 
 CREATE UNIQUE INDEX loan_interest_accruals_day_idx ON bank.loan_interest_accruals USING btree (loan_id, accrual_date);
 
-CREATE INDEX loan_liquidations_loan_idx ON bank.loan_liquidations USING btree (loan_id, status);
+CREATE INDEX loan_interest_accruals_date_idx ON bank.loan_interest_accruals USING btree (accrual_date);
 
 CREATE UNIQUE INDEX loan_liquidations_tranche_idx ON bank.loan_liquidations USING btree (loan_id, tranche);
 
-CREATE INDEX loan_margin_calls_open_idx ON bank.loan_margin_calls USING btree (loan_id) WHERE (cleared_at IS NULL);
+CREATE INDEX loan_liquidations_loan_idx ON bank.loan_liquidations USING btree (loan_id, status);
 
 CREATE UNIQUE INDEX loan_margin_calls_seq_idx ON bank.loan_margin_calls USING btree (loan_id, sequence);
+
+CREATE INDEX loan_margin_calls_open_idx ON bank.loan_margin_calls USING btree (loan_id) WHERE (cleared_at IS NULL);
 
 CREATE INDEX loan_product_rate_changes_product_idx ON bank.loan_product_rate_changes USING btree (product_id, id);
 
 CREATE INDEX loan_products_assets_idx ON bank.loan_products USING btree (debt_asset_id, collateral_asset_id, status);
 
-CREATE INDEX loan_repayments_loan_idx ON bank.loan_repayments USING btree (loan_id, status);
-
 CREATE UNIQUE INDEX loan_repayments_seq_idx ON bank.loan_repayments USING btree (loan_id, sequence);
+
+CREATE INDEX loan_repayments_loan_idx ON bank.loan_repayments USING btree (loan_id, status);
 
 CREATE INDEX loan_reserve_fundings_asset_settled_idx ON bank.loan_reserve_fundings USING btree (debt_asset_id, status);
 
-CREATE INDEX loans_open_idx ON bank.loans USING btree (status) WHERE (status = ANY (ARRAY['active'::bank.loan_status, 'margin_call'::bank.loan_status, 'liquidating'::bank.loan_status]));
-
 CREATE INDEX loans_user_status_idx ON bank.loans USING btree (user_id, status);
 
-CREATE UNIQUE INDEX own_moves_deposit_tx_uq ON bank.own_moves USING btree (deposit_tx) WHERE (deposit_tx IS NOT NULL);
+CREATE INDEX loans_open_idx ON bank.loans USING btree (status) WHERE (status = ANY (ARRAY['active'::bank.loan_status, 'margin_call'::bank.loan_status, 'liquidating'::bank.loan_status]));
 
 CREATE INDEX own_moves_user_idx ON bank.own_moves USING btree (user_id, created_at);
+
+CREATE UNIQUE INDEX own_moves_deposit_tx_uq ON bank.own_moves USING btree (deposit_tx) WHERE (deposit_tx IS NOT NULL);
 
 CREATE INDEX pay_group_members_user_idx ON bank.pay_group_members USING btree (user_id) WHERE (left_at IS NULL);
 
@@ -4632,35 +4630,36 @@ CREATE INDEX payment_dispute_desk_asks_case_idx ON bank.payment_dispute_desk_ask
 
 CREATE UNIQUE INDEX payment_dispute_offers_one_pending_uq ON bank.payment_dispute_offers USING btree (dispute_id) WHERE (status = 'pending'::text);
 
-CREATE INDEX payment_disputes_recipient_idx ON bank.payment_disputes USING btree (recipient_user_id, created_at DESC);
-
 CREATE INDEX payment_disputes_sender_idx ON bank.payment_disputes USING btree (sender_user_id, created_at DESC);
 
-CREATE INDEX personal_refund_asks_asker_idx ON bank.personal_refund_asks USING btree (asker_user_id, created_at DESC);
+CREATE INDEX payment_disputes_recipient_idx ON bank.payment_disputes USING btree (recipient_user_id, created_at DESC);
 
 CREATE UNIQUE INDEX personal_refund_asks_open_uq ON bank.personal_refund_asks USING btree (transfer_id) WHERE (status = 'open'::text);
 
 CREATE INDEX personal_refund_asks_recipient_idx ON bank.personal_refund_asks USING btree (recipient_user_id, created_at DESC);
 
+CREATE INDEX personal_refund_asks_asker_idx ON bank.personal_refund_asks USING btree (asker_user_id, created_at DESC);
+
 CREATE INDEX personal_refunds_reserved_idx ON bank.personal_refunds USING btree (created_at) WHERE (status = 'reserved'::text);
 
-CREATE INDEX personal_requests_payee_idx ON bank.personal_requests USING btree (payee_user_id, created_at DESC);
-
 CREATE INDEX personal_requests_payer_idx ON bank.personal_requests USING btree (payer_user_id, created_at DESC);
+
+CREATE INDEX personal_requests_payee_idx ON bank.personal_requests USING btree (payee_user_id, created_at DESC);
 
 CREATE INDEX personal_send_reviews_from_idx ON bank.personal_send_reviews USING btree (from_user_id, created_at DESC);
 
 CREATE INDEX personal_send_reviews_open_idx ON bank.personal_send_reviews USING btree (created_at) WHERE (status = ANY (ARRAY['in_review'::text, 'releasing'::text]));
 
-CREATE INDEX personal_transfers_from_day_idx ON bank.personal_transfers USING btree (from_user_id, asset_id, created_at DESC);
-
-CREATE INDEX personal_transfers_group_reference_idx ON bank.personal_transfers USING btree (reference) WHERE (reference ~~ 'group:%'::text);
-
 CREATE INDEX personal_transfers_to_idx ON bank.personal_transfers USING btree (to_user_id);
+
+CREATE INDEX personal_transfers_unannounced_idx ON bank.personal_transfers USING btree (created_at) WHERE ((status = 'posted'::text) AND (announced_at IS NULL));
 
 CREATE INDEX personal_transfers_to_posted_idx ON bank.personal_transfers USING btree (to_user_id, asset_id, posted_at) WHERE (status = 'posted'::text);
 
-CREATE INDEX personal_transfers_unannounced_idx ON bank.personal_transfers USING btree (created_at) WHERE ((status = 'posted'::text) AND (announced_at IS NULL));
+ALTER TABLE ONLY bank.personal_transfers
+    ADD CONSTRAINT personal_transfers_partner_move_uq UNIQUE (partner_move_id);
+
+CREATE INDEX personal_transfers_group_reference_idx ON bank.personal_transfers USING btree (reference) WHERE (reference ~~ 'group:%'::text);
 
 CREATE UNIQUE INDEX rail_payees_live_destination_uq ON bank.rail_payees USING btree (user_id, destination_key) WHERE (removed_at IS NULL);
 
@@ -4670,21 +4669,21 @@ CREATE INDEX rail_send_intents_user_idx ON bank.rail_send_intents USING btree (u
 
 CREATE UNIQUE INDEX ramp_offramps_client_ref_idx ON bank.ramp_offramps USING btree (user_id, client_ref);
 
-CREATE INDEX ramp_offramps_status_idx ON bank.ramp_offramps USING btree (status);
-
 CREATE INDEX ramp_offramps_user_idx ON bank.ramp_offramps USING btree (user_id, created_at);
+
+CREATE INDEX ramp_offramps_status_idx ON bank.ramp_offramps USING btree (status);
 
 CREATE INDEX ramp_onramp_quotes_user_idx ON bank.ramp_onramp_quotes USING btree (user_id, created_at);
 
 CREATE UNIQUE INDEX ramp_onramps_rail_ref_idx ON bank.ramp_onramps USING btree (rail, rail_ref);
 
-CREATE INDEX ramp_onramps_status_idx ON bank.ramp_onramps USING btree (status);
-
 CREATE INDEX ramp_onramps_user_idx ON bank.ramp_onramps USING btree (user_id, created_at);
 
-CREATE INDEX received_holds_open_idx ON bank.received_holds USING btree (created_at) WHERE (state = ANY (ARRAY['placing'::text, 'held'::text, 'releasing'::text, 'returning'::text]));
+CREATE INDEX ramp_onramps_status_idx ON bank.ramp_onramps USING btree (status);
 
 CREATE INDEX received_holds_recipient_idx ON bank.received_holds USING btree (recipient_user_id, created_at DESC);
+
+CREATE INDEX received_holds_open_idx ON bank.received_holds USING btree (created_at) WHERE (state = ANY (ARRAY['placing'::text, 'held'::text, 'releasing'::text, 'returning'::text]));
 
 CREATE INDEX recovery_claims_heir_idx ON bank.recovery_claims USING btree (heir_user_id);
 
@@ -4708,15 +4707,15 @@ CREATE INDEX shared_pot_invites_space_idx ON bank.shared_pot_invites USING btree
 
 CREATE INDEX shared_pot_members_user_idx ON bank.shared_pot_members USING btree (user_id);
 
-CREATE UNIQUE INDEX spaces_one_primary_idx ON bank.spaces USING btree (user_id, asset_id) WHERE (kind = 'primary'::bank.space_kind);
-
 CREATE INDEX spaces_user_asset_idx ON bank.spaces USING btree (user_id, asset_id);
 
 CREATE UNIQUE INDEX spaces_user_asset_name_idx ON bank.spaces USING btree (user_id, asset_id, name);
 
-CREATE INDEX statement_jobs_open_idx ON bank.statement_jobs USING btree (created_at) WHERE (state = ANY (ARRAY['queued'::text, 'rendering'::text]));
+CREATE UNIQUE INDEX spaces_one_primary_idx ON bank.spaces USING btree (user_id, asset_id) WHERE (kind = 'primary'::bank.space_kind);
 
 CREATE INDEX statement_jobs_user_idx ON bank.statement_jobs USING btree (user_id, created_at DESC);
+
+CREATE INDEX statement_jobs_open_idx ON bank.statement_jobs USING btree (created_at) WHERE (state = ANY (ARRAY['queued'::text, 'rendering'::text]));
 
 CREATE INDEX step_up_uses_user_idx ON bank.step_up_uses USING btree (user_id, consumed_at);
 
@@ -4726,13 +4725,14 @@ CREATE INDEX transfer_executions_status_idx ON bank.transfer_executions USING bt
 
 CREATE INDEX transfer_messages_tx_idx ON bank.transfer_messages USING btree (ledger_tx_id) WHERE (ledger_tx_id IS NOT NULL);
 
-CREATE UNIQUE INDEX user_withdraw_destinations_book_idx ON bank.user_withdraw_destinations USING btree (user_id, kind, asset_id, network, lower(ref), COALESCE(tag, ''::text)) WHERE (origin = 'customer'::text);
-
-CREATE UNIQUE INDEX user_withdraw_destinations_label_idx ON bank.user_withdraw_destinations USING btree (user_id, lower(label)) WHERE (label IS NOT NULL);
+ALTER TABLE ONLY bank.user_withdraw_destinations
+    ADD CONSTRAINT user_withdraw_destinations_pkey PRIMARY KEY (destination_id);
 
 CREATE UNIQUE INDEX user_withdraw_destinations_legacy_idx ON bank.user_withdraw_destinations USING btree (user_id, kind) WHERE (origin = 'legacy'::text);
 
-CREATE INDEX user_withdraw_destinations_user_idx ON bank.user_withdraw_destinations USING btree (user_id);
+CREATE UNIQUE INDEX user_withdraw_destinations_book_idx ON bank.user_withdraw_destinations USING btree (user_id, kind, asset_id, network, lower(ref), COALESCE(tag, ''::text)) WHERE (origin = 'customer'::text);
+
+CREATE UNIQUE INDEX user_withdraw_destinations_label_idx ON bank.user_withdraw_destinations USING btree (user_id, lower(label)) WHERE (label IS NOT NULL);
 
 CREATE INDEX wallet_ownership_proofs_entry_idx ON bank.wallet_ownership_proofs USING btree (user_id, destination_id, status, seq DESC);
 
@@ -4760,11 +4760,419 @@ CREATE TRIGGER loan_product_rate_changes_append_only_trg BEFORE DELETE OR UPDATE
 
 CREATE TRIGGER loans_opening_collateral_write_once_trg BEFORE UPDATE ON bank.loans FOR EACH ROW EXECUTE FUNCTION bank.loans_opening_collateral_write_once();
 
-ALTER TABLE ONLY bank.add_money_requests
-    ADD CONSTRAINT add_money_requests_onramp_id_fkey FOREIGN KEY (onramp_id) REFERENCES bank.customer_onramps(id);
+ALTER TABLE ONLY bank.scheduled_transfers
+    ADD CONSTRAINT scheduled_transfers_from_space_id_fkey FOREIGN KEY (from_space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.scheduled_transfers
+    ADD CONSTRAINT scheduled_transfers_to_space_id_fkey FOREIGN KEY (to_space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.transfer_executions
+    ADD CONSTRAINT transfer_executions_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.scheduled_transfers(id);
+
+ALTER TABLE ONLY bank.earn_positions
+    ADD CONSTRAINT earn_positions_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
+
+ALTER TABLE ONLY bank.interest_accruals
+    ADD CONSTRAINT interest_accruals_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
+
+ALTER TABLE ONLY bank.loans
+    ADD CONSTRAINT loans_product_id_fkey FOREIGN KEY (product_id) REFERENCES bank.loan_products(id);
+
+ALTER TABLE ONLY bank.loan_collateral_events
+    ADD CONSTRAINT loan_collateral_events_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
+
+ALTER TABLE ONLY bank.loan_interest_accruals
+    ADD CONSTRAINT loan_interest_accruals_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
+
+ALTER TABLE ONLY bank.loan_repayments
+    ADD CONSTRAINT loan_repayments_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
+
+ALTER TABLE ONLY bank.loan_margin_calls
+    ADD CONSTRAINT loan_margin_calls_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
+
+ALTER TABLE ONLY bank.loan_liquidations
+    ADD CONSTRAINT loan_liquidations_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
+
+ALTER TABLE ONLY bank.card_authorizations
+    ADD CONSTRAINT card_authorizations_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_settlements
+    ADD CONSTRAINT card_settlements_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+
+ALTER TABLE ONLY bank.card_cashback
+    ADD CONSTRAINT card_cashback_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+
+ALTER TABLE ONLY bank.card_conversions
+    ADD CONSTRAINT card_conversions_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+
+ALTER TABLE ONLY bank.auto_invest_runs
+    ADD CONSTRAINT auto_invest_runs_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.auto_invest_rules(id);
+
+ALTER TABLE ONLY bank.business_members
+    ADD CONSTRAINT business_members_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_approvals
+    ADD CONSTRAINT business_approvals_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_approvals
+    ADD CONSTRAINT business_approvals_account_asset_fk FOREIGN KEY (account_id, asset_id) REFERENCES bank.business_accounts(id, asset_id);
+
+ALTER TABLE ONLY bank.business_payroll_runs
+    ADD CONSTRAINT business_payroll_runs_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_payroll_lines
+    ADD CONSTRAINT business_payroll_lines_payroll_id_fkey FOREIGN KEY (payroll_id) REFERENCES bank.business_payroll_runs(id);
+
+ALTER TABLE ONLY bank.business_member_commands
+    ADD CONSTRAINT business_member_commands_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_control_requests
+    ADD CONSTRAINT business_control_requests_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.cards
+    ADD CONSTRAINT cards_replaces_card_fk FOREIGN KEY (replaces_card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.cards
+    ADD CONSTRAINT cards_replaced_by_card_fk FOREIGN KEY (replaced_by_card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_commands
+    ADD CONSTRAINT card_commands_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_secret_audits
+    ADD CONSTRAINT card_secret_audits_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.personal_request_reminds
+    ADD CONSTRAINT personal_request_reminds_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
+
+ALTER TABLE ONLY bank.personal_transfers
+    ADD CONSTRAINT personal_transfers_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
+
+ALTER TABLE ONLY bank.customer_onramps
+    ADD CONSTRAINT customer_onramps_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES bank.ramp_onramp_quotes(id);
+
+ALTER TABLE ONLY bank.bill_recurring_firings
+    ADD CONSTRAINT bill_recurring_firings_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.bill_recurring(id);
+
+ALTER TABLE ONLY bank.card_operator_commands
+    ADD CONSTRAINT card_operator_commands_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.global_send_holds
+    ADD CONSTRAINT global_send_holds_send_id_fkey FOREIGN KEY (send_id) REFERENCES bank.global_sends(id);
+
+ALTER TABLE ONLY bank.global_incoming_links
+    ADD CONSTRAINT global_incoming_links_send_id_fkey FOREIGN KEY (send_id) REFERENCES bank.global_sends(id);
 
 ALTER TABLE ONLY bank.add_money_requests
     ADD CONSTRAINT add_money_requests_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES bank.ramp_onramp_quotes(id);
+
+ALTER TABLE ONLY bank.add_money_requests
+    ADD CONSTRAINT add_money_requests_onramp_id_fkey FOREIGN KEY (onramp_id) REFERENCES bank.customer_onramps(id);
+
+ALTER TABLE ONLY bank.cash_out_requests
+    ADD CONSTRAINT cash_out_requests_linked_account_id_fkey FOREIGN KEY (linked_account_id) REFERENCES bank.linked_bank_accounts(id);
+
+ALTER TABLE ONLY bank.global_sends
+    ADD CONSTRAINT global_sends_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES bank.global_quotes(id);
+
+ALTER TABLE ONLY bank.schedule_revisions
+    ADD CONSTRAINT schedule_revisions_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.scheduled_transfers(id);
+
+ALTER TABLE ONLY bank.dd_collections
+    ADD CONSTRAINT dd_collections_mandate_id_fkey FOREIGN KEY (mandate_id) REFERENCES bank.dd_mandates(id);
+
+ALTER TABLE ONLY bank.dd_refund_requests
+    ADD CONSTRAINT dd_refund_requests_collection_row_id_fkey FOREIGN KEY (collection_row_id) REFERENCES bank.dd_collections(id);
+
+ALTER TABLE ONLY bank.scheduled_notices
+    ADD CONSTRAINT scheduled_notices_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.scheduled_transfers(id);
+
+ALTER TABLE ONLY bank.loan_adjustments
+    ADD CONSTRAINT loan_adjustments_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
+
+ALTER TABLE ONLY bank.auto_invest_rules
+    ADD CONSTRAINT auto_invest_rules_target_space_id_fkey FOREIGN KEY (target_space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.income_sorter_legs
+    ADD CONSTRAINT income_sorter_legs_sorter_id_fkey FOREIGN KEY (sorter_id) REFERENCES bank.income_sorters(id);
+
+ALTER TABLE ONLY bank.income_sorter_legs
+    ADD CONSTRAINT income_sorter_legs_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.income_sorter_runs
+    ADD CONSTRAINT income_sorter_runs_sorter_id_fkey FOREIGN KEY (sorter_id) REFERENCES bank.income_sorters(id);
+
+ALTER TABLE ONLY bank.income_sorter_runs
+    ADD CONSTRAINT income_sorter_runs_credit_transfer_id_fkey FOREIGN KEY (credit_transfer_id) REFERENCES bank.personal_transfers(transfer_id);
+
+ALTER TABLE ONLY bank.income_sorter_run_legs
+    ADD CONSTRAINT income_sorter_run_legs_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.income_sorter_runs(id);
+
+ALTER TABLE ONLY bank.income_sorter_run_legs
+    ADD CONSTRAINT income_sorter_run_legs_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.bills_pots
+    ADD CONSTRAINT bills_pots_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.shared_pot_invites
+    ADD CONSTRAINT shared_pot_invites_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.shared_pot_members
+    ADD CONSTRAINT shared_pot_members_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.shared_pot_members
+    ADD CONSTRAINT shared_pot_members_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES bank.shared_pot_invites(id);
+
+ALTER TABLE ONLY bank.shared_pot_activity
+    ADD CONSTRAINT shared_pot_activity_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.shared_pot_cards
+    ADD CONSTRAINT shared_pot_cards_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
+
+ALTER TABLE ONLY bank.shared_pot_cards
+    ADD CONSTRAINT shared_pot_cards_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.shared_pot_activity
+    ADD CONSTRAINT shared_pot_activity_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.earn_rate_changes
+    ADD CONSTRAINT earn_rate_changes_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
+
+ALTER TABLE ONLY bank.recovery_sweeps
+    ADD CONSTRAINT recovery_sweeps_claim_id_fkey FOREIGN KEY (claim_id) REFERENCES bank.recovery_claims(id);
+
+ALTER TABLE ONLY bank.earn_renewals
+    ADD CONSTRAINT earn_renewals_position_id_fkey FOREIGN KEY (position_id) REFERENCES bank.earn_positions(id);
+
+ALTER TABLE ONLY bank.earn_pool_status_changes
+    ADD CONSTRAINT earn_pool_status_changes_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
+
+ALTER TABLE ONLY bank.loan_product_rate_changes
+    ADD CONSTRAINT loan_product_rate_changes_product_id_fkey FOREIGN KEY (product_id) REFERENCES bank.loan_products(id);
+
+ALTER TABLE ONLY bank.received_holds
+    ADD CONSTRAINT received_holds_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES bank.personal_transfers(transfer_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY bank.card_shipments
+    ADD CONSTRAINT card_shipments_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_address_changes
+    ADD CONSTRAINT card_address_changes_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.personal_request_reports
+    ADD CONSTRAINT personal_request_reports_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
+
+ALTER TABLE ONLY bank.personal_request_blocks
+    ADD CONSTRAINT personal_request_blocks_report_id_fkey FOREIGN KEY (report_id) REFERENCES bank.personal_request_reports(id);
+
+ALTER TABLE ONLY bank.card_disputes
+    ADD CONSTRAINT card_disputes_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_disputes
+    ADD CONSTRAINT card_disputes_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+
+ALTER TABLE ONLY bank.card_dispute_events
+    ADD CONSTRAINT card_dispute_events_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.card_disputes(id);
+
+ALTER TABLE ONLY bank.card_controls
+    ADD CONSTRAINT card_controls_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_status_events
+    ADD CONSTRAINT card_status_events_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_partner_refunds
+    ADD CONSTRAINT card_partner_refunds_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+
+ALTER TABLE ONLY bank.card_wallet_tokens
+    ADD CONSTRAINT card_wallet_tokens_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_3ds_challenges
+    ADD CONSTRAINT card_3ds_challenges_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.card_fraud_reports
+    ADD CONSTRAINT card_fraud_reports_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+
+ALTER TABLE ONLY bank.business_custom_roles
+    ADD CONSTRAINT business_custom_roles_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_departments
+    ADD CONSTRAINT business_departments_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_members
+    ADD CONSTRAINT business_members_custom_role_id_fkey FOREIGN KEY (custom_role_id) REFERENCES bank.business_custom_roles(id);
+
+ALTER TABLE ONLY bank.business_members
+    ADD CONSTRAINT business_members_department_id_fkey FOREIGN KEY (department_id) REFERENCES bank.business_departments(id);
+
+ALTER TABLE ONLY bank.business_advisors
+    ADD CONSTRAINT business_advisors_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_invites
+    ADD CONSTRAINT business_invites_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_invites
+    ADD CONSTRAINT business_invites_custom_role_id_fkey FOREIGN KEY (custom_role_id) REFERENCES bank.business_custom_roles(id);
+
+ALTER TABLE ONLY bank.business_payment_rules
+    ADD CONSTRAINT business_payment_rules_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_payments
+    ADD CONSTRAINT business_payments_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_payments
+    ADD CONSTRAINT business_payments_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_payment_rules(id);
+
+ALTER TABLE ONLY bank.business_payment_approvals
+    ADD CONSTRAINT business_payment_approvals_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES bank.business_payments(id);
+
+ALTER TABLE ONLY bank.business_bills
+    ADD CONSTRAINT business_bills_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_bills
+    ADD CONSTRAINT business_bills_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_payment_rules(id);
+
+ALTER TABLE ONLY bank.business_bills
+    ADD CONSTRAINT business_bills_duplicate_of_fkey FOREIGN KEY (duplicate_of) REFERENCES bank.business_bills(id);
+
+ALTER TABLE ONLY bank.business_bill_approvals
+    ADD CONSTRAINT business_bill_approvals_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES bank.business_bills(id);
+
+ALTER TABLE ONLY bank.business_bill_vendors
+    ADD CONSTRAINT business_bill_vendors_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_bill_limits
+    ADD CONSTRAINT business_bill_limits_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_bill_payments
+    ADD CONSTRAINT business_bill_payments_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES bank.business_bills(id);
+
+ALTER TABLE ONLY bank.business_bill_payments
+    ADD CONSTRAINT business_bill_payments_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_bill_splits
+    ADD CONSTRAINT business_bill_splits_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES bank.business_bill_payments(id);
+
+ALTER TABLE ONLY bank.business_bulk_runs
+    ADD CONSTRAINT business_bulk_runs_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_bulk_lines
+    ADD CONSTRAINT business_bulk_lines_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_bulk_runs(id);
+
+ALTER TABLE ONLY bank.business_bulk_issues
+    ADD CONSTRAINT business_bulk_issues_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_bulk_runs(id);
+
+ALTER TABLE ONLY bank.business_bulk_approvals
+    ADD CONSTRAINT business_bulk_approvals_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_bulk_runs(id);
+
+ALTER TABLE ONLY bank.business_contractors
+    ADD CONSTRAINT business_contractors_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_contractor_invoices
+    ADD CONSTRAINT business_contractor_invoices_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
+
+ALTER TABLE ONLY bank.business_contractor_invoices
+    ADD CONSTRAINT business_contractor_invoices_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_contractor_batches
+    ADD CONSTRAINT business_contractor_batches_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_contractor_batches
+    ADD CONSTRAINT business_contractor_batches_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_payment_rules(id);
+
+ALTER TABLE ONLY bank.business_contractor_batch_lines
+    ADD CONSTRAINT business_contractor_batch_lines_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES bank.business_contractor_batches(id);
+
+ALTER TABLE ONLY bank.business_contractor_batch_lines
+    ADD CONSTRAINT business_contractor_batch_lines_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES bank.business_contractor_invoices(id);
+
+ALTER TABLE ONLY bank.business_contractor_batch_approvals
+    ADD CONSTRAINT business_contractor_batch_approvals_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES bank.business_contractor_batches(id);
+
+ALTER TABLE ONLY bank.business_contractor_invites
+    ADD CONSTRAINT business_contractor_invites_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_contractor_invites
+    ADD CONSTRAINT business_contractor_invites_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
+
+ALTER TABLE ONLY bank.business_payroll_wallet_offers
+    ADD CONSTRAINT business_payroll_wallet_offers_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_payroll_wallets
+    ADD CONSTRAINT business_payroll_wallets_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_payroll_wallets
+    ADD CONSTRAINT business_payroll_wallets_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES bank.business_payroll_wallet_offers(id);
+
+ALTER TABLE ONLY bank.business_crypto_payrolls
+    ADD CONSTRAINT business_crypto_payrolls_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_crypto_payroll_members
+    ADD CONSTRAINT business_crypto_payroll_members_payroll_id_fkey FOREIGN KEY (payroll_id) REFERENCES bank.business_crypto_payrolls(id);
+
+ALTER TABLE ONLY bank.business_crypto_payroll_members
+    ADD CONSTRAINT business_crypto_payroll_members_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
+
+ALTER TABLE ONLY bank.business_crypto_payroll_runs
+    ADD CONSTRAINT business_crypto_payroll_runs_payroll_id_fkey FOREIGN KEY (payroll_id) REFERENCES bank.business_crypto_payrolls(id);
+
+ALTER TABLE ONLY bank.business_crypto_payslips
+    ADD CONSTRAINT business_crypto_payslips_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_crypto_payroll_runs(id);
+
+ALTER TABLE ONLY bank.business_crypto_payslips
+    ADD CONSTRAINT business_crypto_payslips_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
+
+ALTER TABLE ONLY bank.business_cards
+    ADD CONSTRAINT business_cards_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_card_purchases
+    ADD CONSTRAINT business_card_purchases_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.business_cards(id);
+
+ALTER TABLE ONLY bank.business_card_purchases
+    ADD CONSTRAINT business_card_purchases_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_card_limit_requests
+    ADD CONSTRAINT business_card_limit_requests_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES bank.business_card_purchases(id);
+
+ALTER TABLE ONLY bank.business_card_limit_requests
+    ADD CONSTRAINT business_card_limit_requests_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.business_cards(id);
+
+ALTER TABLE ONLY bank.business_card_limit_requests
+    ADD CONSTRAINT business_card_limit_requests_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_expense_policies
+    ADD CONSTRAINT business_expense_policies_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_receipts
+    ADD CONSTRAINT business_receipts_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_purchase_receipts
+    ADD CONSTRAINT business_purchase_receipts_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES bank.business_card_purchases(id);
+
+ALTER TABLE ONLY bank.business_purchase_receipts
+    ADD CONSTRAINT business_purchase_receipts_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES bank.business_receipts(id);
+
+ALTER TABLE ONLY bank.business_receipt_reminders
+    ADD CONSTRAINT business_receipt_reminders_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES bank.business_card_purchases(id);
+
+ALTER TABLE ONLY bank.business_receipt_reminders
+    ADD CONSTRAINT business_receipt_reminders_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_reimbursements
+    ADD CONSTRAINT business_reimbursements_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_reimbursements
+    ADD CONSTRAINT business_reimbursements_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES bank.business_receipts(id);
+
+ALTER TABLE ONLY bank.business_accounting_connections
+    ADD CONSTRAINT business_accounting_connections_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_coding_rules
+    ADD CONSTRAINT business_coding_rules_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_line_codes
+    ADD CONSTRAINT business_line_codes_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
+
+ALTER TABLE ONLY bank.business_line_codes
+    ADD CONSTRAINT business_line_codes_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_coding_rules(id);
 
 ALTER TABLE ONLY bank.api_move_quotes
     ADD CONSTRAINT api_move_quotes_from_space_id_fkey FOREIGN KEY (from_space_id) REFERENCES bank.spaces(id);
@@ -4782,283 +5190,22 @@ ALTER TABLE ONLY bank.api_transfer_events
     ADD CONSTRAINT api_transfer_events_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES bank.api_payments(id);
 
 ALTER TABLE ONLY bank.api_webhook_deliveries
-    ADD CONSTRAINT api_webhook_deliveries_endpoint_id_fkey FOREIGN KEY (endpoint_id) REFERENCES bank.api_webhook_endpoints(id);
-
-ALTER TABLE ONLY bank.api_webhook_deliveries
     ADD CONSTRAINT api_webhook_deliveries_event_id_fkey FOREIGN KEY (event_id) REFERENCES bank.api_transfer_events(event_id);
 
-ALTER TABLE ONLY bank.auto_invest_rules
-    ADD CONSTRAINT auto_invest_rules_target_space_id_fkey FOREIGN KEY (target_space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.auto_invest_runs
-    ADD CONSTRAINT auto_invest_runs_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.auto_invest_rules(id);
-
-ALTER TABLE ONLY bank.bill_recurring_firings
-    ADD CONSTRAINT bill_recurring_firings_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.bill_recurring(id);
-
-ALTER TABLE ONLY bank.bill_split_parts
-    ADD CONSTRAINT bill_split_parts_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
-
-ALTER TABLE ONLY bank.bill_split_parts
-    ADD CONSTRAINT bill_split_parts_split_id_fkey FOREIGN KEY (split_id) REFERENCES bank.bill_splits(id);
-
-ALTER TABLE ONLY bank.bills_pots
-    ADD CONSTRAINT bills_pots_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.business_accounting_connections
-    ADD CONSTRAINT business_accounting_connections_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_advisors
-    ADD CONSTRAINT business_advisors_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_approvals
-    ADD CONSTRAINT business_approvals_account_asset_fk FOREIGN KEY (account_id, asset_id) REFERENCES bank.business_accounts(id, asset_id);
-
-ALTER TABLE ONLY bank.business_approvals
-    ADD CONSTRAINT business_approvals_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_bill_approvals
-    ADD CONSTRAINT business_bill_approvals_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES bank.business_bills(id);
-
-ALTER TABLE ONLY bank.business_bill_limits
-    ADD CONSTRAINT business_bill_limits_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_bill_payments
-    ADD CONSTRAINT business_bill_payments_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_bill_payments
-    ADD CONSTRAINT business_bill_payments_bill_id_fkey FOREIGN KEY (bill_id) REFERENCES bank.business_bills(id);
-
-ALTER TABLE ONLY bank.business_bill_splits
-    ADD CONSTRAINT business_bill_splits_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES bank.business_bill_payments(id);
-
-ALTER TABLE ONLY bank.business_bill_vendors
-    ADD CONSTRAINT business_bill_vendors_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_bills
-    ADD CONSTRAINT business_bills_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_bills
-    ADD CONSTRAINT business_bills_duplicate_of_fkey FOREIGN KEY (duplicate_of) REFERENCES bank.business_bills(id);
-
-ALTER TABLE ONLY bank.business_bills
-    ADD CONSTRAINT business_bills_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_payment_rules(id);
-
-ALTER TABLE ONLY bank.business_bulk_approvals
-    ADD CONSTRAINT business_bulk_approvals_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_bulk_runs(id);
-
-ALTER TABLE ONLY bank.business_bulk_issues
-    ADD CONSTRAINT business_bulk_issues_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_bulk_runs(id);
-
-ALTER TABLE ONLY bank.business_bulk_lines
-    ADD CONSTRAINT business_bulk_lines_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_bulk_runs(id);
-
-ALTER TABLE ONLY bank.business_bulk_runs
-    ADD CONSTRAINT business_bulk_runs_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_card_limit_requests
-    ADD CONSTRAINT business_card_limit_requests_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_card_limit_requests
-    ADD CONSTRAINT business_card_limit_requests_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.business_cards(id);
-
-ALTER TABLE ONLY bank.business_card_limit_requests
-    ADD CONSTRAINT business_card_limit_requests_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES bank.business_card_purchases(id);
-
-ALTER TABLE ONLY bank.business_card_purchases
-    ADD CONSTRAINT business_card_purchases_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_card_purchases
-    ADD CONSTRAINT business_card_purchases_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.business_cards(id);
-
-ALTER TABLE ONLY bank.business_cards
-    ADD CONSTRAINT business_cards_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_coding_rules
-    ADD CONSTRAINT business_coding_rules_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_contractor_batch_approvals
-    ADD CONSTRAINT business_contractor_batch_approvals_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES bank.business_contractor_batches(id);
-
-ALTER TABLE ONLY bank.business_contractor_batch_lines
-    ADD CONSTRAINT business_contractor_batch_lines_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES bank.business_contractor_batches(id);
-
-ALTER TABLE ONLY bank.business_contractor_batch_lines
-    ADD CONSTRAINT business_contractor_batch_lines_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES bank.business_contractor_invoices(id);
-
-ALTER TABLE ONLY bank.business_contractor_batches
-    ADD CONSTRAINT business_contractor_batches_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_contractor_batches
-    ADD CONSTRAINT business_contractor_batches_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_payment_rules(id);
-
-ALTER TABLE ONLY bank.business_contractor_invites
-    ADD CONSTRAINT business_contractor_invites_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_contractor_invites
-    ADD CONSTRAINT business_contractor_invites_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
-
-ALTER TABLE ONLY bank.business_contractor_invoices
-    ADD CONSTRAINT business_contractor_invoices_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_contractor_invoices
-    ADD CONSTRAINT business_contractor_invoices_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
-
-ALTER TABLE ONLY bank.business_contractors
-    ADD CONSTRAINT business_contractors_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_control_requests
-    ADD CONSTRAINT business_control_requests_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_crypto_payroll_members
-    ADD CONSTRAINT business_crypto_payroll_members_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
-
-ALTER TABLE ONLY bank.business_crypto_payroll_members
-    ADD CONSTRAINT business_crypto_payroll_members_payroll_id_fkey FOREIGN KEY (payroll_id) REFERENCES bank.business_crypto_payrolls(id);
-
-ALTER TABLE ONLY bank.business_crypto_payroll_runs
-    ADD CONSTRAINT business_crypto_payroll_runs_payroll_id_fkey FOREIGN KEY (payroll_id) REFERENCES bank.business_crypto_payrolls(id);
-
-ALTER TABLE ONLY bank.business_crypto_payrolls
-    ADD CONSTRAINT business_crypto_payrolls_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_crypto_payslips
-    ADD CONSTRAINT business_crypto_payslips_contractor_id_fkey FOREIGN KEY (contractor_id) REFERENCES bank.business_contractors(id);
-
-ALTER TABLE ONLY bank.business_crypto_payslips
-    ADD CONSTRAINT business_crypto_payslips_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.business_crypto_payroll_runs(id);
-
-ALTER TABLE ONLY bank.business_custom_roles
-    ADD CONSTRAINT business_custom_roles_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_departments
-    ADD CONSTRAINT business_departments_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_expense_policies
-    ADD CONSTRAINT business_expense_policies_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_invites
-    ADD CONSTRAINT business_invites_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_invites
-    ADD CONSTRAINT business_invites_custom_role_id_fkey FOREIGN KEY (custom_role_id) REFERENCES bank.business_custom_roles(id);
-
-ALTER TABLE ONLY bank.business_line_codes
-    ADD CONSTRAINT business_line_codes_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_line_codes
-    ADD CONSTRAINT business_line_codes_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_coding_rules(id);
-
-ALTER TABLE ONLY bank.business_member_commands
-    ADD CONSTRAINT business_member_commands_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_members
-    ADD CONSTRAINT business_members_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_members
-    ADD CONSTRAINT business_members_custom_role_id_fkey FOREIGN KEY (custom_role_id) REFERENCES bank.business_custom_roles(id);
-
-ALTER TABLE ONLY bank.business_members
-    ADD CONSTRAINT business_members_department_id_fkey FOREIGN KEY (department_id) REFERENCES bank.business_departments(id);
-
-ALTER TABLE ONLY bank.business_payment_approvals
-    ADD CONSTRAINT business_payment_approvals_payment_id_fkey FOREIGN KEY (payment_id) REFERENCES bank.business_payments(id);
-
-ALTER TABLE ONLY bank.business_payment_rules
-    ADD CONSTRAINT business_payment_rules_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_payments
-    ADD CONSTRAINT business_payments_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_payments
-    ADD CONSTRAINT business_payments_rule_id_fkey FOREIGN KEY (rule_id) REFERENCES bank.business_payment_rules(id);
-
-ALTER TABLE ONLY bank.business_payroll_lines
-    ADD CONSTRAINT business_payroll_lines_payroll_id_fkey FOREIGN KEY (payroll_id) REFERENCES bank.business_payroll_runs(id);
-
-ALTER TABLE ONLY bank.business_payroll_runs
-    ADD CONSTRAINT business_payroll_runs_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_payroll_wallet_offers
-    ADD CONSTRAINT business_payroll_wallet_offers_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_payroll_wallets
-    ADD CONSTRAINT business_payroll_wallets_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_payroll_wallets
-    ADD CONSTRAINT business_payroll_wallets_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES bank.business_payroll_wallet_offers(id);
-
-ALTER TABLE ONLY bank.business_purchase_receipts
-    ADD CONSTRAINT business_purchase_receipts_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES bank.business_card_purchases(id);
-
-ALTER TABLE ONLY bank.business_purchase_receipts
-    ADD CONSTRAINT business_purchase_receipts_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES bank.business_receipts(id);
-
-ALTER TABLE ONLY bank.business_receipt_reminders
-    ADD CONSTRAINT business_receipt_reminders_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_receipt_reminders
-    ADD CONSTRAINT business_receipt_reminders_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES bank.business_card_purchases(id);
-
-ALTER TABLE ONLY bank.business_receipts
-    ADD CONSTRAINT business_receipts_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_reimbursements
-    ADD CONSTRAINT business_reimbursements_account_id_fkey FOREIGN KEY (account_id) REFERENCES bank.business_accounts(id);
-
-ALTER TABLE ONLY bank.business_reimbursements
-    ADD CONSTRAINT business_reimbursements_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES bank.business_receipts(id);
-
-ALTER TABLE ONLY bank.card_3ds_challenges
-    ADD CONSTRAINT card_3ds_challenges_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_address_changes
-    ADD CONSTRAINT card_address_changes_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+ALTER TABLE ONLY bank.api_webhook_deliveries
+    ADD CONSTRAINT api_webhook_deliveries_endpoint_id_fkey FOREIGN KEY (endpoint_id) REFERENCES bank.api_webhook_endpoints(id);
 
 ALTER TABLE ONLY bank.card_authorization_traces
     ADD CONSTRAINT card_authorization_traces_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
-
-ALTER TABLE ONLY bank.card_authorizations
-    ADD CONSTRAINT card_authorizations_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
 
 ALTER TABLE ONLY bank.card_bulk_cards
     ADD CONSTRAINT card_bulk_cards_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES bank.card_bulk_batches(id);
 
 ALTER TABLE ONLY bank.card_bulk_cards
-    ADD CONSTRAINT card_bulk_cards_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_bulk_cards
     ADD CONSTRAINT card_bulk_cards_cardholder_id_fkey FOREIGN KEY (cardholder_id) REFERENCES bank.card_cardholders(id);
 
-ALTER TABLE ONLY bank.card_cashback
-    ADD CONSTRAINT card_cashback_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
-
-ALTER TABLE ONLY bank.card_commands
-    ADD CONSTRAINT card_commands_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_controls
-    ADD CONSTRAINT card_controls_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_conversions
-    ADD CONSTRAINT card_conversions_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
-
-ALTER TABLE ONLY bank.card_dispute_events
-    ADD CONSTRAINT card_dispute_events_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.card_disputes(id);
-
-ALTER TABLE ONLY bank.card_disputes
-    ADD CONSTRAINT card_disputes_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
-
-ALTER TABLE ONLY bank.card_disputes
-    ADD CONSTRAINT card_disputes_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_fraud_reports
-    ADD CONSTRAINT card_fraud_reports_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_operator_commands
-    ADD CONSTRAINT card_operator_commands_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_partner_refunds
-    ADD CONSTRAINT card_partner_refunds_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+ALTER TABLE ONLY bank.card_bulk_cards
+    ADD CONSTRAINT card_bulk_cards_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
 
 ALTER TABLE ONLY bank.card_reassignments
     ADD CONSTRAINT card_reassignments_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
@@ -5066,119 +5213,32 @@ ALTER TABLE ONLY bank.card_reassignments
 ALTER TABLE ONLY bank.card_reassignments
     ADD CONSTRAINT card_reassignments_to_cardholder_id_fkey FOREIGN KEY (to_cardholder_id) REFERENCES bank.card_cardholders(id);
 
-ALTER TABLE ONLY bank.card_secret_audits
-    ADD CONSTRAINT card_secret_audits_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+ALTER TABLE ONLY bank.salary_split_legs
+    ADD CONSTRAINT salary_split_legs_network_id_fkey FOREIGN KEY (network_id) REFERENCES bank.salary_credits(network_id);
 
-ALTER TABLE ONLY bank.card_settlements
-    ADD CONSTRAINT card_settlements_authorization_id_fkey FOREIGN KEY (authorization_id) REFERENCES bank.card_authorizations(id);
+ALTER TABLE ONLY bank.salary_split_legs
+    ADD CONSTRAINT salary_split_legs_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
 
-ALTER TABLE ONLY bank.card_shipments
-    ADD CONSTRAINT card_shipments_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
+ALTER TABLE ONLY bank.bill_split_parts
+    ADD CONSTRAINT bill_split_parts_split_id_fkey FOREIGN KEY (split_id) REFERENCES bank.bill_splits(id);
 
-ALTER TABLE ONLY bank.card_status_events
-    ADD CONSTRAINT card_status_events_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.card_wallet_tokens
-    ADD CONSTRAINT card_wallet_tokens_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.cards
-    ADD CONSTRAINT cards_replaced_by_card_fk FOREIGN KEY (replaced_by_card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.cards
-    ADD CONSTRAINT cards_replaces_card_fk FOREIGN KEY (replaces_card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.cash_out_requests
-    ADD CONSTRAINT cash_out_requests_linked_account_id_fkey FOREIGN KEY (linked_account_id) REFERENCES bank.linked_bank_accounts(id);
-
-ALTER TABLE ONLY bank.customer_onramps
-    ADD CONSTRAINT customer_onramps_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES bank.ramp_onramp_quotes(id);
-
-ALTER TABLE ONLY bank.dd_collections
-    ADD CONSTRAINT dd_collections_mandate_id_fkey FOREIGN KEY (mandate_id) REFERENCES bank.dd_mandates(id);
-
-ALTER TABLE ONLY bank.dd_refund_requests
-    ADD CONSTRAINT dd_refund_requests_collection_row_id_fkey FOREIGN KEY (collection_row_id) REFERENCES bank.dd_collections(id);
-
-ALTER TABLE ONLY bank.earn_pool_status_changes
-    ADD CONSTRAINT earn_pool_status_changes_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
-
-ALTER TABLE ONLY bank.earn_positions
-    ADD CONSTRAINT earn_positions_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
-
-ALTER TABLE ONLY bank.earn_rate_changes
-    ADD CONSTRAINT earn_rate_changes_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
-
-ALTER TABLE ONLY bank.earn_renewals
-    ADD CONSTRAINT earn_renewals_position_id_fkey FOREIGN KEY (position_id) REFERENCES bank.earn_positions(id);
-
-ALTER TABLE ONLY bank.global_incoming_links
-    ADD CONSTRAINT global_incoming_links_send_id_fkey FOREIGN KEY (send_id) REFERENCES bank.global_sends(id);
-
-ALTER TABLE ONLY bank.global_send_holds
-    ADD CONSTRAINT global_send_holds_send_id_fkey FOREIGN KEY (send_id) REFERENCES bank.global_sends(id);
-
-ALTER TABLE ONLY bank.global_sends
-    ADD CONSTRAINT global_sends_quote_id_fkey FOREIGN KEY (quote_id) REFERENCES bank.global_quotes(id);
-
-ALTER TABLE ONLY bank.income_sorter_legs
-    ADD CONSTRAINT income_sorter_legs_sorter_id_fkey FOREIGN KEY (sorter_id) REFERENCES bank.income_sorters(id);
-
-ALTER TABLE ONLY bank.income_sorter_legs
-    ADD CONSTRAINT income_sorter_legs_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.income_sorter_run_legs
-    ADD CONSTRAINT income_sorter_run_legs_run_id_fkey FOREIGN KEY (run_id) REFERENCES bank.income_sorter_runs(id);
-
-ALTER TABLE ONLY bank.income_sorter_run_legs
-    ADD CONSTRAINT income_sorter_run_legs_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.income_sorter_runs
-    ADD CONSTRAINT income_sorter_runs_credit_transfer_id_fkey FOREIGN KEY (credit_transfer_id) REFERENCES bank.personal_transfers(transfer_id);
-
-ALTER TABLE ONLY bank.income_sorter_runs
-    ADD CONSTRAINT income_sorter_runs_sorter_id_fkey FOREIGN KEY (sorter_id) REFERENCES bank.income_sorters(id);
-
-ALTER TABLE ONLY bank.interest_accruals
-    ADD CONSTRAINT interest_accruals_pool_id_fkey FOREIGN KEY (pool_id) REFERENCES bank.earn_pools(id);
-
-ALTER TABLE ONLY bank.loan_adjustments
-    ADD CONSTRAINT loan_adjustments_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
-
-ALTER TABLE ONLY bank.loan_collateral_events
-    ADD CONSTRAINT loan_collateral_events_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
-
-ALTER TABLE ONLY bank.loan_interest_accruals
-    ADD CONSTRAINT loan_interest_accruals_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
-
-ALTER TABLE ONLY bank.loan_liquidations
-    ADD CONSTRAINT loan_liquidations_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
-
-ALTER TABLE ONLY bank.loan_margin_calls
-    ADD CONSTRAINT loan_margin_calls_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
-
-ALTER TABLE ONLY bank.loan_product_rate_changes
-    ADD CONSTRAINT loan_product_rate_changes_product_id_fkey FOREIGN KEY (product_id) REFERENCES bank.loan_products(id);
-
-ALTER TABLE ONLY bank.loan_repayments
-    ADD CONSTRAINT loan_repayments_loan_id_fkey FOREIGN KEY (loan_id) REFERENCES bank.loans(id);
-
-ALTER TABLE ONLY bank.loans
-    ADD CONSTRAINT loans_product_id_fkey FOREIGN KEY (product_id) REFERENCES bank.loan_products(id);
-
-ALTER TABLE ONLY bank.pay_group_expense_parts
-    ADD CONSTRAINT pay_group_expense_parts_expense_id_fkey FOREIGN KEY (expense_id) REFERENCES bank.pay_group_expenses(id);
-
-ALTER TABLE ONLY bank.pay_group_expenses
-    ADD CONSTRAINT pay_group_expenses_group_id_fkey FOREIGN KEY (group_id) REFERENCES bank.pay_groups(id);
+ALTER TABLE ONLY bank.bill_split_parts
+    ADD CONSTRAINT bill_split_parts_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
 
 ALTER TABLE ONLY bank.pay_group_members
     ADD CONSTRAINT pay_group_members_group_id_fkey FOREIGN KEY (group_id) REFERENCES bank.pay_groups(id);
 
-ALTER TABLE ONLY bank.payment_dispute_desk_asks
-    ADD CONSTRAINT payment_dispute_desk_asks_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.payment_disputes(id);
+ALTER TABLE ONLY bank.pay_group_expenses
+    ADD CONSTRAINT pay_group_expenses_group_id_fkey FOREIGN KEY (group_id) REFERENCES bank.pay_groups(id);
 
-ALTER TABLE ONLY bank.payment_dispute_desk_decisions
-    ADD CONSTRAINT payment_dispute_desk_decisions_event_fk FOREIGN KEY (dispute_id, seq) REFERENCES bank.payment_dispute_events(dispute_id, seq);
+ALTER TABLE ONLY bank.pay_group_expense_parts
+    ADD CONSTRAINT pay_group_expense_parts_expense_id_fkey FOREIGN KEY (expense_id) REFERENCES bank.pay_group_expenses(id);
+
+ALTER TABLE ONLY bank.payment_disputes
+    ADD CONSTRAINT payment_disputes_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES bank.personal_transfers(transfer_id);
+
+ALTER TABLE ONLY bank.payment_dispute_offers
+    ADD CONSTRAINT payment_dispute_offers_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.payment_disputes(id);
 
 ALTER TABLE ONLY bank.payment_dispute_events
     ADD CONSTRAINT payment_dispute_events_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.payment_disputes(id);
@@ -5186,68 +5246,8 @@ ALTER TABLE ONLY bank.payment_dispute_events
 ALTER TABLE ONLY bank.payment_dispute_events
     ADD CONSTRAINT payment_dispute_events_offer_id_fkey FOREIGN KEY (offer_id) REFERENCES bank.payment_dispute_offers(id);
 
-ALTER TABLE ONLY bank.payment_dispute_offers
-    ADD CONSTRAINT payment_dispute_offers_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.payment_disputes(id);
+ALTER TABLE ONLY bank.payment_dispute_desk_asks
+    ADD CONSTRAINT payment_dispute_desk_asks_dispute_id_fkey FOREIGN KEY (dispute_id) REFERENCES bank.payment_disputes(id);
 
-ALTER TABLE ONLY bank.payment_disputes
-    ADD CONSTRAINT payment_disputes_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES bank.personal_transfers(transfer_id);
-
-ALTER TABLE ONLY bank.personal_request_blocks
-    ADD CONSTRAINT personal_request_blocks_report_id_fkey FOREIGN KEY (report_id) REFERENCES bank.personal_request_reports(id);
-
-ALTER TABLE ONLY bank.personal_request_reminds
-    ADD CONSTRAINT personal_request_reminds_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
-
-ALTER TABLE ONLY bank.personal_request_reports
-    ADD CONSTRAINT personal_request_reports_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
-
-ALTER TABLE ONLY bank.personal_transfers
-    ADD CONSTRAINT personal_transfers_request_id_fkey FOREIGN KEY (request_id) REFERENCES bank.personal_requests(id);
-
-ALTER TABLE ONLY bank.received_holds
-    ADD CONSTRAINT received_holds_transfer_id_fkey FOREIGN KEY (transfer_id) REFERENCES bank.personal_transfers(transfer_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY bank.recovery_sweeps
-    ADD CONSTRAINT recovery_sweeps_claim_id_fkey FOREIGN KEY (claim_id) REFERENCES bank.recovery_claims(id);
-
-ALTER TABLE ONLY bank.salary_split_legs
-    ADD CONSTRAINT salary_split_legs_network_id_fkey FOREIGN KEY (network_id) REFERENCES bank.salary_credits(network_id);
-
-ALTER TABLE ONLY bank.salary_split_legs
-    ADD CONSTRAINT salary_split_legs_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.schedule_revisions
-    ADD CONSTRAINT schedule_revisions_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.scheduled_transfers(id);
-
-ALTER TABLE ONLY bank.scheduled_notices
-    ADD CONSTRAINT scheduled_notices_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.scheduled_transfers(id);
-
-ALTER TABLE ONLY bank.scheduled_transfers
-    ADD CONSTRAINT scheduled_transfers_from_space_id_fkey FOREIGN KEY (from_space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.scheduled_transfers
-    ADD CONSTRAINT scheduled_transfers_to_space_id_fkey FOREIGN KEY (to_space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.shared_pot_activity
-    ADD CONSTRAINT shared_pot_activity_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.shared_pot_activity
-    ADD CONSTRAINT shared_pot_activity_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.shared_pot_cards
-    ADD CONSTRAINT shared_pot_cards_card_id_fkey FOREIGN KEY (card_id) REFERENCES bank.cards(id);
-
-ALTER TABLE ONLY bank.shared_pot_cards
-    ADD CONSTRAINT shared_pot_cards_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.shared_pot_invites
-    ADD CONSTRAINT shared_pot_invites_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.shared_pot_members
-    ADD CONSTRAINT shared_pot_members_invite_id_fkey FOREIGN KEY (invite_id) REFERENCES bank.shared_pot_invites(id);
-
-ALTER TABLE ONLY bank.shared_pot_members
-    ADD CONSTRAINT shared_pot_members_space_id_fkey FOREIGN KEY (space_id) REFERENCES bank.spaces(id);
-
-ALTER TABLE ONLY bank.transfer_executions
-    ADD CONSTRAINT transfer_executions_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES bank.scheduled_transfers(id);
+ALTER TABLE ONLY bank.payment_dispute_desk_decisions
+    ADD CONSTRAINT payment_dispute_desk_decisions_event_fk FOREIGN KEY (dispute_id, seq) REFERENCES bank.payment_dispute_events(dispute_id, seq);
