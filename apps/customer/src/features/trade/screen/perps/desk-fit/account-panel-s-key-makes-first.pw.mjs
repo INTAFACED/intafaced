@@ -1,7 +1,6 @@
-import { showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { refuseUnverified, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/page.mjs';
-import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
@@ -14,25 +13,6 @@ async function openNewTester(page, width, height, routes = async () => {}) {
   await routes();
   await page.goto('/trade/futures');
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-}
-
-async function refuseUnverified(page) {
-  await page.route(/\/api\/v1\/venue\/(markets|book|trades|candles|best-prices)(\?|$)/, (route) =>
-    route.fulfill({
-      status: 403,
-      json: {
-        code: 'PermissionDenied',
-        message: 'Verification tier "basic" required for trade in GB',
-        intafacedCode: 'denied.kyc_required',
-        requiredTier: 'basic',
-      },
-    }),
-  );
-  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
-    const r = route.request();
-    const answer = demoAnswer(r.url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
-    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
-  });
 }
 
 for (const [width, height] of [
