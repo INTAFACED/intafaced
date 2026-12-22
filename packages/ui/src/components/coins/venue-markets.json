@@ -1,5 +1,5 @@
 {
-  "$comment": "Which Hyperliquid mainnet markets have a licensed logo (23 Dec 2026). CI holds every covered list; the rest show the lettered disc.",
+  "$comment": "Which Hyperliquid mainnet markets have a logo of their own (23 Dec 2026). CI holds every covered list; the rest show the lettered disc.",
   "capturedAt": "2026-12-23",
   "coreBetaAssets": [
     "BTC",
@@ -31,6 +31,7 @@
   ],
   "coveredPerps": [
     "AAVE",
+    "ACE",
     "ADA",
     "AERO",
     "AIXBT",
@@ -103,6 +104,7 @@
     "LDO",
     "LINEA",
     "LINK",
+    "LIT",
     "LTC",
     "LUNC",
     "MANTA",
@@ -163,6 +165,7 @@
     "TURBO",
     "UMA",
     "UNI",
+    "USELESS",
     "USUAL",
     "VIRTUAL",
     "VVV",
@@ -187,7 +190,6 @@
   "uncoveredLongTailPerps": [
     "0G",
     "2Z",
-    "ACE",
     "AVNT",
     "AZTEC",
     "BABY",
@@ -197,7 +199,6 @@
     "HMSTR",
     "HYPER",
     "INIT",
-    "LIT",
     "MET",
     "NIL",
     "NXPC",
@@ -209,7 +210,6 @@
     "SOPH",
     "STBL",
     "TAO",
-    "USELESS",
     "XTEN"
   ],
   "coveredHip3": [
@@ -409,15 +409,16 @@
   ],
   "uncoveredLongTailSpot": ["BUDDY", "CATBAL", "GMEOW", "HFUN", "JEFF", "LICK", "POINTS", "RAGE", "SCHIZO", "VAPOR", "YEETI"],
   "counts": {
-    "totalAssets": 264,
+    "totalAssets": 267,
     "mainnetPerpsTotal": 179,
-    "mainnetPerpsCovered": 153,
+    "mainnetPerpsCovered": 156,
     "mainnetHip3Total": 164,
     "mainnetHip3Covered": 61,
     "byLicence": {
       "CC0-1.0": 50,
       "MIT": 203,
-      "INTAFACED-original": 11
+      "INTAFACED-original": 11,
+      "project-published": 3
     }
   }
 }

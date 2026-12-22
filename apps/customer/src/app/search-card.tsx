@@ -1,4 +1,4 @@
-import { ChipGroup } from '@intafaced/ui/app';
+import { ChipGroup, Coin } from '@intafaced/ui/app';
 import { useMemo } from 'react';
 import { dates } from '../data/dates';
 import { num } from '../data/figures';
@@ -43,6 +43,7 @@ export function CardRanges({ range, onChoose }: { range: CardRange; onChoose: (r
 
 interface CardProps {
   market: MarketView;
+  logo: boolean;
   day: VenueDay | undefined;
   dayRead: boolean;
   range: CardRange;
@@ -58,6 +59,7 @@ const trendClass = (trend: 'gain' | 'loss' | 'flat') => (trend === 'gain' ? ' ap
 
 function Card({
   market,
+  logo,
   day,
   dayRead,
   range,
@@ -82,6 +84,7 @@ function Card({
     <>
       <span className="finder-card__facts">
         <span className="finder-card__title">
+          {logo && <Coin asset={market.symbol} />}
           <span className="app-row__name">{market.coinName}</span>
           <span className="app-row__sub">{market.name}</span>
         </span>
