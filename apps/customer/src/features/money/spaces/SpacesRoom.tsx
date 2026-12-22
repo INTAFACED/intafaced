@@ -5,6 +5,7 @@ import { BANK_SPACES_UNNAMED } from '@intafaced/contracts/bank-spaces-procedures
 import { ReadView } from '../../../shared/read-state';
 import { useSession } from '../../session';
 import { BankSection, BankTabs, Continuation, NoRows, bankRoomProps } from '../bank-frame/BankFrame';
+import { shownBankRooms } from '../bank-frame/bank-rooms';
 import type { Space } from '../client';
 import { date, funds, useBankRecord, useSpaces, type ActionSpec } from '../components';
 import { t as copyText, Text } from '../copy';
@@ -271,7 +272,8 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
             <Text k="rooms.bank.overview" />
           </a>
         }
-        nav={<BankTabs where={false} />}
+        nav={shownBankRooms().length > 1 ? <BankTabs where={false} /> : null}
+        spaces={spaces.resource.status === 'ready' ? spaces.resource.data : spaces.resource.status === 'failed' ? null : undefined}
         selected={selected}
         listTitle={listTitle}
         listTools={listActions}

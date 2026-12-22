@@ -32,6 +32,7 @@ afterEach(() => {
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
+const ACCOUNT_WIDE = /^(assets:|standing:|0x[0-9a-f]{40}:)/;
 const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
   venue: 'on' as 'on' | 'off',
@@ -107,19 +108,21 @@ const render = (search = '', conversions: unknown[] = []) =>
     root.render(
       <TestPolledProvider
         value={(_load, key) => ({
-          data: (key.startsWith('account-mode:')
-            ? { value: { mode: 'standard', spot: null, perps: null }, asOf: new Date(TEST_NOW_MS).toISOString() }
-            : key.endsWith('venue-pairs')
-              ? PAIRS
-              : key.includes('-price:')
-                ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
-                : key.includes('-orders:')
-                  ? { orders: [], value: [] }
-                  : key.includes('-balances:')
-                    ? { value: world.balances }
-                    : key.startsWith('trade-wallet-cash:')
-                      ? null
-                      : { conversions }) as never,
+          data: (ACCOUNT_WIDE.test(key)
+            ? null
+            : key.startsWith('account-mode:')
+              ? { value: { mode: 'standard', spot: null, perps: null }, asOf: new Date(TEST_NOW_MS).toISOString() }
+              : key.endsWith('venue-pairs')
+                ? PAIRS
+                : key.includes('-price:')
+                  ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
+                  : key.includes('-orders:')
+                    ? { orders: [], value: [] }
+                    : key.includes('-balances:')
+                      ? { value: world.balances }
+                      : key.startsWith('trade-wallet-cash:')
+                        ? null
+                        : { conversions }) as never,
           failure: null,
           reload: () => undefined,
         })}

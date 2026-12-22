@@ -451,7 +451,7 @@ export function useBuySellForm(
               : trade.byCoin && trade.spend !== null
                 ? t('Up to {value}', { value: `${cents(formatAmount(trade.spend))} ${PAY}` })
                 : cost
-            : trade.getAbout === null
+            : trade.getAbout === null && !desk
               ? `0.00 ${PAY}`
               : `${cents(trade.getAbout)} ${PAY}`
       }
@@ -636,7 +636,7 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
       t={t}
       onDeposit={onDeposit}
       label={t('You get about')}
-      value={`${trade.getAbout === null ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
+      value={`${trade.getAbout === null && !desk ? '0.00' : shownAmount(trade.getAbout, to)} ${marketName(to)}`}
       action={
         trade.resting ? (
           trade.canRest ? (

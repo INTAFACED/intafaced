@@ -57,6 +57,7 @@ export function DeskSummary({
   zone,
   connect,
   partial,
+  older,
 }: {
   title: string;
   words: string;
@@ -73,6 +74,7 @@ export function DeskSummary({
   zone: Parameters<typeof dayIn>[1];
   connect: boolean;
   partial: boolean;
+  older: boolean;
 }) {
   const { t } = activityPageCopy.useCopy();
   const { t: d } = activityDeskCopy.useCopy();
@@ -93,7 +95,7 @@ export function DeskSummary({
       value: <span className="app-mask">{net === null ? NO_FIGURE : money(net.replace(/^-/, ''), net.startsWith('-') ? '−' : '+')}</span>,
       trend: net === null || !/[1-9]/.test(net) ? undefined : net.startsWith('-') ? 'loss' : 'gain',
     },
-    { key: 'records', label: d('Records read'), value: counts.all },
+    { key: 'records', label: d('Records read'), value: counts.all, sub: older ? d('Older unread') : undefined },
   ];
   return (
     <section className="ws-pane act-top" aria-labelledby="act-title">
@@ -110,7 +112,7 @@ export function DeskSummary({
         <section className="act-month" aria-label={monthTitle} data-testid="money-month">
           <h2 className="act-cap">{monthTitle}</h2>
           <Stats items={items} label={monthTitle} />
-          {known ? null : (
+          {known && !partial ? null : (
             <p className="act-note">
               {connect
                 ? d('Not connected')
@@ -229,7 +231,6 @@ export function DeskFilters({
   field,
   shown,
   before,
-  plus,
   chosen,
 }: {
   narrow: Narrow;
@@ -240,7 +241,6 @@ export function DeskFilters({
   field: { current: HTMLInputElement | null };
   shown: number | null;
   before: number;
-  plus: string;
   chosen: ReactNode;
 }) {
   const { t } = activityPageCopy.useCopy();
@@ -311,7 +311,7 @@ export function DeskFilters({
         <Pick icon="filter" value={t('More')} onPress={onMore} />
       </form>
       <p className="act-left" role="status" aria-live="polite" data-testid="money-left-out" data-left={left}>
-        {shown === null ? null : <span className="app-num">{d('Shown of', { shown: `${shown}${plus}`, total: `${before}${plus}` })}</span>}
+        {shown === null ? null : <span className="app-num">{d('Shown of', { shown: String(shown), total: String(before) })}</span>}{' '}
         {shown !== null && left > 0 ? (
           <>
             <span>{d('Left out', { count: String(left) })}</span>

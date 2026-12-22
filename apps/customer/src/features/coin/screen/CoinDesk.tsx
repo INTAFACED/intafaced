@@ -74,6 +74,7 @@ export type DeskProps = {
   account: Resource<CoinAccount> | null;
   holds: Holding | null;
   holdsRead: HoldingRead;
+  onLedger: boolean;
   perpSymbol: string | null;
   tickers: Loadable<Readonly<Record<string, TickerRow>>>;
   states: Readonly<Record<string, Loadable<TickerRow>>>;
@@ -203,6 +204,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         tickSize={p.market.tickSize}
         perpetual={p.perpetual}
         keys={p.keys}
+        average={lot?.averagePrice ?? null}
       />
     </DeskChartScope>
   ) : (
@@ -236,6 +238,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
         holds={p.holds}
         read={spotRead}
         connected={trading?.owner != null}
+        onLedger={p.onLedger}
         lot={lot}
         lots={book.status}
         lines={lines}
@@ -331,6 +334,7 @@ function DeskChart({
   tickSize,
   perpetual,
   keys,
+  average,
 }: {
   asset: string;
   name: string | null;
@@ -342,6 +346,7 @@ function DeskChart({
   tickSize?: string | null;
   perpetual: boolean;
   keys: ReactNode;
+  average: string | null;
 }) {
   const { t } = coinCopy.useCopy();
   const { userId } = useSession();
@@ -355,6 +360,19 @@ function DeskChart({
   const high = tickerRow?.high24h ?? null;
   const low = tickerRow?.low24h ?? null;
   const volume = tickerRow?.quoteVolume24h ?? null;
+  const [bodies, setBodies] = useState(false);
+  const [cost, setCost] = useState(true);
+  const held = average !== null && PAR_ASSETS.has(quote) ? average : null;
+  const costAt = cost ? held : null;
+  const shownRows = candles.status === 'ready' ? candles.data.filter((c) => !c.filled) : [];
+  const costPlace =
+    costAt === null || shownRows.length === 0
+      ? null
+      : (dec(costAt) ?? 0n) > (dec(dayHigh(shownRows)) ?? 0n)
+        ? 'Avg cost above'
+        : (dec(costAt) ?? 0n) < (dec(dayLow(shownRows)) ?? 0n)
+          ? 'Avg cost below'
+          : 'Avg cost at';
   const tools = (
     <div className="cn-tools">
       {quotes.length > 1 ? (
@@ -421,6 +439,27 @@ function DeskChart({
           </div>
         </div>
       </div>
+      <div className="cn-view">
+        {costPlace !== null && costAt !== null ? (
+          <p className="cn-costline">
+            <i aria-hidden="true" />
+            {t(costPlace, { price: num.priceUsd(costAt) })}
+          </p>
+        ) : null}
+        {held !== null ? (
+          <Key variant="quiet" aria-pressed={cost} onPress={() => setCost(!cost)}>
+            {t('Avg cost')}
+          </Key>
+        ) : null}
+        <div className="cn-quotes" role="group" aria-label={t('Chart style')}>
+          <Key variant="quiet" aria-pressed={!bodies} onPress={() => setBodies(false)}>
+            {t('Line')}
+          </Key>
+          <Key variant="quiet" aria-pressed={bodies} onPress={() => setBodies(true)}>
+            {t('Candles')}
+          </Key>
+        </div>
+      </div>
       <div className="cn-plot" data-testid="chart-area">
         <ChartBody
           interval={interval}
@@ -430,6 +469,8 @@ function DeskChart({
           candles={candles}
           range={rangeId}
           onScrub={(candle) => setScrubAt(candle?.t ?? null)}
+          bodies={bodies}
+          baseline={costAt ?? undefined}
         />
       </div>
       <div className="cn-returns" data-testid="coin-ranges" role="group" aria-label={t('Chart range')} onKeyDown={rove}>
@@ -518,6 +559,7 @@ function HoldingPane({
   holds,
   read,
   connected,
+  onLedger,
   lot,
   lots,
   lines,
@@ -534,6 +576,7 @@ function HoldingPane({
   holds: Holding | null;
   read: HoldingRead;
   connected: boolean;
+  onLedger: boolean;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
   lines: HoldingLine[];
@@ -649,7 +692,7 @@ function HoldingPane({
           {t('Holding unread', { asset })}
         </p>
       ) : null}
-      {holds ? <SpotFacts asset={asset} holds={holds} connected={connected} lot={lot} lots={lots} /> : null}
+      {holds ? <SpotFacts asset={asset} holds={holds} connected={connected} onLedger={onLedger} lot={lot} lots={lots} /> : null}
     </>
   );
   return (
@@ -673,12 +716,14 @@ function SpotFacts({
   asset,
   holds,
   connected,
+  onLedger,
   lot,
   lots,
 }: {
   asset: string;
   holds: Holding;
   connected: boolean;
+  onLedger: boolean;
   lot: Position | null;
   lots: Loadable<unknown>['status'];
 }) {
@@ -686,7 +731,7 @@ function SpotFacts({
   const items: Stat[] = [
     {
       key: 'balance',
-      label: t(connected ? 'In your trading account' : 'Your balance'),
+      label: t(!connected ? 'Your balance' : onLedger ? 'Trading account and INTAFACED balance' : 'In your trading account'),
       value: (
         <span data-figure="quantity">
           <Amount value={`${num.coin(holds.total)} ${asset}`} hidden={false} />

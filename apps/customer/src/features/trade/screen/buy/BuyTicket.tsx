@@ -85,8 +85,9 @@ export function BuyTicket(props: BuyFormProps) {
     m.reset();
     m.setAmount(next);
   };
-  const availableText =
-    m.available.state === 'ready'
+  const availableText = m.signedOut
+    ? null
+    : m.available.state === 'ready'
       ? t('Available {value}', {
           value: m.hideBalances ? HIDDEN_MASK : `${num.coin(m.available.value)} ${m.spendAsset}`,
         })
@@ -546,7 +547,7 @@ export function BuyReceiptSheet({ receipt, coin, onDone }: { receipt: Receipt; c
   );
 }
 
-export function VenueSpotSheet({ markets }: { markets: MarketRow[] }) {
+export function VenueSpotSheet({ markets, side }: { markets: MarketRow[]; side: 'buy' | 'sell' }) {
   const { t } = buyCopy.useCopy();
   return (
     <>
@@ -554,16 +555,19 @@ export function VenueSpotSheet({ markets }: { markets: MarketRow[] }) {
       <SheetBody>
         <div data-testid="buy-venue-desks" data-kind="empty">
           <div className="app-note app-note--center app-note--tight">
-            <span className="app-head">{t('Venue spot title')}</span>
+            <span className="app-head">{side === 'sell' ? t('Venue spot sell title') : t('Venue spot title')}</span>
             <p>{t('Venue spot body')}</p>
           </div>
           <ul className="app-rows">
             {markets.map((market) => {
-              const desk = `/trade/spot/${normalizePair(market.symbol)}`;
-              const words = t('Buy {coin} on the spot desk', { coin: market.base });
+              const desk = `/trade/spot/${normalizePair(market.symbol)}${side === 'sell' ? '?side=sell' : ''}`;
+              const words =
+                side === 'sell'
+                  ? t('Sell {coin} on the spot desk', { coin: market.base })
+                  : t('Buy {coin} on the spot desk', { coin: market.base });
               return (
                 <li key={market.symbol} data-testid="buy-venue-desk" data-symbol={market.symbol}>
-                  {isHiddenPath(desk) ? (
+                  {isHiddenPath(desk.split('?')[0]!) ? (
                     <span className="app-row app-row--plain app-row--one">
                       <span className="app-row__main">
                         <span className="app-row__name">{words}</span>

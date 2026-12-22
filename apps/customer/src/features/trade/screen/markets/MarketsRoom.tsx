@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import { Fail, Icon, Key, Note, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
+import { Fail, Icon, Key, Note, PaneRow, PaneTabs, Seg, SearchInput, Skel, Workspace, type SortState } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/markets.css';
 import { AppScope } from '../../../../shared/app-system';
 import { useDetailsPane } from '../../../../shared/details-pane';
@@ -28,6 +28,7 @@ import {
 import { isSeparateFromSpot, useListingStatus } from './listing-status';
 import { ImpactPane, MovesPane, RiskPane } from './RoomOverview';
 import { RoomSide } from './RoomSide';
+import { CostLadder, FuturesPane, HourTable } from '../venue-trade/VisitorMarket';
 import { RoomTable } from './RoomTable';
 import { accountFacts, firstChoice, leadMarkets } from './room-model';
 import { entriesFor, isAnnounced, isPaused, visibleEntries, type Entry, type FavoriteControl } from './select';
@@ -75,7 +76,7 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
   const [filter, setFilter] = useState<Filter>(() => {
     if (/[?&]tab=favorites\b/.test(search)) return 'favorites';
     if (view.chip === 'gainers' || view.chip === 'losers') return view.chip;
-    if (!userId || /[?&]tab=/.test(search)) return view.tab;
+    if (/[?&]tab=/.test(search)) return view.tab;
     try {
       return browserStorage()?.getItem(storageKey) ? view.tab : 'all';
     } catch {
@@ -398,6 +399,15 @@ function Room({ path, search, find }: ScreenProps & { find: Find }) {
           />
         </section>
       )}
+      {account.state === 'guest' && current ? (
+        <div className="vm-below" data-testid="mkt-visitor-below">
+          <PaneRow cols="minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr)">
+            <HourTable compact market={current.market} />
+            <CostLadder compact market={current.market} side="buy" />
+            <FuturesPane compact base={current.market.base} />
+          </PaneRow>
+        </div>
+      ) : null}
       <footer className="mk-foot">
         <TradeAccess />
         <span className="mk-meta">{meta}</span>

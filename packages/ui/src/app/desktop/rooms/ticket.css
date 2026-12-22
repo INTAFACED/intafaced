@@ -136,6 +136,9 @@
     color: var(--app-text-3);
     font-size: var(--app-t-portfolio-detail);
   }
+  :is(.tk--dock, .tk--own) .app-entry__note .app-textkey {
+    min-block-size: 0;
+  }
   :is(.tk--dock, .tk--own) .app-chips--quick {
     justify-content: flex-start;
     gap: var(--app-sp-1);
@@ -196,6 +199,12 @@
     display: grid;
     gap: var(--app-sp-3);
     padding-block: var(--app-sp-3);
+  }
+  .tk--dock .tk-body {
+    gap: var(--app-sp-2);
+  }
+  :is(.tk--dock, .tk--own) .app-box .app-lines > div {
+    min-block-size: var(--app-portfolio-row);
   }
   .tk.tk--dock > :is(.tk-model, .app-sheet__foot) {
     margin: 0;
@@ -476,15 +485,6 @@
   .tk-strip {
     padding-block: var(--app-sp-3) 0;
   }
-  .tk-strip .ws-stats {
-    flex-wrap: nowrap;
-  }
-  .tk-strip .ws-stats > div {
-    min-inline-size: 0;
-  }
-  .tk-strip .ws-stats dd {
-    white-space: nowrap;
-  }
   .tk-table {
     inline-size: 100%;
     border-collapse: collapse;
@@ -585,19 +585,15 @@
   }
 
   @media (max-width: 1250px) {
-    .tk-strip .ws-stats {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .tk-strip .ws-stats > div:nth-child(3n + 1) {
-      padding-inline-start: 0;
-      border: 0;
-    }
     .tk-table--prices :is(th, td):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
       display: none;
     }
     [data-testid='trade-orders'] .app-table :is(th, td):not(:first-child, :last-child) {
       padding-inline: var(--app-sp-2);
+    }
+    :is(.tk--dock, .tk--own) .app-chips--quick .app-chip {
+      min-inline-size: 0;
+      padding-inline: var(--app-sp-1);
     }
   }
 }

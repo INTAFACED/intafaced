@@ -545,16 +545,17 @@ function DeskContents({
     <TradeLinks asset={pick} listed={!!listing} />
   ) : null;
 
+  const yours = selected && !complete ? { ...selected, amount: null, usdChange24h: null } : selected;
   const pane = pick ? (
     <AssetPane
       asset={pick}
-      row={selected}
+      row={yours}
       listing={listing}
       quote={quote}
       mark={mark}
       source={source}
       hidden={hidden}
-      known={heldState(selected, {
+      known={heldState(yours, {
         wallet: Boolean(launch && !valued?.wallet),
         complete: complete && positions !== null,
         reading: reading || open.status === 'loading',
@@ -574,10 +575,10 @@ function DeskContents({
     <nav className="hd-tabs" aria-label={t('Portfolio')}>
       <div>
         <Press aria-pressed={view === 'exposure'} onClick={() => setView('exposure')}>
-          {t('Exposure')} <small>{rows.length || null}</small>
+          {t('Exposure')} <small>{complete && positions !== null ? rows.length || null : null}</small>
         </Press>
         <Press aria-pressed={view === 'holdings'} onClick={() => setView('holdings')}>
-          {t('Holdings')} <small>{rows.filter((r) => r.held).length || null}</small>
+          {t('Holdings')} <small>{complete ? rows.filter((r) => r.held).length || null : null}</small>
         </Press>
         <Press data-testid="portfolio-positions" aria-pressed={view === 'positions'} onClick={() => setView('positions')}>
           {t('Positions')} <small>{open.status === 'ready' && !hidden ? (positions ?? open.data.positions).length : null}</small>
@@ -705,7 +706,7 @@ function DeskContents({
             <div className="hd-actions">
               {actions}
               {!hidden && exclusions.length > 0 && (
-                <p className="hd-note">{t('Not counted • {assets}', { assets: exclusions.join(', ') })}</p>
+                <p className="hd-note">{t('Not counted • {assets}', { assets: shortList(exclusions) })}</p>
               )}
               {!hidden && partial && <p className="hd-note">{t('Some balances are unavailable and excluded.')}</p>}
             </div>
@@ -743,6 +744,9 @@ function DeskContents({
     </Workspace>
   );
 }
+
+const shortList = (assets: readonly string[]) =>
+  assets.length > 4 ? `${assets.slice(0, 3).join(', ')} +${num.count(assets.length - 3)}` : assets.join(', ');
 
 function emptyRow(asset: string): DeskRow {
   return {
