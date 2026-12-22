@@ -87,7 +87,7 @@ export function DeskDrawingBar({ api, host }: { api: DrawingsApi; host: ChartHos
                     key={tone}
                     tone="bare"
                     className="db-tone"
-                    data-ink={tone}
+                    data-ink={tone === 'accent' && chosen.kind === 'anchoredVwap' ? 'average' : tone}
                     aria-label={t(`Colour ${tone}`)}
                     title={t(`Colour ${tone}`)}
                     aria-pressed={chosen.tone === tone}

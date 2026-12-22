@@ -25,18 +25,22 @@ export interface View {
   t(key: string, vars?: Record<string, string>): string;
 }
 
+type OpTone = Tone | 'average';
+
 export type Op =
   | { op: 'line'; x1: number; y1: number; x2: number; y2: number; tone: Tone; width: number; dash?: boolean }
-  | { op: 'poly'; pts: Array<[number, number]>; tone: Tone; width: number }
+  | { op: 'poly'; pts: Array<[number, number]>; tone: OpTone; width: number }
   | { op: 'rect'; x: number; y: number; w: number; h: number; tone: Tone; width: number; fill?: boolean }
   | { op: 'ellipse'; cx: number; cy: number; rx: number; ry: number; tone: Tone; width: number; fill?: boolean }
   | { op: 'text'; x: number; y: number; text: string; tone: Tone; size: number; bold?: boolean }
-  | { op: 'dot'; x: number; y: number; tone: Tone };
+  | { op: 'dot'; x: number; y: number; tone: Tone }
+  | { op: 'ring'; x: number; y: number; tone: OpTone };
 
 interface Handle {
   x: number;
   y: number;
   index: number | 'middle';
+  reach?: number;
 }
 
 export interface Plan {
@@ -284,7 +288,15 @@ function rectOf(a: Xy, b: Xy): { x: number; y: number; w: number; h: number } {
 
 const MIDDLE_HANDLE: ReadonlySet<DrawingKind> = new Set(['trend', 'info', 'ray', 'measure', 'rectangle', 'ellipse', 'gannBox']);
 
-function planAverage(d: Drawing, view: View, selected: boolean): Plan {
+interface Shown {
+  selected?: boolean;
+  pointed?: boolean;
+  named?: boolean;
+}
+
+const START_REACH_PX = 12;
+
+function planAverage(d: Drawing, view: View, { selected = false, pointed = false, named = false }: Shown): Plan {
   const nothing: Plan = { id: d.id, ops: [], handles: [], ends: [], note: null };
   const line = view.averageFrom(d.points[0]!.time);
   if (typeof line === 'string') return { ...nothing, note: view.t(`Average ${line}`) };
@@ -295,18 +307,25 @@ function planAverage(d: Drawing, view: View, selected: boolean): Plan {
   const price = averageNow(line, view.tick);
   if (!pts[0] || price === null) return nothing;
   const [x, y] = pts[0];
+  const width = selected ? 2 : 1.5;
+  if (named) {
+    const tone = d.tone === 'accent' ? 'average' : d.tone;
+    const start: Handle = { x, y, index: 0, reach: START_REACH_PX };
+    const ring: Op[] = selected || pointed ? [{ op: 'ring', x, y, tone }] : [];
+    return { ...nothing, ops: [{ op: 'poly', pts, tone, width }, ...ring], handles: selected ? [start] : [], ends: [start] };
+  }
   const [left, level] = pts.find(([at]) => at >= 0) ?? pts[0];
   const start: Handle = { x, y, index: 0 };
   const ops: Op[] = [
-    { op: 'poly', pts, tone: d.tone, width: selected ? 2 : 1.5 },
+    { op: 'poly', pts, tone: d.tone, width },
     { op: 'dot', x, y, tone: d.tone },
     { op: 'text', x: left + 8, y: level - 8, text: view.t('Average now {price}', { price }), tone: d.tone, size: 11 },
   ];
   return { ...nothing, ops, handles: selected ? [start] : [], ends: [start] };
 }
 
-export function planDrawing(d: Drawing, view: View, options: { selected?: boolean } = {}): Plan {
-  if (d.kind === 'anchoredVwap') return planAverage(d, view, options.selected ?? false);
+export function planDrawing(d: Drawing, view: View, options: Shown = {}): Plan {
+  if (d.kind === 'anchoredVwap') return planAverage(d, view, options);
   const xy = coords(d.points, view);
   if (!xy) {
     const outside = d.points.some((p) => view.x(p.time) === null);
@@ -349,7 +368,7 @@ export function hitTest(plans: readonly Plan[], px: number, py: number): Hit | n
     for (let i = plans.length - 1; i >= 0; i -= 1) {
       const plan = plans[i]!;
       for (const h of plan[grips]) {
-        if (Math.hypot(h.x - px, h.y - py) <= HANDLE_RADIUS) return { id: plan.id, handle: h.index };
+        if (Math.hypot(h.x - px, h.y - py) <= (h.reach ?? HANDLE_RADIUS)) return { id: plan.id, handle: h.index };
       }
     }
   for (let i = plans.length - 1; i >= 0; i -= 1) {

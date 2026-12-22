@@ -9,6 +9,8 @@ import { boxColours } from '../../../../shared/box-colours';
 export interface PrimitiveState {
   drawings: readonly Drawing[];
   selectedId: string | null;
+  pointedId: string | null;
+  named: boolean;
   preview: Drawing | null;
   tick: Decimal;
   barTimes: readonly number[];
@@ -47,7 +49,14 @@ interface PaintTarget {
   ): void;
 }
 
-const TONE_TOKEN = { accent: '--lit-text-1', up: '--market-up', down: '--market-down', text: '--lit-text-2' } as const;
+const TONE_TOKEN = {
+  accent: '--lit-text-1',
+  up: '--market-up',
+  down: '--market-down',
+  text: '--lit-text-2',
+  average: '--lit-link-2',
+  ground: '--lit-page',
+} as const;
 
 export class DrawingsPrimitive {
   private state: PrimitiveState | null = null;
@@ -178,7 +187,13 @@ export class DrawingsPrimitive {
       const colours = readTones(this.chart?.chartElement?.());
       const plans: Plan[] = [];
       for (const drawing of state.drawings) {
-        plans.push(planDrawing(drawing, view, { selected: drawing.id === state.selectedId }));
+        plans.push(
+          planDrawing(drawing, view, {
+            selected: drawing.id === state.selectedId,
+            pointed: drawing.id === state.pointedId,
+            named: state.named,
+          }),
+        );
       }
       this.plans = plans;
       for (const plan of plans)
@@ -188,7 +203,7 @@ export class DrawingsPrimitive {
             this.texts.push({ id: plan.id, text: op.text, x: op.x, y: op.y, font: context.font, colour: colours[op.tone] });
         }
       if (state.preview) {
-        const preview = planDrawing(state.preview, view, { selected: false });
+        const preview = planDrawing(state.preview, view, { selected: false, named: state.named });
         context.globalAlpha = 0.6;
         for (const op of preview.ops) paintOp(context, op, colours);
         context.globalAlpha = 1;
@@ -205,8 +220,12 @@ function readTones(box: Element | undefined): Record<keyof typeof TONE_TOKEN, st
     up: read(TONE_TOKEN.up),
     down: read(TONE_TOKEN.down),
     text: read(TONE_TOKEN.text),
+    average: read(TONE_TOKEN.average),
+    ground: read(TONE_TOKEN.ground),
   };
 }
+
+const RING_RADIUS = 2.25;
 
 function paintOp(ctx: CanvasRenderingContext2D, op: Op, colours: Record<keyof typeof TONE_TOKEN, string>): void {
   const colour = colours[op.tone];
@@ -255,6 +274,14 @@ function paintOp(ctx: CanvasRenderingContext2D, op: Op, colours: Record<keyof ty
       ctx.beginPath();
       ctx.arc(op.x, op.y, 4, 0, Math.PI * 2);
       ctx.fill();
+      break;
+    case 'ring':
+      ctx.fillStyle = colours.ground;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(op.x, op.y, RING_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       break;
     default:
       break;

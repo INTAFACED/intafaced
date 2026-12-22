@@ -1,13 +1,21 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { observeResize } from '../../../../shared/outside';
 import { Button } from '../deps';
+
+interface PaneValue {
+  name: string;
+  text: string;
+  color?: string;
+}
 
 export interface PaneLabel {
   id: string;
   name: string;
   color?: string;
-  values: ReadonlyArray<{ name: string; text: string; color?: string }>;
+  values: readonly PaneValue[];
+  fold?: { words: string; values: readonly PaneValue[]; note?: string };
+  pick?: { on: boolean; since: string; press: () => void; point: (over: boolean) => void };
   params?: string;
   keys?: ReactNode;
   off?: boolean;
@@ -25,42 +33,116 @@ export function legendRowsShown(rows: number, plotHeight: number | undefined): n
   return crowded && rows > FOLDED_ROWS + 1 ? FOLDED_ROWS : rows;
 }
 
-function KeyedLabel({ label, top }: { label: PaneLabel; top?: number }) {
+function Fold({
+  fold,
+  id,
+  open,
+  show,
+}: {
+  fold: NonNullable<PaneLabel['fold']>;
+  id: string;
+  open: boolean;
+  show: (open: boolean) => void;
+}) {
+  const wasOpen = useRef(false);
   return (
+    <Button
+      tone="bare"
+      type="button"
+      className="st-pane-label-fold"
+      aria-expanded={open}
+      aria-controls={open ? id : undefined}
+      onPointerDown={() => {
+        wasOpen.current = open;
+      }}
+      onFocus={() => show(true)}
+      onBlur={() => show(false)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        show(false);
+      }}
+      onClick={(event) => show(event.detail === 0 ? !open : !wasOpen.current)}
+    >
+      {fold.words}
+    </Button>
+  );
+}
+
+function KeyedLabel({ label, top }: { label: PaneLabel; top?: number }) {
+  const [open, setOpen] = useState(false);
+  const rest = useId();
+  const { fold, pick } = label;
+  const words = (
+    <>
+      {label.name}
+      {label.params ? (
+        <>
+          {' '}
+          <span className="st-pane-label-params">{label.params}</span>
+        </>
+      ) : null}
+    </>
+  );
+  const row = (
     <p
       className="st-pane-label"
       data-study={label.id}
       data-on={top === undefined ? 'price' : undefined}
       data-off={label.off ? '' : undefined}
+      data-picked={pick?.on ? '' : undefined}
+      onPointerEnter={pick && (() => pick.point(true))}
+      onPointerLeave={pick && (() => pick.point(false))}
+      onFocus={pick && (() => pick.point(true))}
+      onBlur={pick && (() => pick.point(false))}
       style={top === undefined ? undefined : { insetBlockStart: `${top}px` }}
     >
       <span className="st-pane-label-mark" style={{ backgroundColor: label.color }} aria-hidden="true" />
-      <span className="st-pane-label-name">
-        {label.name}
-        {label.params ? (
-          <>
-            {' '}
-            <span className="st-pane-label-params">{label.params}</span>
-          </>
-        ) : null}
-      </span>
+      {pick ? (
+        <Button tone="bare" type="button" className="st-pane-label-name" aria-pressed={pick.on} onClick={pick.press}>
+          {words}
+        </Button>
+      ) : (
+        <span className="st-pane-label-name">{words}</span>
+      )}
       {label.values.length > 0 ? (
         <span className="st-pane-label-values">
           {label.values.map((value) => (
-            <span key={value.name} className="st-pane-label-value" style={{ color: value.color === label.color ? undefined : value.color }}>
-              {label.values.length > 1 ? `${value.name} ` : ''}
+            <span
+              key={value.name}
+              className="st-pane-label-value"
+              style={{ color: top === undefined || value.color === label.color ? undefined : value.color }}
+            >
+              {fold || label.values.length > 1 ? <span className="st-pane-label-part">{value.name} </span> : null}
               {value.text}
             </span>
           ))}
         </span>
       ) : null}
-      <span className="st-pane-label-keys">{label.keys}</span>
+      {pick ? <span className="st-pane-label-since">{pick.since}</span> : null}
+      {fold ? <Fold fold={fold} id={rest} open={open} show={setOpen} /> : null}
+      {label.keys ? <span className="st-pane-label-keys">{label.keys}</span> : null}
     </p>
+  );
+  if (!fold || !open) return row;
+  return (
+    <>
+      {row}
+      <ul id={rest} className="st-pane-label-rest">
+        {fold.values.map((value) => (
+          <li key={value.name}>
+            <span className="st-pane-label-mark" style={{ backgroundColor: value.color }} aria-hidden="true" />
+            <span className="st-pane-label-part">{value.name}</span> <span className="st-pane-label-value">{value.text}</span>
+          </li>
+        ))}
+        {fold.note ? <li className="st-pane-label-note">{fold.note}</li> : null}
+      </ul>
+    </>
   );
 }
 
 function Label({ label, top }: { label: PaneLabel; top?: number }) {
-  if (label.keys) return <KeyedLabel label={label} top={top} />;
+  if (label.keys || label.pick) return <KeyedLabel label={label} top={top} />;
   return (
     <p
       className="st-pane-label"

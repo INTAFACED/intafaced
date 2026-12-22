@@ -101,13 +101,13 @@ function freeColour(studies: readonly StudyInstance[], wanted?: PaletteToken): P
   return STUDY_COLOURS.reduce((best, token) => (uses(token) < uses(best) ? token : best));
 }
 
-export function addStudy(store: StudyStore, kind: StudyKind): StudyStore {
+export function addStudy(store: StudyStore, kind: StudyKind, usual?: PaletteToken): StudyStore {
   const last = store.remembered[kind];
   const study: StudyInstance = {
     id: nextId(store.studies, kind),
     kind,
     inputs: last ? { ...last.inputs } : defaultInputs(kind),
-    color: freeColour(store.studies, last?.color),
+    color: last || !usual ? freeColour(store.studies, last?.color) : usual,
     hiddenOn: [],
   };
   return { ...store, studies: [...store.studies, study] };

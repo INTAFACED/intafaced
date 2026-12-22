@@ -64,7 +64,7 @@ for (const [width, height] of [
 
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
-    await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
+    await page.getByTestId('perps-layouts').getByRole('button', { name: 'Two charts', exact: true }).click();
     const docked = page.locator('[data-type="order-entry"]');
     await expect(docked.getByTestId('venue-margin')).toBeAttached();
     await expect(docked.getByRole('button', { name: 'Wallet and margin', exact: true })).toHaveCount(0);
