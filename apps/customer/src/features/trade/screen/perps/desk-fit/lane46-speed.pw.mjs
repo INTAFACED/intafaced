@@ -142,47 +142,7 @@ const calibrate = (page) =>
     return runs.sort((a, b) => a - b)[3];
   });
 
-async function traced(page) {
-  await later(4_000);
-  const cdp = await page.context().newCDPSession(page);
-  await page.evaluate(() => void (window.__venue.fast = true));
-  await later(2_000);
-  const events = [];
-  cdp.on('Tracing.dataCollected', ({ value }) => { for (const e of value) if (/UpdateLayoutTree|^Layout$|Invalidation|FunctionCall|FireAnimationFrame/.test(e.name)) events.push(e); });
-  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-devtools.timeline.invalidationTracking', 'v8.execute'] } });
-  await later(3_000);
-  const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
-  await cdp.send('Tracing.end');
-  await done;
-  const texts = new Map();
-  const near = async (f) => {
-    if (!f) return '';
-    if (!texts.has(f.url)) texts.set(f.url, await page.evaluate((u) => fetch(u).then((r) => r.text()).catch(() => ''), f.url));
-    const line = texts.get(f.url).split('\n')[(f.lineNumber ?? 1) - 1] ?? '';
-    return (f.functionName || '-') + ' « ' + line.slice(Math.max(0, f.columnNumber - 70), f.columnNumber + 70) + ' »';
-  };
-  const group = async (name, pick) => {
-    const all = new Map();
-    for (const e of events) {
-      if (!pick(e)) continue;
-      const stack = e.args?.beginData?.stackTrace ?? e.args?.data?.stackTrace ?? [];
-      const said = stack.slice(0, 4).map((f) => f.functionName + ':' + f.lineNumber + ':' + f.columnNumber).join('<') + '|' + (e.args?.data?.reason ?? '') + '|' + (e.args?.data?.selectorPart ?? '') + '|' + (e.args?.data?.nodeName ?? '').slice(0, 60);
-      const was = all.get(said) ?? { n: 0, us: 0, elements: 0, stack, said };
-      was.n += 1; was.us += e.dur ?? 0; was.elements += e.args?.elementCount ?? e.args?.beginData?.dirtyObjects ?? 0;
-      all.set(said, was);
-    }
-    const top = [...all.values()].sort((a, b) => b.us - a.us || b.n - a.n).slice(0, 14);
-    say(name, { kinds: all.size, n: [...all.values()].reduce((s, x) => s + x.n, 0), ms: Math.round([...all.values()].reduce((s, x) => s + x.us, 0) / 1000) });
-    for (const one of top) say(name + ' top', { n: one.n, ms: Math.round(one.us / 1000), elements: Math.round(one.elements / one.n), what: one.said.split('|').slice(1).join('|'), near: await Promise.all(one.stack.slice(0, 5).map(near)) });
-  };
-  await group('style', (e) => e.name === 'UpdateLayoutTree');
-  await group('layout', (e) => e.name === 'Layout');
-  await group('dirty', (e) => e.name === 'StyleRecalcInvalidationTracking');
-  await group('scheduled', (e) => e.name === 'ScheduleStyleInvalidationTracking');
-  await group('laid', (e) => e.name === 'LayoutInvalidationTracking');
-}
-
-for (const [name, studies] of [['four indicators each', FOUR]])
+for (const [name, studies] of [['four indicators each', FOUR], ['no indicators', { ...FOUR, studies: [] }]])
   test('lane46 speed: sixteen charts, ' + name, async ({ page }) => {
     test.setTimeout(240_000);
     await readChartLibrary(page);
@@ -193,8 +153,6 @@ for (const [name, studies] of [['four indicators each', FOUR]])
       await publishLiveFigures(page);
     });
     await expect(page.getByTestId('venue-chart')).toHaveCount(16);
-    await traced(page);
-    return;
     await later(4_000);
     const machine = await calibrate(page);
     await measure(page, name);
