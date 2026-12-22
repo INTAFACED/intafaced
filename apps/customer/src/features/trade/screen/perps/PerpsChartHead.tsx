@@ -3,7 +3,8 @@ import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, type MenuItemSpe
 import { displayAmount } from '../../../../shared/money';
 import { direction, fmtPct } from '../../../../data';
 import { StatusChip } from '../../../charts';
-import type { ChartInterval } from '../chart/candles';
+import { withInterval, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
+import { intervalName } from './OwnInterval';
 import { intervalLabel } from '../desk/VenueMarketData';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { perpsChartCopy } from './chart-copy';
@@ -67,7 +68,7 @@ export const ChartHead = memo(function ChartHead({
   menuKeys: RefObject<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>;
   panelMenu: RefObject<HTMLButtonElement | null>;
   leftOut: LeftOut;
-  intervals: readonly ChartInterval[];
+  intervals: readonly ListedInterval[];
   pickInterval: (interval: ChartInterval) => void;
   menus: RefObject<HTMLDivElement | null>;
   pressMenu: (id: DeskChartMenu, key: HTMLButtonElement) => void;
@@ -102,9 +103,9 @@ export const ChartHead = memo(function ChartHead({
       if (panelMenu.current) pressMenu(id, panelMenu.current);
     },
   }));
-  const intervalItems = intervals.map((id) => ({
+  const intervalItems = withInterval(intervals, interval).map((id) => ({
     key: `interval-${id}`,
-    label: t(`Interval ${id}`),
+    label: intervalName(t, id),
     chosen: id === interval,
     testId: `perps-chart-menu-interval-${id}`,
     onSelect: () => pickInterval(id),

@@ -26,6 +26,7 @@ import {
 } from '../venue-api';
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
+import { LastSaidLine } from './LastSaidLine';
 import { ReadProblem } from '../screen/perps/read-problem';
 import { VenueOutageProvider } from './venue-outage';
 import { feeShown } from './fee-rates';
@@ -504,10 +505,12 @@ export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: strin
 
 export function BalancesPanel({
   balances,
+  quiet = false,
   hidden,
   folded = false,
 }: {
   balances: AsOf<VenueBalance[]> | null;
+  quiet?: boolean;
   hidden?: boolean;
   folded?: boolean;
 }) {
@@ -519,7 +522,7 @@ export function BalancesPanel({
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine of={balances} />
+      {quiet ? <LastSaidLine of={balances} /> : <AsOfLine of={balances} />}
     </>
   );
   if (folded)
@@ -834,7 +837,7 @@ export function OrdersTable({
   select?: { selected: ReadonlySet<string>; onToggle: (clientOrderId: string) => void; label: (id: string) => string; header: string };
   desk?: DeskTableLook;
   hidden?: boolean;
-  read?: { failure: { message: string; code?: string } | null; venueName: string };
+  read?: { failure: { message: string; code?: string } | null; venueName: string; said?: AsOf<VenueOrder[]> | null };
 }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
@@ -846,7 +849,7 @@ export function OrdersTable({
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
-      {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
+      {read ? <ReadProblem failure={failure} venueName={read.venueName} kept={orders !== null} /> : null}
       {rows.length === 0 ? (
         failure && !orders ? null : (
           (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
@@ -986,7 +989,7 @@ export function OrdersTable({
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
       )}
-      <AsOfLine of={orders} />
+      {failure && orders ? <LastSaidLine of={read?.said ?? orders} /> : <AsOfLine of={orders} />}
     </div>
   );
 }

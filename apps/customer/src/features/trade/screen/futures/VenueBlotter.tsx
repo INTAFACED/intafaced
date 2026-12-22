@@ -11,13 +11,15 @@ import { fmtAmount, fmtPct, fmtPrice } from '../../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import { amountAtStep, moneyAtCent, priceAtTick } from '../../venue/own-step';
+import { amountAtStep, priceAtTick } from '../../venue/own-step';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useVenueRead } from '../../venue/shared-read';
+import { saidBy, type Said } from '../../venue/last-said';
+import { LastSaidLine } from '../../venue/LastSaidLine';
 import {
   draftId,
   heldReadSeconds,
@@ -63,6 +65,7 @@ import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { SessionFirst, useSessionFirst, useSessionRefused } from '../../venue/VenueSession';
 import { smallestWords, underSmallestOrder, type UnderSmallest } from './smallest-order';
+import { AtMark } from './at-mark';
 import { closeMarketPrice, closeWorstPrice } from './close-prices';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { entryKindOf } from '../../venue/waiting-entry';
@@ -124,7 +127,7 @@ function VenueCalculatorWithFees({
   test: boolean;
 }) {
   const venue = useVenueApi();
-  const cross = useCrossAvailable(market, { owner, venueId });
+  const cross = useCrossAvailable(market, { owner });
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -191,14 +194,17 @@ export function Blotter({
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
   const tags = useMemo(() => heldTags(owner), [owner]);
-  const open = account.openOrders.data?.value ?? [];
+  const held = saidBy(account.positions);
+  const resting = saidBy(account.openOrders);
+  const fills = saidBy(account.fills).data;
+  const open = resting.data?.value ?? [];
   const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
   const drop = useCancelOne({ owner, markets: perps, status, run, onDone: account.reload });
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
-  const positions = onMarket(account.positions.data, narrowed?.symbol);
-  const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
+  const positions = onMarket(held.data, narrowed?.symbol);
+  const shownOrders = onMarket(resting.data, narrowed?.symbol);
   const waiting = useMemo(
     () =>
       shownOrders && {
@@ -281,7 +287,7 @@ export function Blotter({
       {tab === 'positions' ? (
         <PositionsTable
           positions={positions}
-          total={account.positions.data?.value.length}
+          said={held}
           failure={account.positions.failure}
           perps={perps}
           owner={owner}
@@ -290,8 +296,8 @@ export function Blotter({
           reversesTogether={status.reversesTogether ?? (status.ordersPerAction ?? 1) >= 2}
           closeSlippageBps={status.closeSlippageBps ?? null}
           onDone={account.reload}
-          fills={account.fills.data?.value ?? null}
-          resting={account.openOrders.data?.value ?? null}
+          fills={fills?.value ?? null}
+          resting={resting.data?.value ?? null}
           onBreakeven={onBreakeven}
           breakevenBusy={breakevenBusy}
           breakevenNote={breakevenNote}
@@ -300,13 +306,13 @@ export function Blotter({
         />
       ) : tab === 'orders' ? (
         <>
-          <RowsNote total={account.openOrders.data?.value.length} shown={shownOrders?.value.length} />
+          <RowsNote total={resting.data?.value.length} shown={shownOrders?.value.length} />
           {docked && !shownOrders && !account.openOrders.failure ? (
             <ReadingRows of="orders" venueName={status.venue.displayName} />
           ) : (
             <OrdersTable
               orders={summit ? waiting : shownOrders}
-              read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
+              read={{ failure: account.openOrders.failure, venueName: status.venue.displayName, said: resting.data }}
               hidden={hideBalances}
               tagOf={tagOf}
               onEdit={setEditing}
@@ -362,7 +368,7 @@ export function Blotter({
           {summit && history.list === 'trades' ? (
             <HistoryTrades
               owner={owner}
-              recent={account.fills.data}
+              recent={fills}
               perps={perps}
               choice={history}
               choose={setHistory}
@@ -374,7 +380,7 @@ export function Blotter({
               {summit ? <HistoryBar choice={history} choose={setHistory} markets={perps.map((one) => one.symbol)} at={side} /> : null}
               <RecentOrders
                 owner={owner}
-                fills={account.fills.data?.value ?? null}
+                fills={fills?.value ?? null}
                 markets={perps}
                 panel={summit ? { ...desk, venueName: status.venue.displayName, asset: market.baseAsset } : undefined}
                 past={summit ? { filter: past, at: side } : undefined}
@@ -383,7 +389,7 @@ export function Blotter({
           )}
           {summit ? null : (
             <History
-              fills={account.fills.data}
+              fills={fills}
               desk={empty('history', narrowed && docked ? link('No market fills', { asset: narrowed.asset }) : v('No fills'))}
             />
           )}
@@ -395,7 +401,7 @@ export function Blotter({
 
 function PositionsTable({
   positions,
-  total,
+  said,
   failure,
   perps,
   owner,
@@ -413,7 +419,7 @@ function PositionsTable({
   totalsAt,
 }: {
   positions: AsOf<VenuePosition[]> | null;
-  total: number | undefined;
+  said: Said<AsOf<VenuePosition[]>>;
   failure: { message: string; code?: string } | null;
   perps: readonly VenueMarket[];
   owner: string;
@@ -441,13 +447,14 @@ function PositionsTable({
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
   const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
-  const lostOf = (row: VenuePosition) => lostStop(row, exits.data?.protections ?? null, fills, resting);
+  const protections = saidBy(exits).data?.protections ?? null;
+  const lostOf = (row: VenuePosition) => lostStop(row, protections, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
   const near = useNearLiquidation(rows);
-  const reads = { protections: exits.data?.protections ?? null, fills, resting };
+  const reads = { protections, fills, resting };
   const stopFor = new Map(summit ? rows.map((row) => [row.symbol, stopOf(row, reads)] as const) : []);
   const urgency = (row: VenuePosition) => urgencyOf(stopFor.get(row.symbol) ?? { kind: 'unread' }, near.has(row.symbol));
   const sorting = useDeskTable(
@@ -483,6 +490,7 @@ function PositionsTable({
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
+      old={said.old}
       figuresAsOf={positions?.asOf ?? null}
       market={marketOf(row.symbol)}
       owner={owner}
@@ -570,14 +578,14 @@ function PositionsTable({
       key: 'value',
       label: summit ? pos('Value column') : t('Market value'),
       align: 'end',
-      cell: (row) => money(positionValue(row)),
+      cell: (row) => <AtMark position={row}>{(at) => money(positionValue(at))}</AtMark>,
       cellMarks: () => ({ 'data-cell': 'value' }),
     },
     {
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} />,
+      cell: (row) => <AtMark position={row}>{(at) => <MarketPrice value={at.markPrice} tick={tickOf(row.symbol)} />}</AtMark>,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
@@ -599,7 +607,11 @@ function PositionsTable({
       label: summit || !docked ? t('Position open result') : pos('Result'),
       chooserLabel: t('Position open result'),
       align: 'end',
-      cell: (row) => shown(onDesk(signedMoney(row.unrealisedPnl), row.unrealisedPnl)),
+      cell: (row) => (
+        <AtMark position={row} signed>
+          {(at) => shown(onDesk(signedMoney(at.unrealisedPnl), at.unrealisedPnl))}
+        </AtMark>
+      ),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
@@ -607,15 +619,18 @@ function PositionsTable({
       label: docked ? pos('Result percent') : t('Open result percent'),
       chooserLabel: t('Open result percent'),
       align: 'end',
-      cell: (row) => pct(openResultRatio(row)),
+      cell: (row) => (
+        <AtMark position={row} signed>
+          {(at) => pct(openResultRatio(at))}
+        </AtMark>
+      ),
       cellMarks: (row) => ({ 'data-cell': 'unrealised-pct', ...signOf(row.unrealisedPnl) }),
     },
     {
       key: 'margin',
       label: t('Margin'),
       align: 'end',
-      cell: (row) =>
-        shown(onDesk(moneyAtCent(row.margin), fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true }))),
+      cell: (row) => shown(fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true })),
       cellMarks: () => ({ 'data-cell': 'margin' }),
     },
     {
@@ -700,6 +715,7 @@ function PositionsTable({
     <div
       data-testid="venue-positions"
       data-lit-keys="row"
+      data-last-known={said.quiet || undefined}
       {...(summit
         ? {
             ...still.holds,
@@ -710,8 +726,8 @@ function PositionsTable({
           }
         : {})}
     >
-      <ReadProblem failure={failure} venueName={venueName} />
-      <RowsNote total={total} shown={positions?.value.length} />
+      <ReadProblem failure={failure} venueName={venueName} kept={said.data !== null} />
+      <RowsNote total={said.data?.value.length} shown={positions?.value.length} />
       {rows.length === 0 && !positions ? (
         failure ? null : (
           <ReadingRows of="positions" venueName={venueName} />
@@ -721,8 +737,8 @@ function PositionsTable({
           {table}
         </div>
       )}
-      <PositionTotals rows={sorting.rows} perps={perps} hidden={hidden} at={totalsAt} asOf={positions} />
-      {summit ? null : <AsOfLine of={positions} />}
+      <PositionTotals rows={sorting.rows} perps={perps} hidden={hidden} at={totalsAt} asOf={said.quiet ? null : positions} />
+      {said.quiet ? <LastSaidLine of={said.data} /> : summit ? null : <AsOfLine of={positions} />}
       {open && dialogMarket && open.kind !== 'reverse' ? (
         <ProtectDialog
           market={dialogMarket}
@@ -758,7 +774,7 @@ function PositionsTable({
 function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
   const text = fmtPrice(value, tick);
   const seen = hide ? hide(text) : text;
-  return <span>{seen}</span>;
+  return <span title={seen === text ? value : undefined}>{seen}</span>;
 }
 
 const symbolOf = (row: { symbol: string }) => row.symbol;
@@ -827,6 +843,7 @@ interface CloseFacts {
   readonly small: UnderSmallest | null;
   readonly intent: OrderIntent;
   readonly position: VenuePosition;
+  readonly positionAsOf: string | null;
   readonly preview: AsOf<VenuePreview> | null;
   readonly asset: string;
   readonly quote: string;
@@ -840,6 +857,7 @@ function closePart(percent: string): number | null {
 
 export function CloseControl({
   position,
+  old,
   figuresAsOf,
   market,
   owner,
@@ -849,6 +867,7 @@ export function CloseControl({
   asked,
 }: {
   position: VenuePosition;
+  old: boolean;
   figuresAsOf: string | null;
   market: VenueMarket | null;
   owner: string;
@@ -873,16 +892,33 @@ export function CloseControl({
     if (el === null) waitStop.current?.abort();
   }, []);
   const draft = useRef<{ part: number; size: string; id: string; price: Promise<string>; mayRest: boolean } | null>(null);
-  const held = useRef(position);
+  const held = useRef({ position, asOf: figuresAsOf });
   const sessionFirst = useSessionFirst();
   const sessionRefused = useSessionRefused();
   const [reopens, setReopens] = useState<{ market: VenueMarket; part: number } | null>(null);
   const [settledId, setSettledId] = useState<string | null>(null);
   const read = result?.result.kind === 'unknown' ? result.result : null;
 
+  async function readPosition(was: VenuePosition): Promise<'open' | 'gone' | 'unread'> {
+    const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
+    if (!now?.ok) return 'unread';
+    const open = now.data.value.find((p) => p.symbol === was.symbol && p.side === was.side);
+    if (!open || parseAmount(open.size) <= 0n) return 'gone';
+    held.current = { position: open, asOf: now.data.asOf };
+    return 'open';
+  }
+
+  async function whyNotRead(): Promise<string | null> {
+    if (!old || review.shown) return null;
+    const found = await readPosition(held.current.position);
+    return found === 'open' ? null : t(found === 'gone' ? 'Close gone' : 'Close unread');
+  }
+
   const review = useSendReview<{ market: VenueMarket; part: number }, CloseFacts>({
     scope: `close:${owner}:${position.symbol}`,
     read: async (ask) => {
+      const why = await whyNotRead();
+      if (why !== null) return { ok: false, why };
       try {
         return { ok: true, value: await readReview(ask.market, ask.part, held.current) };
       } catch (e) {
@@ -892,12 +928,10 @@ export function CloseControl({
       }
     },
     check: async (was) => {
-      const now = await Promise.race([venue.positions(owner).catch(() => null), reduceOnlyMayGoUnread(CLOSE_POSITION_MAX_MS)]);
-      if (!now?.ok) return 'same';
-      const open = now.data.value.find((p) => p.symbol === was.position.symbol && p.side === was.position.side);
-      if (!open || parseAmount(open.size) <= 0n) return { why: t('Close gone') };
-      held.current = open;
-      return parseAmount(open.size) === parseAmount(was.position.size) ? 'same' : 'changed';
+      const found = await readPosition(was.position);
+      if (found === 'gone') return { why: t('Close gone') };
+      if (found === 'unread') return old ? { why: t('Close unread') } : 'same';
+      return parseAmount(held.current.position.size) === parseAmount(was.position.size) ? 'same' : 'changed';
     },
     send: async ({ intent, asset, market, part, sentBefore }) => {
       const answer = await run(intent, sentBefore ? { resendLostWithSameSignature: true } : undefined).catch((): ActionResult => ({
@@ -921,7 +955,7 @@ export function CloseControl({
   function reviewClose() {
     if (!market || part === null) return;
     setProblem(null);
-    held.current = position;
+    held.current = { position, asOf: figuresAsOf };
     void review.open({ market, part });
   }
 
@@ -931,7 +965,11 @@ export function CloseControl({
     void review.open({ market, part: 100 });
   }
 
-  async function readReview(market: VenueMarket, part: number, position: VenuePosition): Promise<CloseFacts | null> {
+  async function readReview(
+    market: VenueMarket,
+    part: number,
+    { position, asOf: positionAsOf }: typeof held.current,
+  ): Promise<CloseFacts | null> {
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     const kept = draft.current;
     if (!kept?.mayRest || kept.part !== part || kept.size !== position.size)
@@ -984,12 +1022,14 @@ export function CloseControl({
       small,
       intent,
       position,
+      positionAsOf,
       preview: preview.ok ? preview.data : null,
       asset,
       quote,
     };
   }
   const facts = review.shown ?? review.leaving;
+  const refused = problem ?? (facts ? null : review.problem);
   const tooSmall = facts?.small ? { ...smallestWords(facts.small), part: facts.part } : null;
   const wholeOnly = tooSmall !== null && tooSmall.part < 100;
   useWhenSet(asked?.percent ?? null, reviewClose);
@@ -1013,9 +1053,9 @@ export function CloseControl({
           {t('Close waiting', { count: String(waiting) })}
         </p>
       ) : null}
-      {problem ? (
+      {refused ? (
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
-          {problem}
+          {refused}
         </p>
       ) : null}
       {market === null ? (
@@ -1113,7 +1153,7 @@ export function CloseControl({
             {t('Close review last figures')}
           </p>
         )}
-        <AsOfLine asOf={facts.preview ? facts.preview.asOf : figuresAsOf} />
+        <AsOfLine asOf={facts.preview ? facts.preview.asOf : facts.positionAsOf} />
         <p className="lt-quiet">{t('Close review note')}</p>
         {wholeOnly ? null : <SessionFirst />}
         <div className="lt-actions">

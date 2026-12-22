@@ -252,6 +252,9 @@
         background: var(--lit-line);
       }
     }
+    & .chart-footer .menu-mark {
+      fill: none;
+    }
     & .chart-footer .autoscale .icon {
       color: var(--lit-text-2);
     }

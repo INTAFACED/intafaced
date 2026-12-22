@@ -1,13 +1,14 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import { Button, ButtonLink, Pct, PopoverContent, SearchField, ToggleChips } from '@intafaced/ui/lit';
-import { fmtPct } from '../../../../data';
+import { fmtPct, moveSince } from '../../../../data';
 import { displayAmount } from '../../../../shared/money';
 import type { VenueMarket } from '../../venue-api';
 import { useSummit } from '../summit/summit-context';
 import type { DeskKind } from './layouts';
 import { assetName, marketsCopy } from '../markets/copy';
 import { deskMarketsCopy } from './markets-copy';
+import { LiveMark } from './live-price';
 import { useHeldMarkets } from './market-figures';
 import { coinNameOf, deskPathOf, marketHits, type SearchFilter, type SearchHit } from './markets-logic';
 import './markets.css';
@@ -18,6 +19,7 @@ export const pointerMoved = (e: React.PointerEvent) => e.movementX !== 0 || e.mo
 export interface HitFigures {
   price: string | null;
   dayChangePct: string | null;
+  dayOpen: string | null;
 }
 
 export function MarketSearch({
@@ -253,6 +255,16 @@ export function MarketSearch({
   );
 }
 
+function HitPrice({ price, figures }: { price: string | null; figures: HitFigures }) {
+  const pct = moveSince(figures.dayOpen, price)?.changePct ?? figures.dayChangePct;
+  return (
+    <span className="pdm-hit-figures">
+      <span className="lt-num">{displayAmount(price)}</span>
+      <Pct value={pct === null ? null : fmtPct(pct)} />
+    </span>
+  );
+}
+
 export function HitName({ hit, figures }: { hit: SearchHit; figures: HitFigures | null }) {
   const { t } = deskMarketsCopy.useCopy();
   const coin = coinNameOf(hit.base);
@@ -262,10 +274,9 @@ export function HitName({ hit, figures }: { hit: SearchHit; figures: HitFigures 
       <span className="pdm-hit-kind">{hit.kind === 'perpetual' ? t('Perpetual kind') : t('Spot kind')}</span>
       {coin ? <span className="pdm-hit-coin">{coin}</span> : null}
       {figures ? (
-        <span className="pdm-hit-figures">
-          <span className="lt-num">{displayAmount(figures.price)}</span>
-          <Pct value={figures.dayChangePct === null ? null : fmtPct(figures.dayChangePct)} />
-        </span>
+        <LiveMark symbol={hit.symbol} read={figures.price} className="pdm-hit-live">
+          {(price) => <HitPrice price={price} figures={figures} />}
+        </LiveMark>
       ) : null}
     </>
   );
