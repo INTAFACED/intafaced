@@ -125,12 +125,13 @@ function venueSparklinesSource(env: DataEnv, symbols: readonly string[]): Source
 }
 
 function sparklineOf(candles: readonly VenueCandle[]): VenueSparkline | null {
-  if (candles.length < 2) return null;
-  return {
-    opening: candles[0]?.openPrice,
-    closes: candles.map((candle) => candle.closePrice),
-    times: candles.map((candle) => Date.parse(candle.openAt)),
-  };
+  return candles.length > 1
+    ? {
+        opening: candles[0]?.openPrice,
+        closes: candles.map((candle) => candle.closePrice),
+        times: candles.map((candle) => Date.parse(candle.openAt)),
+      }
+    : null;
 }
 
 function eachVenueSparkline(env: DataEnv, wanted: readonly string[]): Source<Record<string, VenueSparkline>> {
