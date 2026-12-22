@@ -853,7 +853,7 @@
   }
   .support-inbox__head a {
     color: var(--app-text-1);
-    font-size: var(--app-t-head);
+    font-size: var(--app-t-body);
     font-weight: var(--app-w-head);
     text-decoration: none;
   }
@@ -867,7 +867,6 @@
     align-items: center;
     gap: var(--app-sp-1);
     color: var(--app-text-2);
-    font-size: var(--app-t-label);
     font-weight: var(--app-w-body);
   }
   .support-inbox__head a:hover {

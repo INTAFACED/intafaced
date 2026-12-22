@@ -10,12 +10,21 @@ import { useKitAcademyAction } from './academy-action-kit';
 import { LearningPath, LessonArticle } from './LessonReader';
 import { PublicLesson, PublicRelated } from './PublicLessonReader';
 import { ReaderDesk } from './ReaderDesk';
+import { ReaderPlace } from './ReaderPlace';
 
 export function AcademyReaderRoom({ slug, initialPath, signedIn }: { slug: string; initialPath?: string; signedIn: boolean }) {
   const desk = useProduct() === 'desktop';
   if (!signedIn && desk)
     return (
-      <ReaderDesk visitor meta={<AcademySectionSwitch current="Learning" />} side={<PublicRelated slug={slug} />}>
+      <ReaderDesk
+        visitor
+        meta={<AcademySectionSwitch current="Learning" />}
+        side={
+          <div className="ln-path">
+            <PublicRelated slug={slug} />
+          </div>
+        }
+      >
         <PublicLesson slug={slug} />
       </ReaderDesk>
     );
@@ -58,7 +67,14 @@ function SignedInReader({ slug, initialPath, desk }: { slug: string; initialPath
         <ReaderDesk
           meta={<AcademySectionSwitch current="Learning" onLeave={action.retire} />}
           outline={<AcademyCourseOutline key={slug} itemSlug={slug} refresh={action.result} progress={progressMade} />}
-          side={<LearningPath state={state} slug={slug} certId={certId} chooseCertificate={chooseCertificate} />}
+          side={
+            <>
+              <ReaderPlace state={state} />
+              <div className="ln-path">
+                <LearningPath state={state} slug={slug} certId={certId} chooseCertificate={chooseCertificate} />
+              </div>
+            </>
+          }
         >
           <div className="lt-stack">
             <LessonArticle state={state} certId={certId} action={action} onProgress={onProgress} />
