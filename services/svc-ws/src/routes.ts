@@ -1,9 +1,8 @@
 import type { PerIpPolicyView } from './per-ip.js';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { registerHttpCompression } from './compression.js';
 import { DEPTH_ENGINE_UNAVAILABLE, snapshotHasRestingDepth, toSnapshot, type DepthHub } from './depth/hub.js';
-import type { NativeL3Hub } from './depth/l3-hub.js';
-import { DepthL3UnavailableError, DepthNoBookError, DepthSourceError, type DepthSource } from './depth/source.js';
+import { DepthNoBookError, DepthSourceError, type DepthSource } from './depth/source.js';
 import type { TradeHub } from './trade/hub.js';
 import type { CandleHub } from './mux/candle-hub.js';
 import type { MuxGateway } from './mux/gateway.js';
@@ -13,22 +12,14 @@ import type { PrivateOrderHub } from './private/hub.js';
 import { withWsSpan } from './tracing.js';
 import { streamInventory } from './stream-inventory.js';
 import {
-  DEPTH_L3_UNAVAILABLE,
   DEPTH_TRANSPORT_POLL,
   MARKET_DATA_FEED_REFUSE_HTTP,
   TRADES_TRANSPORT_PUSH,
   describeGatewayPolicy,
-  isNativeL3Ask,
   marketDataFeedRefuse,
   marketDataFeedRefusePayload,
 } from './gateway-policy.js';
-import {
-  isPublishedDepthLimit,
-  nativeL3HasRestingDepth,
-  windowDepthSnapshot,
-  windowNativeL3Queue,
-  WS_DEPTH_LIMIT_UNSET,
-} from './depth-limit.js';
+import { isPublishedDepthLimit, windowDepthSnapshot, WS_DEPTH_LIMIT_UNSET } from './depth-limit.js';
 import { snapshotIsCrossed } from './depth/crossed.js';
 import { isPublishedTradeRecentLimit, WS_TRADE_RECENT_LIMIT_UNSET } from './trade-recent-limit.js';
 
@@ -41,7 +32,6 @@ function queryOf(url: string | undefined): URLSearchParams {
 
 export interface RouteOptions {
   readonly hub: DepthHub;
-  readonly l3Hub?: NativeL3Hub;
   readonly tradeHub: TradeHub;
   readonly privateHub: PrivateOrderHub;
   readonly dropCopyHub?: DropCopyHub;
@@ -64,7 +54,6 @@ export interface RouteOptions {
 export function registerRoutes(app: FastifyInstance, options: RouteOptions): void {
   const {
     hub,
-    l3Hub,
     tradeHub,
     privateHub,
     dropCopyHub,
@@ -87,10 +76,8 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     ok: true,
     service: serviceName,
     enabled: enabled(),
-    connections:
-      hub.connections + (l3Hub?.connections ?? 0) + tradeHub.connections + privateHub.connections + (dropCopyHub?.connections ?? 0),
+    connections: hub.connections + tradeHub.connections + privateHub.connections + (dropCopyHub?.connections ?? 0),
     depthConnections: hub.connections,
-    l3Connections: l3Hub?.connections ?? 0,
     tradeConnections: tradeHub.connections,
     privateConnections: privateHub.connections,
     dropCopyConnections: dropCopyHub?.connections ?? 0,
@@ -99,7 +86,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     privateAuthorityConfigured: options.privateAuthorityConfigured?.() ?? false,
     dropCopyBus: dropCopyBus(),
     depthTransport: DEPTH_TRANSPORT_POLL,
-    l3Transport: DEPTH_TRANSPORT_POLL,
     tradesTransport: TRADES_TRANSPORT_PUSH,
     privateTransport: TRADES_TRANSPORT_PUSH,
     dropCopyTransport: TRADES_TRANSPORT_PUSH,
@@ -145,7 +131,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
       depthLimit: depthLimit ?? null,
       markets: hub.knownMarkets,
       depth: hub.stats,
-      l3: l3Hub?.stats ?? { connections: 0, code: null },
       trades: tradeHub.stats,
       privateConnections: privateHub.connections,
       private: privateHub.stats,
@@ -163,7 +148,6 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
       privateAuthorityConfigured: options.privateAuthorityConfigured?.() ?? false,
       dropCopyBus: dropCopyBus(),
       depthTransport: DEPTH_TRANSPORT_POLL,
-      l3Transport: DEPTH_TRANSPORT_POLL,
       tradesTransport: TRADES_TRANSPORT_PUSH,
       privateTransport: TRADES_TRANSPORT_PUSH,
       dropCopyTransport: TRADES_TRANSPORT_PUSH,
@@ -183,73 +167,15 @@ export function registerRoutes(app: FastifyInstance, options: RouteOptions): voi
     timing: { heartbeatMs: options.timing?.heartbeatMs ?? null, muxIdleMs: options.timing?.muxIdleMs ?? null },
   }));
 
-  async function sendNativeL3(
-    marketId: string,
-    req: { log: { error(obj: Record<string, unknown>, msg: string): void } },
-    reply: FastifyReply,
-  ) {
-    try {
-      if (!(await hub.ensureKnownMarket(marketId))) {
-        return reply.code(404).send({ code: 'MarketNotFound', message: `"${marketId}" is not a listed market` });
-      }
-      if (typeof source.l3Queue !== 'function') {
-        return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(DEPTH_L3_UNAVAILABLE));
-      }
-      if (!isPublishedDepthLimit(depthLimit)) {
-        return reply.code(503).send({
-          code: WS_DEPTH_LIMIT_UNSET,
-          message: 'WS_DEPTH_LIMIT unpublished',
-        });
-      }
-      const queue = await withWsSpan('ws.depth.l3', { marketId }, () => source.l3Queue!(marketId, depthLimit));
-      const windowed = windowNativeL3Queue(queue, depthLimit);
-      if (!nativeL3HasRestingDepth(windowed)) {
-        return reply.code(404).send({ code: 'NoBook', message: `"${marketId}": matching holds no book` });
-      }
-      return reply.code(200).send({ ...windowed, type: 'snapshot', transport: DEPTH_TRANSPORT_POLL });
-    } catch (err) {
-      if (err instanceof DepthL3UnavailableError) {
-        return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(DEPTH_L3_UNAVAILABLE));
-      }
-      if (err instanceof DepthNoBookError) {
-        return reply.code(404).send({ code: 'NoBook', message: err.message });
-      }
-      const message = err instanceof DepthSourceError ? err.message : 'l3 unavailable';
-      req.log.error({ err, marketId }, 'ws: native L3 snapshot failed');
-      return reply.code(502).send({ code: DEPTH_ENGINE_UNAVAILABLE, message });
-    }
-  }
-
-  app.get('/markets/:marketId/depth/l3', async (req, reply) => {
-    reply.header('access-control-allow-origin', '*');
-    if (!enabled()) return reply.code(503).send({ code: 'Unavailable', message: 'ws.gateway flag is off' });
-    const { marketId } = req.params as { marketId: string };
-    if (!MARKET_ID.test(marketId)) {
-      return reply.code(400).send({ code: 'BadRequest', message: 'market id must be 1-64 chars of [A-Za-z0-9._:-]' });
-    }
-    const feedRefuse = marketDataFeedRefuse(queryOf(req.url), { allowNativeL3: true });
-    if (feedRefuse) {
-      return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(feedRefuse));
-    }
-    return sendNativeL3(marketId, req, reply);
-  });
-
   app.get('/markets/:marketId/depth', async (req, reply) => {
     reply.header('access-control-allow-origin', '*');
 
     if (!enabled()) return reply.code(503).send({ code: 'Unavailable', message: 'ws.gateway flag is off' });
 
     const query = queryOf(req.url);
-    const feedRefuse = marketDataFeedRefuse(query, { allowNativeL3: true });
+    const feedRefuse = marketDataFeedRefuse(query);
     if (feedRefuse) {
       return reply.code(MARKET_DATA_FEED_REFUSE_HTTP).send(marketDataFeedRefusePayload(feedRefuse));
-    }
-    if (isNativeL3Ask(query)) {
-      const { marketId } = req.params as { marketId: string };
-      if (!MARKET_ID.test(marketId)) {
-        return reply.code(400).send({ code: 'BadRequest', message: 'market id must be 1-64 chars of [A-Za-z0-9._:-]' });
-      }
-      return sendNativeL3(marketId, req, reply);
     }
 
     const { marketId } = req.params as { marketId: string };

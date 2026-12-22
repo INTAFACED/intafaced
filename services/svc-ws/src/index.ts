@@ -6,7 +6,6 @@ import { env } from './env.js';
 import { createBusLifecycle } from './bus-lifecycle.js';
 import { attachBusHalf, closeBusSession } from './bus-session-close.js';
 import { DepthHub } from './depth/hub.js';
-import { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthPoller } from './depth/poller.js';
 import { HttpMarketRegistry, UnionMarketRegistry } from './depth/registry.js';
 import { HttpDepthSource } from './depth/source.js';
@@ -128,18 +127,6 @@ const hub = new DepthHub(
     onMatchingTradingChange: (marketId, code, confirmedOpen) => {
       privateOrderHub.noteMatchingTrading(marketId, code, confirmedOpen);
     },
-  },
-  app.log,
-);
-
-const l3Hub = new NativeL3Hub(
-  source,
-  {
-    depthLimit: env.WS_DEPTH_LIMIT,
-    highWaterBytes: env.WS_HIGH_WATER_BYTES,
-    maxLagTicks: env.WS_MAX_LAG_TICKS,
-    maxConnections: env.WS_MAX_CONNECTIONS,
-    ensureKnownMarket: (marketId) => hub.ensureKnownMarket(marketId),
   },
   app.log,
 );
@@ -410,7 +397,6 @@ const poller = new DepthPoller(
       markUp: () => privateOrderHub.noteEngineUp(),
       markTrading: (marketId, code, confirmedOpen) => privateOrderHub.noteMatchingTrading(marketId, code, confirmedOpen),
     },
-    l3Hub,
   },
   app.log,
 );
@@ -424,7 +410,6 @@ const perIp = new PerIpGuard({
 registerRoutes(app, {
   perIpPolicy: () => perIp.view(),
   hub,
-  l3Hub,
   tradeHub,
   privateHub: privateOrderHub,
   dropCopyHub,
@@ -459,7 +444,6 @@ const gateway = createWebSocketGateway({
   server: app.server,
   hub,
   tradeHub,
-  l3Hub,
   ...(muxGateway ? { mux: muxGateway } : {}),
   heartbeatMs: env.WS_HEARTBEAT_MS,
   log: app.log,

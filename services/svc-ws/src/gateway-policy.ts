@@ -13,7 +13,7 @@ import {
 
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
-export const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
+const DEPTH_L3_UNAVAILABLE = 'depth.l3_unavailable' as const;
 
 export const DEPTH_BINARY_UNAVAILABLE = 'depth.binary_unavailable' as const;
 
@@ -79,7 +79,7 @@ function flagOn(params: URLSearchParams, key: string): boolean {
   return params.getAll(key).includes('1');
 }
 
-export function isNativeL3Ask(params: URLSearchParams): boolean {
+function isNativeL3Ask(params: URLSearchParams): boolean {
   const levelKeys = ['level', 'book', 'dataLevel', 'data_level'] as const;
   return (
     anyAlias(params, ['channel'], (value) => NATIVE_L3_TOKENS.has(value)) ||
@@ -121,27 +121,20 @@ function isDepthPushAsk(params: URLSearchParams): boolean {
   );
 }
 
-export function marketDataFeedRefuse(
-  params: URLSearchParams,
-  opts: { readonly allowNativeL3?: boolean } = {},
-): MarketDataFeedRefuseCode | null {
+export function marketDataFeedRefuse(params: URLSearchParams): MarketDataFeedRefuseCode | null {
   if (isQueueProbabilityAsk(params)) return DEPTH_L3_UNAVAILABLE;
   if (isDepthPushAsk(params)) return DEPTH_PUSH_UNAVAILABLE;
-  if (isNativeL3Ask(params)) {
-    if (!opts.allowNativeL3) return DEPTH_L3_UNAVAILABLE;
-    if (isBinaryAsk(params)) return DEPTH_BINARY_UNAVAILABLE;
-    return null;
-  }
+  if (isNativeL3Ask(params)) return DEPTH_L3_UNAVAILABLE;
   if (isBinaryAsk(params)) return DEPTH_BINARY_UNAVAILABLE;
   return null;
 }
 
 function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
   if (code === DEPTH_L3_UNAVAILABLE) {
-    return 'matching native L3 is unavailable; L2 depth is not L3';
+    return 'order-by-order depth (L3) is not published; L2 depth is not L3';
   }
   if (code === DEPTH_PUSH_UNAVAILABLE) {
-    return 'depth and native L3 are polled from matching HTTP; poll is not push';
+    return 'depth is polled from matching HTTP; poll is not push';
   }
   return 'binary/SBE feed does not exist; JSON depth is not binary';
 }
@@ -220,15 +213,13 @@ export function describeGatewayPolicy() {
     noFakeDepth: true as const,
     noSynthesizeL3FromL2: true as const,
     noPretendJsonIsBinary: true as const,
-    l3FeedPublished: true as const,
+    l3FeedPublished: false as const,
     binaryFeedPublished: false as const,
     depthTransport: DEPTH_TRANSPORT_POLL,
-    l3Transport: DEPTH_TRANSPORT_POLL,
     tradesTransport: TRADES_TRANSPORT_PUSH,
     privateTransport: TRADES_TRANSPORT_PUSH,
     dropCopyTransport: TRADES_TRANSPORT_PUSH,
     depthPush: false as const,
-    l3Push: false as const,
     noInventMid: true as const,
     noSeedFillsAsLiveTape: true as const,
     engineDownNamesUnavailable: true as const,
