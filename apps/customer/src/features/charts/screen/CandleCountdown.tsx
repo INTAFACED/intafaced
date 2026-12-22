@@ -5,7 +5,7 @@ import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart
 import { boxColours } from '../../../shared/box-colours';
 import type { ChartInterval } from '../../trade';
 import { stepOf } from '../../trade';
-import { countdownText, secondsToClose, useClockSecond } from './candle-countdown';
+import { countdownText, countdownWords, secondsToClose, useClockSecond } from './candle-countdown';
 import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
@@ -33,9 +33,10 @@ interface CountdownProps {
   interval: ChartInterval;
   offsetMs: number;
   pinned?: boolean;
+  worded?: boolean;
 }
 
-export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false }: CountdownProps) {
+export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false, worded = false }: CountdownProps) {
   const look = useContext(ChartLookContext);
   const newest = bars[bars.length - 1];
   return host && newest && showsCountdown(look) ? (
@@ -45,6 +46,7 @@ export function CandleCountdown({ host, bars, interval, offsetMs, pinned = false
       stepMs={stepOf(interval)}
       offsetMs={offsetMs}
       pin={pinned ? { price: newest.c, labelled: look.mainMarkers && look.mainPriceLabel } : null}
+      textOf={worded ? countdownWords : countdownText}
     />
   ) : null;
 }
@@ -100,12 +102,14 @@ function Countdown({
   stepMs,
   offsetMs,
   pin,
+  textOf,
 }: {
   host: CountdownHost;
   openMs: number;
   stepMs: number;
   offsetMs: number;
   pin: Pin | null;
+  textOf: (seconds: number) => string;
 }) {
   const { t } = chartsCopy.useCopy();
   const clockMs = useClockSecond(offsetMs);
@@ -141,7 +145,7 @@ function Countdown({
   });
   useSeriesPrimitive(host.main, null, primitive, { paint: place, scene: host });
   const stage = host.element.parentElement;
-  const time = countdownText(secondsToClose(openMs, stepMs, clockMs));
+  const time = textOf(secondsToClose(openMs, stepMs, clockMs));
   return stage
     ? createPortal(
         <span
