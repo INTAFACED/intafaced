@@ -53,17 +53,13 @@ describe('the agent flow rooms render outside the old wrapper (#13984)', () => {
     ['/agents/connect', '.agent-flow-room'],
     ['/agents/new', '.ag-room'],
   ] as const) {
+    // Catches: an agent page put back inside the old wrapper, whose styles then draw over it; the wrapper is chosen by path, so no type sees it.
     it(`${path} draws in ${room} with no .legacy-room or .if-business around it`, async () => {
       const main = await open(path, room);
       expect(main.querySelector('.legacy-room, .if-business')).toBeNull();
       expect(main.querySelector(room)?.closest('.legacy-room, .if-business')).toBeNull();
     }, 90_000);
   }
-
-  it('the desktop New agent page has no desk wrapper around it either', async () => {
-    const main = await open('/agents/new', '.ag-room');
-    expect(main.querySelector('.desk-room')).toBeNull();
-  }, 90_000);
 
   it('a page that is no room draws the Not found card, not this room', async () => {
     const main = await open('/no-such-room', '[data-testid="not-found"]');

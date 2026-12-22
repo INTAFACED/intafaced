@@ -826,6 +826,16 @@
     font-size: var(--app-t-label);
   }
 
+  /* ── under 1440: a pane's tools go under its title before the title wraps ── */
+  @media (max-width: 1439px) {
+    .acc-desk .ws-head {
+      flex-wrap: wrap;
+    }
+    .acc-desk [data-testid='subaccounts__list'] .app-head {
+      white-space: nowrap;
+    }
+  }
+
   /* ── narrower desktops: one column of panes, the side under the main ── */
   @media (max-width: 1279px) {
     .acc-desk {

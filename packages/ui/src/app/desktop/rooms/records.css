@@ -928,6 +928,13 @@
     .rec-bar-sub {
       display: none;
     }
+    .rec-journal ~ .ws-row .rec-meter {
+      display: none;
+    }
+    :is(.rec-fill, .rec-unowned) ~ .ws-row .ws-head {
+      flex-wrap: wrap;
+      padding-block: var(--app-sp-2);
+    }
     .rec-positions .lt-table:not(.rec-body *) :is(th, td):is(:nth-child(2), :nth-child(3)),
     .rec-journal [data-testid='journal-trades'] .lt-table :is(th, td):is(:nth-child(8), :nth-child(9), :nth-child(10)),
     .rec-orders [data-testid='venue-history'] .lt-table :is(th, td):is(:nth-child(2), :nth-child(9)),
@@ -958,8 +965,18 @@
     .rec-journal ~ .ws-row {
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.98fr) minmax(0, 1.18fr);
     }
-    .rec-journal ~ .ws-row .rec-meter {
-      display: none;
+    .rec-blank thead th {
+      white-space: normal;
+    }
+    .rec-unowned ~ .ws-row:has(> :nth-child(3)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rec-unowned ~ .ws-row:has(> :nth-child(3)) > * + * {
+      border-inline-start: 0;
+      border-block-start: var(--app-hairline) solid var(--app-line);
+    }
+    .rec-blank :is(th, td):not(:first-child, :last-child) {
+      padding-inline: var(--app-sp-1);
     }
     .rec-orders .lt-table :is(th, td):not(:first-child, :last-child) {
       padding-inline: var(--app-sp-1);
