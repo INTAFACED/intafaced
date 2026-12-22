@@ -18,6 +18,7 @@ import {
 import { otherVenueTrader, venueBook, VENUE_SPOT } from './venue-reads.mjs';
 import { localMinuteField, minuteStart, shownStamp } from './clock.mjs';
 import { cancelLeftovers } from './leftovers.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-cex-spot-03 on the person's own venue account (B1, project-state #1789), in the running app against the stack's TEST
 // venue simulator. One test per step, titled "J-cex-spot-03 #<n>", run in order on one TEST account: #1 makes the verified
@@ -621,6 +622,7 @@ test(`${J} #6 sends a post-only buy that would cross, then one that rests: the f
   await notOfferedSignsNothing(page, wallet);
   // Cancelled again so the next steps start with nothing resting.
   await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await openOrders(owner)).length, { timeout: 20_000 }).toBe(0);
   expect(toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(0n);
@@ -794,6 +796,7 @@ test(`${J} #8 chooses the self-trade mode and crosses their own resting order: t
   await page.locator('[role=tab]', { hasText: /^Open orders$/ }).click();
   const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${open[0].venueClientOrderId}"]`);
   await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await openOrders(owner)).length, { timeout: 20_000 }).toBe(0);
 });

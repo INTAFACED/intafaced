@@ -20,6 +20,7 @@ import { device, openRoom, recorded } from './embedded-wallet.mjs';
 import { asBeta } from './as-beta.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { confirmDrop } from './venue-exits.mjs';
 
 // J-wallet-22, in the running app: I get my own wallet when I sign up, without a seed phrase. One test per step, titled
 // "J-wallet-22 #<n>", run in order by one signed-up TEST person. The provider is the stack's labelled TEST embedded-wallet
@@ -1194,6 +1195,7 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
 
   // Cancel: one more signature by the wallet, after the passkey, and the venue holds the order no more.
   await rows.first().getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDrop(page);
   await sign();
   await expect(rows).toHaveCount(0, { timeout: 30_000 });
   expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped', '/__test-wallet-provider/client/signtyped']);

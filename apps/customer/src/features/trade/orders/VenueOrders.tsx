@@ -10,8 +10,9 @@ import { TRADE_HISTORY_HREF } from '../../../shared/trade-history';
 import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { sendOneCancel } from '../screen/futures/cancel-one';
+import { useOrderDrop } from '../screen/futures/order-drop';
 import {
-  keys,
   type VenueFill,
   type VenueHistoryPage,
   type VenueHistoryQuery,
@@ -197,26 +198,22 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
   const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
   const read = useVenueRead((signal) => api.openOrders(owner, signal), `o:${owner}`, VENUE_POLL_MS);
 
-  function cancelOrder(o: VenueOrder) {
-    const id = o.venueClientOrderId;
-    if (!id) return;
-    const key = keysHeld.get(id);
-    const done = (r: ActionResult) => {
-      setCancelResult(r);
+  const drop = useOrderDrop({
+    owner,
+    send: async (order, terms) => {
+      const key = keysHeld.get(order.venueClientOrderId ?? '');
+      const answer = await sendOneCancel({ run, owner, order, key, cancelsPerAction, terms });
+      if (!answer) return;
+      setCancelResult(answer);
       read.reload();
-    };
-    if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
-    else if (cancelsPerAction >= 1)
-      void run(
-        { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
-      ).then(done);
-  }
+    },
+  });
 
   return (
     <section data-testid="venue-open-orders">
       <p className="lt-muted">{t('openLead')}</p>
       <OutcomeLine result={cancelResult} owner={owner} />
+      {drop.review}
       {read.data === null && read.failure === null ? <Loading label={t('viewOpen')} /> : null}
       {read.failure !== null ? <Failure result={read.failure} retry={read.reload} /> : null}
       {read.data !== null ? (
@@ -276,7 +273,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                           </a>
                         ) : null}
                         {canCancel ? (
-                          <Button variant="secondary" onClick={() => cancelOrder(o)}>
+                          <Button variant="secondary" disabled={drop.busy !== null} onClick={() => drop.cancel(o)}>
                             {v('Cancel')}
                           </Button>
                         ) : null}

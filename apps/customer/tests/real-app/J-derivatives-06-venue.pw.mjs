@@ -7,6 +7,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { doorCalls, ledgerUntouched, ledgerView, openVenueRoom, signedOnVenue, venueAt, venueNow, walletOwner } from './venue-door.mjs';
 import { continueInWallet, venueForThisFile, venueRecord } from './venue.mjs';
+import { confirmArm, confirmDrop } from './venue-exits.mjs';
 
 // J-derivatives-06's venue steps, "I watch and top up the margin on an isolated position", on the person's own venue
 // account (the launch money model: the venue holds the position and its margin, the ledger posts nothing), in the running
@@ -481,6 +482,12 @@ test(`${J} #5 sets a pre-liquidation stop: a close order at the maintenance leve
     );
     const asked = signatures(wallet);
     await set.click();
+    // The desk's own review first: the stop, its trigger and the position it closes. Nothing is signed until Confirm.
+    const review = page.getByTestId('protect-arm-review');
+    await expect(review.locator('[data-line="trigger"]')).toHaveAttribute('data-value', trigger, { timeout: 15_000 });
+    await expect(review.locator('[data-line="covers"]')).toHaveAttribute('data-value', 'whole');
+    expect(signatures(wallet), 'nothing is signed before Confirm').toBe(asked);
+    await confirmArm(page);
     // Two sheets, one after the other: the builder-fee approval, then the close order itself.
     await continueInWallet(page);
     await continueInWallet(page);
@@ -529,6 +536,8 @@ test(`${J} #5 sets a pre-liquidation stop: a close order at the maintenance leve
     await expect(panel).toContainText('A pre-liquidation stop already rests on this position. Remove it first, then set the new level.');
     await expect(box).toHaveCount(0);
     await panel.getByRole('button', { name: 'Remove stop', exact: true }).click();
+    await expect(page.getByTestId('leaves-less-stop')).toContainText('with no stop', { timeout: 15_000 });
+    await confirmDrop(page);
     await continueInWallet(page);
     await expect(panel.getByTestId('pre-liquidation-stop-said')).toHaveText(`Removed: ${venue.name} cancelled the close order.`, {
       timeout: 20_000,

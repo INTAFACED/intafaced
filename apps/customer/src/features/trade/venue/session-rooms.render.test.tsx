@@ -229,7 +229,12 @@ const rooms = [
         <VenueOrdersPanel path="/trade/orders?product=venue&view=open" owner={OWNER} status={STATUS as never} />
       </DeskSessionProvider>
     ),
-    act: () => press('Cancel'),
+    act: async () => {
+      await press('Cancel');
+      await vi.waitFor(() => expect(buttons('Confirm cancel')[0]?.disabled).toBe(false), { timeout: 4_000 });
+      expect(prepares()).toHaveLength(0);
+      await press('Confirm cancel');
+    },
   },
   { room: "Activity's Orders tab", node: () => <OrdersPanel />, act: () => press('Cancel') },
   {

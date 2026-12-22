@@ -5,7 +5,6 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { movedLimitPrice } from '@intafaced/contracts/venue-price';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
-import { num } from '../../../../data/figures';
 import { useWhenSet } from '../../../../shared/outside';
 import { useReveal } from '../../../../shared/reveal';
 import { useVenueRead } from '../../venue/shared-read';
@@ -55,25 +54,16 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { useSendReview } from '../../venue/use-send-review';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
-import {
-  ArmReview,
-  DropReview,
-  MoveReview,
-  RevokeReview,
-  type ArmFacts,
-  type DropFacts,
-  type MoveFacts,
-  type RevokeFacts,
-} from './ProtectReview';
+import { ArmReview, DropReview, MoveReview, RevokeReview, type ArmFacts, type MoveFacts, type RevokeFacts } from './ProtectReview';
 import { isEngineStopOf, isStopOf, samePosition, stopsLost } from './stop-cover';
-import { earlierExit, exitAnswered, exitSignatures, exitUnanswered, sameExitTerms } from './unanswered-exits';
+import { exitAnswered, exitUnanswered } from './unanswered-exits';
+import { notSentTwice, protectionNow, signExitOnce, useArmReview, useDropReview } from './exit-reviews';
 import {
   PROTECTION_FIELDS,
   canonical,
   closingSide,
   coverage,
   exitWrongSide,
-  firesAtOnce,
   movedSize,
   protectionClientId,
   sizeToClose,
@@ -291,77 +281,16 @@ export function ProtectDialog({
       if ('refusal' in chosen) return setRefusal(chosen.refusal);
       request.signer = chosen.signer;
     }
-    void armReview.open({ request, where });
+    void armReview.open({ requestOn: () => request, where });
   }
 
   useWhenSet(initialTrigger && size ? initialTrigger : null, askArm);
 
-  async function positionNow(): Promise<{ position: VenuePosition | null; asOf: string } | null> {
-    const read = await venue.positions(owner);
-    if (!read.ok) return null;
-    const held = read.data.value.find((x) => x.symbol === market.symbol && parseAmount(x.size) > 0n) ?? null;
-    return { position: held, asOf: read.data.asOf };
-  }
-
-  async function protectionNow(id: string) {
-    const [now, listed, orders] = await Promise.all([positionNow(), venue.protections(owner), venue.openOrders(owner)]);
-    if (!now || !listed.ok || !orders.ok) return null;
-    return {
-      ...now,
-      all: listed.data.protections,
-      orders: orders.data.value,
-      protection: listed.data.protections.find((x) => x.id === id) ?? null,
-    };
-  }
-
-  async function notSentTwice<R extends ProtectionRequest>(request: R): Promise<{ request: R } | { why: string }> {
-    const earlier = await earlierExit(venue, request);
-    if (!earlier) return { request };
-    const { kind, triggerPrice, trailingDistance, clientOrderId } = earlier.input;
-    const words = { kind: kindWords(t, kind).toLowerCase(), price: num.exact(triggerPrice ?? trailingDistance) };
-    if (earlier.state === 'rests') return { why: t('Earlier rests', words) };
-    return sameExitTerms(earlier.input, request) ? { request: { ...request, clientOrderId } } : { why: t('Earlier waits', words) };
-  }
-
-  async function signOnce(created: Parameters<typeof sign>[0], request: ProtectionRequest): Promise<ActionResult> {
-    const { venueClientOrderId, nonce } = created.prepared;
-    const answer = await sign(created, exitSignatures).catch((): ActionResult => ({
-      kind: 'unknown',
-      clientOrderId: venueClientOrderId,
-      nonce,
-    }));
-    if (answer.kind === 'unknown') exitUnanswered(request, venueClientOrderId);
-    if (answer.kind === 'outcome') exitAnswered(request);
-    return answer;
-  }
-
-  function wouldFireNow(request: ProtectionRequest, position: VenuePosition | null): string | null {
-    const mark = position?.markPrice ?? (market.mark.known ? market.mark.value : null);
-    const has = firesAtOnce(request, mark);
-    if (has === null || mark === null) return null;
-    const words = { kind: kindWords(t, request.kind).toLowerCase(), price: num.exact(request.triggerPrice), mark: num.exact(mark) };
-    return t(`Review fires ${has}`, words);
-  }
-
-  const armReview = useSendReview<Pick<ArmFacts, 'request' | 'where'>, ArmFacts>({
-    scope: `arm:${owner}:${market.symbol}`,
-    read: async (ask) => {
-      const [now, once] = await Promise.all([positionNow(), notSentTwice(ask.request)]);
-      if (!now) return { ok: false, why: t('Review unread') };
-      if ('why' in once) return { ok: false, why: once.why };
-      const passed = wouldFireNow(once.request, now.position);
-      if (passed) return { ok: false, why: passed };
-      return { ok: true, value: { ...ask, ...once, position: now.position, readAt: now.asOf } };
-    },
-    check: async (was) => {
-      const now = await positionNow();
-      if (!now) return { why: t('Review unread') };
-      if (!samePosition(was.position, now.position)) return 'changed';
-      const passed = wouldFireNow(was.request, now.position);
-      return passed ? { why: passed } : 'same';
-    },
-    send: ({ request, where }) => sendArm(request, where),
-    noAnswer: t('Review unread'),
+  const armReview = useArmReview({
+    owner,
+    symbol: market.symbol,
+    mark: market.mark,
+    send: ({ request, where: rests }) => sendArm(request, rests),
   });
 
   async function sendArm(request: ProtectionRequest, rests: ArmFacts['where']) {
@@ -388,7 +317,7 @@ export function ProtectDialog({
         setOutcome(t('Armed on engine'));
         return;
       }
-      const answer = await signOnce(created.data, request);
+      const answer = await signExitOnce(sign, created.data, request);
       if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       if (refused) return setRefusal(refused);
@@ -445,7 +374,7 @@ export function ProtectDialog({
       if (left()) return notPlaced(t('Arm still waiting'), null);
       if (!created.ok) return notPlaced(heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message, created.code ?? null);
       if (created.data.restsOn === 'venue') {
-        const answer = await signOnce(created.data, request);
+        const answer = await signExitOnce(sign, created.data, request);
         if (answer.kind === 'unknown') return { refusal: { message: t('Move unknown', held), code: null } };
         const placed = refusalOf(answer, (r) => outcomeText(v, r));
         if (placed) return notPlaced(placed.message, placed.code);
@@ -482,7 +411,7 @@ export function ProtectDialog({
   const moveReview = useSendReview<{ id: string; to: string; clientOrderId: string }, MoveFacts>({
     scope: `move:${owner}:${market.symbol}`,
     read: async ({ id, to, clientOrderId }) => {
-      const now = await protectionNow(id);
+      const now = await protectionNow(venue, { owner, symbol: market.symbol }, id);
       if (!now) return { ok: false, why: t('Review unread') };
       const p = now.protection;
       if (!p || p.status !== 'armed') return { ok: false, why: t('Review gone') };
@@ -491,7 +420,7 @@ export function ProtectDialog({
         refuseMove(id, crossed);
         return { ok: true, value: null };
       }
-      const once = await notSentTwice({
+      const once = await notSentTwice(venue, t, {
         owner,
         symbol: p.symbol,
         kind: p.kind,
@@ -509,7 +438,7 @@ export function ProtectDialog({
       return { ok: true, value: { protection: p, request: once.request, position: now.position, readAt: now.asOf } };
     },
     check: async (was) => {
-      const now = await protectionNow(was.protection.id);
+      const now = await protectionNow(venue, { owner, symbol: market.symbol }, was.protection.id);
       if (!now) return { why: t('Review unread') };
       const p = now.protection;
       if (!p || p.status !== 'armed') return { why: t('Review gone') };
@@ -539,43 +468,9 @@ export function ProtectDialog({
     void dropReview.open(p.id);
   }
 
-  async function readDrop(id: string): Promise<{ value: DropFacts } | { why: string }> {
-    const now = await protectionNow(id);
-    if (!now) return { why: t('Review unread') };
-    const p = now.protection;
-    if (!p || !(p.status === 'armed' || p.status === 'triggered')) return { why: t('Review gone') };
-    const cover = {
-      positions: now.position ? [now.position] : [],
-      openOrders: now.orders,
-      leaving: new Set([p.restsOn === 'engine' ? p.id.toLowerCase() : (p.venueClientOrderId?.toLowerCase() ?? '')]),
-    };
-    return {
-      value: {
-        protection: p,
-        position: now.position,
-        lost: stopsLost({ ...cover, protections: now.all }),
-        terms: stopsLost(cover).length > 0 ? { removesStop: true } : {},
-        readAt: now.asOf,
-      },
-    };
-  }
-
-  const dropReview = useSendReview<string, DropFacts>({
-    scope: `drop:${owner}:${market.symbol}`,
-    read: async (id) => {
-      const now = await readDrop(id);
-      return 'why' in now ? { ok: false, why: now.why } : { ok: true, value: now.value };
-    },
-    check: async (was) => {
-      const now = await readDrop(was.protection.id);
-      if ('why' in now) return now;
-      const same =
-        samePosition(was.position, now.value.position) &&
-        samePrice(now.value.protection.quantity, was.protection.quantity) &&
-        now.value.lost.length === was.lost.length &&
-        now.value.lost.every((lost, i) => lost.covers === was.lost[i]!.covers);
-      return same ? 'same' : 'changed';
-    },
+  const dropReview = useDropReview({
+    owner,
+    symbol: market.symbol,
     send: async ({ protection: p, terms }) => {
       const say = (words: string) => setCancelledOf((was) => ({ ...was, [p.id]: words }));
       try {
@@ -592,7 +487,6 @@ export function ProtectDialog({
         list.reload();
       }
     },
-    noAnswer: t('Review unread'),
   });
 
   const askedProblem =
