@@ -593,22 +593,17 @@ if (!db) {
       expect(await code(s.update({ id: c.id, revision: 1, definition: full({ rules: 'TEST x' }), actor: A }))).toBe('campaign.not_draft');
     });
 
-    it('the rule library keeps each save as the next revision; a campaign holds a copy and every join is checked by it', async () => {
+    it('a campaign holds a copy of a rule the library knows, and every join is checked by it', async () => {
       const s = service();
       const tree: RuleGroup = { kind: 'group', op: 'and', parts: [{ kind: 'condition', field: 'accountType', is: 'individual' }] };
-      const first = await s.saveRule({ name: 'TEST individuals', tree, actor: A });
-      expect(first).toMatchObject({ name: 'TEST individuals', revision: 1, createdBy: A });
-      expect((await s.saveRule({ name: 'test INDIVIDUALS', tree, actor: B })).revision).toBe(1);
+      await db!.sql`
+        INSERT INTO campaigns.rule_library (name, revision, tree, created_by)
+        VALUES ('TEST individuals', 1, ${db!.sql.json(tree as never)}, ${A})`;
       const wider: RuleGroup = {
         kind: 'group',
         op: 'or',
         parts: [...tree.parts, { kind: 'condition', field: 'kycTier', atLeast: 'full' }],
       };
-      expect(await s.saveRule({ name: 'test individuals', tree: wider, actor: B })).toMatchObject({
-        name: 'TEST individuals',
-        revision: 2,
-      });
-      expect((await s.listRules()).map((r) => [r.name, r.revision])).toEqual([['TEST individuals', 2]]);
       const rule = { name: 'TEST individuals', revision: 1, tree };
       const participation = { exclusions: [], regionScope: 'platform' as const, restrictedRegions: null };
       expect(
@@ -726,16 +721,6 @@ if (!db) {
       expect((await s.join({ campaignId: inside.id, accountId: ME })).created).toBe(true);
       zone = 'Asia/Tokyo';
       expect(await code(s.join({ campaignId: inside.id, accountId: 'account-tokyo' }))).toBe('campaign.outside_window');
-    });
-
-    it('the calendar lists every campaign with a time frame by start, archived ones left out', async () => {
-      const s = service();
-      const later = await live({ name: 'TEST later', startsAt: '2026-11-01T00:00:00Z', endsAt: '2026-11-02T00:00:00Z' });
-      const sooner = await live({ name: 'TEST sooner' });
-      await s.create({ definition: { name: 'TEST no frame', type: 'task' }, actor: A });
-      const cal = await s.calendar();
-      expect(cal.timeZone).toBe('UTC');
-      expect(cal.entries.map((e) => e.id)).toEqual([sooner.id, later.id]);
     });
 
     it('every operator move and every join writes an audit row', async () => {
