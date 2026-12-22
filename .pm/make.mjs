@@ -1,4 +1,5 @@
 // Temporary: the fresh checker's own mistakes. Writes mistakes.json and refuses one whose text is not found exactly once.
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { batch2 } from './batch2.mjs';
 import { batch3 } from './batch3.mjs';
@@ -6,6 +7,7 @@ import { batch4 } from './batch4.mjs';
 import { batch5 } from './batch5.mjs';
 import { batch6 } from './batch6.mjs';
 import { batch7 } from './batch7.mjs';
+import { batch8 } from './batch8.mjs';
 const F = 'apps/customer/src/features/',
   S = 'apps/customer/src/',
   A = 'apps/admin/src/';
@@ -1300,6 +1302,7 @@ batch4(m);
 batch5(m, F);
 batch6(m, F);
 batch7(m, F);
+batch8(m, F);
 
 let bad = 0;
 const ids = new Set();
@@ -1311,7 +1314,11 @@ for (const x of L) {
   ids.add(x.id);
   let src = '';
   try {
-    src = readFileSync(x.file, 'utf8');
+    // The last batch is written against the cut itself, which has moved on from this branch.
+    src =
+      x.origin === 'own8'
+        ? execFileSync('git', ['show', `refs/tmp/cut:${x.file}`], { encoding: 'utf8', maxBuffer: 1 << 28 })
+        : readFileSync(x.file, 'utf8');
   } catch {
     bad++;
     console.log('NOFILE', x.id, x.file);

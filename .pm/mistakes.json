@@ -2761,5 +2761,356 @@
     "repl": "if (q.owner !== owner)",
     "why": "one quote key answers a different sale with the old price",
     "origin": "own7"
+  },
+  {
+    "id": "n-return-out",
+    "group": "removed",
+    "file": "apps/customer/src/app/navigation.ts",
+    "find": "if (!href || !room || !isSignInDestination(room)) return '/home';",
+    "repl": "if (!href || !room || !isSignInDestination(room)) return candidate ?? '/home';",
+    "why": "an address that is not a room of ours is kept as the place to go after signing in",
+    "origin": "own8"
+  },
+  {
+    "id": "n-return-origin",
+    "group": "removed",
+    "file": "apps/customer/src/app/navigation.ts",
+    "find": "|| candidate.startsWith('//') || candidate.includes('\\\\')) return undefined;",
+    "repl": ") return undefined;",
+    "why": "an address with two slashes or a backslash is read as a room of ours",
+    "origin": "own8"
+  },
+  {
+    "id": "n-margin-twice",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/venue-risk-logic.ts",
+    "find": "...(held ?? []).filter((asset) => asset !== market.marginBalance)",
+    "repl": "...(held ?? [])",
+    "why": "the margin balance is offered a second time under another name",
+    "origin": "own8"
+  },
+  {
+    "id": "n-close-liq",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/ticket-summary.ts",
+    "find": "!leverage || opens === null || opens === 0n || unsigned",
+    "repl": "!leverage || opens === null || unsigned",
+    "why": "an order that only closes shows the liquidation price of a position it never opens",
+    "origin": "own8"
+  },
+  {
+    "id": "n-last-zero",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/position-last.tsx",
+    "find": "ticked ?? tape.data?.value[0]?.price ?? null",
+    "repl": "ticked ?? '0'",
+    "why": "a position with no last trade read shows a last price of zero",
+    "origin": "own8"
+  },
+  {
+    "id": "n-liq-none",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/venue/venue-words.ts",
+    "find": "return 'none' in value && value.none ? t('Liquidation none') : t('Not known');",
+    "repl": "return !value.known ? t('Liquidation none') : t('Not known');",
+    "why": "a liquidation price that was not read says the account covers the position",
+    "origin": "own8"
+  },
+  {
+    "id": "n-liq-word",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/positions/AllVenuesPositions.tsx",
+    "find": "liquidation: knownText(tv, after.liquidationPrice)",
+    "repl": "liquidation: after.liquidationPrice.known ? after.liquidationPrice.value : tv('Liquidation none')",
+    "why": "after moving margin, an unread liquidation price says there is none",
+    "origin": "own8"
+  },
+  {
+    "id": "n-part-filled",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/venue/venue-words.ts",
+    "find": "const part = o.order ? partialEnd(o.order) : null;",
+    "repl": "const part = null as ReturnType<typeof partialEnd>;",
+    "why": "an order that filled in part says it filled",
+    "origin": "own8"
+  },
+  {
+    "id": "n-part-amount",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/venue/venue-words.ts",
+    "find": "unfilled: formatAmount(amount - filled)",
+    "repl": "unfilled: formatAmount(amount)",
+    "why": "the part that did not fill is shown as the whole order",
+    "origin": "own8"
+  },
+  {
+    "id": "n-sess-silent",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/venue/VenueSession.tsx",
+    "find": "const replaces = line?.offer === 'start' ? session.replaces : null;",
+    "repl": "const replaces = line?.offer === 'start' && session.replaces?.startedIn !== 'another_sign_in' ? session.replaces : null;",
+    "why": "starting to trade here ends the session of the other device and nothing says so",
+    "origin": "own8"
+  },
+  {
+    "id": "n-chart-price",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/chart-price.ts",
+    "find": "return price === null || onTick === null ? null : snapToTick(price, priceStepOf(market, onTick));",
+    "repl": "return onTick;",
+    "why": "an order from the chart is placed at a price the venue refuses",
+    "origin": "own8"
+  },
+  {
+    "id": "n-chart-typed",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueChartOrders.tsx",
+    "find": "const tick = priceStepOf(market, p);",
+    "repl": "const tick = market.tickSize;",
+    "why": "a typed price between two valid ones is sent on from the chart",
+    "origin": "own8"
+  },
+  {
+    "id": "n-journal-round",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/journal/journal-model.ts",
+    "find": "((abs(a) % step) * 2n >= step ? q + 1n : q) * step",
+    "repl": "q * step",
+    "why": "the journal cuts an exit price instead of rounding it",
+    "origin": "own8"
+  },
+  {
+    "id": "n-room-uncertain",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/copybots/refusals.ts",
+    "find": "return { title: 'We can’t tell if that went through', body: 'Check the list before trying again. Your request is remembered.', code };",
+    "repl": "return { title: 'Not sent', body: 'Nothing was changed. Try again.', code };",
+    "why": "a copy or bot request whose answer was lost says nothing was changed",
+    "origin": "own8"
+  },
+  {
+    "id": "n-provider-cookie",
+    "group": "removed",
+    "file": "apps/customer/src/features/protocol/embedded-wallet/provider-client.ts",
+    "find": "      credentials: 'same-origin',\n    });\n    let json",
+    "repl": "      credentials: 'omit',\n    });\n    let json",
+    "why": "making a wallet is stopped at the gate in front of the beta",
+    "origin": "own8"
+  },
+  {
+    "id": "n-where-net",
+    "group": "removed",
+    "file": "apps/customer/src/features/money/screen/WhereSide.tsx",
+    "find": "if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;",
+    "repl": "if (wallet.status !== 'connected') return <WalletBar />;",
+    "why": "a wallet on another network reads as connected, with no way to switch",
+    "origin": "own8"
+  },
+  {
+    "id": "n-payin-net",
+    "group": "removed",
+    "file": "apps/customer/src/features/home/screen/PayYourself.tsx",
+    "find": "<dd data-pay-in=\"network\" data-chain-id={String(payIn.chainId)}>\n            {network}",
+    "repl": "<dd data-pay-in=\"network\" data-chain-id={String(payIn.chainId)}>\n            {networkLabel(1).name}",
+    "why": "the address to pay in to names another network",
+    "origin": "own8"
+  },
+  {
+    "id": "n-payin-min",
+    "group": "removed",
+    "file": "apps/customer/src/features/home/screen/PayYourself.tsx",
+    "find": "'0'.repeat(payIn.tokenDecimals - 1)",
+    "repl": "'0'.repeat(payIn.tokenDecimals)",
+    "why": "the least that can be paid in is ten times off",
+    "origin": "own8"
+  },
+  {
+    "id": "n-payin-warn",
+    "group": "removed",
+    "file": "apps/customer/src/features/home/screen/PayYourself.tsx",
+    "find": "{t('fromWalletWrongChain', { asset: payIn.asset, network })}",
+    "repl": "{t('fromWalletNote', { partner, count: String(payIn.confirmations) })}",
+    "why": "nothing says what happens to money sent on another network",
+    "origin": "own8"
+  },
+  {
+    "id": "n-home-zero",
+    "group": "removed",
+    "file": "apps/customer/src/features/home/screen/home-portfolio.ts",
+    "find": "return !venue.retrying || bankHoldsNothing ? { status: 'loading' } : bank;",
+    "repl": "return !venue.retrying ? { status: 'loading' } : bank;",
+    "why": "somebody whose money is all at the venue is shown nothing while the venue is still being asked",
+    "origin": "own8"
+  },
+  {
+    "id": "n-terms-none",
+    "group": "removed",
+    "file": "apps/customer/src/features/pay/P2POrder.tsx",
+    "find": "typeof trade.terms === 'string' ? (",
+    "repl": "typeof trade.terms !== 'number' ? (",
+    "why": "an order whose terms were never recorded says the seller set none",
+    "origin": "own8"
+  },
+  {
+    "id": "n-region-board",
+    "group": "removed",
+    "file": "apps/admin/src/components/jurisdiction-board.tsx",
+    "find": "effectiveRuleFor(module, region)",
+    "repl": "effectiveRuleFor(module, region, [])",
+    "why": "the staff board shows a blocked region as open",
+    "origin": "own8"
+  },
+  {
+    "id": "n-open-user",
+    "group": "removed",
+    "file": "apps/customer/src/app/desk-opening.ts",
+    "find": "`${KEY}:${userId ?? 'guest'}`",
+    "repl": "`${KEY}:${userId === null ? 'guest' : 'person'}`",
+    "why": "the markets of one person open for the next one who signs in on this device",
+    "origin": "own8"
+  },
+  {
+    "id": "n-sheet-door",
+    "group": "removed",
+    "file": "apps/customer/src/app/feature-registry.ts",
+    "find": "'/trade/account', '/trade/futures?open=account', '/trade/positions'",
+    "repl": "'/trade/account', '/trade/positions'",
+    "why": "the trading account is linked for a person without the venue door",
+    "origin": "own8"
+  },
+  {
+    "id": "n-price-age",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/markets/MarketsList.tsx",
+    "find": "if (entry.ticker?.last == null) return null;",
+    "repl": "if (entry.ticker?.last == null || isPaused(entry)) return null;",
+    "why": "the price of a market that takes no orders reads like a live one",
+    "origin": "own8"
+  },
+  {
+    "id": "n-spot-target",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/markets/select.ts",
+    "find": "${market.venue ? `?quote=${encodeURIComponent(market.quote)}` : ''}",
+    "repl": "",
+    "why": "the spot market of a coin opens without its pair",
+    "origin": "own8"
+  },
+  {
+    "id": "n-flatten-pct",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/flatten-words.ts",
+    "find": "const pctShown = pct ?? '—';",
+    "repl": "const pctShown = pct ?? '0';",
+    "why": "closing everything names a slippage of zero when it was not read",
+    "origin": "own8"
+  },
+  {
+    "id": "n-own-fee",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/own-rates.ts",
+    "find": "m.takerFeeBps : own.takerFeeBps",
+    "repl": "m.takerFeeBps : own.makerFeeBps",
+    "why": "a trade is priced with the cheaper fee, so a stop costs more than shown",
+    "origin": "own8"
+  },
+  {
+    "id": "rev-old2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/venue/use-send-review.ts",
+    "find": "if (found === 'changed' || tooOld(review)) return readAgain(review, found, true);",
+    "repl": "if (found === 'changed' || tooOld(review)) return sendNow(review.value);",
+    "why": "figures that changed since the review are sent anyway",
+    "origin": "own8"
+  },
+  {
+    "id": "spot-moved2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueSideForm.tsx",
+    "find": "if (previewMoved(review.preview.value, now.data.value) || (",
+    "repl": "if ((",
+    "why": "figures that moved between review and confirm are sent anyway",
+    "origin": "own8"
+  },
+  {
+    "id": "f16528-2",
+    "group": "removed",
+    "file": "apps/customer/src/features/home/screen/pay-yourself.ts",
+    "find": "const rows = read.flatMap(",
+    "repl": "const rows = read.slice(0, 1).flatMap(",
+    "why": "dollars on the second network are not counted",
+    "origin": "own8"
+  },
+  {
+    "id": "f16528b-2",
+    "group": "removed",
+    "file": "apps/customer/src/features/home/screen/pay-yourself.ts",
+    "find": "const unreadNetworks = networks.map(({ name }) => name).filter((name) => !whole.has(name));",
+    "repl": "const unreadNetworks = networks.map(({ name }) => name).filter((name) => !whole && name);",
+    "why": "a network that was not read is not named",
+    "origin": "own8"
+  },
+  {
+    "id": "f16118-2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/desk/VenueOrderChanges.tsx",
+    "find": "          <SessionStartHere code={note?.code} onLive={() => void (answered && again(answered))} />\n",
+    "repl": "",
+    "why": "cancelling many orders is refused for want of a session with no way on",
+    "origin": "own8"
+  },
+  {
+    "id": "w-type-key2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "  takesLetters(e.target) ||\n",
+    "repl": "",
+    "why": "a letter typed in a field opens an order",
+    "origin": "own8"
+  },
+  {
+    "id": "w-dialog-key2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "  pickingFromList(e.target) ||\n  dialogOpen(e.target, doc);",
+    "repl": "  pickingFromList(e.target);",
+    "why": "a trading key works behind an open review",
+    "origin": "own8"
+  },
+  {
+    "id": "x-keys-off2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "  !deskKeysOn() ||\n",
+    "repl": "",
+    "why": "a trading key that was switched off still opens an order",
+    "origin": "own8"
+  },
+  {
+    "id": "w-book-send2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/ticket-keys.ts",
+    "find": "pendingTicket.current = fill ? { symbol: shown.symbol, run: (h) => h.fill(s, fill) } : null;",
+    "repl": "pendingTicket.current = null;",
+    "why": "a press on another market drops the price and size",
+    "origin": "own8"
+  },
+  {
+    "id": "w-key-market2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/screen/futures/ticket-keys.ts",
+    "find": "pendingTicket.current = { symbol: on.symbol, run: (h) => h.key(s, type) };\n        choose(on.symbol);\n        holdTicket();\n        return;",
+    "repl": "setSide(s);",
+    "why": "a key pressed on a second chart trades the first market",
+    "origin": "own8"
+  },
+  {
+    "id": "w-unread-kept2",
+    "group": "removed",
+    "file": "apps/customer/src/features/trade/venue/live-listing.ts",
+    "find": "read.data?.value ?? (kept && read.failure ? kept.map(withoutFigures) : null)",
+    "repl": "read.data?.value ?? null",
+    "why": "one failed list of markets takes the positions off the screen",
+    "origin": "own8"
   }
 ]
