@@ -114,7 +114,7 @@ function ChosenKey({
           <Key variant="grey" href={`/uc/safe/api-keys/${apiKey.id}`}>
             {k('open')}
           </Key>
-          {!apiKey.revoked && (
+          {state === 'stateActive' && (
             <Key variant="quiet" aria-disabled={busy || undefined} onClick={() => !busy && onRevoke(apiKey)}>
               {k('revokeThis')}
             </Key>
@@ -259,7 +259,7 @@ export function ApiKeysDesk({
                 <StateWord apiKey={key} state={state} />
               </td>
               <td>
-                {!key.revoked && (
+                {state === 'stateActive' && (
                   <span className="app-keys__acts">
                     <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
                       {t('rotate')}
