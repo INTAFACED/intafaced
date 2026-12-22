@@ -36,15 +36,19 @@ const deskMarks = (streams: boolean) => ({
     if (desks > 0) return;
     stopStream();
     stopStream = () => undefined;
+    lastRead = null;
     tellVenueMarks(null);
   },
 });
 const STREAMED = deskMarks(true);
 const READ_ONLY = deskMarks(false);
 
-const tellRead = (told: VenueMarks | 'unread' | null) => {
-  if (told === 'unread') venueMarksUnread();
-  else if (told) tellVenueMarks(told);
+let lastRead: readonly VenueMarket[] | 'unread' | null = null;
+const tellRead = (read: readonly VenueMarket[] | 'unread') => {
+  if (read === lastRead) return;
+  lastRead = read;
+  if (read === 'unread') venueMarksUnread();
+  else tellVenueMarks(marksOf(read));
 };
 
 function atMarks(listing: readonly VenueMarket[], marks: VenueMarks | null): VenueMarket[] {
@@ -86,9 +90,6 @@ export function useLiveListing(): LiveListing {
   const listed = read.data?.value ?? (kept && read.failure ? kept.map(withoutFigures) : null);
   const listing = useMemo(() => (listed && streaming ? atMarks(listed, marks) : listed), [listed, streaming, marks]);
   useRunning(useContext(VenueReadContext) ? READ_ONLY : STREAMED);
-  useWhenSet(
-    useMemo(() => (read.data ? marksOf(read.data.value) : read.failure ? 'unread' : null), [read.data, read.failure]),
-    tellRead,
-  );
+  useWhenSet(read.data?.value ?? (read.failure ? 'unread' : null), tellRead);
   return { ...read, kept, listing };
 }
