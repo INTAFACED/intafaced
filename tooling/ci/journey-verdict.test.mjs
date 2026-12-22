@@ -654,7 +654,8 @@ test("the verdict's own run lists the steps on hidden screens apart, and says so
       const args = [verdict, '--report', put('report.json', now), '--named-report', put('named.json', now)];
       args.push('--history-dir', join(dir, 'history'), '--baseline', put('baseline.json', { run: { number: 1, id: 1 }, steps: [] }));
       args.push('--set-aside-out', join(dir, 'set-aside.json'), '--beta-rule', join(dir, 'rule.mjs'));
-      const { JOURNEYS_TARGET, ...env } = { ...process.env, GITHUB_STEP_SUMMARY: '' };
+      const env = { ...process.env, GITHUB_STEP_SUMMARY: '' };
+      delete env.JOURNEYS_TARGET;
       const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: 'utf8' });
       return { ...r, out: JSON.parse(readFileSync(join(dir, 'set-aside.json'), 'utf8')) };
     } finally {
