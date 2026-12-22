@@ -1596,7 +1596,7 @@ async function waitHealthy(name, url, pid, timeoutMs = 90_000) {
   while (Date.now() - t0 < timeoutMs) {
     if (!psCommand(pid)) fail(`${name} exited during start. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`);
     const r = await httpGet(url, 2000);
-    if (r.status === 200) return;
+    if (r.status === 200) return r;
     await sleep(500);
   }
   fail(
@@ -1604,9 +1604,12 @@ async function waitHealthy(name, url, pid, timeoutMs = 90_000) {
   );
 }
 
+/** The answer of this stack's own live process, or null when it runs none. On a full machine it can come late: that is no stranger on its port. */
+const ownAnswer = async (name, rec, url) => (ownedAlive(rec) ? waitHealthy(name, url, rec.pid) : null);
+
 async function startNats() {
   const procs = readProcs();
-  if (ownedAlive(procs.nats) && (await httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`)).status === 200) return;
+  if (await ownAnswer('nats', procs.nats, `http://${HOST}:${PORTS.natsMonitor}/healthz`)) return;
   if (await portOpen(PORTS.nats)) portTaken(PORTS.nats, 'nats');
   fs.mkdirSync(P.natsdata, { recursive: true, mode: 0o700 });
   writePrivate(
@@ -1950,9 +1953,9 @@ export function bannerSiteDecision({ owned, status, text }, banner = BANNER_HTML
 }
 
 export async function bannerSiteReady(name, rec, url, port, io = {}) {
-  const { alive = ownedAlive, get = httpGet, stop = stopProc, open = portOpen } = io;
+  const { alive = ownedAlive, get = (at) => waitHealthy(name, at, rec.pid), stop = stopProc, open = portOpen } = io;
   const owned = alive(rec);
-  const res = owned ? await get(url, 2000) : { status: 0, text: '' };
+  const res = owned ? await get(url) : { status: 0, text: '' };
   const decision = bannerSiteDecision({ owned, ...res });
   if (decision === 'ready') return true;
   if (decision === 'restart') {
@@ -1989,7 +1992,7 @@ export async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) 
   await stop('video-store', readProcs()['video-store'], build, PORTS['video-store']);
   const procs = readProcs();
   const url = `${urlOf('video-store')}/health`;
-  if (ownedAlive(procs['video-store']) && (await httpGet(url, 2000)).status === 200) return;
+  if (await ownAnswer('video-store', procs['video-store'], url)) return;
   if (await portOpen(PORTS['video-store'])) portTaken(PORTS['video-store'], 'video-store');
   const env = { ...baseEnv(), LOCAL_VIDEO_STORE_SECRET: secrets.academyVideoStore };
   const pid = startProc('video-store', [process.execPath, SCRIPT, '__serve-video-store'], env, REPO, { build });
@@ -2001,7 +2004,7 @@ export async function startRailStatements({ stop = stopForNewBuild } = {}) {
   await stop('rail-statements', readProcs()['rail-statements'], build, PORTS['rail-statements']);
   const procs = readProcs();
   const url = `${urlOf('rail-statements')}/health`;
-  if (ownedAlive(procs['rail-statements']) && (await httpGet(url, 2000)).status === 200) return;
+  if (await ownAnswer('rail-statements', procs['rail-statements'], url)) return;
   if (await portOpen(PORTS['rail-statements'])) portTaken(PORTS['rail-statements'], 'rail-statements');
   const pid = startProc('rail-statements', [process.execPath, SCRIPT, '__serve-rail-statements'], baseEnv(), REPO, { build });
   await waitHealthy('rail-statements', url, pid, 20_000);
@@ -2022,7 +2025,7 @@ export async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   await stop('test-wallet-provider', readProcs()['test-wallet-provider'], build, PORTS['test-wallet-provider']);
   const procs = readProcs();
   const url = `${urlOf('test-wallet-provider')}/health`;
-  if (ownedAlive(procs['test-wallet-provider']) && (await httpGet(url, 2000)).status === 200) return;
+  if (await ownAnswer('test-wallet-provider', procs['test-wallet-provider'], url)) return;
   if (await portOpen(PORTS['test-wallet-provider'])) portTaken(PORTS['test-wallet-provider'], 'test-wallet-provider');
   const pid = startProc('test-wallet-provider', [process.execPath, SCRIPT, '__serve-test-wallet-provider'], testWalletProviderEnv(), REPO, {
     build,
@@ -2078,13 +2081,11 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   } catch (err) {
     fail(err.message, 2);
   }
-  if (ownedAlive(procs[name])) {
-    const health = await httpGet(url, 2000);
-    if (health.status === 200) {
-      if (name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict)) return;
-      await stopProc(name, procs[name]);
-      for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
-    }
+  const health = await ownAnswer(name, procs[name], url);
+  if (health) {
+    if (name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict)) return;
+    await stopProc(name, procs[name]);
+    for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
   }
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
   const chain = name === 'test-venue' ? testChain() : null;
