@@ -6,7 +6,7 @@ import { RdIcon } from './redesign/icons';
 import { drawsContract, type DeskOptions } from './options-state';
 
 export function FootMenuMark() {
-  return useOnDesk() ? <ChevronDown size={12} aria-hidden="true" /> : <RdIcon name="interval" size={12} />;
+  return useOnDesk() ? <ChevronDown size={12} aria-hidden="true" className="icon menu-mark" /> : <RdIcon name="interval" size={12} />;
 }
 
 export function ChartOf({ options, container }: { options: DeskOptions; container?: React.RefObject<HTMLElement | null> }) {
