@@ -871,7 +871,9 @@ test(`${J} #5 uses Buy and Sell buttons on the chart; each shows the live spread
   await buy.click();
   const note = group.getByTestId('of-chart-note');
   await expect(note).toHaveText('Stop: not offered by this venue');
-  await expect(page.locator('[data-not-offered="stop"]')).toHaveText('Stop: not offered by this venue');
+  // The ticket draws no key for a type the venue refuses: the chart's own note is where the person reads why.
+  await expect(page.locator('[data-not-offered="stop"]')).toHaveCount(0);
+  await expect(page.getByTestId('venue-order-types').getByRole('tab', { name: 'Stop', exact: true })).toHaveCount(0);
   await expect(review).toHaveCount(0);
   await page.waitForTimeout(1_000);
   // The Stop press drafts nothing: any preview since is the ticket refreshing the sell draft it already holds (same

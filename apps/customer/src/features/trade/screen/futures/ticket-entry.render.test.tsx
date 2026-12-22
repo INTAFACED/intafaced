@@ -53,6 +53,7 @@ const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
 const preview = vi.fn();
 const bestPrices = vi.fn();
+const run = vi.fn();
 const read = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
 const bookRead = (symbol: string) => ({
   asOf: ASOF,
@@ -80,6 +81,7 @@ beforeEach(() => {
   books['SOL-PERP'] = { bid: '99', ask: '100' };
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({ ok: true, data: bookRead(symbol) }));
+  run.mockReset();
   preview.mockReset();
   preview.mockImplementation(async (_owner: string, intent: { symbol: string }) => ({
     ok: true,
@@ -130,7 +132,7 @@ function show(symbol = 'BTC-PERP') {
           openOrders: read([]),
           fills: read([]),
         }}
-        actions={{ run: vi.fn(), resend: vi.fn() }}
+        actions={{ run, resend: vi.fn() }}
         api={{
           preview,
           bestPrices,
@@ -271,6 +273,31 @@ describe('the draft', () => {
     expect(kept()).toEqual(['Long', '3000', '1.5', '']);
     show('BTC-PERP');
     expect(kept()).toEqual(['Short', '91000', '0.02', '93000']);
+  });
+
+  // Catches: a sent order coming back filled in after a reload, one press from being sent twice, or a refused one lost; only the drawn ticket joins the answer to what is kept.
+  it.each([
+    [
+      'accepted',
+      { kind: 'outcome', outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF }, clientOrderId: null },
+      '',
+    ],
+    ['not known yet', { kind: 'unknown', clientOrderId: null, nonce: null }, ''],
+    ['turned down in the wallet', { kind: 'rejected' }, '0.02'],
+  ])('is kept only while its order is not sent: %s', async (_says, answer, sizeAfter) => {
+    run.mockResolvedValue(answer);
+    show();
+    await type(size(), '0.02');
+    await press('Review long');
+    await press('Open long', review()!);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(size().value).toBe('0.02');
+    books['BTC-PERP'] = { bid: '90090', ask: '90100' };
+    await act(async () => price().focus());
+    await act(async () => price().blur());
+    leave();
+    show();
+    expect(size().value).toBe(sizeAfter);
   });
 
   // Catches: Tab through the price freezing it at the book of that moment, so the order goes at a price nobody chose.
