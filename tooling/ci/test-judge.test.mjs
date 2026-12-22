@@ -718,6 +718,8 @@ const goneCase = ({ order = 3, id = 'J-bank-05', extra = {}, diff = '', list, pa
   });
 };
 
+// Catches: a launch journey losing its test with no question asked, because the rule for later journeys read a list it
+// could not trust (no order, an unknown journey, broken JSON) as leave to go.
 test('a journey after the launch may leave with every test it has (project-state decision PR #5314); a launch journey never', async () => {
   const gone = await goneCase();
   assert.equal(gone.applicable, false);
@@ -736,6 +738,8 @@ test('a journey after the launch may leave with every test it has (project-state
   );
 });
 
+// Catches: a weakened test passing unseen, or a size refusal, when a large removal and a changed test share one pull
+// request: the removal has to leave the prompt and the change has to stay in it.
 test('a later journey that left takes no room from the tests the judge still reads', async () => {
   const OTHER = 'apps/customer/tests/real-app/J-x-01.pw.mjs';
   const before = bankFile([1]).replaceAll('J-bank-05', 'J-x-01');

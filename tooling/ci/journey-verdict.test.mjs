@@ -2167,6 +2167,8 @@ test('judgeOwn: a proven step that fails, is skipped or is missing in the run is
   );
 });
 
+// Catches: a launch journey's deleted walk no longer turning main red, or a hidden feature's walk that left keeping
+// main red for good, which stops the beta. No other test deletes a walk from the folder.
 test('a later journey whose walk left the code stops counting, and a launch journey never does', () => {
   const money = { 'J-a-01#1': false, 'J-b-01#1': true, 'J-wallet-26#1': true, 'J-c-01#1': false };
   const orders = { 'J-a-01': 1, 'J-b-01': 4, 'J-wallet-26': 4 };
