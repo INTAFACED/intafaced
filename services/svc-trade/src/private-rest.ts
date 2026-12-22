@@ -1129,6 +1129,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     marginSamples: deps.venueMarginSamples ?? null,
     venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
+    coverParts: async (req, principal, sent) => deps.venueProtections?.coverParts(principal, sent, contextFrom(req).region),
   });
   attachAgentAccountRoutes(
     app,

@@ -11,6 +11,7 @@ export const entryExitSchema = z.object({
   status: z.enum(['waiting', 'failed']),
   unprotected: z.string(),
   failure: z.string().nullable(),
+  venueHolds: z.boolean().optional(),
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
