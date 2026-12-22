@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
-import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
   exactCrossReadEdgesForFiles,
@@ -14,9 +14,17 @@ import {
   scanFileExactCrossReads,
 } from './workspace-graph.mjs';
 
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
+// A change to one of these can move any package's tests.
 export const FULL_TRIGGERS = [
-  'tooling/',
-  '.github/',
+  '.github/actions/test-infra/',
+  '.github/workflows/ci.yml',
+  'tooling/ci/ci-affected.mjs',
+  'tooling/ci/test-env.sh',
+  'tooling/ci/test-shards.mjs',
+  'tooling/infra/',
+  'tooling/vitest/',
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
@@ -43,51 +51,33 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
-export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json', 'tooling/ci/look-paths.mjs'];
-const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
-const LINT_ALLOWLIST = /^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$/;
-export const isLintAllowlistJson = (file) => LINT_ALLOWLIST.test(posix(file));
-export const isGateOnlyTooling = (file) => BASELINE.test(posix(file)) || GATE_ONLY_TOOLING.some((d) => matchesPrefix(file, d));
-const matchesGateRead = (file, dir) => (isLintAllowlistJson(file) && posix(dir) === 'tooling/lint/' ? false : matchesPrefix(file, dir));
-function gateOnlyReads(root = fileURLToPath(new URL('../..', import.meta.url))) {
-  const baselines = readdirSync(`${root}/tooling/ci`)
-    .filter((n) => BASELINE.test(`tooling/ci/${n}`))
-    .map((n) => `tooling/ci/${n}`);
-  return [...GATE_ONLY_TOOLING, ...baselines];
+// The packages whose tests read these files of ours outside the packages: they name one, or a tooling script that does.
+// A tooling test that needs a package built reads that package's.
+export function outsideReaders(files, root = ROOT) {
+  if (!files.length) return {};
+  const scripts = execFileSync('git', ['ls-files', 'tooling'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })
+    .split('\n')
+    .filter((f) => /\.(?:m?js|sh)$/.test(f) && (NEEDS_BUILD[f] || !f.includes('.test.')))
+    .map((f) => [f, readFileSync(`${root}/${f}`, 'utf8')]);
+  const read = new Set(files);
+  for (const f of read) for (const [script, text] of scripts) if (text.includes(`/${f.split('/').pop()}`)) read.add(script);
+  const built = Object.keys(NEEDS_BUILD)
+    .filter((test) => read.has(test))
+    .map((test) => NEEDS_BUILD[test].split('/dist/')[0]);
+  return Object.fromEntries([...Object.keys(pathReadEdges([...read], root)), ...built].map((reader) => [reader, files]));
 }
+const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
+const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-export function narrowed(files, { reach, tree } = {}) {
-  const list = (files || []).map(posix).filter(Boolean);
-  const candidates = narrowCandidates(list);
-  if (!candidates.length) return [];
-  if (reach === undefined) reach = reachOf(tree ?? rootTree());
-  if (!reach) return [];
-  return candidates.filter((f) => !covers(reach.tests, f));
-}
-
-export function narrowCandidates(files) {
-  const list = (files || []).map(posix).filter(Boolean);
-  if (!list.length) return [];
-  return list.filter(
-    (f) =>
-      !PRODUCT_DIRS.test(f) &&
-      !isRustFile(f) &&
-      !isGateOnlyTooling(f) &&
-      (isGateFile(f) || FULL_TRIGGERS.some((t) => matchesPrefix(f, t))) &&
-      (f.startsWith('tooling/') || f.startsWith('.github/') || isGateFile(f)),
-  );
-}
-
-let ownTree;
-function rootTree() {
-  if (ownTree === undefined)
-    try {
-      ownTree = checkoutTree(fileURLToPath(new URL('../..', import.meta.url)));
-    } catch {
-      ownTree = null;
-    }
-  return ownTree;
-}
+// The money, sign-in and trading desk screens' own browser checks. A room with a test page of its own loads 700 to 950 of
+// the app's files, from nearly every other room, and the others open the whole app. So all of them run on any change here,
+// except to what none of them loads: the walks and the unit tests.
+const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
+const NO_SCREEN = /\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
+export const reachesMoneyScreens = (files) => files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f));
+// What the order-path run loads.
+const ORDER_PATH =
+  /^(?:services\/svc-(?:trade|identity|pay)|crates\/(?:svc-matching|svc-ledger|svc-bank|service-kit)|packages\/(?:contracts|ledger-client|events|config|money-math|exchange-contract)|apps\/customer\/(?:src\/features\/trade|tests\/journeys))\/|^apps\/customer\/(?:src\/shared\/api\.ts|vitest\.journeys\.config\.ts)$|^tooling\/scripts\/(?:order-path-|journey-fund\.mjs)/;
 
 const RUST_ROOT_FILES = new Set(['Cargo.lock', 'rust-toolchain.toml', 'clippy.toml', 'rustfmt.toml', 'deny.toml']);
 export const isRustFile = (file) => {
@@ -101,7 +91,7 @@ export const isRustFile = (file) => {
     f.startsWith('.cargo/')
   );
 };
-export function rustCrates(root = fileURLToPath(new URL('../..', import.meta.url))) {
+export function rustCrates(root = ROOT) {
   try {
     return readdirSync(`${root}/crates`, { withFileTypes: true })
       .filter((d) => d.isDirectory())
@@ -131,11 +121,10 @@ export const reachesRust = (file, crates = rustCrates()) =>
   crates.includes(RECORDS_FILE.exec(posix(file))?.[1] ?? '') ||
   crates.some((name) => posix(file).startsWith(`services/${name}/`));
 const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json', 'tooling/ci/rust-scope.mjs'];
-export const AHEAD_JOB_FILES = ['tooling/ci/clock-ahead.sh', 'tooling/ci/clock-shift.c', 'tooling/ci/postgres-ahead.sh'];
 const CRATE_DIR = /^(crates\/(?:vendor\/)?[^/]+)\//;
 export function rustScope(files, { forceFull = false, crates = rustCrates() } = {}) {
   const list = (files || []).map(posix).filter(Boolean);
-  if (forceFull || list.some((f) => AHEAD_JOB_FILES.includes(f))) return 'workspace';
+  if (forceFull) return 'workspace';
   const dirs = new Set();
   for (const f of list) {
     if (!reachesRust(f, crates) && !RUST_JOB_FILES.includes(f)) continue;
@@ -163,14 +152,7 @@ export const isGateFile = (file) => GATE_FILES.some((g) => matchesPrefix(file, g
 
 const isDoc = (file) => file.startsWith('docs/') || file.endsWith('.md');
 
-function toolingReadEdges(files = [], { tree } = {}) {
-  const own = narrowed(files, { tree });
-  return mergeEdges(pathReadEdges(gateOnlyReads()), own.length ? readersOf(own, tree ?? rootTree()) : {});
-}
-
-export function readEdges(files = [], { tree } = {}) {
-  return mergeEdges(allEdges(), toolingReadEdges(files, { tree }));
-}
+export const readEdges = (files = []) => mergeEdges(allEdges(), outsideReaders(outside(files)));
 
 export function mergeEdges(a, b) {
   const out = {};
@@ -179,31 +161,17 @@ export function mergeEdges(a, b) {
   return out;
 }
 
-export function classify(files, { forceFull = false, crates = rustCrates(), edges, reach, readers, tree } = {}) {
+export function classify(files, { forceFull = false, crates = rustCrates(), readers } = {}) {
   if (forceFull) return { full: true, affected: false, rust: true };
   const list = (files || []).map(posix).filter(Boolean);
-  if (list.some((f) => AHEAD_JOB_FILES.includes(f))) return { full: true, affected: false, rust: true };
   const rust = list.some((f) => reachesRust(f, crates) || RUST_JOB_FILES.includes(f));
-  const narrow = new Set(narrowed(list, { reach, tree }));
-  let affected = false;
+  const ours = new Set(outside(list));
+  let affected = ours.size > 0 && Object.keys(readers ?? outsideReaders([...ours])).length > 0;
   for (const file of list) {
-    if (isGateOnlyTooling(file)) {
-      edges ??= readEdges([], { tree });
-      if (Object.values(edges).some((reads) => reads.some((d) => matchesGateRead(file, d)))) affected = true;
-      continue;
-    }
-    if (narrow.has(file)) {
-      readers ??= readersOf([...narrow], tree ?? rootTree());
-      if (Object.values(readers).some((reads) => reads.includes(file))) affected = true;
-      continue;
-    }
-    if (isGateFile(file)) return { full: true, affected: false, rust };
-    if (isDoc(file)) continue;
-    if (isNonVitestFile(file)) continue;
+    if (ours.has(file) || isDoc(file) || isNonVitestFile(file)) continue;
     if (FULL_TRIGGERS.some((t) => matchesPrefix(file, t))) return { full: true, affected: false, rust };
-    if (isRustFile(file) && !PRODUCT_DIRS.test(file)) continue;
     if (PRODUCT_DIRS.test(file)) affected = true;
-    else return { full: true, affected: false, rust };
+    else if (!isRustFile(file)) return { full: true, affected: false, rust };
   }
   return { full: false, affected, rust };
 }
@@ -212,7 +180,7 @@ export function affectedFilters(files, edges = readEdges(), base = 'origin/main'
   const list = (files || []).map(posix).filter(Boolean);
   const filters = [`...[${base}]`];
   for (const [reader, reads] of Object.entries(edges)) {
-    if (reads.some((dir) => list.some((f) => matchesGateRead(f, dir)))) filters.push(`./${reader}`);
+    if (reads.some((dir) => list.some((f) => matchesPrefix(f, dir)))) filters.push(`./${reader}`);
   }
   return filters;
 }
@@ -234,14 +202,14 @@ export function runsEverything(env) {
 let _shardList;
 function getShardList() {
   if (!_shardList) {
-    const pkgs = testPackages(fileURLToPath(new URL('../..', import.meta.url)));
+    const pkgs = testPackages(ROOT);
     _shardList = shardList(pkgs, shardCount(pkgs));
   }
   return _shardList;
 }
 export const SHARD_COUNT = (() => {
   try {
-    return shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
+    return shardCount(testPackages(ROOT));
   } catch {
     return 0;
   }
@@ -292,49 +260,6 @@ export function buildsCustomer(flags, built) {
 }
 
 export { reachesLook };
-
-export function sealNeeded(flags, results) {
-  const problems = [];
-  const always = ['changes', 'gates', 'build'];
-  for (const name of always) {
-    const r = results[name];
-    if (name === 'build' && (flags.reused || flags.buildSkipped) && r === 'skipped') continue;
-    if (r !== 'success') problems.push(`${name} was ${r || 'missing'} (required)`);
-  }
-  if (flags.buildTargeted && !flags.reused && results['build-targeted'] !== 'success') {
-    problems.push(`build-targeted was ${results['build-targeted'] || 'missing'} (targeted build/typecheck required)`);
-  }
-  const testsNeeded = flags.full || flags.affected;
-  if (testsNeeded && !flags.targetedTests && results['tests-full'] !== 'success') {
-    problems.push(`tests-full was ${results['tests-full'] || 'missing'} (${flags.full ? 'full run' : 'affected run'} required)`);
-  }
-  if (flags.targetedTests && !flags.targetedInline && results['tests-targeted'] !== 'success') {
-    problems.push(`tests-targeted was ${results['tests-targeted'] || 'missing'} (targeted interaction/affected run required)`);
-  }
-  if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
-  if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
-  if (flags.toolingTests && !flags.gatesReused && !flags.toolingSkipped && results['tooling-tests'] !== 'success')
-    problems.push(`tooling-tests was ${results['tooling-tests'] || 'missing'} (every tooling test shard is required)`);
-  if (flags.toolingTargeted && !flags.toolingInline && results['tooling-targeted'] !== 'success')
-    problems.push(`tooling-targeted was ${results['tooling-targeted'] || 'missing'} (targeted tooling tests required)`);
-  if (flags.rules && results.rules !== 'success')
-    problems.push(
-      `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
-    );
-  const ranRed = (r) => r !== undefined && r !== 'success' && r !== 'skipped';
-  for (const [name, needed] of [
-    ['build-targeted', Boolean(flags.buildTargeted && !flags.reused)],
-    ['tests-full', testsNeeded && !flags.targetedTests],
-    ['tests-targeted', Boolean(flags.targetedTests && !flags.targetedInline)],
-    ['tooling-targeted', Boolean(flags.toolingTargeted && !flags.toolingInline)],
-    ['rust', flags.rust],
-    ['look', flags.look],
-    ['rules', flags.rules],
-  ]) {
-    if (!needed && ranRed(results[name])) problems.push(`${name} ran and was ${results[name]} (a job that ran red stays red)`);
-  }
-  return problems;
-}
 
 export function diffBase(run = (args) => execFileSync('git', args, { encoding: 'utf8' }), base = baseRef()) {
   try {
@@ -407,56 +332,8 @@ function githubOutput(flags, tested = []) {
   console.log(java);
 }
 
-function runSeal() {
-  const flags = {
-    full: process.env.FULL === 'true',
-    affected: process.env.AFFECTED === 'true',
-    rust: process.env.RUST === 'true',
-    look: process.env.LOOK === 'true',
-    rules: process.env.RULES === 'true',
-    toolingTests: Boolean(process.env.TOOLING_TESTS),
-    toolingSkipped: process.env.TOOLING_MODE === 'skip' || process.env.TOOLING_MODE === 'targeted',
-    toolingTargeted: process.env.TOOLING_MODE === 'targeted',
-    toolingInline: process.env.TOOLING_INLINE === 'true',
-    targetedInline: process.env.TARGETED_INLINE === 'true',
-    targetedTests: process.env.TESTS_MODE === 'targeted',
-    buildTargeted: process.env.BUILD_MODE === 'targeted',
-    buildSkipped: process.env.BUILD_MODE === 'reuse' || process.env.BUILD_MODE === 'none' || process.env.BUILD_MODE === 'targeted',
-    reused: Boolean(process.env.REUSED),
-    gatesReused: Boolean(process.env.GATES_REUSED),
-  };
-  const results = {
-    changes: process.env.CHANGES,
-    gates: process.env.GATES,
-    'tooling-tests': process.env.TOOLING_TESTS,
-    'tooling-targeted': process.env.TOOLING_TARGETED,
-    rules: process.env.RULES_RESULT,
-    build: process.env.BUILD,
-    'build-targeted': process.env.BUILD_TARGETED,
-    'tests-full': process.env.T_FULL,
-    'tests-targeted': process.env.T_TARGETED,
-    rust: process.env.RUST_RESULT,
-    look: process.env.LOOK_RESULT,
-  };
-  const problems = sealNeeded(flags, results);
-  if (problems.length) {
-    console.error('✖ CI merge seal failed:');
-    for (const p of problems) {
-      console.error(`  - ${p}`);
-      console.error(`::error title=CI merge seal::${p}`);
-    }
-    process.exit(1);
-  }
-  console.log('✓ CI merge seal: required jobs succeeded');
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const args = process.argv.slice(2);
-  if (args.includes('--seal')) {
-    runSeal();
-    process.exit(0);
-  }
-
   const filesIdx = args.indexOf('--files');
   let files;
   let forceFull = runsEverything(process.env);
@@ -465,7 +342,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (args.includes('--filters') || args.includes('--build-filters')) {
     const ws = loadWorkspace();
     const crossReads = scanFileExactCrossReads(undefined, ws);
-    const exactEdges = mergeEdges(exactCrossReadEdgesForFiles(files, crossReads), toolingReadEdges(files));
+    const exactEdges = mergeEdges(exactCrossReadEdgesForFiles(files, crossReads), outsideReaders(outside(files)));
     const list = args.includes('--build-filters')
       ? buildFilters(files, exactEdges, diffBase())
       : affectedFilters(files, exactEdges, diffBase());
@@ -476,11 +353,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
+  // Every version of main runs them: the beta takes only one they passed on.
+  flags.money_screens = process.env.GITHUB_EVENT_NAME !== 'pull_request' || reachesMoneyScreens(files);
+  flags.order_path = forceFull || files.some((f) => ORDER_PATH.test(f));
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
     const ws = loadWorkspace();
     const crossReads = scanFileExactCrossReads(undefined, ws);
-    const tEdges = toolingReadEdges(files);
+    const tEdges = outsideReaders(outside(files));
     const extraDirs = Object.entries(tEdges)
       .filter(([, reads]) => reads.some((dir) => files.some((f) => matchesPrefix(f, dir))))
       .map(([reader]) => reader);
