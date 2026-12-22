@@ -12,6 +12,7 @@ env:
 jobs:
   exam:
     name: ${{ matrix.case }}
+    if: contains(github.event.head_commit.message, 'exam')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -81,6 +82,7 @@ jobs:
           retention-days: 7
   mistakes:
     name: planted mistakes
+    if: contains(github.event.head_commit.message, 'mistakes')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

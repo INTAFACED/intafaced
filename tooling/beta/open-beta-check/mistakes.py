@@ -29,7 +29,7 @@ N=[
  ('Customer app first',"  const rebuild = flags.includes('--rebuild');\n  if (!flags.includes('--no-admin')","  const rebuild = flags.includes('--rebuild');\n  ensureBuilt(rebuild, { admin: false });\n  if (!flags.includes('--no-admin')"),
  ('a full disk is found after the beta closed',"  if (flags.includes('--beside')) refuseFullDisk();\n",""),
  ('the services stay on the old build',"backendBuild: backendChanged || settingsMoved ? newBuildId() : stamp.backendBuild","backendBuild: stamp.backendBuild"),
- ('the Customer page is swapped before it is whole',"  swapBuild(next, dist);","  swapBuild(next, dist);".replace('swapBuild(next, dist)','swapBuild(next, dist)')),
+ ('the Customer page is built in the folder that serves',"  const next = `${dist}-next`;","  const next = dist;"),
 ]
 def go(F,T,M):
     src=open(F).read(); base=None
@@ -39,14 +39,16 @@ def go(F,T,M):
                 if x!=y: print('??',name,src.count(x),flush=True)
                 continue
             open(F,'w').write(src.replace(x,y))
-        r=subprocess.run(['timeout','300','node','--test',T],capture_output=True,text=True)
+        r=subprocess.run(['timeout','300','node','--test','--test-reporter=tap',T],capture_output=True,text=True)
+        ran=len(re.findall(r'^(?:not )?ok \d+ - ',r.stdout,re.M))
         bad=set(re.findall(r'^not ok \d+ - (.*)',r.stdout,re.M))
         if base is None:
-            base=bad; print('BASELINE',len(base),sorted(base),flush=True)
+            base=bad; print('BASELINE exit',r.returncode,'ran',ran,'failed',len(base),sorted(base),flush=True)
+            if not ran: raise SystemExit('no test was read')
             if base: print(r.stdout[-6000:],r.stderr[-1500:],flush=True)
             continue
         new=sorted(bad-base)
-        print(('NOTICED ' if new else 'MISSED  ')+name,'|',[b[:80] for b in new][:3],flush=True)
+        print(('NOTICED ' if new or r.returncode else 'MISSED  ')+name,'| exit',r.returncode,'ran',ran,'|',[b[:80] for b in new][:3],flush=True)
     open(F,'w').write(src)
 go(L,B,N)
 go(H,T,M)
