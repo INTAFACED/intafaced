@@ -14,7 +14,7 @@ test('desk at 1440x900: each tab of the positions panel holds still under the po
   await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  const blotter = page.getByTestId('venue-blotter');
+  const blotter = page.getByTestId('perps-blotter');
   for (const name of ['History', 'Funding', 'Open orders', 'Positions']) {
     const tab = blotter.getByRole('button', { name, exact: true });
     await tab.click({ timeout: 5_000 });

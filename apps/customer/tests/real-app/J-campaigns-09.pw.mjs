@@ -290,10 +290,7 @@ function builderFeeAt(fill, rateBps) {
 async function chargedAt(page, owner, clientId, rateBps) {
   const fills = await fillsOf(owner, clientId);
   expect(fills.length, `the venue filled ${clientId}`).toBeGreaterThan(0);
-  await page
-    .getByTestId('venue-bottom')
-    .getByRole('tab', { name: /Trade history/i })
-    .click();
+  await page.getByRole('tab', { name: /Trade history/i }).click();
   for (const f of fills) {
     const expected = builderFeeAt(f, rateBps);
     const charged = toUnits(f.builderFee);
