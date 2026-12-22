@@ -7,6 +7,7 @@ const messages = {
   'Market not found title': 'We couldn’t find that market',
   'Market not found body': 'Check the pair in the address, or pick a market from the list.',
   'See all markets': 'See all markets',
+  'Visitor market body': '{pair} is open. Its desk needs a sign-in.',
   'Market closed title': 'This market isn’t open',
   'Market closed body': 'You can’t trade it right now. You can still look at its price and chart.',
 
@@ -713,6 +714,7 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     C: 'Clôt.',
     Change: 'Variation',
     Vol: 'Vol.',
+    'Visitor market body': '{pair} est ouvert. Connectez-vous pour accéder à son espace de trading.',
   },
   es: {
     Chart: 'Gráfico',
@@ -732,5 +734,6 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     C: 'Cierre',
     Change: 'Variación',
     Vol: 'Vol.',
+    'Visitor market body': '{pair} está abierto. Inicia sesión para operar en este mercado.',
   },
 });

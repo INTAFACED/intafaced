@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"cancelled\":true,\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"sequence\":5,\"cancellation\":{\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"remainingQty\":\"1\",\"sequence\":5,\"reason\":\"requested\"}}"
   },
-  "blank DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
-  },
   "blank DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank DELETE /markets/BTC-USDT/orders/dddddddd-dddd-4ddd-8ddd-dddddddddddd unknown-order svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank DELETE /markets/BTC-USDT/orders/dddddddd-dddd-4ddd-8ddd-dddddddddddd unknown-order svc-execution": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
   },
-  "blank DELETE /markets/NOPE-USD/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb unknown-market svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
-  },
   "blank DELETE /markets/NOPE-USD/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb unknown-market svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -143,11 +128,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"cancelled\":true,\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"sequence\":6,\"cancellation\":{\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"remainingQty\":\"1\",\"sequence\":6,\"reason\":\"requested\"}}"
-  },
-  "set DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
   },
   "set DELETE /markets/BTC-USDT/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb valid svc-ledger": {
     "status": 403,
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
   },
-  "set DELETE /markets/BTC-USDT/orders/dddddddd-dddd-4ddd-8ddd-dddddddddddd unknown-order svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
-  },
   "set DELETE /markets/BTC-USDT/orders/dddddddd-dddd-4ddd-8ddd-dddddddddddd unknown-order svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -230,11 +205,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set DELETE /markets/NOPE-USD/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb unknown-market svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "set DELETE /markets/NOPE-USD/orders/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb unknown-market svc-execution": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"OrderNotFound\",\"message\":\"We could not find that.\"}"

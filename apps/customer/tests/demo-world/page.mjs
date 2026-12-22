@@ -99,43 +99,60 @@ async function connectWallet(page) {
   }
   const parts = page.getByTestId('perps-phone-tabs');
   const order = parts.getByRole('button', { name: 'Order', exact: true });
-  const seen = await connect
-    .or(order)
-    .first()
-    .waitFor({ state: 'visible', timeout: 5_000 })
-    .then(
-      () => true,
-      () => false,
-    );
-  if (!seen) return;
-  if (!(await connect.isVisible())) {
+  const door = await firstDrawn(page, connect, order);
+  if (!door) return;
+  if (door === order) {
     const landed = await parts
       .locator('button[aria-pressed="true"]')
       .first()
       .textContent({ timeout: 1_000 })
       .catch(() => null);
     await order.click();
-    const asked = await connect.waitFor({ state: 'visible', timeout: 5_000 }).then(
-      () => true,
-      () => false,
-    );
-    if (asked) await connectShown(page, connect);
+    if (await firstDrawn(page, connect)) await connectShown(page, connect);
     const back = parts.getByRole('button', { name: landed?.trim() || 'Chart', exact: true });
     if (await back.isVisible()) await back.click();
     await page.mouse.move(-1, -1);
     return;
   }
-  await connectShown(page, connect);
+  // The room can take its key away before it is pressed, as Home does once it knows the person has a wallet of their own.
+  const pressed = await connectShown(page, connect, 5_000).then(
+    () => true,
+    () => false,
+  );
+  if (!pressed && (await firstDrawn(page, connect))) await connectShown(page, connect);
 }
 
-async function connectShown(page, connect) {
-  await connect.evaluate((button) => {
-    const boxes = [];
-    for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
-    window.__demoScrolls = boxes;
-  });
-  if (await page.locator('.app-veil').count()) await connect.dispatchEvent('click');
-  else await connect.click();
+// The first of these the room draws, or null once it has been at rest without them for five seconds. On a busy runner a
+// room can take longer than that to load, so the five seconds count only while nothing loads any more.
+async function firstDrawn(page, ...wanted) {
+  let loaded = false;
+  const end = () => (loaded = true);
+  page.waitForLoadState('networkidle', { timeout: 30_000 }).then(end, end);
+  const any = wanted.reduce((all, one) => all.or(one)).first();
+  const until = Date.now() + 45_000;
+  for (let rest = 0; rest < 10 && Date.now() < until;) {
+    const drawn = await any.waitFor({ state: 'visible', timeout: 500 }).then(
+      () => true,
+      () => false,
+    );
+    for (const one of wanted) if (drawn && (await one.isVisible())) return one;
+    rest = !drawn && loaded && !(await page.locator(LOADING).count()) ? rest + 1 : 0;
+  }
+  return null;
+}
+
+async function connectShown(page, connect, timeout) {
+  await connect.evaluate(
+    (button) => {
+      const boxes = [];
+      for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
+      window.__demoScrolls = boxes;
+    },
+    null,
+    { timeout },
+  );
+  if (await page.locator('.app-veil').count()) await connect.dispatchEvent('click', undefined, { timeout });
+  else await connect.click({ timeout });
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
   await page.mouse.move(-1, -1);

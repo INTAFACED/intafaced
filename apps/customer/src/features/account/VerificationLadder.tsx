@@ -24,6 +24,136 @@ function blockedKey(code: string): 'module_blocked' | 'region_blocked' | 'unavai
   return 'unavailable';
 }
 
+export function useLadderReads(statusTier: KycLadderLevel | null) {
+  const { api, userId } = useSession();
+  const ladder = useResource(
+    (signal) => api.call(IDENTITY_KYC_LEVELS_DESCRIBE, {}, { signal }),
+    `verification-ladder:${userId}:${statusTier ?? 'reading'}`,
+  );
+  const limits = useResource((signal) => api.call(PAY_WITHDRAWAL_TIER_LIMITS, {}, { signal }), `verification-ladder-limits:${userId}`);
+  const limitsByTier = new Map<string, PayWithdrawalTierLimits['limits']>();
+  if (limits.resource.status === 'ready')
+    for (const l of limits.resource.data.limits) limitsByTier.set(l.tier, [...(limitsByTier.get(l.tier) ?? []), l]);
+  return { ladder, limits, limitsByTier };
+}
+
+export type LadderReads = ReturnType<typeof useLadderReads>;
+
+export function LevelSheet({
+  rung,
+  held: heldLevel,
+  reads,
+  onClose,
+}: {
+  rung: KycLadderRung;
+  held: KycLadderLevel;
+  reads: LadderReads;
+  onClose: () => void;
+}) {
+  const { t, Copy } = copy.useCopy();
+  const { resource: limits, reload: reloadLimits } = reads.limits;
+  const limitsByTier = reads.limitsByTier;
+  const feature = (f: KycLadderFeatureState) => {
+    const held = rank(rung.level) <= rank(heldLevel);
+    const label =
+      f.state === 'allowed'
+        ? f.perOffer
+          ? t('perOffer')
+          : t(held ? 'held' : 'allowed')
+        : f.state === 'needs_level'
+          ? t('needsLevel', { level: t(f.level) })
+          : t(blockedKey(f.code));
+    return (
+      <li
+        key={f.feature}
+        data-feature={f.feature}
+        data-state={f.state}
+        {...(f.state === 'needs_level' ? { 'data-needs': f.level } : {})}
+        {...(f.state === 'blocked' ? { 'data-code': f.code } : {})}
+      >
+        <Copy k={f.feature} /> · {label}
+      </li>
+    );
+  };
+  return (
+    <Sheet title={t(rung.level)} onClose={onClose} test={false}>
+      <div className="app-details">
+        <h3 className="app-label">
+          <Copy k="unlocks" />
+        </h3>
+        <ul className="app-label app-t2">{rung.features.map(feature)}</ul>
+        <h3 className="app-label">
+          <Copy k="asks" />
+        </h3>
+        {rung.requirements.published ? (
+          <ul data-testid="verification__requirements" className="app-label app-t2" data-published="true">
+            {rung.requirements.keys.map((key) => (
+              <li key={key} data-requirement={key}>
+                <Copy k={key} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p data-testid="verification__requirements" className="app-label app-t2" data-published="false">
+            <Copy k="notPublished" />
+          </p>
+        )}
+        {rung.reviewHours === null ? (
+          <p data-testid="verification__review-time" className="app-label app-t2" data-stated="false">
+            <Copy k="noReviewTime" />{' '}
+            <a className="app-link" href="/support">
+              <Copy k="noReviewTimeHelp" />
+            </a>
+          </p>
+        ) : (
+          <p data-testid="verification__review-time" className="app-label app-t2" data-stated="true">
+            {rung.reviewHours === 1 ? <Copy k="reviewTimeOne" /> : <Copy k="reviewTime" params={{ hours: String(rung.reviewHours) }} />}
+          </p>
+        )}
+        <h3 className="app-label">
+          <Copy k="limitsTitle" />
+        </h3>
+        <div data-testid="verification__limits" data-level={rung.level} className="app-label app-t2">
+          {limits.status === 'loading' ? (
+            <p>
+              <Copy k="limitsReading" />
+            </p>
+          ) : limits.status === 'failed' ? (
+            <p data-limits="failed" data-code={limits.failure.code ?? limits.failure.reason}>
+              <Copy k="limitsFailed" />{' '}
+              <Key variant="quiet" onPress={reloadLimits}>
+                <Copy k="limitsRetry" />
+              </Key>
+            </p>
+          ) : limitsByTier.get(rung.level)?.length ? (
+            <>
+              <ul data-limits="set">
+                {limitsByTier.get(rung.level)!.map((l) => (
+                  <li key={l.assetId}>
+                    <Copy k="limitRow" params={{ asset: l.assetId, perTx: l.perTx, rolling: l.rolling24h }} />
+                  </li>
+                ))}
+              </ul>
+              <p>
+                <Copy k={limits.data.enforced ? 'limitOthersRefused' : 'limitsNotApplied'} />
+              </p>
+            </>
+          ) : (
+            <>
+              <p data-limits="unset">
+                <Copy k="limitUnset" />
+              </p>
+              <p>
+                <Copy k={limits.data.enforced ? 'limitUnsetRefused' : 'limitsNotApplied'} />
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export function VerificationLadder({
   onVerify,
   verifyDisabled,
@@ -35,18 +165,11 @@ export function VerificationLadder({
   offered: readonly KycLadderLevel[];
   statusTier: KycLadderLevel | null;
 }) {
-  const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
-  const { resource, reload } = useResource(
-    (signal) => api.call(IDENTITY_KYC_LEVELS_DESCRIBE, {}, { signal }),
-    `verification-ladder:${userId}:${statusTier ?? 'reading'}`,
-  );
-  const { resource: limits, reload: reloadLimits } = useResource(
-    (signal) => api.call(PAY_WITHDRAWAL_TIER_LIMITS, {}, { signal }),
-    `verification-ladder-limits:${userId}`,
-  );
-  const limitsByTier = new Map<string, PayWithdrawalTierLimits['limits']>();
-  if (limits.status === 'ready') for (const l of limits.data.limits) limitsByTier.set(l.tier, [...(limitsByTier.get(l.tier) ?? []), l]);
+  const reads = useLadderReads(statusTier);
+  const { resource, reload } = reads.ladder;
+  const { resource: limits } = reads.limits;
+  const limitsByTier = reads.limitsByTier;
   const page = pageCopy.useCopy();
   const [shown, setShown] = useState<KycLadderLevel | null>(null);
   if (resource.status === 'loading')
@@ -72,28 +195,6 @@ export function VerificationLadder({
       </Panel>
     );
   const ladder = resource.data;
-  const feature = (rung: KycLadderRung, f: KycLadderFeatureState) => {
-    const held = rank(rung.level) <= rank(ladder.held);
-    const label =
-      f.state === 'allowed'
-        ? f.perOffer
-          ? t('perOffer')
-          : t(held ? 'held' : 'allowed')
-        : f.state === 'needs_level'
-          ? t('needsLevel', { level: t(f.level) })
-          : t(blockedKey(f.code));
-    return (
-      <li
-        key={f.feature}
-        data-feature={f.feature}
-        data-state={f.state}
-        {...(f.state === 'needs_level' ? { 'data-needs': f.level } : {})}
-        {...(f.state === 'blocked' ? { 'data-code': f.code } : {})}
-      >
-        <Copy k={f.feature} /> · {label}
-      </li>
-    );
-  };
   const newlyAllowed = (i: number) => {
     const rung = ladder.levels[i]!;
     const below = ladder.levels[i - 1];
@@ -135,87 +236,7 @@ export function VerificationLadder({
                   ) : undefined
                 }
               />
-              {shown === rung.level && (
-                <Sheet title={t(rung.level)} onClose={() => setShown(null)} test={false}>
-                  <div className="app-details">
-                    <h3 className="app-label">
-                      <Copy k="unlocks" />
-                    </h3>
-                    <ul className="app-label app-t2">{rung.features.map((f) => feature(rung, f))}</ul>
-                    <h3 className="app-label">
-                      <Copy k="asks" />
-                    </h3>
-                    {rung.requirements.published ? (
-                      <ul data-testid="verification__requirements" className="app-label app-t2" data-published="true">
-                        {rung.requirements.keys.map((key) => (
-                          <li key={key} data-requirement={key}>
-                            <Copy k={key} />
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p data-testid="verification__requirements" className="app-label app-t2" data-published="false">
-                        <Copy k="notPublished" />
-                      </p>
-                    )}
-                    {rung.reviewHours === null ? (
-                      <p data-testid="verification__review-time" className="app-label app-t2" data-stated="false">
-                        <Copy k="noReviewTime" />{' '}
-                        <a className="app-link" href="/support">
-                          <Copy k="noReviewTimeHelp" />
-                        </a>
-                      </p>
-                    ) : (
-                      <p data-testid="verification__review-time" className="app-label app-t2" data-stated="true">
-                        {rung.reviewHours === 1 ? (
-                          <Copy k="reviewTimeOne" />
-                        ) : (
-                          <Copy k="reviewTime" params={{ hours: String(rung.reviewHours) }} />
-                        )}
-                      </p>
-                    )}
-                    <h3 className="app-label">
-                      <Copy k="limitsTitle" />
-                    </h3>
-                    <div data-testid="verification__limits" data-level={rung.level} className="app-label app-t2">
-                      {limits.status === 'loading' ? (
-                        <p>
-                          <Copy k="limitsReading" />
-                        </p>
-                      ) : limits.status === 'failed' ? (
-                        <p data-limits="failed" data-code={limits.failure.code ?? limits.failure.reason}>
-                          <Copy k="limitsFailed" />{' '}
-                          <Key variant="quiet" onPress={reloadLimits}>
-                            <Copy k="limitsRetry" />
-                          </Key>
-                        </p>
-                      ) : limitsByTier.get(rung.level)?.length ? (
-                        <>
-                          <ul data-limits="set">
-                            {limitsByTier.get(rung.level)!.map((l) => (
-                              <li key={l.assetId}>
-                                <Copy k="limitRow" params={{ asset: l.assetId, perTx: l.perTx, rolling: l.rolling24h }} />
-                              </li>
-                            ))}
-                          </ul>
-                          <p>
-                            <Copy k={limits.data.enforced ? 'limitOthersRefused' : 'limitsNotApplied'} />
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p data-limits="unset">
-                            <Copy k="limitUnset" />
-                          </p>
-                          <p>
-                            <Copy k={limits.data.enforced ? 'limitUnsetRefused' : 'limitsNotApplied'} />
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Sheet>
-              )}
+              {shown === rung.level && <LevelSheet rung={rung} held={ladder.held} reads={reads} onClose={() => setShown(null)} />}
             </li>
           );
         })}

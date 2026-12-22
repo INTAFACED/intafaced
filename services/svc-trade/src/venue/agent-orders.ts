@@ -140,6 +140,12 @@ function midOf(book: { bids: readonly { price: Amount }[]; asks: readonly { pric
     : { known: false as const };
 }
 
+const EXITS_STILL_PASS = 'orders that only close (reduce-only on a perpetual, a sell on spot) still go through';
+
+function addsRisk(order: Pick<PlaceUserOrderIntent, 'reduceOnly' | 'side'>, kind: 'spot' | 'perpetual'): boolean {
+  return !order.reduceOnly && (order.side === 'buy' || kind !== 'spot');
+}
+
 export class AgentOrders {
   private readonly signers = new Map<string, CappedAgentSigner>();
   private readonly holdingMarks = new Map<string, Map<string, Amount | null>>();
@@ -663,7 +669,7 @@ export class AgentOrders {
       builderFee: null,
     };
     this.withinAccountLimits(a, intent, leverageBps);
-    await this.withinDailyLoss(a, venue, sub);
+    if (addsRisk(intent, market.kind)) await this.withinDailyLoss(a, venue, sub);
     await this.notRevoked(principal, a);
     const signer = this.signerFor(a, venue, seed);
     const cap: AgentCap = { account: sub, agentAddress: a.agentAddress, asset: a.asset, cap: a.cap, validUntil: null, revokedAt: null };
@@ -792,7 +798,7 @@ export class AgentOrders {
       builderFee: null,
     };
     this.withinAccountLimits(account, intent, null);
-    await this.withinDailyLoss(account, venue, sub);
+    if (addsRisk(intent, market.kind)) await this.withinDailyLoss(account, venue, sub);
     await this.notRevoked(principal, account);
     const signer = this.signerFor(account, venue, seed);
     const cap: AgentCap = {
@@ -867,7 +873,7 @@ export class AgentOrders {
     if (loss === null) {
       throw new AgentAccountError(
         'agents.daily_loss_uncounted',
-        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no further order is placed today; open positions are left as they are`,
+        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no order that adds risk is placed today; open positions are left as they are, and ${EXITS_STILL_PASS}`,
         422,
         { cap: formatAmount(cap), since: since.toISOString() },
       );
@@ -875,7 +881,7 @@ export class AgentOrders {
     if (compare(loss, cap) >= 0) {
       throw new AgentAccountError(
         'agents.daily_loss_cap_reached',
-        `this agent account has lost ${formatAmount(loss)} ${a.asset} today (UTC); your daily-loss cap for this assistant is ${formatAmount(cap)} ${a.asset}, so no further order is placed today; open positions are left as they are`,
+        `this agent account has lost ${formatAmount(loss)} ${a.asset} today (UTC); your daily-loss cap for this assistant is ${formatAmount(cap)} ${a.asset}, so no order that adds risk is placed today; open positions are left as they are, and ${EXITS_STILL_PASS}`,
         422,
         { cap: formatAmount(cap), loss: formatAmount(loss), since: since.toISOString() },
       );

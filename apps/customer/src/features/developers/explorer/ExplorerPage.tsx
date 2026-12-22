@@ -2,7 +2,9 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { API_VERSION_HEADER, LATEST_API_VERSION } from '@intafaced/contracts/api-versions';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
+import { useProduct } from '../../../shared/product';
 import { useSession } from '../../session';
+import { DeskHead } from '../desk/DevDesk';
 import { readSandboxes } from '../sandbox/sandbox-api';
 import { explorerCopy } from './explorer-copy';
 import { codeOfAnswer, curlOf, EXPLORER_HEADER, EXPLORER_ROUTES, isSandboxKey, pathOf, type ExplorerRoute } from './explorer-model';
@@ -21,6 +23,7 @@ async function businessKey(route: ExplorerRoute, body: string): Promise<string> 
 export function ExplorerPage({ title }: { title: string }) {
   const { t } = explorerCopy.useCopy();
   const { api, userId } = useSession();
+  const product = useProduct();
   const [routeId, setRouteId] = useState<ExplorerRoute['id']>('balance');
   const route = EXPLORER_ROUTES.find((r) => r.id === routeId) ?? EXPLORER_ROUTES[0]!;
   const [key, setKey] = useState('');
@@ -102,6 +105,109 @@ export function ExplorerPage({ title }: { title: string }) {
     }
   }
 
+  const fields = (
+    <>
+      <Field
+        label={t('keyLabel')}
+        hint={t('keyHint')}
+        name="key"
+        type="password"
+        autoComplete="off"
+        value={key}
+        onChange={(event) => setKey(event.currentTarget.value)}
+      />
+      {key.trim() && (
+        <p data-testid="explorer-key-mode" role="status">
+          {t(sandbox ? 'keySandbox' : 'keyLive')}
+        </p>
+      )}
+      <SelectField
+        id="explorer-route"
+        label={t('requestLabel')}
+        name="route"
+        value={routeId}
+        onChange={(next) => choose(next as ExplorerRoute['id'])}
+        options={EXPLORER_ROUTES.map((r) => ({
+          value: r.id,
+          label: `${t(`route.${r.id}`)} · ${r.method} ${r.path.split('?')[0]}`,
+        }))}
+      />
+      {route.merchant && (
+        <Field
+          label={t('merchantLabel')}
+          hint={t('merchantHint')}
+          name="merchantId"
+          autoComplete="off"
+          value={merchantId}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setMerchantId(next);
+            if (route.body) setBody(JSON.stringify(route.body(next), null, 2));
+          }}
+        />
+      )}
+      {route.body && (
+        <TextAreaField
+          id="explorer-body"
+          label={t('bodyLabel')}
+          hint={t('bodyHint')}
+          name="body"
+          rows={10}
+          spellCheck={false}
+          value={body}
+          onChange={setBody}
+        />
+      )}
+    </>
+  );
+  const asCode = (
+    <>
+      <h2>{t('codeTitle')}</h2>
+      <pre className="lt-code" data-testid="explorer-code" dir="ltr">
+        <code lang="und">{code}</code>
+      </pre>
+      <Button type="submit" tone="primary" disabled={busy}>
+        {busy ? t('sending') : t('send')}
+      </Button>
+    </>
+  );
+  const result = answer && (
+    <section data-testid="explorer-answer" aria-labelledby="explorer-answer-title">
+      <h2 id="explorer-answer-title">{t('resultTitle')}</h2>
+      {answer.kind === 'said' && <p role="alert">{t(answer.key)}</p>}
+      {answer.kind === 'failed' && <p role="alert">{t('resultFailed')}</p>}
+      {answer.kind === 'answered' && (
+        <>
+          <p data-testid="explorer-status" role="status">
+            {t('resultStatus', { status: answer.status })}
+          </p>
+          {answer.code && (
+            <p data-testid="explorer-refused" role="alert">
+              {t('resultRefused', { code: answer.code })}
+              {answer.message ? ` ${answer.message}` : ''}
+            </p>
+          )}
+          <pre className="lt-code" data-testid="explorer-body" dir="ltr">
+            <code lang="und">{answer.text}</code>
+          </pre>
+        </>
+      )}
+    </section>
+  );
+
+  if (product !== 'phone')
+    return (
+      <div data-testid="explorer" className="dev-explore">
+        <DeskHead title={title} lead={t('lead')} />
+        <form className="dev-explore__grid" noValidate onSubmit={(event) => void send(event)}>
+          <div className="dev-explore__fields">{fields}</div>
+          <div className="dev-explore__code">
+            {asCode}
+            {result}
+          </div>
+        </form>
+      </div>
+    );
   return (
     <div data-testid="explorer">
       <ReadingTemplate
@@ -111,88 +217,10 @@ export function ExplorerPage({ title }: { title: string }) {
         body={
           <div className="lt-stack">
             <form className="lt-stack" noValidate onSubmit={(event) => void send(event)}>
-              <Field
-                label={t('keyLabel')}
-                hint={t('keyHint')}
-                name="key"
-                type="password"
-                autoComplete="off"
-                value={key}
-                onChange={(event) => setKey(event.currentTarget.value)}
-              />
-              {key.trim() && (
-                <p data-testid="explorer-key-mode" role="status">
-                  {t(sandbox ? 'keySandbox' : 'keyLive')}
-                </p>
-              )}
-              <SelectField
-                id="explorer-route"
-                label={t('requestLabel')}
-                name="route"
-                value={routeId}
-                onChange={(next) => choose(next as ExplorerRoute['id'])}
-                options={EXPLORER_ROUTES.map((r) => ({
-                  value: r.id,
-                  label: `${t(`route.${r.id}`)} · ${r.method} ${r.path.split('?')[0]}`,
-                }))}
-              />
-              {route.merchant && (
-                <Field
-                  label={t('merchantLabel')}
-                  hint={t('merchantHint')}
-                  name="merchantId"
-                  autoComplete="off"
-                  value={merchantId}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value;
-                    setMerchantId(next);
-                    if (route.body) setBody(JSON.stringify(route.body(next), null, 2));
-                  }}
-                />
-              )}
-              {route.body && (
-                <TextAreaField
-                  id="explorer-body"
-                  label={t('bodyLabel')}
-                  hint={t('bodyHint')}
-                  name="body"
-                  rows={10}
-                  spellCheck={false}
-                  value={body}
-                  onChange={setBody}
-                />
-              )}
-              <h2>{t('codeTitle')}</h2>
-              <pre className="lt-code" data-testid="explorer-code" dir="ltr">
-                <code lang="und">{code}</code>
-              </pre>
-              <Button type="submit" tone="primary" disabled={busy}>
-                {busy ? t('sending') : t('send')}
-              </Button>
+              {fields}
+              {asCode}
             </form>
-            {answer && (
-              <section data-testid="explorer-answer" aria-labelledby="explorer-answer-title">
-                <h2 id="explorer-answer-title">{t('resultTitle')}</h2>
-                {answer.kind === 'said' && <p role="alert">{t(answer.key)}</p>}
-                {answer.kind === 'failed' && <p role="alert">{t('resultFailed')}</p>}
-                {answer.kind === 'answered' && (
-                  <>
-                    <p data-testid="explorer-status" role="status">
-                      {t('resultStatus', { status: answer.status })}
-                    </p>
-                    {answer.code && (
-                      <p data-testid="explorer-refused" role="alert">
-                        {t('resultRefused', { code: answer.code })}
-                        {answer.message ? ` ${answer.message}` : ''}
-                      </p>
-                    )}
-                    <pre className="lt-code" data-testid="explorer-body" dir="ltr">
-                      <code lang="und">{answer.text}</code>
-                    </pre>
-                  </>
-                )}
-              </section>
-            )}
+            {result}
           </div>
         }
       />

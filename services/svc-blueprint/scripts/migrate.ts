@@ -1,6 +1,6 @@
-import { runSqlMigrations } from '@intafaced/db';
+import { migrateService } from '@intafaced/db';
 
-await runSqlMigrations({
+await migrateService({
   schema: 'blueprint',
   scriptUrl: import.meta.url,
   defaultUrl: 'postgres://svc_blueprint:svc_blueprint@localhost:5433/intafaced',

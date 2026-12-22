@@ -124,7 +124,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('indexer.ingest', 'indexer', null, 'Chain → Postgres read-model ingestion', serviceEnv('svc-indexer', 'INDEXER_INGEST_ENABLED')),
   def('notify.fanout', 'notify', 'III', 'In-app notification fan-out from bus events', serviceEnv('svc-notify', 'NOTIFY_FANOUT_ENABLED')),
   def('support.desk', 'support', 'V', 'Support tickets + KB desk', NOT_ENFORCED),
-  def('execution.houseTenant', 'execution', 'II', 'Sealed house-desk tenancy mechanism (external venues only)', NOT_ENFORCED),
   def('tax.export', 'tax', 'V', 'Per-jurisdiction lot export packs (FIFO/LIFO/HIFO, caller-selected)', NOT_ENFORCED),
   def('quant.sandbox', 'quant', 'V', 'Sandboxed strategy runtime (TypeScript and Python)', NOT_ENFORCED),
   def('campaigns.catalogue', 'campaigns', null, 'Campaign catalogue, participations and the operator desk', NOT_ENFORCED),

@@ -4,7 +4,7 @@ Read by people and, through the GitHub REST API, by the finish plan's `ready` ch
 
 ## The state line
 
-A regression issue (title `Journey broken on main: ` or `Broken on main: `, opened by `tooling/ci/post-merge-trust.mjs` or by hand) carries one line in a comment:
+A regression issue (title `Journey broken on main: ` or `Broken on main: `, opened by hand) carries one line in a comment:
 
 ```
 Regression state: fixed <the PR, and the main run that passed it>
@@ -18,7 +18,7 @@ Regression state: parked — <the named blocker>
 
 ## The journeys baseline
 
-[`journey-baseline.json`](journey-baseline.json) lists the steps that may fail on `main`, from one finished run it names. A run on `main` is green exactly when every failing step is in `steps` by these rules and nothing that passed in the named run is skipped or missing (`tooling/ci/journey-verdict.mjs`). Up to the named run, an `unbuilt` entry rests on the PR that wrote it; after it, the verdict reads every finished run on `main` itself, and a pass there ends the entry. A run off `main` is red only when a step in [`proven-steps.json`](../../tooling/ci/proven-steps.json) fails, is skipped or missing, or a money step fails (`judgeOwn`, project-state #4385).
+[`journey-baseline.json`](journey-baseline.json) lists the steps that may fail on `main`, from one finished run it names. A run on `main` is green exactly when every launch walk ran and passed, except a step listed here as `unbuilt` (`judgeMain` in `tooling/ci/journey-verdict.mjs`). A run off `main` is red only when a step in [`proven-steps.json`](../../tooling/ci/proven-steps.json) fails, is skipped or missing, or a money step fails (`judgeOwn`, project-state #4385).
 
 Entry `state`:
 

@@ -1,4 +1,6 @@
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
+import { AboutDesk } from './AboutDesk';
 import { ContactCard } from './ContactCard';
 import { RoomDirectory } from './RoomDirectory';
 import { pagesCopy } from './public-pages-copy';
@@ -7,10 +9,11 @@ import { publicCopy } from './public-copy';
 export function AboutPage() {
   const { t } = publicCopy.useCopy();
   const copy = pagesCopy.useCopy();
+  if (useAppProduct() === 'desktop') return <AboutDesk />;
   return (
     <ReadingTemplate
       title={t('A connected view of your money.')}
-      description={t('Intafaced brings money, trading, payments and product tools into one account.')}
+      description={t('INTAFACED brings money, trading, payments and product tools into one account.')}
       state={{ kind: 'ready' }}
       body={
         <section>

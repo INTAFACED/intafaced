@@ -1,15 +1,11 @@
 import type { ReactNode } from 'react';
 import { CommandPalette } from '@/components/command-palette';
-import { AnnouncementBanner } from '@/components/announcement-banner';
 import { ConsoleControls } from '@/components/console-controls';
 import { ConsoleModeBanner } from '@/components/console-mode-banner';
 import { ConsoleSearch } from '@/components/console-search';
 import { Nav } from '@/components/nav';
 import { FounderSessionBar } from '@/components/founder-session-bar';
-import { SkipLink } from '@/components/skip-link';
-import { loadActiveAnnouncement } from '@/lib/console-announcements/server';
 import { loadConsoleMode } from '@/lib/console-mode/server';
-import { effectiveOf, loadPreferences } from '@/lib/console-preferences/server';
 import { requireFounderPage } from '@/lib/founder-page';
 import { enabledModuleIds } from '@/lib/modules';
 import { modulesFor } from '@/lib/operator-access';
@@ -18,17 +14,11 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
   const founder = await requireFounderPage();
   const { session } = founder;
   const modules = modulesFor(founder.operator, enabledModuleIds());
-  const [consoleMode, announcement, preferences] = await Promise.all([
-    loadConsoleMode(founder),
-    loadActiveAnnouncement(founder),
-    loadPreferences(founder),
-  ]);
-  const prefs = effectiveOf(preferences);
+  const consoleMode = await loadConsoleMode(founder);
   return (
-    <div className="adm-shell" data-theme={prefs.theme.value}>
-      <SkipLink />
+    <div className="adm-shell">
       <header className="adm-topbar">
-        <a className="adm-brand" href={prefs.homePage.value} data-testid="console-home-link">
+        <a className="adm-brand" href="/" data-testid="console-home-link">
           <span className="adm-lockup" role="img" aria-label="INTAFACED" />
           <small>Founder console</small>
         </a>
@@ -41,7 +31,6 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
       <main className="adm-main">
         <ConsoleControls>
           <ConsoleModeBanner view={consoleMode.view} />
-          <AnnouncementBanner view={announcement} timeZone={prefs.timeZone.value} />
           {children}
         </ConsoleControls>
       </main>

@@ -83,6 +83,7 @@ import {
   HOUR_MS,
   NO_ACCOUNT,
   type HyperliquidTestnetOptions,
+  type OpenMarketStream,
   type Json,
 } from './core.js';
 import { homeTermsAt } from './home-hours.js';
@@ -185,8 +186,8 @@ function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number
 export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
-  protected constructor(options: HyperliquidTestnetOptions) {
-    super(options);
+  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
+    super(options, openStream);
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
@@ -833,7 +834,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const origin =
       raw.isLiquidation === true || /liquidat/i.test(orderType)
         ? ('liquidation' as const)
-        : raw.isTrigger === true
+        : raw.isTrigger === true || raw.triggerCondition === FIRED
           ? /take\s*profit/i.test(orderType)
             ? ('take_profit' as const)
             : ('stop' as const)
@@ -981,13 +982,25 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     if (answer.status === 'unknownOid') return this.asOf(null);
     const wrapped = obj(answer.order, 'orderStatus.order');
     const venueStatus = str(wrapped.status, 'order status');
-    const raw = obj(wrapped.order, 'orderStatus.order.order');
+    const said = obj(wrapped.order, 'orderStatus.order.order');
+    const lostTrigger = said.isTrigger !== true && said.triggerCondition === FIRED;
+    const raw = withTrigger(wrapped, lostTrigger ? await this.placedTrigger(account, String(int(said.oid, 'oid'))) : undefined);
     const status = mapOrderStatus(venueStatus);
     const order = withCancelReason(
       await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
     );
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
+  }
+
+  private async placedTrigger(account: UserVenueAccount, oid: string): Promise<{ [key: string]: Json } | undefined> {
+    try {
+      const raw = arr(await this.info({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+      return placedTriggers(raw.map((entry) => obj(entry, 'historical order'))).get(oid);
+    } catch (error) {
+      this.warn(`venue order ${oid}: its trigger left not known: ${messageOf(error)}`);
+      return undefined;
+    }
   }
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
@@ -1685,6 +1698,8 @@ export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>
   return venueStatus === 'selfTradeCanceled' ? { ...order, cancelReason: 'self_trade' } : order;
 }
 
+const FIRED = 'Triggered';
+
 function triggerOf(
   raw: { readonly [key: string]: Json },
   status: VenueOrderStatus,
@@ -1700,7 +1715,7 @@ function triggerOf(
       source: 'mark',
       role: /take\s*profit/i.test(orderType) ? 'take_profit' : 'stop_loss',
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
-      triggeredAt: null,
+      triggeredAt: fired && typeof raw.firedAt === 'number' ? new Date(raw.firedAt) : null,
       failure: status === 'rejected' ? 'the venue rejected the order its trigger sent' : null,
     },
   };
@@ -1718,41 +1733,56 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
  * External: One entry per order from Hyperliquid's `historicalOrders`, which lists every status change of an order under its `oid`:
  * the entry with the latest `statusTimestamp`, and on equal times a final status over `open` (a filled IOC's
  * two entries share one time). An entry without an `oid` stands alone. The venue's order of entries is kept.
- *
- * A stop that fired loses its trigger on its last entry: the venue writes `isTrigger: false`, `triggerPx: "0.0"` and the
- * time it fired as `timestamp`. Its trigger and the time it was placed are taken
- * from its earliest entry that still carries the trigger, in whatever order the venue lists them, so it still reads as the stop the person placed.
  */
 function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
   const entries = raw.map((entry) => obj(entry, 'historical order'));
   const best = new Map<string, { [key: string]: Json }>();
-  const triggers = new Map<string, { [key: string]: Json }>();
-  const keyOf = (e: { [key: string]: Json }) => {
-    const oid = obj(e.order, 'historical order.order').oid;
-    return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
-  };
+  const triggers = placedTriggers(entries);
   const at = (e: { [key: string]: Json }) => (typeof e.statusTimestamp === 'number' ? e.statusTimestamp : 0);
   const isOpen = (e: { [key: string]: Json }) => mapOrderStatus(str(e.status, 'historical order status')) === 'open';
   for (const e of entries) {
-    const key = keyOf(e);
+    const key = oidOf(e);
     if (key === null) continue;
-    const order = obj(e.order, 'historical order.order');
-    const was = triggers.get(key);
-    if (order.isTrigger === true && (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')))
-      triggers.set(key, order);
     const kept = best.get(key);
     if (!kept || at(e) > at(kept) || (at(e) === at(kept) && isOpen(kept) && !isOpen(e))) best.set(key, e);
   }
   return entries.flatMap((e) => {
-    const key = keyOf(e);
-    if (key === null) return [e];
-    if (best.get(key) !== e) return [];
-    const order = obj(e.order, 'historical order.order');
-    const placed = triggers.get(key);
-    if (!placed || order.isTrigger === true) return [e];
-    const { triggerPx = null, timestamp = null } = placed;
-    return [{ ...e, order: { ...order, isTrigger: true, triggered: true, triggerPx, timestamp } }];
+    const key = oidOf(e);
+    if (key !== null && best.get(key) !== e) return [];
+    return [{ ...e, order: withTrigger(e, key === null ? undefined : triggers.get(key)) }];
   });
+}
+
+function oidOf(entry: { [key: string]: Json }): string | null {
+  const oid = obj(entry.order, 'historical order.order').oid;
+  return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
+}
+
+/** Each order's earliest entry that still carries its trigger, by `oid`, in whatever order the venue lists them. */
+function placedTriggers(entries: readonly { [key: string]: Json }[]): Map<string, { [key: string]: Json }> {
+  const triggers = new Map<string, { [key: string]: Json }>();
+  for (const e of entries) {
+    const key = oidOf(e);
+    const order = obj(e.order, 'historical order.order');
+    if (key === null || order.isTrigger !== true) continue;
+    const was = triggers.get(key);
+    if (!was || int(order.timestamp, 'order timestamp') < int(was.timestamp, 'order timestamp')) triggers.set(key, order);
+  }
+  return triggers;
+}
+
+/**
+ * External: The entry's order with its trigger and, as `firedAt`, the time that fired. Hyperliquid drops the trigger of an order
+ * once it has fired: it writes `triggerCondition: "Triggered"`, `isTrigger: false`, `triggerPx: "0.0"` and the time it fired as
+ * `timestamp`, in its history and in its answer for one order alike. The trigger and the time placed then come from `placed`, the
+ * order's earlier entry. While its status is `triggered` the entry keeps them, and the time it fired is `statusTimestamp`.
+ */
+function withTrigger(entry: { [key: string]: Json }, placed: { [key: string]: Json } | undefined): { [key: string]: Json } {
+  const order = obj(entry.order, 'order entry.order');
+  if (order.isTrigger === true) return entry.status === 'triggered' ? { ...order, firedAt: entry.statusTimestamp ?? null } : order;
+  if (!placed) return order;
+  const { triggerPx = null, timestamp = null } = placed;
+  return { ...order, isTrigger: true, triggered: true, triggerPx, timestamp, firedAt: order.timestamp ?? null };
 }
 
 function marginPosted(isolated: boolean, marginUsed: Amount, unrealisedPnl: Amount): Amount {

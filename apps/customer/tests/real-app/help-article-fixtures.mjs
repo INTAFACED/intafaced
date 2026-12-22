@@ -1,15 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { drawn } from './help-fixtures.mjs';
 
-/** TEST: what svc-support adds for one help article, over Help's own answers: the drawn words (version 2, read from the migration
- *  that publishes them), the day, the article's topic and the languages Help is offered in. */
-const SQL = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../../../../services/svc-support/drizzle/20261213030000_help_answers_drawn.sql'),
-  'utf8',
-);
-const drawn = new Map([...SQL.matchAll(/^\('([\w-]+)', \$help\$([\s\S]*?)\$help\$\)/gm)].map(([, id, body]) => [id, body]));
-
+/** TEST: what svc-support adds for one help article, over Help's own answers: the drawn words (version 2, read from the
+ *  schema that publishes them), the day, the article's topic and the languages Help is offered in. */
 export const helpArticleCalls = (help) => {
   const asRead = (row) =>
     row && {
