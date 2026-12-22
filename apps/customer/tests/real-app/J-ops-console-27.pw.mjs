@@ -248,8 +248,13 @@ async function takeBack(name, clientOrderKey) {
  */
 async function placeOnDesk(page, wallet, side, price, amount) {
   await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  const at = side === 'buy' ? 0 : 1;
-  await page.getByRole('textbox', { name: 'Price', exact: true }).nth(at).fill(price);
+  await page
+    .getByTestId('dk-order')
+    .getByRole('group', { name: 'Buy or sell', exact: true })
+    .getByRole('button', { name: side === 'buy' ? 'Buy' : 'Sell', exact: true })
+    .click();
+  const form = page.locator(`form[data-testid="dk-form"][data-side="${side}"]`);
+  await form.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
   // The preview of this very order: typing the price previews too, so one for another amount or side is not it.
   const previewed = page.waitForResponse((r) => {
     if (new URL(r.url()).pathname !== '/api/v1/venue/preview' || r.request().method() !== 'POST') return false;
@@ -257,10 +262,10 @@ async function placeOnDesk(page, wallet, side, price, amount) {
     const same = (a, b) => typeof a === 'string' && toUnits(a) === toUnits(b);
     return intent?.side === side && same(intent.amount, amount) && same(intent.price, price);
   });
-  await page.getByRole('textbox', { name: 'Amount', exact: true }).nth(at).fill(amount);
+  await form.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
   const preview = await previewed;
   expect(preview.status()).toBe(200);
-  await page.getByRole('button', { name: side === 'buy' ? 'Buy BTC' : 'Sell BTC' }).click();
+  await form.getByRole('button', { name: side === 'buy' ? 'Buy BTC' : 'Sell BTC', exact: true }).click();
   const review = reviewSheet(page);
   await expect(review).toBeVisible();
   const intent = preview.request().postDataJSON().intent;
