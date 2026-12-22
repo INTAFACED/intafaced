@@ -19,6 +19,10 @@ const NONE = Object.fromEntries(['high', 'low', 'baseVolume', 'bid', 'ask', 'spr
 
 async function openSignedOut(page, width, height) {
   await page.setViewportSize({ width, height });
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('DBG console', m.type(), m.text().slice(0, 1500)));
+  page.on('pageerror', (e) => console.log('DBG pageerror', String(e.stack ?? e).slice(0, 2500)));
+  page.on('crash', () => console.log('DBG crash'));
+  page.on('framenavigated', (f) => f === page.mainFrame() && console.log('DBG nav', f.url()));
   await prepareDemoPage(page, {
     signedIn: false,
     node: node.url,
@@ -51,10 +55,19 @@ for (const [width, height] of [
     const layouts = page.getByTestId('perps-layouts').getByRole('button');
     for (const name of await layouts.allInnerTexts()) {
       if (!['Summit', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Trade'].includes(name.trim())) continue;
+      console.log('DBG layout', name);
       await layouts.filter({ hasText: name }).first().click();
       await expect(page.getByText(/not published|publishes no|does not publish/i).filter({ visible: true }), name).toHaveCount(0);
     }
-    await layouts.filter({ hasText: 'Summit' }).first().click();
+    await layouts.filter({ hasText: 'Summit' }).first().click({ timeout: 8_000 }).catch(async (e) => {
+      console.log('DBG click failed', String(e).slice(0, 400));
+      const said = await Promise.race([
+        page.evaluate(() => document.body.innerText.slice(0, 1500) + ' ||| ' + document.querySelectorAll('[data-testid="perps-layouts"]').length + ' strips, phone tabs ' + document.querySelectorAll('[data-testid="perps-phone-tabs"]').length + ' html ' + document.body.innerHTML.length),
+        new Promise((done) => setTimeout(() => done('PAGE FROZEN'), 5_000)),
+      ]);
+      console.log('DBG body', said);
+      throw e;
+    });
     const rules = page.getByTestId('venue-public-rules').first();
     await rules.scrollIntoViewIfNeeded();
     await expect(rules).toContainText('59,990');

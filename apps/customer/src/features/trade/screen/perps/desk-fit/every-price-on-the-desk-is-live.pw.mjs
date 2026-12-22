@@ -143,6 +143,10 @@ for (const [width, height] of [
 test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keyboard, gets those candles, and finds 1M again', async ({
   page,
 }) => {
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('DBG console', m.type(), m.text().slice(0, 1500)));
+  page.on('pageerror', (e) => console.log('DBG pageerror', String(e.stack ?? e).slice(0, 2500)));
+  page.on('crash', () => console.log('DBG crash'));
+  page.on('framenavigated', (f) => f === page.mainFrame() && console.log('DBG nav', f.url()));
   test.setTimeout(150_000);
   await openTradeDesk(page, 1440, 900, async () => {
     await routeDeskSettings(page, 'trade.desk.layouts');
@@ -156,8 +160,14 @@ test('desk at 1440x900: a trader types 7m and 1M into the interval menu by keybo
     await key.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('perps-chart-interval-own')).toBeVisible();
+    const act = () => page.evaluate(() => { const a = document.activeElement; const o = document.querySelector('[data-testid="perps-chart-interval-own"]'); return JSON.stringify({ a: a?.outerHTML.slice(0, 200), own: o?.outerHTML.slice(0, 300), pop: document.querySelector('[data-testid="perps-chart-own-interval"]')?.outerHTML.slice(0, 200) ?? null }); });
+    console.log('DBG', text, 'open', await act());
     await page.keyboard.press('End');
+    console.log('DBG', text, 'end', await act());
     await page.keyboard.press('Enter');
+    console.log('DBG', text, 'enter', await act());
+    await new Promise((done) => setTimeout(done, 700));
+    console.log('DBG', text, 'later', await act());
     const box = page.getByTestId('perps-chart-own-interval').getByRole('textbox');
     await expect(box).toBeFocused();
     await page.keyboard.type(text);
