@@ -14,6 +14,8 @@ const messages = {
   'Open Help': 'Open Help',
   'Searching Help': 'Searching Help',
   'Help articles did not load.': 'Help articles did not load.',
+  'Searching your activity': 'Searching your activity',
+  'Some of your activity did not load.': 'Some of your activity did not load.',
   'Help articles are hidden: no limit for the number of results is set.':
     'Help articles are hidden: no limit for the number of results is set.',
   'Finding markets': 'Finding markets',
@@ -56,6 +58,8 @@ export const searchCopy = defineCopy('customer.search', messages, {
     'Open Help': 'Abrir la Ayuda',
     'Searching Help': 'Buscando en la Ayuda',
     'Help articles did not load.': 'Los artículos de ayuda no se cargaron.',
+    'Searching your activity': 'Buscando en tu actividad',
+    'Some of your activity did not load.': 'Parte de tu actividad no se cargó.',
     'Help articles are hidden: no limit for the number of results is set.':
       'Los artículos de ayuda están ocultos: no hay un límite para el número de resultados.',
     'Finding markets': 'Buscando mercados',
@@ -99,6 +103,8 @@ export const searchCopy = defineCopy('customer.search', messages, {
     'Open Help': 'Ouvrir l’Aide',
     'Searching Help': 'Recherche dans l’Aide',
     'Help articles did not load.': 'Les articles d’aide n’ont pas pu se charger.',
+    'Searching your activity': 'Recherche dans votre activité',
+    'Some of your activity did not load.': 'Une partie de votre activité n’a pas pu se charger.',
     'Help articles are hidden: no limit for the number of results is set.':
       'Les articles d’aide sont masqués : aucune limite n’est fixée pour le nombre de résultats.',
     'Finding markets': 'Recherche de marchés',

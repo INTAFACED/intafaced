@@ -1,11 +1,5 @@
 import type { CampaignParticipant } from '@intafaced/contracts';
-import {
-  RULE_FIXTURES,
-  type RuleCondition,
-  type RuleGroup,
-  type RuleNode,
-  type RuleTestResult,
-} from '@intafaced/contracts/campaigns-catalogue';
+import type { RuleCondition, RuleGroup, RuleNode } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignsError } from './codes.js';
 
 export interface RuleLimits {
@@ -71,13 +65,6 @@ export function evaluateRule(
     return node.op === 'and' ? results.every(Boolean) : results.some(Boolean);
   };
   return { passes: walk(tree, ''), failing };
-}
-
-export function tryRule(tree: RuleGroup, fixtureId: string, limits: RuleLimits): RuleTestResult {
-  checkRule(tree, limits);
-  const fixture = RULE_FIXTURES.find((f) => f.id === fixtureId);
-  if (!fixture) throw new Error(`Unknown fixture account: ${fixtureId}`);
-  return { fixture: fixture.id, ...evaluateRule(tree, fixture.account) };
 }
 
 export function parseRuleLimit(name: string, raw: string | undefined): number | null {

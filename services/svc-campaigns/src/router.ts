@@ -10,7 +10,6 @@ import type { RiskService } from './risk.js';
 import type { TaskService } from './tasks.js';
 import type { TrialPassService } from './trial-passes.js';
 import type { VoucherService } from './vouchers.js';
-import type { WatchService } from './watch.js';
 import { campaignRoutes } from './routes/campaigns.js';
 import { competitionRoutes } from './routes/competitions.js';
 import { distributionRoutes } from './routes/distributions.js';
@@ -24,14 +23,12 @@ import { riskRoutes } from './routes/risk.js';
 import { taskRoutes } from './routes/tasks.js';
 import { trialPassRoutes } from './routes/trial-passes.js';
 import { voucherRoutes } from './routes/vouchers.js';
-import { watchRoutes } from './routes/watch.js';
 
 export interface CampaignServices {
   drops: DropService;
   campaigns: CampaignService;
   tasks: TaskService;
   vouchers: VoucherService;
-  watch: WatchService;
   referrals?: ReferralService;
   competitions?: CompetitionService;
   draws?: DrawService;
@@ -51,7 +48,6 @@ export function createCampaignsRouter(services: CampaignServices) {
   const trialPasses = trialPassRoutes(services);
   const tasks = taskRoutes(services);
   const vouchers = voucherRoutes(services);
-  const watch = watchRoutes(services);
   const drops = dropRoutes(services);
   const points = pointsRoutes();
   const risk = riskRoutes(services);
@@ -77,9 +73,7 @@ export function createCampaignsRouter(services: CampaignServices) {
         ...trialPasses.opsCampaigns,
         ...pools.opsCampaigns,
         ...vouchers.opsCampaigns,
-        ...watch.opsCampaigns,
       }),
-      ...campaigns.ops,
       ...tasks.ops,
       ...drops.ops,
     }),
