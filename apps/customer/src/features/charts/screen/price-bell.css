@@ -21,7 +21,7 @@
    order tag on the row above or below. */
 @container room (min-width: 1024px) {
   .price-bell-key {
-    padding: var(--if-space-1);
+    padding: calc(var(--lit-gap-item) / 2);
     background-clip: content-box;
   }
 }

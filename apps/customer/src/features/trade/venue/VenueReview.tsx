@@ -138,6 +138,11 @@ export function ReviewDialog({
     onConfirm();
   }
 
+  const backKey = (
+    <Button tone="secondary" onClick={onClose}>
+      {t('Close review')}
+    </Button>
+  );
   const actions = (
     <>
       {approved === false ? (
@@ -148,6 +153,7 @@ export function ReviewDialog({
       <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
       {beforeConfirm}
       <div className="lt-row">
+        {orderFirst ? backKey : null}
         <Button
           tone={approved === false ? 'secondary' : 'primary'}
           disabled={
@@ -164,9 +170,7 @@ export function ReviewDialog({
         >
           {confirmLabel}
         </Button>
-        <Button tone="secondary" onClick={onClose}>
-          {t('Close review')}
-        </Button>
+        {orderFirst ? null : backKey}
       </div>
       {result?.kind === 'outcome' && result.outcome.accepted && result.outcome.order?.status !== 'canceled' ? (
         <p role="status">{t('Order placed')}</p>

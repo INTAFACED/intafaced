@@ -255,9 +255,7 @@ const UNDER_TAB = [
   ['Positions', 'venue-positions-na'],
 ] as const;
 async function chooseTab(name: string) {
-  const tab = [...document.querySelectorAll<HTMLElement>('[data-testid="venue-bottom"] [role="tab"]')].find(
-    (el) => el.textContent?.trim() === name,
-  )!;
+  const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent?.trim() === name)!;
   await act(async () => tab.click());
 }
 

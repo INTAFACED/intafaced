@@ -168,7 +168,7 @@ async function armReviewed(arm: HTMLButtonElement) {
     await vi.advanceTimersByTimeAsync(700);
   });
   await act(async () => {
-    button('Confirm exit order').click();
+    button('Confirm stop market').click();
     await vi.advanceTimersByTimeAsync(0);
   });
 }

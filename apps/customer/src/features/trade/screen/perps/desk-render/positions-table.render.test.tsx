@@ -3,7 +3,7 @@ import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testi
 import { describe, expect, it } from 'vitest';
 
 describe('/trade/perps, the positions table', () => {
-  it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
+  it('shows each position in the redesign’s columns, its figures grouped, opening with what needs you first', () => {
     mockState.positions = [ETH_SHORT, ...mockState.positions];
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
@@ -12,18 +12,18 @@ describe('/trade/perps, the positions table', () => {
       'Market',
       'Side',
       'Qty',
-      'Mkt val',
-      'Mark',
+      'Mkt value',
       'Avg price',
+      'Mark',
       'Last',
-      'P&L',
+      'Open P&L',
       'P&L %',
       'Margin',
       'Leverage',
       'Liq. price',
     ]);
-    const market = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Market'))!;
-    expect(market.getAttribute('aria-sort')).toBe('ascending');
+    const stop = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Stop'))!;
+    expect(stop.getAttribute('aria-sort')).toBe('ascending');
     expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
     const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
     expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');

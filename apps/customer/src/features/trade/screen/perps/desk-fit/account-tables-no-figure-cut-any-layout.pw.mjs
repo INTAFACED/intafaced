@@ -114,7 +114,7 @@ for (const [width, height] of [
           }),
         );
     }
-    for (const [layout, names] of Object.entries(found)) expect(names, layout).toEqual([layout === 'summit' ? 'Open P&L' : 'P&L', 'P&L %']);
+    for (const [layout, names] of Object.entries(found)) expect(names, layout).toEqual(['Open P&L', 'P&L %']);
   });
 }
 
@@ -149,7 +149,7 @@ for (const [width, height] of [
       await publishLiveFigures(page);
       await routeBusyAccount(page);
     });
-    const blotter = page.getByTestId('venue-blotter');
+    const blotter = page.getByTestId('perps-blotter');
     await blotter.getByRole('button', { name: 'History', exact: true }).click();
     await blotter.getByRole('button', { name: 'Orders', exact: true }).click();
     const row = blotter.locator('tr[data-client-order-id$="820002"]');

@@ -863,14 +863,17 @@ describe('the account panel', () => {
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     const panel = host;
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 (+4.08%)');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
     expect(panel.querySelector('[data-testid="venue-test"]')).toBeNull();
     click(button('One week'));
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
-    expect($$('.overview-row').map((row) => row.textContent)).toEqual(['Free to trade1.00 USDC', 'Margin in use0.00 USDC']);
+    expect($$('[data-testid="perps-account-money"] > div').map((row) => row.textContent)).toEqual([
+      'Free to trade1.00',
+      'Margin in use0.00',
+    ]);
     expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?open=account');
   });
 
@@ -878,7 +881,7 @@ describe('the account panel', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:all`] = history('all', ['1', '2'], null);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($$('[data-lit-segmented="ranges"] button').map((b) => b.textContent)).toEqual(['1D', '1W', '1M', 'ALL']);
+    expect($$('[data-lit-segmented="ranges"] button').map((b) => b.textContent)).toEqual(['1D', '1W', '1M', 'All']);
   });
 
   it('a range the venue publishes no history for says so in the chart, not as a read problem; no day series, no change', () => {
@@ -886,9 +889,9 @@ describe('the account panel', () => {
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, null);
     state.polledFailure[`perps-account-history:${OWNER}:month`] = { ok: false, code: 'trade.venue.not_offered', message: 'not offered' };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s P&L isn’t available.');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Unavailable');
     click(button('One month'));
-    expect(host.querySelector('figure')?.textContent).toBe('No account history for this range.');
+    expect(host.querySelector('figure')?.textContent).toBe('No history for this range');
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -900,7 +903,7 @@ describe('the account panel', () => {
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('down');
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, ['10', '-40']);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toContain('Today');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('−50.00');
     expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['0', '1950'], ['10', '-40']);
     render(<AccountInfo status={STATUS} owner={OWNER} />);
@@ -916,7 +919,7 @@ describe('the account panel', () => {
       </DeskViewProvider>,
     );
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC (${HIDDEN_MASK}) Today`);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} (${HIDDEN_MASK})`);
     const plot = $('.lt-timeline-plot')!;
     act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
     const readout = $('.lt-timeline-readout')!;
@@ -940,10 +943,10 @@ describe('the account panel', () => {
   it('today’s change still being read, or not read, never says the venue publishes none (#12978)', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Loading today’s P&L…');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Loading…');
     state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s P&L didn’t load.');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Unavailable Try again');
   });
 
   it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {
