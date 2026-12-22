@@ -1,8 +1,9 @@
 import { memo, useId, useRef, useState, type RefObject } from 'react';
 import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, moveFocusByArrow } from '@intafaced/ui/lit';
+import { useAppProduct } from '@intafaced/ui/product';
 import { chartsHref, type ChartHost } from '../../../charts';
 import type { VenueMarket } from '../../venue-api';
-import { intervalLabel, intervalMs, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
+import { intervalLabel, intervalMs, withInterval, type ChartInterval, type ListedInterval } from '../../../../shared/chart-intervals';
 import { perpsChartCopy } from './chart-copy';
 import { CHART_RANGES, type ChartRange } from './chart-ranges';
 import { ChartOf } from './ChartOf';
@@ -53,11 +54,10 @@ export const ChartFoot = memo(function ChartFoot({
   const { t } = perpsChartCopy.useCopy();
   const autoScaleKey = `${useId()}-autoscale`;
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
+  const desktop = useAppProduct() === 'desktop';
   const [typing, setTyping] = useState(false);
   const intervalKey = useRef<HTMLButtonElement>(null);
   const pick = (id: ChartInterval) => setView({ range: null, picked: id, volume });
-  const listed: readonly ChartInterval[] = served;
-  const offered = listed.includes(interval) ? listed : [...listed, interval].sort((a, b) => intervalMs(a) - intervalMs(b));
   return (
     <div className="chart-footer" data-testid="perps-chart-foot">
       <div
@@ -135,14 +135,16 @@ export const ChartFoot = memo(function ChartFoot({
           container={menus}
           triggerRef={intervalKey}
           items={[
-            ...offered.map((id) => ({
+            ...withInterval(served, interval).map((id) => ({
               key: id,
               label: intervalName(t, id),
               chosen: id === interval,
               testId: `perps-chart-interval-${id}`,
               onSelect: () => pick(id),
             })),
-            { key: 'own', label: t('Own interval'), testId: 'perps-chart-interval-own', onSelect: () => setTyping(true) },
+            ...(desktop
+              ? [{ key: 'own', label: t('Own interval'), testId: 'perps-chart-interval-own', onSelect: () => setTyping(true) }]
+              : []),
           ]}
         />
         <OwnInterval open={typing} close={() => setTyping(false)} anchor={intervalKey} pick={pick} />

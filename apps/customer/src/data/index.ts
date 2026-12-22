@@ -31,6 +31,7 @@ export {
   tellVenueMarks,
   useMarksOldSince,
   useMarksStreaming,
+  useStreamedMarks,
   useVenueMark,
   useVenueMarks,
   venueMarksUnread,

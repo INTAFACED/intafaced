@@ -91,19 +91,17 @@ export const venueMarksUnread = (): void => {
 
 const nothing = () => null;
 
+function watchMark(symbol: string, heard: () => void): () => void {
+  const watchers = cells.get(symbol) ?? new Set();
+  cells.set(symbol, watchers.add(heard));
+  return () => {
+    watchers.delete(heard);
+    if (watchers.size === 0 && cells.get(symbol) === watchers) cells.delete(symbol);
+  };
+}
+
 export function useVenueMark(symbol: string | null, read: Decimal | null = null): Decimal | null {
-  const watch = useCallback(
-    (heard: () => void) => {
-      if (symbol === null) return () => undefined;
-      const watchers = cells.get(symbol) ?? new Set();
-      cells.set(symbol, watchers.add(heard));
-      return () => {
-        watchers.delete(heard);
-        if (watchers.size === 0 && cells.get(symbol) === watchers) cells.delete(symbol);
-      };
-    },
-    [symbol],
-  );
+  const watch = useCallback((heard: () => void) => (symbol === null ? () => undefined : watchMark(symbol, heard)), [symbol]);
   const mark = useSyncExternalStore(watch, () => (symbol === null ? null : (drawn.get(symbol) ?? null)), nothing);
   return mark ?? read;
 }
@@ -112,6 +110,23 @@ const watchLists = watcherOf(lists);
 export const useVenueMarks = (): VenueMarks | null => useSyncExternalStore(watchLists, () => forLists, nothing);
 
 const watchAge = watcherOf(ages);
+export function useStreamedMarks(symbols: readonly string[]): readonly (Decimal | null)[] {
+  const asked = symbols.join(' ');
+  const watch = useCallback(
+    (heard: () => void) => {
+      const stops = [watchAge(heard), ...asked.split(' ').map((symbol) => watchMark(symbol, heard))];
+      return () => stops.forEach((stop) => stop());
+    },
+    [asked],
+  );
+  const said = useSyncExternalStore(
+    watch,
+    () => (streaming ? asked.split(' ').map((symbol) => drawn.get(symbol) ?? '') : []).join(' '),
+    () => '',
+  );
+  const marks = said.split(' ');
+  return symbols.map((_, i) => marks[i] || null);
+}
 export const useMarksOldSince = (): number | null => useSyncExternalStore(watchAge, () => oldSince, nothing);
 export const useMarksStreaming = (): boolean =>
   useSyncExternalStore(

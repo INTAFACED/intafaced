@@ -89,4 +89,7 @@ export function nextOpen(interval: ChartInterval, open: number): number {
   return ms < DAY_MS ? Math.min(open + ms, (Math.floor(open / DAY_MS) + 1) * DAY_MS) : open + ms;
 }
 
+export const withInterval = (listed: readonly ListedInterval[], shown: ChartInterval): readonly ChartInterval[] =>
+  (listed as readonly ChartInterval[]).includes(shown) ? listed : [...listed, shown].sort((a, b) => intervalMs(a) - intervalMs(b));
+
 export const intervalLabel = (interval: ChartInterval): string => (/[dw]$/.test(interval) ? interval.toUpperCase() : interval);

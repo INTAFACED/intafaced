@@ -63,6 +63,7 @@ import { zoneName } from '../desk/time';
 import { useAtVenueMark, useVenueTickers, venuePrices } from '../../../../data';
 import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
+import { useAtMarks } from '../futures/at-mark';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -1067,6 +1068,7 @@ function PnlHead({
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
   const history = useAccountHistory(owner, 'day');
+  const [position] = useAtMarks(layers.position ? [layers.position] : []);
   if (useUnverified()) return null;
   if (!owner)
     return (
@@ -1079,7 +1081,7 @@ function PnlHead({
   const masked = hideBalances || hidePnl;
   const money = (v: string) => (masked ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`);
   const direction = (v: string) => (masked ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
-  const open = layers.position?.unrealisedPnl ?? null;
+  const open = position?.unrealisedPnl ?? null;
   return (
     <div className="pdc-pnl" data-testid="perps-book-pnl">
       <dl className="pdc-pnl-figures">
