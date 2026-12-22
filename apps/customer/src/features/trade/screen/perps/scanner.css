@@ -171,8 +171,8 @@
     margin-block-start: 0.5rem;
   }
   .pd-own .scan-price {
-    font-size: var(--lit-type-pane-size);
-    line-height: var(--lit-type-pane-line);
+    font-size: var(--lit-type-figure-size);
+    line-height: var(--lit-type-figure-line);
   }
   .pd-own .scan-empty p {
     font-size: var(--lit-type-body-size);
