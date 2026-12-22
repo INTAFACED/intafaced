@@ -48,9 +48,9 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
   expect(
     m.zoom.map((key) => Math.round(key.width)),
     at,
-  ).toEqual([34, 33]);
+  ).toEqual([28, 27]);
   for (const key of m.zoom) {
-    expect(key.height, at).toBeCloseTo(34, 0);
+    expect(key.height, at).toBeCloseTo(28, 0);
     expect(key.fades, at).toBe(false);
   }
 
