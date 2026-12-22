@@ -38,7 +38,6 @@ contract FeeRelayPool {
     }
 }
 
-/// Catches: a fee other than the published formula, taken from a person's wallet. No type or artifact check sees it.
 contract FeeTokenRelayTest {
     FeeRelayVm private constant vm = FeeRelayVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 private constant KEY = 0xA11CE;
@@ -103,6 +102,7 @@ contract FeeTokenRelayTest {
         require(tokenIn.balanceOf(owner) == 10 ether, "a refusal swaps nothing");
     }
 
+    /// Catches: a fee other than the published formula, or the same order charged twice. No type or artifact check sees it.
     function test_charges_exactly_the_published_formula_once() public {
         (uint256 quoted,,) = relay.quoteCharge(address(fee), GAS_WEI);
         require(quoted == CHARGE, "quote");
@@ -120,6 +120,7 @@ contract FeeTokenRelayTest {
         require(!again && bytes4(why) == FeeTokenRelay.BadNonce.selector, "a used order never runs twice");
     }
 
+    /// Catches: a fee taken from a wallet that didn't sign it, above the most it agreed to, or in a token that isn't allowed.
     function test_refuses_and_takes_nothing() public {
         refused(order(CHARGE - 1), KEY, FeeTokenRelay.ChargeAboveMax.selector);
         refused(order(CHARGE), 0xB0B, FeeTokenRelay.BadSignature.selector);
