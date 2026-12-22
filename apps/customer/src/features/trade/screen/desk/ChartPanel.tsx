@@ -5,7 +5,8 @@ import { useDeviceSetting } from '../../hooks';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { usePreferences } from '../../../../shared/preferences';
 import { useEventListener, useWhenSet } from '../../../../shared/outside';
-import { CHART_INTERVALS, MORE_INTERVALS, useChartCandles, type ChartInterval } from '../chart/candles';
+import { CHART_INTERVALS, MORE_INTERVALS, useChartCandles } from '../chart/candles';
+import type { ListedInterval } from '../../../../shared/chart-intervals';
 import { PriceChart, type ChartOrderLine } from '../chart/PriceChart';
 import { deskCopy } from './copy';
 import { Menu, refusalCopy, Skeleton, StateBlock, type Loadable } from './deps';
@@ -26,10 +27,10 @@ interface Props {
   domOpen?: boolean;
   onToggleDom?: () => void;
   trade?: ReactNode;
-  requestedInterval?: { interval: ChartInterval; nonce: number } | null;
+  requestedInterval?: { interval: ListedInterval; nonce: number } | null;
 }
 
-const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
+const intervalLabel = (interval: ListedInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
 export function WorkbenchLink({ symbol }: { symbol: string }) {
   const { t } = flowCopy.useCopy();
