@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ProtectionRequest, VenueApi } from '../../venue-api';
 import { earlierExit, exitUnanswered } from './unanswered-exits';
 
@@ -13,8 +13,11 @@ const stop = {
 } as ProtectionRequest;
 const venueAt = (at: number): VenueApi =>
   ({
-    orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: new Date(at).toISOString(), value: null } }),
+    orderByClientId: () => Promise.resolve({ ok: true, data: { venueId: 'test', asOf: new Date(at).toISOString(), value: null } }),
   }) as Partial<VenueApi> as VenueApi;
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: SENT }));
+afterEach(() => void vi.useRealTimers());
 
 // Catches: a second stop sent under a new id while the venue can still take the first one, so two rest; types see only a number of milliseconds.
 it('an exit without an answer waits until the venue can no longer take the signed action, however long that is', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashTypedData } from 'viem';
 import {
   canonicalDecimal,
@@ -47,9 +47,11 @@ const SIM_TYPED = {
 const OWNER = '0x00000000000000000000000000000000000000AA';
 
 describe('what the venue does not offer', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-22T00:00:00Z') }));
+  afterEach(() => void vi.useRealTimers());
+
   // Catches: a venue that starts offering something, with its status text unchanged, read as "not offered" until the page is reloaded.
   it('is asked again after a while, so what the venue starts to offer comes back by itself', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-22T00:00:00Z') });
     let asked = 0;
     const rest = async () => {
       asked += 1;
@@ -65,7 +67,6 @@ describe('what the venue does not offer', () => {
     expect(asked).toBe(1);
     vi.setSystemTime(Date.parse('2026-12-22T00:10:00Z'));
     expect(await read()).toMatchObject({ ok: true });
-    vi.useRealTimers();
   });
 
   // Catches: a desk that asks every minute, and again for each number typed, for a figure the venue already said it does not have; on screen both look the same.
