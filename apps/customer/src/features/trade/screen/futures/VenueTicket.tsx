@@ -68,7 +68,16 @@ import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
 import { TicketExit } from './TicketExit';
 import { TicketSize } from './TicketSize';
-import { EXIT_UNITS, NOTHING_ASKED, NO_EXIT, blankDraft, useTicketDraft, type ExitEntry, type SizeUnit, type TicketDraft } from './ticket-draft';
+import {
+  EXIT_UNITS,
+  NOTHING_ASKED,
+  NO_EXIT,
+  blankDraft,
+  useTicketDraft,
+  type ExitEntry,
+  type SizeUnit,
+  type TicketDraft,
+} from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis, type ExitKind } from './ticket-exits';
 import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';

@@ -506,9 +506,9 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       await t.approveEngine();
       await sellInto('0.4');
       await t.pass();
-      expect((await stopSizes(t)).sort()).toEqual([
-        [a('0.4'), false],
+      expect(await stopSizes(t)).toEqual([
         [a('1'), true],
+        [a('0.4'), false],
       ]);
       await sellInto('0.6');
       await t.pass();
@@ -606,7 +606,8 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         expect(standing.reduce((sum, o) => sum + o.remaining, 0n)).toBe(held);
       }
       sim.setMark(ETH, a('2840'));
-      expect(await t.position()).toBeNull();
+      const failure = (await t.orderOf(`${t.base}:stop_loss`))?.trigger?.failure ?? null;
+      expect({ parts, failure, position: await t.position() }).toEqual({ parts, failure: null, position: null });
       sim.setMark(ETH, a('3000'));
       await t.wallets({ kind: 'cancel_order', symbol: ETH, clientOrderKey: `${t.base}:entry` }, `cancel:${t.base}`);
     }
