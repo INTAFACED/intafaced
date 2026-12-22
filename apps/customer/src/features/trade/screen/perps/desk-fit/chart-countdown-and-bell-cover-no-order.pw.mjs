@@ -9,6 +9,7 @@ test.use({ actionTimeout: 15_000 });
 const MARKET = 'BTC-PERP';
 const PRESSES_ON_THE_SCALE = 14;
 const PX_A_PRESS = 14;
+const EDGE_OF_A_TAG_PX = 1;
 const answerTo = (url) => demoAnswer(url, 'GET', null, { signedIn: true, now: DEMO_NOW }).json;
 
 const underTheScaleMarks = (page) =>
@@ -37,7 +38,7 @@ const underTheScaleMarks = (page) =>
     const key = bell.getBoundingClientRect();
     const edge = parseFloat(getComputedStyle(bell).paddingBlockStart);
     const middle = (key.left + key.right) / 2;
-    let tagRows = 0;
+    let tagUnderBell = 0;
     for (const canvas of chart.querySelectorAll('[data-testid="pc-host"] canvas')) {
       const at = canvas.getBoundingClientRect();
       if (at.width === 0 || middle - 3 < at.left || middle + 3 > at.right || key.top < at.top || key.bottom > at.bottom) continue;
@@ -48,10 +49,10 @@ const underTheScaleMarks = (page) =>
         .getImageData((middle - 3 - at.left) * by, (key.top + edge - at.top) * by, wide, (key.height - 2 * edge) * by);
       for (let y = 0; y < height; y += 1) {
         const row = Array.from({ length: wide }, (_, x) => data.subarray((y * wide + x) * 4, (y * wide + x) * 4 + 4));
-        if (row.every(([r, g, b, alpha]) => alpha > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 100)) tagRows += 1;
+        if (row.every(([r, g, b, alpha]) => alpha > 200 && Math.max(r, g, b) - Math.min(r, g, b) > 100)) tagUnderBell += 1 / by;
       }
     }
-    return { read, inked, tagRows, pressable: Math.min(key.width, key.height) };
+    return { read, inked, tagUnderBell, pressable: Math.min(key.width, key.height) };
   });
 
 for (const [width, height] of [
@@ -113,10 +114,10 @@ for (const [width, height] of [
         const found = await underTheScaleMarks(page);
         expect(found.read, `${name}: the scale under the countdown was read`).toBeGreaterThan(100);
         expect(found.pressable, 'the bell stays a whole target').toBeGreaterThanOrEqual(24);
-        if (found.inked === 0 && found.tagRows <= 1) continue;
+        if (found.inked === 0 && found.tagUnderBell <= EDGE_OF_A_TAG_PX) continue;
         if (!covered.some((one) => one.startsWith(name))) await shot(page, `countdown-${width}-${n}-covers`);
         covered.push(
-          `${name}, ${press * PX_A_PRESS}px up the scale: ${found.inked} of ${found.read} px under the countdown, ${found.tagRows} rows of a tag under the bell`,
+          `${name}, ${press * PX_A_PRESS}px up the scale: ${found.inked} of ${found.read} px under the countdown, ${found.tagUnderBell}px of a tag under the bell`,
         );
       }
       await page.mouse.up();

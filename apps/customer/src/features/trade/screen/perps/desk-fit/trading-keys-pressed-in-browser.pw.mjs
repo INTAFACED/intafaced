@@ -220,7 +220,7 @@ for (const size of [
     await page.keyboard.press('Escape');
     await expect(review).toHaveCount(0);
 
-    await page.getByTestId('venue-positions').locator('tbody tr[data-symbol="ETH-PERP"]').first().click();
+    await page.getByTestId('venue-positions').locator('tbody tr[data-symbol="ETH-PERP"] [data-cell="mark"]').first().click();
     await expect(page.getByTestId('perps-chart').locator('input.chart-symbol')).toHaveValue('ETH-PERP');
     await leaveFields(page);
     await page.keyboard.press('c');
