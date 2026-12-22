@@ -195,8 +195,10 @@ fi
 CHANGED_OUT=$(mktemp)
 CHANGED_REFUSED=$(mktemp)
 BUILD_GATE="$CHANGED_OUT.wire-replay-done"
+# The branches this push sends (not those it deletes), for its bug test (a fix/<n> branch's change must hold a test file).
+PUSHED_BRANCHES=$(awk '$2 != "0000000000000000000000000000000000000000" { sub("^refs/heads/", "", $3); print $3 }' "$PUSHED" | tr '\n' ' ')
 if [ -f "$TOP/tooling/scripts/pre-push-changed.mjs" ]; then
-  ( (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-changed.mjs --refusals "$CHANGED_REFUSED" --build-after "$BUILD_GATE") </dev/null > "$CHANGED_OUT" 2>&1 ||
+  ( (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-changed.mjs --refusals "$CHANGED_REFUSED" --build-after "$BUILD_GATE" --branches "$PUSHED_BRANCHES") </dev/null > "$CHANGED_OUT" 2>&1 ||
     { [ -s "$CHANGED_REFUSED" ] || echo "changed-file checks" > "$CHANGED_REFUSED"; } ) &
   CHANGED_PID=$!
 fi

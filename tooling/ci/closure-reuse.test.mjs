@@ -196,7 +196,7 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   assert.equal(isMainCiCode('tooling/ci/proven-steps.json'), false);
   assert.equal(isMainCiCode('.github/workflows/ci.yml'), true);
   assert.equal(isMetaGateInput('tooling/ci/proven-steps.json'), false);
-  assert.equal(isMetaGateInput('tooling/ci/look-paths.mjs'), false);
+  assert.equal(isMetaGateInput('tooling/ci/ceilings.json'), false);
   assert.equal(isMetaGateInput('tooling/ci/gates.mjs'), true);
 
   const okToolingPr = { ok: true, pr: { number: 43 }, runId: 1000, testsBase: 'b0', gatesBase: 'b0', gatesOk: true, toolingOk: true };
@@ -292,21 +292,21 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
         parent: 'p0',
         files: ['tooling/ci/proven-steps.json'],
         prInfo: okToolingPr,
-        movedFiles: ['tooling/ci/look-paths.mjs'],
-        toolingMovedFiles: ['tooling/ci/look-paths.mjs'],
+        movedFiles: ['tooling/ci/ceilings.json'],
+        toolingMovedFiles: ['tooling/ci/ceilings.json'],
         prBlobsVerified: true,
       },
       {
         sha: 'h5b',
         parent: 'h5a',
-        files: ['tooling/ci/look-paths.mjs'],
+        files: ['tooling/ci/ceilings.json'],
         prInfo: okToolingPr,
         movedFiles: ['tooling/ci/proven-steps.json'],
         toolingMovedFiles: ['tooling/ci/proven-steps.json'],
         prBlobsVerified: true,
       },
     ],
-    diffFromBase: ['tooling/ci/proven-steps.json', 'tooling/ci/look-paths.mjs'],
+    diffFromBase: ['tooling/ci/proven-steps.json', 'tooling/ci/ceilings.json'],
     classification: { full: false, affected: false, rust: false },
     graph,
     ws,
@@ -400,13 +400,34 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
   });
   assert.equal(fullTriggerUnverified.testsMode, 'fallback');
 
+  const aheadEdit = evaluateClosure({
+    baseSha: 'p0',
+    commits: [
+      {
+        sha: 'h8',
+        parent: 'p0',
+        files: ['tooling/ci/clock-ahead.sh'],
+        prInfo: okPr,
+        movedFiles: [],
+        exactTreeMatch: false,
+        prBlobsVerified: true,
+      },
+    ],
+    diffFromBase: ['tooling/ci/clock-ahead.sh'],
+    classification: { full: true, affected: false, rust: true },
+    graph,
+    ws,
+    crossReads: [],
+  });
+  assert.equal(aheadEdit.testsMode, 'fallback');
+
   assert.equal(disjoint.gatesMode, 'fast');
   assert.equal(ciEdit.gatesMode, 'full');
   assert.equal(daily.gatesMode, 'full');
   assert.equal(daily.toolingMode, 'full');
   assert.deepEqual(affectedToolingTests(['apps/customer/src/app/shell.css'], ROOT), { mode: 'skip', files: [] });
   assert.equal(affectedToolingTests(['tooling/ci/gates.mjs'], ROOT).mode, 'full');
-  const ceilTool = affectedToolingTests(['tooling/ci/look-paths.mjs'], ROOT);
+  const ceilTool = affectedToolingTests(['tooling/ci/ceilings.json'], ROOT);
   assert.equal(ceilTool.mode, 'targeted');
   assert.ok(ceilTool.files.length > 0 && ceilTool.files.length <= 80);
   const realAppTool = affectedToolingTests(['apps/customer/tests/real-app/J-home-ia-01.pw.mjs'], ROOT);
@@ -750,7 +771,6 @@ test('narrowed tooling and docs resolve to exact Vitest readers instead of full 
 
   const agentTooling = affectedToolingTests(['AGENTS.md', 'docs/agents/testing.md', '.claude/agents/explore.md'], ROOT);
   assert.equal(agentTooling.mode, 'targeted');
-  assert.ok(agentTooling.files.includes('tooling/scripts/truth-check.test.mjs'), 'AGENTS.md still runs truth-check.test.mjs');
   assert.ok(agentTooling.files.includes('tooling/scripts/agent-models.test.mjs'), '.claude/agents/* still runs agent-models.test.mjs');
 
   const directZeroTests = evaluateClosure({

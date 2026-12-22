@@ -1054,7 +1054,7 @@ test('--json --files-from: a pull request file list, judged against this checkou
 });
 
 test('--json --files-from: tooling no rule places is judged, not left unsettled (the tooling-reach import cycle)', () => {
-  const path = 'tooling/design/volt-keep-ids.mjs';
+  const path = 'tooling/t3/setup-worktree.mjs';
   assert.equal(pathKind(path).why, UNPLACED, `${path} is a path no rule places, so the CLI imports tooling-reach.mjs`);
   const dir = execFileSync('mktemp', ['-d'], { encoding: 'utf8' }).trim();
   writeFileSync(join(dir, 'changed.txt'), `${path}\n`);

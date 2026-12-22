@@ -17,14 +17,14 @@
       // tooling/infra scripts and T3's worktree setup (t3.json).
       "entry": [
         "tooling/**/*.test.{mjs,js}",
-        "tooling/ci/{app-values,killswitch-reachability,screening-content-scan,suites-wired}.mjs",
+        "tooling/ci/{app-values,ceilings,killswitch-reachability,screening-content-scan,suites-wired}.mjs",
         "tooling/ci/look-gate/look-gate.mjs",
         // Started by path from the Customer app's render-record compare, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",
         "tooling/infra/*.mjs",
         "tooling/t3/setup-worktree.mjs",
         // Started by path: `verify look` (verify-app.mjs) and the look options' pictures, each through its own config.
-        "tooling/scripts/{verify-look,look-options}.{pw,config}.mjs",
+        "tooling/scripts/verify-look.{pw,config}.mjs",
         // Started by hand: the Rust crates' recorders, which write their recorded files from the TypeScript.
         "crates/*/scripts/*.mjs",
         // Started by hand: the svc-dex bench's request mix.

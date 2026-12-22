@@ -715,8 +715,8 @@ test('a gate script main changes after the Doctrine gates ran makes the seal re-
 
 test('project-state#4254: main changing the bug test script after the Bug test job ran makes the seal re-run that job', async () => {
   const r = mainAndSeal([
-    { date: '2026-12-02T08:00:00Z', title: 'base', files: { 'tooling/ci/test-diff-guard.mjs': 'v1', 'apps/a.ts': '1' } },
-    { date: '2026-12-02T09:30:00Z', title: 'fix(ci): bug test reads more', files: { 'tooling/ci/test-diff-guard.mjs': 'v2' } },
+    { date: '2026-12-02T08:00:00Z', title: 'base', files: { 'tooling/ci/bug-test-base.mjs': 'v1', 'apps/a.ts': '1' } },
+    { date: '2026-12-02T09:30:00Z', title: 'fix(ci): bug test reads more', files: { 'tooling/ci/bug-test-base.mjs': 'v2' } },
   ]);
   try {
     const ci = run(46900000000, { created_at: '2026-12-02T09:00:00Z' });
@@ -730,24 +730,24 @@ test('project-state#4254: main changing the bug test script after the Bug test j
     };
     const bugJob = {
       id: 1002,
-      name: 'Rules from main',
+      name: 'Bug test on the base',
       status: 'completed',
       conclusion: 'success',
       started_at: '2026-12-02T09:01:00Z',
     };
     const rules = watchedRules();
-    assert.equal(rules.readBy?.['tooling/ci/test-diff-guard.mjs'], 'Rules from main', "ci.yml's step runs main's copy");
+    assert.equal(rules.readBy?.['tooling/ci/bug-test-base.mjs'], 'Bug test on the base', "ci.yml's step runs main's copy");
     const changes = ruleChanges({ since: rulesTakenAt(ci), rules, cwd: r.seal });
     assert.deepEqual(
       changes.map((c) => c.path),
-      ['tooling/ci/test-diff-guard.mjs'],
+      ['tooling/ci/bug-test-base.mjs'],
     );
     const pass = { ok: true, lines: [] };
     const verdict = rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes, rules });
     assert.equal(verdict.ok, false);
-    assert.match(verdict.lines[0], /after the Rules from main job read main's copy .*--job 1002/);
+    assert.match(verdict.lines[0], /after the Bug test on the base job read main's copy .*--job 1002/);
     const step = staleRulesRerun({ ci: pass, money: pass, model: pass, rules: verdict });
-    assert.deepEqual(step, { runId: 46900000000, jobId: 1002, name: 'Rules from main' });
+    assert.deepEqual(step, { runId: 46900000000, jobId: 1002, name: 'Bug test on the base' });
     const jobs = [gatesJob, bugJob];
     const logs = [];
     const v = await judgeWaitingOnGates({
@@ -779,11 +779,11 @@ test('project-state#4254: main changing the bug test script after the Bug test j
     });
     assert.equal(v.rules.ok, true, logs.join('\n'));
     assert.ok(
-      logs.some((l) => l.startsWith('re-ran Rules from main job 1002 ')),
+      logs.some((l) => l.startsWith('re-ran Bug test on the base job 1002 ')),
       logs.join('\n'),
     );
     assert.ok(
-      logs.some((l) => l.startsWith('Rules from main job 1003 of CI run 46900000000 ended success')),
+      logs.some((l) => l.startsWith('Bug test on the base job 1003 of CI run 46900000000 ended success')),
       logs.join('\n'),
     );
     const gatesAgain = { ...gatesJob, id: 1004, started_at: '2026-12-02T09:45:00Z' };
@@ -806,8 +806,8 @@ test('project-state#4254: main changing the bug test script after the Bug test j
     const unnamed = rulesVerdict({ run: ci, jobs: [gatesJob], changes, rules });
     assert.equal(unnamed.ok, false);
     assert.equal(unnamed.rerun, null);
-    assert.match(unnamed.lines[0], /has no Rules from main job .*merge origin\/main and push/);
-    const before = { atStart: rules.atStart.filter((p) => p !== 'tooling/ci/test-diff-guard.mjs'), inTree: rules.inTree };
+    assert.match(unnamed.lines[0], /has no Bug test on the base job .*merge origin\/main and push/);
+    const before = { atStart: rules.atStart.filter((p) => p !== 'tooling/ci/bug-test-base.mjs'), inTree: rules.inTree };
     assert.deepEqual(ruleChanges({ since: rulesTakenAt(ci), rules: before, cwd: r.seal, fetch: false }), []);
   } finally {
     r.done();

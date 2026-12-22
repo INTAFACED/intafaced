@@ -60,6 +60,7 @@ export const JOURNEY_CI = [
   'tooling/ci/menu-reach.test.mjs',
   'tooling/ci/review-marker.mjs',
   'tooling/ci/look-paths.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
   'tooling/ci/factory-switch.mjs',
   'tooling/ci/api-budget.mjs',
   'tooling/ci/api-count.mjs',
@@ -96,6 +97,7 @@ export const JUDGE_ONLY = [
   'tooling/ci/menu-reach.test.mjs',
   'tooling/ci/review-marker.mjs',
   'tooling/ci/look-paths.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
   'tooling/ci/factory-switch.mjs',
   'tooling/ci/api-budget.mjs',
   'tooling/ci/api-count.mjs',
@@ -159,11 +161,7 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/roadmap.test.mjs',
   'tooling/scripts/runtime-safety.test.mjs',
   'tooling/scripts/service-reach.test.mjs',
-  'tooling/scripts/services-map.mjs',
-  'tooling/scripts/services-map.test.mjs',
   'tooling/scripts/setup-github.mjs',
-  'tooling/scripts/truth-check.mjs',
-  'tooling/scripts/truth-check.test.mjs',
 ];
 
 const FULL_RULES = [

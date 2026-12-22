@@ -16,26 +16,37 @@ export function imagesRun(text) {
 }
 
 export function imagesPulled(script) {
-  const list = script.match(/^anvil=\(([^)]*)\)/m);
-  assert.ok(list, 'prepull-images.sh: the image list changed shape');
-  return list[1].trim().split(/\s+/);
+  const always = script.match(/^anvil=\(([^)]*)\)/m);
+  const ahead = script.match(/^ahead=\(([^)]*)\)/m);
+  assert.ok(always && ahead, 'prepull-images.sh: the image lists changed shape');
+  return { always: always[1].trim().split(/\s+/), ahead: ahead[1].trim().split(/\s+/) };
 }
 
-test('it pulls every image the test infrastructure runs', () => {
-  assert.deepEqual(imagesRun(read('.github/actions/test-infra/action.yml')), imagesPulled(SCRIPT).sort());
+test('it pulls every image the test infrastructure runs, and the year-ahead Postgres with --ahead', () => {
+  const { always, ahead } = imagesPulled(SCRIPT);
+  assert.deepEqual(imagesRun(read('.github/actions/test-infra/action.yml')), [...always].sort());
+  assert.deepEqual(imagesRun(read('tooling/ci/postgres-ahead.sh')), ahead);
 });
 
-test('the Tests job starts it right after checkout, with its images', () => {
-  const job = CI.split(/\n  (?=[a-z-]+:\n)/).find((j) => j.startsWith('test-full:'));
-  const steps = job.split('\n      - ');
-  const at = steps.findIndex((s) => s.startsWith('uses: actions/checkout@'));
-  assert.match(steps[at + 1] ?? '', /run: bash tooling\/ci\/prepull-images\.sh$/, 'the step after checkout');
+test('the Tests and both year-ahead jobs start it right after checkout, each with its images', () => {
+  const AHEAD = read('.github/workflows/year-ahead.yml');
+  const job = (text, name) => text.split(/\n  (?=[a-z-]+:\n)/).find((j) => j.startsWith(`${name}:`));
+  for (const [text, name, flag] of [
+    [CI, 'test-full', ''],
+    [AHEAD, 'tests', ' --ahead'],
+    [AHEAD, 'rust', ' --postgres-ahead'],
+  ]) {
+    const steps = job(text, name).split('\n      - ');
+    const at = steps.findIndex((s) => s.startsWith('uses: actions/checkout@'));
+    assert.match(steps[at + 1] ?? '', new RegExp(`run: bash tooling/ci/prepull-images\\.sh${flag}$`), `${name}: the step after checkout`);
+  }
 });
 
 test('fails (planted): an image renamed where it runs, or a list read from the wrong shape', () => {
+  const { always } = imagesPulled(SCRIPT);
   const renamed = read('.github/actions/test-infra/action.yml').replaceAll('foundry:v1.5.1', 'foundry:v1.6.0');
-  assert.notDeepEqual(imagesRun(renamed), imagesPulled(SCRIPT).sort());
-  assert.throws(() => imagesPulled(SCRIPT.replace('anvil=(', 'more=(')), /changed shape/);
+  assert.notDeepEqual(imagesRun(renamed), [...always].sort());
+  assert.throws(() => imagesPulled(SCRIPT.replace('ahead=(', 'more=(')), /changed shape/);
   assert.deepEqual(imagesRun('docker run -d --name x -p 1:1 -v "$(dirname "$lib"):/d:ro" -e A=b \\\n  postgres:16-trixie > /dev/null'), [
     'postgres:16-trixie',
   ]);

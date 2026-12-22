@@ -5,8 +5,10 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generatedProof, isTestPath, kindOf } from '../ci/bug-test-base.mjs';
 import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
+  bugTestRefusal,
   formatExtensions,
   needsToolingTestWalk,
   partOfFile,
@@ -83,6 +85,7 @@ test('the test checks run only on the changes they read, and none without the in
     'format',
     'secrets',
     'dead-code',
+    'ceilings',
     'brand',
     'look drift',
     'app values',
@@ -95,25 +98,35 @@ test('the test checks run only on the changes they read, and none without the in
     'format',
     'secrets',
     'dead-code',
+    'ceilings',
     'conflict keys',
     'ops-desk catalog',
   ]);
-  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-quant/src/engine.ts']), ['format', 'secrets', 'dead-code', 'ceilings', 'conflict keys']);
   assert.deepEqual(ids(['services/svc-quant/src/engine.test.ts']), [
     'format',
     'secrets',
     'dead-code',
     'test keep bar',
+    'ceilings',
     'conflict keys',
     'cross-package reads',
   ]);
   assert.deepEqual(ids(['apps/customer/index.html']), ['brand', 'app values', 'recorded calls', 'render record']);
-  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), ['format', 'secrets', 'dead-code', 'conflict keys', 'published routes']);
-  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'conflict keys']);
+  assert.deepEqual(ids(['services/svc-trade/src/routes.ts']), [
+    'format',
+    'secrets',
+    'dead-code',
+    'ceilings',
+    'conflict keys',
+    'published routes',
+  ]);
+  assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), ['test keep bar', 'ceilings', 'conflict keys']);
   assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), [
     'format',
     'secrets',
     'dead-code',
+    'ceilings',
     'look drift',
     'volt keep ids',
   ]);
@@ -121,6 +134,7 @@ test('the test checks run only on the changes they read, and none without the in
     'format',
     'secrets',
     'dead-code',
+    'ceilings',
     'look drift',
     'recorded calls',
     'render record',
@@ -129,7 +143,7 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
-    ['secrets', 'brand', 'look drift', 'app values', 'volt keep ids'],
+    ['secrets', 'ceilings', 'brand', 'look drift', 'app values', 'volt keep ids'],
   );
   const wfSecret = plan({
     changed: ['.github/workflows/ci.yml'],
@@ -419,6 +433,212 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
   assert.deepEqual(plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has, runsAlone: () => true }), []);
 });
 
+test("a fix with no test file is refused as CI's Bug test on the base refuses it; any test, journey, Rust, forge or Java test clears it", () => {
+  const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf });
+  assert.match(
+    judge([
+      { status: 'M', path: 'services/svc-pay/src/a.ts' },
+      { status: 'D', path: 'services/svc-pay/src/a.test.ts' },
+      { status: 'A', path: 'services/svc-pay/src/__fixtures__/a.json' },
+    ]),
+    /this fix for #7 adds or changes no test file/,
+  );
+  for (const path of [
+    'services/svc-pay/src/a.test.ts',
+    'apps/customer/tests/real-app/J-x-01.pw.mjs',
+    'crates/svc-tax/tests/a.rs',
+    'services/svc-protocol/test/forge/VenueReservedQuoteStranded.t.sol',
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
+    'tooling/ci/a.test.mjs',
+  ])
+    assert.equal(
+      judge([
+        { status: 'M', path: 'services/svc-pay/src/a.ts' },
+        { status: 'A', path },
+      ]),
+      null,
+      path,
+    );
+});
+
+test("a fix that only regenerates the journey list is not refused; with any other untested file it is, as CI's Bug test on the base", () => {
+  const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf, generatedProof });
+  const list = [
+    { status: 'M', path: 'docs/roadmap/journeys.json' },
+    { status: 'M', path: 'docs/roadmap/slices.json' },
+  ];
+  assert.equal(judge(list), null);
+  assert.equal(judge(list.slice(0, 1)), null);
+  for (const other of [
+    { status: 'M', path: 'services/svc-pay/src/a.ts' },
+    { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
+    { status: 'M', path: 'docs/roadmap/launch-steps.json' },
+  ])
+    assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
+});
+
+const BUG_TEST = [
+  'tooling/ci/bug-test-base.mjs',
+  'tooling/vitest/run-all.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+];
+const issueAnswer = (labels) => `echo '${JSON.stringify({ number: 123, labels: labels.map((name) => ({ name })) })}'`;
+
+test('a fix/<n> push for a bug issue that changes no test file is refused, named, with its fix; a test file in it lets it through', () => {
+  const red = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    change: { 'src/a.mjs': 'export const a = 1;\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ bug test failed — push refused/);
+    assert.match(r.out, /this fix for #123 adds or changes no test file/);
+    assert.match(r.out, /Fix: add the test that fails on the code before this fix/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    change: { 'src/a.mjs': 'export const a = 1;\n', 'src/a.test.mjs': "import 'node:test';\n" },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
+test('a fix/<n> push whose every changed test imports what only the fix adds is refused, named, with its fix; one test that loads on main lets it through', () => {
+  const copy = [...BUG_TEST, 'tooling/scripts/pre-push-bug-imports.mjs'];
+  const base = { 'src/a.mjs': 'export const a = 1;\n' };
+  const red = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': "export const a = 2;\nexport { fresh } from './fresh.mjs';\n",
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /no test this fix for #123 changes loads on the code before the fix/);
+    assert.match(r.out, /`src\/a\.test\.mjs` imports `\.\/fresh\.mjs`, a module only this fix adds \(TS2307\)/);
+    assert.match(r.out, /Fix: at least one changed test must load on main/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy,
+    base,
+    branch: 'fix/123',
+    change: {
+      'src/a.mjs': 'export const a = 2;\n',
+      'src/fresh.mjs': 'export const fresh = 1;\n',
+      'src/a.test.mjs': "import { test } from 'node:test';\nimport { fresh } from './fresh.mjs';\n",
+      'src/b.test.mjs': "import { test } from 'node:test';\nimport { a } from './a.mjs';\n",
+    },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
+test('a fix/<n> push for a bug issue that only regenerates the journey list goes through without asking GitHub; with untested code it is refused', () => {
+  const base = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
+  const green = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    base,
+    change: { 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /bug test/);
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+  const red = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    base,
+    change: { 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n', 'src/a.mjs': 'export const a = 1;\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /this fix for #123 adds or changes no test file/);
+  } finally {
+    red.done();
+  }
+});
+
+test('a fix/<n> push for a bug issue that changes only a comment goes through, saying why; with a changed string it is refused', () => {
+  const base = { 'src/a.tsx': "// JournalRoom\nexport const a = <p>{'a'}</p>;\n" };
+  const push = (text) => {
+    const p = plant('exit 0', {
+      copy: BUG_TEST,
+      branch: 'fix/123',
+      base,
+      change: { 'src/a.tsx': text },
+      gh: issueAnswer(['bug']),
+      parser: true,
+    });
+    try {
+      return p.push();
+    } finally {
+      p.done();
+    }
+  };
+  const green = push("// JournalView\nexport const a = <p>{'a'}</p>;\n");
+  assert.equal(green.code, 0, green.out);
+  assert.match(green.out, /bug test: this push changes only comments/);
+  const red = push("// JournalView\nexport const a = <p>{'b'}</p>;\n");
+  assert.equal(red.code, 1, red.out);
+  assert.match(red.out, /this fix for #123 adds or changes no test file/);
+});
+
+test('a fix/<n> push whose issue is not a bug, or a branch that names no issue, is not held to a test file', () => {
+  for (const [branch, gh] of [
+    ['fix/123', issueAnswer(['enhancement'])],
+    ['feat/no-issue', issueAnswer(['bug'])],
+  ]) {
+    const p = plant('exit 0', { copy: BUG_TEST, branch, change: { 'src/a.mjs': 'export const a = 1;\n' }, gh });
+    try {
+      const r = p.push();
+      assert.equal(r.code, 0, `${branch}: ${r.out}`);
+      assert.doesNotMatch(r.out, /bug test/);
+    } finally {
+      p.done();
+    }
+  }
+});
+
 test('a push that changes a tooling file runs its own test, and a red one refuses the push, named; the slow rest stays in CI', () => {
   const base = {
     'tooling/ci/rule.test.mjs': "import { RULE } from './rule.mjs';\nif (RULE !== 1) throw new Error('planted: the rule moved');\n",
@@ -604,7 +824,7 @@ test("a push's changed packages are typechecked and the vitest files beside its 
   assert.ok(!only(['services/svc-x/src/a.sql.test.ts']).some((c) => c.id.startsWith('unit tests')));
   assert.deepEqual(
     only(['services/svc-x/src/a.ts'], (f) => !f.startsWith('node_modules/') && !f.includes('/node_modules/')).map((c) => c.id),
-    ['secrets', 'conflict keys'],
+    ['secrets', 'ceilings', 'conflict keys'],
   );
   assert.ok(
     !only(['services/svc-x/src/a.ts'])
@@ -777,6 +997,7 @@ test('workflow edits run workflow-guard tooling tests with bounded concurrency w
     'tooling/ci/setup-node-cache.test.mjs',
     'tooling/ci/turbo-cache-keys.test.mjs',
     'tooling/ci/workflow-concurrency.test.mjs',
+    'tooling/ci/workflow-group-width.test.mjs',
     'tooling/ci/workflow-writes.test.mjs',
   ];
   const has = (p) => guards.includes(p);

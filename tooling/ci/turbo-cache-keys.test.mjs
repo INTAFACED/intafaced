@@ -4,6 +4,8 @@ import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const CI = read('.github/workflows/ci.yml');
+const AHEAD = read('.github/workflows/year-ahead.yml');
+const MERGED = AHEAD;
 
 export function turboCacheSteps(text) {
   const out = [];
@@ -28,7 +30,7 @@ export function turboCacheSteps(text) {
   return out;
 }
 
-export function cacheFault(ci) {
+export function cacheFault(ci, merged) {
   const steps = turboCacheSteps(ci);
   const saves = steps.filter((s) => s.kind === 'save');
   if (saves.length !== 2 || saves.some((s) => s.job !== 'build')) return 'two saves, in the build job alone';
@@ -38,7 +40,7 @@ export function cacheFault(ci) {
     `        with:\n          path: .turbo/cache\n          key: turbo-${who}-\${{ runner.os }}-\${{ github.sha }}\n`;
   if (!ci.includes(SAVE('main', '!=')) || !ci.includes(SAVE('pr', '=='))) return 'a pull request and main save under prefixes of their own';
   const MAIN = 'turbo-main-${{ runner.os }}-';
-  for (const s of steps.filter((x) => x.kind === 'restore' && x.job !== 'build'))
+  for (const s of [...steps.filter((x) => x.kind === 'restore' && x.job !== 'build'), ...turboCacheSteps(merged)])
     if (s.restoreKeys !== MAIN) return `job ${s.job} restores ${s.restoreKeys}, not main's entry`;
   const own = steps.filter((x) => x.kind === 'restore' && x.job === 'build').map((s) => s.restoreKeys);
   if (own[0] !== MAIN || own[1] !== 'turbo-pr-${{ runner.os }}-') return "the build job restores main's entry, then its own";
@@ -52,7 +54,7 @@ export function cacheFault(ci) {
 }
 
 test("the test jobs restore main's entry, which holds every package they build", () => {
-  assert.equal(cacheFault(CI), '');
+  assert.equal(cacheFault(CI, MERGED), '');
   assert.ok(turboCacheSteps(CI).filter((s) => s.kind === 'restore').length >= 4);
 });
 
@@ -69,6 +71,10 @@ test('fails (planted): one shared prefix, a test job on its own branch, main bui
   ];
   for (const text of planted) {
     assert.notEqual(text, CI);
-    assert.notEqual(cacheFault(text), '');
+    assert.notEqual(cacheFault(text, MERGED), '');
   }
+  assert.notEqual(cacheFault(CI, MERGED.replaceAll('turbo-main-', 'turbo-pr-')), '');
+  const oldAhead = AHEAD.replaceAll('turbo-main-', 'turbo-build-');
+  assert.notEqual(oldAhead, AHEAD);
+  assert.notEqual(cacheFault(CI, oldAhead), '');
 });

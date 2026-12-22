@@ -75,10 +75,11 @@ test('shardMatrix skips svc-protocol shard when unaffected and keeps it when svc
   for (const sh of protoShards) assert.equal(dbShards.includes(sh), true, `packages/db change MUST run svc-protocol shard ${sh}`);
 });
 
-// Catches: CI data files (proven-steps.json), look-baselines, or non-real-app .pw.mjs exploding into full/affected Vitest runs, while keeping real-app .pw.mjs covered for cited-paths.test.mjs.
+// Catches: CI data files (proven-steps.json, ceilings.json), look-baselines, or non-real-app .pw.mjs exploding into full/affected Vitest runs, while keeping real-app .pw.mjs covered for cited-paths.test.mjs.
 test('classify narrows CI-data, look-baselines, and non-real-app .pw.mjs without skipping real-app journey Vitest readers', () => {
   assert.deepEqual(classify(['tooling/ci/proven-steps.json']), { full: false, affected: false, rust: false });
-  assert.deepEqual(classify(['apps/customer/src/app/shell.css', 'tooling/ci/proven-steps.json']), {
+  assert.deepEqual(classify(['tooling/ci/ceilings.json']), { full: false, affected: false, rust: false });
+  assert.deepEqual(classify(['apps/customer/src/app/shell.css', 'tooling/ci/ceilings.json']), {
     full: false,
     affected: true,
     rust: false,
