@@ -3,6 +3,7 @@ import { Coin, ErrLine, Key, Pane, PaneEmpty, PaneRow, Stats, TextKey, type Stat
 import '@intafaced/ui/app/rooms/ticket.css';
 import { marketName, num, useVenueSparklines, useVenueTickers } from '../../../../data';
 import { dec, str, times } from '../../../../data/decimal';
+import { UNKNOWN } from '../../../../data/format';
 import { MarketSpark } from '../../../../shared/MarketSpark';
 import { usePolled } from '../../../protocol';
 import { useAccountMode } from '../../account/AccountMode';
@@ -142,9 +143,8 @@ function AccountStrip({
   const spot = held?.find((b) => b.asset === PAY) ?? null;
   const perps =
     (mode.state === 'known' ? mode.read.perps : null)?.find((b) => b.asset === PAY) ?? held?.find((b) => b.asset === PERP_CASH) ?? null;
-  const count = (n: number | null) => (n === null ? '—' : num.count(n));
-  const recent =
-    conversions?.filter((c) => c.state !== 'resting' && Date.parse(c.filledAt ?? c.acceptedAt) >= since).length ?? null;
+  const count = (n: number | null) => (n === null ? UNKNOWN : num.count(n));
+  const recent = conversions?.filter((c) => c.state !== 'resting' && Date.parse(c.filledAt ?? c.acceptedAt) >= since).length ?? null;
   if (held === null && account.balances.failure)
     return (
       <Pane label={t('Trading account')} testId="trade-account">
@@ -160,7 +160,7 @@ function AccountStrip({
       </Pane>
     );
   const items: Stat[] = [
-    { key: 'spot', label: t('Spot available'), value: held === null ? '—' : `${cents(spotFree)} ${PAY}`, testId: 'trade-spot-free' },
+    { key: 'spot', label: t('Spot available'), value: held === null ? UNKNOWN : `${cents(spotFree)} ${PAY}`, testId: 'trade-spot-free' },
     ...(futures === null
       ? []
       : [
@@ -170,7 +170,7 @@ function AccountStrip({
     {
       key: 'locked',
       label: t('Set aside'),
-      value: held === null ? '—' : `${cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders))} ${PAY}`,
+      value: held === null ? UNKNOWN : `${cents(sum(spot?.lockedBy?.inOrders ?? spot?.locked, perps?.lockedBy?.inOrders))} ${PAY}`,
     },
     { key: 'open', label: t('Open orders'), value: count(open?.filter(isOpen).length ?? null) },
     { key: 'converted', label: t('Conversions, 30 days'), value: count(recent) },
@@ -204,13 +204,7 @@ function DeskPrices({
   const lines = useVenueSparklines(symbols);
   if (coins.length === 0) return null;
   return (
-    <Pane
-      flush
-      title={t('Prices')}
-      count={t('Against USDC', { asset: PAY })}
-      sub={t('Pick a coin to trade it')}
-      testId="trade-prices"
-    >
+    <Pane flush title={t('Prices')} count={t('Against USDC', { asset: PAY })} sub={t('Pick a coin to trade it')} testId="trade-prices">
       <table className="tk-table" aria-label={t('Prices')}>
         <thead>
           <tr>
@@ -223,7 +217,7 @@ function DeskPrices({
             <th scope="col">{t('You have')}</th>
             <th scope="col">{t('Value')}</th>
             <th scope="col">
-              <span className="tk-hidden">{t('Buy or sell')}</span>
+              <span className="app-sr">{t('Buy or sell')}</span>
             </th>
           </tr>
         </thead>
@@ -250,9 +244,9 @@ function DeskPrices({
                     {name ? <small>{name}</small> : null}
                   </span>
                 </th>
-                <td className="app-num">{price === null ? '—' : num.price(price)}</td>
+                <td className="app-num">{price === null ? UNKNOWN : num.price(price)}</td>
                 <td className="app-num" data-trend={trend === 'flat' ? undefined : trend}>
-                  {change === null ? '—' : num.percent(change)}
+                  {change === null ? UNKNOWN : num.percent(change)}
                 </td>
                 <td>
                   <DayRange low={ticker?.low ?? null} high={ticker?.high ?? null} last={price} />
@@ -262,13 +256,13 @@ function DeskPrices({
                     <MarketSpark points={line.closes} times={line.times} opening={line.opening} trend={trend === 'flat' ? 'flat' : trend} />
                   ) : null}
                 </td>
-                <td className="app-num">{ticker?.quoteVolume ? num.volume(ticker.quoteVolume, PAY) : '—'}</td>
+                <td className="app-num">{ticker?.quoteVolume ? num.volume(ticker.quoteVolume, PAY) : UNKNOWN}</td>
                 <td className="app-num">
                   <span data-testid="trade-have" data-asset={base} data-total={held ?? ''}>
-                    {balances === null ? '—' : held === null || amount === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
+                    {balances === null ? UNKNOWN : held === null || amount === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
                   </span>
                 </td>
-                <td className="app-num">{value === null ? '—' : num.money(value)}</td>
+                <td className="app-num">{value === null ? UNKNOWN : num.money(value)}</td>
                 <td>
                   <TextKey label={t('Trade named', { coin: marketName(base) })} onPress={() => onOpen(base)}>
                     {picked ? t('In the ticket') : t('Buy or sell')}
@@ -288,7 +282,7 @@ function DayRange({ low, high, last }: { low: string | null; high: string | null
   const lo = dec(low),
     hi = dec(high),
     at = dec(last);
-  if (lo === null || hi === null || at === null || hi <= lo) return <span className="app-t2">—</span>;
+  if (lo === null || hi === null || at === null || hi <= lo) return <span className="app-t2">{UNKNOWN}</span>;
   const place = Number(((at - lo) * 1000n) / (hi - lo)) / 10;
   return (
     <span className="tk-range" role="img" aria-label={t('Day range words', { low: num.price(low), high: num.price(high) })}>
@@ -394,7 +388,7 @@ function DeskWaiting({
               <th scope="col">{t('Convert')}</th>
               <th scope="col">{t('Waits for')}</th>
               <th scope="col">
-                <span className="tk-hidden">{t('Cancel')}</span>
+                <span className="app-sr">{t('Cancel')}</span>
               </th>
             </tr>
           </thead>

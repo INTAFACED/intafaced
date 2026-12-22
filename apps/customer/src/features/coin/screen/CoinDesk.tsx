@@ -28,6 +28,7 @@ import {
   PortfolioTicket,
   ratio,
   str,
+  UNKNOWN,
   useChartCandles,
   useFavorites,
   useLotBook,
@@ -83,7 +84,6 @@ type Trading = {
   rows: readonly { asset: string; amount: string; usdValue: string | null; priceUsd: string | null }[] | null;
 };
 
-const UNKNOWN = '—';
 const signedCoin = (value: string | null, lead = false) =>
   value === null ? UNKNOWN : value.startsWith('-') ? `−${num.coin(value.slice(1))}` : `${lead ? '+' : ''}${num.coin(value)}`;
 
@@ -249,7 +249,7 @@ const share = (part: string | null, all: string | null) => {
   return value === null ? null : str(value);
 };
 
-export function DeskHead({ asset, name, market, tools }: { asset: string; name: string | null; market: ReactNode; tools?: ReactNode }) {
+function DeskHead({ asset, name, market, tools }: { asset: string; name: string | null; market: ReactNode; tools?: ReactNode }) {
   const { t } = coinCopy.useCopy();
   return (
     <div className="cn-id">
@@ -409,10 +409,9 @@ function DeskChart({
       </div>
       <div className="cn-returns" data-testid="coin-ranges" role="group" aria-label={t('Chart range')} onKeyDown={rove}>
         {RANGES.map((range) => {
-          const change =
-            range.id === '1D' ? (tickerRow?.changePct24h ?? null) : returnSince(dailyRows, live, RETURN_DAYS[range.id], now);
+          const change = range.id === '1D' ? (tickerRow?.changePct24h ?? null) : returnSince(dailyRows, live, RETURN_DAYS[range.id], now);
           return (
-            <div key={range.id} className="cn-return" data-on={range.id === rangeId || undefined}>
+            <div key={range.id} className="cn-return">
               <Key variant="quiet" aria-pressed={range.id === rangeId} onPress={() => setRangeId(range.id)}>
                 {range.id}
               </Key>
@@ -464,7 +463,17 @@ function DollarPane({ asset, name }: { asset: string; name: string | null }) {
   );
 }
 
-function NoMarketPane({ asset, name, quote, quotes }: { asset: string; name: string | null; quote: string | null; quotes: readonly string[] }) {
+function NoMarketPane({
+  asset,
+  name,
+  quote,
+  quotes,
+}: {
+  asset: string;
+  name: string | null;
+  quote: string | null;
+  quotes: readonly string[];
+}) {
   const { t } = coinCopy.useCopy();
   return (
     <Pane label={t('{name} price', { name: name ?? asset })} testId="coin-nomarket">
@@ -622,16 +631,42 @@ function HoldingPane({
   );
 }
 
-function SpotFacts({ asset, holds, lot, lots }: { asset: string; holds: Holding; lot: Position | null; lots: Loadable<unknown>['status'] }) {
+function SpotFacts({
+  asset,
+  holds,
+  lot,
+  lots,
+}: {
+  asset: string;
+  holds: Holding;
+  lot: Position | null;
+  lots: Loadable<unknown>['status'];
+}) {
   const { t } = coinCopy.useCopy();
   const items: Stat[] = [
-    { key: 'balance', label: t('Your balance'), value: <span data-figure="quantity">{`${num.coin(holds.total)} ${asset}`}</span> },
+    {
+      key: 'balance',
+      label: t('Your balance'),
+      value: (
+        <span data-figure="quantity">
+          <Amount value={`${num.coin(holds.total)} ${asset}`} hidden={false} />
+        </span>
+      ),
+    },
     {
       key: 'value',
       label: t('Value'),
       value: <Money value={holds.usdValue === null ? null : num.money(holds.usdValue)} hidden={false} testId="coin-yours__value" />,
     },
-    { key: 'available', label: t('Available'), value: <span data-figure="available">{`${num.coin(holds.available)} ${asset}`}</span> },
+    {
+      key: 'available',
+      label: t('Available'),
+      value: (
+        <span data-figure="available">
+          <Amount value={`${num.coin(holds.available)} ${asset}`} hidden={false} />
+        </span>
+      ),
+    },
     {
       key: 'average',
       label: t('Average price'),
@@ -724,7 +759,7 @@ function ScenarioPane({
           </thead>
           <tbody>
             {cases.map((c) => (
-              <tr key={c.move} data-picked={c.move === move || undefined}>
+              <tr key={c.move}>
                 <th scope="row">
                   <Key
                     variant="quiet"
@@ -862,7 +897,9 @@ function FillLine({ fill, asset }: { fill: VenueFill; asset: string }) {
         </span>
       </th>
       <td className="app-t2">{dayAndTime(Date.parse(fill.filledAt), timeZone)}</td>
-      <td className="app-num">{t('{amount} {asset} at {price}', { amount: num.coin(fill.amount), asset, price: num.price(fill.price) })}</td>
+      <td className="app-num">
+        {t('{amount} {asset} at {price}', { amount: num.coin(fill.amount), asset, price: num.price(fill.price) })}
+      </td>
       <td className="app-num" data-trend={closed ? trend : undefined}>
         {value} <small className="cn-note">{closed ? t('Result before fees') : t('Fee paid')}</small>
       </td>
@@ -972,7 +1009,14 @@ function TicketArea({ asset, trading, view, hidden }: { asset: string; trading: 
   );
   return (
     <Suspense fallback={<Skel rows={4} label={t('Preview trade')} />}>
-      <PortfolioTicket key={`${trading.owner}:${asset}`} asset={asset} owner={trading.owner} status={trading.status} fallback={fallback} view={view} />
+      <PortfolioTicket
+        key={`${trading.owner}:${asset}`}
+        asset={asset}
+        owner={trading.owner}
+        status={trading.status}
+        fallback={fallback}
+        view={view}
+      />
     </Suspense>
   );
 }
@@ -1090,7 +1134,11 @@ function JumpList({
       />
       {rows.length === 0 ? (
         <PaneEmpty>
-          {tab === 'watch' ? t('Watchlist empty') : tab === 'held' ? t('Nothing held') : t(prices ? 'Nothing else moved' : 'Reading the markets')}
+          {tab === 'watch'
+            ? t('Watchlist empty')
+            : tab === 'held'
+              ? t('Nothing held')
+              : t(prices ? 'Nothing else moved' : 'Reading the markets')}
         </PaneEmpty>
       ) : (
         <ul className="cn-jumplist">
@@ -1141,4 +1189,3 @@ export function DeskWaiting({ asset, name, children }: { asset: string; name: st
     </Workspace>
   );
 }
-

@@ -1,15 +1,26 @@
 import { useState } from 'react';
 import { Key } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
-import { MOVES, moveWords, projectedAccount, scenario, shiftOf, tone, type Shift, type TicketView, type TradePreview } from '../../../../shared/trace';
+import {
+  MOVES,
+  moveWords,
+  projectedAccount,
+  scenario,
+  shiftOf,
+  tone,
+  type Shift,
+  type TicketView,
+  type TradePreview,
+} from '../../../../shared/trace';
 import { useWhenSet } from '../../../../shared/outside';
 import { num } from '../../../../data/figures';
 import { dec, roundScaled, str } from '../../../../data/decimal';
+import { UNKNOWN } from '../../../../data/format';
 import { venueTradeCopy, type TradeCopy } from './copy';
 import type { Trade } from './use-trade';
 import { netOf, PAY } from './math';
 
-export function shiftWords(shift: Shift | null, t: TradeCopy): string | null {
+function shiftWords(shift: Shift | null, t: TradeCopy): string | null {
   if (shift === null) return null;
   switch (shift.kind) {
     case 'grows':
@@ -72,7 +83,7 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
         line(
           t('Units of', { asset: trade.base }),
           num.coin(view.units),
-          heldAfter === null || heldAfter < 0n ? '—' : num.coin(str(heldAfter)),
+          heldAfter === null || heldAfter < 0n ? UNKNOWN : num.coin(str(heldAfter)),
         )}
       {line(t('Spot weight', { asset: trade.base }), num.share(projection.before), num.share(projection.after))}
       {line(t('Net exposure'), num.money(view.net), num.money(value.after))}
@@ -89,7 +100,7 @@ export function PriceMove({ view, trade }: { view: TicketView; trade: Trade }) {
           </div>
         </div>
         <div className="tk-line tk-line--impact" aria-live="polite" data-testid="trade-simulation-impact">
-          <span>{t('Account change', { move: moveWords(move) })}</span>
+          <span>{t('Account change')}</span>
           <bdi data-trend={tone(value.now)}>{num.moneyChange(value.now)}</bdi>
           <span aria-hidden="true">→</span>
           <bdi data-trend={tone(value.projected)}>{num.moneyChange(value.projected)}</bdi>

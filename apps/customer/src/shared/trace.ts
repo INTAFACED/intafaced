@@ -77,6 +77,7 @@ export const TraceMarket = createContext<{
 export type TradePreview = { side: 'buy' | 'sell'; units: string; total: string | null };
 
 export type TicketView = {
+  asset?: string;
   work: Workspace;
   remember: () => void;
   net: string | null;
@@ -99,7 +100,7 @@ export function tone(amount: string | null): 'gain' | 'loss' | undefined {
   return value === null || value === 0n ? undefined : value < 0n ? 'loss' : 'gain';
 }
 
-export function markAfter(mark: string | null, percent: number): string | null {
+function markAfter(mark: string | null, percent: number): string | null {
   const price = dec(mark);
   return price === null || price <= 0n ? null : str(price + times(price, BigInt(percent) * PERCENT));
 }

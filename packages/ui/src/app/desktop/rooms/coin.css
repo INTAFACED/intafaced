@@ -11,6 +11,9 @@
     scrollbar-width: thin;
     scrollbar-color: var(--app-line-2) transparent;
   }
+  .cn-rail > * {
+    min-inline-size: 0;
+  }
   .cn-rail > * + * {
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
@@ -150,7 +153,7 @@
     block-size: var(--app-dot);
     margin-inline-start: calc(var(--app-dot) / -2);
     border-radius: var(--app-r-round);
-    background: var(--app-key);
+    background: var(--app-text-1);
     transform: translateY(-50%);
   }
   .cn-plot .app-foil {
@@ -179,7 +182,7 @@
     block-size: var(--app-sp-4);
     background: var(--app-line);
   }
-  .cn-return[data-on] {
+  .cn-return:has(> .app-key[aria-pressed='true']) {
     background: var(--app-portfolio-mark);
     box-shadow: var(--app-chosen-tab);
   }
@@ -234,7 +237,7 @@
     border-block-end: 0;
   }
   .cn-table tbody tr:hover {
-    background: var(--app-row-hover);
+    background: var(--app-portfolio-mark);
   }
   .cn-table tr[data-line='combined'] > * {
     color: var(--app-text-1);
@@ -251,10 +254,10 @@
     inline-size: var(--app-dot);
     block-size: var(--app-dot);
     border-radius: var(--app-r-round);
-    background: var(--lit-link-1);
+    background: var(--app-portfolio-accent);
   }
   .cn-source[data-kind='long']::before {
-    background: var(--app-gain);
+    background: var(--app-portfolio-up);
   }
   .cn-source[data-kind='short']::before {
     border-radius: 0;
@@ -265,18 +268,35 @@
     font-size: var(--app-t-label);
   }
   .ws [data-testid='your-coin'] .ws-stats {
-    padding: var(--app-sp-3) var(--app-portfolio-pad) 0;
-  }
-  .cn-facts {
-    margin-block-start: var(--app-sp-2);
+    row-gap: var(--app-sp-1);
+    padding: var(--app-sp-2) var(--app-portfolio-pad);
     border-block-start: var(--app-hairline) solid var(--app-line);
   }
-  .cn-facts .ws-stats dd.app-num {
-    font-size: var(--app-t-body);
+  .ws [data-testid='your-coin'] .ws-stats > div {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: baseline;
+    gap: var(--app-sp-2);
+    padding-inline: var(--app-sp-4);
+  }
+  .ws [data-testid='your-coin'] .ws-stats > div:first-child {
+    padding-inline-start: 0;
+  }
+  .ws [data-testid='your-coin'] .ws-stats dt {
+    color: var(--app-text-3);
+    font-size: var(--app-t-portfolio-detail);
+  }
+  .ws [data-testid='your-coin'] .ws-stats dd.app-num {
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-strong);
+  }
+  .ws [data-testid='your-coin'] .ws-sub {
+    font-size: var(--app-t-portfolio-detail);
   }
 
   /* ── what a move does ── */
-  .cn-cases tbody tr[data-picked] {
+  .cn-cases tbody tr:has([aria-pressed='true']) {
     background: var(--app-portfolio-mark);
     box-shadow: var(--app-chosen-row);
   }
@@ -360,7 +380,7 @@
     block-size: var(--app-sp-6);
     border-radius: var(--app-r-round);
     background: var(--app-portfolio-mark);
-    color: var(--app-key);
+    color: var(--app-portfolio-accent);
     font-weight: var(--app-w-strong);
   }
   .cn-steps__words {
@@ -398,7 +418,7 @@
     font-size: var(--app-t-label);
   }
   .cn-jumplist a:hover {
-    background: var(--app-row-hover);
+    background: var(--app-portfolio-mark);
   }
   .cn-jumplist a[aria-current] {
     background: var(--app-portfolio-mark);

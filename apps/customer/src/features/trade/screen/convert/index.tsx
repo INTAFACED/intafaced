@@ -231,7 +231,16 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
     desktop ? (
       <div data-testid="if-convert">
         <AppScope>
-          <DeskPage testId="cvt-hero" title={t('Convert')} words={words} crumbs={crumbs} action={history} label={t('Convert')} formLabel={t('Convert')} form={form}>
+          <DeskPage
+            testId="cvt-hero"
+            title={t('Convert')}
+            words={words}
+            crumbs={crumbs}
+            action={history}
+            label={t('Convert')}
+            formLabel={t('Convert')}
+            form={form}
+          >
             {side}
             <OtcConvert />
             <ConvertFaq />

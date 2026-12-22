@@ -12,7 +12,7 @@ const messages = {
   'Cash estimate': 'Est. USDC left',
   'Net exposure': 'Net exposure',
   'If asset moves': 'If {asset} moves',
-  'Account change': 'Your gain or loss at {move}',
+  'Account change': 'Your gain or loss',
   'Price moves to try': 'Price moves to try',
   'Units of': '{asset} units',
   Now: 'Now',

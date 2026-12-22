@@ -17,7 +17,7 @@ import { useConvertApi } from '../convert/venue-conversion';
 import { SheetLine, SheetNotice, SheetState } from '../sheet-parts';
 import { venueTradeCopy } from './copy';
 import { useBuySellForm, useConvertForm } from './forms';
-import { PAY, type TradeTab } from './math';
+import { inOrder, PAY, type TradeTab } from './math';
 import { useLimitReviewStep } from './limit-review-step';
 import { Picker, type PickKind } from './pickers';
 import { useLimitStep, useNotFilledStep, useReceiptStep, useReviewStep, useWaitingStep, type StepParts } from './steps';
@@ -25,6 +25,7 @@ import { TradeDesk } from './TradeDesk';
 import { NothingYet, TradeHead, TradePage } from './TradePage';
 import { TradeDock } from './TradeDock';
 import { TradeSheet } from './TradeSheet';
+import { useDockView } from './dock-view';
 import { useMadeWalletConnect, useTrade, type Asked } from './use-trade';
 
 const PAIRS_POLL_MS = 15_000;
@@ -123,10 +124,9 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
     const chosen = coin?.asset ?? asked.asset;
     const ticket =
       owner && pairs.data?.pairs.length ? (
-        <Trading
+        <DockTicket
           key={`${owner}:${coin?.turn ?? 0}`}
           {...shared}
-          dock
           owner={owner}
           session={session}
           pairs={pairs.data}
@@ -137,7 +137,13 @@ function Room({ status, firstTab, asked }: { status: VenueUp; firstTab: TradeTab
       );
     return (
       <DeskSessionScope session={session} owner={owner} status={status}>
-        <Workspace scroll label={t('Trade')} sideLabel={t('Buy, sell or convert')} testId="trade-desk" side={open ? ticket : <Reopen onOpen={() => onOpen()} />}>
+        <Workspace
+          scroll
+          label={t('Trade')}
+          sideLabel={t('Buy, sell or convert')}
+          testId="trade-desk"
+          side={open ? ticket : <Reopen onOpen={() => onOpen()} />}
+        >
           <TradeDesk owner={owner} status={status} pairs={pairs.data?.pairs ?? []} chosen={chosen} onOpen={onOpen} />
         </Workspace>
       </DeskSessionScope>
@@ -206,7 +212,14 @@ function Reopen({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function NotReady({ tab, onTab, onClose, owner, pairs, dock = false }: Shared & { owner: string | null; pairs: PairsRead; dock?: boolean }) {
+function NotReady({
+  tab,
+  onTab,
+  onClose,
+  owner,
+  pairs,
+  dock = false,
+}: Shared & { owner: string | null; pairs: PairsRead; dock?: boolean }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;
   const Frame = dock ? TradeDock : TradeSheet;
@@ -230,6 +243,31 @@ function NotReady({ tab, onTab, onClose, owner, pairs, dock = false }: Shared & 
         <SheetState kind="loading" rows={4} label={t('Trade')} />
       )}
     </Frame>
+  );
+}
+
+function DockTicket({
+  owner,
+  pairs,
+  asked,
+  onTab,
+  ...rest
+}: Shared & { owner: string; session: DeskSession; pairs: NonNullable<PairsRead['data']>; asked: Asked }) {
+  const [asset, setAsset] = useState(asked.asset ?? inOrder([...new Set(pairs.pairs.filter((p) => p.quote === PAY).map((p) => p.base))])[0] ?? PAY);
+  const view = useDockView(owner, rest.status, asset, pairs.pairs);
+  return (
+    <Trading
+      {...rest}
+      dock
+      view={view}
+      owner={owner}
+      pairs={pairs}
+      asked={asked}
+      onTab={(next, chosen) => {
+        if (chosen) setAsset(chosen);
+        onTab(next, chosen);
+      }}
+    />
   );
 }
 
@@ -305,7 +343,7 @@ function Trading({
   const vt = venueConvertCopy.useCopy().t;
   const draftKey = JSON.stringify([owner, asked.asset, PAY, tab]);
   const trade = useTrade({
-    ...(view
+    ...(view && inline
       ? {
           draft: {
             saved: view.work.drafts.get(draftKey),
@@ -489,7 +527,7 @@ function Trading({
         tabs={shown.tabs}
         foot={
           <>
-            {view && tab !== 'convert' && shown.step === 'form' ? <PriceMove view={view} trade={trade} /> : null}
+            {view && tab !== 'convert' && shown.step === 'form' && view.asset === trade.base ? <PriceMove view={view} trade={trade} /> : null}
             {shown.foot}
           </>
         }

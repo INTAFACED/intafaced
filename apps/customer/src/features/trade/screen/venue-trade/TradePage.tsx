@@ -446,7 +446,8 @@ function Prices({
   );
 }
 
-export const sum = (...values: (string | null | undefined)[]): string => formatAmount(values.reduce((all, v) => all + (units(v) ?? 0n), 0n));
+export const sum = (...values: (string | null | undefined)[]): string =>
+  formatAmount(values.reduce((all, v) => all + (units(v) ?? 0n), 0n));
 
 function TradingAccount({ owner, account }: { owner: string; account: ReturnType<typeof useVenueAccount> }) {
   const { t } = venueTradeCopy.useCopy();
