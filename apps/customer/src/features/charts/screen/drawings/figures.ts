@@ -10,12 +10,14 @@ import {
 } from './geometry';
 import type { Drawing } from './model';
 
+const COUNTS_BARS: ReadonlySet<Drawing['kind']> = new Set(['measure', 'info', 'gannFan']);
+
 export type FigureLabel = (key: string, vars?: Record<string, string>) => string;
 
 export function figureLines(d: Drawing, tick: string, indexOf: (time: number) => number | null, t: FigureLabel): string[] {
   const [a, b, c] = d.points;
   if (!a) return [];
-  if (d.points.some((p) => indexOf(p.time) === null)) return [t('Outside the loaded bars')];
+  if (COUNTS_BARS.has(d.kind) && d.points.some((p) => indexOf(p.time) === null)) return [t('Outside the loaded bars')];
   switch (d.kind) {
     case 'fib':
     case 'fibExtension': {
