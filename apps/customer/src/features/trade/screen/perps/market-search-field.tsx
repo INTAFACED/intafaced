@@ -4,6 +4,7 @@ import { Button, SearchField } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import type { VenueMarket } from '../../venue-api';
 import { assetName, marketsCopy } from '../markets/copy';
+import { useBusiestFirst } from './busy-markets';
 import { perpsCopy } from './copy';
 import { useHeldMarkets } from './market-figures';
 import { HitName, pointerMoved } from './market-search';
@@ -37,6 +38,7 @@ export function HeadMarketSearch({
   const [asked, setAsked] = useState(false);
   const [at, setAt] = useState(0);
   const held = useHeldMarkets('perpetual', markets);
+  const busiest = useBusiestFirst(markets).symbols;
   const typed = draft?.trim() ?? '';
   const open = wide && draft !== null && (typed !== '' || asked);
   const found =
@@ -48,6 +50,8 @@ export function HeadMarketSearch({
           recent: readRecent(),
           held,
           desk: 'perpetual',
+          busiest,
+          phone: !wide,
           nameOf: (base) => assetName(base, names),
         });
   const every = found ? [...found.held, ...found.recent, ...found.popular, ...found.matches] : [];

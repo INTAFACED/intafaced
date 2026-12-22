@@ -6,6 +6,8 @@ import { useVenueBest } from '../../venue/live-reads';
 import { usePublicState } from '../../venue/public-figures';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { displayAmount } from '../../../../shared/money';
+import { slippageLimit } from '../desk/venue-desk';
+import { ticketFigures } from './ticket-figures';
 import { ticketSummary } from './ticket-summary';
 import { feeRows } from './ticket-fee-rows';
 import { bpsToPercent } from './venue-risk-logic';
@@ -17,6 +19,7 @@ import { BEFORE_WALLET, draftPlace } from './access-draft';
 import { blankDraft, useTicketDraft } from './ticket-draft';
 import { word } from '../../venue/venue-words';
 import { venueCopy } from '../../venue/venue-copy';
+import { venueProtectCopy } from './venue-protect-copy';
 import type { TicketHandle } from './VenueTicket';
 
 const IN_COINS = { unit: null, typedIn: 'base' } as const;
@@ -49,11 +52,26 @@ export function TicketPreview({
     blank: blankDraft(offers(opensOn) ? opensOn : other, market.quoteAsset),
     offers: (kept) => offers(kept.type),
   });
-  const { size } = draft;
   const byValue = draft.typedIn === 'quote';
   const leverage = draft.leverage.times ?? '';
   const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
   const limit = draft.type === 'market' ? null : draft.priceTyped ? draft.price : (bookPrice(side) ?? '');
+  const cap = best.data?.slippageCapBps.known ? best.data.slippageCapBps.value : null;
+  const worst = best.data && cap !== null ? slippageLimit(side, best.data.value, cap, market.tickSize) : null;
+  const fromRisk = draft.fromRisk
+    ? ticketFigures({
+        market,
+        quotes: best.data?.value ?? null,
+        builderFeeBps: status.builder?.feeBps ?? null,
+        feeUnread: false,
+        held: undefined,
+        inUse: undefined,
+        crossAvailable: null,
+        free: null,
+        reduceOnly: false,
+      }).riskSized({ on: side, type: draft.type, at: limit ?? worst, price: limit ?? '', risk: draft.risk, stop: draft.stopLoss })
+    : null;
+  const size = fromRisk ? (fromRisk.ok ? fromRisk.size : '') : draft.size;
   const [notTaken, setNotTaken] = useState<string | null>(null);
   const sizeId = useId();
   const missing = useMissingStep();
@@ -62,7 +80,19 @@ export function TicketPreview({
     fill(on, { size: given, price: at, whole }) {
       setSide(on);
       const value = whole?.value ?? '';
-      edit({ type: 'market', ...(value ? IN_VALUE : IN_COINS), value, size: given, price: '', priceTyped: false });
+      edit({
+        type: 'market',
+        ...(value ? IN_VALUE : IN_COINS),
+        value,
+        size: given,
+        price: '',
+        priceTyped: false,
+        fromRisk: Boolean(whole?.risk),
+        risk: whole?.risk ?? '',
+        stopLoss: { unit: 'price', text: whole?.stop ?? '' },
+        takeProfit: { unit: 'price', text: whole?.target ?? '' },
+        ...(whole?.leverage ? { leverage: { times: String(whole.leverage), mode: null } } : {}),
+      });
       setNotTaken(null);
       if (at === undefined) return;
       if (!offers('limit')) {
@@ -117,6 +147,12 @@ export function TicketPreview({
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? p('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
+  const exit = venueProtectCopy.useCopy().t;
+  const planned = [
+    [t('Risk amount', { asset: market.quoteAsset }), draft.risk],
+    [exit('kind_stop_loss'), draft.stopLoss.text],
+    [exit('kind_take_profit'), draft.takeProfit.text],
+  ].filter((row): row is [string, string] => Boolean(row[1]));
   const fees =
     market.takerFeeBps.known && market.makerFeeBps.known
       ? p('Venue fees', { taker: bpsToPercent(market.takerFeeBps.value), maker: bpsToPercent(market.makerFeeBps.value) })
@@ -158,7 +194,11 @@ export function TicketPreview({
         inputMode="decimal"
         value={byValue ? draft.value : size}
         onChange={(e) =>
-          edit(!byValue ? { size: e.target.value } : e.target.value ? { value: e.target.value } : { ...IN_COINS, value: '' })
+          edit({
+            fromRisk: false,
+            risk: '',
+            ...(!byValue ? { size: e.target.value } : e.target.value ? { value: e.target.value } : { ...IN_COINS, value: '' }),
+          })
         }
       />
       {limit === null ? null : (
@@ -195,6 +235,7 @@ export function TicketPreview({
       <div data-testid="venue-ticket-preview-summary">
         <KeyValue
           rows={[
+            ...planned.map(([label, value]) => ({ label, value: quoted(value) })),
             { label: t('Order value'), value: quoted(summary?.value ?? null) },
             {
               label: summary?.leverage ? t(desktop ? 'Margin at times' : 'Margin at', { times: summary.leverage }) : t('Margin'),
@@ -221,7 +262,7 @@ export function TicketPreview({
   );
   const foot = (
     <>
-      {desktop && summary === null ? null : estimate}
+      {desktop && summary === null && !planned.length ? null : estimate}
       {desktop ? (
         <AccessStep status={status} />
       ) : (

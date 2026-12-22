@@ -1,4 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
+import { COVER_AFTER, COVER_AFTER_UNREAD, THIS_ORDER_ONLY } from './loss-words';
 
 export const stopCoverCopy = defineCopy('trade.futures.stop-cover', {
   'After fill': 'After fill',
@@ -11,8 +12,8 @@ export const stopCoverCopy = defineCopy('trade.futures.stop-cover', {
   'Without a stop': 'Without a stop',
   Amount: '{size} {base}',
   Unknown: 'Unknown',
-  'This order': 'This order only. After it fills, {covers} of {of} {base} has a stop.',
-  'This order unread': 'This order only. How much of the whole position has a stop isn’t known.',
+  'This order': `${THIS_ORDER_ONLY} ${COVER_AFTER}`,
+  'This order unread': `${THIS_ORDER_ONLY} ${COVER_AFTER_UNREAD}`,
   Filled: '{filled} {base} filled',
   'Filled part': '{filled} of {asked} {base} filled',
   'Cover part': { one: 'Stop covers {covers} of {of} {base}', other: 'Stops cover {covers} of {of} {base}' },

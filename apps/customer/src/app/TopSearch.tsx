@@ -10,7 +10,7 @@ import { DeskSearchKey } from './products/desk/DeskSearchKey';
 import { shellCopy } from './shell-copy';
 import { currentPreferences } from '../shared/preferences';
 import { useEventListener, useWhenSet } from '../shared/outside';
-import { openSearch, useSearchBox } from '../shared/search-entry';
+import { openSearch, useSearchBox, type TextSpan } from '../shared/search-entry';
 
 const Finder = lazyPart(() => import('./Finder'), STAY_ON_PAGE);
 
@@ -28,6 +28,7 @@ export function useHeldSearch() {
   const [watchPage, setWatchPage] = useState(0);
   const counted = useRef<string | null>(null);
   const typedEarly = useRef(false);
+  const picked = useRef<TextSpan | null>(null);
   return {
     values,
     setValues,
@@ -45,6 +46,7 @@ export function useHeldSearch() {
     setWatchPage,
     counted,
     typedEarly,
+    picked,
   };
 }
 
@@ -70,7 +72,7 @@ export function TopSearch({
   const buyRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly } = held;
+  const { open, setOpen, used, setUsed, query, setQuery, setActive, setKind, typedEarly, picked } = held;
   useWhenSet(open || null, () => {
     inputRef.current?.focus();
   });
@@ -78,8 +80,9 @@ export function TopSearch({
   const passingThrough = path.split('?')[0] === '/';
   useWhenSet(path, () => setBuy(null));
 
-  function show(startText?: string) {
+  function show(startText?: string, startPicked?: TextSpan) {
     if (buy) return backToWindow();
+    picked.current = startPicked ?? null;
     if (!open) {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
       setKind('all');
@@ -94,14 +97,21 @@ export function TopSearch({
     if (inputRef.current) inputRef.current.focus();
     else returnFocusRef.current?.blur();
     if (startText === undefined) return inputRef.current?.select();
-    setQuery(startText);
-    setActive(0);
-    setKind('all');
+    flushSync(() => {
+      setQuery(startText);
+      setActive(0);
+      setKind('all');
+    });
+    if (startPicked) inputRef.current?.setSelectionRange(startPicked.from, startPicked.to);
   }
   function typeEarly(edit: (text: string) => string) {
     const first = !typedEarly.current;
     typedEarly.current = true;
-    setQuery((text) => edit(first ? '' : text));
+    const at = picked.current;
+    if (!at) return setQuery((text) => edit(first ? '' : text));
+    const typed = edit(first ? '' : query.slice(at.from, at.to));
+    picked.current = { from: at.from, to: at.from + typed.length };
+    setQuery(query.slice(0, at.from) + typed + query.slice(at.to));
   }
   function loadFailed() {
     setBuy(null);
@@ -153,6 +163,8 @@ export function TopSearch({
     (event) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
+      const back = boxRef.current?.querySelector<HTMLButtonElement>('[data-finder-back]');
+      if (back) return back.click();
       const actions = boxRef.current?.querySelector<HTMLDetailsElement>('.finder-pane[open]');
       if (actions) {
         actions.open = false;

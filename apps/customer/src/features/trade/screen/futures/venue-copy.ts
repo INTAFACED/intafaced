@@ -228,6 +228,10 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   risk_size_stop_buy_entry: 'Refused: a long’s stop must sit below its entry, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_mark: 'Refused: a short’s stop must sit above the mark, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_entry: 'Refused: a short’s stop must sit above its entry, {price} {asset}. Nothing was sent.',
+  risk_size_too_close_buy:
+    'Refused: this stop is so close that fees would take over half your risk. Move it at least {distance} {asset} away, to {price} {asset} or lower. Nothing was sent.',
+  risk_size_too_close_sell:
+    'Refused: this stop is so close that fees would take over half your risk. Move it at least {distance} {asset} away, to {price} {asset} or higher. Nothing was sent.',
   exit_wrong_entry_buy_stop_loss: 'Refused: a long’s stop loss must sit below the order’s limit price, {price} {asset}. Nothing was sent.',
   exit_wrong_entry_buy_take_profit:
     'Refused: a long’s take profit must sit above the order’s limit price, {price} {asset}. Nothing was sent.',

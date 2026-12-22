@@ -207,6 +207,7 @@ describe('RiskStrip on a computer', () => {
     expect(cell('venue-risk-stops').getAttribute('data-unknown')).toBe('stops');
     expect(host.querySelector('[data-testid="venue-risk-no-stop"]')).toBeNull();
     const engine = {
+      id: 'p1',
       symbol: 'ETH-PERP',
       side: 'buy',
       role: 'stop_loss',
