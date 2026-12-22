@@ -80,19 +80,6 @@ export function newFindings(before, after) {
   return out;
 }
 
-export function restoredFindings(fresh, parentRows) {
-  const kept = newFindings(
-    parentRows,
-    fresh.map((f) => ({ target: f.target, viewport: f.viewport, findings: { [f.kind]: f.items } })),
-  );
-  const left = new Map(kept.map((f) => [`${f.target}|${f.viewport}|${f.kind}`, new Set(f.items)]));
-  const restored = fresh.flatMap((f) => {
-    const items = f.items.filter((i) => !left.get(`${f.target}|${f.viewport}|${f.kind}`)?.has(i));
-    return items.length ? [{ ...f, items }] : [];
-  });
-  return { kept, restored };
-}
-
 export function prVerdict({ fresh, litTargets, today }) {
   const blocking = fresh.filter((f) => litTargets.has(f.target));
   if (blocking.length === 0) return { mode: 'pass', blocking };
