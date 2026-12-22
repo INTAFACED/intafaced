@@ -54,6 +54,7 @@ import {
   PERPS_LIST,
   SPOT_LIST,
   deskPathOf,
+  isOffered,
   isVenueList,
   readRecent,
   rememberRecent,
@@ -154,7 +155,7 @@ export function DeskMarkets({
             ? t('Favourites')
             : builtInName);
   const symbols = useMemo(
-    () => (shown ? symbolsOf(shown) : opening || noOwnList ? [] : perps.map((m) => m.symbol)),
+    () => (shown ? symbolsOf(shown) : opening || noOwnList ? [] : perps.filter(isOffered).map((m) => m.symbol)),
     [shown, opening, noOwnList, perps],
   );
   const read = useVenueTickers();

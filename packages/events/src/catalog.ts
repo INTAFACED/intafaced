@@ -1222,7 +1222,8 @@ export const venueDelistingScheduled = defineEvent(
       .string()
       .min(1)
       .max(64)
-      .regex(/^(?:[a-z0-9]{1,15}:)?[A-Z0-9][A-Z0-9/._-]*$/),
+      // External: Hyperliquid names a coin it prices by the thousand with a small k (`kPEPE-PERP`).
+      .regex(/^(?:[a-z0-9]{1,15}:)?k?[A-Z0-9][A-Z0-9/._-]*$/),
     delistsAt: z.string().datetime({ offset: true }),
     scheduledAt: z.string().datetime({ offset: true }),
     noticeKey: z.string().min(1).max(256),

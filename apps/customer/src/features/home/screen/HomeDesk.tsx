@@ -35,10 +35,9 @@ import {
   type Decimal,
   type HomePortfolio,
   type Loadable,
-  type MarketRow,
   type TickerRow,
 } from './deps';
-import { listings } from './select';
+import type { Listing } from './select';
 import type { HomePanelId } from './tiles';
 import '@intafaced/ui/app/rooms/home.css';
 
@@ -54,7 +53,7 @@ type Props = {
   portfolio: Loadable<HomePortfolio>;
   launch: ReturnType<typeof useLaunchVenue>;
   source: string;
-  markets: Loadable<MarketRow[]>;
+  listed: readonly Listing[];
   tickers: Loadable<Record<string, TickerRow>>;
   series: ReactNode;
   ranges: ReactNode;
@@ -403,7 +402,7 @@ function DeskContents({
   portfolio,
   launch,
   source,
-  markets,
+  listed,
   tickers,
   series,
   ranges,
@@ -468,14 +467,13 @@ function DeskContents({
     () => sortRows(view === 'holdings' ? rows.filter((r) => r.held) : rows, order, exposure),
     [rows, order, view, exposure],
   );
-  const spot = useMemo(() => listings(markets.status === 'ready' ? markets.data : []), [markets]);
-  const byAsset = new Map(spot.map((item) => [item.base, item]));
+  const byAsset = new Map(listed.map((item) => [item.base, item]));
   const rowOf = new Map(rows.map((r) => [r.asset, r]));
   const pick =
     (order.choice && (rowOf.has(order.choice) || byAsset.has(order.choice)) ? order.choice : null) ??
     sorted.find((r) => r.class !== 'cash' && byAsset.has(r.asset))?.asset ??
     (suggested && byAsset.has(suggested) ? suggested : null) ??
-    spot[0]?.base ??
+    listed[0]?.base ??
     sorted[0]?.asset ??
     null;
   const selected = pick ? (rowOf.get(pick) ?? null) : null;
@@ -522,7 +520,7 @@ function DeskContents({
 
   const ticket = setup?.refused ? null : launch && !owner ? (
     connect
-  ) : launch && owner && pick && listing && !hidden && !isHiddenPath('/trade/buy') ? (
+  ) : launch && owner && pick && listing && !listing.perp && !hidden && !isHiddenPath('/trade/buy') ? (
     <Suspense fallback={<Skel rows={3} label={t('Trade')} />}>
       <PortfolioTicket
         key={owner + ':' + pick}
@@ -538,11 +536,11 @@ function DeskContents({
         asset={pick}
         owner={owner}
         status={launch}
-        fallback={<TradeLinks asset={pick} listed={!!listing} />}
+        fallback={<TradeLinks asset={pick} listing={listing} />}
       />
     </Suspense>
   ) : pick ? (
-    <TradeLinks asset={pick} listed={!!listing} />
+    <TradeLinks asset={pick} listing={listing} />
   ) : null;
 
   const yours = selected && !complete ? { ...selected, amount: null, usdChange24h: null } : selected;
@@ -764,9 +762,17 @@ function emptyRow(asset: string): DeskRow {
   };
 }
 
-function TradeLinks({ asset, listed }: { asset: string; listed: boolean }) {
+function TradeLinks({ asset, listing }: { asset: string; listing: Listing | undefined }) {
   const { t } = commandCopy.useCopy();
-  if (!listed || isHiddenPath('/trade/buy'))
+  if (listing?.perp)
+    return (
+      <p className="hd-trade-links">
+        <Key variant="lime" href={'/trade/futures/' + encodeURIComponent(listing.symbol)}>
+          {t('Trade {asset}', { asset })}
+        </Key>
+      </p>
+    );
+  if (!listing || isHiddenPath('/trade/buy'))
     return (
       <p className="hd-trade-links">
         <a href={coinHref(asset)}>{t('All markets')}</a>

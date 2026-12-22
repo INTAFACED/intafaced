@@ -222,8 +222,11 @@ const majorAt = (m: VenueMarket) => {
   const at = MAJORS.indexOf(m.baseAsset.toUpperCase());
   return at < 0 ? MAJORS.length : at;
 };
+/** A market we delisted stays open to the person who holds it, and nobody else is offered it. */
+export const isOffered = (m: VenueMarket): boolean => m.listing?.delisted !== true;
 export const majorsFirst = (markets: readonly VenueMarket[]): VenueMarket[] =>
   markets
+    .filter(isOffered)
     .map((m, at) => ({ m, at }))
     .sort((a, b) => majorAt(a.m) - majorAt(b.m) || a.at - b.at)
     .map(({ m }) => m);
@@ -262,7 +265,9 @@ export function marketHits(
   { query, filter, recent, held = [], desk = null, nameOf = () => null }: MarketAsk,
 ): MarketHits {
   const { words, kind } = askedKind(query);
-  const kept = listing.filter((m) => (filter === 'all' || m.kind === filter) && (kind === null || m.kind === kind));
+  const kept = listing.filter(
+    (m) => (isOffered(m) || held.includes(m.symbol)) && (filter === 'all' || m.kind === filter) && (kind === null || m.kind === kind),
+  );
   const needle = plain(words);
   if (needle !== '') {
     const place = (m: VenueMarket) =>
