@@ -2,6 +2,9 @@
 :root[data-product='desk']:has(.pd[data-accessible-colours='on']) {
   --ink-accessible-loss: var(--ds-summit-link-blue);
 }
+:root[data-product='desk']:has(.pd[data-summit-surface][data-accessible-colours='on']) {
+  --ink-accessible-loss: var(--ds-summit-link-blue);
+}
 :is(.finder-portal, .finder-buy)[data-system='app'] {
   --ink-window: var(--app-cmd-window);
   --ink-menu: var(--app-cmd-menu);
