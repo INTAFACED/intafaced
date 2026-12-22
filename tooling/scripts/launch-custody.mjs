@@ -11,7 +11,7 @@ export const NOT_YET_OFF = new Set([]);
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const JOURNEYS_JSON = path.join(ROOT, 'docs/roadmap/journeys.json');
+export const JOURNEYS_JSON = path.join(ROOT, 'docs/roadmap/journeys.json');
 const JOURNEY_FILE_ID = /^(?:.*\/)?(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
 
 export function journeyIdOf(file) {
