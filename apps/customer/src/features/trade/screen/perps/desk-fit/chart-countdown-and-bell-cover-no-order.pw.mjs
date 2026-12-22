@@ -36,7 +36,7 @@ const underTheScaleMarks = (page) =>
     }
     const bell = chart.querySelector('[data-testid="price-bell"]');
     const key = bell.getBoundingClientRect();
-    const edge = parseFloat(getComputedStyle(bell).paddingBlockStart);
+    const edge = parseFloat(getComputedStyle(bell).borderBlockStartWidth);
     const middle = (key.left + key.right) / 2;
     let tagUnderBell = 0;
     for (const canvas of chart.querySelectorAll('[data-testid="pc-host"] canvas')) {
