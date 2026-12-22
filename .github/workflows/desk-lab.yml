@@ -123,6 +123,112 @@
     }
    ]
   },
+  "unit": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd apps/customer; bad=0; for c in vite.config.ts vitest.render.config.ts; do pnpm exec vitest run --config $c --passWithNoTests src/features/trade/screen/futures/risk-strip.render.test.tsx src/features/trade/screen/summit/desktop.render.test.tsx src/features/trade/screen/perps/desk-markets.render.test.tsx >> ../../lab/unit.log 2>&1 || bad=1; done; exit $bad"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-unit",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "unit-0": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/ui... --filter ."
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/ui^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {},
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd packages/ui && pnpm exec vitest run src/lit/components/components.test.tsx > ../../lab/unit-0.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-u0",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
   "test-1": {
    "runs-on": "ubuntu-24.04",
    "timeout-minutes": 15,
@@ -167,9 +273,9 @@
      "env": {
       "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
       "INTAFACED_BETA_VOLT_ONLY": "0",
-      "PERPS_FIT_SHARD": "1/5"
+      "PERPS_FIT_SHARD": "1/8"
      },
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-overview-title-takes-redesign-type|book-keys-take-redesign-measures|chart-order-strip-drawn-over-plot|chart-volume-word-carries-its-figure-as-s01|column-heading-drags-its-column|desk-keys-take-redesign-measures|desk-lists-match-redesign|desk-own-palette|gallery-alerts-chart-menus-take-redesign-measures|ladder-panel-size-stepper-uncovered|ladder-panel-takes-redesign-measures|link-square-key-opens-link-groups|options-chain-asset-scanner-take-redesign-sizes|order-ticket-over-desk-drawn-as-redesign|orders-positions-sliders-key-in-head|panel-head-grip-moves-panel-as-redesign|panel-titles-one-distance-under-head|panel-words-start-12-in|recent-orders-heads-bold-market-full-arrow|scanner-sections-headlines-take-redesign|status-pill-watchlist-name-account-change-take-redesign-type|still-keys-headlines-take-redesign-parity|watchlist-head-and-list-take-s01|every-menu-key|filled-toast|ctrl-k|summit|desk-workspace|widget)' > lab/checks.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
     },
     {
      "if": "always()",
@@ -227,9 +333,9 @@
      "env": {
       "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
       "INTAFACED_BETA_VOLT_ONLY": "0",
-      "PERPS_FIT_SHARD": "2/5"
+      "PERPS_FIT_SHARD": "2/8"
      },
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-overview-title-takes-redesign-type|book-keys-take-redesign-measures|chart-order-strip-drawn-over-plot|chart-volume-word-carries-its-figure-as-s01|column-heading-drags-its-column|desk-keys-take-redesign-measures|desk-lists-match-redesign|desk-own-palette|gallery-alerts-chart-menus-take-redesign-measures|ladder-panel-size-stepper-uncovered|ladder-panel-takes-redesign-measures|link-square-key-opens-link-groups|options-chain-asset-scanner-take-redesign-sizes|order-ticket-over-desk-drawn-as-redesign|orders-positions-sliders-key-in-head|panel-head-grip-moves-panel-as-redesign|panel-titles-one-distance-under-head|panel-words-start-12-in|recent-orders-heads-bold-market-full-arrow|scanner-sections-headlines-take-redesign|status-pill-watchlist-name-account-change-take-redesign-type|still-keys-headlines-take-redesign-parity|watchlist-head-and-list-take-s01|every-menu-key|filled-toast|ctrl-k|summit|desk-workspace|widget)' > lab/checks.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
     },
     {
      "if": "always()",
@@ -287,9 +393,9 @@
      "env": {
       "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
       "INTAFACED_BETA_VOLT_ONLY": "0",
-      "PERPS_FIT_SHARD": "3/5"
+      "PERPS_FIT_SHARD": "3/8"
      },
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-overview-title-takes-redesign-type|book-keys-take-redesign-measures|chart-order-strip-drawn-over-plot|chart-volume-word-carries-its-figure-as-s01|column-heading-drags-its-column|desk-keys-take-redesign-measures|desk-lists-match-redesign|desk-own-palette|gallery-alerts-chart-menus-take-redesign-measures|ladder-panel-size-stepper-uncovered|ladder-panel-takes-redesign-measures|link-square-key-opens-link-groups|options-chain-asset-scanner-take-redesign-sizes|order-ticket-over-desk-drawn-as-redesign|orders-positions-sliders-key-in-head|panel-head-grip-moves-panel-as-redesign|panel-titles-one-distance-under-head|panel-words-start-12-in|recent-orders-heads-bold-market-full-arrow|scanner-sections-headlines-take-redesign|status-pill-watchlist-name-account-change-take-redesign-type|still-keys-headlines-take-redesign-parity|watchlist-head-and-list-take-s01|every-menu-key|filled-toast|ctrl-k|summit|desk-workspace|widget)' > lab/checks.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
     },
     {
      "if": "always()",
@@ -347,9 +453,9 @@
      "env": {
       "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
       "INTAFACED_BETA_VOLT_ONLY": "0",
-      "PERPS_FIT_SHARD": "4/5"
+      "PERPS_FIT_SHARD": "4/8"
      },
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-overview-title-takes-redesign-type|book-keys-take-redesign-measures|chart-order-strip-drawn-over-plot|chart-volume-word-carries-its-figure-as-s01|column-heading-drags-its-column|desk-keys-take-redesign-measures|desk-lists-match-redesign|desk-own-palette|gallery-alerts-chart-menus-take-redesign-measures|ladder-panel-size-stepper-uncovered|ladder-panel-takes-redesign-measures|link-square-key-opens-link-groups|options-chain-asset-scanner-take-redesign-sizes|order-ticket-over-desk-drawn-as-redesign|orders-positions-sliders-key-in-head|panel-head-grip-moves-panel-as-redesign|panel-titles-one-distance-under-head|panel-words-start-12-in|recent-orders-heads-bold-market-full-arrow|scanner-sections-headlines-take-redesign|status-pill-watchlist-name-account-change-take-redesign-type|still-keys-headlines-take-redesign-parity|watchlist-head-and-list-take-s01|every-menu-key|filled-toast|ctrl-k|summit|desk-workspace|widget)' > lab/checks.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
     },
     {
      "if": "always()",
@@ -407,15 +513,195 @@
      "env": {
       "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
       "INTAFACED_BETA_VOLT_ONLY": "0",
-      "PERPS_FIT_SHARD": "5/5"
+      "PERPS_FIT_SHARD": "5/8"
      },
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-overview-title-takes-redesign-type|book-keys-take-redesign-measures|chart-order-strip-drawn-over-plot|chart-volume-word-carries-its-figure-as-s01|column-heading-drags-its-column|desk-keys-take-redesign-measures|desk-lists-match-redesign|desk-own-palette|gallery-alerts-chart-menus-take-redesign-measures|ladder-panel-size-stepper-uncovered|ladder-panel-takes-redesign-measures|link-square-key-opens-link-groups|options-chain-asset-scanner-take-redesign-sizes|order-ticket-over-desk-drawn-as-redesign|orders-positions-sliders-key-in-head|panel-head-grip-moves-panel-as-redesign|panel-titles-one-distance-under-head|panel-words-start-12-in|recent-orders-heads-bold-market-full-arrow|scanner-sections-headlines-take-redesign|status-pill-watchlist-name-account-change-take-redesign-type|still-keys-headlines-take-redesign-parity|watchlist-head-and-list-take-s01|every-menu-key|filled-toast|ctrl-k|summit|desk-workspace|widget)' > lab/checks.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
     },
     {
      "if": "always()",
      "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
      "with": {
       "name": "lab-5",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "test-6": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {
+      "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
+      "INTAFACED_BETA_VOLT_ONLY": "0",
+      "PERPS_FIT_SHARD": "6/8"
+     },
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-6",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "test-7": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {
+      "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
+      "INTAFACED_BETA_VOLT_ONLY": "0",
+      "PERPS_FIT_SHARD": "7/8"
+     },
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-7",
+      "path": "lab",
+      "retention-days": 3,
+      "if-no-files-found": "ignore"
+     }
+    }
+   ]
+  },
+  "test-8": {
+   "runs-on": "ubuntu-24.04",
+   "timeout-minutes": 15,
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+     "with": {
+      "fetch-depth": 1,
+      "persist-credentials": false
+     }
+    },
+    {
+     "uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
+    },
+    {
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version-file": ".node-version",
+      "cache": "pnpm"
+     }
+    },
+    {
+     "uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+     "with": {
+      "path": ".turbo/cache",
+      "key": "turbo-main-${{ runner.os }}-none",
+      "restore-keys": "turbo-main-${{ runner.os }}-"
+     }
+    },
+    {
+     "run": "pnpm install --frozen-lockfile --filter @intafaced/customer... --filter ."
+    },
+    {
+     "uses": "./.github/actions/browser"
+    },
+    {
+     "name": "Packages",
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm turbo run build --filter='@intafaced/customer^...' --output-logs=errors-only > lab/packages.log 2>&1 || { tail -40 lab/packages.log; exit 1; }"
+    },
+    {
+     "name": "Run",
+     "env": {
+      "PERPS_FIT_SHOTS": "${{ github.workspace }}/lab/shots",
+      "INTAFACED_BETA_VOLT_ONLY": "0",
+      "PERPS_FIT_SHARD": "8/8"
+     },
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\npnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --workers=4 'desk-fit/(account-|book-keys-take|chart-order-strip-drawn|chart-volume-word|chart-line-labels-space|column-heading-drags|column-holds-still|ctrl-k-opens-desk-market-search|desk-keys-take-redesign-measures|desk-lists-match|desk-own-palette|every-menu-key-and-tab-list|filled-toast-drawn|first-open-position|flatten-all-clear|focus-in-positions|gallery-alerts-chart|history-|ladder-panel-size|ladder-panel-takes|link-square-key|options-chain-asset-scanner|order-ticket-over-desk-drawn|orders-positions-sliders|panel-head-grip|panel-titles-one-distance|panel-words-start-12-in|panel-keys-whole|positions-|position-|privacy-mode|table-columns-show-whole|recent-orders-heads|scanner-|spot-|status-pill-watchlist|still-keys-headlines-take-redesign-parity|summit-account-and-entry|tab-positions-panel|turn-wheel|watchlist-)' > lab/checks.log 2>&1"
+    },
+    {
+     "if": "always()",
+     "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+     "with": {
+      "name": "lab-8",
       "path": "lab",
       "retention-days": 3,
       "if-no-files-found": "ignore"
