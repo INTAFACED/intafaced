@@ -61,9 +61,7 @@ for (const [width, height] of [
     const place = buy.getByRole('button', { name: 'Buy PURR', exact: true });
     await expect(place, 'the key that places the order needs no scrolling').toBeInViewport({ ratio: 1 });
     await expect(panelOf(page, 'account').first().locator('[data-asset="USDC"] [data-cell="free"]')).toBeInViewport({ ratio: 1 });
-    await expect(page.locator('.sm-market').getByText(/^Retail price improvement/), 'the strip cuts none of its notes').toBeInViewport({
-      ratio: 1,
-    });
+    await expect(page.getByRole('main').getByText(/Retail price improvement/), 'nothing the venue never offers').toHaveCount(0);
     await expect(page.locator('.sm-market').getByTestId('dk-analytics-link')).toBeInViewport({ ratio: 1 });
 
     const blotter = panelOf(page, 'positions').first();

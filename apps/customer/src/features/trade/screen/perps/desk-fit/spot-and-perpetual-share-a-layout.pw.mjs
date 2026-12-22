@@ -58,6 +58,16 @@ async function openMixed(page, own, other, path) {
   return moneyCalls;
 }
 
+const rowsTooClose = (page) =>
+  page.locator('section.pd-panel[data-type="order-entry"] .pdt-fields').evaluate((fields) => {
+    const rows = [...fields.children].map((row) => ({ says: row.textContent.trim().slice(0, 24), box: row.getBoundingClientRect() }));
+    const drawn = rows.filter(({ box }) => box.height > 1);
+    return drawn
+      .slice(1)
+      .map(({ says, box }, i) => ({ says, gap: Math.round(box.top - drawn[i].box.bottom) }))
+      .filter(({ gap }) => gap < 3);
+  });
+
 // Catches: a second widget in a spot layout falling back to the spot market, and its Long key trading the spot market.
 test('a spot layout holds a perpetual chart: each trades its own market, on its own ticket, and nothing is reviewed or sent', async ({
   page,
@@ -65,6 +75,11 @@ test('a spot layout holds a perpetual chart: each trades its own market, on its 
   test.setTimeout(180_000);
   const moneyCalls = await openMixed(page, SPOT, PERP, `/trade/spot/${SPOT}`);
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/mixed-spot-1440.png` });
+  expect(await rowsTooClose(page), 'the ticket’s rows keep their distance in a mixed layout').toEqual([]);
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await expect.poll(() => rowsTooClose(page), { message: 'and in its narrowest tile' }).toEqual([]);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/mixed-spot-1100.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(chartOf(page, SPOT).getByTestId('perps-chart-long')).toHaveText('Buy');
   await expect(chartOf(page, PERP).getByTestId('perps-chart-long')).toHaveText('Long');
 

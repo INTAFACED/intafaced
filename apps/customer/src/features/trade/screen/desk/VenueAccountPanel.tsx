@@ -204,7 +204,13 @@ export function VenueAccountPanel({
   );
 }
 
-export function VenueWalletRow({ fold = null }: { fold?: { name: string; note: string } | null }) {
+export function VenueWalletRow({
+  fold = null,
+  tone = 'primary',
+}: {
+  fold?: { name: string; note: string } | null;
+  tone?: 'primary' | 'secondary';
+}) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const wallet = useWallet();
@@ -257,12 +263,7 @@ export function VenueWalletRow({ fold = null }: { fold?: { name: string; note: s
       ) : (
         <p>
           {wallet.wallets.map((entry) => (
-            <Button
-              tone="primary"
-              key={entry.info.uuid}
-              disabled={wallet.status === 'connecting'}
-              onClick={() => void wallet.connect(entry)}
-            >
+            <Button tone={tone} key={entry.info.uuid} disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
               {v('Connect wallet', { name: entry.info.name })}
             </Button>
           ))}

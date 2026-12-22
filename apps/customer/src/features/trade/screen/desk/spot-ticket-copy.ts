@@ -23,6 +23,16 @@ export const spotTicketCopy = defineCopy('trade.desk.spot-ticket', {
   'One click held': 'One click can’t send this order, so check it here first.',
   Account: 'Spot',
   'About wallet': 'Wallet',
+  'Perpetual positions': {
+    one: 'You hold {count} perpetual position. See it on Perpetuals',
+    other: 'You hold {count} perpetual positions. See them on Perpetuals',
+  },
+  'Orders show here': 'Your open orders show here.',
+  'Fills show here': 'Your fills show here.',
+  'Orders reading': 'Reading your open orders…',
+  'Fills reading': 'Reading your fills…',
+  'No orders on market': 'No open {asset} orders.',
+  'No fills on market': 'You don’t have any {asset} fills.',
   Asset: 'Asset',
   'Cash held': '{asset} in your venue account',
 });

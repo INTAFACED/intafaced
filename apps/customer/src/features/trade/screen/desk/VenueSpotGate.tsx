@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { betaRooms } from '../../../../app/beta-volt';
 import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navigation';
 import { useResource } from '../../../../shared/resource';
@@ -7,7 +7,10 @@ import { navigate } from '../../../../app/location';
 import type { VenueMode } from '../../use-venue-mode';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
-import { VenueFrame, useOwner, useVenueApi } from '../../venue/VenueKit';
+import { useAppProduct } from '@intafaced/ui/product';
+import { useVenueMarketStates, useVenueTickers } from '../../../../data';
+import { VenueFrame, VenueOwnerContext, useOwner, useVenueApi } from '../../venue/VenueKit';
+import { UnverifiedContext, publicMarkets } from '../../venue/public-reads';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
@@ -71,6 +74,66 @@ function SpotDeskSession({ status, children }: { status: VenueUp; children: Reac
   );
 }
 
+function SpotDeskLoading() {
+  const v = venueCopy.useCopy().t;
+  const d = deskCopy.useCopy().t;
+  return (
+    <div data-testid="if-desk" data-venue="on">
+      <DeskTemplate
+        title={d('Spot desk')}
+        description={v('Reading markets')}
+        mode="pro"
+        state={{ kind: 'loading' }}
+        instrument={null}
+        chart={null}
+        ticket={null}
+      />
+    </div>
+  );
+}
+
+const ORDER_FORM = { orderTypes: ['limit', 'market'], timeInForce: ['GTC', 'IOC', 'ALO'] } satisfies Partial<VenueMarket>;
+
+function UnverifiedSpotDesk({
+  status,
+  symbol,
+  fromMenu,
+  addressOf,
+}: {
+  status: VenueUp;
+  symbol: string;
+  fromMenu: boolean;
+  addressOf: (market: VenueMarket | undefined) => string | null;
+}) {
+  const states = useVenueMarketStates();
+  const tickers = useVenueTickers();
+  const listed = states.status === 'ready' ? states.data : null;
+  const prices = tickers.status === 'ready' ? tickers.data : null;
+  const markets = useMemo(
+    () => (listed ? publicMarkets(listed, prices).map((m) => (m.kind === 'spot' ? { ...m, ...ORDER_FORM } : m)) : []),
+    [listed, prices],
+  );
+  const market = pickVenueSpotMarket(markets, symbol, fromMenu);
+  useWhenSet(addressOf(market), (to) => navigate(to, true));
+  if (states.status === 'loading') return <SpotDeskLoading />;
+  if (!market) return <VenueVerifyDesk status={status} symbol={symbol} />;
+  return (
+    <VenueOwnerContext.Provider value={null}>
+      <UnverifiedContext.Provider value="verify">
+        <SpotWorkspace status={status} market={market} markets={markets} />
+      </UnverifiedContext.Provider>
+    </VenueOwnerContext.Provider>
+  );
+}
+
+function SpotWorkspace({ status, market, markets }: { status: VenueUp; market: VenueMarket; markets: readonly VenueMarket[] }) {
+  return (
+    <SpotDeskSession status={status}>
+      <DeskShell list="spot">{() => <VenueSpotDesk status={status} market={market} markets={markets} frame={summitDeskFrame} />}</DeskShell>
+    </SpotDeskSession>
+  );
+}
+
 export function VenueSpotGate({
   mode,
   pair,
@@ -87,6 +150,7 @@ export function VenueSpotGate({
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
+  const desktop = useAppProduct() === 'desktop';
   const markets = useResource(
     (signal) => venue.markets(signal),
     'venue-markets',
@@ -109,24 +173,19 @@ export function VenueSpotGate({
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>
-        <VenueVerifyDesk status={mode.status} symbol={market?.symbol ?? symbol} />
+        {desktop ? (
+          <UnverifiedSpotDesk
+            status={mode.status}
+            symbol={symbol}
+            fromMenu={fromMenu}
+            addressOf={(listed) => settledAddress(listed, symbol, search, bare)}
+          />
+        ) : (
+          <VenueVerifyDesk status={mode.status} symbol={symbol} />
+        )}
       </VenueFrame>
     );
-  if (choice === 'loading') {
-    return (
-      <div data-testid="if-desk" data-venue="on">
-        <DeskTemplate
-          title={d('Spot desk')}
-          description={v('Reading markets')}
-          mode="pro"
-          state={{ kind: 'loading' }}
-          instrument={null}
-          chart={null}
-          ticket={null}
-        />
-      </div>
-    );
-  }
+  if (choice === 'loading') return <SpotDeskLoading />;
   if (choice === 'down' || !market || !mode.status.available) {
     const failure = r.status === 'failed' ? r.failure : null;
     const body = !mode.status.available
@@ -159,16 +218,9 @@ export function VenueSpotGate({
       </div>
     );
   }
-  const up = mode.status;
   return (
     <VenueFrame mode={mode}>
-      <SpotDeskSession status={up}>
-        <DeskShell list="spot">
-          {() => (
-            <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={summitDeskFrame} />
-          )}
-        </DeskShell>
-      </SpotDeskSession>
+      <SpotWorkspace status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
     </VenueFrame>
   );
 }
