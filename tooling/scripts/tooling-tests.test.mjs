@@ -1,15 +1,95 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { RUN_CONTEXT, runFiles } from './tooling-tests.mjs';
+import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
+import {
+  NEEDS_BUILD,
+  RUN_CONTEXT,
+  failedTests,
+  failureSummary,
+  parseShard,
+  runFiles,
+  runsFirst,
+  shardFiles,
+  testFiles,
+} from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
+
+const REPLAY_2334D99 = `TAP version 13
+# Subtest: the longer stop line is still a refusal, so the tick still stops and is never retried
+ok 5 - the longer stop line is still a refusal, so the tick still stops and is never retried
+  ---
+  duration_ms: 0.084334
+  type: 'test'
+  ...
+# node:internal/modules/run_main:107
+#     triggerUncaughtException(
+#     ^
+# AssertionError [ERR_ASSERTION]: a response wait set up before a goto or reload, which the old page can answer; read it with responseAfterNavigation (navigation.mjs) instead:
+# apps/customer/tests/real-app/J-merchant-01-settings.pw.mjs:99 (viewerPrefsRead)
+# + actual - expected
+# + [
+# +   'apps/customer/tests/real-app/J-merchant-01-settings.pw.mjs:99 (viewerPrefsRead)'
+# + ]
+# - []
+#     at file:///repo/tooling/scripts/journey-navigation.test.mjs:85:8
+#     at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+# Node.js v26.3.1
+# Subtest: tooling/scripts/journey-navigation.test.mjs
+not ok 6 - tooling/scripts/journey-navigation.test.mjs
+  ---
+  duration_ms: 99.728709
+  type: 'test'
+  location: '/repo/tooling/scripts/journey-navigation.test.mjs:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..6
+# tests 6
+# pass 5
+# fail 1
+# cancelled 0
+`;
+
+test('replay of CI run 43623577056: the failed file and its rule come first, with the journey line it names', () => {
+  const failed = failedTests(REPLAY_2334D99);
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].name, 'tooling/scripts/journey-navigation.test.mjs');
+  assert.match(failed[0].error[0], /^AssertionError \[ERR_ASSERTION\]: a response wait set up before a goto or reload/);
+  assert.ok(failed[0].error.includes('apps/customer/tests/real-app/J-merchant-01-settings.pw.mjs:99 (viewerPrefsRead)'));
+  assert.ok(failed[0].error.length <= 8);
+  const summary = failureSummary(failed);
+  assert.match(summary, /^FAILED TOOLING TESTS \(1\)/);
+  assert.match(summary, /✖ tooling\/scripts\/journey-navigation\.test\.mjs\n/);
+  assert.doesNotMatch(summary, /triggerUncaughtException/);
+});
+
+test("gates.mjs keeps a gate's whole output: the tooling tests' TAP is over execFileSync's default 1 MB", async () => {
+  const { GATE_OUTPUT_MAX } = await import('../ci/gates.mjs');
+  assert.ok(GATE_OUTPUT_MAX >= 64 * 1024 * 1024);
+  const { runGate } = await import('../ci/gates.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-output-'));
+  try {
+    const big = join(dir, 'big.mjs');
+    writeFileSync(big, "process.stdout.write('x'.repeat(2 * 1024 * 1024) + '\\nnot ok 1 - the last line\\n');\nprocess.exitCode = 1;\n");
+    const r = await runGate({ id: 'big', script: relative(process.cwd(), big) });
+    assert.equal(r.ok, false);
+    assert.ok(r.output.length > 2 * 1024 * 1024, `the runner kept ${r.output.length} bytes`);
+    assert.match(r.output, /not ok 1 - the last line\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 const plant = (files) => {
   const dir = mkdtempSync(join(tmpdir(), 'tooling-tests-'));
@@ -30,6 +110,53 @@ test("past the whole run's limit, the files not started are not run, and say so"
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a file marked first starts before the unmarked files, in place of name order', async () => {
+  const dir = plant({ 'a.test.mjs': logged('a', 50), 'b.test.mjs': logged('b', 50), 'c.test.mjs': logged('c', 50) });
+  try {
+    const rs = await runFiles(['a.test.mjs', 'b.test.mjs', 'c.test.mjs'], { cwd: dir, env, first: ['c.test.mjs'], atOnce: 1 });
+    assert.deepEqual(
+      rs.map((r) => r.file),
+      ['a.test.mjs', 'b.test.mjs', 'c.test.mjs'],
+      'results keep the order of files',
+    );
+    const starts = readFileSync(join(dir, 'log'), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((l) => l.startsWith('start'));
+    assert.deepEqual(starts, ['start c', 'start a', 'start b']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file stopped at its own limit is not named as stopped by the run', async () => {
+  const dir = plant({ 'slow.test.mjs': logged('slow', 3000) });
+  try {
+    const [slow] = await runFiles(['slow.test.mjs'], { cwd: dir, env, atOnce: 1, fileTimeoutMs: 500, timeoutMs: 60_000 });
+    assert.equal(slow.timedOut, true);
+    assert.equal(slow.runLimit, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file starts first only by its own mark in its first lines; the slowest files carry it', () => {
+  const mark = ['// tooling-tests', 'first. It takes about 95 s.'].join(': ');
+  assert.equal(runsFirst(`${mark}\nimport test from 'node:test';\n`), true);
+  assert.equal(runsFirst(`${'\n'.repeat(20)}${mark}\n`), false);
+  assert.equal(runsFirst(`const s = '${mark}';\n`), false);
+  const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  for (const f of ['tooling/ci/look-gate/look-gate.test.mjs']) assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
+  assert.deepEqual(parseShard(['--shard', '2/4']), { index: 2, total: 4 });
+  assert.equal(parseShard([]), null);
+  assert.throws(() => parseShard(['--shard', '0/4']));
+  assert.throws(() => parseShard(['--shard', '5/4']));
+  const all = testFiles();
+  const sharded = [1, 2, 3, 4].map((i) => shardFiles(all, i, 4, { first: marked }));
+  assert.deepEqual(sharded.flat().sort(), all, '4 shards partition testFiles() disjointly with zero drops');
+  assert.equal(new Set(sharded.flat()).size, all.length, 'no tooling test runs in two shards');
 });
 
 test("end to end: no test file sees the run's branch or event, so a beta/ pull request's run judges like main's", () => {
@@ -60,5 +187,40 @@ test("end to end: no test file sees the run's branch or event, so a beta/ pull r
     assert.match(r.stdout, /tooling tests: 2 passed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const localImports = (file, seen = new Set()) => {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  for (const [, spec] of readFileSync(join(ROOT, file), 'utf8').matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+\.m?js)'/g))
+    localImports(
+      relative(ROOT, join(ROOT, dirname(file), spec))
+        .split('\\')
+        .join('/'),
+      seen,
+    );
+  return seen;
+};
+
+test('each NEEDS_BUILD file names a built output, and a change to it or what it reads builds that output', () => {
+  const files = Object.keys(NEEDS_BUILD);
+  assert.ok(files.length > 0);
+  assert.ok(
+    files.every((f) => !testFiles().includes(f)),
+    'a NEEDS_BUILD file also runs unbuilt in the Doctrine gates',
+  );
+  const read = { 'tooling/lint/deep-entries.test.mjs': ['tooling/lint/oxlint-plugin-garden/deep-entries.json'] };
+  for (const [file, out] of Object.entries(NEEDS_BUILD)) {
+    const ws = /^((?:apps|packages|services)\/[^/]+)\/dist\/[^/]/.exec(out)?.[1];
+    assert.ok(ws, `${file}: ${out} is not inside a workspace's dist/`);
+    assert.ok(JSON.parse(readFileSync(join(ROOT, ws, 'package.json'), 'utf8')).scripts?.build, `${ws} has no build script`);
+    const inputs = [...localImports(file), ...(read[file] ?? [])];
+    assert.ok(inputs.length > 1, `${file} imports none of its own tooling`);
+    for (const changed of inputs) {
+      const flags = classify([changed]);
+      const builds = flags.full || (flags.affected && buildFilters([changed], readEdges([changed]), 'BASE').includes(`./${ws}`));
+      assert.ok(builds, `a change to ${changed} does not build ${ws}, so CI never runs ${file} on it`);
+    }
   }
 });

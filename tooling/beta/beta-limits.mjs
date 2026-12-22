@@ -4,9 +4,9 @@ import { backupLimit } from './beta-backup.mjs';
 
 export const FUNDER_WARN_TESTERS = 5;
 /** External: Hyperliquid's request weight limit per minute for one IP (docs: rate limits). */
-const VENUE_WEIGHT_LIMIT = 1200;
-const VENUE_WARN_SHARE = 0.8;
-const SEATS_WARN_SHARE = 0.8;
+export const VENUE_WEIGHT_LIMIT = 1200;
+export const VENUE_WARN_SHARE = 0.8;
+export const SEATS_WARN_SHARE = 0.8;
 const MINUTE_MS = 60_000;
 const VENUE_PEAK_MINUTES = 10;
 const LOG_TAIL_BYTES = 256 * 1024;
@@ -15,7 +15,7 @@ const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 
 const WALLET_OUTCOME_WINDOW_MS = 60 * MINUTE_MS;
 
-function walletOutcomes(text) {
+export function walletOutcomes(text) {
   const out = [];
   for (const raw of String(text ?? '').split('\n')) {
     if (!raw.includes('protocol.embedded_provider_outcome')) continue;
@@ -33,7 +33,7 @@ function walletOutcomes(text) {
   return out;
 }
 
-function walletProviderLimit({ provider = 'turnkey', outcomes, now = Date.now() } = {}) {
+export function walletProviderLimit({ provider = 'turnkey', outcomes, now = Date.now() } = {}) {
   const name = 'wallet-provider';
   const where = provider === 'test' ? 'new wallets at the TEST provider on this box; ' : '';
   const unreadNote =
@@ -87,7 +87,7 @@ function lastPaidSignatures(text) {
   return last;
 }
 
-function paidSignaturesLimit({ last, ceiling, provider = 'turnkey', now = Date.now() }) {
+export function paidSignaturesLimit({ last, ceiling, provider = 'turnkey', now = Date.now() }) {
   const name = 'paid-signatures';
   const month = new Date(now).toISOString().slice(0, 7);
   if (last === undefined)
@@ -118,7 +118,7 @@ export function funderLimit({ funder, free, error = null }) {
   };
 }
 
-function venueMinutes(text) {
+export function venueMinutes(text) {
   const out = [];
   for (const raw of String(text ?? '').split('\n')) {
     if (!raw.includes('hl.venue_weight_minute')) continue;
@@ -135,7 +135,7 @@ function venueMinutes(text) {
   return out;
 }
 
-function venueLimit({ minutes, now = Date.now() }) {
+export function venueLimit({ minutes, now = Date.now() }) {
   const name = 'venue-weight';
   if (!minutes) return { name, state: 'unread', line: 'venue weight: unread: the stack has no test-venue.log' };
   const warnAt = Math.ceil(VENUE_WEIGHT_LIMIT * VENUE_WARN_SHARE);
@@ -156,7 +156,7 @@ function venueLimit({ minutes, now = Date.now() }) {
   };
 }
 
-function seatsLimit({ seen, limit }) {
+export function seatsLimit({ seen, limit }) {
   const name = 'login-seats';
   if (!limit)
     return {
@@ -210,7 +210,7 @@ function lineTime(line) {
   return Number.isFinite(t) ? t : null;
 }
 
-function tailSince(file, since, { chunk = LOG_CHUNK_BYTES, max = PROTOCOL_LOG_MAX_BYTES } = {}) {
+export function tailSince(file, since, { chunk = LOG_CHUNK_BYTES, max = PROTOCOL_LOG_MAX_BYTES } = {}) {
   let fd;
   try {
     fd = fs.openSync(file, 'r');

@@ -254,7 +254,7 @@ function giftDoor(ctx) {
   };
 }
 
-async function reportGifts({ gates, files, door = giftDoor, log = (l) => console.log(l) }) {
+export async function reportGifts({ gates, files, door = giftDoor, log = (l) => console.log(l) }) {
   const reported = readJson(files.testnetReported, {});
   const due = giftReports(readTestnet(files.testnet), reported);
   if (due.length === 0) return;

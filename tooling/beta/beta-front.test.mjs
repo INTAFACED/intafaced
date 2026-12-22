@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, viewerFromAccess, viewerToken } from './beta-front.mjs';
+import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
 import { contractRecords } from '../scripts/contract-records.mjs';
@@ -25,6 +25,18 @@ test("Cloudflare Access's token never reaches the stack; the app's own cookies d
   assert.equal(h['cf-access-jwt-assertion'], undefined);
   assert.equal(h.cookie, 'ifc_rt=r');
   assert.equal(appRequestHeaders({ cookie: 'CF_Authorization=jwt' }).cookie, undefined);
+});
+
+test('hop-by-hop headers are dropped, except on a WebSocket handshake', () => {
+  assert.equal(appRequestHeaders({ connection: 'keep-alive', upgrade: 'websocket' }).upgrade, undefined);
+  assert.equal(appRequestHeaders({ connection: 'Upgrade', upgrade: 'websocket' }, { upgrade: true }).upgrade, 'websocket');
+});
+
+test('a Location on the loopback origin points at the public origin; others stay', () => {
+  assert.equal(publicLocation('http://localhost:6210/home'), `${PUBLIC_ORIGIN}/home`);
+  assert.equal(publicLocation('http://127.0.0.1:6210'), PUBLIC_ORIGIN);
+  assert.equal(publicLocation('https://evil.example/x'), 'https://evil.example/x');
+  assert.equal(publicLocation('http://localhost:62100/x'), 'http://localhost:62100/x');
 });
 
 test("the mailbox's viewer comes from the Access token's email; without a token there is no viewer", () => {
@@ -367,6 +379,143 @@ test("a sign-up with any address but the viewer's TEST address or own Access ema
   }
 });
 
+test("the front names when the viewer's account changed, and an open tab reloads once when it moves", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT } = await import('./beta-front.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-changed-'));
+  const changedFile = path.join(dir, 'changed.json');
+  const alice = viewerToken('alice@gmail.com');
+  fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
+  const front = frontApp({ upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const state = (headers = {}) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: '/__beta/state', headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+        })
+        .on('error', reject);
+    });
+  try {
+    assert.deepEqual(await state({ cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` }), {
+      hold: null,
+      changed: '2026-11-28T01:00:00.000Z',
+    });
+    assert.deepEqual(await state({ cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}` }), { hold: null, changed: null });
+    assert.deepEqual(await state(), { hold: null, changed: null });
+  } finally {
+    front.close();
+  }
+
+  const run = (answers, edits = []) => {
+    let reloads = 0;
+    let tick = null;
+    let i = 0;
+    const sandbox = {
+      document: { querySelectorAll: () => edits },
+      addEventListener: (type, fn) => {
+        if (type === 'input') for (const target of edits) fn({ target });
+      },
+      fetch: async () => ({ json: async () => answers[Math.min(i++, answers.length - 1)] }),
+      setInterval: (fn, ms) => {
+        if (ms === 15000) tick = fn;
+        return ms;
+      },
+      clearInterval: () => (tick = null),
+      location: { reload: () => reloads++ },
+    };
+    vm.runInNewContext(WATCH_SCRIPT, sandbox);
+    return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
+  };
+  const asked = [];
+  const on = {};
+  let look = null;
+  vm.runInNewContext(WATCH_SCRIPT, {
+    document: { querySelectorAll: () => [] },
+    addEventListener: (type, fn) => (on[type] ??= []).push(fn),
+    fetch: async (url) => (asked.push(url), { json: async () => ({ hold: null, changed: null }) }),
+    setInterval: (fn, ms) => (ms === 15000 && (look = fn), ms),
+    clearInterval: () => {},
+    location: { reload: () => {} },
+  });
+  await look();
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    for (const fn of on[type]) fn({ target: {} });
+    await look();
+    await look();
+  }
+  const idle = '/__beta/state';
+  const touched = `${idle}?used=1`;
+  assert.deepEqual(
+    asked,
+    [idle, idle, touched, idle, touched, idle, touched, idle],
+    'a tap, key or scroll is told once, with the next look',
+  );
+  const quiet = run([{ hold: null, changed: null }]);
+  for (let n = 0; n < 3; n++) await quiet.tick();
+  await quiet.settle();
+  assert.equal(quiet.reloads(), 0, 'nothing changed: no reload');
+  const approved = run([
+    { hold: null, changed: null },
+    { hold: null, changed: null },
+    { hold: null, changed: '2026-11-28T01:00:00.000Z' },
+  ]);
+  await approved.settle();
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 0);
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 1, 'approved or funded: one reload');
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 1, 'and only one');
+  const fields = [{ value: 'unsaved note' }];
+  const editing = run(
+    [
+      { hold: null, changed: null },
+      { hold: null, changed: 'funded' },
+    ],
+    fields,
+  );
+  await editing.settle();
+  await editing.tick();
+  assert.equal(editing.reloads(), 0, 'a routine funding update must not destroy a draft');
+  fields.length = 0;
+  await editing.tick();
+  assert.equal(editing.reloads(), 1, 'leaving the editor lets the pending update through');
+  const held = run(
+    [
+      { hold: null, changed: null },
+      { hold: 'updating', changed: null },
+    ],
+    [{ value: 'draft' }],
+  );
+  await held.settle();
+  await held.tick();
+  assert.equal(held.reloads(), 1, 'a mandatory hold takes precedence over edits');
+  const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
+  await loadedAfter.settle();
+  await loadedAfter.tick();
+  await loadedAfter.settle();
+  assert.equal(loadedAfter.reloads(), 0, 'a page loaded after the change is already current');
+  const updating = run([
+    { hold: null, changed: null },
+    { hold: 'updating', changed: null },
+  ]);
+  await updating.settle();
+  await updating.tick();
+  await updating.settle();
+  assert.equal(updating.reloads(), 1, 'the beta updating still reloads onto its page');
+});
+
 const ADDRESS_FIELD = /(^|[a-z])(email|Email)$|^identifier$/;
 const NOT_OWN = new Set(['scope', 'service']);
 
@@ -528,6 +677,142 @@ test("every address-taking identity call is refused at the front for any address
   }
 });
 
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; only a touched page marks the viewer seen', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT, BEACON_PATH, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-events-'));
+  const eventsFile = path.join(dir, 'front-events.log');
+  const seenFile = path.join(dir, 'seen.json');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const token = viewerToken('alice@gmail.com');
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      if (req.url.startsWith('/api/identity/trpc/auth.signUpFinish')) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return void res.end(
+          '{"error":{"message":"boom","code":-32603,"data":{"code":"INTERNAL_SERVER_ERROR","appCode":"identity.signup_failed"}}}',
+        );
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+  });
+  const upPort = await listen(upstream);
+  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const port = await listen(front);
+  const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: p,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...(cookie ? { cookie } : {}),
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  try {
+    assert.equal(
+      await send('POST', '/api/identity/trpc/auth.signUpFinish?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
+      500,
+    );
+    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpFinish', { email: 'alice@work.example' }), 400);
+    assert.equal(await send('POST', '/api/identity/trpc/auth.me', {}), 200);
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'error',
+        message: 'TypeError: x is undefined at alice@gmail.com',
+        where: '/signup?email=a@b.c',
+      }),
+      204,
+    );
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'rejection',
+        message: 'ResizeObserverLoopError: bad code 482913 for session eyJhbGciOiJIUzI1NiJ9abc_-',
+        where: '/',
+      }),
+      204,
+    );
+    assert.equal(await send('POST', BEACON_PATH, 'not json'), 400);
+    assert.equal(await send('POST', BEACON_PATH, { kind: 'error', message: 'no viewer' }, null), 403, 'no Access token, no beacon');
+
+    const events = readFrontEvents(eventsFile);
+    assert.deepEqual(
+      events.map(({ time: _t, ...e }) => e),
+      [
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpFinish', status: 500, code: 'identity.signup_failed' },
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpFinish', status: 400, code: 'beta.signup_address_not_yours' },
+        { msg: FRONT_EVENT.client, viewer: token, kind: 'error', message: 'TypeError: x is undefined at <address>', where: '/signup' },
+        {
+          msg: FRONT_EVENT.client,
+          viewer: token,
+          kind: 'rejection',
+          message: 'ResizeObserverLoopError: bad code <code> for session <secret>',
+          where: '/',
+        },
+      ],
+    );
+    assert.ok(events.every((e) => Number.isFinite(e.time)));
+    assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
+    assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
+    await send('GET', '/__beta/state');
+    assert.equal(fs.existsSync(seenFile), false, 'a tab nobody touches asks every 15 s, and marks nobody');
+    await send('GET', '/__beta/state?used=1');
+    assert.ok(
+      Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
+      'a touch marks the viewer seen',
+    );
+  } finally {
+    front.close();
+    upstream.close();
+  }
+
+  const beacons = [];
+  const listeners = {};
+  const sandbox = {
+    fetch: async () => ({ json: async () => ({ hold: null, changed: null }) }),
+    setInterval: () => 1,
+    clearInterval: () => {},
+    location: { reload: () => {}, origin: 'https://beta.intafaced.com', pathname: '/trade' },
+    navigator: { sendBeacon: (url, body) => beacons.push({ url, body: JSON.parse(body) }) },
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(WATCH_SCRIPT, sandbox);
+  listeners.error({ message: 'Uncaught TypeError: boom', filename: 'https://beta.intafaced.com/assets/index.js', lineno: 3, colno: 9 });
+  listeners.error({ message: 'extension noise', filename: 'chrome-extension://abc/x.js' });
+  listeners.unhandledrejection({ reason: new Error('fetch failed') });
+  assert.deepEqual(
+    beacons.map((b) => [b.url, b.body.kind, b.body.message, b.body.where]),
+    [
+      [BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade'],
+      [BEACON_PATH, 'rejection', 'Error: fetch failed', '/trade'],
+    ],
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
 async function frontHarness(options = {}) {
   const http = await import('node:http');
   const { frontApp } = await import('./beta-front.mjs');
@@ -663,6 +948,108 @@ test('a revoked tester gets nothing from the front: no app, no call; everyone el
   }
 });
 
+test("the closing question: a tester's answer is kept by the front, read back, replaced by a new one, and counted", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, ANSWER_PATH } = await import('./beta-front.mjs');
+  const { moveCount, testerView, viewText } = await import('./beta-testers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-answers-'));
+  const answersFile = path.join(dir, 'answers.json');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const as = (claims) => `CF_Authorization=${jwt(claims)}`;
+  const alice = as({ email: 'alice@gmail.com' });
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => (res.writeHead(404), res.end()));
+  });
+  const front = frontApp({
+    upstream: await listen(upstream),
+    dir,
+    statusFile: '/nonexistent/status.json',
+    eventsFile: path.join(dir, 'front-events.log'),
+    seenFile: path.join(dir, 'seen.json'),
+    answersFile,
+  });
+  const port = await listen(front);
+  const send = (method, body, cookie = alice) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: ANSWER_PATH,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...(cookie ? { cookie } : {}),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const t = Buffer.concat(chunks).toString('utf8');
+            let json = null;
+            try {
+              json = JSON.parse(t);
+            } catch {}
+            resolve({ status: res.statusCode, json });
+          });
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  try {
+    assert.deepEqual((await send('GET')).json, { answer: null }, 'nothing kept before an answer');
+    assert.equal((await send('POST', { answer: 'maybe' })).status, 400, 'only yes, not-yet or no');
+    assert.equal((await send('POST', 'not json')).status, 400);
+    assert.equal((await send('POST', { answer: 'yes' }, null)).status, 403, 'no Access token, no answer');
+    assert.equal((await send('POST', { answer: 'not-yet', why: '  Fees first.\n Then  yes. ' })).status, 200);
+    let back = (await send('GET')).json;
+    assert.equal(back.answer, 'not-yet');
+    assert.equal(back.why, 'Fees first. Then yes.');
+    assert.equal((await send('POST', { answer: 'yes', why: 'x'.repeat(5000) })).status, 413, 'a body past the cap is refused');
+    assert.equal((await send('POST', { answer: 'yes', why: 'The fills.' })).status, 200);
+    back = (await send('GET')).json;
+    assert.deepEqual([back.answer, back.why], ['yes', 'The fills.'], 'a new answer replaces the first');
+    assert.ok(Date.parse(back.at) > Date.now() - 60_000);
+    assert.equal((await send('POST', { answer: 'no' }, as({ email: 'bob@gmail.com' }))).status, 200);
+    assert.equal((await send('POST', { answer: 'yes' }, as({ common_name: 'walk.access' }))).status, 200, "the agents' walk answers too");
+    assert.equal(fs.statSync(answersFile).mode & 0o777, 0o600);
+    assert.ok(!fs.readFileSync(answersFile, 'utf8').includes('@'), 'kept by viewer token, never an address');
+
+    const answers = JSON.parse(fs.readFileSync(answersFile, 'utf8'));
+    const move = moveCount(answers);
+    assert.deepEqual(move, { yes: 1, 'not-yet': 0, no: 1, answered: 2 });
+    const token = viewerToken('alice@gmail.com');
+    const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: `${token}.1@local-test.invalid`, createdAt: '2026-12-02T09:00:00Z' };
+    const rows = testerView({
+      users: [user],
+      tokens: new Set([token]),
+      granted: {},
+      testnet: [],
+      calls: new Map(),
+      now: Date.now(),
+      answers,
+    });
+    assert.deepEqual([rows[0].moveAnswer.answer, rows[0].moveAnswer.why], ['yes', 'The fills.']);
+    const text = viewText(rows, { callLines: 1, logFile: 'edge.log', move });
+    assert.match(text, /Would you move your trading here\? 2 answered: 1 yes, 0 not yet, 1 no/);
+    assert.match(text, /would move {3}yes .*: "The fills\."/);
+  } finally {
+    front.close();
+    upstream.close();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
 test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
   const { frontApp } = await import('./beta-front.mjs');
   assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile .*pass dir: /);
@@ -672,6 +1059,196 @@ test('under the test runner a front refuses the live beta folder and names the f
   );
   const front = frontApp({ dir: ownBetaDir() });
   assert.equal(typeof front.listen, 'function');
+});
+
+test("the tour: turned on and off by its cookie; the page gets tour.js only with it; its code is the viewer's own newest, never another's", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, tourScript, SITE_ORIGIN, TOUR_COOKIE } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-tour-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const alice = viewerToken('alice@gmail.com');
+  const bob = viewerToken('bob@x.io');
+  const soon = '2099-01-01T00:00:00.000Z';
+  const gone = '2020-01-01T00:00:00.000Z';
+  const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[
+      line('signup-code', `${alice}.tour1@local-test.invalid`, '111111'),
+      line('new-device-code', `${alice}.tour1@local-test.invalid`, '444444', gone),
+      line('signup-code', `${alice}.tour2@local-test.invalid`, '222222'),
+      line('signup-code', `${bob}.tour1@local-test.invalid`, '333333'),
+      line('new-device-code', `${bob}.tour1@local-test.invalid`, '555555'),
+      `LOCAL-TEST purpose=password-reset email=${alice}.tour2@local-test.invalid expires=${soon} link=completePasswordReset?code=666666`,
+    ].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const page = '<!doctype html><html><head><title>app</title></head><body></body></html>';
+  const seen = [];
+  const stack = http.createServer((req, res) => {
+    seen.push({ url: req.url, cookie: req.headers.cookie });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(page);
+  });
+  stack.listen(0, '127.0.0.1');
+  const front = frontApp({
+    upstream: await listening(stack),
+    mailUpstream: await listening(mailbox),
+    dir: ownBetaDir(),
+    statusFile: '/nonexistent/status.json',
+  }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (at, headers = {}) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: at, headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+  const aliceAccess = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`;
+  const on = `${TOUR_COOKIE}=1`;
+  const html = { accept: 'text/html' };
+  try {
+    const turnOn = await ask('/__tour/on', { cookie: aliceAccess });
+    assert.equal(turnOn.status, 302);
+    assert.equal(turnOn.headers.location, `${SITE_ORIGIN}/`, 'a new tester starts at the site');
+    assert.match(turnOn.headers['set-cookie'][0], /^intafaced_tour=1; Path=\/; Max-Age=604800; SameSite=Lax; Secure$/);
+    assert.equal((await ask('/__tour/on?next=%2Ftrade%3Fpair%3DBTC')).headers.location, `${PUBLIC_ORIGIN}/trade?pair=BTC`);
+    for (const odd of ['//evil.example/x', 'https://evil.example/', '/a/../b', '/\\evil.example'])
+      assert.equal((await ask(`/__tour/on?next=${encodeURIComponent(odd)}`)).headers.location, `${SITE_ORIGIN}/`, odd);
+    const turnOff = await ask('/__tour/off', { cookie: `${aliceAccess}; ${on}` });
+    assert.equal(turnOff.status, 302);
+    assert.match(turnOff.headers['set-cookie'][0], /^intafaced_tour=; Path=\/; Max-Age=0;/);
+    assert.equal(seen.length, 0, 'the stack never sees the switch');
+
+    const plain = await ask('/', { ...html, cookie: aliceAccess });
+    assert.equal(plain.text, page.replace('</head>', '<script src="/__beta/watch.js" defer></script></head>'));
+    const toured = await ask('/', { ...html, cookie: `${aliceAccess}; ${on}; ifc_rt=r` });
+    assert.equal(
+      toured.text,
+      page.replace('</head>', '<script src="/__beta/watch.js" defer></script><script src="/__tour/tour.js" defer></script></head>'),
+    );
+    assert.equal(seen.at(-1).cookie, 'ifc_rt=r', 'neither the Access token nor the tour cookie reaches the stack');
+    assert.ok(!(await ask('/', { ...html, cookie: on })).text.includes('tour.js'), 'no viewer, no tour');
+
+    const script = await ask('/__tour/tour.js', { cookie: `${aliceAccess}; ${on}` });
+    assert.equal(script.status, 200);
+    assert.match(script.headers['content-type'], /^text\/javascript/);
+    assert.equal(script.text, tourScript(alice));
+    assert.ok(script.text.includes(JSON.stringify(alice)) && !script.text.includes(bob));
+    const before = seen.length;
+    await ask('/__tour/tour.js', { cookie: aliceAccess });
+    await ask('/__tour/code?purpose=signup-code', { cookie: aliceAccess });
+    assert.deepEqual(
+      seen.slice(before).map((r) => r.url),
+      ['/__tour/tour.js', '/__tour/code?purpose=signup-code'],
+      'without the cookie both pass to the stack as today',
+    );
+
+    const code = async (purpose, headers = {}) => {
+      const r = await ask(`/__tour/code?purpose=${purpose}`, { cookie: `${aliceAccess}; ${on}`, ...headers });
+      return { status: r.status, body: JSON.parse(r.text) };
+    };
+    assert.deepEqual(await code('signup-code,login-code'), {
+      status: 200,
+      body: { purpose: 'signup-code', email: `${alice}.tour2@local-test.invalid`, code: '222222', expires: soon },
+    });
+    assert.deepEqual(await code('new-device-code'), { status: 404, body: { code: null } }, "her expired code is not answered; bob's never");
+    assert.deepEqual(await code('password-reset'), { status: 404, body: { code: null } }, 'only the codes a tour types');
+    assert.equal(
+      (await code('new-device-code', { [VIEWER_HEADER]: bob })).status,
+      404,
+      'a viewer header the caller sends is replaced by the Access viewer',
+    );
+    const bobs = await code('new-device-code', { cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}; ${on}` });
+    assert.equal(bobs.body.code, '555555', 'bob reads his own');
+    const noAccess = await ask('/__tour/code?purpose=signup-code', { cookie: on });
+    assert.equal(noAccess.status, 403, 'no Access token, no code');
+    assert.ok(!noAccess.text.includes('11111') && !noAccess.text.includes('22222'));
+  } finally {
+    for (const s of [front, mailbox, stack]) s.close();
+  }
+});
+
+test('the tour: each fresh browser and each Start over takes an address no earlier tour of that viewer used', async () => {
+  const vm = await import('node:vm');
+  const { tourScript } = await import('./beta-front.mjs');
+  const alice = viewerToken('alice@gmail.com');
+  const browser = (stored = {}, world = {}) => {
+    const items = new Map(Object.entries(stored));
+    const nodes = {};
+    const node = (id) => (nodes[id] ??= { textContent: '', onclick: null });
+    const root = { innerHTML: '', getElementById: node };
+    const page = {
+      localStorage: { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, String(v)) },
+      document: {
+        body: { appendChild() {} },
+        createElement: () => ({ attachShadow: () => root }),
+        querySelectorAll: () => [],
+      },
+      crypto: globalThis.crypto,
+      setInterval() {},
+      fetch: () => ({ catch: () => ({ finally: () => {} }) }),
+      location: { href: '' },
+      addEventListener() {},
+      Event: class {},
+      ...world,
+    };
+    const run = () => vm.runInNewContext(tourScript(alice), page);
+    run();
+    return {
+      address: () => node('a').textContent,
+      password: () => node('p').textContent,
+      again: () => node('again').onclick(),
+      run,
+      items,
+    };
+  };
+  const pattern = new RegExp(`^${alice}\\.tour[a-z0-9]+@local-test\\.invalid$`);
+  const firsts = Array.from({ length: 50 }, () => browser().address());
+  for (const a of firsts) assert.match(a, pattern);
+  assert.equal(new Set(firsts).size, firsts.length, 'two fresh browsers never start at the same address');
+  assert.ok(!firsts.includes(`${alice}.tour1@local-test.invalid`), 'never the first tour of the old counter');
+
+  const one = browser();
+  const first = one.address();
+  one.run();
+  assert.equal(one.address(), first, 'the same browser keeps its address across pages');
+  const seen = new Set([first]);
+  for (let i = 0; i < 20; i += 1) {
+    one.again();
+    one.run();
+    assert.ok(!seen.has(one.address()), 'Start over takes an address no earlier tour used');
+    seen.add(one.address());
+  }
+  assert.match(one.password(), /^Tour-[0-9a-f]{18}-Aa1$/, 'the chip still shows the password in use');
+
+  const still = {
+    Date: { now: () => 1_765_000_000_000 },
+    crypto: { getRandomValues: (b) => b.fill(7) },
+  };
+  const fast = browser({}, still);
+  const fastSeen = new Set([fast.address()]);
+  for (let i = 0; i < 20; i += 1) {
+    fast.again();
+    fast.run();
+    assert.match(fast.address(), pattern);
+    assert.ok(!fastSeen.has(fast.address()), `Start over ${i + 1} in the same millisecond takes an address no earlier tour used`);
+    fastSeen.add(fast.address());
+  }
+
+  const old = browser({ 'intafaced-tour': JSON.stringify({ n: 3, pw: 'Tour-0123456789abcdef01-Aa1', used: [] }) });
+  assert.equal(old.address(), `${alice}.tour3@local-test.invalid`, 'a browser mid-tour by the old counter keeps its account');
 });
 
 test('the join front serves the invitation site at join.intafaced.com, with the app front rewrites, and refuses any other host', async () => {
@@ -907,6 +1484,84 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
   }
 });
 
+// Catches: the page's beacon filing the browser's ResizeObserver loop notice as an app crash again (#14917); it is an
+// ordinary error event from the page's own address, so the origin filter, types and the #12399 test all let it through.
+test("#14917: the browser's ResizeObserver loop notice is no crash of the app's code, so the page's script sends no beacon for it", async () => {
+  const vm = await import('node:vm');
+  const { WATCH_SCRIPT, BEACON_PATH } = await import('./beta-front.mjs');
+  const beacons = [];
+  const listeners = {};
+  const sandbox = {
+    fetch: async () => ({ json: async () => ({ hold: null, changed: null }) }),
+    setInterval: () => 1,
+    clearInterval: () => {},
+    location: { reload: () => {}, origin: 'https://beta.intafaced.com', pathname: '/trade/futures' },
+    navigator: { sendBeacon: (url, body) => beacons.push({ url, body: JSON.parse(body) }) },
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(WATCH_SCRIPT, sandbox);
+  const page = 'https://beta.intafaced.com/trade/futures';
+  listeners.error({
+    message: 'ResizeObserver loop completed with undelivered notifications.',
+    filename: page,
+    lineno: 0,
+    colno: 0,
+    error: null,
+  });
+  listeners.error({ message: 'ResizeObserver loop limit exceeded', filename: page, lineno: 0, colno: 0, error: null });
+  listeners.error({ message: 'Uncaught TypeError: boom', filename: 'https://beta.intafaced.com/assets/index.js', lineno: 3, colno: 9 });
+  assert.deepEqual(
+    beacons.map((b) => [b.url, b.body.kind, b.body.message, b.body.where]),
+    [[BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade/futures']],
+  );
+});
+
+// Catches: an edit to the hold page's script that its CSP hash no longer allows, so the countdown and local time
+// silently never run in a browser; no type or lint reads a header against an inline script.
+test('while the beta updates, a page load gets the drawn hold page, read from the box, and its own CSP lets only its one script run (#15411)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { createHash } = await import('node:crypto');
+  const { frontApp } = await import('./beta-front.mjs');
+  const dir = ownBetaDir();
+  const statusFile = path.join(dir, 'status.json');
+  fs.writeFileSync(statusFile, JSON.stringify({ state: 'updating', phase: 'going-live', since: '2026-12-12T06:35:00Z', took: 250 }));
+  const front = frontApp({ upstream: 1, dir, statusFile, cacheMs: 0 });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  try {
+    const { status, headers, body } = await new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: '/money', headers: { host: 'beta.intafaced.com', accept: 'text/html' } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+    assert.equal(status, 503);
+    assert.match(body, /<h1 id="hold-title">Updating the beta<\/h1>/);
+    assert.match(body, /<li class="done">Built<\/li><li class="now" aria-current="step">Going live<\/li><li class="todo">Back<\/li>/);
+    assert.match(body, /<dt>Usually takes<\/dt><dd>About 4 minutes<\/dd>/);
+    assert.match(body, /<dt>Started<\/dt><dd><time datetime="2026-12-12T06:35:00.000Z" data-local>06:35 UTC<\/time><\/dd>/);
+    assert.match(body, /<svg class="lockup"/, "the app's own lockup, read from its file");
+    const scripts = [...body.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.equal(scripts.length, 1);
+    const allowed = `'sha256-${createHash('sha256').update(scripts[0]).digest('base64')}'`;
+    assert.match(String(headers['content-security-policy']), new RegExp(`script-src ${allowed.replace(/[+/]/g, '\\$&')};`));
+    assert.match(String(headers['content-security-policy']), /default-src 'none'/);
+    assert.match(body, /<body data-system="app">/, 'the mark every page of the app system carries');
+    assert.doesNotMatch(body, /class="testbar"/, 'no visible amber testbar strip on hold pages');
+    assert.match(body, /id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"/, 'keeps non-visual test marker');
+    const face = /@font-face\{font-family:'Manrope Variable';[^}]*url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/.exec(body)?.[1] ?? '';
+    assert.equal(Buffer.from(face, 'base64').subarray(0, 4).toString('latin1'), 'wOF2', "the app's own typeface travels inside the page");
+    assert.match(String(headers['content-security-policy']), /font-src data:;/, 'and the page may use it');
+  } finally {
+    front.close();
+  }
+});
+
 // Catches: ifc_rt and ifc_dk proxied to https://beta.intafaced.com without Secure because upstream sees loopback Host (#4973); preserves all cookie attributes, multiple Set-Cookie headers, logout clears, and loopback HTTP behavior.
 test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while preserving attributes, multiple headers, logout clear, and loopback HTTP (#4973)', async () => {
   const http = await import('node:http');
@@ -968,83 +1623,72 @@ test('public HTTPS beta responses mark upstream Set-Cookie headers Secure while 
   }
 });
 
-// Catches: the tour's code door answering without an Access token, trusting a viewer header the caller sends, or handing one
-// tester another's sign-in code; the #14902 test drives a different door (`/__beta/code`).
-test("the tour's code is the viewer's own newest, never another's; no Access token, no code", async () => {
+// Catches: the beta's own update going live (status "updating") stops the app, an open tab's auth.refresh then
+// finds nothing on the upstream port, and the front filed that declared hold as a tester's identity failure (#16069).
+test('an identity call the app drops while a hold is declared is not a tester failure; outside a hold it still is (#16069)', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
   const http = await import('node:http');
-  const { frontApp } = await import('./beta-front.mjs');
-  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const { frontApp, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  /** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */
+  const deadPort = 4;
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
-  const listening = (server) =>
-    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
-  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-tour-')));
-  fs.mkdirSync(paths.state, { recursive: true });
-  const alice = viewerToken('alice@gmail.com');
-  const bob = viewerToken('bob@x.io');
-  const soon = '2099-01-01T00:00:00.000Z';
-  const gone = '2020-01-01T00:00:00.000Z';
-  const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
-  fs.writeFileSync(
-    path.join(paths.state, 'email-outbox.log'),
-    `${[
-      line('signup-code', `${alice}.tour1@local-test.invalid`, '111111'),
-      line('new-device-code', `${alice}.tour1@local-test.invalid`, '444444', gone),
-      line('signup-code', `${alice}.tour2@local-test.invalid`, '222222'),
-      line('signup-code', `${bob}.tour1@local-test.invalid`, '333333'),
-      line('new-device-code', `${bob}.tour1@local-test.invalid`, '555555'),
-      `LOCAL-TEST purpose=password-reset email=${alice}.tour2@local-test.invalid expires=${soon} link=completePasswordReset?code=666666`,
-    ].join('\n')}\n`,
+  const refreshOn = async (state) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-hold-'));
+    const eventsFile = path.join(dir, 'front-events.log');
+    const statusFile = path.join(dir, 'status.json');
+    fs.writeFileSync(statusFile, JSON.stringify(state));
+    const front = frontApp({ upstream: deadPort, dir, statusFile, cacheMs: 0, eventsFile, seenFile: path.join(dir, 'seen.json') });
+    const port = await listen(front);
+    try {
+      const status = await new Promise((resolve, reject) => {
+        const r = http.request(
+          {
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/api/identity/trpc/auth.refresh',
+            headers: {
+              host: 'beta.intafaced.com',
+              'content-type': 'application/json',
+              'content-length': 2,
+              cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`,
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          },
+        );
+        r.on('error', reject);
+        r.end('{}');
+      });
+      return { status, events: fs.existsSync(eventsFile) ? readFrontEvents(eventsFile) : [] };
+    } finally {
+      front.close();
+    }
+  };
+  const updating = await refreshOn({ state: 'updating', phase: 'going-live', since: '2026-12-17T20:12:12Z' });
+  assert.equal(updating.status, 502);
+  assert.deepEqual(updating.events, [], 'the update going live is the hold, not a tester failure');
+  const down = await refreshOn({ state: 'down', at: '2026-12-17T20:12:12Z' });
+  assert.deepEqual(down.events, [], 'the beta down is the hold, not a tester failure');
+  const up = await refreshOn({ state: 'up' });
+  assert.equal(up.status, 502);
+  assert.deepEqual(
+    up.events.map(({ time: _t, ...e }) => e),
+    [
+      {
+        msg: FRONT_EVENT.identity,
+        viewer: viewerToken('alice@gmail.com'),
+        call: 'auth.refresh',
+        status: 502,
+        code: 'beta.app_unreachable',
+      },
+    ],
+    'an app unreachable while the beta says it is up is still a tester failure',
   );
-  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
-  const stack = http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end('{}');
-  });
-  stack.listen(0, '127.0.0.1');
-  const front = frontApp({
-    upstream: await listening(stack),
-    mailUpstream: await listening(mailbox),
-    dir: ownBetaDir(),
-    statusFile: '/nonexistent/status.json',
-  }).listen(0, '127.0.0.1');
-  const port = await listening(front);
-  const ask = (at, headers = {}) =>
-    new Promise((resolve, reject) => {
-      http
-        .get({ host: '127.0.0.1', port, path: at, headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
-          const chunks = [];
-          res.on('data', (c) => chunks.push(c));
-          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
-        })
-        .on('error', reject);
-    });
-  const aliceAccess = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`;
-  const on = 'intafaced_tour=1';
-  try {
-    const code = async (purpose, headers = {}) => {
-      const r = await ask(`/__tour/code?purpose=${purpose}`, { cookie: `${aliceAccess}; ${on}`, ...headers });
-      return { status: r.status, body: JSON.parse(r.text) };
-    };
-    assert.deepEqual(await code('signup-code,login-code'), {
-      status: 200,
-      body: { purpose: 'signup-code', email: `${alice}.tour2@local-test.invalid`, code: '222222', expires: soon },
-    });
-    assert.deepEqual(await code('new-device-code'), { status: 404, body: { code: null } }, "her expired code is not answered; bob's never");
-    assert.deepEqual(await code('password-reset'), { status: 404, body: { code: null } }, 'only the codes a tour types');
-    assert.equal(
-      (await code('new-device-code', { [VIEWER_HEADER]: bob })).status,
-      404,
-      'a viewer header the caller sends is replaced by the Access viewer',
-    );
-    const bobs = await code('new-device-code', { cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}; ${on}` });
-    assert.equal(bobs.body.code, '555555', 'bob reads his own');
-    const noAccess = await ask('/__tour/code?purpose=signup-code', { cookie: on });
-    assert.equal(noAccess.status, 403, 'no Access token, no code');
-    assert.ok(!noAccess.text.includes('11111') && !noAccess.text.includes('22222'));
-  } finally {
-    for (const s of [front, mailbox, stack]) s.close();
-  }
 });

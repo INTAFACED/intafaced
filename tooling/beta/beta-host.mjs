@@ -37,8 +37,8 @@ const LAUNCH_CUSTODY_FILE = fileURLToPath(new URL('../scripts/launch-custody.mjs
 const selfHash = () => `${fileHash(SELF)}:${fileHash(LAUNCH_CUSTODY_FILE)}`;
 
 export { BETA_SLOT };
-const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
-const MAILBOX_PORT = 6290;
+export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
+export const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
 const BANNER_MARK = 'data-money-mode="test"';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
@@ -194,13 +194,13 @@ function moveBookAside(paths, layer, now = new Date()) {
   return `custody: the database was served custody ${layer}, so it is kept at ${to} and the stack starts on a fresh one (custody ${BETA_CUSTODY})`;
 }
 
-const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
-const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
-const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
+export const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
+export const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 
 const shQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
-const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
+export const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
   const dir = path.resolve(path.dirname(paths.anvil));
   return (
     '#!/bin/sh\n' +
@@ -208,7 +208,7 @@ const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
   );
 };
 
-function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 15 * 60_000 })) {
+export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 15 * 60_000 })) {
   const have = sh('docker', ['image', 'inspect', '--format', '{{.Id}}', ANVIL_IMAGE]).status === 0;
   const pulled = have || sh('docker', ['pull', '--quiet', ANVIL_IMAGE]).status === 0;
   if (!pulled) {
@@ -222,12 +222,12 @@ function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { encoding:
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
 }
 
-function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
+export function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
   const rec = readRecord(path.join(paths.state, 'run', 'processes.json'), null)?.chain;
   return Boolean(rec && processRecordMatches(rec, readIdentity(rec.pid)));
 }
 
-function stopLeftoverAnvils(
+export function stopLeftoverAnvils(
   paths,
   {
     sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000 }),
@@ -307,7 +307,7 @@ export const environEntries = (text) =>
       return i < 0 ? [kv, ''] : [kv.slice(0, i), kv.slice(i + 1)];
     });
 
-function procHost(hex) {
+export function procHost(hex) {
   const words = hex.match(/.{8}/g).map((w) => w.match(/../g).reverse().join(''));
   if (words.length === 1)
     return words[0]
@@ -321,7 +321,7 @@ function procHost(hex) {
   return all.match(/.{4}/g).join(':');
 }
 
-function listeningSockets(text) {
+export function listeningSockets(text) {
   const out = [];
   for (const line of String(text).split('\n').slice(1)) {
     const f = line.trim().split(/\s+/);
@@ -452,7 +452,7 @@ export function readied({ markets, tickers }) {
     : { ok: false, why: `none of ${list.length} markets that are not TEST pairs has a price yet` };
 }
 
-function venueReadied(text) {
+export function venueReadied(text) {
   let read;
   try {
     read = JSON.parse(text ?? '');
@@ -474,7 +474,7 @@ function venueReadied(text) {
     : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
-async function readiedNow(link, custody = BETA_CUSTODY) {
+export async function readiedNow(link, custody = BETA_CUSTODY) {
   if (custody === 'off') return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
   const [markets, tickers] = await Promise.all([getText(`${link}api/v1/markets?limit=500`), getText(`${link}api/v1/tickers?limit=500`)]);
   return readied({ markets, tickers });
@@ -547,7 +547,7 @@ function signUpLead(viewer, link) {
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
-function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
+export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
   const body = rows.length
     ? rows
         .map(
@@ -632,7 +632,7 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
   return server;
 }
 
-function testersOn(paths, now = Date.now()) {
+export function testersOn(paths, now = Date.now()) {
   return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
 }
 
@@ -664,7 +664,7 @@ const limitPaths = (paths) => ({
   backupOffBox: backupPaths(paths.root).offBox,
 });
 
-async function recordLimits(paths, deps = {}) {
+export async function recordLimits(paths, deps = {}) {
   const limits = await readLimits(limitPaths(paths), {
     spotFree: liveDeps().spotFree,
     walletProvider: BETA_WALLET_PROVIDER,
@@ -697,9 +697,9 @@ function run(paths, cmd, args, { cwd, env }) {
   });
 }
 
-const BETA_MOVE_AT = '20:00';
+export const BETA_MOVE_AT = '20:00';
 
-function slotStart(now, at = BETA_MOVE_AT) {
+export function slotStart(now, at = BETA_MOVE_AT) {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(at));
   if (!m) throw new Error(`beta: BETA_MOVE_AT must be HH:MM in UTC, not "${at}"`);
   const d = new Date(now);
@@ -707,7 +707,7 @@ function slotStart(now, at = BETA_MOVE_AT) {
   return slot > now ? slot - 86_400_000 : slot;
 }
 
-function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_MOVE_AT, asked = false }) {
+export function moveDue({ testers, invited = testers, now, updatedAt, at = BETA_MOVE_AT, asked = false }) {
   const last = slotStart(now, at);
   if (asked) return { due: true, why: 'on demand (beta-host.mjs move)' };
   if (!testers)
@@ -866,7 +866,7 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
-const KEEP_MAX_H = 30;
+export const KEEP_MAX_H = 30;
 
 export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
@@ -898,7 +898,7 @@ function holdFor({ held = null, ask = null, asked = false, main, served }) {
   return { held, line: null };
 }
 
-function stopCommands(paths) {
+export function stopCommands(paths) {
   const scripts = path.join(paths.checkout, 'tooling', 'scripts');
   return [
     [path.join(scripts, 'local-test-market.mjs'), 'stop'],
@@ -1210,7 +1210,7 @@ const LOADED = selfHash();
 
 const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
 
-function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
+export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
   let names;
   try {
     names = fs.readdirSync(dir).filter((n) => n.endsWith('.log'));
@@ -1230,7 +1230,7 @@ function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
 
 const INVITED_EVERY_MS = 15_000;
 
-const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
+export const invitedPassDue = ({ state, invited, running }) => state === 'up' && invited > 0 && !running;
 
 export function invitedLoop(paths, { script = path.join(paths.checkout, 'tooling', 'beta', 'beta-invited.mjs') } = {}) {
   return passLoop(paths, { script, args: ['pass', '--root', paths.root, '--checkout', paths.checkout], every: INVITED_EVERY_MS });
@@ -1268,9 +1268,9 @@ function passLoop(paths, { script, args, every }) {
   return () => clearInterval(timer);
 }
 
-const DOWN_RETRY_MS = 60_000;
+export const DOWN_RETRY_MS = 60_000;
 
-const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
 
 const DOWN_PASS_EVERY_MS = 60_000;
 
@@ -1361,7 +1361,7 @@ function askWaiting(paths, since) {
   }
 }
 
-async function waitForRound(
+export async function waitForRound(
   paths,
   { ms, since, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
 ) {
@@ -1437,7 +1437,7 @@ async function serve(paths) {
 
 const BETA_SERVICE = 'intafaced-beta.service';
 
-function selfRestart({
+export function selfRestart({
   pid = process.pid,
   systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
 } = {}) {
@@ -1446,20 +1446,20 @@ function selfRestart({
   return systemctl('restart', '--no-block', BETA_SERVICE).status === 0 ? 'restart' : 'exit';
 }
 
-const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
+export const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
 const PRIORITY_LINES = Object.entries(BETA_PRIORITY)
   .map(([k, v]) => `${k}=${v}\n`)
   .join('');
 const BETA_MEMORY_LOW = '2G';
 const BETA_OOM_SCORE_ADJUST = '-500';
 
-function tunnelDropInText() {
+export function tunnelDropInText() {
   return `# Written by intafaced tooling/beta/beta-host.mjs (#11062): the beta's public door runs ahead of builders.
 [Service]
 ${PRIORITY_LINES}`;
 }
 
-function unitText(paths) {
+export function unitText(paths) {
   return `[Unit]
 Description=INTAFACED beta link: the Customer app on main, TEST funds only (intafaced tooling/beta/beta-host.mjs, #9346)
 After=network-online.target
@@ -1481,7 +1481,7 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 
-function frontUnitText(paths) {
+export function frontUnitText(paths) {
   return `[Unit]
 Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
@@ -1498,13 +1498,13 @@ WantedBy=default.target
 `;
 }
 
-function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
+export function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {
   if (unitOnDisk == null || now == null) return 'none';
   if (unitOnDisk !== unitWanted) return 'install';
   return startedOn === now ? 'keep' : 'restart';
 }
 
-function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
+export function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
   let unitOnDisk = null;
   try {
     unitOnDisk = fs.readFileSync(paths.frontUnit, 'utf8');
@@ -1523,7 +1523,7 @@ function syncFront(paths, systemctl = (...args) => spawnSync('systemctl', ['--us
   return action;
 }
 
-function syncPriority(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
+export function syncPriority(paths, systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8' })) {
   const read = (file) => {
     try {
       return fs.readFileSync(file, 'utf8');
