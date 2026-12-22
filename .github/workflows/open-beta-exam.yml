@@ -1,0 +1,74 @@
+# Temporary (project-state#5207): shows on a real stack that the beta stays open while its next version is built.
+name: Open beta exam
+on:
+  push:
+    branches: ['tmp/open-beta-exam-5207']
+permissions:
+  contents: read
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  CARGO_INCREMENTAL: '0'
+jobs:
+  exam:
+    name: An update beside a running app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Put pnpm next to node
+        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+      - uses: ./.github/actions/nats-server
+        with:
+          path: ${{ runner.temp }}/nats-server
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/browser
+      - name: The names main's caches start with
+        id: names
+        run: |
+          { echo "bins=stack-bins-$RUNNER_OS-"; echo "deps=stack-rust-release-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.names.outputs.bins }}
+          restore-keys: ${{ steps.names.outputs.bins }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ${{ runner.temp }}/stack-state/cargo-target/release/deps
+            ${{ runner.temp }}/stack-state/cargo-target/release/build
+            ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
+          key: ${{ steps.names.outputs.deps }}
+          restore-keys: ${{ steps.names.outputs.deps }}
+      - name: The exam
+        env:
+          LOCAL_STACK_NATS_BIN: ${{ runner.temp }}/nats-server
+          OLD: 54aba822c6113a8d14ff7f11a5aceae32006209a
+          NEW: 6996ce6af59d9bc0b0a38a3ba1406f40b4199fd5
+        run: df -h / && free -g && node tooling/beta/open-beta-exam/exam.mjs
+      - name: Keep the second-by-second record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open-beta-exam
+          path: ${{ runner.temp }}/probe.jsonl
+          if-no-files-found: warn
+          retention-days: 7
