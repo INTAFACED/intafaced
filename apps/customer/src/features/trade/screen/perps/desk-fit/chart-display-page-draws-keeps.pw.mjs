@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { closeSettings, deskAt, drawn, host, kept, main, reload, set, settingsAt } from '../testing/chart-settings.test-util.mjs';
-import { crosshairMoves, crosshairsSet, sameColour, tokenIn } from '../testing/chart-drawn.test-util.mjs';
+import { crosshairMoves, crosshairsSet, mainSeries, sameColour, tokenIn } from '../testing/chart-drawn.test-util.mjs';
 
 useDemoNode();
 
@@ -15,25 +15,30 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   const zoomOut = async () => {
     const box = await host(page).boundingBox();
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
-    const from = (await drawn(page)).range;
+    const newestAt = (chart) => {
+      const { from, to } = chart.range;
+      return ((to - mainSeries(chart).bars.length + 1) / (to - from + 1)) * box.width;
+    };
+    const before = await drawn(page);
+    const from = before.range;
     await page.mouse.wheel(0, 400);
     await expect.poll(async () => (await drawn(page)).range.from).not.toBe(from.from);
-    return Math.abs((await drawn(page)).range.to - from.to);
+    return Math.abs(newestAt(await drawn(page)) - newestAt(before));
   };
   const anchored = async () => (await drawn(page)).options.timeScale.rightBarStaysOnScroll;
   expect(await anchored()).toBe(false);
-  expect(await zoomOut()).toBeGreaterThan(0.5);
+  expect(await zoomOut()).toBeGreaterThan(4);
   await set(page, 'chart-display', [['zoom-right', true]]);
   expect(await anchored()).toBe(true);
-  expect(await zoomOut()).toBeLessThan(0.01);
+  expect(await zoomOut()).toBeLessThan(1);
 
   let at = 0;
   const hover = async () => {
     const box = await host(page).boundingBox();
     at = (at + 1) % 5;
     const before = (await crosshairsSet(host(page))).length;
-    await page.mouse.move(box.x + box.width * (0.55 + at * 0.02), box.y + box.height * 0.35);
-    await page.mouse.move(box.x + box.width * (0.55 + at * 0.02) + 1, box.y + box.height * 0.35 + 1);
+    await page.mouse.move(box.x + box.width * (0.3 + at * 0.02), box.y + box.height * 0.35);
+    await page.mouse.move(box.x + box.width * (0.3 + at * 0.02) + 1, box.y + box.height * 0.35 + 1);
     return before;
   };
   const snapped = async (target) => {
@@ -157,7 +162,7 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   expect((await main(page)).type).toBe('Area');
   expect(await looks('lineColor', '--lit-study-2')).toBe(true);
   expect(await anchored()).toBe(true);
-  expect(await zoomOut()).toBeLessThan(0.01);
+  expect(await zoomOut()).toBeLessThan(1);
   expect(await grid()).toEqual([false, false]);
   await settingsAt(page, 'chart-display');
   await expect(page.getByTestId('perps-settings-chart-gridMode-both')).toBeDisabled();
