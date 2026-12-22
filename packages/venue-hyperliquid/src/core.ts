@@ -324,6 +324,7 @@ export abstract class HyperliquidCore {
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
+      exitsWithEntry: true,
       replacesCarryBuilderFee: false,
       // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
       replacedOrdersPostOnly: true,
