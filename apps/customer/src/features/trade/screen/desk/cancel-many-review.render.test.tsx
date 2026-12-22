@@ -162,7 +162,7 @@ describe('cancelling many orders is one review of a fixed list', () => {
     await pass(31_000);
     expect(document.querySelector('[data-testid="send-review-changed"]')).not.toBeNull();
     expect(run).not.toHaveBeenCalled();
-    await press('Cancel 2 orders');
+    await confirm('Cancel 2 orders');
     expect(sentIds()).toEqual([['0x01', '0x03']]);
   });
 
