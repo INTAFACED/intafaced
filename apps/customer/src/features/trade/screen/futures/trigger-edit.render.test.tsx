@@ -137,7 +137,7 @@ describe('a stop-loss resting on the venue', () => {
     await act(async () => root.render(<OrdersTable orders={orders} onCancel={() => {}} onEdit={() => {}} />));
     const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
     expect(row.querySelector('[data-cell="type"]')?.textContent).toBe(
-      'Stop loss at 95: waits for its order to fill, not armed yet (mark price)',
+      'Stop loss at 95: not armed, waits for its order to fill (mark price)',
     );
     expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel']);
   });
