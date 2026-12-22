@@ -231,6 +231,31 @@ jobs:
           CHECK: ${{ github.event.workflow_run.name }}
         run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"
 
+  # A merge that crosses an armed pull request's code makes the seal refuse it, once its checks have run for nothing: 54 of
+  # the 60 refusals of 21-22 Dec 2026 (INTAFACED/project-state#5207). Its branch takes main in now, so they restart now.
+  # `PR checks` is the first workflow to finish on a merge. The App token, as in `held`: its push starts the checks.
+  refresh:
+    name: Bring waiting pull requests up to date with main
+    if: github.event.workflow_run.name == 'PR checks' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10 # healthy run: under a minute
+    environment: ci-review
+    permissions:
+      contents: read # the compare with main
+      pull-requests: read # the open pull requests and their files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Update the armed pull requests this merge crosses
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FACTORY_APP_KEY: ${{ secrets.INTAFACED_APP_KEY }}
+        run: node tooling/ci/stale-refresh.mjs
+
   # Also after each CI run on main (one per merge): GitHub's cron in this repository fires hours late or not at all
   # (no `schedule` run of this file from #8010's merge at 23:47 UTC on 11 Nov to 02:33 UTC on 12 Nov, three ticks due;
   # the nightly journeys cron `43 20` started at 00:53 and 01:59), so a dead run waited for a person again. On a merge it
