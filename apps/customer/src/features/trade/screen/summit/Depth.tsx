@@ -16,7 +16,7 @@ import { DepthKeys } from './DepthKeys';
 import { BookRow, EmptyRow, HEAD_REM, LadderRow, MIDDLE_REM, ROW_REM } from './DepthRows';
 import { readDepthChoice, type DepthChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
-import { stepFocus, usePaced, usePointed, usePricePicks, useRoom, type PricePick } from './depth-hooks';
+import { stepFocus, usePointed, usePricePicks, useRoom, type PricePick } from './depth-hooks';
 import { useBookState, useDeepBook } from './depth-reads';
 import {
   axisRows,
@@ -39,7 +39,6 @@ import {
 } from './depth-rows';
 import '../perps/depth.css';
 
-const PACE_MS = 120;
 const ROWS_UNMEASURED = 9;
 const COMFORT = 0.3;
 const NONE: readonly { price: string; amount: string }[] = [];
@@ -64,7 +63,7 @@ function DepthOf({ id, market, venueName, layers, kept, keep }: DepthProps) {
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const account = useVenueAccount(layers.owner, { positions: true });
   const { hideBalances } = useDeskView();
-  const read = usePaced(book.data?.value ?? null, PACE_MS);
+  const read = book.data?.value ?? null;
   const rawBids = read?.bids ?? NONE;
   const rawAsks = read?.asks ?? NONE;
   const bestBid = rawBids[0] ? parseAmount(rawBids[0].price) : null;

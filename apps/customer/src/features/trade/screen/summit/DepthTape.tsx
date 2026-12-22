@@ -13,14 +13,13 @@ import type { ChartLayers } from '../futures/desk-parts';
 import { smallestSize } from '../futures/value-size';
 import { TAPE_FLOORS, TAPE_LARGE, readTapeChoice, type TapeChoice } from './depth-choice';
 import { depthCopy } from './depth-copy';
-import { stepFocus, usePaced, usePointed, usePricePicks, type PricePick } from './depth-hooks';
+import { stepFocus, usePointed, usePricePicks, type PricePick } from './depth-hooks';
 import { DIRECTION_GLYPH, displayAmount, fractionDigits, parseAmount, useBookState } from './depth-reads';
 import { placesFor, sizeWords } from './depth-rows';
 import { largeFrom, takenBy, tradeOf, tradesFrom, type TapeTrade } from './depth-tape-rows';
 import '../perps/depth.css';
 
 const TRADES = 200;
-const PACE_MS = 150;
 
 interface TapeRowProps {
   price: string;
@@ -87,7 +86,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
     liveTape(symbol, TRADES),
   );
   const state = useBookState(tape, market);
-  const read = usePaced(tape.data?.value ?? null, PACE_MS);
+  const read = tape.data?.value ?? null;
   const trades = useMemo(() => read?.map(tradeOf) ?? null, [read]);
   const { pointing, on: pointed } = usePointed();
   const frozen = useRef<readonly TapeTrade[] | null>(null);
