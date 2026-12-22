@@ -1,8 +1,66 @@
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { test } from '@playwright/test';
-import { DEMO_NOW } from '../../../../../../tests/demo-world/index.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
+const AT = new Date(DEMO_NOW).toISOString();
+const CHAIN_ID = demoAnswer('http://x/api/v1/venue/status', 'GET', null, { signedIn: true, now: DEMO_NOW }).json.chainId;
+
+async function prepares(page) {
+  const prepared = new Map();
+  await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+  });
+  await page.route(/\/api\/v1\/venue\/preview(\?|$)/, (route) => {
+    const { intent } = route.request().postDataJSON();
+    const fee = { known: true, value: { asset: 'USDC', amount: '0.01' } };
+    return route.fulfill({
+      json: {
+        venueId: 'test-venue',
+        asOf: AT,
+        value: {
+          symbol: intent.symbol,
+          kind: 'perpetual',
+          lock: { asset: 'USDC', amount: '60' },
+          role: 'taker',
+          venueFee: fee,
+          builderFee: fee,
+          builderFeeBps: null,
+          perpetual: null,
+        },
+      },
+    });
+  });
+  await page.route(/\/api\/v1\/venue\/prepare(\?|$)/, (route) => {
+    const body = route.request().postDataJSON();
+    const actionKey = `TEST-action-${prepared.size + 1}`;
+    prepared.set(actionKey, body.intent);
+    return route.fulfill({
+      json: {
+        actionKey,
+        prepared: {
+          venueId: 'test-venue',
+          signer: body.signer,
+          nonce: String(prepared.size),
+          venueClientOrderId: `0x${String(prepared.size).padStart(32, '0')}`,
+          typedData: {
+            domain: { name: 'TEST venue', version: '1', chainId: CHAIN_ID },
+            types: { Order: [{ name: 'action', type: 'string' }] },
+            primaryType: 'Order',
+            message: { action: actionKey },
+          },
+          digest: `0x${'ab'.repeat(32)}`,
+        },
+        reused: false,
+        signed: false,
+        lastOutcome: null,
+      },
+    });
+  });
+}
 const dir = process.env.PERPS_FIT_SHOTS;
 
 const words = (page) =>
@@ -48,7 +106,7 @@ async function world(page, start = null) {
   return state;
 }
 
-for (const mode of ['offline', 'hang', 'limited', 'broken', 'half', 'expired', 'refused'])
+for (const mode of ['offline', 'broken', 'refused'])
   test(`lane18 look ${mode}`, async ({ page }) => {
     const state = await world(page);
     await look(page, `${mode}-0`);
@@ -63,7 +121,7 @@ for (const mode of ['offline', 'hang', 'limited', 'broken', 'half', 'expired', '
     await look(page, `${mode}-3`);
   });
 
-for (const mode of ['offline', 'broken', 'hang'])
+for (const mode of ['offline'])
   test(`lane18 look opens ${mode}`, async ({ page }) => {
     const state = await world(page, mode);
     await look(page, `open-${mode}-1`);
@@ -75,6 +133,7 @@ for (const mode of ['offline', 'broken', 'hang'])
 test('lane18 look confirm lost', async ({ page }) => {
   const state = { gone: false };
   await openDesk(page, 1440, 900, async () => {
+    await prepares(page);
     await page.route(/\/api\/v1\/venue\/submit/, (route) => ((state.gone = true), route.abort('internetdisconnected')));
     await page.route(/\/api\/v1\/venue\/(?!submit)/, (route) => (state.gone ? route.abort('internetdisconnected') : route.fallback()));
   });

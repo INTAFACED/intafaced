@@ -52,20 +52,21 @@ export function ReadProblem({
   const p = readProblemCopy.useCopy().t;
   const offline = useOffline();
   const kind = failure === null ? null : readProblemKind(failure, offline);
-  const outage = useVenueOutageLine(SAID_ONCE.has(kind));
+  const alone = kind === 'failed' && !fallback && !retry;
+  const outage = useVenueOutageLine(alone || SAID_ONCE.has(kind), alone ? `failed: ${failure?.message}` : undefined);
   useWhenSet(kind === 'down' && outage.shown && failure ? failure.message : null, (detail) =>
     outage.log(`venue ${venueName} down: ${detail}`),
   );
   if (!failure || kind === null) return null;
   if (kind === 'held')
     return (
-      <p className="lt-quiet" role="status" data-testid="venue-read-held">
+      <p className="vr-problem lt-quiet" role="status" data-testid="venue-read-held">
         {t('Read held')}
       </p>
     );
-  if (SAID_ONCE.has(kind) && !outage.shown)
+  if ((alone || SAID_ONCE.has(kind)) && !outage.shown)
     return (
-      <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
+      <p className="vr-problem lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
         {t('Not read')}
       </p>
     );
@@ -101,7 +102,7 @@ export function ReadProblem({
       </div>
     );
   return (
-    <p className="vr-problem lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
+    <p className="vr-problem lt-note lt-note-bad" role="alert" data-testid="venue-read-problem" ref={outage.place}>
       {t('Read failed', { detail: failure.message })}
     </p>
   );

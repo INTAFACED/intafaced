@@ -91,7 +91,7 @@ test('desk at 1440x900: the network goes, the desk says so once and keeps the ty
   await expect(told).toHaveCount(1);
   await expect(page.getByTestId('venue-read-problem')).toHaveCount(1);
   await at(page, 45_000);
-  await expect(priceOf(page)).not.toHaveText('60,001');
+  await expect(priceOf(page)).toHaveText('—');
   await expect(told).toHaveCount(1);
 
   gone = false;
