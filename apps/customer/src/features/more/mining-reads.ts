@@ -48,6 +48,27 @@ export function sumByAsset(rows: readonly { assetId: string; amount: string | nu
   return [...totals].map(([assetId, amount]) => ({ assetId, amount: formatAmount(amount) }));
 }
 
+export type KnownTotals = { state: 'none' | 'unknown' | 'known'; sums: { assetId: string; amount: string }[]; missing: boolean };
+
+const isAmount = (amount: string | null) => {
+  if (amount === null) return false;
+  try {
+    parseAmount(amount);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export function knownTotals(rows: readonly { assetId: string; amount: string | null }[]): KnownTotals {
+  const sums = sumByAsset(rows);
+  return {
+    state: rows.length === 0 ? 'none' : sums.length === 0 ? 'unknown' : 'known',
+    sums,
+    missing: rows.some((row) => !isAmount(row.amount)),
+  };
+}
+
 export function bpsToPercent(bps: number): string {
   const whole = Math.trunc(bps / 100);
   const fraction = String(bps % 100)

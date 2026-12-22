@@ -66,6 +66,7 @@ function priceOf(prices: Prices, market: AlertMarket | undefined): string | null
   return row?.last ?? null;
 }
 
+const DESK_SOURCE = { ...SOURCE_KEY, mark: 'sourceMid' } as const;
 const conditionOf = (alert: PriceAlert): AlertCondition => alert.condition ?? (alert.direction === 'below' ? 'less_than' : 'greater_than');
 
 function OffLine({ code, sentence, role }: { code: 'vendor.email' | 'vendor.push'; sentence: string; role?: 'note' }) {
@@ -283,6 +284,7 @@ function NewAlert({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
         }}
       >
         <ChooseField
+          chevron
           label={copy.t('marketLabel')}
           value={f.marketId}
           disabled={f.blockedReason !== null}
@@ -293,6 +295,7 @@ function NewAlert({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
           ]}
         />
         <ChooseField
+          chevron
           label={copy.t('kindLabel')}
           value={f.alertKind}
           disabled={f.blockedReason !== null}
@@ -308,6 +311,7 @@ function NewAlert({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
           </p>
         ) : null}
         <ChooseField
+          chevron
           label={copy.t('conditionLabel')}
           value={f.condition}
           disabled={f.locked}
@@ -315,11 +319,13 @@ function NewAlert({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
           options={ALERT_CONDITIONS.map((value) => ({ value, label: words(value) }))}
         />
         <ChooseField
+          chevron
           label={copy.t('sourceLabel')}
+          hint={f.source === 'mark' ? copy.t('sourceMidHint') : undefined}
           value={f.source}
           disabled={f.locked}
           onChange={(value) => f.setSource(ALERT_SOURCES.find((s) => s === value) ?? 'mark')}
-          options={ALERT_SOURCES.map((value) => ({ value, label: copy.t(SOURCE_KEY[value]) }))}
+          options={ALERT_SOURCES.map((value) => ({ value, label: copy.t(DESK_SOURCE[value]) }))}
         />
         {crossing ? (
           <div data-testid="alerts-repeat">
@@ -344,6 +350,7 @@ function NewAlert({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
         {f.extras.map((extra, index) => (
           <div className="ln-extra" key={index} data-testid="alerts-extra">
             <ChooseField
+              chevron
               label={copy.t('extraLabel')}
               value={extra.condition}
               disabled={f.locked}
@@ -532,7 +539,7 @@ function Review({ m }: { m: AlertsDeskModel }) {
               label: copy.t('reviewExtra'),
               value: `${words(extra.condition)} ${extra.targetPrice} ${quote}`,
             })),
-            { key: 'source', label: copy.t('reviewSource'), value: copy.t(SOURCE_KEY[intent.source ?? 'mark']) },
+            { key: 'source', label: copy.t('reviewSource'), value: copy.t(DESK_SOURCE[intent.source ?? 'mark']) },
             {
               key: 'repeat',
               label: copy.t('reviewRepeat'),
@@ -625,6 +632,7 @@ function YourAlerts({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
             onChange={(event) => setView({ ...view, search: event.target.value })}
           />
           <ChooseField
+            chevron
             label={copy.t('statusFilterLabel')}
             value={view.status}
             disabled={state.status !== 'ready'}
@@ -635,6 +643,7 @@ function YourAlerts({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
             options={[{ value: 'all', label: copy.t('statusAll') }, ...STATUSES.map((value) => ({ value, label: copy.t(STATUS[value]) }))]}
           />
           <ChooseField
+            chevron
             label={copy.t('sortLabel')}
             value={view.sort}
             disabled={state.status !== 'ready'}
@@ -682,6 +691,13 @@ function Distance({ alert, last, market }: { alert: PriceAlert; last: string | n
       </span>
     );
   if (target === null || now === null || now === 0n || !market) return <span className="ln-dist">{t('Price unknown')}</span>;
+  const condition = conditionOf(alert);
+  if ((condition === 'greater_than' && now >= target) || (condition === 'less_than' && now <= target))
+    return (
+      <span className="ln-dist" data-near="met">
+        {t('Past its level')}
+      </span>
+    );
   const gap = sub(target, now);
   const share = ratio(gap, now);
   if (share === null) return <span className="ln-dist">{t('Price unknown')}</span>;
@@ -704,16 +720,25 @@ function AlertRows({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
   const copy = alertsCopy.useCopy();
   const { t } = notifyCopy.useCopy();
   const { timeZone } = usePreferences();
-  const heads = [t('Alert'), t('When it fires'), t('Last price'), t('Distance to trigger'), t('State'), t('Dates')];
+  const heads = [
+    ['name', t('Alert')],
+    ['cond', t('When it fires')],
+    ['last', t('Last price')],
+    ['dist', t('Distance to trigger')],
+    ['state', t('State')],
+    ['dates', t('Dates')],
+  ] as const;
   const words = (value: AlertCondition) => copy.t(CONDITION_KEY[value]);
   const stopped = m.busy !== null || m.unsure !== null;
   return (
     <div className="ln-alerts">
       <div className="ln-alerts-head" aria-hidden="true">
-        {heads.map((word) => (
-          <span key={word}>{word}</span>
+        {heads.map(([area, word]) => (
+          <span key={area} className={`ln-h-${area}`}>
+            {word}
+          </span>
         ))}
-        <span />
+        <span className="ln-h-act" />
       </div>
       <ul className="ln-alerts-rows" data-testid="alerts-list">
         {m.shown.map((alert) => {
@@ -752,7 +777,7 @@ function AlertRows({ m, prices }: { m: AlertsDeskModel; prices: Prices }) {
                 ) : null}
               </span>
               <span className="ln-c-last app-num">
-                <span className="ln-sr">{heads[2]}: </span>
+                <span className="ln-sr">{heads[2][1]}: </span>
                 {last && market ? num.marketPrice(market, last) : prices.status === 'loading' ? NO_FIGURE : t('Price unknown')}
               </span>
               <span className="ln-c-dist app-num">
@@ -921,6 +946,7 @@ function EditAlert({
       }}
     >
       <ChooseField
+        chevron
         label={copy.t('editConditionLabel')}
         value={form.condition}
         disabled={busy}
@@ -944,14 +970,16 @@ function EditAlert({
       />
       {alert.kind === 'price' ? (
         <ChooseField
+          chevron
           label={copy.t('sourceLabel')}
+          hint={form.source === 'mark' ? copy.t('sourceMidHint') : undefined}
           value={form.source}
           disabled={busy}
           onChange={(value) => {
             const next = ALERT_SOURCES.find((s) => s === value);
             if (next) setForm({ ...form, source: next });
           }}
-          options={ALERT_SOURCES.map((value) => ({ value, label: copy.t(SOURCE_KEY[value]) }))}
+          options={ALERT_SOURCES.map((value) => ({ value, label: copy.t(DESK_SOURCE[value]) }))}
         />
       ) : null}
       <TextField

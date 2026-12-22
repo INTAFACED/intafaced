@@ -11,7 +11,7 @@ import { axisTime, dayTime } from './clock';
 import { moveText, Shown, trendOf, UNKNOWN } from './app-parts';
 import { signedSize, type DeskRow, type HeldState } from './desk-rows';
 import { coinHref, dec, isHiddenPath, num, str, useSparklines, type Decimal, type TickerRow } from './deps';
-import { sumOf, times } from '../../../data/decimal';
+import { ratio, sumOf, times } from '../../../data/decimal';
 import type { Listing } from './select';
 
 type Span = '1D' | '1M' | '1Y';
@@ -247,6 +247,36 @@ function Holding({ asset, row, hidden, known, cash }: Pick<AssetPaneProps, 'asse
   );
 }
 
+function MarketBook({ quote, listing }: { quote: TickerRow; listing: Listing }) {
+  const { t } = commandCopy.useCopy();
+  const bid = dec(quote.bid),
+    ask = dec(quote.ask);
+  const gap = bid !== null && ask !== null && ask >= bid ? ask - bid : null;
+  const share = gap === null || bid === null || ask === null || ask + bid <= 0n ? null : ratio(gap * 2n, ask + bid);
+  return (
+    <section className="hd-asset-book" aria-label={t('Market data')}>
+      <h3>{t('Market data')}</h3>
+      <dl className="hd-pairs">
+        <div>
+          <dt>{t('Bid price')}</dt>
+          <dd className="app-num">{num.marketPrice(listing.market, quote.bid)}</dd>
+        </div>
+        <div>
+          <dt>{t('Ask price')}</dt>
+          <dd className="app-num">{num.marketPrice(listing.market, quote.ask)}</dd>
+        </div>
+        <div>
+          <dt>{t('Spread')}</dt>
+          <dd className="app-num">
+            {gap === null ? UNKNOWN : num.marketPrice(listing.market, str(gap))}
+            {share === null ? null : <small> {num.share(str(share))}</small>}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function AssetPane({ asset, row, listing, quote, mark, source, hidden, known, cash, ticket, onClose }: AssetPaneProps) {
   const { t } = commandCopy.useCopy();
   const copy = homeCopy.useCopy();
@@ -256,8 +286,8 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
   const favorite = listing && favorites.isFavorite(listing.symbol);
   const change = row?.changeRatio ?? quote?.changePct24h ?? null;
   const day = useCandles(listing?.symbol, source);
-  const low = day.low ?? quote?.low24h ?? null,
-    high = day.high ?? quote?.high24h ?? null;
+  const low = quote?.low24h ?? day.low,
+    high = quote?.high24h ?? day.high;
   const last = listing && quote?.last != null ? quote.last : null;
   const usdLast = mark ?? (listing?.market.quote === 'USD' ? last : null);
   const price = usdLast !== null ? num.moneyExact(usdLast) : listing ? num.marketPrice(listing.market, last) : UNKNOWN;
@@ -265,7 +295,7 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
     <div className="hd-asset">
       <section className="hd-asset-quote" aria-label={t('Selected asset')}>
         <h2 className="hd-asset-head">
-          <a href={coinHref(asset)} data-portfolio-symbol="">
+          <a href={listing?.perp ? '/trade/futures/' + encodeURIComponent(listing.symbol) : coinHref(asset)} data-portfolio-symbol="">
             <Coin asset={asset} />
             <span>{name ?? asset}</span>
             {name ? <small>{asset}</small> : null}
@@ -312,6 +342,7 @@ export function AssetPane({ asset, row, listing, quote, mark, source, hidden, kn
       <section className="hd-asset-ticket" aria-label={t('Preview trade')}>
         {ticket}
       </section>
+      {listing && quote ? <MarketBook quote={quote} listing={listing} /> : null}
     </div>
   );
 }

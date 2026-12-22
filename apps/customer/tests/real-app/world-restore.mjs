@@ -114,8 +114,8 @@ async function clearAccountBooks(who) {
 }
 
 /** The restore's own time, under journey.mjs's 150 s for the worldBetweenFiles fixture, and what taking orders down keeps. */
-export const RESTORE_MS = 140_000;
-export const BOOK_RESERVE_MS = 20_000;
+const RESTORE_MS = 140_000;
+const BOOK_RESERVE_MS = 20_000;
 
 /**
  * Put back what the journey file `file` declared it changes. `makerArgs` are the options the market maker was running

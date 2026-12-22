@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url));
 
-export const STEPS = Object.freeze({
+const STEPS = Object.freeze({
   'local-tester-founders.mjs enrol': { script: 'local-tester-founders.mjs', args: ['enrol'], flag: 'LOCAL_TEST', state: true },
   'local-test-gates.mjs verify': { script: 'local-test-gates.mjs', args: ['verify'], flag: 'LOCAL_TEST', stateEnv: true },
   'local-test-gates.mjs terms': { script: 'local-test-gates.mjs', args: ['terms'], flag: 'LOCAL_TEST', stateEnv: true },
@@ -13,7 +13,7 @@ export const STEPS = Object.freeze({
   'local-test-seed.mjs home': { script: 'local-test-seed.mjs', args: ['home'], flag: 'LOCAL_TEST', state: true, notice: true },
   'local-test-seed.mjs status': { script: 'local-test-seed.mjs', args: ['status'], flag: 'LOCAL_TEST', state: true },
 });
-export const DEFAULT_STEPS = Object.freeze(Object.keys(STEPS));
+const DEFAULT_STEPS = Object.freeze(Object.keys(STEPS));
 
 class GuardError extends Error {
   constructor(message) {

@@ -19,7 +19,6 @@
       "services/svc-ws"
     ],
     "packages/ledger-client": ["services/svc-pay"],
-    "packages/sdk-ts": ["services/svc-edge"],
     "packages/ui": ["apps/customer"],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
     "services/svc-p2p": ["services/svc-identity"],

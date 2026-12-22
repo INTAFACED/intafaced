@@ -33,12 +33,13 @@ import { CoinHead, PriceCard } from './PriceCard';
 import { YourPosition } from './YourCoin';
 import { CoinDesk, DeskWaiting } from './CoinDesk';
 
-const ASSET = /^[A-Z0-9]{2,12}$/;
+const ASSET = /^k?[A-Z0-9]{2,12}$/;
 
 export default function CoinScreen({ params }: ScreenProps) {
-  const asset = (params.asset ?? '').trim().toUpperCase();
+  const typed = (params.asset ?? '').trim().toUpperCase();
   const catalogue = useMarketCatalogue();
   const markets = everyMarket(catalogue);
+  const asset = (markets.status === 'ready' && markets.data.find((m) => m.base.toUpperCase() === typed)?.base) || typed;
   const portfolio = usePortfolio();
   const wide = useAppProduct() === 'desktop';
   const copy = coinCopy.useCopy();
@@ -229,6 +230,7 @@ function CoinPage({
         keys={keys}
         account={account}
         holds={holds}
+        onLedger={ledgerHolds !== null}
         holdsRead={
           portfolio.status === 'loading' ? 'reading' : portfolio.status === 'ready' || portfolio.status === 'empty' ? 'known' : 'unread'
         }

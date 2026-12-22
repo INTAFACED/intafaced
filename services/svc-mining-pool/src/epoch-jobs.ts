@@ -26,7 +26,6 @@ export interface MiningJobsDeps {
   ledger: RecipePoster;
   intervalMs: number;
   setIntervalFn?: typeof setInterval;
-  clearIntervalFn?: typeof clearInterval;
   onError?: (name: string, err: unknown) => void;
 }
 
@@ -108,19 +107,15 @@ export async function runEpochPayoutTick(deps: { sql: Sql; ledger: RecipePoster;
   return { paid, refused };
 }
 
-export function startMiningJobs(deps: MiningJobsDeps): { host: JobHost; stop(): void } {
+export function startMiningJobs(deps: MiningJobsDeps): { host: JobHost } {
   const host = createJobHost({
     onError: deps.onError,
     setIntervalFn: deps.setIntervalFn,
-    clearIntervalFn: deps.clearIntervalFn,
   });
   host.every(MINING_EPOCH_PAYOUT_JOB, deps.intervalMs, async () => {
     await runEpochPayoutTick(deps);
   });
   return {
     host,
-    stop() {
-      host.stopAll();
-    },
   };
 }

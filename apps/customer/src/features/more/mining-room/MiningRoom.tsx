@@ -28,6 +28,8 @@ import { miningPoolCopy } from '../mining-pool-copy';
 import { isPlaceholderAddress, shortReference } from '../../../shared/reference';
 import { preservePaperHref } from '../trade-context';
 import { EmptyNote, FailureNote, Section, Waiting } from '../volt-parts';
+import { useProduct } from '../../../shared/product';
+import { MiningDesk } from './MiningDesk';
 
 type Read<T> = { resource: Resource<T>; reload: () => void };
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -45,6 +47,21 @@ export function MiningRoom({ paper }: { paper: boolean }) {
   const { overview, connection, secret, issue } = useMiningPool();
   const depth = miningDepthCopy.useCopy();
   const scope = miningCopy.useCopy().t('scope');
+  if (useProduct() === 'desktop')
+    return (
+      <MiningDesk
+        value="Overview"
+        title={copyText('moreroutes.mining')}
+        paper={paper}
+        side={[
+          <ConnectView key="connect" read={connection} />,
+          <SecretView key="secret" read={secret} issue={issue} />,
+          <ProbeView key="probe" state={probe.state} onPress={probe.press} />,
+          <OverviewView key="overview" read={overview} />,
+        ]}
+        journey={<PoolJourney health={health} />}
+      />
+    );
   return (
     <CatalogueTemplate
       title={copyText('moreroutes.mining')}

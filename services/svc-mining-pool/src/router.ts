@@ -15,17 +15,7 @@ import type { MiningReadStore } from './reads.js';
 
 export type MiningReads = Pick<
   MiningReadStore,
-  | 'myWorkers'
-  | 'setWorkerDifficulty'
-  | 'setWorkerMode'
-  | 'listWorkers'
-  | 'myShares'
-  | 'opsShares'
-  | 'opsWindows'
-  | 'pending'
-  | 'myPayouts'
-  | 'minerSecretStatus'
-  | 'issueMinerSecret'
+  'myWorkers' | 'setWorkerDifficulty' | 'setWorkerMode' | 'myShares' | 'pending' | 'myPayouts' | 'minerSecretStatus' | 'issueMinerSecret'
 >;
 
 export type MiningPublishDeps = {
@@ -100,10 +90,6 @@ export function createMiningRouter(
         reads.setWorkerDifficulty(userOf(ctx), input.workerId, input.minDifficulty === null ? null : BigInt(input.minDifficulty)),
       'mining.workers.setMode': ({ ctx, input }) => reads.setWorkerMode(userOf(ctx), input.name, input.mode),
       'mining.workers.soloCredit': () => refusal(EMISSION_UNPUBLISHED, 'Solo credit waits for the published reward source'),
-      'mining.ops.workers': ({ input }) =>
-        unmapped(() => reads.listWorkers(assertListLimit(input.limit, 'mining.workers_list_limit_unset'), input.cursor ?? null)),
-      'mining.ops.shares': ({ input }) => unmapped(() => reads.opsShares(input)),
-      'mining.ops.windows': () => unmapped(() => reads.opsWindows()),
       'mining.shares.mine': ({ ctx, input }) => unmapped(() => reads.myShares(userOf(ctx), input)),
       'mining.windows.pending': ({ ctx }) => unmapped(() => reads.pending(userOf(ctx))),
       'mining.payouts.mine': ({ ctx, input }) =>

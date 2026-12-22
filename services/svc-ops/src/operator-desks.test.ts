@@ -1,7 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader, type ActionApproval } from '@intafaced/contracts';
-import { OpsService } from './ops-service.js';
 import { createMemoryRestoreStore } from './restore-store.js';
 import { createOpsRouter } from './router.js';
 
@@ -93,7 +92,7 @@ describe('founder custody / restore / alerts desks', () => {
           : { ok: false as const, code: 'ops.restore_watermark_unavailable', message: `${service} is not wired` },
     });
     const record = async (restoreReader: ReturnType<typeof reader> | undefined, key: string) => {
-      const api = createOpsRouter(new OpsService(), undefined, {
+      const api = createOpsRouter(undefined, {
         now: () => '2026-10-17T01:00:00.000Z',
         restoreArchiveUrl: 'https://archive.example/restore',
         restoreStamps: createMemoryRestoreStore(),

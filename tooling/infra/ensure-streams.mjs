@@ -6,8 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const EVENTS = path.join(ROOT, 'packages', 'events');
 
-export const TRANSIENT = new Set(['TIMEOUT', '503', '408', 'CONNECTION_REFUSED', 'CONNECTION_CLOSED', 'CONNECTION_TIMEOUT', 'DISCONNECT']);
-export const RETRY_FOR_MS = 30_000;
+const TRANSIENT = new Set(['TIMEOUT', '503', '408', 'CONNECTION_REFUSED', 'CONNECTION_CLOSED', 'CONNECTION_TIMEOUT', 'DISCONNECT']);
+const RETRY_FOR_MS = 30_000;
 const PAUSE_MS = 1_000;
 
 export async function ensureAll({

@@ -364,6 +364,7 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     scope: 'bank.step_up.ownMoves.toWallet',
     purpose: 'ownMoves.toWallet',
     clientFields: ['moveId', 'assetId', 'amount', 'wallet'],
+    optionalFields: { direction: (v) => v === 'in' || v === 'out' },
     amountField: 'amount',
     targetField: 'wallet',
     targetRequired: true,

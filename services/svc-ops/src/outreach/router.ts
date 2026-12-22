@@ -1,10 +1,7 @@
 import type { OutreachPublicErrorCode } from '@intafaced/contracts';
-import { crmDocumentProviderReadInputSchema, crmDocumentProviderReadResultSchema } from '@intafaced/contracts/crm-workflows';
 import { outreachAddInterestsInputSchema } from '@intafaced/contracts/outreach-interests';
 import { outreachPublicSettingsSetInputSchema, outreachPublicSettingsSchema } from '@intafaced/contracts/outreach-public';
-import { papermarkFreeAdapter } from './document-provider.js';
 import { TRPCError } from '@trpc/server';
-import { z } from 'zod';
 import type { Context } from '@intafaced/contracts';
 import {
   outreachCaptureInputSchema,
@@ -23,35 +20,16 @@ import { PublicSettingsStaleError, publicChangesOf, type PublicSettingsBook } fr
 import {
   OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
   OPS_OUTREACH_OWNERS,
-  OPS_OUTREACH_LIST_WORKFLOW_AUDIT,
-  OPS_OUTREACH_LIST_CAMPAIGNS,
-  OPS_OUTREACH_LIST_SOURCE_MAPPINGS,
-  OPS_OUTREACH_LIST_TASKS,
-  OPS_OUTREACH_LIST_MESSAGES,
-  OPS_OUTREACH_DOCUMENT_PROVIDER_STATUS,
+  OPS_OUTREACH_LIST_OPPORTUNITIES,
+  OPS_OUTREACH_METRICS,
   OPS_OUTREACH_UPSERT_CAMPAIGN,
   OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
-  OPS_OUTREACH_CREATE_TASK,
-  OPS_OUTREACH_TRANSITION_TASK,
-  OPS_OUTREACH_RECORD_INTERACTION,
-  OPS_OUTREACH_QUEUE_MESSAGE,
-  OPS_OUTREACH_ASSIGN,
-  OPS_OUTREACH_UPDATE_NEXT_ACTION,
-  OPS_OUTREACH_ADD_NOTE,
   OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
   OPS_OUTREACH_PRIVACY_PREVIEW,
   OPS_OUTREACH_PRIVACY_STATUS,
   OPS_OUTREACH_PRIVACY_RETENTION_REVIEW,
   OPS_OUTREACH_PRIVACY_BEGIN,
   OPS_OUTREACH_PRIVACY_ADVANCE,
-  OPS_OUTREACH_CHANGE_STAGE,
-  OPS_OUTREACH_GET_OPPORTUNITY,
-  OPS_OUTREACH_GET_CONTACT_PROVENANCE,
-  OPS_OUTREACH_LIST_OPPORTUNITIES,
-  OPS_OUTREACH_METRICS,
-  OPS_OUTREACH_LIST_DUPLICATES,
-  OPS_OUTREACH_MERGE_CONTACTS,
-  OPS_OUTREACH_EXPORT_SUBMISSIONS,
 } from '@intafaced/contracts/ops-outreach-procedures';
 
 function abuseKey(ctx: Context): string {
@@ -84,15 +62,7 @@ function settingsBook(book: PublicSettingsBook | undefined): PublicSettingsBook 
 const storageRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.message === 'ops.crm.storage_unconfigured' ? { code: err.message, error: err } : undefined;
 
-const inlineSchema1 = z.object({ status: z.literal('disabled'), reason: z.literal('api_access_unavailable') });
-
 export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthority, publicSettings?: PublicSettingsBook) {
-  const staffRead = scopedProcedure('ops:read').use(async ({ ctx, next }) =>
-    mapped(async () => {
-      await authority(ctx);
-      return next({ ctx });
-    }),
-  );
   const staffWrite = scopedProcedure('ops:write').use(async ({ ctx, next }) =>
     mapped(async () => {
       await authority(ctx);
@@ -216,73 +186,6 @@ export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthori
           }),
       },
     }),
-    getOpportunity: mountRecord(OPS_OUTREACH_GET_OPPORTUNITY, ({ input }) => mapped(() => crm.getOpportunity(input)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    assign: mountRecord(OPS_OUTREACH_ASSIGN, ({ input, ctx }) => mapped(() => crm.assign(input, ctx.principal!.userId)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    changeStage: mountRecord(OPS_OUTREACH_CHANGE_STAGE, ({ input, ctx }) => mapped(() => crm.changeStage(input, ctx.principal!.userId)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    updateNextAction: mountRecord(
-      OPS_OUTREACH_UPDATE_NEXT_ACTION,
-      ({ input, ctx }) => mapped(() => crm.updateNextAction(input, ctx.principal!.userId)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    addNote: mountRecord(OPS_OUTREACH_ADD_NOTE, ({ input, ctx }) => mapped(() => crm.addNote(input, ctx.principal!.userId)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    owners: mountRecord(OPS_OUTREACH_OWNERS, () => mapped(async () => crm.owners()), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    listCampaigns: mountRecord(OPS_OUTREACH_LIST_CAMPAIGNS, ({ input, ctx }) => mapped(() => crm.listCampaigns(input)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
     upsertCampaign: mountRecord(
       OPS_OUTREACH_UPSERT_CAMPAIGN,
       ({ input, ctx }) => mapped(() => crm.upsertCampaign(input, ctx.principal!.userId)),
@@ -296,15 +199,6 @@ export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthori
         },
       },
     ),
-    listSourceMappings: mountRecord(OPS_OUTREACH_LIST_SOURCE_MAPPINGS, ({ input, ctx }) => mapped(() => crm.listSourceMappings(input)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
     upsertSourceMapping: mountRecord(
       OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
       ({ input, ctx }) => mapped(() => crm.upsertSourceMapping(input, ctx.principal!.userId)),
@@ -327,7 +221,7 @@ export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthori
           }),
       },
     }),
-    listDuplicates: mountRecord(OPS_OUTREACH_LIST_DUPLICATES, ({ input, ctx }) => mapped(() => crm.listDuplicates(input)), {
+    owners: mountRecord(OPS_OUTREACH_OWNERS, () => mapped(async () => crm.owners()), {
       refusalOf: storageRefusal,
       checks: {
         authority: (ctx) =>
@@ -336,134 +230,6 @@ export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthori
           }),
       },
     }),
-    mergeContacts: mountRecord(
-      OPS_OUTREACH_MERGE_CONTACTS,
-      ({ input, ctx }) => mapped(() => crm.mergeContacts(input, ctx.principal!.userId)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    getContactProvenance: mountRecord(
-      OPS_OUTREACH_GET_CONTACT_PROVENANCE,
-      ({ input, ctx }) => mapped(() => crm.getContactProvenance(input)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    exportSubmissions: mountRecord(
-      OPS_OUTREACH_EXPORT_SUBMISSIONS,
-      ({ input, ctx }) => mapped(() => crm.exportSubmissions(input, ctx.principal!.userId)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    listTasks: mountRecord(OPS_OUTREACH_LIST_TASKS, ({ input, ctx }) => mapped(() => crm.listTasks(input)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    createTask: mountRecord(OPS_OUTREACH_CREATE_TASK, ({ input, ctx }) => mapped(() => crm.createTask(input, ctx.principal!.userId)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    transitionTask: mountRecord(
-      OPS_OUTREACH_TRANSITION_TASK,
-      ({ input, ctx }) => mapped(() => crm.transitionTask(input, ctx.principal!.userId)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    recordInteraction: mountRecord(
-      OPS_OUTREACH_RECORD_INTERACTION,
-      ({ input, ctx }) => mapped(() => crm.recordInteraction(input, ctx.principal!.userId)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    queueMessage: mountRecord(
-      OPS_OUTREACH_QUEUE_MESSAGE,
-      ({ input, ctx }) => mapped(() => crm.queueMessage(input, ctx.principal!.userId)),
-      {
-        refusalOf: storageRefusal,
-        checks: {
-          authority: (ctx) =>
-            mapped(async () => {
-              await authority(ctx);
-            }),
-        },
-      },
-    ),
-    listMessages: mountRecord(OPS_OUTREACH_LIST_MESSAGES, ({ input }) => mapped(() => crm.listMessages(input)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    listWorkflowAudit: mountRecord(OPS_OUTREACH_LIST_WORKFLOW_AUDIT, ({ input, ctx }) => mapped(() => crm.listWorkflowAudit(input)), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    documentProviderStatus: mountRecord(OPS_OUTREACH_DOCUMENT_PROVIDER_STATUS, () => papermarkFreeAdapter.status(), {
-      refusalOf: storageRefusal,
-      checks: {
-        authority: (ctx) =>
-          mapped(async () => {
-            await authority(ctx);
-          }),
-      },
-    }),
-    documentViews: staffRead
-      .input(crmDocumentProviderReadInputSchema)
-      .output(crmDocumentProviderReadResultSchema)
-      .query(({ input }) => papermarkFreeAdapter.readViews(input)),
-    engagement: staffRead.output(inlineSchema1).query(() => ({ status: 'disabled' as const, reason: 'api_access_unavailable' as const })),
     publicSettings: mountRecord(OPS_OUTREACH_PUBLIC_SETTINGS, () => mapped(() => settingsBook(publicSettings).get()), storageRefusal),
     setPublicSettings: staffWrite
       .input(outreachPublicSettingsSetInputSchema)

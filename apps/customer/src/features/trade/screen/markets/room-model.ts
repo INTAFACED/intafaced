@@ -60,6 +60,7 @@ export type AssetFacts = {
   distance: Decimal | null;
   spotImpact: Decimal | null;
   positionImpact: Decimal | null;
+  dayImpacts: readonly (Decimal | null)[];
   impact: Decimal | null;
 };
 
@@ -89,10 +90,13 @@ export function accountFacts(account: MarketAccount, entries: readonly Entry[]):
     const positions = byCoin.get(asset) ?? [];
     const risk = exposure(holding ? holding.usdValue : account.complete ? '0' : null, account.positions === null ? null : positions);
     let moved: bigint | null = account.positions === null ? null : 0n;
+    const dayImpacts: (Decimal | null)[] = [];
     for (const p of positions) {
       const size = signedSize(p),
         move = dayMove(perps.get(p.symbol));
-      moved = moved === null || size === null || move === null ? null : moved + times(size, move);
+      const own = size === null || move === null ? null : times(size, move);
+      moved = moved === null || own === null ? null : moved + own;
+      dayImpacts.push(decOrNull(own));
     }
     const spotImpact = holding ? holding.usdChange24h : account.complete ? '0' : null;
     const spotMove = dec(spotImpact);
@@ -106,6 +110,7 @@ export function accountFacts(account: MarketAccount, entries: readonly Entry[]):
       distance: risk.distance,
       spotImpact,
       positionImpact: decOrNull(moved),
+      dayImpacts,
       impact: spotMove === null || moved === null ? null : str(spotMove + moved),
     });
   }
@@ -163,6 +168,7 @@ export function firstChoice(entries: readonly Entry[], facts: ReadonlyMap<string
       return x === y ? byText(a.asset, b.asset) : x > y ? -1 : 1;
     });
   if (held[0]) return lead.get(held[0].asset) ?? null;
+  if (lead.has('BTC')) return lead.get('BTC')!;
   return [...lead.values()].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1))[0] ?? null;
 }
 

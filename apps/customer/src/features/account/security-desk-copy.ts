@@ -16,7 +16,7 @@ const messages = {
   doFirst: 'Do this first',
   allOn: 'Every protection on your checklist is on. Keep a second passkey somewhere safe.',
   unknown: 'Not known',
-  statWays: 'Ways to sign in',
+  statWays: 'Sign-in methods',
   statDevices: 'Signed in now',
   statTrusted: 'Trusted devices',
   statKeys: 'Live API keys',

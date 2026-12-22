@@ -17,6 +17,7 @@ import {
 import { BETA_CUSTODY } from '../beta/beta-host.mjs';
 import { startCustodyLayer } from './local-test-state.mjs';
 import { JOURNEY_DIR, journeyFiles } from './journey-shards.mjs';
+import { withoutOff } from '../../apps/customer/tests/real-app/services.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -191,4 +192,8 @@ test('a file that runs custody off never funds a customer through our ledger, wh
     [],
     'these files run custody off and fund through our ledger: fund the person where launch holds their money (the TEST partner, their TEST venue account or wallet), or move the custodial check to a `<journey>-custodial.pw.mjs` part file',
   );
+});
+
+test('a stack that is put right between two walks keeps custody off', () => {
+  assert.deepEqual(withoutOff({ LOCAL_STACK_HOSTS: 'off', LOCAL_STACK_CUSTODY_LAYER: 'off' }), { LOCAL_STACK_CUSTODY_LAYER: 'off' });
 });
