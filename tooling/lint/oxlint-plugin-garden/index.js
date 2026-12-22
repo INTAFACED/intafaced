@@ -1,5 +1,6 @@
 import { absentRules } from './absent-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
+import { boxOwnReadRules } from './box-own-read-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { copyRules } from './copy-rules.js';
 import { deepEntryRules } from './deep-entry-rule.js';
@@ -10,11 +11,13 @@ import { journeySqlReadRules } from './journey-sql-read-rule.js';
 import { kitLookRules } from './kit-look-rules.js';
 import { madeUpPrincipalRules } from './made-up-principal-rule.js';
 import { moneyRules } from './money-rules.js';
+import { ownMarketReadRules } from './own-market-read-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { redactedConfigRules } from './redacted-config-rule.js';
 import { serviceSentenceRules } from './service-sentence-rule.js';
 import { staleReadRules } from './stale-read-rule.js';
+import { tradingWalletRules } from './trading-wallet-rule.js';
 import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { useSharedHelper } from './duplicate-rules.js';
@@ -206,6 +209,9 @@ export default {
     ...historyCommentRules,
     ...holdReleaseDoorRules,
     ...journeySqlReadRules,
+    ...boxOwnReadRules,
+    ...ownMarketReadRules,
+    ...tradingWalletRules,
     ...kitLookRules,
     ...madeUpPrincipalRules,
     ...moneyRules,

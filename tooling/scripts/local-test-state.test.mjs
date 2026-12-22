@@ -5,7 +5,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { localStackState, localPgOsUser, assertStackOwnership, processRecordMatches, postgresProcessMatches } from './local-test-state.mjs';
+import {
+  localStackState,
+  localPgOsUser,
+  assertComposeOwnership,
+  assertStackOwnership,
+  composeSqlRead,
+  processRecordMatches,
+  postgresProcessMatches,
+} from './local-test-state.mjs';
 import { stackPaths as marketPaths } from './local-test-market.mjs';
 import { stackPaths as worldPaths } from './local-test-world.mjs';
 import { gatePaths } from './local-test-gates.mjs';
@@ -204,3 +212,22 @@ for (const alter of [
   assert.throws(() => assertStackOwnership(example), /refusing: selected local stack is not active/);
 }
 console.log('local-test-state: database, process reuse, checkout and listener ownership checks passed');
+
+{
+  const marker = {
+    kind: 'intafaced-local-test-stack',
+    runtime: 'compose',
+    stackId: 'b'.repeat(32),
+    ports: { postgres: 5433 },
+    database: { host: '127.0.0.1', port: 5433, name: 'intafaced' },
+  };
+  const owned = (stackId, over) => () =>
+    assertComposeOwnership({ marker: { ...marker, ...over }, services: [], read: () => ({ stackId, health: {} }) });
+  assert.doesNotThrow(owned(marker.stackId));
+  assert.throws(owned('c'.repeat(32)), /not this compose stack/, 'a database that is not the TEST one is never written to');
+  const elsewhere = { database: { ...marker.database, host: '10.0.0.5' } };
+  assert.throws(owned(marker.stackId, elsewhere), /loopback Postgres/);
+  const read = (m, role) => () => composeSqlRead(m, role, 'SELECT 1', { run: () => [] });
+  assert.throws(read({ ...marker, ...elsewhere }, 'svc_identity'), /loopback Postgres/);
+  assert.throws(read(marker, 'svc_x@db.example/'), /not a service role/, 'a role name never carries another address');
+}

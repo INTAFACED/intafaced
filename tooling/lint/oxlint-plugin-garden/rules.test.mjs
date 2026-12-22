@@ -69,6 +69,31 @@ const CASES = [
     fault: { [JOURNEY]: 'export const t = (sql) => sql`SELECT id FROM pay.payments`;\n' },
     right: { [JOURNEY]: "export const t = (sql) => sql`UPDATE pay.payments SET state = 'late'`;\n" },
   },
+  {
+    rule: 'no-own-market-read',
+    fault: { [SCREEN]: 'export const Room = () => useTickers();\n' },
+    right: { [SCREEN]: 'export const Room = () => useMarketCatalogue();\n' },
+  },
+  {
+    rule: 'no-own-market-read',
+    fault: { [SCREEN]: "export const link = '/trade/spot/BTC-USDT';\n" },
+    right: { [SCREEN]: "export const link = '/trade';\n" },
+  },
+  {
+    rule: 'no-read-only-use-owner',
+    fault: { [SCREEN]: 'export const Room = () => useOwner();\n' },
+    right: { [SCREEN]: 'export const Room = () => useTradingAddress();\n' },
+  },
+  {
+    rule: 'no-duplicate-wallet-bar',
+    fault: { [SCREEN]: 'export function RoomWalletBar() {\n  return null;\n}\n' },
+    right: { [SCREEN]: "export { WalletBar } from '../../venue/WalletBar';\n" },
+  },
+  {
+    rule: 'no-box-own-read',
+    fault: { [SCREEN]: "export const tier = (api, s, owner) => api.rest('/venue/fee-tier', s, { query: { owner } });\n" },
+    right: { [SCREEN]: "export const kept = (api, s, owner) => api.rest('/venue/orders', s, { query: { owner } });\n" },
+  },
 ];
 
 for (const { rule, fault, right } of CASES) {

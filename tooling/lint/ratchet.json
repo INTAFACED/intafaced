@@ -4,6 +4,10 @@
     "garden/no-raw-ledger-post",
     "garden/no-hand-post-outcome",
     "garden/no-unlocked-read-modify-write",
+    "garden/no-box-own-read",
+    "garden/no-own-market-read",
+    "garden/no-read-only-use-owner",
+    "garden/no-duplicate-wallet-bar",
     "garden/prefer-redacted-config"
   ],
   "fixes": {

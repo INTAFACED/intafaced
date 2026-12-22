@@ -137,6 +137,14 @@ test('signs a venue action’s EIP-712 typed data only after a passkey assertion
   assert.equal(unverified.status, 403);
 });
 
+test('#11353: a read goes to the node of the chain it names, and to no other', async () => {
+  const node = (id) => async () => id;
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34'), nodes: { 421614: node('0x66eee') } });
+  const read = async (chainId) => (await provider.read({ method: 'eth_chainId', params: [], chainId })).body.result;
+  assert.equal(await read(421614), '0x66eee');
+  assert.equal(await read(84532), '0x14a34');
+});
+
 test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
   const sentRaw = [];
   const rpc = async (method, params) => {

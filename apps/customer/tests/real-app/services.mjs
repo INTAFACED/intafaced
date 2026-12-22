@@ -46,7 +46,7 @@ function downRows(stdout) {
  * `env` without its `LOCAL_STACK_*=off` values: the environment a blanked service is started again in. The stack's own
  * start settings (STACK_START_SETTINGS: the custody switch) stay, so a custody-off stack is restarted custody off.
  */
-function withoutOff(env = process.env) {
+export function withoutOff(env = process.env) {
   const out = { ...env };
   for (const k of Object.keys(out))
     if (/^LOCAL_STACK_[A-Z0-9_]+$/.test(k) && out[k] === 'off' && !STACK_START_SETTINGS.has(k)) delete out[k];
