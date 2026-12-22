@@ -20,47 +20,19 @@ import {
   type ComplianceQueueItem,
   type ModuleId,
 } from '@intafaced/config';
-import type {
-  ActionApproval,
-  ActionApprovalConsumeInput,
-  LagSource,
-  WarehouseLagProbe,
-  WarehouseSurfaceResult,
-} from '@intafaced/contracts';
-import {
-  queryWarehouseSurface,
-  resolveWarehouseReplicaConfig,
-  warehouseSurfaceStatusLine,
-} from '@intafaced/contracts/ops-analytics-warehouse';
+import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import {
   defineReconciliationControlInputSchema,
   listReconciliationControlRunsInputSchema,
   runReconciliationControlInputSchema,
   updateReconciliationControlInputSchema,
 } from '@intafaced/contracts/ledger-reconciliation';
-import { createEdgeWarehouseLagProbe, warehouseLagProbeEnabled } from './analytics-lag-probe.js';
 import { edgeActionPayloadHash, readApprovalIds, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { EdgeComplianceQueue, edgeComplianceHonesty, type EdgeComplianceHonesty } from './compliance-honesty.js';
 import { readConfirmOperatorId, requireDualControl } from './dual-control.js';
 
 import type { KillSwitchAuditEntry, KillSwitchDurability, KillSwitchState } from './kill-switch.js';
 import { ENFORCEABLE_MODULES, OUTSIDE_THE_DOOR } from './routes.js';
-
-export type WarehouseDoorSnapshot = {
-  readonly replicaConfigured: boolean;
-  readonly replicaCount: number;
-  readonly refuse: string | null;
-  readonly surfaceStatus: WarehouseSurfaceResult['status'];
-  readonly mayLabelLive: boolean;
-  readonly statusLine: string;
-  readonly etlWatermark: EdgeComplianceHonesty['analytics']['etlWatermark'];
-  readonly etlWatermarkAt: string | null;
-  readonly etlNote: string;
-  readonly surface: WarehouseSurfaceResult;
-  readonly lagSource: LagSource;
-  readonly lagSeconds: number | null;
-  readonly lagMeasuredAt: number | null;
-};
 
 function unenforceable(module: ModuleId): string | null {
   if (ENFORCEABLE_MODULES.has(module)) return null;
@@ -129,13 +101,6 @@ export interface ControlPlaneHonesty {
   readonly killMutateDualControl: true;
 }
 
-export interface FreezeSnapshot {
-  readonly frozen: boolean;
-  readonly reason: string | null;
-  readonly actor: string | null;
-  readonly changedAt: string;
-}
-
 export type LedgerControlPath =
   | '/operator/reconciliation/controls'
   | '/operator/reconciliation/controls/update'
@@ -143,14 +108,7 @@ export type LedgerControlPath =
   | '/operator/reconciliation/controls/runs';
 
 export type LedgerOperatorCall = (
-  path:
-    | '/operator/freeze'
-    | '/operator/unfreeze'
-    | '/operator/reconcile'
-    | LedgerLookupPath
-    | LedgerDeskPath
-    | LedgerControlPath
-    | LedgerMetadataPath,
+  path: '/operator/freeze' | '/operator/unfreeze' | '/operator/reconcile' | LedgerLookupPath | LedgerDeskPath | LedgerControlPath,
   method: 'GET' | 'POST',
   bearer: string,
   body?: unknown,
@@ -172,26 +130,8 @@ export const LEDGER_DESK_READS = {
 export type LedgerDeskRead = keyof typeof LEDGER_DESK_READS;
 const DESK_QUERY_VALUE_MAX = 256;
 
-export type LedgerMetadataPath =
-  `/operator/accounts/${string}/metadata` | `/operator/accounts/${string}/metadata/set` | `/operator/accounts/${string}/metadata/delete`;
-const metadataField = z.string().max(DESK_QUERY_VALUE_MAX);
-const metadataRevision = z.number().int().min(0).max(2_147_483_646);
-const accountMetadataSetBody = z
-  .object({ key: metadataField, value: z.string().max(500), reason: z.string().max(500), revision: metadataRevision })
-  .strict();
-const accountMetadataDeleteBody = z
-  .object({
-    key: metadataField,
-    reason: z.string().max(500),
-    revision: metadataRevision,
-    approvalId: z.string().max(128),
-    operationId: z.string().max(128),
-  })
-  .strict();
-
 export interface AdminApi {
   authenticate(header: string | undefined): Promise<Principal>;
-  authenticateRead(header: string | undefined): Promise<Principal>;
   authenticateTreasury(header: string | undefined): Promise<Principal>;
   authenticateLookup(header: string | undefined): Promise<Principal>;
   read(): KillSwitchSnapshot;
@@ -205,13 +145,6 @@ export interface AdminApi {
   lookupTransaction(txId: unknown, header: string): Promise<{ status: number; body: unknown }>;
   traceBusinessKey(businessKey: unknown, header: string): Promise<{ status: number; body: unknown }>;
   readLedgerDesk(read: LedgerDeskRead, query: unknown, header: string): Promise<{ status: number; body: unknown }>;
-  readAccountMetadata(accountId: unknown, header: string): Promise<{ status: number; body: unknown }>;
-  writeAccountMetadata(
-    write: 'set' | 'delete',
-    accountId: unknown,
-    body: unknown,
-    header: string,
-  ): Promise<{ status: number; body: unknown }>;
   authenticateControlRead(header: string | undefined): Promise<Principal>;
   listReconciliationControls(header: string): Promise<{ status: number; body: unknown }>;
   defineReconciliationControl(body: unknown, header: string): Promise<{ status: number; body: unknown }>;
@@ -228,13 +161,11 @@ export interface AdminApi {
     request: ComplianceQueueDispositionRequest,
     meta?: { readonly approverId?: string | null; readonly reason?: string | null },
   ): ComplianceQueueDispositionResult;
-  probeWarehouse(): Promise<WarehouseDoorSnapshot>;
 }
 
 export interface AdminApiDeps {
   readonly tokens: TokenConfig;
   readonly ledger: LedgerOperatorCall | null;
-  readonly warehouseLagProbe?: WarehouseLagProbe | null;
   readonly approvals?: ActionApprovalConsumer;
   readonly sessionLive?: (principal: Principal) => Promise<void>;
   readonly complianceQueuePath?: string | undefined;
@@ -265,13 +196,6 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
       const principal = await verify(header);
       requireScope(principal, 'admin:write');
       requireMfa(principal);
-      if (deps.sessionLive) await deps.sessionLive(principal);
-      return principal;
-    },
-
-    async authenticateRead(header) {
-      const principal = await verify(header);
-      requireScope(principal, 'admin:read');
       if (deps.sessionLive) await deps.sessionLive(principal);
       return principal;
     },
@@ -417,22 +341,6 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
       return deps.ledger(search ? `${spec.path}?${search}` : spec.path, 'GET', header);
     },
 
-    async readAccountMetadata(accountId, header) {
-      if (!deps.ledger) return unreachable;
-      const id = LOOKUP_TX_ID.safeParse(accountId);
-      if (!id.success) return invalidLookup('An account id is a UUID.');
-      return deps.ledger(`/operator/accounts/${id.data}/metadata`, 'GET', header);
-    },
-
-    async writeAccountMetadata(write, accountId, body, header) {
-      if (!deps.ledger) return unreachable;
-      const id = LOOKUP_TX_ID.safeParse(accountId);
-      if (!id.success) throw new InvalidControlBodyError('An account id is a UUID.');
-      const payload =
-        write === 'set' ? parsedControlBody(accountMetadataSetBody, body) : parsedControlBody(accountMetadataDeleteBody, body);
-      return deps.ledger(`/operator/accounts/${id.data}/metadata/${write}`, 'POST', header, payload);
-    },
-
     async authenticateControlRead(header) {
       const principal = await verify(header);
       const scopes = ['admin:treasury', 'admin:compliance'] as const;
@@ -501,69 +409,7 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
     openComplianceCase: (item) => complianceQueue.open(item),
 
     disposeComplianceCase: (itemId, request, meta) => complianceQueue.dispose(itemId, request, meta),
-
-    async probeWarehouse() {
-      const honesty = edgeComplianceHonesty(process.env, {
-        queueItems: complianceQueue.snapshot().items,
-      });
-      const etl = {
-        etlWatermark: honesty.analytics.etlWatermark,
-        etlWatermarkAt: honesty.analytics.etlWatermarkAt,
-        etlNote: honesty.analytics.etlNote,
-      };
-
-      const probe = resolveDoorLagProbe(deps);
-      const resolved = await resolveWarehouseReplicaConfig({
-        env: process.env,
-        probe,
-      });
-
-      if (resolved.status === 'refuse') {
-        const surface = queryWarehouseSurface({ replicaConfigured: false, lagSeconds: null, facts: [] });
-        return {
-          replicaConfigured: false,
-          replicaCount: 0,
-          refuse: resolved.reason,
-          surfaceStatus: surface.status,
-          mayLabelLive: false,
-          statusLine: `status=refuse reason=writer_or_bad_role live=0`,
-          ...etl,
-          surface,
-          lagSource: 'unknown',
-          lagSeconds: null,
-          lagMeasuredAt: null,
-        };
-      }
-
-      const surface = queryWarehouseSurface({
-        replicaConfigured: resolved.replicaConfigured,
-        lagSeconds: resolved.lagSeconds,
-        lagMeasuredAt: resolved.lagMeasuredAt,
-        lagSource: resolved.lagSource,
-        facts: [],
-      });
-      return {
-        replicaConfigured: resolved.replicaConfigured,
-        replicaCount: resolved.endpoints.length,
-        refuse: null,
-        surfaceStatus: surface.status,
-        mayLabelLive: surface.mayLabelLive,
-        statusLine: warehouseSurfaceStatusLine(surface),
-        ...etl,
-        surface,
-        lagSource: resolved.lagSource,
-        lagSeconds: resolved.lagSeconds,
-        lagMeasuredAt: resolved.lagMeasuredAt,
-      };
-    },
   };
-}
-
-function resolveDoorLagProbe(deps: AdminApiDeps): WarehouseLagProbe | null {
-  if (deps.warehouseLagProbe !== undefined) return deps.warehouseLagProbe;
-  if (!warehouseLagProbeEnabled(process.env)) return null;
-  if (process.env.VITEST === 'true') return null;
-  return createEdgeWarehouseLagProbe();
 }
 
 export function statusForAuthError(err: AuthError): number {
