@@ -31,11 +31,15 @@ export function DepthKeys({
     setSize(formatAmount(next < lot ? lot : next));
   };
   const base = market.baseAsset;
+  const names =
+    market.kind === 'spot'
+      ? ({ buy: 'Ticket buy', sell: 'Ticket sell' } as const)
+      : ({ buy: 'Ticket long', sell: 'Ticket short' } as const);
   const side = (pick: 'buy' | 'sell') => (
     <Button
       tone={pick === 'buy' ? 'up' : 'down'}
       size="sm"
-      aria-label={t('Ticket with size', { side: words[pick], symbol: market.symbol })}
+      aria-label={t(names[pick], { symbol: market.symbol })}
       data-testid={pick === 'buy' ? 'perps-book-long' : 'perps-book-short'}
       onClick={() => toTicket(pick)}
     >

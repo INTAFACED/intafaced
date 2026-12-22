@@ -55,6 +55,15 @@ for (const [width, height] of [
     await menu.getByRole('menuitemradio', { name: 'Majors' }).click();
     await expect.poll(order).toEqual(SYMBOLS);
     await expect(key).toBeFocused();
+    const [first, last4, list4] = [
+      await boxOf(rows.first()),
+      await boxOf(rows.last()),
+      await boxOf(panel.getByTestId('venue-contract-list')),
+    ];
+    expect(last4.bottom, `four markets lie whole in view: ${JSON.stringify({ first, last4, list4 })}`).toBeLessThanOrEqual(
+      list4.bottom + 1,
+    );
+    expect((await boxOf(key)).bottom, 'the list has its name above it').toBeLessThanOrEqual(first.top);
     for (const label of ['Mark', '24h %'])
       await expect(row('BTC-PERP').locator(`td[data-label="${label}"]`)).toBeInViewport({ ratio: 0.95 });
 

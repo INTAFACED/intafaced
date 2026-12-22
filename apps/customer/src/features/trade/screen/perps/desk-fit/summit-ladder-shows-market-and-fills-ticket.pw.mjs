@@ -114,3 +114,24 @@ test('Summit at 2560x1440: the tape keeps the last trade in view, hides small tr
   expect(await cutWords(panel)).toEqual([]);
   await shoot(panel, 'tape-floor-2560');
 });
+
+test('Summit at 2560x1440: grouped wide, the ladder marks the trader’s own orders and entry, and a pointed price keeps its bar', async ({
+  page,
+}) => {
+  await open(page, 2560, 1440);
+  const panel = page.getByTestId('perps-depth');
+  await expect(panel.getByTestId('perps-book-row').first()).toBeVisible();
+  await choose(page, 'perps-book-show', 'perps-book-view-ladder');
+  await choose(page, 'perps-book-group', 'perps-book-group-2000');
+  await expect(panel.getByTestId('perps-book-mine')).toHaveText([/^0\.050*$/, /^0\.10*$/]);
+  await expect(panel.locator('[data-testid="perps-book-row"][data-entry]')).toContainText('57,600');
+  await expect(panel.locator('[data-testid="perps-book-row"][data-entry]')).toContainText('Entry');
+  expect(await cutWords(panel)).toEqual([]);
+  const bid = panel.locator('[data-best="bid"] [data-lane="buy"]');
+  const bar = () => bid.evaluate((cell) => getComputedStyle(cell).backgroundImage);
+  const still = await bar();
+  expect(still).toContain('linear-gradient');
+  await bid.hover();
+  expect(await bar(), 'the depth bar stays under the pointer').toBe(still);
+  await shoot(panel, 'ladder-own-2560');
+});
