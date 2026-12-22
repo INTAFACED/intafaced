@@ -108,14 +108,31 @@ describe('the desk outline', () => {
     ['an error message', '<div class="room-loading"></div><p role="alert">This part did not open.</p>'],
     ['the reconnecting line', '<div role="status" aria-busy="true"></div><p data-venue-reconnecting>Reconnecting</p>'],
     ['a screen that is not the desk', '<main><h1>Sign in</h1></main>'],
-  ])('gives way at once to %s', async (_what, screen) => {
+  ])('gives way to %s', async (_what, screen) => {
     leaveTheDesk();
     open('/trade/futures');
     expect(outline()).not.toBeNull();
     root().innerHTML = screen;
     await flush();
+    nextFrame();
+    nextFrame();
     expect(outline()).toBeNull();
     expect(root().style.visibility).toBe('');
+  });
+
+  it('stays through a passing moment without a loading state, a header alone, and a picture that fails', async () => {
+    leaveTheDesk();
+    open('/trade/futures');
+    root().innerHTML = '<header>intafaced</header><main><p>Trade</p></main>';
+    await flush();
+    nextFrame();
+    root().innerHTML = '<header>intafaced</header><main></main>';
+    await flush();
+    nextFrame();
+    nextFrame();
+    root().append(new Image());
+    root().querySelector('img')!.dispatchEvent(new Event('error'));
+    expect(outline()).not.toBeNull();
   });
 
   it('gives way when the app fails to load, and after eight seconds whatever happens', () => {

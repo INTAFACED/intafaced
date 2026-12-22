@@ -37,29 +37,33 @@ const deskOutlineScript = `
         if (root && root.style.visibility !== visibility) root.style.visibility = visibility;
         return root;
       };
-      var over = false;
       var reveal = function () {
-        over = true;
         outline.remove();
         hold('');
         follow.disconnect();
-        removeEventListener('error', reveal, true);
+        removeEventListener('error', failed, true);
         clearTimeout(limit);
       };
-      var arrived = false;
-      var follow = new MutationObserver(function () {
-        if (over || arrived) return;
+      var failed = function (event) {
+        if (!event.target || event.target.nodeName !== 'IMG') reveal();
+      };
+      var stands = function () {
         var root = hold('hidden');
-        if (!root) return;
+        if (!root) return false;
         var panel = root.querySelector('.pd-slot[data-panel]');
-        if (panel && panel.getBoundingClientRect().width > 0) {
-          arrived = true;
-          requestAnimationFrame(function () { requestAnimationFrame(reveal); });
-        } else if (root.querySelector('[role="alert"], [data-venue-reconnecting]')) reveal();
-        else if (!root.querySelector('.loading, .room-loading, [aria-busy="true"]') && root.textContent.trim() !== '') reveal();
+        if (panel) return panel.getBoundingClientRect().width > 0;
+        if (root.querySelector('[role="alert"], [data-venue-reconnecting]')) return true;
+        var screen = root.querySelector('main') || root;
+        return !root.querySelector('.loading, .room-loading, [aria-busy="true"]') && screen.textContent.trim() !== '';
+      };
+      var twoFramesOn = function () {
+        if (outline.isConnected && stands()) reveal();
+      };
+      var follow = new MutationObserver(function () {
+        if (stands()) requestAnimationFrame(function () { requestAnimationFrame(twoFramesOn); });
       });
       follow.observe(document, { childList: true, subtree: true, characterData: true });
-      addEventListener('error', reveal, true);
+      addEventListener('error', failed, true);
       var limit = setTimeout(reveal, ${FRAME_CAP_MS});
       return;
     }`;
