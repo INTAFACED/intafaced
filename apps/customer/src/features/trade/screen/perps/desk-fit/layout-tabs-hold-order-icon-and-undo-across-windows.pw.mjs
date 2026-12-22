@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDeskWallet, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer, demoPreferences } from '../../../../../../tests/demo-world/index.mjs';
 
@@ -13,6 +13,7 @@ const centre = async (key) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 const inMenu = async (page, name, item) => {
+  await tab(page, name).hover();
   await strip(page)
     .getByRole('button', { name: `${name}: layout menu`, exact: true })
     .click();
@@ -29,6 +30,12 @@ function account() {
         ? route.fulfill({ status: told.status, contentType: 'application/json', body: JSON.stringify(told.json) })
         : route.fallback();
     });
+}
+
+async function reload(page) {
+  await page.reload();
+  await connectDeskWallet(page);
+  await expect(strip(page)).toBeVisible();
 }
 
 const open = (page, answers, path) => openDesk(page, 1440, 900, answers(page), path);
@@ -67,7 +74,7 @@ test('desk at 1440x900: a layout tab is dragged to a new place, Escape puts it b
   await expect(tab(page, third)).toBeFocused();
   await expect(page.getByText(`${third}, layout 1 of ${3 + rest.length}`)).toBeAttached();
 
-  await open(page, answers);
+  await reload(page);
   await expect.poll(() => names(page)).toEqual([third, first, second, ...rest]);
 });
 
@@ -101,7 +108,7 @@ test('desk at 1440x900: a chosen icon stays with its layout, and a deleted layou
   await page.keyboard.press('Control+z');
   await expect.poll(() => names(page)).toEqual(all);
 
-  await open(page, answers);
+  await reload(page);
   await expect.poll(() => names(page)).toEqual(all);
   await expect(tab(page, name).locator('.lucide-flame')).toBeVisible();
 });
@@ -146,7 +153,7 @@ test('two windows at 1440x900: each keeps its own open layout, both hear every c
 test('desk at 1440x900: the scalping template opens on a one-minute chart with a wider ladder, and its chooser stays inside the window', async ({
   page,
 }) => {
-  await open(page, account(), '/trade/futures?layout=summit');
+  await open(page, account());
   const ladder = page.locator('.sm-cell[data-kind="depth"]');
   const before = (await ladder.boundingBox()).width;
   await page.getByTestId('perps-layout-add').click();

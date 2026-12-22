@@ -336,7 +336,7 @@
     z-index: 2;
     inset-block-start: 0;
   }
-  .pds-table .lt-table[data-view] tbody tr:last-child::after {
+  .pds-table .lt-table[data-view]:not([data-sized]) tbody tr:last-child:not([data-empty])::after {
     border-block-end: 0;
   }
 }

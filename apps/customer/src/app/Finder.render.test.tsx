@@ -646,12 +646,12 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     const foot = document.body.querySelector<HTMLElement>('.finder-foot')!;
     expect(foot.textContent).not.toContain('Hidden screens are never results');
-    expect(foot.textContent).toContain('Jump');
-    expect(foot.textContent).toContain('Actions');
-    expect(foot.textContent).toContain('Watchlist');
-    expect(foot.textContent).toContain('Close');
+    expect(foot.textContent).toContain('↵');
+    expect(foot.querySelector('button')?.getAttribute('aria-label')).toBe('Commands');
+    expect(dialog()?.textContent).toContain('Esc');
+    expect(document.body.querySelector('[data-testid="finder-watchlist-pager"]')).not.toBeNull();
 
-    const footItemBlock = /\.finder-foot__item\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
+    const footItemBlock = /\.finder-foot__go\s*\{([^}]*)\}/.exec(finderCss)?.[1] ?? '';
     expect(footItemBlock).toContain('white-space: nowrap');
     expect(footItemBlock).toContain('flex-shrink: 0');
 

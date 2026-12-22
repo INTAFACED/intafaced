@@ -9,7 +9,7 @@ for (const [width, height] of [
   [5120, 1440],
 ])
   test(`pictures ${width}`, async ({ page }) => {
-    await openDesk(page, width, height, undefined, '/trade/futures?layout=summit');
+    await openDesk(page, width, height, undefined, '/trade/futures');
     const shot = (name) => page.screenshot({ path: `${dir}/tabs-${name}-${width}.png` });
     const strip = page.getByRole('navigation', { name: 'Layouts' });
     const names = await strip.locator('.tab-main > span').allTextContents();
@@ -22,6 +22,7 @@ for (const [width, height] of [
     await page.getByTestId('perps-layout-add').click();
     await page.getByTestId('perps-preset-swing').click();
     await shot('swing');
+    await strip.getByRole('button', { name: names[1], exact: true }).hover();
     await strip.getByRole('button', { name: `${names[1]}: layout menu`, exact: true }).click();
     await page.getByRole('menu').waitFor();
     await shot('menu');
@@ -29,6 +30,7 @@ for (const [width, height] of [
     await page.getByTestId('perps-icon').waitFor();
     await shot('icons');
     await page.getByTestId('perps-icon-flame').click();
+    await strip.getByRole('button', { name: names[1], exact: true }).hover();
     await strip.getByRole('button', { name: `${names[1]}: layout menu`, exact: true }).click();
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await page.getByTestId('perps-delete-confirm').click();

@@ -23,7 +23,7 @@ const DRAWN: Record<Exclude<LayoutIcon, DeskIconName>, LucideIcon> = {
 export function LayoutMark({ name }: { name: LayoutIcon }) {
   if (!(name in DRAWN)) return <DeskIcon name={name as DeskIconName} />;
   const Mark = DRAWN[name as keyof typeof DRAWN];
-  return <Mark className="icon" size={16} strokeWidth={1.4} aria-hidden="true" />;
+  return <Mark className="icon lt-drawn-icon" size={16} strokeWidth={1.4} aria-hidden="true" />;
 }
 
 export function IconDialog({ layout, choose, close }: { layout: PerpLayout; choose: (icon: LayoutIcon) => void; close: () => void }) {

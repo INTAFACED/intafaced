@@ -49,6 +49,7 @@ const perp = (base: string, mark: string, lotSize: string): VenueMarket => ({
 const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01')];
 
 const books: Record<string, { bid: string; ask: string }> = {};
+let held: unknown[] = [];
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const read = (value: unknown) => ({ data: { asOf: ASOF, value }, failure: null, reload: vi.fn() });
@@ -66,6 +67,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
+  held = [];
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
   bestPrices.mockReset();
@@ -116,7 +118,7 @@ function show(symbol = 'BTC-PERP') {
         wallet={{}}
         account={{
           balances: read([{ asset: 'USDC-PERP', free: '1000', locked: '0', total: '1000' }]),
-          positions: read([]),
+          positions: read(held),
           openOrders: read([]),
           fills: read([]),
         }}
@@ -125,7 +127,7 @@ function show(symbol = 'BTC-PERP') {
           preview,
           bestPrices,
           markets: async () => ({ ok: true, data: { asOf: ASOF, value: MARKETS } }),
-          positions: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+          positions: async () => ({ ok: true, data: { asOf: ASOF, value: held } }),
           openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
           protections: async () => ({ ok: true, data: { protections: [] } }),
         }}
@@ -303,6 +305,46 @@ describe('take profit and stop loss as a price, a percentage or money', () => {
     expect([exit('take_profit').value, exit('stop_loss').value]).toEqual(['99000', '88236']);
     await press('Review long');
     expect([line('take_profit').dataset.price, line('stop_loss').dataset.price]).toEqual(['99000', '88236']);
+  });
+});
+
+describe('what an exit says when the order is not a plain new position', () => {
+  // Catches: a percentage typed before the size showing no price at all, so nothing says where the exit would sit.
+  it('before a size is typed, it already names the price it would sit at', async () => {
+    show();
+    await type(price(), '90000');
+    await exitsIn('%');
+    await type(exit('take_profit'), '10');
+    const says = at('venue-ticket-take_profit-result')!;
+    expect([says.dataset.price, says.dataset.money]).toEqual(['99000', undefined]);
+    expect(says.textContent).toContain('At 99,000. Type a size to see what it wins or loses');
+  });
+
+  // Catches: a short that first closes a long counting its take profit on the whole order, though only the rest is still open to win it.
+  it('a short that closes a long first counts the win on what is left open', async () => {
+    held = [
+      {
+        symbol: 'BTC-PERP',
+        side: 'long',
+        size: '0.02',
+        entryPrice: '89000',
+        markPrice: '90000',
+        unrealisedPnl: '20',
+        marginMode: 'isolated',
+        margin: '180',
+        leverageBps: 100000,
+        liquidationPrice: { known: true, value: '81000' },
+        maintenanceMargin: { known: true, value: '20' },
+      },
+    ];
+    show();
+    await press('Short');
+    await type(price(), '90000');
+    await type(size(), '0.055');
+    await exitsIn('%');
+    await type(exit('take_profit'), '10');
+    const says = at('venue-ticket-take_profit-result')!;
+    expect([says.dataset.price, says.dataset.money]).toEqual(['81000', '313.8345']);
   });
 });
 
