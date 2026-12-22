@@ -249,7 +249,7 @@ it('suppresses premature No total and no-price refusals on Money while valuation
     const published: ValuationPrices = { published: true, test: true, source: 'TEST', asOf, prices: [{ asset: 'USDC', usd: '1' }] };
     await show(published);
     const total = () => tid('standing-figure')?.getAttribute('data-total-usd');
-    const spendingCard = () => host.querySelector('.app-accountcard[data-icon="pay"]')?.textContent;
+    const spendingCard = () => host.querySelector('.app-accountcard[data-icon="pay"], [data-place="partner"]')?.textContent;
     const partner = () => tid('source-partner');
     expect(spendingCard()).toBeUndefined();
     await show(published, false, false, '1000');
@@ -304,7 +304,10 @@ it('suppresses premature No total and no-price refusals on Money while valuation
       });
     }
     expect(spendingCard()).toContain('$0.00');
-    const card = (icon: string) => host.querySelector(`.app-accountcard[data-icon="${icon}"]`)?.textContent;
+    const card = (icon: string) =>
+      host.querySelector(
+        `.app-accountcard[data-icon="${icon}"], [data-place="${icon === 'pay' ? 'partner' : icon === 'trade' ? 'venue' : icon}"]`,
+      )?.textContent;
     expect(card('wallet')).toContain('100 DUST');
     expect(tid('standing-unpriced')?.textContent).toContain('DUST');
     await show(published, false, false, '0', { ...w, rows: [], unread: ['DUST'] });
