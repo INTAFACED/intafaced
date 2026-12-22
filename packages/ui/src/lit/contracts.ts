@@ -157,6 +157,8 @@ export const typeRoles = {
   readout: "The desk chart's candle readout on a phone: the redesign's 11.5px",
   notice: "An empty desk list's words: the redesign's 15px",
   menu: "A desk menu's rows and a small panel title: the reference's 14px",
+  quote: "The market's last price in a chart's head and a market strip, 16px",
+  total: 'What an account is worth, over its figures, 20px',
 } as const;
 export type TypeRole = keyof typeof typeRoles;
 

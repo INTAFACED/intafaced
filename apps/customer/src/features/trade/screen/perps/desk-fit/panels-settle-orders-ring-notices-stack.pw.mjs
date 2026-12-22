@@ -241,7 +241,12 @@ test.describe('on the desk', () => {
     await moves(page);
     await page.mouse.move(chart.x + 20, chart.y + chart.height / 2, { steps: 2 });
     await expect(page.locator('.pd-slot[data-drop="start"]')).toHaveCount(1);
-    await expect.poll(async () => Math.abs((await drop.boundingBox()).width - chart.width / 2)).toBeLessThanOrEqual(1);
+    const line = await page.evaluate(
+      () => 1 + 2 * (parseFloat(getComputedStyle(document.querySelector('.pd-room .pd-frame.lt-split')).columnGap) || 0),
+    );
+    await expect.poll(async () => Math.abs((await drop.boundingBox()).width - (chart.width - line) / 2)).toBeLessThanOrEqual(1);
+    await drop.evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)));
+    const outline = await drop.boundingBox();
     const { glides, settles } = await moves(page);
     expect(
       glides.map((one) => one.property),
@@ -255,6 +260,11 @@ test.describe('on the desk', () => {
     const after = (await moves(page)).settles;
     expect(after.map((run) => run.panel)).toContain(moved);
     for (const run of after) expect(run).toMatchObject({ duration: 100, curve: LONG });
+    const slot = page.locator('.pd-slot:has([data-testid="perps-blotter"])');
+    await slot.evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)));
+    const landed = await slot.boundingBox();
+    for (const side of ['x', 'y', 'width', 'height'])
+      expect(Math.abs(landed[side] - outline[side]), `it lands where the target stood: ${side}`).toBeLessThanOrEqual(1);
   });
 
   test('with reduced motion a panel moved is in its place at once, and the drop target jumps', async ({ browser }) => {
