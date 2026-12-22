@@ -133,12 +133,14 @@ export function VenueSessionPanel({
   owner,
   status,
   startOnly = false,
+  standing = false,
   onStart,
 }: {
   session: DeskSession;
   owner: string;
   status: VenueUp;
   startOnly?: boolean;
+  standing?: boolean;
   onStart?: (result: SessionStartResult) => void;
 }) {
   const { t } = venueCopy.useCopy();
@@ -259,7 +261,12 @@ export function VenueSessionPanel({
       {line && !(startOnly && line.offer === 'end') ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
-            <Button tone="primary" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
+            <Button
+              tone={standing ? 'secondary' : 'primary'}
+              disabled={busy !== null}
+              onClick={() => void start()}
+              data-testid="venue-session-start"
+            >
               {busy === 'start' ? t('Session starting') : t('Session start')}
             </Button>
           ) : (
