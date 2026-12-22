@@ -16,17 +16,12 @@ import {
   csvLine,
   decodeCursor,
   encodeCursor,
-  exportExpiry,
   loadRequest,
-  openExportRef,
   payloadHash,
-  readExportCap,
-  readExportSigningKey,
   requireClientRequestId,
   requireOperator,
   requireOperatorWrite,
   requireReason,
-  signExportRef,
   storeRequest,
   TradeOpsError,
   writeOperatorAudit,
@@ -44,7 +39,6 @@ import {
 } from './bust.js';
 import { ChartOwnerValuesAdmin } from './chart-owner-values.js';
 import { ChartFeedControlsAdmin, type ChartFeedOwnerValues } from './chart-feed-controls.js';
-import { MarketModeAdmin } from './market-mode.js';
 import { VenueMarketsAdmin } from './venue-markets.js';
 import type { VenueListingStore } from '../venue/venue-listing-store.js';
 import { NO_VENUE_DELISTING_NOTICES, type VenueDelistingNotices } from '../venue/venue-listing.js';
@@ -73,7 +67,6 @@ import { feeScheduleAt, feeScheduleHistory, latestFeeScheduleVersion, type FeeSc
 import { BuilderFeeVersionError, assertWithinVenueCaps, parseBuilderFees, sameBuilderFees } from '../venue/builder-fee-versions.js';
 import { VenueRefusalError, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { VipReviewAdmin } from './vip-review.js';
-import { readMarketStatusHistory } from './status-history.js';
 import { CustomerOrdersAdmin } from './customer-orders.js';
 import { FeesConvertDesk, type ConvertOwnerValues } from './fees-convert-desk.js';
 
@@ -112,7 +105,6 @@ export interface VenueMarketsRead {
   readonly asOf: Date;
 }
 
-const TERMINAL = ['filled', 'cancelled', 'rejected', 'expired', 'open', 'pending', 'recovery_required', 'hold_unknown'] as const;
 const OPEN_FOR_CANCEL = ['open', 'pending', 'recovery_required', 'hold_unknown'] as const;
 
 export interface OrderRow {
@@ -146,7 +138,6 @@ export class TradeOpsAdmin {
   readonly eligibilityRules: EligibilityRulesAdmin;
   readonly chartOwnerValues: ChartOwnerValuesAdmin;
   readonly chartFeedControls: ChartFeedControlsAdmin;
-  readonly marketMode: MarketModeAdmin;
   readonly venueMarkets: VenueMarketsAdmin | null;
   readonly vipApplications: VipReviewAdmin;
   readonly customerOrders: CustomerOrdersAdmin;
@@ -172,7 +163,6 @@ export class TradeOpsAdmin {
       owner: deps.chartFeed ?? { fallbackSources: null, exportRowLimit: null },
       now: () => nowOf(deps),
     });
-    this.marketMode = new MarketModeAdmin({ sql: deps.sql, approvals: deps.approvals, now: () => nowOf(deps) });
     this.venueMarkets = deps.venueDesk
       ? new VenueMarketsAdmin({
           venue: deps.venueDesk.venue,
@@ -330,59 +320,6 @@ export class TradeOpsAdmin {
         objectId: row.object_id,
         occurredAt: row.occurred_at.toISOString(),
       })),
-    };
-  }
-
-  async listOrders(
-    principal: Principal,
-    input: {
-      status: string;
-      market?: string | null;
-      accountId?: string | null;
-      from?: string | null;
-      to?: string | null;
-      cursor?: string | null;
-      limit: number;
-    },
-  ): Promise<{ rows: OrderRow[]; nextCursor: string | null }> {
-    requireOperator(principal);
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
-      throw new TradeOpsError('orders_list_limit_unset', 'limit is required (1–200); this list does not invent a page size');
-    }
-    if (!(TERMINAL as readonly string[]).includes(input.status)) {
-      throw new TradeOpsError('orders_status_unknown', `status ${input.status} is not an order status`);
-    }
-    const page = decodeCursor(input.cursor);
-    const market = input.market?.trim() || null;
-    const accountId = input.accountId?.trim() || null;
-    const rows = await this.deps.sql<OrderRow[]>`
-      SELECT id, user_id::text, market_id, status::text, side::text, type::text, price::text, qty::text,
-             filled_qty::text, hold_asset, hold_amount::text, seeded, reject_code, created_at
-        FROM trade.orders
-       WHERE status = ${input.status}
-         ${market ? this.deps.sql`AND market_id = ${market}` : this.deps.sql``}
-         ${accountId ? this.deps.sql`AND user_id = ${accountId}` : this.deps.sql``}
-         ${input.from ? this.deps.sql`AND created_at >= ${input.from}` : this.deps.sql``}
-         ${input.to ? this.deps.sql`AND created_at < ${input.to}` : this.deps.sql``}
-         ${page ? this.deps.sql`AND (created_at, id) > (${page.at}::timestamptz, ${page.id}::uuid)` : this.deps.sql``}
-       ORDER BY created_at ASC, id ASC
-       LIMIT ${input.limit + 1}`;
-    const more = rows.length > input.limit;
-    const slice = more ? rows.slice(0, input.limit) : rows;
-    const accounts = [...new Set(slice.map((row) => row.user_id))];
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'orders.list',
-      operatorId: principal.userId,
-      accountId: accounts.length === 1 ? accounts[0]! : null,
-      objectId: input.status,
-      approverId: null,
-      reason: null,
-      detail: { accounts, count: slice.length },
-    });
-    const last = slice[slice.length - 1];
-    return {
-      rows: slice,
-      nextCursor: more && last ? encodeCursor(last.created_at.toISOString(), last.id) : null,
     };
   }
 
@@ -606,126 +543,6 @@ export class TradeOpsAdmin {
     const written = (await feeScheduleHistory(this.deps.sql)).find((row) => row.version === next);
     if (!written) throw new TradeOpsError('fee_schedule_unreadable', 'fee schedule version was not readable after write');
     return written;
-  }
-
-  async createExport(
-    principal: Principal,
-    input: {
-      kind: 'orders' | 'fills' | 'positions';
-      filters: { market?: string | null; accountId?: string | null };
-      clientRequestId: string;
-    },
-  ): Promise<{ id: string; kind: string; rowCount: number; downloadRef: string | null; refusal: string | null }> {
-    requireOperator(principal);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    if (input.kind !== 'orders' && input.kind !== 'fills' && input.kind !== 'positions') {
-      throw new TradeOpsError('export_kind_unknown', 'export kind must be orders, fills, or positions');
-    }
-    const fingerprint = payloadHash({ kind: input.kind, filters: input.filters });
-    const prior = await loadRequest(this.deps.sql, clientRequestId, 'export', fingerprint);
-    if (prior) return prior as { id: string; kind: string; rowCount: number; downloadRef: string | null; refusal: string | null };
-    const cap = readExportCap();
-    if (cap == null) {
-      throw new TradeOpsError('export_cap_unset', 'TRADE_OPERATOR_EXPORT_CAP is unset');
-    }
-    const built = await this.buildCsv(input.kind, input.filters);
-    if (built.rowCount > cap) {
-      throw new TradeOpsError('export_over_cap', `export has ${built.rowCount} rows and TRADE_OPERATOR_EXPORT_CAP is ${cap}`);
-    }
-    const id = randomUUID();
-    await this.deps.sql`INSERT INTO trade.operator_export_jobs (
-      id, client_request_id, kind, filters, csv, row_count, operator_id
-    ) VALUES (
-      ${id}, ${clientRequestId}, ${input.kind}, ${this.deps.sql.json(input.filters)}, ${built.csv}, ${built.rowCount}, ${principal.userId}
-    )`;
-    const key = readExportSigningKey();
-    const downloadRef = key ? signExportRef(id, exportExpiry(nowOf(this.deps)), key) : null;
-    const result = { id, kind: input.kind, rowCount: built.rowCount, downloadRef, refusal: key ? null : 'export_signing_key_unset' };
-    await storeRequest(this.deps.sql, clientRequestId, 'export', fingerprint, result);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'exports.create',
-      operatorId: principal.userId,
-      accountId: input.filters.accountId ?? null,
-      objectId: id,
-      approverId: null,
-      reason: null,
-      detail: { kind: input.kind, rowCount: built.rowCount },
-    });
-    return result;
-  }
-
-  private async loadExportJob(id: string): Promise<{
-    id: string;
-    kind: string;
-    rowCount: number;
-    csv: string;
-    createdAt: Date;
-    operatorId: string;
-  }> {
-    const [row] = await this.deps.sql<
-      Array<{ id: string; kind: string; row_count: number; csv: string; created_at: Date; operator_id: string }>
-    >`
-      SELECT id, kind, row_count, csv, created_at, operator_id FROM trade.operator_export_jobs WHERE id = ${id}`;
-    if (!row) throw new TradeOpsError('export_not_found', `export ${id} not found`);
-    return {
-      id: row.id,
-      kind: row.kind,
-      rowCount: row.row_count,
-      csv: row.csv,
-      createdAt: row.created_at,
-      operatorId: row.operator_id,
-    };
-  }
-
-  async getExport(
-    principal: Principal,
-    id: string,
-  ): Promise<{
-    id: string;
-    kind: string;
-    rowCount: number;
-    createdAt: string;
-    downloadRef: string | null;
-    refusal: string | null;
-  }> {
-    requireOperator(principal);
-    const job = await this.loadExportJob(id);
-    const key = readExportSigningKey();
-    const downloadRef = key ? signExportRef(job.id, exportExpiry(nowOf(this.deps)), key) : null;
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'exports.get',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: job.id,
-      approverId: null,
-      reason: null,
-      detail: { kind: job.kind, rowCount: job.rowCount, signed: downloadRef != null },
-    });
-    return {
-      id: job.id,
-      kind: job.kind,
-      rowCount: job.rowCount,
-      createdAt: job.createdAt.toISOString(),
-      downloadRef,
-      refusal: key ? null : 'export_signing_key_unset',
-    };
-  }
-
-  async downloadExport(principal: Principal, ref: string): Promise<{ id: string; csv: string }> {
-    requireOperator(principal);
-    const key = readExportSigningKey();
-    if (!key) throw new TradeOpsError('export_signing_key_unset', 'TRADE_OPERATOR_EXPORT_SIGNING_KEY is unset');
-    const opened = openExportRef(ref, key, nowOf(this.deps).getTime());
-    const job = await this.loadExportJob(opened.id);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'exports.download',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: job.id,
-      approverId: null,
-      reason: null,
-    });
-    return { id: job.id, csv: job.csv };
   }
 
   private async buildCsv(
@@ -1098,22 +915,5 @@ export class TradeOpsAdmin {
       SELECT occurred_at, result FROM trade.operator_reconcile_sweeps ORDER BY occurred_at DESC LIMIT 1`;
     if (!row) return { lastSweepAt: null, result: null };
     return { lastSweepAt: row.occurred_at.toISOString(), result: row.result };
-  }
-
-  async statusHistory(principal: Principal, input: { market: string; cursor?: string | null; limit: number }) {
-    requireOperator(principal);
-    if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 200) {
-      throw new TradeOpsError('status_history_limit_unset', 'limit is required (1–200); this history does not invent a page size');
-    }
-    const page = await readMarketStatusHistory(this.deps.sql, input.market, input.cursor ?? null, input.limit);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'markets.status_history',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: input.market,
-      approverId: null,
-      reason: null,
-    });
-    return page;
   }
 }

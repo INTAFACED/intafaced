@@ -132,8 +132,6 @@ describe('trade operator procedures', () => {
   });
 
   afterEach(() => {
-    delete process.env.TRADE_OPERATOR_EXPORT_CAP;
-    delete process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY;
     delete process.env.IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL;
     delete process.env.TRADE_RECONCILE_JOBS_ENABLED;
     bindTradingRestrictApprovals(null);

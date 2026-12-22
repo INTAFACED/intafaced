@@ -1,9 +1,7 @@
-import { FEED_GAP_WINDOW_MAX_MINUTES } from './feed-health.js';
 import { z } from 'zod';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { TradeOpsError } from './common.js';
-import { SETTABLE_MARKET_MODES } from './market-mode.js';
 import { parseChartFeedAction } from './chart-feed-controls.js';
 import type { TradeOpsAdmin } from './service.js';
 
@@ -121,15 +119,6 @@ const inlineSchema2 = z.object({ orderId: id }).strict();
 const inlineSchema3 = z
   .object({ accountId: z.string().trim().min(1).max(128), venueClientOrderId: z.string().trim().min(1).max(66) })
   .strict();
-const inlineSchema4 = z.object({
-  status: z.string().min(1).max(40),
-  market: id.nullish(),
-  accountId: id.nullish(),
-  from: z.string().nullish(),
-  to: z.string().nullish(),
-  cursor: z.string().nullish(),
-  limit,
-});
 const inlineSchema5 = z.object({ orderId: id, clientRequestId }).strict();
 const inlineSchema6 = z.object({ clientRequestId, reason }).strict();
 const inlineSchema7 = z.object({ orderId: id, approvalId: z.string().trim().min(1).max(128), clientRequestId, reason }).strict();
@@ -155,13 +144,6 @@ const inlineSchema12 = z.object({
 const inlineSchema13 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema14 = z.object({ side: z.enum(['buy', 'sell']), limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema15 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
-const inlineSchema21 = z.object({
-  kind: z.enum(['orders', 'fills', 'positions']),
-  filters: z.object({ market: id.nullish(), accountId: z.string().nullish() }).strict(),
-  clientRequestId,
-});
-const inlineSchema22 = z.object({ id }).strict();
-const inlineSchema23 = z.object({ ref: z.string().min(1).max(512) }).strict();
 const inlineSchema24 = z.object({
   cursor: z.string().nullish(),
   kind: z.string().max(80).nullish(),
@@ -170,25 +152,7 @@ const inlineSchema24 = z.object({
   to: z.string().nullish(),
   limit,
 });
-const inlineSchema43 = z
-  .object({
-    symbol: z.string().trim().min(1).max(64),
-    gapWindowMinutes: z.number().int().min(1).max(FEED_GAP_WINDOW_MAX_MINUTES),
-  })
-  .strict();
-const inlineSchema44 = z.object({ from: z.string().max(64).nullish(), to: z.string().max(64).nullish() }).strict();
 const inlineSchema45 = z.object({ from: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(64) }).strict();
-const inlineSchema46 = z.object({ symbol: z.string().trim().min(1).max(40) }).strict();
-const inlineSchema47 = z
-  .object({
-    symbol: z.string().trim().min(1).max(40),
-    mode: z.enum(SETTABLE_MARKET_MODES),
-    expectedMode: z.string().trim().min(1).max(40),
-    reason,
-    approvalId: z.string().trim().min(1).max(128),
-    operationId: z.string().trim().min(1).max(128),
-  })
-  .strict();
 const inlineSchema52 = z
   .object({
     questions: z
@@ -230,7 +194,6 @@ const inlineSchema55 = z
   .strict();
 const inlineSchema56 = z.object({ applicationId: id, reason, approvalId, operationId: z.string().trim().min(1).max(128) }).strict();
 const inlineSchema58 = z.object({ userId: id, limit }).strict();
-const inlineSchema59 = z.object({ market: id, cursor: z.string().nullish(), limit });
 
 export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
   const operator = scopedProcedure('admin:read');
@@ -255,7 +218,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
       massCancel: operatorWrite.input(inlineSchema1).mutation(({ ctx, input }) => ready().massCancel(ctx.principal, input).catch(fail)),
       get: operator.input(inlineSchema2).query(({ ctx, input }) => ready().getOrder(ctx.principal, input.orderId).catch(fail)),
       venueGet: operator.input(inlineSchema3).query(({ ctx, input }) => ready().getVenueOrder(ctx.principal, input).catch(fail)),
-      list: operator.input(inlineSchema4).query(({ ctx, input }) => ready().listOrders(ctx.principal, input).catch(fail)),
       reconcile: operatorWrite.input(inlineSchema5).mutation(({ ctx, input }) => ready().reconcile(ctx.principal, input).catch(fail)),
       reconcileStatus: operator.query(({ ctx }) => ready().reconcileStatus(ctx.principal).catch(fail)),
       startReconcileSweep: operatorWrite
@@ -284,17 +246,11 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .input(inlineSchema15)
         .query(({ ctx, input }) => ready().feesConvert.venueSellQuotes(ctx.principal, input.limit).catch(fail)),
     }),
-    exports: router({
-      create: operator.input(inlineSchema21).mutation(({ ctx, input }) => ready().createExport(ctx.principal, input).catch(fail)),
-      get: operator.input(inlineSchema22).query(({ ctx, input }) => ready().getExport(ctx.principal, input.id).catch(fail)),
-      download: operator.input(inlineSchema23).mutation(({ ctx, input }) => ready().downloadExport(ctx.principal, input.ref).catch(fail)),
-    }),
     audit: router({
       feed: operator.input(inlineSchema24).query(({ ctx, input }) => ready().auditFeed(ctx.principal, input).catch(fail)),
     }),
     feedHealth: router({
       list: operator.query(({ ctx }) => ready().feedHealth.list(ctx.principal).catch(fail)),
-      market: operator.input(inlineSchema43).query(({ ctx, input }) => ready().feedHealth.market(ctx.principal, input).catch(fail)),
     }),
     chartOwnerValues: router({
       get: operator.query(({ ctx }) => ready().chartOwnerValues.get(ctx.principal).catch(fail)),
@@ -314,9 +270,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
           .then(() => ready().chartFeedControls.apply(ctx.principal, { ...input, action: parseChartFeedAction(input.action) }))
           .catch(fail),
       ),
-      export: operator
-        .input(inlineSchema44)
-        .mutation(({ ctx, input }) => ready().chartFeedControls.export(ctx.principal, input).catch(fail)),
     }),
     venueMarkets: router({
       list: operator.query(({ ctx }) => venueDesk().list(ctx.principal).catch(fail)),
@@ -336,10 +289,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
     venueRouting: router({
       report: operator.input(inlineSchema45).query(({ ctx, input }) => ready().venueRoutingReport(ctx.principal, input).catch(fail)),
     }),
-    marketMode: router({
-      get: operator.input(inlineSchema46).query(({ ctx, input }) => ready().marketMode.get(ctx.principal, input.symbol).catch(fail)),
-      set: operatorWrite.input(inlineSchema47).mutation(({ ctx, input }) => ready().marketMode.set(ctx.principal, input).catch(fail)),
-    }),
     eligibilityRules: router({
       get: operator.query(({ ctx }) => ready().eligibilityRules.get(ctx.principal).catch(fail)),
       set: operatorWrite.input(inlineSchema52).mutation(({ ctx, input }) => ready().eligibilityRules.set(ctx.principal, input).catch(fail)),
@@ -355,8 +304,5 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .mutation(({ ctx, input }) => ready().vipApplications.grantTrial(ctx.principal, input).catch(fail)),
     }),
     customerOrders: operator.input(inlineSchema58).query(({ ctx, input }) => ready().customerOrders.read(ctx.principal, input).catch(fail)),
-    markets: router({
-      statusHistory: operator.input(inlineSchema59).query(({ ctx, input }) => ready().statusHistory(ctx.principal, input).catch(fail)),
-    }),
   });
 }

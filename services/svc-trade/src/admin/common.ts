@@ -1,5 +1,5 @@
 import type { Queryable } from '@intafaced/db';
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 
@@ -217,47 +217,6 @@ function csvCell(value: string): string {
 
 export function csvLine(cells: readonly string[]): string {
   return cells.map(csvCell).join(',');
-}
-
-export function readExportCap(): number | null {
-  const raw = process.env.TRADE_OPERATOR_EXPORT_CAP?.trim() ?? '';
-  if (!/^[1-9]\d*$/.test(raw)) return null;
-  const cap = Number(raw);
-  if (!Number.isSafeInteger(cap) || cap < 1) return null;
-  return cap;
-}
-
-export function readExportSigningKey(): string | null {
-  const raw = process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY?.trim() ?? '';
-  return raw === '' ? null : raw;
-}
-
-const EXPORT_TTL_SECONDS = 120;
-
-export function signExportRef(id: string, exp: number, key: string): string {
-  const body = `${id}.${exp}`;
-  const mac = createHmac('sha256', key).update(body).digest('hex');
-  return `${body}.${mac}`;
-}
-
-export function openExportRef(ref: string, key: string, nowMs: number): { id: string } {
-  const parts = ref.split('.');
-  if (parts.length !== 3) throw new TradeOpsError('export_ref_invalid', 'download reference is not signed');
-  const [id, expText, mac] = parts as [string, string, string];
-  const exp = Number(expText);
-  if (!id || !Number.isFinite(exp)) throw new TradeOpsError('export_ref_invalid', 'download reference is not signed');
-  const expected = createHmac('sha256', key).update(`${id}.${expText}`).digest('hex');
-  const left = Buffer.from(mac);
-  const right = Buffer.from(expected);
-  if (left.length !== right.length || !timingSafeEqual(left, right)) {
-    throw new TradeOpsError('export_ref_invalid', 'download reference is not signed');
-  }
-  if (nowMs > exp * 1000) throw new TradeOpsError('export_ref_expired', 'download reference has expired');
-  return { id };
-}
-
-export function exportExpiry(now: Date): number {
-  return Math.floor(now.getTime() / 1000) + EXPORT_TTL_SECONDS;
 }
 
 export function requireClientRequestId(value: string): string {
