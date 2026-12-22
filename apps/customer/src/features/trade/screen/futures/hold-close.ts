@@ -15,7 +15,8 @@ export type HoldPart = 'close' | 'half';
 export const HOLD_PERCENT = { close: 100, half: 50 } as const;
 
 export type HoldSaid =
-  | { readonly kind: 'sending' | 'checking' }
+  | { readonly kind: 'sending' }
+  | { readonly kind: 'checking' }
   | { readonly kind: 'unsent'; readonly why: 'unread' | 'changed' | 'gone' | 'small' | 'session' }
   | { readonly kind: 'refused'; readonly answer: ActionResult }
   | { readonly kind: 'closed'; readonly filled: string; readonly asked: string; readonly left: string }

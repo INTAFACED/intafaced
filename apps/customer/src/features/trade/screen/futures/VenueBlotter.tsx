@@ -70,6 +70,7 @@ import { closeStillAsked } from './closes-asked';
 import { closeIdOf } from './flatten-logic';
 import { closeByHold, heldCloseOf, HOLD_PERCENT, holdWaits, type HoldPart } from './hold-close';
 import { HeldClosesSaid, HoldKey, useHeldCloses, type WhyNotHeld } from './HoldKey';
+import { KeyHint } from './KeyHint';
 import { positionKeysCopy } from './position-keys-copy';
 import { VenueCancelMany, VenueEditOrder } from '../desk/VenueOrderChanges';
 import { entryKindOf } from '../../venue/waiting-entry';
@@ -824,6 +825,7 @@ export function CloseControl({
   const signing = useDeskSigning();
   const signingNow = useRef(signing);
   signingNow.current = signing;
+  const percentBox = useRef<HTMLSpanElement | null>(null);
   const heldNow = heldCloseOf(useHeldCloses(), owner, position.symbol);
   const docked = useAppProduct() === 'desktop';
   const opening = docked ? '100' : '40';
@@ -1151,6 +1153,7 @@ export function CloseControl({
       const size = market ? closeAmount({ position, market }, HOLD_PERCENT[which]) : position.size;
       return {
         amount: `${shown(displayAmount(size))} ${market?.baseAsset ?? ''}`,
+        about: `${position.symbol} ${words.side}`,
         why: whyNotHeld(which),
         what: `${position.side}:${position.size}`,
         held: { here: heldNow?.part === which ? heldNow : null, waits },
@@ -1159,7 +1162,7 @@ export function CloseControl({
     };
     return (
       <div className="lt-stack" data-testid="venue-close" ref={leaves}>
-        <span className="pd-percent" data-invalid={part === null || undefined}>
+        <span className="pd-percent" ref={percentBox}>
           <TextField
             label={t('Close percent', { symbol: position.symbol })}
             inputMode="numeric"
@@ -1167,14 +1170,18 @@ export function CloseControl({
             value={percent}
             onChange={setPercent}
             aria-invalid={part === null || undefined}
-            title={part === null ? t('Close percent range') : undefined}
+            hint={part === null ? t('Close percent range') : undefined}
           />
           <span aria-hidden="true">{k('Percent')}</span>
+          {part === null ? (
+            <KeyHint anchor={percentBox} testId="close-percent-range" tone="warn">
+              <p aria-hidden="true">{t('Close percent range')}</p>
+            </KeyHint>
+          ) : null}
         </span>
         <HoldKey
           {...keyFor('close')}
           words={part === null ? k('Close plain') : k('Close', { percent: String(part) })}
-          name={part === null ? k('Close plain on', words) : k('Close on', { ...words, percent: String(part) })}
           disabled={busy || part === null}
           onPress={() => reviewClose()}
         />

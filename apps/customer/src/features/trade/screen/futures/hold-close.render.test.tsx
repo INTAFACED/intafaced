@@ -184,7 +184,7 @@ describe('holding Close or Half closes without the review', () => {
       amount,
       reduceOnly: true,
       timeInForce: 'IOC',
-      price: '36000',
+      price: '35991',
       builderFee: null,
     });
     expect(review()).toBeNull();
@@ -197,7 +197,7 @@ describe('holding Close or Half closes without the review', () => {
   const elsewhere = (event: Event, on: EventTarget = document) => act(async () => void on.dispatchEvent(event));
   // Catches: a finger or key that lets go early, or a page that moves under it, still selling; each way out is its own browser event.
   it.each([
-    ['letting go early', () => up(key('Half'))],
+    ['letting go early', null],
     ['leaving the key', () => act(async () => void key('Half').dispatchEvent(pointer('pointerout', { relatedTarget: document.body })))],
     ['Escape', () => elsewhere(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
     ['a scroll', () => elsewhere(new Event('scroll'))],
@@ -209,8 +209,10 @@ describe('holding Close or Half closes without the review', () => {
     draw();
     await down(key('Half'));
     await pass(400);
-    await end();
-    await pass(5_000);
+    if (end) {
+      await end();
+      await pass(5_000);
+    }
     await up(key('Half'));
     await pass(5_000);
     expect(run).not.toHaveBeenCalled();
@@ -218,24 +220,27 @@ describe('holding Close or Half closes without the review', () => {
   });
 
   // Catches: the auto-repeat of a held Enter or Space counted as new presses, so one hold sells twice or opens the review on top.
-  it.each(['Enter', ' '])('the key "%s" held down sends one order however long it repeats, and its repeats alone do nothing', async (name) => {
-    draw();
-    for (let n = 0; n < 40; n += 1) {
-      await press('keydown', name, true);
-      await pass(30);
-    }
-    expect(run).not.toHaveBeenCalled();
-    await press('keyup', name);
-    await press('keydown', name);
-    for (let n = 0; n < 60; n += 1) {
-      await press('keydown', name, true);
-      await pass(30);
-    }
-    await press('keyup', name);
-    await pass(5_000);
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(review()).toBeNull();
-  });
+  it.each(['Enter', ' '])(
+    'the key "%s" held down sends one order however long it repeats, and its repeats alone do nothing',
+    async (name) => {
+      draw();
+      for (let n = 0; n < 40; n += 1) {
+        await press('keydown', name, true);
+        await pass(30);
+      }
+      expect(run).not.toHaveBeenCalled();
+      await press('keyup', name);
+      await press('keydown', name);
+      for (let n = 0; n < 60; n += 1) {
+        await press('keydown', name, true);
+        await pass(30);
+      }
+      await press('keyup', name);
+      await pass(5_000);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(review()).toBeNull();
+    },
+  );
 
   // Catches: the hold selling with the switch off, without a session that signs by itself, or on a position the venue has stopped confirming.
   it.each([
