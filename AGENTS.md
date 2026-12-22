@@ -12,7 +12,7 @@ Only the owner changes these eight. Lint, hooks and CI hold parts of them, and s
 4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3.
 5. **`main` stays protected and green.** Nobody pushes to it, bypasses a check or touches its ruleset. Whoever breaks it repairs it at once, and the beta takes only a version that passed everything.
 6. **No test and no safeguard is skipped, weakened or deleted to get a green light.** Fix a test that is wrong and say how you know. A step about money that failed and then passed still counts as failed.
-7. **The owner alone decides** on deploys, real funds, live credentials, purchases and contact with anyone outside. A merge is not a launch.
+7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. A merge is not a launch.
 8. **The product is honest.** No invented balance, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in stays blank, and the app refuses with a typed error. Test stacks use test data only, and neither test values nor the word TEST reach a customer's screen.
 
 ## What the owner decided
