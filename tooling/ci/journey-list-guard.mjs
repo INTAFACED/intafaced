@@ -25,9 +25,11 @@ export function linesOutsideCode(body) {
     .replace(/\r/g, '')
     .replace(/<!--[\s\S]*?(?:-->|$)/g, (c) => c.replace(/[^\n]/g, ''))
     .split('\n')) {
-    const mark = /^(```|~~~)/.exec(line.trimStart())?.[1];
-    if (fence ? mark === fence : mark) fence = fence ? null : mark;
-    else if (!fence) out.push(line);
+    const f = /^(`{3,}|~{3,})(.*)$/.exec(line.trimStart());
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+    } else if (f && !(f[1][0] === '`' && f[2].includes('`'))) fence = f[1];
+    else out.push(line);
   }
   return out;
 }

@@ -11,6 +11,7 @@ export default defineConfig({
   testDir: here,
   testMatch: 'one-figure.pw.mjs',
   workers: 3,
+  fullyParallel: true,
   retries: 0,
   timeout: 60000,
   expect: { timeout: 10000 },

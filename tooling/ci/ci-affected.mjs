@@ -4,7 +4,6 @@ import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
-import { everyWalk } from './journey-pick.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { SPLIT, needsEvm, needsJava, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import {
@@ -70,8 +69,12 @@ export function outsideReaders(files, root = ROOT) {
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-// What the money browser checks and the order-path run load.
-export const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
+// The money, sign-in and trading desk screens' own browser checks. Each loads 700 to 950 of the app's files, from nearly every
+// room, so all of them run on any change here except to what none of them loads: the walks and the unit tests.
+const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
+const NO_SCREEN = /\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
+export const reachesMoneyScreens = (files) => files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f));
+// What the order-path run loads.
 const ORDER_PATH =
   /^(?:services\/svc-(?:trade|identity|pay)|crates\/(?:svc-matching|svc-ledger|svc-bank|service-kit)|packages\/(?:contracts|ledger-client|events|config|money-math|exchange-contract)|apps\/customer\/(?:src\/features\/trade|tests\/journeys))\/|^apps\/customer\/(?:src\/shared\/api\.ts|vitest\.journeys\.config\.ts)$|^tooling\/scripts\/(?:order-path-|journey-fund\.mjs)/;
 
@@ -349,10 +352,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  // The mocked browser checks run on every version of main: the beta takes only one they passed on. A pull request runs
-  // them only while PR_JOURNEYS=all brings every walk back.
-  const pull = process.env.GITHUB_EVENT_NAME === 'pull_request';
-  flags.money_screens = !pull || (everyWalk() && files.some((f) => MONEY_SCREENS.test(f)));
+  // Every version of main runs them: the beta takes only one they passed on.
+  flags.money_screens = process.env.GITHUB_EVENT_NAME !== 'pull_request' || reachesMoneyScreens(files);
   flags.order_path = forceFull || files.some((f) => ORDER_PATH.test(f));
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {

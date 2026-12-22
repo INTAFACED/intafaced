@@ -989,7 +989,7 @@ jobs:
           [ "$RESULT" = success ] || { echo "::error::a model check did not pass ($RESULT)"; exit 1; }
 
   money-rooms:
-    name: Money rooms (${{ matrix.part }}/4)
+    name: Money rooms (${{ matrix.part }}/6)
     needs: [changes]
     if: needs.changes.outputs.money_screens == 'true'
     runs-on: ubuntu-24.04
@@ -997,7 +997,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -1012,39 +1012,45 @@ jobs:
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
-      - name: Money screen in the harness
-        if: ${{ matrix.part == 3 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
-      - name: Notifications room in the harness
-        if: ${{ !cancelled() && matrix.part == 4 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
-      - name: Coin room in the harness
-        if: ${{ !cancelled() && matrix.part == 3 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
-      - name: Buy and sell in the harness
-        if: ${{ !cancelled() && matrix.part == 2 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
-      - name: Account settings in the harness
-        if: ${{ !cancelled() && matrix.part == 4 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
-      - name: Way in at phone and desk size
-        if: ${{ !cancelled() && matrix.part == 4 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
-      - name: Phone menus clear of the bottom dock on the demo world
-        if: ${{ !cancelled() && matrix.part == 4 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
-      - name: APP system screens, built
-        if: ${{ !cancelled() && matrix.part == 4 }}
-        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
-      - name: Beta rooms when every read fails
-        if: ${{ !cancelled() && matrix.part == 2 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
       - name: One figure, one value across rooms
         if: ${{ !cancelled() && matrix.part == 1 }}
         run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs
+      - name: Notifications room in the harness
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
+      - name: Money screen in the harness
+        if: ${{ !cancelled() && matrix.part == 2 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
+      - name: Buy and sell in the harness
+        if: ${{ !cancelled() && matrix.part == 3 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
+      - name: Coin room in the harness
+        if: ${{ !cancelled() && matrix.part == 4 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
+      - name: Beta rooms when every read fails
+        if: ${{ !cancelled() && matrix.part == 5 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
+      - name: Phone menus clear of the bottom dock on the demo world
+        if: ${{ !cancelled() && matrix.part == 5 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
+      - name: Way in at phone and desk size
+        if: ${{ !cancelled() && matrix.part == 5 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
+      - name: Account settings in the harness
+        if: ${{ !cancelled() && matrix.part == 6 }}
+        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
+      - name: Idle rooms stay still
+        if: ${{ !cancelled() && matrix.part == 6 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/idle-rooms.playwright.config.mjs
+      - name: Boot frame on Home's boxes
+        if: ${{ !cancelled() && matrix.part == 6 }}
+        run: pnpm exec playwright test --config apps/customer/src/app/boot-frame.playwright.config.mjs
+      - name: APP system screens, built
+        if: ${{ !cancelled() && matrix.part == 6 }}
+        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
 
   desk:
-    name: Perp desk frame (${{ matrix.shard }}/5)
+    name: Perp desk frame (${{ matrix.shard }}/7)
     needs: [changes]
     if: needs.changes.outputs.money_screens == 'true'
     runs-on: ubuntu-24.04
@@ -1052,7 +1058,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -1069,14 +1075,8 @@ jobs:
         uses: ./.github/actions/browser
       - name: Perp desk frame on the demo world
         env:
-          PERPS_FIT_SHARD: ${{ matrix.shard }}/5
+          PERPS_FIT_SHARD: ${{ matrix.shard }}/7
         run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
-      - name: Idle rooms stay still
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/idle-rooms.playwright.config.mjs
-      - name: Boot frame on Home's boxes
-        if: ${{ !cancelled() && matrix.shard == 1 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/boot-frame.playwright.config.mjs
 
   money:
     name: Money browser checks
@@ -1094,7 +1094,7 @@ jobs:
           DESK: ${{ needs.desk.result }}
         run: |
           [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
-          if [ "$SCREENS" != true ]; then echo "these run on main after the merge (tooling/ci/ci-affected.mjs)"; exit 0; fi
+          if [ "$SCREENS" != true ]; then echo "no file these screens load changed: nothing to check"; exit 0; fi
           [ "$ROOMS" = success ] && [ "$DESK" = success ] || { echo "::error::money rooms: $ROOMS; perp desk frame: $DESK"; exit 1; }
 
   order-path:
