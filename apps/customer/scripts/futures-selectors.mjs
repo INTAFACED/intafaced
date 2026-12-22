@@ -11,7 +11,7 @@ import { HELPERS, HELPER_FAMILY, JOURNEY, REAL_APP } from './futures-selectors-r
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const LIST = join(ROOT, 'apps/customer/scripts/futures-selectors.json');
 
-const TESTER = ['tooling/beta/tester.mjs', 'tooling/beta/ready.mjs'];
+const TESTER = ['tooling/beta/tester.mjs'];
 const TESTER_PREFIX = 'project-state:';
 
 const LOCATORS = new Set(['getByTestId', 'getByRole', 'getByLabel', 'getByText', 'getByPlaceholder', 'getByTitle']);

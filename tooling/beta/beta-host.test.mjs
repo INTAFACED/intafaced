@@ -991,7 +991,7 @@ test("#13948: the agents' own walks (zenyoda… tokens) are never testers, so wi
   );
   assert.equal(testersOn(paths, now), 0, 'an agent walk seen a minute ago is not a tester');
   const due = host.moveDue({ testers: testersOn(paths, now), now, updatedAt: '2026-12-05T20:06:00Z' });
-  assert.equal(due.due, true, `main follows each merge, not the daily slot: ${due.why}`);
+  assert.equal(due.due, true, `main follows each merge: ${due.why}`);
   fs.rmSync(dir, { recursive: true });
 });
 
