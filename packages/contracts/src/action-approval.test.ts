@@ -74,7 +74,6 @@ describe('same-person approvals', () => {
       expect(isSamePersonActionType(`identity.step_up.${action}`)).toBe(true);
       expect(samePersonTargetService(`identity.step_up.${action}`)).toBe('svc-identity');
     }
-    expect(samePersonTargetService('pay.step_up.payoutDestination.set')).toBe('svc-pay');
     expect(samePersonTargetService('p2p.step_up.trades.take')).toBe('svc-p2p');
     expect(samePersonTargetService('p2p.step_up.trades.confirmReceived')).toBe('svc-p2p');
     expect(samePersonTargetService('p2p.step_up.instruments.change')).toBe('svc-p2p');
@@ -87,7 +86,6 @@ describe('same-person approvals', () => {
       SAME_PERSON_ACTION_TYPES.every(
         (t) =>
           t.startsWith('bank.step_up.') ||
-          t.startsWith('pay.step_up.') ||
           t.startsWith('identity.step_up.') ||
           t.startsWith('p2p.step_up.') ||
           t.startsWith('trade.step_up.') ||
@@ -124,7 +122,7 @@ describe('founder attestation at the consumer', () => {
     expect(isProtectiveOperatorApproval({ actionType: 'matching.halt', targetService: 'svc-matching', targetId: 'open:BTC-USDT' })).toBe(
       false,
     );
-    expect(isProtectiveOperatorApproval({ actionType: 'matching.halt', targetService: 'svc-pay', targetId: 'halt:BTC-USDT' })).toBe(false);
+    expect(isProtectiveOperatorApproval({ actionType: 'matching.halt', targetService: 'svc-bank', targetId: 'halt:BTC-USDT' })).toBe(false);
     expect(isProtectiveOperatorApproval({ actionType: 'ledger.freeze', targetService: 'svc-ledger', targetId: 'posting_unfreeze' })).toBe(
       false,
     );

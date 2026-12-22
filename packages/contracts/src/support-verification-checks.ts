@@ -7,19 +7,19 @@ export type SupportVerificationCheckKind = (typeof SUPPORT_VERIFICATION_CHECK_KI
 
 export const SUPPORT_VERIFICATION_RECORD_KINDS = ['client_order_id', 'withdrawal_id', 'deposit_id'] as const;
 
-export const SUPPORT_VERIFICATION_CHECK_OWNER: Readonly<Record<SupportVerificationCheckKind, 'svc-identity' | 'svc-trade' | 'svc-pay'>> = {
+export const SUPPORT_VERIFICATION_CHECK_OWNER: Readonly<Record<SupportVerificationCheckKind, 'svc-identity' | 'svc-trade'>> = {
   email: 'svc-identity',
   client_order_id: 'svc-trade',
-  withdrawal_id: 'svc-pay',
-  deposit_id: 'svc-pay',
+  withdrawal_id: 'svc-trade',
+  deposit_id: 'svc-trade',
 };
 
 export const SUPPORT_DISCLOSURE_KINDS = ['balance', 'fills', 'destination'] as const;
 export type SupportDisclosureKind = (typeof SUPPORT_DISCLOSURE_KINDS)[number];
-export const SUPPORT_DISCLOSURE_OWNER: Readonly<Record<SupportDisclosureKind, 'svc-trade' | 'svc-pay'>> = {
+export const SUPPORT_DISCLOSURE_OWNER: Readonly<Record<SupportDisclosureKind, 'svc-trade'>> = {
   balance: 'svc-trade',
   fills: 'svc-trade',
-  destination: 'svc-pay',
+  destination: 'svc-trade',
 };
 
 export const SUPPORT_VERIFICATION_ERROR_CODES = [

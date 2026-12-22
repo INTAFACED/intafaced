@@ -105,7 +105,6 @@ const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('matching', 'Matching engine', { href: '/trade-ops', label: 'Trade desk' }),
   unwired('trade', 'Trade', { href: '/trade-ops', label: 'Trade desk' }),
   unwired('ws', 'Live feeds', null),
-  unwired('pay', 'Merchant pay', { href: '/merchants', label: 'Merchants' }),
   {
     module: 'p2p',
     label: 'P2P',

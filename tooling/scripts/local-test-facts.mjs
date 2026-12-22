@@ -256,5 +256,5 @@ export const HOME_NOTICE_TITLE = 'Practice build';
 export const HOME_NOTICE_BODY = 'A notice from the build seed. Balances here are practice funds, not real money.';
 export const HOME_NOTICE_DAYS = 30;
 
-/** LOCAL TEST sanctioned destination, not a real list (J-wallet-05 #2; local-stack-services/bank.mjs). */
+/** LOCAL TEST sanctioned destination, not a real list (local-stack-services/bank.mjs). */
 export const LOCAL_TEST_SANCTIONED_ADDRESS = '0x5a7c7100000000000000000000000000000ba5ed';

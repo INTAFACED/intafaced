@@ -87,7 +87,7 @@ export interface CurrentAuthorityDoorOptions {
   readonly internalSecret?: string | undefined;
   readonly privateAuthoritySecret?: string | undefined;
   readonly edgeAuthoritySecret?: string | undefined;
-  readonly operationAdmissionSecrets?: Partial<Record<'svc-trade' | 'svc-pay', string>> | undefined;
+  readonly operationAdmissionSecrets?: { readonly 'svc-trade'?: string | undefined } | undefined;
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode } | undefined;
   readonly installRawBody?: boolean | undefined;
   readonly trpcFallback?: ((req: FastifyRequest, reply: FastifyReply) => Promise<void>) | undefined;

@@ -42,8 +42,6 @@ export const SAME_PERSON_ACTION_TYPES = [
   'bank.step_up.ramps.offramp',
   'bank.step_up.ownMoves.toWallet',
   'bank.step_up.ramps.setWithdrawDestination',
-  'pay.step_up.payoutDestination.set',
-  'pay.step_up.receivingWallet.save',
   'bank.step_up.bills.pay',
   'bank.step_up.bills.recurring',
   'bank.step_up.global.send',
@@ -87,8 +85,7 @@ export const SAME_PERSON_ACTION_TYPES = [
 
 export function samePersonTargetService(
   actionType: string,
-): 'svc-bank' | 'svc-pay' | 'svc-identity' | 'svc-p2p' | 'svc-trade' | 'svc-token' {
-  if (actionType.startsWith('pay.step_up.')) return 'svc-pay';
+): 'svc-bank' | 'svc-identity' | 'svc-p2p' | 'svc-trade' | 'svc-token' {
   if (actionType.startsWith('token.step_up.')) return 'svc-token';
   if (actionType.startsWith('trade.step_up.')) return 'svc-trade';
   if (actionType.startsWith('p2p.step_up.')) return 'svc-p2p';

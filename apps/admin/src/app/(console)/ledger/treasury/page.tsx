@@ -3,7 +3,7 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { readBuilderFeeRecon } from '@/lib/ledger/builder-fee-recon';
 import { readPartnerPayInRecon } from '@/lib/ledger/partner-pay-in-recon';
-import { CsvButton } from '@/components/merchants/csv-button';
+import { CsvButton } from '@/components/csv-button';
 import {
   builderFeeCsv,
   GAP_WORDS,
@@ -306,7 +306,6 @@ function Venue({ venue, from, to }: { venue: BuilderFeeReconVenue; from: string;
           csv={builderFeeCsv(venue.venueId, venue.ledgerRecords, new Date().toISOString(), venue.asOf, { from, to })}
           filename={`builder-fees-${venue.venueId}-${from.slice(0, 10)}-${to.slice(0, 10)}.csv`}
           count={venue.ledgerRecords.length}
-          className="adm-btn"
         />
       </p>
     </section>

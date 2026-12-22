@@ -26,7 +26,7 @@ One Postgres schema and role per service. Seven are Rust under `crates/`: `svc-m
 | `svc-token`       | IFC emission schedule and staking ladder; the stake value lives in the ledger.                                                   |
 | `svc-trade`       | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                            |
 | `svc-ws`          | Public depth and trade stream, plus the authenticated private channels.                                                          |
-| `svc-pay`         | Merchant payments and settlement into the ledger.                                                                                |
+| `svc-pay`         | Two reads the app still asks for; payments wait in git (tag `before-purge-2026-12-22`). Moves no money.                          |
 | `svc-p2p`         | Peer-to-peer trades with ledger-backed escrow; holds no balance.                                                                 |
 | `svc-campaigns`   | Campaigns, tasks, seasons, drops, the TGE claim; holds no balance: rewards post through `rewardPay` in `packages/ledger-client`. |
 | `svc-blueprint`   | Identity Blueprint profile and crew pairing. Not the order engine.                                                               |

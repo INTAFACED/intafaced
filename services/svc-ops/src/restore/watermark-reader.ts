@@ -13,12 +13,11 @@ const TIMEOUT_MS = 5000;
 
 const DOORS: Record<
   RestoreService,
-  { audience: 'svc-ledger' | 'svc-identity' | 'svc-bank' | 'svc-pay'; method: 'GET' | 'POST'; path: string }
+  { audience: 'svc-ledger' | 'svc-identity' | 'svc-bank'; method: 'GET' | 'POST'; path: string }
 > = {
   ledger: { audience: 'svc-ledger', method: 'POST', path: '/trpc/restoreWatermark' },
   identity: { audience: 'svc-identity', method: 'GET', path: '/internal/restore/watermark' },
   bank: { audience: 'svc-bank', method: 'POST', path: '/internal/restore/watermark' },
-  pay: { audience: 'svc-pay', method: 'POST', path: '/internal/restore/watermark' },
 };
 
 export function baseOf(raw: string | undefined): string | null {

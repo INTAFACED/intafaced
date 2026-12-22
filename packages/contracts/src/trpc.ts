@@ -28,7 +28,6 @@ export interface Context {
   forwardedPrincipal?: { readonly raw: string; readonly signature: string; readonly region: string };
   traceparent?: string;
   requestId: string;
-  ownerPayGrant?: OwnerPayGrantRecheck;
   operatorAuthority?: OperatorAuthority;
 }
 
@@ -41,12 +40,6 @@ export type ScopeOrServiceCaller =
 
 export interface ProcedureMeta {
   caller?: CallerRule;
-}
-
-export type OwnerPayScope = 'pay:read' | 'pay:write' | 'pay:onboard';
-
-export interface OwnerPayGrantRecheck {
-  assertStillGranted(principal: Principal, scope: OwnerPayScope): Promise<void>;
 }
 
 function causeCode(cause: unknown): string | undefined {
@@ -176,21 +169,6 @@ export function algoRefusalDetails(cause: unknown): Record<string, string> | und
     out[key] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
-}
-
-const ALLOWANCE_KEYS = ['perTx', 'rolling24h'] as const;
-
-export function withdrawalAllowanceOf(cause: unknown): { perTx: string; rolling24h: string } | undefined {
-  if (!cause || typeof cause !== 'object' || !('code' in cause) || cause.code !== 'pay.guard_withdrawal_limit_exceeded') return undefined;
-  const raw = 'remaining' in cause ? cause.remaining : undefined;
-  if (!raw || typeof raw !== 'object') return undefined;
-  const out: Record<string, string> = {};
-  for (const key of ALLOWANCE_KEYS) {
-    const value = (raw as Record<string, unknown>)[key];
-    if (typeof value !== 'string' || !ALGO_DECIMAL.test(value)) return undefined;
-    out[key] = value;
-  }
-  return out as { perTx: string; rolling24h: string };
 }
 
 export function delegationBlockerOf(cause: unknown): 'no_chain_service' | undefined {
@@ -355,7 +333,6 @@ const t = initTRPC
       const blockers = errorBlockersOf(cause);
       const delegationBlocker = delegationBlockerOf(cause);
       const algo = algoRefusalDetails(cause);
-      const allowance = withdrawalAllowanceOf(cause);
       const preview = previewRefusalOf(cause);
       const spend = spendFiguresOf(cause);
       const accountState = accountStateOf(cause);
@@ -380,7 +357,6 @@ const t = initTRPC
           ...(secondStep ? { secondStep } : {}),
           ...(blockers ? { blockers } : {}),
           ...(algo ? { algo } : {}),
-          ...(allowance ? { allowance } : {}),
           ...(preview ? { preview } : {}),
           ...(spend ? { spend } : {}),
           ...(p2pLimit ? { p2pLimit } : {}),
@@ -414,16 +390,6 @@ export interface GuardOptions {
 }
 
 export type ServiceCheck = (ctx: Context & { principal: Principal }) => Promise<void> | void;
-
-function isOwnerGrantWithdrawn(err: unknown): err is TRPCError {
-  return err instanceof TRPCError && err.message === 'pay.owner_grant_withdrawn';
-}
-
-async function assertLiveOwnerPayScope(ctx: Context & { principal: Principal }, scope: Scope): Promise<void> {
-  if (scope !== 'pay:read' && scope !== 'pay:write' && scope !== 'pay:onboard') return;
-  if (!ctx.ownerPayGrant) return;
-  await ctx.ownerPayGrant.assertStillGranted(ctx.principal, scope);
-}
 
 function refuseGuard(err: unknown): never {
   if (err instanceof AuthError && err.code === 'mfa.required') {
@@ -477,7 +443,6 @@ export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
       refuseGuard(err);
     }
 
-    await assertLiveOwnerPayScope(ctx, scope);
     refuseJurisdiction(ctx, guards);
     if (guards.check) await guards.check(ctx);
 
@@ -490,7 +455,6 @@ export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: 
     refuseActingService(ctx, guards);
     let accepted = false;
     let sawMfa = false;
-    let withdrawn: TRPCError | null = null;
     for (const scope of scopes) {
       if (!hasScope(ctx.principal.scopes, scope)) continue;
       try {
@@ -501,15 +465,6 @@ export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: 
           continue;
         }
         continue;
-      }
-      try {
-        await assertLiveOwnerPayScope(ctx, scope);
-      } catch (err) {
-        if (isOwnerGrantWithdrawn(err)) {
-          withdrawn = err;
-          continue;
-        }
-        throw err;
       }
       accepted = true;
       if (guards.tier) {
@@ -522,7 +477,6 @@ export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: 
       break;
     }
     if (!accepted) {
-      if (withdrawn) throw withdrawn;
       if (sawMfa) {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: 'A second factor is required' });
       }
@@ -572,7 +526,6 @@ export function scopedOrServiceProcedure(scope: Scope, guards: Omit<GuardOptions
       } catch (err) {
         refuseGuard(err);
       }
-      await assertLiveOwnerPayScope(authedCtx, scope);
       refuseJurisdiction(authedCtx, guards);
       if (guards.check) await guards.check(authedCtx);
       caller = { kind: 'principal', principal: authedCtx.principal };
@@ -610,7 +563,6 @@ export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOp
     } catch (err) {
       refuseGuard(err);
     }
-    if (scope) await assertLiveOwnerPayScope(ctx, scope);
     refuseJurisdiction(ctx, guards);
     return next({ ctx });
   });

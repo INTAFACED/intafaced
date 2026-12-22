@@ -60,9 +60,7 @@ export type RowAction =
   | 'pay.transfer.detail'
   | 'identity.kyc_document.open'
   | 'identity.kyc_selfie.decide'
-  | 'identity.kyc.approve'
-  | 'pay.deposit_address'
-  | 'pay.deposit_travel_rule';
+  | 'identity.kyc.approve';
 
 export type SectionAction = 'bank.card.status' | 'bank.card.funding' | 'pay.transfer.lookup' | 'bank.customer.balances';
 

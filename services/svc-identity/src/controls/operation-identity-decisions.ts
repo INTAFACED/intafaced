@@ -26,7 +26,7 @@ export class OperationIdentityDecisions {
 
   private async credential(tx: Queryable, intent: IdentityOperationIntent): Promise<CredentialCheck> {
     let subject: CurrentAuthorityInput | null = null;
-    if (intent.authority.kind === 'credential' || intent.authority.kind === 'payfac_credential') subject = intent.authority.subject;
+    if (intent.authority.kind === 'credential') subject = intent.authority.subject;
     else if (intent.authority.kind === 'delegation') {
       const [row] = await tx<Array<{ decision: unknown }>>`
         SELECT decision FROM operation_identity_decisions WHERE grant_id = ${intent.authority.parentGrantId}
@@ -45,8 +45,7 @@ export class OperationIdentityDecisions {
       subject = parent.data.intent.authority.subject;
     }
     if (subject === null) {
-      const unattended = intent.authority.kind === 'merchant_policy' || intent.authority.kind === 'standing_instruction';
-      return { subject, expiresAt: null, refusal: unattended ? null : 'auth.credential_denied' };
+      return { subject, expiresAt: null, refusal: intent.authority.kind === 'standing_instruction' ? null : 'auth.credential_denied' };
     }
     if (subject.userId !== intent.operation.userId) {
       const [actor] = await tx<Array<{ status: string }>>`

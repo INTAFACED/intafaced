@@ -52,11 +52,6 @@ export const CRITICAL = [
     journeys: ['J-wallet-01'],
   },
   {
-    flow: 'deposit and withdraw on our own books',
-    paths: ['services/svc-pay/src/(custody|withdrawal|rails/deposit)', contracts('(custody|withdrawal|pay-(custody|deposit|withdrawal))')],
-    journeys: ['J-wallet-01'],
-  },
-  {
     flow: 'withdraw locked profit',
     paths: [wallet('venue-wallet/profit'), 'services/svc-trade/src/venue/profit-lock', contracts('trade-profit-lock')],
     journeys: ['J-wallet-26'],

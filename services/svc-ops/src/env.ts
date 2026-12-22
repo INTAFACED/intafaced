@@ -55,7 +55,6 @@ const opsEnvSchema = baseEnvSchema
       OPS_HOME_RECENT_ACTIVITY_LIMIT: blankAsAbsent(z.string().optional()),
       OPS_VALUATION_TEST_PRICES: blankAsAbsent(z.string().optional()),
       BANK_URL: blankAsAbsent(z.string().url().optional()),
-      PAY_URL: blankAsAbsent(z.string().url().optional()),
       OPS_TEST_VENUE: opsTestVenueSettingSchema,
       /** INTAFACED's builder account the TEST venues report. Owner value, never invented: blank with a TEST venue chosen, svc-ops refuses to start with ops.capital.builder_account_unset. */
       OPS_TEST_VENUE_BUILDER_ACCOUNT: blankAsAbsent(z.string().trim().min(1).max(128).optional()),

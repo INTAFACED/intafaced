@@ -96,25 +96,6 @@ if (!available) {
       expect(await api.users.resolveHandle({ handle: 'closed_pal' })).toEqual(unknown);
     });
 
-    it('answers the payee card by user id: the chosen name and the month joined, null for no name, nothing for a frozen account', async () => {
-      const sender = await signUp('Card_Sender');
-      const friend = await signUp('Card_Friend');
-      const nameless = await signUp('Card_Nameless');
-      const frozen = await signUp('Card_Frozen');
-      await db.sql`UPDATE profiles SET display_name = 'Nami Navigator' WHERE user_id = ${friend}`;
-      await db.sql`UPDATE profiles SET display_name = NULL WHERE user_id = ${nameless}`;
-      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${frozen}`;
-      const [row] = await db.sql<Array<{ created_at: Date }>>`SELECT created_at FROM users WHERE id = ${friend}`;
-      const api = await as(sender);
-      expect(await api.users.payeeCard({ userId: friend })).toEqual({
-        found: true,
-        name: 'Nami Navigator',
-        memberSince: row!.created_at.toISOString().slice(0, 7),
-      });
-      expect(await api.users.payeeCard({ userId: nameless })).toMatchObject({ found: true, name: null });
-      expect(await api.users.payeeCard({ userId: frozen })).toEqual({ found: false });
-    });
-
     it('marks your own handle self:true and returns no extra fields', async () => {
       const me = await signUp('Myself_Here');
       const api = await as(me);

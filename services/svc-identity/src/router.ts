@@ -1,10 +1,5 @@
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
-import {
-  IDENTITY_ME,
-  IDENTITY_USERS_PAYEE_CARD,
-  IDENTITY_USERS_RESOLVE_HANDLE,
-  IDENTITY_USERS_SEARCH_PAYEES,
-} from '@intafaced/contracts/identity-handles';
+import { IDENTITY_ME, IDENTITY_USERS_RESOLVE_HANDLE, IDENTITY_USERS_SEARCH_PAYEES } from '@intafaced/contracts/identity-handles';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal, signedInUser } from './record-refusal.js';
 import { SecurityLockError } from './auth/security-lock.js';
@@ -188,7 +183,6 @@ import {
   IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
-  IDENTITY_AUTH_STEP_UP_PAY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -745,8 +739,6 @@ export function toTrpcError(err: unknown): TRPCError {
     case 'identity.key_cap_unset':
     case 'identity.key_cap_reached':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${userCopy(err.code)} [${err.code}]`, cause: err });
-    case 'pay.role_not_allowed':
-      return new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
   }
 }
 
@@ -1590,20 +1582,6 @@ export function createIdentityRouter(
         codedRefusal,
       ),
 
-      payeeCard: mountRecord(
-        IDENTITY_USERS_PAYEE_CARD,
-        async ({ ctx, input }) => {
-          if (ctx.principal.kid) {
-            throw new TRPCError({ code: 'FORBIDDEN', message: 'Payee card needs a signed-in session' });
-          }
-          const card = await auth.payeeCardOf(input.userId);
-          if (!card) return { found: false as const };
-          if (!card.discoverable && input.userId !== ctx.principal.userId) return { found: false as const };
-          return { found: true as const, name: card.name, memberSince: card.memberSince };
-        },
-        codedRefusal,
-      ),
-
       searchPayees: mountRecord(
         IDENTITY_USERS_SEARCH_PAYEES,
         async ({ ctx, input }) => {
@@ -2176,28 +2154,6 @@ export function createIdentityRouter(
               totpCode: input.totpCode,
               webauthn: input.webauthn,
               ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
-            });
-            return { ...elevated, expiresAt: elevated.expiresAt.toISOString() };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      stepUpPay: mountRecord(
-        IDENTITY_AUTH_STEP_UP_PAY,
-        async ({ ctx, input }) => {
-          try {
-            if (ctx.principal.kid || ctx.principal.sub_account) {
-              throw new TRPCError({ code: 'FORBIDDEN', message: 'API keys and sub-accounts cannot confirm a payment' });
-            }
-            const elevated = await auth.stepUpPay({
-              userId: ctx.principal.userId,
-              sessionId: ctx.principal.sid,
-              merchantId: input.merchantId,
-              scopes: input.scopes,
-              factorProof: input.factorProof,
             });
             return { ...elevated, expiresAt: elevated.expiresAt.toISOString() };
           } catch (err) {

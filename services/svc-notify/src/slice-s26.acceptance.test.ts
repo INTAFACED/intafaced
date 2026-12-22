@@ -11,16 +11,6 @@ import {
   type HaltJournal,
   type RestingOrder,
 } from './market-halt-notice.js';
-import {
-  DEPOSIT_CREDITED_BODY_KEY,
-  DEPOSIT_CREDITED_KIND,
-  DEPOSIT_CREDITED_TITLE_KEY,
-  TRADE_FILL_KIND,
-  notifyDepositCredit,
-  type ChainWatcherReport,
-  type DepositCreditBook,
-  type DepositObservation,
-} from './deposit-credit-notice.js';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -66,29 +56,6 @@ class TimeoutStore extends MemoryNotifyStore {
   }
 }
 
-function credited(overrides: Partial<DepositObservation> = {}): DepositObservation {
-  return {
-    railEventId: 'rail-event-7',
-    userId: OWNER,
-    confirmations: 2,
-    minConfirmations: 6,
-    availableCredited: false,
-    amount: '1.25000000',
-    asset: 'USDT',
-    ...overrides,
-  };
-}
-
-function book(): DepositCreditBook & { calls: DepositObservation[] } {
-  const calls: DepositObservation[] = [];
-  return {
-    calls,
-    credit(observation) {
-      calls.push(observation);
-    },
-  };
-}
-
 describe('TRD-0201 market halt notice', () => {
   it('stores one notice for the owner and leaves the open order open', async () => {
     const notify = service();
@@ -113,7 +80,7 @@ describe('TRD-0201 market halt notice', () => {
     expect(rows.items).toHaveLength(1);
     const row = rows.items[0]!;
     expect(row.kind).toBe(MARKET_HALT_KIND);
-    expect(row.kind).not.toBe(TRADE_FILL_KIND);
+    expect(row.kind).not.toBe('trade.fill');
     expect(row.titleKey).toBe(MARKET_HALT_TITLE_KEY);
     expect(row.bodyKey).toBe(MARKET_HALT_BODY_KEY);
     expect(row.params.marketId).toBe('BTC-USDT');
@@ -174,129 +141,5 @@ describe('TRD-0201 market halt notice', () => {
     expect(halt.halted).toBe(true);
     expect(halt.unhaltCalls).toBe(0);
     expect(resting.status).toBe('open');
-  });
-});
-
-describe('TRD-0280 deposit credit notice', () => {
-  it('writes neither a fill nor a deposit notice before available balance is booked', async () => {
-    const notify = service();
-    const ledger = book();
-    const observation = credited();
-
-    const result = await notifyDepositCredit(notify, {
-      watch: (): ChainWatcherReport => ({ status: 'up', observation }),
-      book: ledger,
-    });
-
-    expect(result.outcome).toBe('unconfirmed');
-    expect(result.kind).toBeNull();
-    expect(ledger.calls).toEqual([]);
-    expect(await notify.unreadCount(OWNER)).toBe(0);
-    const rows = await notify.list({ userId: OWNER, limit: 20, unreadOnly: false });
-    expect(rows.items.filter((row) => row.kind === TRADE_FILL_KIND)).toHaveLength(0);
-    expect(rows.items.filter((row) => row.kind === DEPOSIT_CREDITED_KIND)).toHaveLength(0);
-  });
-
-  it('does not write a notice when the minimum confirmations are met but available balance is not booked', async () => {
-    const notify = service();
-    const ledger = book();
-
-    const result = await notifyDepositCredit(notify, {
-      watch: () => ({
-        status: 'up',
-        observation: credited({ confirmations: 6, minConfirmations: 6, availableCredited: false }),
-      }),
-      book: ledger,
-    });
-
-    expect(result.outcome).toBe('not_credited');
-    expect(result.kind).toBeNull();
-    expect(ledger.calls).toEqual([]);
-    expect(await notify.unreadCount(OWNER)).toBe(0);
-  });
-
-  it('refuses a tradable-balance notice while confirmations are under the minimum', async () => {
-    const notify = service();
-    const ledger = book();
-
-    const result = await notifyDepositCredit(notify, {
-      watch: () => ({
-        status: 'up',
-        observation: credited({ availableCredited: true, confirmations: 5, minConfirmations: 6 }),
-      }),
-      book: ledger,
-    });
-
-    expect(result.outcome).toBe('unconfirmed');
-    expect(ledger.calls).toEqual([]);
-    expect(await notify.unreadCount(OWNER)).toBe(0);
-  });
-
-  it('writes one deposit-credited notice, not a fill, only after the credit is booked', async () => {
-    const notify = service();
-    const ledger = book();
-    const observation = credited({ confirmations: 6, minConfirmations: 6, availableCredited: true });
-
-    const result = await notifyDepositCredit(notify, {
-      watch: () => ({ status: 'up', observation }),
-      book: ledger,
-    });
-
-    expect(result.outcome).toBe('stored');
-    expect(result.kind).toBe(DEPOSIT_CREDITED_KIND);
-    expect(result.kind).not.toBe(TRADE_FILL_KIND);
-    expect(ledger.calls).toEqual([]);
-
-    const rows = await notify.list({ userId: OWNER, limit: 20, unreadOnly: false });
-    expect(rows.items).toHaveLength(1);
-    const row = rows.items[0]!;
-    expect(row.kind).toBe(DEPOSIT_CREDITED_KIND);
-    expect(row.params.amount).toBe('1.25000000');
-    expect(row.params.asset).toBe('USDT');
-    expect(row.params.railEventId).toBe('rail-event-7');
-    expect(MESSAGE_KEYS).toContain(DEPOSIT_CREDITED_TITLE_KEY);
-    expect(MESSAGE_KEYS).toContain(DEPOSIT_CREDITED_BODY_KEY);
-    const copy = renderInboxCopy(row, 'en');
-    expect(copy.title).toBe('Deposit credited');
-    expect(copy.body).toBe('1.25000000 USDT is in your available balance.');
-    expect(copy.title).not.toBe('Order filled');
-  });
-
-  it('stores one credit notice for one rail event id', async () => {
-    const notify = service();
-    const ledger = book();
-    const observation = credited({ confirmations: 6, minConfirmations: 6, availableCredited: true });
-    const watch = () => ({ status: 'up' as const, observation });
-
-    await notifyDepositCredit(notify, { watch, book: ledger });
-    const again = await notifyDepositCredit(notify, { watch, book: ledger });
-
-    expect(again.outcome).toBe('duplicate');
-    expect(again.kind).toBe(DEPOSIT_CREDITED_KIND);
-    expect(ledger.calls).toEqual([]);
-    expect(await notify.unreadCount(OWNER)).toBe(1);
-  });
-
-  it('writes neither notice nor credit when the chain watcher is down', async () => {
-    const notify = service();
-    const ledger = book();
-
-    const down = await notifyDepositCredit(notify, {
-      watch: () => ({ status: 'down' }),
-      book: ledger,
-    });
-    const thrown = await notifyDepositCredit(notify, {
-      watch: () => {
-        throw new Error('chain watcher down');
-      },
-      book: ledger,
-    });
-
-    expect(down.outcome).toBe('watcher_down');
-    expect(thrown.outcome).toBe('watcher_down');
-    expect(down.kind).toBeNull();
-    expect(thrown.kind).toBeNull();
-    expect(ledger.calls).toEqual([]);
-    expect(await notify.unreadCount(OWNER)).toBe(0);
   });
 });

@@ -113,10 +113,6 @@ export const INTERACTIVE_ONLY_SCOPES: readonly Scope[] = [
 export const PAY_STEP_UP_SCOPES = ['pay:refund', 'pay:payout'] as const;
 export type PayStepUpScope = (typeof PAY_STEP_UP_SCOPES)[number];
 
-export const PAY_STEP_UP_ACCESS_TTL_SECONDS = 600;
-
-export const PAY_STEP_UP_FACTOR_TTL_SECONDS = 300;
-
 export function isPayStepUpScope(scope: string): scope is PayStepUpScope {
   return (PAY_STEP_UP_SCOPES as readonly string[]).includes(scope);
 }
@@ -244,10 +240,10 @@ export function scopesForFounderSession(
 export const WITHHELD_FROM_SESSION: Readonly<Record<Exclude<Scope, SessionScope>, string>> = {
   'trade:withdraw': 'Issued only by auth.stepUp, against a second factor',
 
-  'pay:read': 'Merchant acquiring surface — granted by merchant onboarding',
-  'pay:write': 'Merchant acquiring surface — granted by merchant onboarding',
-  'pay:refund': 'Merchant acquiring surface — refunds another party’s payment; issued only by auth.stepUpPay',
-  'pay:payout': 'Merchant acquiring surface — issued only by auth.stepUpPay step-up, for at most ten minutes',
+  'pay:read': 'Merchant acquiring surface — no door issues it',
+  'pay:write': 'Merchant acquiring surface — no door issues it',
+  'pay:refund': 'Merchant acquiring surface — refunds another party’s payment; no door issues it',
+  'pay:payout': 'Merchant acquiring surface — pays a merchant out; no door issues it',
   'pay:onboard': 'Opens one root merchant account. Interactive only, so it can never sit on an API key. Not issued on an ordinary session.',
 
   'bank:card': 'Card spend authority — interactive-only step-up surface (§9, §18)',

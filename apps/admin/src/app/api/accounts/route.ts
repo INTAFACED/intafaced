@@ -18,11 +18,6 @@ import {
   TRADE_ACCOUNT_CONTROLS_GET_STATE,
   TRADE_ACCOUNT_CONTROLS_HISTORY,
 } from '@intafaced/contracts/trade-account-controls-procedures';
-import {
-  PAY_ACCOUNT_CONTROLS_CHANGE,
-  PAY_ACCOUNT_CONTROLS_GET_STATE,
-  PAY_ACCOUNT_CONTROLS_HISTORY,
-} from '@intafaced/contracts/pay-account-controls-procedures';
 import { readAdminJson } from '@/lib/admin-json';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +25,6 @@ export const dynamic = 'force-dynamic';
 const READS = {
   identity: { getState: IDENTITY_ACCOUNT_CONTROLS_GET_STATE, history: IDENTITY_ACCOUNT_CONTROLS_HISTORY },
   trading: { getState: TRADE_ACCOUNT_CONTROLS_GET_STATE, history: TRADE_ACCOUNT_CONTROLS_HISTORY },
-  merchant: { getState: PAY_ACCOUNT_CONTROLS_GET_STATE, history: PAY_ACCOUNT_CONTROLS_HISTORY },
 } as const;
 function sameTarget(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
@@ -46,7 +40,7 @@ export async function GET(request: Request) {
       throw new AdminSessionError('admin.accounts_input', 400);
     const area = params.get('area');
     const id = params.get('id')?.toLowerCase();
-    const target = area === 'merchant' ? { area, merchantId: id } : { area, userId: id };
+    const target = { area, userId: id };
     const history = params.get('history') === 'true';
     let parsed: { data: { target: AccountControlTarget } };
     let data: unknown;
@@ -88,16 +82,11 @@ export async function POST(request: Request) {
     const parsed = accountControlInputSchema.safeParse(await readAdminJson(request));
     if (!parsed.success) throw new AdminSessionError('admin.accounts_input', 400);
     parsed.data.requestId = parsed.data.requestId.toLowerCase();
-    if (parsed.data.target.area === 'merchant') parsed.data.target.merchantId = parsed.data.target.merchantId.toLowerCase();
-    else parsed.data.target.userId = parsed.data.target.userId.toLowerCase();
+    parsed.data.target.userId = parsed.data.target.userId.toLowerCase();
     const area = parsed.data.target.area;
     const data: unknown = await founderEdgeRecordCall(
       config,
-      area === 'trading'
-        ? TRADE_ACCOUNT_CONTROLS_CHANGE
-        : area === 'identity'
-          ? IDENTITY_ACCOUNT_CONTROLS_CHANGE
-          : PAY_ACCOUNT_CONTROLS_CHANGE,
+      area === 'trading' ? TRADE_ACCOUNT_CONTROLS_CHANGE : IDENTITY_ACCOUNT_CONTROLS_CHANGE,
       parsed.data,
       session.accessToken,
     );

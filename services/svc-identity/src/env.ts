@@ -73,7 +73,6 @@ const schema = serviceEnvSchema
       IDENTITY_FOUNDER_INVITE_HASHES: founderInviteVar(parseInviteHashes),
       IDENTITY_FOUNDER_INVITE_EXPIRES_AT: founderInviteVar(parseInviteExpiry),
       IDENTITY_TRADE_ADMISSION_SECRET: z.string().min(32).optional(),
-      IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /** Registration open? §11 gates this behind the drop sequence.
@@ -128,7 +127,6 @@ const schema = serviceEnvSchema
        * `affiliate.payout.ledger_unwired`. Unset is a legible state, not a gap.
        */
       LEDGER_URL: z.string().url().optional(),
-      PAY_URL: z.string().url().optional(),
       PASSKEY_MAX_PER_ACCOUNT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
@@ -213,8 +211,6 @@ const schema = serviceEnvSchema
       IDENTITY_KYC_MAX_DENIALS: z.string().optional(),
       IDENTITY_KYC_DENIAL_WINDOW_HOURS: z.string().optional(),
       IDENTITY_KYC_LOCKOUT_HOURS: z.string().optional(),
-      /** Owner setting for account limit overrides (J-ops-console-04 #12): a JSON object `{ "maxLifetimeHours": "<whole hours>", "ceilings": { "<rail>": { "<asset>": "<decimal>" } } }`. NO DEFAULT. Blank, not JSON or invalid means unset: every override refuses `identity.limit_ceiling_unset` and the console says "not set". An override above the ceiling for its rail and asset needs the other founder. Parsed by `parseLimitPolicy`. */
-      IDENTITY_LIMIT_OVERRIDE_POLICY: z.string().optional(),
       /** Owner settings for the self-hosted sign-in challenge (I-signin-sessions-30, J-identity-02 #2). NO DEFAULTS. */
       IDENTITY_SIGNIN_CHALLENGE_AFTER_FAILURES: z.string().optional(),
       IDENTITY_SIGNIN_CHALLENGE_BITS: z.string().optional(),
@@ -279,8 +275,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(3650).optional()),
-      /** Signing key for pay QR codes and payment links (PP-send-request-11), at least 32 characters. Blank / unset → not set up: issuing and resolving a code both refuse `identity.qr_key_unset`. A `local-test:` key is the local stack's TEST key and is refused at boot unless APP_ENV is exactly dev or test (profile/pay-qr.ts). */
-      IDENTITY_PAY_QR_KEY: z.string().optional().default(''),
       /** Owner-published lifetime cap on handle changes per account (PP-send-request-03). Blank / unset → unpublished; every handle change refuses (`identity.handle_change_cap_unset`). Never invent a default: the stack sets a labelled TEST value only. */
       IDENTITY_HANDLE_CHANGE_MAX: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
@@ -674,11 +668,6 @@ const schema = serviceEnvSchema
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
       IDENTITY_CLOSURE_P2P_URL: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return typeof v === 'string' ? v.trim() : v;
-      }, z.string().optional()),
-      IDENTITY_CLOSURE_PAY_URL: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;

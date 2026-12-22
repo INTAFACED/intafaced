@@ -8,7 +8,6 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { scopedProcedure, router, protectedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { FounderControlError, founderEntitlementChangeSchema, type FounderControls } from './founder-controls.js';
-import type { AccountLimitsDesk } from './account-limits.js';
 import type { CustomerDetailsDesk } from './customer-details.js';
 import {
   RestrictedListCursorError,
@@ -25,19 +24,15 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_TIER_STATE,
   IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_STATE,
-  IDENTITY_ACCOUNT_CONTROLS_LIMITS_HISTORY,
-  IDENTITY_ACCOUNT_CONTROLS_LIMITS,
   IDENTITY_ACCOUNT_CONTROLS_GET_STATE,
   IDENTITY_ACCOUNT_CONTROLS_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_CHANGE,
-  IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR,
   IDENTITY_ACCOUNT_CONTROLS_ARCHIVE,
   IDENTITY_ACCOUNT_CONTROLS_CLOSURE,
   IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE,
   IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
-  IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
   IDENTITY_ACCOUNT_CONTROLS_DETAILS,
   IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
   IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
@@ -70,7 +65,6 @@ export type FounderControlsPort = Pick<
   | 'tierHistory'
 >;
 export type CustomerDetailsPort = Pick<CustomerDetailsDesk, 'state' | 'edit' | 'decide' | 'reviews' | 'history'>;
-export type AccountLimitsPort = Pick<AccountLimitsDesk, 'state' | 'set' | 'clear' | 'history'>;
 
 export async function callFounderControl(
   controls: Pick<FounderControlsPort, 'change'> | undefined,
@@ -122,11 +116,6 @@ function detailsDesk(details: CustomerDetailsPort | undefined): CustomerDetailsP
   throw new FounderControlError('identity.details_unconfigured', 'identity.details_unconfigured');
 }
 
-function limitsDesk(limits: AccountLimitsPort | undefined): AccountLimitsPort {
-  if (limits) return limits;
-  throw new FounderControlError('identity.controls_unconfigured', 'identity.controls_unconfigured');
-}
-
 const inlineSchema1 = z
   .object({
     area: z.enum(['identity', 'trading']).optional(),
@@ -152,7 +141,7 @@ const inlineSchema2 = z
   .strict();
 const inlineSchema3 = z.object({ userId: z.string().guid() }).strict();
 
-export function createFounderControlsRouter(controls: FounderControlsPort, details?: CustomerDetailsPort, limits?: AccountLimitsPort) {
+export function createFounderControlsRouter(controls: FounderControlsPort, details?: CustomerDetailsPort) {
   return router({
     accountControls: router({
       change: mountRecord(IDENTITY_ACCOUNT_CONTROLS_CHANGE, ({ ctx, input }) => callFounderControl(controls, ctx, input), codedRefusal),
@@ -240,26 +229,6 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
       detailsHistory: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY,
         ({ ctx, input }) => controlCall(() => detailsDesk(details).history(ctx, input)),
-        codedRefusal,
-      ),
-      limits: mountRecord(
-        IDENTITY_ACCOUNT_CONTROLS_LIMITS,
-        ({ ctx, input }) => controlCall(() => limitsDesk(limits).state(ctx, input)),
-        codedRefusal,
-      ),
-      limitsSet: mountRecord(
-        IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
-        ({ ctx, input }) => controlCall(() => limitsDesk(limits).set(ctx, input)),
-        codedRefusal,
-      ),
-      limitsClear: mountRecord(
-        IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR,
-        ({ ctx, input }) => controlCall(() => limitsDesk(limits).clear(ctx, input)),
-        codedRefusal,
-      ),
-      limitsHistory: mountRecord(
-        IDENTITY_ACCOUNT_CONTROLS_LIMITS_HISTORY,
-        ({ ctx, input }) => controlCall(() => limitsDesk(limits).history(ctx, input)),
         codedRefusal,
       ),
       listRestricted: scopedProcedure('admin:read')

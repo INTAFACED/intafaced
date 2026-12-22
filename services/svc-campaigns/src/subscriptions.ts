@@ -26,21 +26,6 @@ export function campaignSubscriptions(deps: {
           },
           { durable: 'campaigns-task-fill-settled' },
         );
-        await bus.subscribe(
-          'payDepositCreditPosted',
-          async (deposit) => {
-            if (!sagaWired) log.warn({ depositId: deposit.depositId }, 'earning skipped: campaigns.reward_saga_unwired');
-            await tasks.onEarningEvent({
-              trigger: 'pay.deposit_credit.posted',
-              eventId: deposit.depositId,
-              userId: deposit.userId,
-              at: deposit.creditedAt,
-              values: { amount: deposit.amount },
-              assets: { amount: deposit.assetId },
-            });
-          },
-          { durable: 'campaigns-earn-deposit-credited' },
-        );
       },
     },
     {
@@ -85,19 +70,6 @@ export function campaignSubscriptions(deps: {
             await referrals.onVerified({ userId: kyc.userId, tier: kyc.tier, eventId: envelope.idempotencyKey, at: envelope.occurredAt });
           },
           { durable: 'campaigns-referral-kyc-approved' },
-        );
-        await bus.subscribe(
-          'payDepositCreditPosted',
-          async (deposit) => {
-            await referrals.onDeposit({
-              userId: deposit.userId,
-              depositId: deposit.depositId,
-              asset: deposit.assetId,
-              amount: deposit.amount,
-              at: deposit.creditedAt,
-            });
-          },
-          { durable: 'campaigns-referral-deposit-credited' },
         );
         await bus.subscribe(
           'fillSettled',

@@ -389,38 +389,6 @@ const script = resolve(here, 'local-test-stack.mjs');
 
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const envs = localTestServiceEnvs();
-  const bank = envs.find((service) => service.name === 'bank');
-  const pay = envs.find((service) => service.name === 'pay');
-  assert.equal(bank.env.PAY_URL, `http://127.0.0.1:${pay.env.HTTP_PORT}`);
-  assert.match(pay.env.PAY_TEST_RAIL_RECORDS_DIR, /\/test-rail-records$/);
-  console.log('local-test-stack: bank reads deposit custody from the stack svc-pay');
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const bankEnv = () => localTestServiceEnvs().find((service) => service.name === 'bank').env;
-  const before = process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-  try {
-    delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    const on = bankEnv();
-    assert.ok(on.PAY_URL);
-    process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'off';
-    const off = bankEnv();
-    assert.equal('PAY_URL' in off, false);
-    const { PAY_URL: _payUrl, ...rest } = on;
-    assert.deepEqual(off, rest);
-    process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = 'OFF';
-    assert.throws(bankEnv, /LOCAL_STACK_BANK_DEPOSIT_CUSTODY is "OFF"/);
-  } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
-    else process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY = before;
-  }
-  console.log('local-test-stack: bank can start with deposit custody unset');
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const ledgerEnv = () => localTestServiceEnvs().find((service) => service.name === 'ledger').env;
   const before = process.env.LOCAL_STACK_LEDGER_OUTSIDE_SNAPSHOT;
   try {
@@ -2574,27 +2542,18 @@ console.log('local-test-stack: customer folder override checks passed');
   fs.rmSync(dir, { recursive: true, force: true });
 
   const envOf = (envs, name) => envs.find((d) => d.name === name).env;
-  const prior = { wallet: process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET, screener: process.env.LOCAL_STACK_PAY_SCREENER };
+  const priorWallet = process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
   try {
     delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
-    delete process.env.LOCAL_STACK_PAY_SCREENER;
     const plain = localTestServiceEnvs(PLAN_SECRETS);
     for (const { name, env } of plain)
       for (const key of [...names, 'OPENSANCTIONS_API_KEY']) assert.equal(env[key], undefined, `${name} gets no ${key} by default`);
     assert.equal(envOf(plain, 'protocol').PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test');
-    assert.equal(envOf(plain, 'pay').PAY_SCREENING_SCREENER, 'local-test');
     process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = 'turnkey';
     assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey needs TURNKEY_ORGANIZATION_ID/);
-    delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
-    process.env.LOCAL_STACK_PAY_SCREENER = 'opensanctions';
-    assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PAY_SCREENER=opensanctions needs OPENSANCTIONS_API_KEY/);
   } finally {
-    for (const [key, value] of [
-      ['LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET', prior.wallet],
-      ['LOCAL_STACK_PAY_SCREENER', prior.screener],
-    ])
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+    if (priorWallet === undefined) delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
+    else process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = priorWallet;
   }
 }
 

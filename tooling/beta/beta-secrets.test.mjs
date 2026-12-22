@@ -91,7 +91,6 @@ test("the boot check passes on generated values: staging's posture refuses none 
   assert.equal(new URL(identity.DATABASE_URL).password, values.get('SVC_IDENTITY_DB_PASSWORD'));
   assert.notEqual(values.get('SVC_IDENTITY_DB_PASSWORD'), values.get('SVC_LEDGER_DB_PASSWORD'), 'one password per role');
   assert.match(values.get('ADMIN_SESSION_SECRET'), /^[A-Za-z0-9_-]{43}$/);
-  assert.equal(Buffer.from(values.get('PAY_TRAVEL_RULE_MESSAGE_KEY'), 'base64').length, 32);
   const trade = envs.find((e) => e.name === 'trade').env;
   assert.equal(trade.TRADE_AGENT_KEY_SEED, values.get('TRADE_AGENT_KEY_SEED'));
   assert.notEqual(trade.TRADE_AGENT_KEY_SEED, PUBLIC_TEST_AGENT_KEY_SEED);
@@ -106,7 +105,7 @@ test('the same boot check refuses a planted dev value, published password, TEST 
   assert.ok(planted('INTERNAL_SERVICE_SECRET', 'short').some((i) => i.includes('INTERNAL_SERVICE_SECRET')));
   const soft = betaEnvs(values, uses, plan).map(({ name, env }) => ({ name, env: { ...env, INTERNAL_SERVICE_BODY_BIND: 'accept-both' } }));
   assert.ok(refusalsOfPlannedSecrets(soft).length > 0, 'accept-both is refused');
-  assert.ok(appEnv.hasLocalTestMarker(`local-test:${values.get('IDENTITY_PAY_QR_KEY')}`), 'the stack form would be refused');
+  assert.ok(appEnv.hasLocalTestMarker(`local-test:${values.get('JWT_ACCESS_SECRET')}`), 'the stack form would be refused');
 });
 
 function fakeGh({ environment = true, secrets = [] } = {}) {

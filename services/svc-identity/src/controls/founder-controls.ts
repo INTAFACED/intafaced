@@ -163,7 +163,7 @@ function founderActorRefusal(
   return null;
 }
 
-const SERVICE_OPERATOR_READERS: readonly string[] = ['svc-trade', 'svc-pay', 'svc-ops'];
+const SERVICE_OPERATOR_READERS: readonly string[] = ['svc-trade', 'svc-ops'];
 
 function serviceOperatorLive(
   userId: string,
@@ -482,7 +482,7 @@ export class FounderControls {
   async change(context: Context, raw: IdentityAccountControlInput): Promise<AccountControlResult> {
     const input = identityAccountControlInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
-    if (input.target.area !== 'merchant') input.target.userId = input.target.userId.toLowerCase();
+    input.target.userId = input.target.userId.toLowerCase();
     if (input.target.area === 'trading') {
       if (this.options.tradingRestrictRequiresApproval !== true) {
         throw new FounderControlError('operator.denied', 'Identity controls cannot alter another module');

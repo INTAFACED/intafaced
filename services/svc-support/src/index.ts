@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import { createIdentityWithdrawalFreezeClient, WithdrawalFreezes } from './withdrawal-freeze.js';
 import { AccountFreezes, createIdentityAccountFreezeClient } from './account-freeze.js';
-import { createPayOwnershipClient, SqlLinkBook, TicketLinks } from './ticket-links.js';
+import { SqlLinkBook, TicketLinks } from './ticket-links.js';
 import { createHmac } from 'node:crypto';
 import { createChatProfileClient, SqlChatBook, SupportChat } from './chat.js';
 import { officialChannelsFromEnv } from './official-channels.js';
@@ -276,7 +276,6 @@ const links = new TicketLinks(
   linkBook,
   support,
   env.TRADE_URL ? orders : null,
-  env.PAY_URL ? createPayOwnershipClient(env.PAY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : null,
   undefined,
   env.LEDGER_CUSTODY_LAYER === 'off' ? (venueWithdrawals ?? (async () => null)) : null,
   env.LEDGER_CUSTODY_LAYER === 'off'
@@ -328,7 +327,6 @@ const appRouter = createSupportRouter(
       (await linkBook.list(ticketId)).filter((link) => link.kind === 'withdrawal').map((link) => link.recordId),
     owners: createReadOwners({
       tradeUrl: env.TRADE_URL,
-      payUrl: env.PAY_URL,
       internalSecret: env.INTERNAL_SERVICE_SECRET,
       s2s: s2sKey,
       venueWithdrawals,

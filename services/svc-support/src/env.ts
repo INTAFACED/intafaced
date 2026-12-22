@@ -12,7 +12,6 @@ const schema = serviceEnvSchema
       HTTP_PORT: z.coerce.number().int().positive().default(4017),
       IDENTITY_URL: z.string().url().default('http://localhost:4002'),
       TRADE_URL: z.string().url().optional(),
-      PAY_URL: z.string().url().optional(),
       LEDGER_CUSTODY_LAYER: z
         .string()
         .optional()

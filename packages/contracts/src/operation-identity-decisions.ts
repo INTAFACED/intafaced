@@ -4,32 +4,11 @@ import { currentAuthorityInputSchema, operationAdmissionInputSchema } from './ac
 const id = z.string().guid();
 const version = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const timestamp = z.string().datetime({ offset: true });
-const payfacProof = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('root_relation'), actorMerchantId: id, subjectMerchantId: id }).strict(),
-  z
-    .object({
-      kind: z.literal('explicit_grant'),
-      actorMerchantId: id,
-      subjectMerchantId: id,
-      grantEventId: id,
-      grantSequence: z.string().regex(/^[1-9][0-9]*$/),
-    })
-    .strict(),
-]);
 
 export const identityOperationAuthoritySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('credential'), subject: currentAuthorityInputSchema }).strict(),
   z.object({ kind: z.literal('delegation'), parentGrantId: id }).strict(),
-  z.object({ kind: z.literal('merchant_policy'), merchantId: id }).strict(),
   z.object({ kind: z.literal('standing_instruction'), instructionId: id, ownerService: z.enum(['svc-bank', 'svc-trade']) }).strict(),
-  z
-    .object({
-      kind: z.literal('payfac_credential'),
-      subject: currentAuthorityInputSchema,
-      area: z.enum(['payment', 'payment.refund', 'settlement.payout']),
-      proof: payfacProof,
-    })
-    .strict(),
 ]);
 
 export const identityOperationIntentSchema = operationAdmissionInputSchema
@@ -37,21 +16,6 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
   .strict()
   .superRefine((input, ctx) => {
     const authority = input.authority;
-    const expectedPayfacArea =
-      input.operation.kind === 'payout' ? 'settlement.payout' : input.operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
-    if (
-      authority.kind === 'payfac_credential' &&
-      (input.operation.service !== 'svc-pay' ||
-        input.operation.merchantId !== authority.proof.subjectMerchantId ||
-        authority.proof.actorMerchantId === authority.proof.subjectMerchantId ||
-        authority.area !== expectedPayfacArea)
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['authority'],
-        message: 'PayFac proof must match the payment operation and distinct actor merchant',
-      });
-    }
     if (authority.kind === 'credential' && authority.subject.userId !== input.operation.userId) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['authority'], message: 'Credential must belong to the operation owner' });
     }
@@ -67,12 +31,6 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
         path: ['authority'],
         message: 'A standing instruction is limited to one order placement',
       });
-    }
-    if (
-      authority.kind === 'merchant_policy' &&
-      (input.operation.service !== 'svc-pay' || input.operation.merchantId !== authority.merchantId)
-    ) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['authority'], message: 'Merchant policy must match the payment owner' });
     }
   });
 export type IdentityOperationIntent = z.infer<typeof identityOperationIntentSchema>;

@@ -129,6 +129,26 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
   { name: 'feeGiveBackOwe', fingerprint: '3c7e9fe3e86f' },
   { name: 'feeGiveBackPayOut', fingerprint: 'f7f6a98f3e44' },
   { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
+  { name: 'chargebackOpen', fingerprint: 'c3d71cc01f97' },
+  { name: 'chargebackShortfall', fingerprint: 'c3d71cc01f97' },
+  { name: 'chargebackShortfallRecovered', fingerprint: 'c3d71cc01f97' },
+  { name: 'chargebackWon', fingerprint: 'c3d71cc01f97' },
+  { name: 'depositReverse', fingerprint: 'c3d71cc01f97' },
+  { name: 'fxConversion', fingerprint: 'c3d71cc01f97' },
+  { name: 'fxConversionHold', fingerprint: 'c3d71cc01f97' },
+  { name: 'fxConversionLateFill', fingerprint: 'c3d71cc01f97' },
+  { name: 'fxConversionRelease', fingerprint: 'c3d71cc01f97' },
+  { name: 'fxConversionReverse', fingerprint: 'c3d71cc01f97' },
+  { name: 'merchantProceedsPayoutHold', fingerprint: 'c3d71cc01f97' },
+  { name: 'merchantProceedsPayoutReverse', fingerprint: 'c3d71cc01f97' },
+  { name: 'merchantProceedsPayoutSettle', fingerprint: 'c3d71cc01f97' },
+  { name: 'merchantFeeEarn', fingerprint: 'c3d71cc01f97' },
+  { name: 'merchantSettlement', fingerprint: 'c3d71cc01f97' },
+  { name: 'partnerFeeEarn', fingerprint: 'c3d71cc01f97' },
+  { name: 'paymentCapture', fingerprint: 'c3d71cc01f97' },
+  { name: 'paymentRefund', fingerprint: 'c3d71cc01f97' },
+  { name: 'paymentRefundReverse', fingerprint: 'c3d71cc01f97' },
+  { name: 'withdrawReturned', fingerprint: 'c3d71cc01f97' },
 ];
 
 const BUYBACK_PLACE = 'services/svc-trade/src/spot/trade-service/buyback.ts';
@@ -150,11 +170,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 93 live + 14 socket)', () => {
+  it('pins live vs §13 socket counts on tip (107 = 73 live + 34 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 93, socket: 14 });
+    expect(counts).toEqual({ live: 73, socket: 34 });
     expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(93);
+    expect(liveRecipeKeys(inventory)).toHaveLength(73);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 
@@ -238,7 +258,7 @@ describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('chargebackOpen + shortfall conserves (live — svc-pay chargeback-ledger)', async () => {
+  it('chargebackOpen + shortfall conserves (socket: the feature that posts it waits in git)', async () => {
     await ledger.post(
       recipes.paymentCapture({
         paymentId: 'pay-d26',

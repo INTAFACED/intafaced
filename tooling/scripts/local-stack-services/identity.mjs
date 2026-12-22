@@ -86,8 +86,6 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
         }
       : {}),
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
-    IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
-    PAY_URL: urlOf('pay'),
     IDENTITY_EDGE_AUTHORITY_SECRET: secrets.edgeAuthority,
     IDENTITY_WS_AUTHORITY_SECRET: secrets.wsAuthority,
     IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '600',
@@ -175,7 +173,6 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_STREAM_TOKEN_TTL_SECONDS:
       process.env.LOCAL_STACK_IDENTITY_STREAM_TOKEN_TTL === 'off' ? '' : testValue('IDENTITY_STREAM_TOKEN_TTL_SECONDS'),
     IDENTITY_KYC_DOC_KEY: secrets.identityKycDoc,
-    ...(process.env.LOCAL_STACK_IDENTITY_PAY_QR_KEY === 'off' ? {} : { IDENTITY_PAY_QR_KEY: `local-test:${secrets.identityPayQr}` }),
     IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write,admin:compliance,market:ops,support:ops,support:lookup,campaigns:ops',
     IDENTITY_MAX_SUB_ACCOUNTS: '10',
     IDENTITY_WATCHLIST_LIST_CAP: '10',
@@ -187,7 +184,6 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_CLOSURE_BANK_URL: urlOf('bank'),
     IDENTITY_CLOSURE_TRADE_URL: urlOf('trade'),
     IDENTITY_CLOSURE_P2P_URL: urlOf('p2p'),
-    IDENTITY_CLOSURE_PAY_URL: urlOf('pay'),
     ...(process.env.LOCAL_STACK_IDENTITY_KEY_CAP === 'off'
       ? {}
       : { IDENTITY_API_KEYS_MAX_BY_TIER: 'none=3,basic=3,full=3,institutional=3' }),

@@ -1,4 +1,3 @@
-import { PAY_DEPOSIT_CREDIT } from '@intafaced/contracts/pay-deposit-procedures';
 import {
   IDENTITY_KYC_HISTORY_FOR,
   IDENTITY_KYC_SELFIE_LIST_FOR,
@@ -13,7 +12,6 @@ import {
   IDENTITY_COMPLIANCE_FREEZE_IDENTITY,
   IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
 } from '@intafaced/contracts/identity-compliance-procedures';
-import { PAY_ACCOUNT_CONTROLS_HISTORY, PAY_ACCOUNT_CONTROLS_CHANGE } from '@intafaced/contracts/pay-account-controls-procedures';
 import {
   BANK_OPS_ACCRUE_INTEREST,
   BANK_OPS_ABANDON_PENDING_LOAN,
@@ -28,14 +26,14 @@ import {
 export type ToolAuthority = 'module' | 'treasury';
 
 export function usesAccountConsole(toolId: string): boolean {
-  return ['identity.compliance.freezeIdentity', 'identity.compliance.unfreezeIdentity', 'pay.merchantState.set'].includes(toolId);
+  return ['identity.compliance.freezeIdentity', 'identity.compliance.unfreezeIdentity'].includes(toolId);
 }
 
 type ToolKind = 'query' | 'mutation';
 
-type EdgeModule = 'identity' | 'bank' | 'pay';
+type EdgeModule = 'identity' | 'bank';
 
-export type ToolGroup = 'identity' | 'bank' | 'pay';
+export type ToolGroup = 'identity' | 'bank';
 
 type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 
@@ -297,59 +295,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     consequential: false,
     fields: [{ name: 'debtAssetId', type: 'string', label: 'Debt asset id', required: true, placeholder: 'USDT' }],
   },
-
-  {
-    id: 'pay.merchantState.history',
-    group: 'pay',
-    label: 'Merchant status history',
-    summary: 'Why a merchant is suspended / closed — newest first.',
-    ...toolOf(PAY_ACCOUNT_CONTROLS_HISTORY),
-    authority: 'module',
-    scope: 'admin:read',
-    consequential: false,
-    fields: [
-      { name: 'merchantId', type: 'uuid', label: 'Merchant id', required: true },
-      { name: 'limit', type: 'number', label: 'Limit', placeholder: '50' },
-    ],
-  },
-  {
-    id: 'pay.merchantState.set',
-    group: 'pay',
-    label: 'Set merchant status',
-    summary: 'Suspend, reinstate, close, or set pending — with a recorded reason. Actor is the token subject.',
-    ...toolOf(PAY_ACCOUNT_CONTROLS_CHANGE),
-    authority: 'module',
-    scope: 'admin:write',
-    consequential: true,
-    fields: [
-      { name: 'merchantId', type: 'uuid', label: 'Merchant id', required: true },
-      {
-        name: 'to',
-        type: 'enum',
-        label: 'Status',
-        required: true,
-        enumValues: ['pending', 'active', 'suspended', 'closed'],
-      },
-      { name: 'reason', type: 'string', label: 'Reason (≥ 3 chars)', required: true },
-    ],
-  },
-  {
-    id: 'pay.deposit.credit',
-    group: 'pay',
-    label: 'Operator deposit credit',
-    summary: 'Credit a user from a rail boundary. Moves value. MFA + admin:treasury on the token.',
-    ...toolOf(PAY_DEPOSIT_CREDIT),
-    authority: 'treasury',
-    scope: 'admin:treasury',
-    consequential: true,
-    fields: [
-      { name: 'userId', type: 'uuid', label: 'User id', required: true },
-      { name: 'assetId', type: 'string', label: 'Asset id', required: true, placeholder: 'USDT' },
-      { name: 'amount', type: 'string', label: 'Amount (decimal string)', required: true, placeholder: '10.00' },
-      { name: 'railId', type: 'string', label: 'Rail id', required: true },
-      { name: 'railRef', type: 'string', label: 'Rail reference', required: true },
-    ],
-  },
 ] as const;
 
 export function toolById(id: string): OperatorTool | undefined {
@@ -359,5 +304,4 @@ export function toolById(id: string): OperatorTool | undefined {
 export const TOOL_GROUPS: readonly { id: ToolGroup; label: string }[] = [
   { id: 'identity', label: 'Identity & compliance' },
   { id: 'bank', label: 'Bank ops' },
-  { id: 'pay', label: 'Pay' },
 ];

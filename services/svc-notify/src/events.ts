@@ -5,7 +5,6 @@ import {
   personalRequestCreated,
   personalRequestSettled,
   personalTransferPosted,
-  payDepositCreditPosted,
   bankScheduledReminder,
   bankScheduledFailed,
   coreOpsReconciliationAlertAccepted,
@@ -58,7 +57,6 @@ import { noticeFreezeChange } from './freeze-notice.js';
 import { noticeVenueDelisting } from './venue-delisting-notice.js';
 import * as reconFeed from './reconciliation-alert-feed/feed.js';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
-import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITLE_KEY } from './deposit-credit-notice.js';
 import type { CreateResult, NotifyService } from './notify-service.js';
 import type { Severity } from './store.js';
 
@@ -853,32 +851,6 @@ export async function subscribeNotificationEvents(
           sourceIdempotencyKey: payload.runId,
           outOfApp: asked !== null,
           ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
-        }),
-      );
-    }),
-  );
-
-  attachments.push(
-    await attach(bus, 'payDepositCreditPosted', payDepositCreditPosted.subject, 'notify-pay-deposit-credit-posted', async (payload) => {
-      nakIfRetryable(
-        await notify.create({
-          userId: payload.userId,
-          kind: DEPOSIT_CREDITED_KIND,
-          titleKey: DEPOSIT_CREDITED_TITLE_KEY,
-          bodyKey: DEPOSIT_CREDITED_BODY_KEY,
-          params: {
-            amount: payload.amount,
-            asset: payload.assetId,
-            networkId: payload.networkId,
-            depositId: payload.depositId,
-            txHash: payload.txHash,
-            ledgerTxId: payload.ledgerTxId,
-          },
-          href: `/uc/recharge?asset=${encodeURIComponent(payload.assetId)}&network=${encodeURIComponent(payload.networkId)}`,
-          severity: 'info',
-          sourceSubject: payDepositCreditPosted.subject,
-          sourceIdempotencyKey: payload.depositId,
-          outOfApp: false,
         }),
       );
     }),

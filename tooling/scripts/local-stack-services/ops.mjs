@@ -13,7 +13,6 @@ const restoreDesk = (urlOf) =>
         OPS_RESTORE_ARCHIVE_URL: testValue('OPS_RESTORE_ARCHIVE_URL'),
         OPS_RESTORE_TARGET: testValue('OPS_RESTORE_TARGET'),
         BANK_URL: urlOf('bank'),
-        PAY_URL: urlOf('pay'),
       };
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, opsOutreachEnv }) => ({

@@ -16,7 +16,6 @@ const payloadHash = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 export const accountControlTargetSchema = z.discriminatedUnion('area', [
   z.object({ area: z.literal('identity'), userId: id }).strict(),
   z.object({ area: z.literal('trading'), userId: id }).strict(),
-  z.object({ area: z.literal('merchant'), merchantId: id }).strict(),
 ]);
 export type AccountControlTarget = z.infer<typeof accountControlTargetSchema>;
 
@@ -51,8 +50,7 @@ export const accountControlHistoryInputSchema = accountControlLookupInputSchema
   .strict();
 
 function sameTarget(a: AccountControlTarget, b: AccountControlTarget): boolean {
-  if (a.area === 'merchant' && b.area === 'merchant') return a.merchantId === b.merchantId;
-  return a.area !== 'merchant' && b.area !== 'merchant' && a.area === b.area && a.userId === b.userId;
+  return a.area === b.area && a.userId === b.userId;
 }
 
 const auditFields = {
@@ -518,203 +516,6 @@ export const accountTierResultSchema = z
   });
 export type AccountTierResult = z.infer<typeof accountTierResultSchema>;
 
-export const ACCOUNT_LIMIT_RAILS = ['withdrawal'] as const;
-export const accountLimitRailSchema = z.enum(ACCOUNT_LIMIT_RAILS);
-export type AccountLimitRail = z.infer<typeof accountLimitRailSchema>;
-export const accountLimitAssetIdSchema = z
-  .string()
-  .min(1)
-  .max(16)
-  .regex(/^[A-Z0-9]+$/);
-export const accountLimitAmountSchema = z
-  .string()
-  .max(40)
-  .regex(/^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/)
-  .refine((value) => !/^0(?:\.0+)?$/.test(value), 'A limit figure is above zero');
-const limitReason = z.string().trim().min(12).max(255);
-
-export const accountLimitOverrideSchema = z
-  .object({
-    userId: id,
-    rail: accountLimitRailSchema,
-    assetId: accountLimitAssetIdSchema,
-    version,
-    perTx: accountLimitAmountSchema.nullable(),
-    rolling24h: accountLimitAmountSchema.nullable(),
-    expiresAt: timestamp,
-    status: z.enum(['active', 'expired', 'cleared']),
-    setBy: id,
-    approvedBy: id.nullable(),
-    setAt: timestamp,
-    reason: limitReason,
-    clearedBy: id.nullable(),
-    clearedAt: timestamp.nullable(),
-  })
-  .strict();
-export type AccountLimitOverride = z.infer<typeof accountLimitOverrideSchema>;
-
-export const accountLimitCeilingSchema = z
-  .object({ rail: accountLimitRailSchema, assetId: accountLimitAssetIdSchema, ceiling: accountLimitAmountSchema })
-  .strict();
-export type AccountLimitCeiling = z.infer<typeof accountLimitCeilingSchema>;
-export const accountLimitPolicySchema = z.discriminatedUnion('configured', [
-  z
-    .object({
-      configured: z.literal(true),
-      maxLifetimeHours: z.string().regex(/^[1-9]\d{0,3}$/),
-      ceilings: z.array(accountLimitCeilingSchema).min(1).max(100),
-    })
-    .strict(),
-  z.object({ configured: z.literal(false), code: z.literal('identity.limit_ceiling_unset') }).strict(),
-]);
-export type AccountLimitPolicy = z.infer<typeof accountLimitPolicySchema>;
-
-export const accountLimitsStateSchema = z
-  .object({
-    userId: id,
-    overrides: z.array(accountLimitOverrideSchema).max(100),
-    policy: accountLimitPolicySchema,
-    closed: z.boolean(),
-    archived: z.boolean(),
-  })
-  .strict()
-  .refine((state) => state.overrides.every((row) => row.userId === state.userId), 'An override belongs to another account');
-export type AccountLimitsState = z.infer<typeof accountLimitsStateSchema>;
-
-export const accountLimitOverrideSetInputSchema = z
-  .object({
-    requestId: id,
-    userId: id,
-    rail: accountLimitRailSchema,
-    assetId: accountLimitAssetIdSchema,
-    perTx: accountLimitAmountSchema.nullable(),
-    rolling24h: accountLimitAmountSchema.nullable(),
-    expiresAt: timestamp,
-    reason: limitReason,
-    expectedVersion: version,
-    approvalId: z.string().trim().min(1).max(128).optional(),
-  })
-  .strict()
-  .refine((input) => input.perTx !== null || input.rolling24h !== null, 'An override sets at least one figure');
-export type AccountLimitOverrideSetInput = z.infer<typeof accountLimitOverrideSetInputSchema>;
-export const accountLimitOverrideClearInputSchema = z
-  .object({
-    requestId: id,
-    userId: id,
-    rail: accountLimitRailSchema,
-    assetId: accountLimitAssetIdSchema,
-    reason: limitReason,
-    expectedVersion: version,
-  })
-  .strict();
-export type AccountLimitOverrideClearInput = z.infer<typeof accountLimitOverrideClearInputSchema>;
-export const accountLimitsLookupInputSchema = z.object({ userId: id }).strict();
-export const accountLimitsHistoryInputSchema = z.object({ userId: id, limit: z.number().int().min(1).max(200) }).strict();
-
-const limitAuditFields = {
-  auditId: id,
-  requestId: id,
-  userId: id,
-  action: z.enum(['set', 'clear']),
-  rail: accountLimitRailSchema,
-  assetId: accountLimitAssetIdSchema,
-  reason: limitReason,
-  occurredAt: timestamp,
-};
-
-export const accountLimitResultSchema = z
-  .discriminatedUnion('outcome', [
-    z
-      .object({
-        ...limitAuditFields,
-        outcome: z.literal('changed'),
-        changed: z.literal(true),
-        actorUserId: id,
-        approverUserId: id.nullable(),
-        before: accountLimitOverrideSchema.nullable(),
-        after: accountLimitOverrideSchema,
-      })
-      .strict(),
-    z
-      .object({
-        ...limitAuditFields,
-        outcome: z.literal('refused'),
-        changed: z.literal(false),
-        actorUserId: id.nullable(),
-        code: z.enum([
-          'operator.denied',
-          'mfa.required',
-          'target.not_found',
-          'request.conflict',
-          'identity.limit_ceiling_unset',
-          'identity.limit_expiry_past',
-          'identity.limit_lifetime_exceeded',
-          'identity.limit_unchanged',
-          'identity.limit_self_forbidden',
-          'identity.limit_account_closed',
-          'identity.account_archived',
-          'identity.limit_requires_approver',
-          'identity.limit_approval_mismatch',
-          'identity.limit_approval_consumed',
-          'identity.limit_override_not_found',
-          'identity.limit_override_expired',
-        ]),
-        current: accountLimitOverrideSchema.nullable(),
-        ceiling: accountLimitAmountSchema.optional(),
-      })
-      .strict(),
-    z
-      .object({
-        ...limitAuditFields,
-        outcome: z.literal('conflict'),
-        changed: z.literal(false),
-        actorUserId: id,
-        code: z.literal('restriction.version_conflict'),
-        current: accountLimitOverrideSchema.nullable(),
-      })
-      .strict(),
-  ])
-  .superRefine((result, ctx) => {
-    if (result.outcome === 'refused' && (result.code === 'operator.denied' || result.code === 'mfa.required') && result.current !== null) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['current'], message: 'Unauthorized attempts cannot disclose target state' });
-    }
-    const states = 'after' in result ? [result.before, result.after] : [result.current];
-    if (
-      states.some((row) => row !== null && (row.userId !== result.userId || row.rail !== result.rail || row.assetId !== result.assetId))
-    ) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['userId'], message: 'Override belongs to another account, rail or asset' });
-    }
-    if (result.outcome === 'refused' && (result.code === 'identity.limit_requires_approver') !== (result.ceiling !== undefined)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ceiling'], message: 'The ceiling comes with limit_requires_approver only' });
-    }
-    if (result.outcome === 'changed') {
-      const coherent =
-        BigInt(result.after.version) === BigInt(result.before?.version ?? '0') + 1n &&
-        (result.action === 'set' ? result.after.status === 'active' : result.after.status === 'cleared') &&
-        result.approverUserId !== result.actorUserId;
-      if (!coherent) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['after'], message: 'Outcome, action and versions disagree' });
-    }
-  });
-export type AccountLimitResult = z.infer<typeof accountLimitResultSchema>;
-
-export const accountLimitOverrideReadSchema = z
-  .object({
-    userId: id,
-    rail: accountLimitRailSchema,
-    assetId: accountLimitAssetIdSchema,
-    override: z
-      .object({
-        version,
-        perTx: accountLimitAmountSchema.nullable(),
-        rolling24h: accountLimitAmountSchema.nullable(),
-        expiresAt: timestamp,
-      })
-      .strict()
-      .nullable(),
-  })
-  .strict();
-export type AccountLimitOverrideRead = z.infer<typeof accountLimitOverrideReadSchema>;
-
 export const accountCredentialReferenceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('session'), sessionId: id }).strict(),
   z.object({ kind: z.literal('api_key'), apiKeyId: id }).strict(),
@@ -815,14 +616,6 @@ export const controlledOperationSchema = z.discriminatedUnion('service', [
       userId: id,
     })
     .strict(),
-  z
-    .object({
-      service: z.literal('svc-pay'),
-      kind: z.enum(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund', 'payout']),
-      userId: id,
-      merchantId: id,
-    })
-    .strict(),
 ]);
 export type ControlledOperation = z.infer<typeof controlledOperationSchema>;
 
@@ -845,7 +638,7 @@ export const operationAdmissionResultSchema = z.discriminatedUnion('status', [
   z
     .object({
       status: z.literal('denied'),
-      code: z.enum(['auth.account_frozen', 'trade.account_restricted', 'pay.merchant_inactive', 'operation.conflict']),
+      code: z.enum(['auth.account_frozen', 'trade.account_restricted', 'operation.conflict']),
     })
     .strict(),
   z.object({ status: z.literal('unavailable'), code: z.literal('authority.unavailable') }).strict(),
@@ -867,8 +660,7 @@ export function recoveryMatchesAdmission(input: unknown, stored: unknown): boole
     a.payloadHash === b.payloadHash &&
     a.operation.service === b.operation.service &&
     a.operation.kind === b.operation.kind &&
-    a.operation.userId === b.operation.userId &&
-    (a.operation.service !== 'svc-pay' || (b.operation.service === 'svc-pay' && a.operation.merchantId === b.operation.merchantId))
+    a.operation.userId === b.operation.userId
   );
 }
 

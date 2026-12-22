@@ -17,7 +17,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     IDENTITY_URL: urlOf('identity'),
     BANK_URL: urlOf('bank'),
     TRADE_URL: urlOf('trade'),
-    PAY_URL: urlOf('pay'),
     LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     ...(process.env.LOCAL_STACK_SUPPORT_COMMENT_CAP === 'off' ? {} : { SUPPORT_COMMENT_CAP: '50' }),
     ...(process.env.LOCAL_STACK_SUPPORT_BULK_CAP === 'off' ? {} : { SUPPORT_BULK_CAP: '25' }),

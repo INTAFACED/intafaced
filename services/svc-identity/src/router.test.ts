@@ -161,12 +161,6 @@ function stubServices(): Stub {
       expiresAt: new Date('2026-07-28T09:05:00.000Z'),
       scopes: ['trade:withdraw'],
     })),
-    stepUpPay: record('stepUpPay', () => ({
-      accessToken: 'pay.step.token',
-      expiresAt: new Date('2026-07-28T09:10:00.000Z'),
-      scopes: ['identity:read', 'pay:refund'],
-      refreshable: false as const,
-    })),
     startWebauthnStepUp: record('startWebauthnStepUp', () => ({
       challenge: 'chal-stepup',
       timeout: 60000,
@@ -1283,8 +1277,8 @@ describe('kyc.capabilities (I-kyc-compliance-07)', () => {
     expect(stub.calls.filter((c) => c.method === 'deactivateKycCapability')).toHaveLength(0);
   });
 
-  it('kyc.gates.read answers only svc-pay, svc-trade and svc-bank, bound to the requested userId, and refuses unknown users', async () => {
-    for (const service of ['svc-pay', 'svc-trade', 'svc-bank'] as const) {
+  it('kyc.gates.read answers only svc-trade and svc-bank, bound to the requested userId, and refuses unknown users', async () => {
+    for (const service of ['svc-trade', 'svc-bank'] as const) {
       const api = await caller([], { service });
       expect(await api.kyc.gates.read({ userId: USER })).toEqual({ userId: USER, ...capabilitiesRead });
     }
@@ -1447,48 +1441,6 @@ describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
     stub.fail(new AuthError('Session is no longer valid', 'auth.session_invalid'));
     const api = await caller(['identity:read']);
     expect(codeOf(await api.auth.stepUp({ totpCode: '123456' }).catch((e: unknown) => e))).toBe('UNAUTHORIZED');
-  });
-});
-
-describe('auth.stepUpPay is the confirm-it-is-you door for pay:refund and pay:payout', () => {
-  const MERCHANT = '55555555-5555-4555-8555-555555555555';
-
-  it('passes the session, the merchant, the scopes, and the factor proof', async () => {
-    const api = await caller(['identity:read']);
-    const minted = await api.auth.stepUpPay({
-      merchantId: MERCHANT,
-      scopes: ['pay:refund'],
-      factorProof: { totpCode: '123456' },
-    });
-    expect(minted.refreshable).toBe(false);
-    expect(minted.accessToken).toBe('pay.step.token');
-    const call = stub.calls.find((c) => c.method === 'stepUpPay');
-    expect(call?.args[0]).toMatchObject({
-      userId: USER,
-      sessionId: SESSION,
-      merchantId: MERCHANT,
-      scopes: ['pay:refund'],
-      factorProof: { totpCode: '123456' },
-    });
-  });
-
-  it('maps a stale factor and a missing role without minting through a 500', async () => {
-    stub.fail(new AuthError('This confirmation timed out. Confirm again.', 'auth.step_up_expired'));
-    const stale = await caller(['identity:read']);
-    const expired = await stale.auth
-      .stepUpPay({ merchantId: MERCHANT, scopes: ['pay:refund'], factorProof: { proofId: '66666666-6666-4666-8666-666666666666' } })
-      .catch((e: unknown) => e);
-    expect(codeOf(expired)).toBe('PRECONDITION_FAILED');
-    expect((expired as Error).message).toMatch(/auth\.step_up_expired/);
-
-    stub.fail(new AuthError('Your role on this merchant does not allow refunds.create', 'pay.role_not_allowed'));
-    const refused = await caller(['identity:read']);
-    const role = await refused.auth
-      .stepUpPay({ merchantId: MERCHANT, scopes: ['pay:refund'], factorProof: { totpCode: '123456' } })
-      .catch((e: unknown) => e);
-    expect(codeOf(role)).toBe('FORBIDDEN');
-    expect((role as Error).message).toMatch(/pay\.role_not_allowed/);
-    expect((role as Error).message).toMatch(/refunds\.create/);
   });
 });
 

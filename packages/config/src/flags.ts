@@ -105,8 +105,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('trade.options', 'trade', null, 'Options markets (v1: full-collateral)', NOT_ENFORCED),
   def('trade.copyTrading', 'trade', null, 'Copy trading + profit share', NOT_ENFORCED),
   def('trade.otc', 'trade', null, 'OTC RFQ desk (staked gate)', NOT_ENFORCED),
-  def('pay.payfac', 'pay', null, 'PayFac sub-merchant trees', NOT_ENFORCED),
-  def('pay.laneA', 'pay', null, 'Permissionless crypto rails (§24 Lane A)', NOT_ENFORCED),
   def('p2p.sovereignEscrow', 'p2p', null, 'Contract escrow (Protocol Plane)', NOT_ENFORCED),
   def('bank.loans', 'bank', null, 'Collateralised loans', serviceEnv('svc-bank', 'BANK_LOANS_ENABLED')),
   def('bank.cards', 'bank', null, 'Card issuance (ledger half)', serviceEnv('svc-bank', 'BANK_CARDS_ENABLED')),

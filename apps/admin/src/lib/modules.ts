@@ -4,7 +4,6 @@ export const MODULE_IDS = [
   'jurisdiction',
   'ledger',
   'tools',
-  'merchants',
   'support',
   'notify',
   'bank-ops',
@@ -13,7 +12,6 @@ export const MODULE_IDS = [
   'more-ops',
   'tradeops',
   'identity-ops',
-  'custody-ops',
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
@@ -23,7 +21,6 @@ export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: str
   { id: 'jurisdiction', href: '/jurisdiction', label: 'Jurisdiction' },
   { id: 'ledger', href: '/ledger', label: 'Ledger ops' },
   { id: 'tools', href: '/tools', label: 'Operator tools' },
-  { id: 'merchants', href: '/merchants', label: 'Merchants' },
   { id: 'support', href: '/support', label: 'Support queue' },
   { id: 'notify', href: '/notify', label: 'Notify health' },
   { id: 'bank-ops', href: '/bank-ops', label: 'Bank ops' },
@@ -32,7 +29,6 @@ export const MODULE_ROUTES: readonly { readonly id: ModuleId; readonly href: str
   { id: 'more-ops', href: '/more-ops/agents', label: 'Agents' },
   { id: 'tradeops', href: '/trade-ops', label: 'Trade desk' },
   { id: 'identity-ops', href: '/identity-ops', label: 'Identity' },
-  { id: 'custody-ops', href: '/custody-ops', label: 'Custody approvals' },
 ];
 
 const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
@@ -43,7 +39,6 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/ledger-lookup', 'ledger'],
   ['/api/ledger-reconciliation', 'ledger'],
   ['/api/ledger-reversals', 'ledger'],
-  ['/api/pay-halts', 'ledger'],
   ['/api/restore', 'ledger'],
   ['/api/compliance', 'jurisdiction'],
   ['/api/support', 'support'],
@@ -55,10 +50,8 @@ const API_PREFIXES: readonly (readonly [string, ModuleId])[] = [
   ['/api/pay-ops', 'pay-ops'],
   ['/api/p2p-ops', 'p2p-ops'],
   ['/api/operator-tools', 'tools'],
-  ['/api/merchants', 'merchants'],
   ['/api/trade-ops', 'tradeops'],
   ['/api/identity-ops', 'identity-ops'],
-  ['/api/custody-ops', 'custody-ops'],
 ];
 
 type Env = Record<string, string | undefined>;
@@ -125,30 +118,6 @@ export function moduleForPage(pathname: string): ModuleId | null {
   const path = normalise(pathname);
   if (path === null) return null;
   if (path === '/') return 'killswitches';
-  if (
-    [
-      'approvals',
-      'kyb',
-      'screening',
-      'fraud',
-      'disputes',
-      'payments',
-      'settlements',
-      'payouts',
-      'conversion',
-      'treasury',
-      'pricing',
-      'limits',
-      'halts',
-      'webhooks',
-      'audit',
-      'b2b-ramp',
-      'simulator',
-      'analytics',
-      'system',
-    ].some((prefix) => under(path, `/${prefix}`))
-  )
-    return 'merchants';
   if (under(path, '/compliance')) return 'jurisdiction';
   if (under(path, '/restore')) return 'ledger';
   if (under(path, '/changes')) return 'identity-ops';

@@ -40,7 +40,6 @@ function testDatabaseUrl(): string {
 
 const DATABASE_URL = testDatabaseUrl();
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
-const MERCHANT = '55555555-5555-4555-8555-555555555555';
 
 const tokenConfig = {
   secret: 'an-identity-pay-step-up-test-secret-long-enough',
@@ -147,15 +146,10 @@ if (!available) {
 
   let n = 0;
   const unique = () => `ps${process.pid}${++n}`;
-  const grants = new Map<string, { refundsCreate: boolean; payoutSend: boolean }>();
 
   beforeEach(async () => {
-    grants.clear();
     await db.truncateAll();
     await rank.seedTiers();
-    auth.usePayStepUpRoleSource(async ({ userId, merchantId }) => {
-      return grants.get(`${userId}:${merchantId}`) ?? { refundsCreate: false, payoutSend: false };
-    });
   });
 
   afterAll(async () => {
@@ -410,7 +404,7 @@ if (!available) {
       expect(await keyCount(other.userId)).toBe('0');
     });
 
-    it('a proof for one action or key does not authorise another, and pay proofs are not accepted at all', async () => {
+    it('a proof for one action or key does not authorise another, and a proof for no action is not accepted at all', async () => {
       const session = await register();
       await enrolTotp(session.userId);
       const c = await caller(session);
@@ -426,19 +420,9 @@ if (!available) {
       await expect(
         c.bindApiKeyIpAllowlist({ keyId: second.id, ips: ['203.0.113.1', '203.0.113.2'], factorProof: forFirst }),
       ).rejects.toMatchObject(refused);
-      const payProof = await freshProof(session, null);
-      await expect(c.apiKeys.create({ name: 'c', scopes: ['trade:read'], factorProof: payProof })).rejects.toMatchObject(refused);
+      const unbound = await freshProof(session, null);
+      await expect(c.apiKeys.create({ name: 'c', scopes: ['trade:read'], factorProof: unbound })).rejects.toMatchObject(refused);
       expect(await keyCount(session.userId)).toBe('2');
-      const keyProof = await freshProof(session, 'create');
-      await expect(
-        auth.stepUpPay({
-          userId: session.userId,
-          sessionId: session.sessionId,
-          merchantId: MERCHANT,
-          scopes: ['pay:refund'],
-          factorProof: keyProof,
-        }),
-      ).rejects.toMatchObject({ code: 'auth.step_up_required' });
     });
 
     it('is atomic: a failed action leaves no audit row and does not spend the proof', async () => {

@@ -21,7 +21,6 @@ import {
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const KEY = '33333333-3333-4333-8333-333333333333';
-const MERCHANT = '44444444-4444-4444-8444-444444444444';
 const NOW = '2026-10-10T12:00:00.000Z';
 const HASH = `sha256:${'a'.repeat(64)}`;
 const target = { area: 'trading', userId: USER } as const;
@@ -40,8 +39,8 @@ const changed = {
   after: { target, version: '5', restricted: true },
 };
 const admissionInput = {
-  operation: { service: 'svc-pay', kind: 'payout', userId: USER, merchantId: MERCHANT },
-  businessId: 'payout:settlement-1:attempt-0',
+  operation: { service: 'svc-trade', kind: 'order.place', userId: USER },
+  businessId: 'order:client-order-1',
   payloadHash: HASH,
 };
 const admission = {
@@ -86,7 +85,7 @@ describe('founder account-control wire boundary', () => {
 });
 
 describe('committed admission and immutable recovery', () => {
-  it.each(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund', 'payout'])(
+  it.each(['order.place', 'order.increase', 'strategy.start', 'algo.child', 'copy.mirror'])(
     'admits and binds recovery separately for %s',
     (kind) => {
       const operation = { ...admissionInput.operation, kind };
@@ -95,7 +94,7 @@ describe('committed admission and immutable recovery', () => {
       expect(operationAdmissionInputSchema.parse({ ...admissionInput, operation }).operation.kind).toBe(kind);
       expect(operationAdmissionResultSchema.parse(stored).status).toBe('committed');
       expect(recoveryMatchesAdmission(reference, stored)).toBe(true);
-      for (const otherKind of ['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund', 'payout'].filter(
+      for (const otherKind of ['order.place', 'order.increase', 'strategy.start', 'algo.child', 'copy.mirror'].filter(
         (entry) => entry !== kind,
       )) {
         expect(recoveryMatchesAdmission({ ...reference, operation: { ...operation, kind: otherKind } }, stored)).toBe(false);

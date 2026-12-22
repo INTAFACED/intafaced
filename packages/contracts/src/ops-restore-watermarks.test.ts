@@ -18,9 +18,8 @@ const stamps = [
   { service: 'ledger', watermark: '10' },
   { service: 'identity', watermark: '7' },
   { service: 'bank', watermark: '3' },
-  { service: 'pay', watermark: '99' },
 ];
-const reads = [read('ledger', '10'), read('identity', '7'), read('bank', '3'), read('pay', '99')];
+const reads = [read('ledger', '10'), read('identity', '7'), read('bank', '3')];
 
 describe('jointWatermark', () => {
   it('agrees when each service matches its own stamp, though the sequences differ', () => {
@@ -32,7 +31,7 @@ describe('jointWatermark', () => {
     expect(r.services[0]).toMatchObject({ service: 'ledger', reason: 'stamp_missing' });
   });
   it('names a service whose read is missing', () => {
-    expect(jointWatermark({ cutOff, stamps, reads: reads.slice(0, 3) }).services[3]?.reason).toBe('read_missing');
+    expect(jointWatermark({ cutOff, stamps, reads: reads.slice(0, 2) }).services[2]?.reason).toBe('read_missing');
   });
   it('names a differing position', () => {
     const r = jointWatermark({ cutOff, stamps, reads: [read('ledger', '11'), ...reads.slice(1)] });

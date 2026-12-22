@@ -43,7 +43,10 @@ describe('a declared gate exists in the service that is said to hold it', () => 
 });
 
 describe('why the edge does not gate on these flags', () => {
-  const ROUTED_MODULES: string[] = [...new Set(EDGE_UPSTREAMS.map((u) => u.module))];
+  const NO_FEATURE_BEHIND_A_FLAG = ['pay'];
+  const ROUTED_MODULES: string[] = [...new Set(EDGE_UPSTREAMS.map((u) => u.module))].filter(
+    (module) => !NO_FEATURE_BEHIND_A_FLAG.includes(module),
+  );
 
   const DEFAULT_DROP = '0' as const;
 

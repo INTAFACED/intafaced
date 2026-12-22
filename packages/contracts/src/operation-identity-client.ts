@@ -9,14 +9,10 @@ import {
 
 const uuidFields = new Set([
   'userId',
-  'merchantId',
   'sessionId',
   'apiKeyId',
   'subAccountId',
   'parentGrantId',
-  'actorMerchantId',
-  'subjectMerchantId',
-  'grantEventId',
 ]);
 export function normalizeIdentityOperationInput(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizeIdentityOperationInput);
@@ -40,7 +36,7 @@ export function canonicalIdentityOperationIntent(value: unknown): string {
 }
 
 export function createIdentityOperationDecisionClient(options: {
-  owner: 'svc-trade' | 'svc-pay';
+  owner: 'svc-trade';
   identityUrl?: string;
   secret?: string;
   s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;

@@ -45,11 +45,6 @@
       "rule": "M-key",
       "file": "services/svc-trade/scripts/order-path-smoke.mjs",
       "reason": "local smoke script: the key is deliberately fresh per run so each run places a new order; never deployed"
-    },
-    {
-      "rule": "M-entries",
-      "file": "services/svc-pay/src/portal-reads/statement.ts",
-      "reason": "merchant statement line for display, built from ledger reads; posts nothing"
     }
   ]
 }

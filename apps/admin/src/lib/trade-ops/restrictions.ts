@@ -126,7 +126,7 @@ export function historyRows(rows: readonly AccountControlResult[]): RestrictionH
   return rows.map((r) => ({
     auditId: r.auditId,
     requestId: r.requestId,
-    userId: r.target.area === 'merchant' ? r.target.merchantId : r.target.userId,
+    userId: r.target.userId,
     at: r.occurredAt,
     actor: r.actorUserId,
     action: r.action,

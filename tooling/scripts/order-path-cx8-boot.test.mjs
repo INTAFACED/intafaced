@@ -46,13 +46,13 @@ if (!once) setInterval(() => {}, 1 << 30);
   sh('tax-bin', 'tax');
   sh('matching-bin', 'svc-matching');
   sh('bank-bin', 'svc-bank');
-  for (const svc of ['identity', 'pay', 'trade'])
+  for (const svc of ['identity', 'trade'])
     put(`services/svc-${svc}/dist/index.js`, `await import(${JSON.stringify(pathToFileURL(join(box, 'stub.mjs')).href)});\n`);
   put('services/svc-trade/scripts/order-path-smoke.mjs', `await import(${JSON.stringify(pathToFileURL(join(box, 'stub.mjs')).href)});\n`);
   put(
     'health.mjs',
     `import { existsSync, readFileSync } from 'node:fs';
-const ROLE = { 4001: 'ledger', 4002: 'svc-identity', 4004: 'svc-trade', 4005: 'svc-matching', 4006: 'svc-pay', 4009: 'svc-bank', 4020: 'tax' };
+const ROLE = { 4001: 'ledger', 4002: 'svc-identity', 4004: 'svc-trade', 4005: 'svc-matching', 4009: 'svc-bank', 4020: 'tax' };
 const answered = {};
 globalThis.fetch = async (url) => {
   const what = ROLE[new URL(String(url)).port];

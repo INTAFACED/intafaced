@@ -8,6 +8,13 @@ export interface RecipeSocket {
 
 type RecipeDisposition = { readonly kind: 'live' } | RecipeSocket;
 
+const PAYMENT_FEATURE_IN_GIT = {
+  kind: 'socket',
+  socket: '§13',
+  reason:
+    '§13 — the payment feature that posted this waits in git at the tag before-purge-2026-12-22. The recipe and its grant stay with the custodial layer, which is kept and switched off; no production service posts it until that feature comes back.',
+} as const;
+
 export const RECIPE_SOCKETS = {
   marketMakerSeedFund: {
     kind: 'socket',
@@ -93,6 +100,26 @@ export const RECIPE_SOCKETS = {
     reason:
       '§13 — a transfer between two sub-accounts of one person. svc-identity only asserts the transfer door (assertTransferDoor in router.ts) and moves no value; no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe-gate catalog samples it and does not ledger.post.',
   },
+  chargebackOpen: PAYMENT_FEATURE_IN_GIT,
+  chargebackShortfall: PAYMENT_FEATURE_IN_GIT,
+  chargebackShortfallRecovered: PAYMENT_FEATURE_IN_GIT,
+  chargebackWon: PAYMENT_FEATURE_IN_GIT,
+  depositReverse: PAYMENT_FEATURE_IN_GIT,
+  fxConversion: PAYMENT_FEATURE_IN_GIT,
+  fxConversionHold: PAYMENT_FEATURE_IN_GIT,
+  fxConversionLateFill: PAYMENT_FEATURE_IN_GIT,
+  fxConversionRelease: PAYMENT_FEATURE_IN_GIT,
+  fxConversionReverse: PAYMENT_FEATURE_IN_GIT,
+  merchantProceedsPayoutHold: PAYMENT_FEATURE_IN_GIT,
+  merchantProceedsPayoutReverse: PAYMENT_FEATURE_IN_GIT,
+  merchantProceedsPayoutSettle: PAYMENT_FEATURE_IN_GIT,
+  merchantFeeEarn: PAYMENT_FEATURE_IN_GIT,
+  merchantSettlement: PAYMENT_FEATURE_IN_GIT,
+  partnerFeeEarn: PAYMENT_FEATURE_IN_GIT,
+  paymentCapture: PAYMENT_FEATURE_IN_GIT,
+  paymentRefund: PAYMENT_FEATURE_IN_GIT,
+  paymentRefundReverse: PAYMENT_FEATURE_IN_GIT,
+  withdrawReturned: PAYMENT_FEATURE_IN_GIT,
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 
 interface RecipeMatrixRow {

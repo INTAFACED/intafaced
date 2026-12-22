@@ -11,7 +11,6 @@ import { AffiliateProgrammeDepthInvalidError, AffiliateProgrammeDepthUnsetError,
 
 export const AFFILIATE_PRODUCER_SOURCE_BY_SERVICE = {
   'svc-trade': 'trade',
-  'svc-pay': 'pay',
 } as const;
 
 export type AffiliateProducerService = keyof typeof AFFILIATE_PRODUCER_SOURCE_BY_SERVICE;

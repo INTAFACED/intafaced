@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { assetIdSchema, type AssetId } from './asset-id.js';
-import type { WithdrawalAllowanceInput } from './withdrawal-allowance.js';
+
+interface UserAsset {
+  readonly userId: string;
+  readonly assetId: AssetId;
+}
 
 describe('asset ids are their own type', () => {
   it('an account or user id passed where an asset id is wanted does not compile', () => {
@@ -11,9 +15,9 @@ describe('asset ids are their own type', () => {
     // @ts-expect-error an account id is not an asset id
     take(accountId);
     // @ts-expect-error a user id swapped into the asset field does not compile
-    const swapped: WithdrawalAllowanceInput = { userId, assetId: userId };
+    const swapped: UserAsset = { userId, assetId: userId };
 
-    const allowed: WithdrawalAllowanceInput = { userId, assetId: assetIdSchema.parse('USDC') };
+    const allowed: UserAsset = { userId, assetId: assetIdSchema.parse('USDC') };
     expect(take(allowed.assetId)).toBe('USDC');
     expect(swapped.userId).toBe(userId);
   });

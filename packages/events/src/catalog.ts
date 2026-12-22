@@ -1789,119 +1789,6 @@ export const coreOpsRestoreFailed = defineEvent(
   'A joint restore step failed or was refused; nothing was finalised. Business key ops:restore:failed:<restoreNo>:<step>.',
 );
 
-export const CUSTODY_AUDIT_CATEGORIES = ['withdrawal', 'address_change', 'limit_change', 'freeze', 'policy_change'] as const;
-export const custodyAuditCategorySchema = z.enum(CUSTODY_AUDIT_CATEGORIES);
-export type CustodyAuditCategory = z.infer<typeof custodyAuditCategorySchema>;
-
-export const custodyAuditEntryPayloadSchema = z
-  .object({
-    entryKey: z.string().min(1).max(256),
-    category: custodyAuditCategorySchema,
-    action: z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/, 'action is a lower-case dotted token'),
-    actor: z.object({
-      type: z.enum(['user', 'operator', 'service', 'system']),
-      id: z.string().min(1).max(128),
-    }),
-    subjectUserId: z.string().min(1).max(128).nullable(),
-    clientContext: z.object({
-      ip: z.string().min(1).max(64).nullable(),
-      userAgent: z.string().min(1).max(512).nullable(),
-      apiKeyId: z.string().min(1).max(128).nullable(),
-    }),
-    requestId: z.string().min(1).max(128).nullable(),
-    occurredAt: z.string().datetime({ offset: true }),
-  })
-  .strict()
-  .refine((e) => e.category !== 'withdrawal' || e.requestId !== null, {
-    message: 'a withdrawal audit entry names its request id',
-    path: ['requestId'],
-  });
-export type CustodyAuditEntryPayload = z.infer<typeof custodyAuditEntryPayloadSchema>;
-
-export const payCustodyAuditCreated = defineEvent(
-  'pay',
-  'custody_audit',
-  'created',
-  1,
-  custodyAuditEntryPayloadSchema,
-  'A wallet or custody action (withdrawal, address change, limit change, freeze, policy change) was recorded for the append-only audit log behind /custody-ops. Deduplicated by entryKey.',
-);
-
-export const payDepositCreditPostedPayloadSchema = z
-  .object({
-    depositId: z.string().guid(),
-    userId: userIdSchema,
-    assetId: assetIdSchema,
-    networkId: z.string().min(1).max(64),
-    amount: amountSchema,
-    txHash: z.string().min(1).max(256),
-    ledgerTxId: z.string().guid(),
-    creditedAt: z.string().datetime({ offset: true }),
-  })
-  .strict();
-export type PayDepositCreditPostedPayload = z.infer<typeof payDepositCreditPostedPayloadSchema>;
-
-export const payDepositCreditPosted = defineEvent(
-  'pay',
-  'deposit_credit',
-  'posted',
-  1,
-  payDepositCreditPostedPayloadSchema,
-  'A crypto deposit was credited to the customer (the ledger deposit post is the credit). For the inbox notice; deduplicated by depositId.',
-);
-
-export const WITHDRAWAL_STATUS_VALUES = [
-  'requested',
-  'pending_review',
-  'approved',
-  'held',
-  'dispatching',
-  'broadcast',
-  'confirming',
-  'settled',
-  'rejected',
-  'canceled',
-  'failed',
-  'needs_review',
-] as const;
-export const withdrawalStatusSchema = z.enum(WITHDRAWAL_STATUS_VALUES);
-export type WithdrawalStatusValue = z.infer<typeof withdrawalStatusSchema>;
-
-export const payWithdrawalStatusUpdatedPayloadSchema = z
-  .object({
-    withdrawalId: z.string().guid(),
-    userId: userIdSchema,
-    seq: z.number().int().min(1),
-    attempt: z.number().int().min(0),
-    from: withdrawalStatusSchema.nullable(),
-    to: withdrawalStatusSchema,
-    failureCode: z
-      .string()
-      .regex(/^[a-z][a-z0-9_.]{0,63}$/, 'failureCode is a lower-case dotted token')
-      .nullable(),
-    occurredAt: z.string().datetime({ offset: true }),
-  })
-  .strict()
-  .refine((e) => e.from !== e.to, { message: 'a move changes the status', path: ['to'] })
-  .refine((e) => (e.from === null) === (e.seq === 1) && (e.from !== null || e.to === 'requested'), {
-    message: 'only the first move (seq 1) has no previous status, and it is requested',
-    path: ['from'],
-  })
-  .refine((e) => !(e.to === 'failed' || e.to === 'rejected') || e.failureCode !== null, {
-    message: 'a failed or rejected withdrawal names its failure code',
-    path: ['failureCode'],
-  });
-export type PayWithdrawalStatusUpdatedPayload = z.infer<typeof payWithdrawalStatusUpdatedPayloadSchema>;
-
-export const payWithdrawalStatusUpdated = defineEvent(
-  'pay',
-  'withdrawal_status',
-  'updated',
-  1,
-  payWithdrawalStatusUpdatedPayloadSchema,
-  'A customer withdrawal moved to a new status (requested, held, broadcast, settled, failed and the rest of ENGINE W-1). One event per move; deduplicated by (withdrawalId, seq).',
-);
-
 export const academyDiscussionPostDeleted = defineEvent(
   'academy',
   'discussion_post',
@@ -1955,9 +1842,6 @@ export const EVENT_CATALOG = {
   coreOpsRestoreStarted,
   coreOpsRestoreCompleted,
   coreOpsRestoreFailed,
-  payCustodyAuditCreated,
-  payDepositCreditPosted,
-  payWithdrawalStatusUpdated,
   stakeCreated,
   buybackExecuted,
   bankMarginCalled,
@@ -2498,34 +2382,6 @@ export const WIRING_SOCKETS = [
     class: 'A',
     reason:
       'svc-notify turns it into the copy failure notice in the J-copy-bots-otc-03 svc-notify change, idempotent on (followId, leaderFillId). Until then no publisher exists either, so no user is promised a notice.',
-  },
-  {
-    event: 'payCustodyAuditCreated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'svc-pay publishes it from its outbox when the audit producers land (W-security-accounts-05, service PR). The entry is a durable row keyed by entryKey, so nothing depends on the event existing yet.',
-  },
-  {
-    event: 'payCustodyAuditCreated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'The append-only audit store that /custody-ops reads subscribes in the service PR for W-security-accounts-05. Producers keep the entry as a durable row first, so an entry published before its consumer exists is replayed, not lost.',
-  },
-  {
-    event: 'payWithdrawalStatusUpdated',
-    missing: 'publisher',
-    class: 'A',
-    reason:
-      'Declared by the W-withdraw-06 events PR. svc-pay publishes one per move from its outbox in the W-withdraw-06 service PR, next. The withdrawal row is the record, so nothing depends on the event existing yet.',
-  },
-  {
-    event: 'payWithdrawalStatusUpdated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'The customer notice of a withdrawal move subscribes in a later svc-notify change, idempotent on (withdrawalId, seq). The customer reads the status from svc-pay meanwhile, so nobody is promised a notice.',
   },
 ] satisfies readonly WiringSocket[];
 

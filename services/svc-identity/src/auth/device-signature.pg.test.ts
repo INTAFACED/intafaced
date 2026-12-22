@@ -77,12 +77,6 @@ function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignatu
 
 const FIELDS: Record<keyof typeof DEVICE_SIGNED_ACTIONS, Record<string, string>> = {
   'bank.step_up.ramps.setWithdrawDestination': { kind: 'crypto', ref: '0x1111111111111111111111111111111111111111' },
-  'pay.step_up.payoutDestination.set': {
-    merchantId: 'm-1',
-    railId: 'rail-1',
-    kind: 'crypto',
-    ref: '0x2222222222222222222222222222222222222222',
-  },
   'trade.step_up.venue.agentAccount': {
     accountId: '33333333-3333-4333-8333-333333333333',
     owner: '0x4444444444444444444444444444444444444444',
@@ -473,7 +467,7 @@ if (!(await postgresAvailable(URL))) {
       privilegedUserIds: [],
       verifyFactor: async (input) => void (await auth.stepUp(input)),
     }).createCaller(await ctxOf(user));
-    const actionType = 'pay.step_up.payoutDestination.set';
+    const actionType = 'bank.step_up.ramps.setWithdrawDestination';
     const payloadHash = `sha256:${'a'.repeat(64)}`;
     const signed = async (binding: { scope: string; payloadHash: string }) => {
       const challenge = await deviceKeys.challenge(user.principal);

@@ -7,8 +7,6 @@ import { CardFundingAction, CardStatusAction, DisputeActions } from '@/component
 import { DisputeRuling } from '@/components/dispute-ruling';
 import { CustomerBalances } from '@/components/customer-balances';
 import { DeskSectionSet } from '@/components/desk-section-set';
-import { DepositAddressActions } from '@/components/deposit-address-actions';
-import { DepositTravelRuleActions } from '@/components/deposit-travel-rule-actions';
 import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
@@ -98,8 +96,6 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
         <KycSelfieDecide key={row.id} row={row} userId={ctx.userId} onChanged={ctx.onChanged} />
       )}
       {spec.rowAction === 'identity.kyc.approve' && <KycApprove key={row.id} row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {spec.rowAction === 'pay.deposit_address' && <DepositAddressActions row={row} userId={ctx.userId} onChanged={ctx.onChanged} />}
-      {spec.rowAction === 'pay.deposit_travel_rule' && <DepositTravelRuleActions row={row} onChanged={ctx.onChanged} />}
     </div>
   );
 }

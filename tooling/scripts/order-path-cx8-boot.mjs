@@ -160,8 +160,7 @@ const common = {
 const ledgerUrl = process.env.TEST_DATABASE_URL ?? process.env.LEDGER_DATABASE_URL ?? PG;
 const tradeUrl = process.env.TEST_DATABASE_URL_TRADE ?? process.env.TRADE_DATABASE_URL ?? PG;
 const identityUrl = process.env.TEST_DATABASE_URL_IDENTITY ?? process.env.IDENTITY_DATABASE_URL ?? PG;
-const WITH_PAY = Boolean(process.env.CX8_AFTER);
-const payUrl = process.env.TEST_DATABASE_URL_PAY ?? process.env.PAY_DATABASE_URL ?? PG;
+const WITH_BANK = Boolean(process.env.CX8_AFTER);
 const bankUrl = process.env.TEST_DATABASE_URL_BANK ?? process.env.BANK_DATABASE_URL ?? PG;
 
 function startIdentity(founderPair = null) {
@@ -265,11 +264,7 @@ async function main() {
     ...common,
   });
 
-  if (WITH_PAY) {
-    await run('pnpm', ['--filter', '@intafaced/svc-pay', 'db:migrate'], {
-      DATABASE_URL: payUrl,
-      ...common,
-    });
+  if (WITH_BANK) {
     await run(BANK_BIN, ['migrate'], {
       DATABASE_URL: bankUrl,
       ...common,
@@ -295,26 +290,7 @@ async function main() {
 
   startIdentity();
 
-  if (WITH_PAY)
-    start('pay', 'node', ['services/svc-pay/dist/index.js'], {
-      ...common,
-      SERVICE_NAME: 'svc-pay',
-      HTTP_HOST: '127.0.0.1',
-      HTTP_PORT: '4006',
-      DATABASE_URL: payUrl,
-      LEDGER_URL: 'http://127.0.0.1:4001',
-      IDENTITY_URL: 'http://127.0.0.1:4002',
-      DATABASE_POOL_MAX: '5',
-      // SMOKE RIG ONLY — throwaway secrets and owner integers, fresh each run; not production values
-      PAY_CRYPTO_WEBHOOK_SECRET: randomBytes(24).toString('base64url'),
-      PAY_CARD_SANDBOX_WEBHOOK_SECRET: randomBytes(24).toString('base64url'),
-      PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET: randomBytes(24).toString('base64url'),
-      ...profileEnvFor('pay', common.APP_ENV),
-      PAY_CRYPTO_WATCHER_ENABLED: 'false',
-      INTAFACED_SCREENING_FAIL_CLOSED: 'off', // SMOKE RIG ONLY — local-test fixture value; refused outside dev/test
-    });
-
-  if (WITH_PAY)
+  if (WITH_BANK)
     start('bank', BANK_BIN, [], {
       ...common,
       SERVICE_NAME: 'svc-bank',
@@ -331,7 +307,7 @@ async function main() {
       INTAFACED_SCREENING_FAIL_CLOSED: 'off', // SMOKE RIG ONLY — local-test fixture value; refused outside dev/test
     });
 
-  if (WITH_PAY)
+  if (WITH_BANK)
     start('tax', process.env.SVC_TAX_BIN ?? 'target/release/svc-tax', [], {
       ...common,
       SERVICE_NAME: 'svc-tax',
@@ -343,9 +319,8 @@ async function main() {
 
   await waitHealth('http://127.0.0.1:4001', 'ledger');
   await waitHealth('http://127.0.0.1:4002', 'identity');
-  if (WITH_PAY) await waitHealth('http://127.0.0.1:4006', 'pay');
-  if (WITH_PAY) await waitHealth('http://127.0.0.1:4009', 'bank');
-  if (WITH_PAY) await waitHealth('http://127.0.0.1:4020', 'tax');
+  if (WITH_BANK) await waitHealth('http://127.0.0.1:4009', 'bank');
+  if (WITH_BANK) await waitHealth('http://127.0.0.1:4020', 'tax');
 
   const founders = await enrolFoundersAndRestartIdentity();
 
@@ -416,9 +391,7 @@ async function main() {
       LEDGER_HTTP_URL: 'http://127.0.0.1:4001',
       IDENTITY_HTTP_URL: 'http://127.0.0.1:4002',
       CX8_MAIL_OUTBOX: MAIL_OUTBOX,
-      ...(WITH_PAY
-        ? { PAY_HTTP_URL: 'http://127.0.0.1:4006', BANK_HTTP_URL: 'http://127.0.0.1:4009', TAX_HTTP_URL: 'http://127.0.0.1:4020' }
-        : {}),
+      ...(WITH_BANK ? { BANK_HTTP_URL: 'http://127.0.0.1:4009', TAX_HTTP_URL: 'http://127.0.0.1:4020' } : {}),
       CX8_FOUNDERS_JSON: JSON.stringify(founders),
       EDGE_PRINCIPAL_SECRET: EDGE,
       INTERNAL_SERVICE_SECRET: SECRET,

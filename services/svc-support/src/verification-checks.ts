@@ -21,7 +21,7 @@ export interface VerificationAnswer {
   matches(input: { kind: SupportVerificationCheckKind; value: string; userId: string }): Promise<boolean | null>;
 }
 
-export type VerificationOwners = Partial<Record<'svc-identity' | 'svc-trade' | 'svc-pay', VerificationAnswer>>;
+export type VerificationOwners = Partial<Record<'svc-identity' | 'svc-trade', VerificationAnswer>>;
 
 export type StoredCheck = SupportVerificationCheck & { valueDigest: string };
 

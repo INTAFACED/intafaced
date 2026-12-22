@@ -227,7 +227,7 @@ export const IDENTITY_KYC_GATES_READ = defineProcedure({
   name: 'identity.kyc.gates.read',
   kind: 'query',
   path: 'kyc.gates.read',
-  access: { caller: 'service', callers: ['svc-pay', 'svc-trade', 'svc-bank'] },
+  access: { caller: 'service', callers: ['svc-trade', 'svc-bank'] },
   refusals: { 'auth.not_found': 'NOT_FOUND' },
   input: z.object({ userId: z.string().guid() }),
   output: kycGatesOutputSchema,

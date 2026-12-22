@@ -26,15 +26,12 @@ import { relaySecurityFactorEvents } from './auth/factor-changed-notice.js';
 import { AuthService } from './auth/auth-service.js';
 import { countryListUnset } from './auth/sign-up.js';
 import { parseStaffTestRoster } from '@intafaced/auth';
-import { createPayMerchantEmailInviteClaimer } from './auth/merchant-email-invite-claim.js';
 import { openIdentityMail } from './auth/local-mail.js';
 import { openIdentitySms } from './auth/local-sms.js';
 import { withAntiPhishingCode } from './profile/anti-phishing-mail.js';
 import { PlaceDoor } from './auth/place-door.js';
 import { founderEnrolmentConfig } from './auth/founder-enrolment.js';
 import { selectOnboardingUser } from './auth/onboarding-user.js';
-import { fetchOwnerPayScopes } from './auth/owner-pay-scopes.js';
-import { fetchPayStepUpGrant } from './auth/pay-step-up-grant.js';
 import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js';
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
@@ -91,7 +88,6 @@ import { createFounderControlsRouter } from './controls/founder-controls-router.
 import { registerCurrentAuthorityDoor } from './controls/current-authority-door.js';
 import { createHotDoorsHttpInterceptor } from './controls/hot-doors-http.js';
 import { CustomerDetailsDesk } from './controls/customer-details.js';
-import { AccountLimitsDesk, parseLimitPolicy } from './controls/account-limits.js';
 import { parseAccountTiers } from './controls/account-tiers.js';
 import { parseDormancyDays } from './controls/account-archive.js';
 import { createOperatorOpsRouter } from './ops/ops-router.js';
@@ -115,8 +111,6 @@ import { createDeveloperSupportRouter } from './ops/developer-support.js';
 import { createHandleRouter } from './profile/handle-router.js';
 import { createReceiveContactsRouter } from './account/receive-contacts-router.js';
 import { ReceiveContactService, receiveContactSettings } from './account/receive-contacts.js';
-import { createPayQrRouter } from './profile/pay-qr-router.js';
-import { PayQrService, payQrKeyFromEnv } from './profile/pay-qr.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
 import { createOrgRouter } from './org-router.js';
 import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
@@ -401,32 +395,6 @@ auth.setCountryListGate(countryListUnset);
 const s2s = s2sFromEnv(env, 'svc-identity');
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
 const outS2s = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
-if (env.PAY_URL) {
-  const payUrl = env.PAY_URL;
-  auth.useOwnerPayScopeSource(async (userId) => {
-    const user = await selectOnboardingUser(sql, userId);
-    return fetchOwnerPayScopes({
-      payUrl,
-      secret: env.INTERNAL_SERVICE_SECRET,
-      userId,
-      ...(user ? { user } : {}),
-      s2s: outS2s,
-    });
-  });
-  auth.usePayStepUpRoleSource(async ({ userId, merchantId }) => {
-    const grant = await fetchPayStepUpGrant({
-      payUrl,
-      secret: env.INTERNAL_SERVICE_SECRET,
-      userId,
-      merchantId,
-      s2s: outS2s,
-    });
-    return {
-      refundsCreate: grant.permissions['refunds.create'] === true,
-      payoutSend: grant.permissions['payout.send'] === true,
-    };
-  });
-}
 const transportMail = openIdentityMail({
   appEnv: process.env.APP_ENV,
   transport: env.IDENTITY_MAIL_TRANSPORT,
@@ -480,9 +448,6 @@ auth.useMailRelayTrigger(() => {
   setImmediate(drainRecoveryMail);
 });
 setInterval(drainRecoveryMail, 15_000).unref();
-if (env.PAY_URL) {
-  auth.useMerchantEmailInviteClaimer(createPayMerchantEmailInviteClaimer(env.PAY_URL, env.INTERNAL_SERVICE_SECRET, fetch, outS2s));
-}
 auth.useEmailConfirmation({
   mail,
   ttlSeconds: env.IDENTITY_EMAIL_CONFIRM_TTL_SECONDS,
@@ -593,7 +558,6 @@ const kycSelfie = new KycSelfieDesk(sql, {
   vault: vault?.kycDocs,
 });
 const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY));
-const accountLimits = new AccountLimitsDesk(sql, founderControls, parseLimitPolicy(env.IDENTITY_LIMIT_OVERRIDE_POLICY));
 
 const waitlist = new WaitlistService(
   new SqlWaitlistStore(sql),
@@ -692,12 +656,7 @@ const p2pClosureCheck = httpClosureChecker({
   secret: closureSecret,
   ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-p2p' } } : {}),
 });
-const payClosureCheck = httpClosureChecker({
-  url: env.IDENTITY_CLOSURE_PAY_URL,
-  secret: closureSecret,
-  ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-pay' } } : {}),
-});
-const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck, p2p: p2pClosureCheck, pay: payClosureCheck };
+const closureDoors: ClosureDoors = { bank: bankClosureCheck, trade: tradeClosureCheck, p2p: p2pClosureCheck };
 founderControls.useAccountTiers(parseAccountTiers(env.IDENTITY_ACCOUNT_TIERS));
 founderControls.useDormancyDays(parseDormancyDays(env.IDENTITY_DORMANCY_DAYS));
 founderControls.useClosureChecks((input) => checkClosureDoors(closureDoors, input));
@@ -718,7 +677,6 @@ const closure = new AccountClosureService({
   doors: closureDoors,
   now: () => new Date(),
 });
-account.email.useOnConfirmed((userId) => auth.claimConfirmedEmailInvites(userId));
 installPrivilegedDualControl(auth, actionApprovals);
 installFreezeDualControl(freeze, actionApprovals);
 installLimitFeeTierDualControl(rank, sql, actionApprovals);
@@ -837,7 +795,7 @@ export const appRouter = mergeRouters(
   createApiKeyProductRouter(sql, auth, auth),
   createApiKeyAttributionRouter(auth),
   createDisableUserRouter(founderControls),
-  createFounderControlsRouter(founderControls, customerDetails, accountLimits),
+  createFounderControlsRouter(founderControls, customerDetails),
   createOperatorOpsRouter(sql),
   createLearnerCardRouter(sql),
   createPreferencesRouter(sql, {
@@ -889,7 +847,6 @@ export const appRouter = mergeRouters(
       log: { warn: (obj, msg) => app.log.warn(obj, msg) },
     }),
   ),
-  createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, process.env.APP_ENV))),
   createOrgRouter(sql, dmaHierarchyLaw),
   createEnrollPasskeyRouter(
     sql,
@@ -961,10 +918,7 @@ export type AppRouter = typeof appRouter;
 const identityRequestContext = createIdentityRequestContext({
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
-  operationAdmissionSecrets: {
-    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
-    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
-  },
+  operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET },
   secret: env.EDGE_PRINCIPAL_SECRET,
   ...edgeTrustFromEnv(env),
   serviceName: env.SERVICE_NAME,
@@ -1006,10 +960,7 @@ const interceptHotDoors = createHotDoorsHttpInterceptor({
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
-  operationAdmissionSecrets: {
-    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
-    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
-  },
+  operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET },
   s2s: doorS2s,
   onIncomingRequest: recordIncomingRequest,
 });
@@ -1070,7 +1021,7 @@ app.get('/ready', async () => ({
     secret: env.EDGE_PRINCIPAL_SECRET,
     serviceName: env.SERVICE_NAME,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
-    operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET, 'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET },
+    operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET },
   }),
 }));
 
@@ -1225,7 +1176,7 @@ registerRecoveryClaimVerifyRoute(app, {
 registerApiKeyOwnershipRoute(app, {
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
-  operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET, 'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET },
+  operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET },
   door: placeDoor,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1343,23 +1294,6 @@ app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (
   return state;
 });
 
-app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(
-  '/internal/limit-override/:userId',
-  async (req, reply) => {
-    if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
-      return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
-    }
-    const read = await accountLimits.overrideInForce(req.params.userId, req.query.rail ?? '', req.query.assetId ?? '');
-    if (read === 'bad_query') {
-      return reply.code(400).send({ error: 'rail or asset not recognised', code: 'identity.limit_query_invalid' });
-    }
-    if (read === 'not_found') {
-      return reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });
-    }
-    return read;
-  },
-);
-
 app.get<{ Params: { userId: string } }>('/internal/handle/:userId', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
@@ -1392,10 +1326,7 @@ registerCurrentAuthorityDoor(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
-  operationAdmissionSecrets: {
-    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
-    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
-  },
+  operationAdmissionSecrets: { 'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET },
   s2s: doorS2s,
   installRawBody: false,
   trpcFallback: async (req, res) => {

@@ -1,14 +1,11 @@
 import type { Sql } from 'postgres';
 import { SUPPORT_TICKET_LINK_KINDS } from '@intafaced/contracts/support-desk-procedures';
-import type { ServiceAuthMode, ServiceSigner, SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
+import type { SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
 import type { SupportMyLinkedRecord } from '@intafaced/contracts/support-customer-procedures';
 import type { SupportLinkedRecord, SupportLinkedRecordInput, SupportVenueLink } from '@intafaced/contracts/support-read-grants';
 import { SUPPORT_READ_DESTINATIONS_MAX, supportWithdrawalIdSchema } from '@intafaced/contracts/support-read-grants';
-import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import { SUPPORT_RECORD_OWNERSHIP_PATH, supportRecordOwnershipResultSchema } from '@intafaced/contracts/support-record-ownership';
 import { SupportError } from './support-service.js';
 import type { TicketOrderSource } from './ticket-order.js';
-import { identitySecretSet } from './identity-grounding-honesty.js';
 
 export type TicketLinkKind = (typeof SUPPORT_TICKET_LINK_KINDS)[number];
 
@@ -22,10 +19,6 @@ export interface TicketLink {
   readonly recoveryRequired: boolean;
   readonly linkedBy: string;
   readonly linkedAt: string;
-}
-
-export interface PayOwnership {
-  owned(input: { kind: 'withdrawal' | 'deposit'; recordId: string; userId: string }): Promise<boolean | null>;
 }
 
 export type VenueWithdrawalOwner = (input: { userId: string; withdrawalIds: string[] }) => Promise<SupportWithdrawalDestination[] | null>;
@@ -61,7 +54,6 @@ export class TicketLinks {
     private readonly book: LinkBook,
     private readonly support: TicketReader,
     private readonly orders: TicketOrderSource | null,
-    private readonly pay: PayOwnership | null,
     private readonly now: () => Date = () => new Date(),
     private readonly venueWithdrawals: VenueWithdrawalOwner | null = null,
     private readonly venueLinks: VenueLinkOwner | null = null,
@@ -97,23 +89,16 @@ export class TicketLinks {
       return this.linkVenueWithdrawal(this.venueWithdrawals, { operatorId, ticket, recordId: input.recordId });
     if (input.kind !== 'withdrawal' && this.venueLinks)
       return this.linkVenueRecord(this.venueLinks, { operatorId, ticket, kind: input.kind, recordId: input.recordId });
+    if (input.kind !== 'order') throw unverifiable('svc-trade');
     if (!UUID.test(input.recordId)) throw notOwned();
     const recordId = input.recordId.toLowerCase();
-    let recoveryRequired = false;
-    if (input.kind === 'order') {
-      if (!this.orders) throw unverifiable('svc-trade');
-      const read = await this.orders.read(recordId);
-      if (read.kind === 'missing') throw notOwned();
-      if (read.kind === 'unknown') throw unverifiable('svc-trade');
-      const owner = read.kind === 'order' ? read.order : read.owner;
-      if (owner.orderId !== recordId || owner.userId !== ticket.userId) throw notOwned();
-      recoveryRequired = UNRESOLVED_HOLD_STATUSES.has(owner.status);
-    } else {
-      if (!this.pay) throw unverifiable('svc-pay');
-      const owned = await this.pay.owned({ kind: input.kind, recordId, userId: ticket.userId });
-      if (owned === null) throw unverifiable('svc-pay');
-      if (!owned) throw notOwned();
-    }
+    if (!this.orders) throw unverifiable('svc-trade');
+    const read = await this.orders.read(recordId);
+    if (read.kind === 'missing') throw notOwned();
+    if (read.kind === 'unknown') throw unverifiable('svc-trade');
+    const owner = read.kind === 'order' ? read.order : read.owner;
+    if (owner.orderId !== recordId || owner.userId !== ticket.userId) throw notOwned();
+    const recoveryRequired = UNRESOLVED_HOLD_STATUSES.has(owner.status);
     return this.book.put({
       ticketId: ticket.id,
       kind: input.kind,
@@ -278,36 +263,4 @@ export class MemoryLinkBook implements LinkBook {
   async openOrderLinks(): Promise<OpenOrderLink[]> {
     return [...this.rows.values()].filter((row) => row.kind === 'order').map((row) => ({ ...row, userId: this.userOf(row.ticketId) }));
   }
-}
-
-export function createPayOwnershipClient(
-  baseUrl: string,
-  internalSecret: string,
-  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
-): PayOwnership | null {
-  if (!baseUrl || !identitySecretSet(internalSecret)) return null;
-  const target = new URL(`${baseUrl.replace(/\/$/, '')}${SUPPORT_RECORD_OWNERSHIP_PATH}`);
-  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-pay', legacySecret: internalSecret, s2s });
-  return {
-    async owned(input) {
-      const body = JSON.stringify(input);
-      try {
-        const res = await fetch(target, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            accept: 'application/json',
-            ...sign(body, { method: 'POST', url: target, contentType: 'application/json' }),
-          },
-          body,
-          signal: AbortSignal.timeout(5_000),
-        });
-        if (!res.ok) return null;
-        const parsed = supportRecordOwnershipResultSchema.safeParse(await res.json());
-        return parsed.success ? parsed.data.owned : null;
-      } catch {
-        return null;
-      }
-    },
-  };
 }

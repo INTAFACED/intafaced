@@ -52,16 +52,12 @@ import type {
 import {
   assertDelegatableScopes,
   FOUNDER_SESSION_SCOPE_ALLOWLIST,
-  isPayStepUpScope,
   issueAccessToken,
-  PAY_STEP_UP_ACCESS_TTL_SECONDS,
-  PAY_STEP_UP_FACTOR_TTL_SECONDS,
   scopesForFounderSession,
   scopesForStaffTestSession,
   SESSION_SCOPES,
   staffTestClaim,
   staffTestRoleFor,
-  type PayStepUpScope,
   type Scope,
   type StaffTestRoleName,
   type StaffTestRoster,
@@ -171,7 +167,6 @@ import {
   requestPasswordReset,
   type PasswordResetMail,
 } from './password-reset.js';
-import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
 import { encryptTotpSecret, materializeTotpSecret, parseTotpSecretKey } from './totp-crypto.js';
 import { apiKeyOriginAllowed } from './api-key-origin.js';
@@ -296,8 +291,7 @@ export class AuthError extends Error {
       | 'auth.payee_phone_unverified'
       | 'auth.payee_phone_unset'
       | 'auth.step_up_required'
-      | 'auth.step_up_expired'
-      | 'pay.role_not_allowed',
+      | 'auth.step_up_expired',
     readonly details?: {
       readonly retryAfterSeconds?: number;
       readonly accountState?: 'frozen' | 'closed';
@@ -537,7 +531,6 @@ const CampaignParticipantRow = z.object({
   region: z.string().nullable(),
 });
 const HandleLookupRow = z.object({ id: z.string(), handle: z.string(), handle_discoverable: z.boolean() });
-const PayeeCardRow = z.object({ display_name: z.string().nullable(), member_since: z.string(), handle_discoverable: z.boolean() });
 const PayeeConsentRow = z.object({
   phone: z.string().nullable(),
   payee_email_consent: z.boolean(),
@@ -619,12 +612,6 @@ const ApiKeyListRow = z.object({
   require_non_empty_ip_allowlist: z.boolean(),
   ip_allowlist: z.array(z.string()),
 });
-const PayStepUpProofRow = z.object({
-  user_id: z.string(),
-  session_id: z.string(),
-  expires_at: z.date(),
-  bound_action: z.string().nullable(),
-});
 const ProofIdRow = z.object({ proof_id: z.string() });
 const ExpiresAtRow = z.object({ expires_at: z.date() });
 const SubAccountListRow = z.object({
@@ -668,11 +655,6 @@ export type OwnerProof = { readonly password: string } | { readonly passkey: Aut
 
 const SECOND_STEP_CHALLENGE_TTL_MS = 120_000;
 const STEP_UP_SCOPES: readonly Scope[] = ['trade:withdraw'];
-
-export type PayStepUpGrant = {
-  readonly refundsCreate: boolean;
-  readonly payoutSend: boolean;
-};
 
 export type ApiKeyActionScope = {
   readonly tx: TransactionSql;
@@ -777,9 +759,6 @@ export class AuthService {
   private resetNotifyUnknown = false;
   private mailRelayTrigger: (() => void | Promise<void>) | undefined;
   private passwordResetNow: () => Date = () => new Date();
-  private merchantEmailInviteClaimer: MerchantEmailInviteClaimer | undefined;
-  private ownerPayScopeSource: ((userId: string) => Promise<readonly string[]>) | null = null;
-  private payStepUpRoleSource: ((input: { userId: string; merchantId: string }) => Promise<PayStepUpGrant>) | null = null;
   private emailConfirmMail: PasswordResetMail | undefined;
   private emailConfirmTtlSeconds: number | undefined;
   private emailConfirmRateMax: number | undefined;
@@ -866,20 +845,8 @@ export class AuthService {
     this.passwordResetMail = mail;
   }
 
-  useMerchantEmailInviteClaimer(claimer: MerchantEmailInviteClaimer | undefined): void {
-    this.merchantEmailInviteClaimer = claimer;
-  }
-
   usePasswordResetTtl(seconds: number | undefined): void {
     this.passwordResetTtlSeconds = publishedPasswordResetTtlSeconds(seconds);
-  }
-
-  useOwnerPayScopeSource(source: ((userId: string) => Promise<readonly string[]>) | null): void {
-    this.ownerPayScopeSource = source;
-  }
-
-  usePayStepUpRoleSource(source: ((input: { userId: string; merchantId: string }) => Promise<PayStepUpGrant>) | null): void {
-    this.payStepUpRoleSource = source;
   }
 
   usePasswordResetPolicy(policy: {
@@ -1326,8 +1293,7 @@ export class AuthService {
     extra: readonly Scope[] = [],
     query?: Sql,
   ): Promise<{ scopes: Scope[]; staff?: { readonly staffPermissions: readonly string[]; readonly staffEnv: string } }> {
-    const pay = await this.scopesForNewAccessToken(userId);
-    const decided = await this.founderScopesOn([...pay, ...extra], userId, mfa, query, {});
+    const decided = await this.founderScopesOn([...SESSION_SCOPES, ...extra], userId, mfa, query, {});
     await this.recordFounderScopeGrant(query ?? this.sql, userId, sessionId, decided.founder, decided.granted);
     return { scopes: decided.scopes, ...(decided.staff ? { staff: decided.staff } : {}) };
   }
@@ -1801,9 +1767,6 @@ export class AuthService {
     const familyId = inserted.rows[0]!.family_id;
     void syncNavigatorSessionOpen(this.sql, sessionId, userId);
     await recordSignInSignal(this.sql, { userId, sessionId, region: currentRequestRegion() }, (detail, msg) => this.log.warn(detail, msg));
-    void this.claimConfirmedEmailInvites(userId).catch((err: unknown) => {
-      this.log.warn({ userId, reason: err instanceof Error ? err.name : 'error' }, 'merchant email invite claim failed');
-    });
     const { tier, tradingCleared } = await this.sessionTier(userId);
     const { scopes, staff } = await this.sessionGrant(userId, options.mfa, sessionId);
     const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
@@ -1828,11 +1791,6 @@ export class AuthService {
     options: { deviceKey?: string | null | undefined; ip?: string; idle?: boolean } = {},
   ): Promise<SessionTokens> {
     const hash = hashToken(refreshToken);
-    const peek = this.ownerPayScopeSource
-      ? UserIdRow.array().parse(await this.sql`SELECT user_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1`)
-      : [];
-    const peekedUserId = peek[0]?.user_id;
-    const peekedScopes = peekedUserId ? await this.scopesForNewAccessToken(peekedUserId) : null;
     type RefreshOutcome =
       | { kind: 'idle'; sessionId: string }
       | { kind: 'reuse'; userId: string; sessionId: string }
@@ -1866,14 +1824,9 @@ export class AuthService {
             }
             return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
           }
-          const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
+          const grace = await this.graceTokens(tx, session);
           if (grace) return { kind: 'grace', tokens: grace };
-          const recovered = await this.recoverTokens(
-            tx,
-            session,
-            session.user_id === peekedUserId ? peekedScopes : null,
-            options.deviceKey,
-          );
+          const recovered = await this.recoverTokens(tx, session, options.deviceKey);
           if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
           if (recovered) {
             return {
@@ -1914,8 +1867,7 @@ export class AuthService {
         const sessionId = nextSession[0]!.id;
         await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
         const { tier, tradingCleared } = await this.sessionTier(session.user_id, tx);
-        const payScopes = session.user_id === peekedUserId && peekedScopes ? peekedScopes : this.defaultScopes();
-        const decided = await this.founderScopesOn(payScopes, session.user_id, session.mfa, tx, {});
+        const decided = await this.founderScopesOn(this.defaultScopes(), session.user_id, session.mfa, tx, {});
         await this.recordFounderScopeGrant(tx, session.user_id, sessionId, decided.founder, decided.granted);
         const scopes = decided.scopes;
         const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
@@ -1997,7 +1949,6 @@ export class AuthService {
       successor_refresh: string | null;
       user_id: string;
     },
-    peekedScopes: readonly Scope[] | null,
   ): Promise<SessionTokens | null> {
     if (this.reuseGraceMs <= 0 || !session.rotated_at || !session.successor_id || !session.successor_refresh) return null;
     if (Date.now() - session.rotated_at.getTime() > this.reuseGraceMs) return null;
@@ -2011,7 +1962,7 @@ export class AuthService {
     const successor = rows[0];
     if (!successor || successor.revoked || successor.expires_at.getTime() < Date.now()) return null;
     const { tier, tradingCleared } = await this.sessionTier(successor.user_id, tx);
-    const scopes = successor.user_id === session.user_id && peekedScopes ? peekedScopes : this.defaultScopes();
+    const scopes = this.defaultScopes();
     const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
       {
         userId: successor.user_id,
@@ -2046,7 +1997,6 @@ export class AuthService {
       successor_refresh: string | null;
       trusted_device_id: string | null;
     },
-    peekedScopes: readonly Scope[] | null,
     deviceKey: string | null | undefined,
   ): Promise<{ tokens: SessionTokens; ageSeconds: number } | 'idle' | null> {
     if (this.recoveryMs <= 0) return null;
@@ -2076,7 +2026,7 @@ export class AuthService {
       return 'idle';
     }
     const { tier, tradingCleared } = await this.sessionTier(successor.user_id, tx);
-    const scopes = successor.user_id === session.user_id && peekedScopes ? peekedScopes : this.defaultScopes();
+    const scopes = this.defaultScopes();
     const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
       {
         userId: successor.user_id,
@@ -2243,15 +2193,11 @@ export class AuthService {
   }
 
   async confirmEmail(input: { token: string }): Promise<{ userId: string }> {
-    const confirmed = await confirmEmail(this.emailConfirmDeps(), input);
-    await this.claimConfirmedEmailInvites(confirmed.userId);
-    return confirmed;
+    return confirmEmail(this.emailConfirmDeps(), input);
   }
 
   async confirmEmailCode(input: { userId: string; code: string }): Promise<{ userId: string }> {
-    const confirmed = await confirmEmailCode(this.emailConfirmDeps(), input);
-    await this.claimConfirmedEmailInvites(confirmed.userId);
-    return confirmed;
+    return confirmEmailCode(this.emailConfirmDeps(), input);
   }
 
   async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<CompletedReset> {
@@ -2916,23 +2862,6 @@ export class AuthService {
     );
   }
 
-  async claimConfirmedEmailInvites(userId: string): Promise<void> {
-    const claimer = this.merchantEmailInviteClaimer;
-    if (!claimer) return;
-    try {
-      const rows = EmailVerifiedRow.array().parse(
-        await this.sql`
-        SELECT email::text AS email, email_verified_at FROM users WHERE id = ${userId} LIMIT 1
-      `,
-      );
-      const row = rows[0];
-      if (!row?.email || !isEmailConfirmed(row)) return;
-      await claimer.claim({ userId, email: row.email });
-    } catch (err) {
-      this.log.warn({ userId, reason: err instanceof Error ? err.name : 'error' }, 'merchant email invite claim failed');
-    }
-  }
-
   async sessionTier(
     userId: string,
     sql: Queryable = this.sql,
@@ -3033,17 +2962,6 @@ export class AuthService {
     );
     const row = rows[0];
     return row ? { userId: row.id, handle: row.handle, discoverable: row.handle_discoverable } : null;
-  }
-
-  async payeeCardOf(userId: string): Promise<{ name: string | null; memberSince: string; discoverable: boolean } | null> {
-    const rows = PayeeCardRow.array().parse(
-      await this.sql`
-      SELECT p.display_name, to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS member_since, u.handle_discoverable
-        FROM users u LEFT JOIN profiles p ON p.user_id = u.id
-       WHERE u.id = ${userId} AND u.status = 'active' LIMIT 1`,
-    );
-    const row = rows[0];
-    return row ? { name: row.display_name, memberSince: row.member_since, discoverable: row.handle_discoverable } : null;
   }
 
   async searchPayee(query: { email: string } | { phone: string }): Promise<{ userId: string; handle: string } | null> {
@@ -3531,8 +3449,7 @@ export class AuthService {
         'money_out',
       );
     }
-    const pay = await this.scopesForNewAccessToken(input.userId);
-    const scopes = [...pay];
+    const scopes = this.defaultScopes();
     for (const scope of STEP_UP_SCOPES) if (!scopes.includes(scope)) scopes.push(scope);
     const { tier, tradingCleared } = await this.sessionTier(input.userId);
     const claims = await this.sessionClaimsOf(input.userId, input.sessionId);
@@ -3566,76 +3483,6 @@ export class AuthService {
     ) {
       throw new AuthError('This device’s signature did not verify', 'auth.device_signature_invalid');
     }
-  }
-
-  async stepUpPay(input: {
-    userId: string;
-    sessionId: string;
-    merchantId: string;
-    scopes: readonly string[];
-    factorProof: PayStepUpFactorProof;
-  }): Promise<{ accessToken: string; expiresAt: Date; scopes: Scope[]; refreshable: false }> {
-    const requested = payStepUpScopes(input.scopes);
-    if (requested.length === 0) {
-      throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
-    }
-    const factor = await this.acceptPayStepUpFactor(input.userId, input.sessionId, input.factorProof);
-    await this.assertPayStepUpRole(input.userId, input.merchantId, requested);
-    const base = await this.scopesForNewAccessToken(input.userId);
-    const scopes = [...base];
-    for (const scope of requested) if (!scopes.includes(scope)) scopes.push(scope);
-    const claims = await this.sessionClaimsOf(input.userId, input.sessionId);
-    await this.sql`
-      INSERT INTO pay_step_up_mints (audit_id, user_id, session_id, merchant_id, scopes, factor)
-      VALUES (${randomUUID()}, ${input.userId}, ${input.sessionId}, ${input.merchantId}, ${[...requested]}, ${factor})
-    `;
-    const { tier, tradingCleared } = await this.sessionTier(input.userId);
-    const { token, expiresAt } = await issueAccessToken(
-      {
-        userId: input.userId,
-        sessionId: input.sessionId,
-        scopes,
-        tier,
-        tradingCleared,
-        mfa: true,
-        ...claims,
-        stepUpScopes: requested,
-      },
-      { ...this.tokens, accessTtlSeconds: Math.min(this.tokens.accessTtlSeconds, PAY_STEP_UP_ACCESS_TTL_SECONDS) },
-    );
-    return { accessToken: token, expiresAt, scopes, refreshable: false };
-  }
-
-  private async acceptPayStepUpFactor(
-    userId: string,
-    sessionId: string,
-    proof: PayStepUpFactorProof,
-  ): Promise<'totp' | 'passkey' | 'proof'> {
-    if ('proofId' in proof) {
-      const rows = PayStepUpProofRow.array().parse(
-        await this.sql`
-        SELECT user_id, session_id, expires_at, bound_action FROM pay_step_up_proofs WHERE proof_id = ${proof.proofId}
-      `,
-      );
-      const row = rows[0];
-      if (!row || row.bound_action !== null || row.user_id !== userId || row.session_id !== sessionId) {
-        throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
-      }
-      const expires = row.expires_at instanceof Date ? row.expires_at : new Date(row.expires_at);
-      if (expires.getTime() <= Date.now()) {
-        throw new AuthError('This confirmation timed out. Confirm again.', 'auth.step_up_expired');
-      }
-      const sessions = IdRow.array().parse(
-        await this.sql`
-        SELECT id FROM sessions WHERE id = ${sessionId} AND user_id = ${userId} AND revoked = false AND expires_at > now()
-      `,
-      );
-      if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
-      return 'proof';
-    }
-    const method = await this.verifyFreshFactorOnly(userId, sessionId, proof);
-    await this.recordPayStepUpProof(userId, sessionId, method);
-    return method;
   }
 
   private async verifyFreshFactorOnly(
@@ -3738,34 +3585,6 @@ export class AuthService {
       },
       { isolation: 'read committed' },
     );
-  }
-
-  private async recordPayStepUpProof(userId: string, sessionId: string, method: 'totp' | 'passkey'): Promise<void> {
-    const verifiedAt = new Date();
-    const expiresAt = new Date(verifiedAt.getTime() + PAY_STEP_UP_FACTOR_TTL_SECONDS * 1000);
-    await this.sql`
-      INSERT INTO pay_step_up_proofs (proof_id, user_id, session_id, method, verified_at, expires_at)
-      VALUES (${randomUUID()}, ${userId}, ${sessionId}, ${method}, ${verifiedAt}, ${expiresAt})
-    `;
-  }
-
-  private async assertPayStepUpRole(userId: string, merchantId: string, scopes: readonly PayStepUpScope[]): Promise<void> {
-    if (!this.payStepUpRoleSource) {
-      throw new AuthError('Your role on this merchant does not allow this', 'pay.role_not_allowed');
-    }
-    let grant: PayStepUpGrant;
-    try {
-      grant = await this.payStepUpRoleSource({ userId, merchantId });
-    } catch {
-      throw new AuthError('Your role on this merchant does not allow this', 'pay.role_not_allowed');
-    }
-    for (const scope of scopes) {
-      const allowed = scope === 'pay:refund' ? grant.refundsCreate === true : grant.payoutSend === true;
-      if (!allowed) {
-        const permission = scope === 'pay:refund' ? 'refunds.create' : 'payout.send';
-        throw new AuthError(`Your role on this merchant does not allow ${permission}`, 'pay.role_not_allowed');
-      }
-    }
   }
 
   async freezeIdentity(userId: string): Promise<{ userId: string; status: 'frozen'; subAccountsRevoked: number; apiKeysRevoked: number }> {
@@ -3978,26 +3797,6 @@ export class AuthService {
   private defaultScopes(): Scope[] {
     return [...SESSION_SCOPES];
   }
-
-  async scopesForNewAccessToken(userId: string): Promise<Scope[]> {
-    const base = this.defaultScopes();
-    if (!this.ownerPayScopeSource) return base;
-    let granted: readonly string[];
-    try {
-      granted = await this.ownerPayScopeSource(userId);
-    } catch (err) {
-      this.log.warn(
-        { err: err instanceof Error ? err.message : 'grant lookup failed' },
-        'owner pay scope grant lookup failed; session keeps ordinary scopes',
-      );
-      return base;
-    }
-    const extra: Scope[] = [];
-    if (granted.includes('pay:read')) extra.push('pay:read');
-    if (granted.includes('pay:write')) extra.push('pay:write');
-    if (granted.includes('pay:onboard')) extra.push('pay:onboard');
-    return [...base, ...extra];
-  }
 }
 
 function asCredentialList(raw: unknown): StoredWebAuthnCredential[] {
@@ -4040,16 +3839,6 @@ function readClientChallenge(clientDataJSONB64: string): string | null {
   } catch {
     return null;
   }
-}
-
-function payStepUpScopes(scopes: readonly string[]): PayStepUpScope[] {
-  if (scopes.length === 0) return [];
-  const out: PayStepUpScope[] = [];
-  for (const scope of scopes) {
-    if (!isPayStepUpScope(scope)) return [];
-    if (!out.includes(scope)) out.push(scope);
-  }
-  return out;
 }
 
 function mapWebAuthnError(err: unknown): AuthError {

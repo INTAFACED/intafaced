@@ -150,8 +150,8 @@ services:
   # `restart: unless-stopped` means this container does not start — it runs for
   # days. So the chain a laptop tests against accumulates every block every
   # `pnpm verify` has ever produced, while CI's is minutes old. That difference
-  # is invisible until it is not: it timed out svc-pay's live rail suite (a
-  # rescan whose cost is the chain's whole history) and it makes `chain:deploy`
+  # is invisible until it is not: it times out a suite that rescans the chain's
+  # whole history and it makes `chain:deploy`
   # land somewhere other than the addresses named in docker-compose.apps.yml.
   #
   # Run `docker compose restart evm` before `chain:deploy`. The TEST suites do

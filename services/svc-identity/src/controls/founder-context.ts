@@ -5,7 +5,7 @@ import { verifyServiceHeaders, SERVICE_HEADER } from '@intafaced/contracts/servi
 import { S2S_KID_HEADER } from '@intafaced/contracts/service-keys';
 
 type IdentityContextOptions = EdgeContextOptions & {
-  operationAdmissionSecrets?: Partial<Record<'svc-trade' | 'svc-pay', string>>;
+  operationAdmissionSecrets?: { readonly 'svc-trade'?: string | undefined };
   privateAuthoritySecret?: string;
   edgeAuthoritySecret?: string;
 };
@@ -29,13 +29,11 @@ function identityWsAuthoritySecret(options: ReadSecretOptions): string | null {
   return identityAuthorityReadSecret(options, 'svc-ws');
 }
 
-function ownerSecret(options: IdentityContextOptions, owner: 'svc-trade' | 'svc-pay'): string | null {
-  const secret = options.operationAdmissionSecrets?.[owner];
-  const other = options.operationAdmissionSecrets?.[owner === 'svc-trade' ? 'svc-pay' : 'svc-trade'];
+function tradeOwnerSecret(options: IdentityContextOptions): string | null {
+  const secret = options.operationAdmissionSecrets?.['svc-trade'];
   return secret &&
     secret.length >= 32 &&
     secret !== options.internalSecret &&
-    secret !== other &&
     secret !== options.privateAuthoritySecret &&
     secret !== options.edgeAuthoritySecret
     ? secret
@@ -44,8 +42,7 @@ function ownerSecret(options: IdentityContextOptions, owner: 'svc-trade' | 'svc-
 
 export function configuredIdentityOperationOwners(options: IdentityContextOptions) {
   return {
-    tradeKeyConfigured: ownerSecret(options, 'svc-trade') !== null,
-    payKeyConfigured: ownerSecret(options, 'svc-pay') !== null,
+    tradeKeyConfigured: tradeOwnerSecret(options) !== null,
     wsAuthorityKeyConfigured: identityWsAuthoritySecret(options) !== null,
     edgeAuthorityKeyConfigured: identityAuthorityReadSecret(options, 'svc-edge') !== null,
   };
@@ -110,10 +107,10 @@ export function createIdentityRequestContext(options: IdentityContextOptions) {
     }
     if (procedures.includes('operationAdmission.decide')) {
       if (procedures.some((name) => name !== 'operationAdmission.decide')) return { ...context, service: null };
-      if (keyJudged(req, context)) return { ...context, service: keyedOwner(context, ['svc-trade', 'svc-pay']) };
+      if (keyJudged(req, context)) return { ...context, service: keyedOwner(context, ['svc-trade']) };
       if (legacyRefused) return { ...context, service: null };
       const owner = req.headers[SERVICE_HEADER];
-      const secret = owner === 'svc-trade' || owner === 'svc-pay' ? ownerSecret(options, owner) : null;
+      const secret = owner === 'svc-trade' ? tradeOwnerSecret(options) : null;
       const rawBody = inboundRawBodyOf(req);
       const service = secret ? verifyServiceHeaders(req.headers, secret, { mode: 'require', rawBody }).service : null;
       return { ...context, service };

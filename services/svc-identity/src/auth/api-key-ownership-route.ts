@@ -17,7 +17,7 @@ export function registerApiKeyOwnershipRoute(
     s2s?: IdentityS2s;
     privateAuthoritySecret?: string;
     edgeAuthoritySecret?: string;
-    operationAdmissionSecrets?: Partial<Record<'svc-trade' | 'svc-pay', string>>;
+    operationAdmissionSecrets?: { readonly 'svc-trade'?: string | undefined };
     bodyBind?: ServiceBodyBindMode;
     installRawBody?: boolean;
   },

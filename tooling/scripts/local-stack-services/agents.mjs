@@ -93,7 +93,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     ACADEMY_URL: urlOf('academy'),
     SUPPORT_URL: urlOf('support'),
     TRADE_URL: urlOf('trade'),
-    PAY_URL: urlOf('pay'),
     BANK_URL: urlOf('bank'),
     AGENTS_FEE_ASSET_ID: testValue('AGENTS_FEE_ASSET_ID'),
     AGENTS_USAGE_WINDOW_MINUTES: testValue('AGENTS_USAGE_WINDOW_MINUTES'),

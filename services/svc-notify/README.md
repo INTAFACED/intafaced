@@ -43,7 +43,6 @@ Publishes none. `src/event-wiring-matrix.ts` must match `src/events.ts`.
 - identity: `intafaced.identity.kyc.approved` (`notify-kyc-approved`), `intafaced.identity.security_factor.updated` (`notify-security-factor-changed`), `intafaced.identity.rank.updated` (`notify-rank-updated`)
 - token: `intafaced.token.stake.created` (`notify-stake-created`)
 - bank: `intafaced.bank.margin_call.created` (`notify-bank-margin-called`), `intafaced.bank.personal_request.created` (`notify-personal-request-created`), `intafaced.bank.personal_request.settled` (`notify-personal-request-settled`), `intafaced.bank.personal_transfer.posted` (`notify-personal-transfer-posted`), `intafaced.bank.scheduled_reminder.triggered` (`notify-bank-scheduled-reminder`), `intafaced.bank.scheduled_run.failed` (`notify-bank-scheduled-failed`)
-- pay: `intafaced.pay.deposit_credit.posted` (`notify-pay-deposit-credit-posted`)
 - agents: `intafaced.agents.usage_alert.crossed` (`notify-agent-usage-alert`), `intafaced.agents.alert.triggered` (`notify-agent-alert-fired`), `intafaced.agents.approval.requested` (`notify-agent-approval-requested`), `intafaced.agents.run.completed` (`notify-agent-run-completed`), `intafaced.agents.action.rejected` (`notify-agent-action-rejected`), `intafaced.agents.action.completed` (`notify-agent-action-completed`)
 - support: `intafaced.support.ticket.resolved` (`notify-support-ticket-resolved`)
 - quant: `intafaced.quant.order.filled` (`notify-quant-order-filled`)

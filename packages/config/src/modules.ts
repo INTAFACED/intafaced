@@ -55,7 +55,7 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
   trade: { id: 'trade', service: 'svc-trade', planes: ['fiat'], phase: '2', custodial: true },
   ws: { id: 'ws', service: 'svc-ws', planes: ['fiat'], phase: '2', custodial: false },
 
-  pay: { id: 'pay', service: 'svc-pay', planes: ['fiat'], phase: '3', custodial: true },
+  pay: { id: 'pay', service: 'svc-pay', planes: ['fiat'], phase: '3', custodial: false },
   p2p: { id: 'p2p', service: 'svc-p2p', planes: ['fiat', 'protocol'], phase: '3', custodial: true },
 
   blueprint: { id: 'blueprint', service: 'svc-blueprint', planes: ['fiat', 'protocol'], phase: '4', custodial: false },

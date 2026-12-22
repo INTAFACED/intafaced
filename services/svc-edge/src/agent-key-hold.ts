@@ -4,30 +4,13 @@ import { IDENTITY_DEVELOPER_KEYS_HOLD_AGENT_ACTION } from '@intafaced/contracts/
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
-const HELD_PROCEDURES: ReadonlyArray<{ readonly prefix: string; readonly procedure: string; readonly action: AgentHeldAction }> = [
-  { prefix: '/api/pay/trpc/', procedure: 'settlement.payout', action: 'pay.payout' },
-  { prefix: '/api/pay/trpc/', procedure: 'payment.refund', action: 'pay.refund' },
-];
-
 const HELD_PREFIXES: ReadonlyArray<{ readonly prefix: string; readonly action: AgentHeldAction }> = [
   { prefix: '/api/bank/', action: 'bank.call' },
 ];
 
-export function agentHeldAction(method: string, pathname: string): AgentHeldAction | undefined {
+export function agentHeldAction(pathname: string): AgentHeldAction | undefined {
   const path = pathname.toLowerCase().replace(/\/{2,}/g, '/');
-  for (const held of HELD_PREFIXES) if (path === held.prefix.slice(0, -1) || path.startsWith(held.prefix)) return held.action;
-  if (method.toUpperCase() !== 'POST') return undefined;
-  for (const held of HELD_PROCEDURES) {
-    if (!pathname.startsWith(held.prefix)) continue;
-    let tail: string;
-    try {
-      tail = decodeURIComponent(pathname.slice(held.prefix.length));
-    } catch {
-      return held.action;
-    }
-    if (tail.split(',').some((procedure) => procedure.trim() === held.procedure)) return held.action;
-  }
-  return undefined;
+  return HELD_PREFIXES.find((held) => path === held.prefix.slice(0, -1) || path.startsWith(held.prefix))?.action;
 }
 
 function requestBodyHash(body: Buffer | Uint8Array | undefined): string {

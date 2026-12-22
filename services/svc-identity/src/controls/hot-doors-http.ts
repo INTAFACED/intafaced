@@ -50,7 +50,7 @@ export interface HotDoorsHttpOptions {
   readonly bodyBind: ServiceBodyBindMode | undefined;
   readonly privateAuthoritySecret?: string | undefined;
   readonly edgeAuthoritySecret?: string | undefined;
-  readonly operationAdmissionSecrets?: Partial<Record<'svc-trade' | 'svc-pay', string>> | undefined;
+  readonly operationAdmissionSecrets?: { readonly 'svc-trade'?: string | undefined } | undefined;
   readonly s2s?: IdentityS2s | undefined;
   readonly onIncomingRequest?: ((method: string, url: string) => void) | undefined;
 }

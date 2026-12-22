@@ -11,11 +11,6 @@ import {
   IDENTITY_KYC_SELFIE_LIST_FOR,
   IDENTITY_KYC_LIST_DOCUMENTS,
 } from '@intafaced/contracts/identity-kyc-procedures';
-import {
-  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_ADDRESSES,
-  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_HISTORY,
-  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST,
-} from '@intafaced/contracts/pay-founder-admin-procedures';
 import { BANK_OPS_CUSTOMER_PARTNER_BALANCES, BANK_OPS_CUSTOMER_TRANSFERS } from '@intafaced/contracts/bank-ops-procedures';
 import { SUPPORT_LIST_ALL } from '@intafaced/contracts/support-list-queue-procedures';
 import { TRADE_ADMIN_CUSTOMER_ORDERS, TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS } from '@intafaced/contracts/trade-admin-procedures';
@@ -228,117 +223,6 @@ function customerTickets(userId: string): ReadSpec {
   };
 }
 
-function allowlistRead(id: string, title: string, procedure: string, note: string, columns: readonly Column[], userId: string): ReadSpec {
-  return {
-    id,
-    title,
-    note,
-    module: 'pay',
-    plainName: `svc-pay’s ${title.toLowerCase()}`,
-    procedure,
-    input: { userId },
-    shape: 'record',
-    columns,
-    emptyText: 'svc-pay holds no setting for this account.',
-    forbiddenText: 'svc-pay did not accept your founder session for this read (the withdrawal allowlist reads are for enabled founders).',
-  };
-}
-
-const FREEZE_HISTORY_LIMIT = 50;
-
-function depositAddresses(userId: string): ReadSpec {
-  return {
-    id: 'money.deposit-addresses',
-    title: 'Deposit addresses',
-    note: 'Every deposit address svc-pay issued to this account, and whether compliance froze it. A deposit to a frozen address that is not credited yet is on hold and is never credited until a second founder lifts the freeze. Open a row to freeze it, or to ask for the lift.',
-    plainName: 'svc-pay’s deposit addresses',
-    ...readOf(PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_ADDRESSES),
-    input: { userId },
-    shape: 'list',
-    idKey: 'id',
-    columns: [
-      col('assetId', 'Coin', 'text'),
-      col('networkId', 'Network', 'text'),
-      col('address', 'Address', 'text'),
-      col('frozen', 'Frozen', 'bool'),
-      col('held', 'Deposits on hold', 'int'),
-      col('freezeReason', 'Why frozen', 'text', { nullable: true }),
-      col('frozenAt', 'Frozen at', 'time', { nullable: true }),
-      col('frozenBy', 'Frozen by', 'text', { nullable: true, detail: true }),
-      col('expiresAt', 'Expires', 'time', { nullable: true, detail: true }),
-      col('freezeId', 'Freeze id', 'text', { nullable: true, detail: true }),
-      col('userId', 'Account id', 'text', { detail: true }),
-    ],
-    rowAction: 'pay.deposit_address',
-    emptyText: 'svc-pay has issued no deposit address to this account: it has never opened Deposit for a coin.',
-    forbiddenText: 'svc-pay did not accept your founder session for this read (deposit address freezes are for enabled founders).',
-  };
-}
-
-function depositFreezeHistory(userId: string): ReadSpec {
-  return {
-    id: 'money.deposit-freezes',
-    title: 'Deposit address freezes',
-    note: 'Every compliance freeze on this account’s deposit addresses, newest first: who placed it and why, and for a lifted one who lifted it, which founder approved, and why.',
-    plainName: 'svc-pay’s deposit address freezes',
-    ...readOf(PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_HISTORY),
-    input: { userId, limit: FREEZE_HISTORY_LIMIT },
-    shape: 'list',
-    idKey: 'id',
-    page: FREEZE_HISTORY_LIMIT,
-    columns: [
-      col('frozenAt', 'Frozen at', 'time'),
-      col('networkId', 'Network', 'text'),
-      col('address', 'Address', 'text'),
-      col('reason', 'Why frozen', 'text'),
-      col('frozenBy', 'Frozen by', 'text'),
-      col('unfrozenAt', 'Lifted at', 'time', { nullable: true }),
-      col('unfrozenBy', 'Lifted by', 'text', { nullable: true }),
-      col('unfreezeApprover', 'Approved by', 'text', { nullable: true }),
-      col('unfreezeReason', 'Why lifted', 'text', { nullable: true, detail: true }),
-      col('id', 'Freeze id', 'text', { detail: true }),
-    ],
-    emptyText: 'No deposit address of this account has ever been frozen.',
-    forbiddenText: 'svc-pay did not accept your founder session for this read (deposit address freezes are for enabled founders).',
-  };
-}
-
-const TRAVEL_RULE_LIMIT = 50;
-
-function depositTravelRule(userId: string): ReadSpec {
-  return {
-    id: 'money.deposit-travel-rule',
-    title: 'Deposits held for the travel rule',
-    note: 'Every deposit of this account at or above the owner’s inbound travel-rule threshold, newest first. It is not credited while held. The depositor declares where it came from (sealed in svc-pay, never shown here); a founder releases it, and svc-pay credits it once. A wait on the sending platform that runs out leaves it held.',
-    plainName: 'svc-pay’s travel-rule holds',
-    ...readOf(PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST),
-    input: { userId, limit: TRAVEL_RULE_LIMIT },
-    shape: 'list',
-    idKey: 'depositId',
-    page: TRAVEL_RULE_LIMIT,
-    columns: [
-      col('openedAt', 'Held since', 'time'),
-      col('assetId', 'Coin', 'text'),
-      col('amount', 'Amount', 'amount'),
-      col('threshold', 'Threshold', 'amount'),
-      col('state', 'State', 'text'),
-      col('walletType', 'Sent from', 'text', { nullable: true }),
-      col('declaredAt', 'Declared at', 'time', { nullable: true }),
-      col('waitDeadline', 'Wait ends', 'time', { nullable: true }),
-      col('lastActor', 'Last step by', 'text'),
-      col('lastReason', 'Last reason', 'text', { nullable: true, detail: true }),
-      col('requiredFields', 'Fields asked', 'list', { detail: true }),
-      col('networkId', 'Network', 'text', { detail: true }),
-      col('txHash', 'Transaction', 'text', { detail: true }),
-      col('ruleVersion', 'Rule version', 'int', { detail: true }),
-      col('depositId', 'Deposit id', 'text', { detail: true }),
-    ],
-    rowAction: 'pay.deposit_travel_rule',
-    emptyText: 'No deposit of this account has been held for the travel rule.',
-    forbiddenText: 'svc-pay did not accept your founder session for this read (travel-rule holds are for enabled founders).',
-  };
-}
-
 const CARD_LIMIT = 200;
 const CARD_STATUS_WORDS: Readonly<Record<string, string>> = {
   active: 'Active',
@@ -547,18 +431,12 @@ export function tabPlan(tab: CustomerTab, userId: string, query: { readonly requ
       };
     case 'money':
       return {
-        reads: [
-          { ...BANK_CUSTOMER_BALANCES, input: { userId } },
-          customerPartnerBalances(userId),
-          depositAddresses(userId),
-          depositFreezeHistory(userId),
-          depositTravelRule(userId),
-        ],
+        reads: [{ ...BANK_CUSTOMER_BALANCES, input: { userId } }, customerPartnerBalances(userId)],
         unwired: [
           un(
             'money.deposits',
             'Each deposit and withdrawal of this account',
-            'svc-pay has no operator read that lists one customer’s deposits or withdrawals one by one. How many deposits a freeze holds is on Deposit addresses; the entries behind each coin are on the Bank desk’s customer balances.',
+            'No service has an operator read that lists one customer’s deposits or withdrawals one by one. The entries behind each coin are on the Bank desk’s customer balances.',
           ),
         ],
       };
@@ -576,37 +454,8 @@ export function tabPlan(tab: CustomerTab, userId: string, query: { readonly requ
       };
     case 'pay':
       return {
-        reads: [
-          customerTransfers(userId),
-          allowlistRead(
-            'pay.allowlist-mode',
-            'Withdrawal allowlist',
-            'founderAdmin.allowlist.mode',
-            'Whether this account may withdraw crypto only to addresses on its allowlist, as svc-pay holds it now.',
-            [col('enabled', 'Allowlist-only withdrawals', 'bool'), col('setAt', 'Set', 'time', { nullable: true })],
-            userId,
-          ),
-          allowlistRead(
-            'pay.allowlist-policy',
-            'One-time sends policy',
-            'founderAdmin.allowlist.policy',
-            'Whether one send to an unlisted address is allowed while allowlist-only is on, and up to what amount.',
-            [
-              col('enabled', 'One-time sends allowed', 'bool'),
-              col('assetId', 'Coin', 'text', { nullable: true }),
-              col('maxAmount', 'Largest one-time send', 'amount', { nullable: true }),
-              col('setAt', 'Set', 'time', { nullable: true }),
-            ],
-            userId,
-          ),
-        ],
-        unwired: [
-          un(
-            'pay.checkouts',
-            'Payments to merchants at checkout',
-            'svc-pay has no operator read that lists one customer’s checkout payments; its payment reads answer only the signed-in owner or a merchant.',
-          ),
-        ],
+        reads: [customerTransfers(userId)],
+        unwired: [],
       };
     case 'cards':
       return {

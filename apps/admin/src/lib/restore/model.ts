@@ -1,6 +1,6 @@
 export const RESTORE_STEPS = ['restore_clean', 'validate', 'preview', 'finalize'] as const;
 export type RestoreStep = (typeof RESTORE_STEPS)[number];
-export const RESTORE_SERVICES = ['ledger', 'identity', 'bank', 'pay'] as const;
+export const RESTORE_SERVICES = ['ledger', 'identity', 'bank'] as const;
 export type RestoreServiceName = (typeof RESTORE_SERVICES)[number];
 
 export const STEP_LABEL: Readonly<Record<RestoreStep, string>> = {
@@ -14,7 +14,6 @@ export const SERVICE_LABEL: Readonly<Record<string, string>> = {
   ledger: 'svc-ledger',
   identity: 'svc-identity',
   bank: 'svc-bank',
-  pay: 'svc-pay',
 };
 
 export const DISAGREE_WORDS: Readonly<Record<string, string>> = {

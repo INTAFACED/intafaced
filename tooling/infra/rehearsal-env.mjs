@@ -11,7 +11,6 @@ export const POSTURE = {
   INTAFACED_BETA_POSTURE: 'test-networks',
   INTERNAL_SERVICE_BODY_BIND: 'require',
   WEBAUTHN_ENABLED: 'off',
-  PAY_MERCHANT_CONTROLS: 'required',
   BANK_STEP_UP_MONEY_OUT: 'required',
 };
 

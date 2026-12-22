@@ -15,7 +15,6 @@ services:
       IDENTITY_FOUNDER_PHANTOM_USER_ID: ${IDENTITY_FOUNDER_PHANTOM_USER_ID:?set the existing Phantom identity UUID}
       IDENTITY_EDGE_AUTHORITY_SECRET: ${IDENTITY_EDGE_AUTHORITY_SECRET:?set a dedicated edge authority secret}
       IDENTITY_WS_AUTHORITY_SECRET: ${IDENTITY_WS_AUTHORITY_SECRET:?set a distinct ws authority secret}
-      IDENTITY_PAY_ADMISSION_SECRET: ${IDENTITY_PAY_ADMISSION_SECRET:?set a dedicated pay admission secret}
       IDENTITY_TRADE_ADMISSION_SECRET: ${IDENTITY_TRADE_ADMISSION_SECRET:?set a dedicated trade admission secret}
 
   # Public enquiries reach svc-ops only through the edge (`/api/ops`). The edge calls svc-ops on `ops-intake`, by the
@@ -34,10 +33,6 @@ services:
   svc-ws:
     environment:
       IDENTITY_OWNERSHIP_SECRET: ${IDENTITY_WS_AUTHORITY_SECRET:?set a distinct ws authority secret}
-
-  svc-pay:
-    environment:
-      IDENTITY_ADMISSION_SECRET: ${IDENTITY_PAY_ADMISSION_SECRET:?set a dedicated pay admission secret}
 
   svc-trade:
     environment:
