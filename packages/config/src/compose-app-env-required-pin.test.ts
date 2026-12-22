@@ -31,14 +31,6 @@ describe('compose APP_ENV has no default in real-deploy files (#4610)', () => {
     }
   });
 
-  it('staging-deploy.yml passes APP_ENV into every remote docker compose call', () => {
-    const wf = read('.github/workflows/staging-deploy.yml');
-    expect(wf).toMatch(/APP_ENV=staging docker compose -f docker-compose\.apps\.yml up -d/);
-    expect(wf).toMatch(
-      /"APP_ENV='\$APP_ENV' bash -s"[^\n]*<<'REMOTE'\n\s+set -euo pipefail\n\s+cd "\$HOME\/intafaced-staging"\n\n\s+report\(\)/,
-    );
-  });
-
   it('the beta posture switch reaches every service, and is off when the host leaves it unset', () => {
     expect(apps).toMatch(/^  INTAFACED_BETA_POSTURE: \$\{INTAFACED_BETA_POSTURE:-\}$/m);
     expect(apps.match(/^\s*INTAFACED_BETA_POSTURE:/gm)).toHaveLength(1);

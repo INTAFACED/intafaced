@@ -37,13 +37,6 @@ export function dirResolver(root = process.cwd()) {
   };
 }
 
-export function ownerFor(path, overrides, lastCommitLogin) {
-  const hit = Object.keys(overrides ?? {})
-    .filter((p) => path.startsWith(p))
-    .sort((a, b) => b.length - a.length)[0];
-  return hit ? overrides[hit] : lastCommitLogin || null;
-}
-
 export function decide({ conclusion, attempt }) {
   if (conclusion === 'cancelled' || conclusion === 'skipped' || conclusion === 'neutral') return 'ignore';
   if (conclusion === 'failure' || conclusion === 'timed_out') return attempt <= 1 ? 'rerun' : 'real-red';
@@ -198,7 +191,6 @@ export async function main() {
     return;
   }
 
-  const overrides = existsSync('tooling/ci/flaky-owners.json') ? JSON.parse(readFileSync('tooling/ci/flaky-owners.json', 'utf8')) : {};
   const resolve = dirResolver();
 
   if (action === 'real-red') {
@@ -228,8 +220,7 @@ export async function main() {
   if (action === 'green-after-rerun') {
     const tests = failingTestPaths(await failedStepNames(repo, runId, attempt - 1), resolve);
     for (const t of tests) {
-      const { login, pr } = await lastCommit(repo, t);
-      const owner = ownerFor(t, overrides, login);
+      const { login: owner, pr } = await lastCommit(repo, t);
       const body = [
         `\`${t}\` failed on main and passed on the re-run of the same commit \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). That makes it flaky.`,
         `Owner: ${owner ? `@${owner}` : 'unassigned'}${pr ? ` (last changed in #${pr})` : ''}. Fix the cause; the test stays enabled.`,

@@ -43,7 +43,7 @@ const GATE_BASENAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'SKILL.md']);
 
 const PRODUCT_DIRS = /^(apps|services|packages)\//;
 
-export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/ceilings.json', 'tooling/ci/proven-steps.json', 'tooling/ci/look-paths.mjs'];
+export const GATE_ONLY_TOOLING = ['tooling/lint/', 'tooling/ci/proven-steps.json', 'tooling/ci/look-paths.mjs'];
 const BASELINE = /^tooling\/ci\/[^/]*baseline[^/]*\.json$/;
 const LINT_ALLOWLIST = /^tooling\/lint\/oxlint-plugin-garden\/legacy-[^/]+-allowlist\.json$/;
 export const isLintAllowlistJson = (file) => LINT_ALLOWLIST.test(posix(file));
@@ -131,11 +131,10 @@ export const reachesRust = (file, crates = rustCrates()) =>
   crates.includes(RECORDS_FILE.exec(posix(file))?.[1] ?? '') ||
   crates.some((name) => posix(file).startsWith(`services/${name}/`));
 const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json', 'tooling/ci/rust-scope.mjs'];
-export const AHEAD_JOB_FILES = ['tooling/ci/clock-ahead.sh', 'tooling/ci/clock-shift.c', 'tooling/ci/postgres-ahead.sh'];
 const CRATE_DIR = /^(crates\/(?:vendor\/)?[^/]+)\//;
 export function rustScope(files, { forceFull = false, crates = rustCrates() } = {}) {
   const list = (files || []).map(posix).filter(Boolean);
-  if (forceFull || list.some((f) => AHEAD_JOB_FILES.includes(f))) return 'workspace';
+  if (forceFull) return 'workspace';
   const dirs = new Set();
   for (const f of list) {
     if (!reachesRust(f, crates) && !RUST_JOB_FILES.includes(f)) continue;
@@ -182,7 +181,6 @@ export function mergeEdges(a, b) {
 export function classify(files, { forceFull = false, crates = rustCrates(), edges, reach, readers, tree } = {}) {
   if (forceFull) return { full: true, affected: false, rust: true };
   const list = (files || []).map(posix).filter(Boolean);
-  if (list.some((f) => AHEAD_JOB_FILES.includes(f))) return { full: true, affected: false, rust: true };
   const rust = list.some((f) => reachesRust(f, crates) || RUST_JOB_FILES.includes(f));
   const narrow = new Set(narrowed(list, { reach, tree }));
   let affected = false;

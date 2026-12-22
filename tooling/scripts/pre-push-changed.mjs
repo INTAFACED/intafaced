@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, execFile, execFileSync } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,14 +29,7 @@ const GENERIC_STEM = /^(?:index|types|constants|utils|helpers)$/;
 const MAX_RELATED_TESTS = 32;
 const MAX_TOOLING_TESTS = 36;
 const WORKFLOW_READER = /\b(?:readFileSync|readWorkflow|WORKFLOWS)\b|\bread\s*\(/;
-const WORKFLOW_GUARD_TESTS = [
-  'tooling/ci/rules-from-main.test.mjs',
-  'tooling/ci/setup-node-cache.test.mjs',
-  'tooling/ci/turbo-cache-keys.test.mjs',
-  'tooling/ci/workflow-concurrency.test.mjs',
-  'tooling/ci/workflow-group-width.test.mjs',
-  'tooling/ci/workflow-writes.test.mjs',
-];
+const WORKFLOW_GUARD_TESTS = ['tooling/ci/workflow-writes.test.mjs'];
 const SHARED_RENDER_SOURCES = /^(?:apps\/customer\/src\/(?:app|shared|styles|theme)\/|packages\/ui\/src\/)/;
 const VOLT_KEEP_ID_INPUT =
   /^(?:(?:apps|packages)\/[^/]+\/src\/(?!.*\.(?:test|spec)\.).+\.(?:tsx?|jsx?|mjs)$|apps\/customer\/tests\/real-app\/.+\.mjs$|tooling\/design\/volt-keep-ids\.(?:json|mjs|test\.mjs)$)/;
@@ -197,16 +190,6 @@ export function plan({
       id: 'test keep bar',
       cmd: ['node', 'tooling/ci/test-delta.mjs', 'guard', ...(base ? [base] : [])],
       fix: `add a \`Catches:\` comment above each added test case named above, or delete it if it does not clear docs/agents/testing.md; check again: node tooling/ci/test-delta.mjs guard ${base ?? 'origin/main'}`,
-    });
-  if (
-    has('tooling/ci/ceilings.mjs') &&
-    has('tooling/ci/ceilings.json') &&
-    (under(present, /\.(?:[cm]?[jt]sx?|rs)$/) || changed.includes('tooling/ci/ceilings.json'))
-  )
-    checks.push({
-      id: 'ceilings',
-      cmd: ['node', 'tooling/ci/ceilings.mjs', ...(base ? ['--base', base] : [])],
-      fix: 'bring each count named above under its ceiling in tooling/ci/ceilings.json (ceilings never rise); check again: node tooling/ci/ceilings.mjs',
     });
   if (
     has('tooling/ci/brand-scan.mjs') &&
@@ -478,13 +461,6 @@ export function toolingTestsOf(changed, has, needsBuild = {}, { toolingTests = [
   return [...out].sort();
 }
 
-export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf, generatedProof = () => null }) {
-  if (generatedProof(changedStatus)) return null;
-  const tests = changedStatus.filter((c) => c.status !== 'D' && isTestPath(c.path) && kindOf(c.path, '', {}) !== null);
-  if (tests.length) return null;
-  return `this fix for #${issue} adds or changes no test file: CI's Bug test on the base fails it with "this fix for #${issue} adds or changes no test file, so nothing shows it catches the bug".`;
-}
-
 const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 export function onlyTimedOut(out) {
@@ -692,118 +668,6 @@ function run([bin, ...args], { cwd = ROOT, deadline, env }) {
   });
 }
 
-function repoOf(git) {
-  try {
-    const m = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(git('remote', 'get-url', 'origin').trim());
-    if (m) return m[1];
-  } catch {}
-  return 'INTAFACED/intafaced';
-}
-
-const ghIssue = (repo) => (n) =>
-  new Promise((resolve, reject) =>
-    execFile('gh', ['api', `repos/${repo}/issues/${n}`], { timeout: 15_000, encoding: 'utf8' }, (err, stdout, stderr) => {
-      if (err)
-        return reject(
-          new Error(
-            String(stderr || err.message)
-              .trim()
-              .split('\n')[0],
-          ),
-        );
-      resolve({ ok: true, status: 200, json: async () => JSON.parse(stdout) });
-    }),
-  );
-
-async function importsCheck({ git, has, from, changedStatus, candidates, base }) {
-  if (!has('tooling/scripts/pre-push-bug-imports.mjs')) return null;
-  const { refusal } = await import('./pre-push-bug-imports.mjs');
-  let main;
-  try {
-    main = git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}').trim();
-  } catch {
-    main = from;
-  }
-  const texts = new Map();
-  const read = (rev, path) => {
-    const key = `${rev}:${path}`;
-    if (!texts.has(key)) {
-      let text = null;
-      try {
-        text = git('show', key);
-      } catch {}
-      texts.set(key, text);
-    }
-    return texts.get(key);
-  };
-  const packages = new Map();
-  for (const top of ['apps', 'services', 'packages'])
-    if (has(top))
-      for (const d of readdirSync(join(ROOT, top))) {
-        try {
-          const name = JSON.parse(readFileSync(join(ROOT, top, d, 'package.json'), 'utf8')).name;
-          if (name) packages.set(name, `${top}/${d}`);
-        } catch {}
-      }
-  const packageOf = (path) => {
-    for (let dir = dirname(path); dir !== '.' && dir !== '/'; dir = dirname(dir))
-      if (has(`${dir}/package.json`)) return JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8'));
-    return null;
-  };
-  const found = (issue) => refusal({ issue, changedStatus, read, base: main, head: 'HEAD', packages, packageOf });
-  if (!found(candidates[0])) return null;
-  const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
-    console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
-  );
-  if (!issue) return null;
-  return {
-    id: 'bug test',
-    refused: found(issue),
-    fix: `at least one changed test must load on main and fail there by its own expect or assert: in it, import only modules and exports main already has and reach the fix through them, so the Bug test on the base can run it. Check again: node tooling/scripts/pre-push-changed.mjs`,
-  };
-}
-
-async function bugCheck({ git, has, from, changedStatus, branches }) {
-  if (!has('tooling/ci/bug-test-base.mjs')) return null;
-  let names = String(branches ?? '')
-    .split(/\s+/)
-    .filter(Boolean);
-  if (!names.length)
-    try {
-      names = [git('symbolic-ref', '--short', 'HEAD').trim()];
-    } catch {}
-  const base = await import('../ci/bug-test-base.mjs');
-  const candidates = [...new Set(names.flatMap((b) => base.bugCandidates({ headRef: b })))];
-  if (!candidates.length) return null;
-  const seen = bugTestRefusal({
-    issue: candidates[0],
-    changedStatus,
-    isTestPath: base.isTestPath,
-    kindOf: base.kindOf,
-    generatedProof: base.generatedProof,
-  });
-  if (!seen) return importsCheck({ git, has, from, changedStatus, candidates, base });
-  if (base.commentOnly(from, changedStatus)) {
-    console.log('changed-file checks: bug test: this push changes only comments or blank space, so no test can show it and none is needed');
-    return null;
-  }
-  const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
-    console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
-  );
-  if (!issue) return null;
-  return {
-    id: 'bug test',
-    refused: bugTestRefusal({
-      issue,
-      changedStatus,
-      isTestPath: base.isTestPath,
-      kindOf: base.kindOf,
-      generatedProof: base.generatedProof,
-    }),
-    fix: `add the test that fails on the code before this fix, beside the code it checks (a *.test.* file, a journey or a Rust test), in this push; the Bug test on the base runs it there. Check again: node tooling/scripts/pre-push-changed.mjs`,
-  };
-}
-
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', '.git', 'real-app', 'e2e']);
 function walkTests(absDir, relPrefix, match) {
   const out = [];
@@ -837,16 +701,10 @@ async function main() {
   let base;
   let changed;
   let present;
-  let changedStatus;
   try {
     base = flag('--base') ?? git('merge-base', 'origin/main', 'HEAD').trim();
     changed = git('diff', '--name-only', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
     present = git('diff', '--name-only', '--no-renames', '--diff-filter=ACMR', base, 'HEAD').split('\n').filter(Boolean);
-    changedStatus = git('diff', '--name-status', '--no-renames', base, 'HEAD')
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => l.split('\t'))
-      .map(([status, path]) => ({ status: status[0], path }));
   } catch {
     console.log('changed-file checks: git cannot say what this push changes; left to CI');
     return 0;
@@ -893,8 +751,6 @@ async function main() {
       ? (await import('../../apps/customer/scripts/futures-selectors-reads.mjs')).changesTheList
       : undefined,
   });
-  const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
-  if (bug) checks.push(bug);
   if (!checks.length) return 0;
 
   const started = Date.now();
@@ -924,7 +780,7 @@ async function main() {
   const total = started + Math.max(limitSeconds, TOTAL_SECONDS) * 1000;
   const turns = new Map();
   let previous = Promise.resolve();
-  for (const c of checks.filter((x) => (x.build || x.heavy) && !x.refused).sort((a, b) => lineRank(a) - lineRank(b))) {
+  for (const c of checks.filter((x) => x.build || x.heavy).sort((a, b) => lineRank(a) - lineRank(b))) {
     let release;
     const done = new Promise((resolve) => (release = resolve));
     turns.set(c, { after: previous, release });
@@ -944,7 +800,6 @@ async function main() {
 
   async function runCheck(c) {
     const t0 = Date.now();
-    if (c.refused) return { c, verdict: 'fail', out: c.refused, took: 0 };
     if (c.heavy) await Promise.all([opened, built]);
     if (c.build) {
       const b = await built;

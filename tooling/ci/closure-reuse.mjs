@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AHEAD_JOB_FILES, classify, isGateOnlyTooling, isLintAllowlistJson, isRustFile, narrowed, readEdges } from './ci-affected.mjs';
+import { classify, isGateOnlyTooling, isLintAllowlistJson, isRustFile, narrowed, readEdges } from './ci-affected.mjs';
 import { AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { mainRuns, pickBase } from './main-base.mjs';
@@ -60,12 +60,12 @@ export const isMainCiCode = (file) => {
 
 export const isGlobalOrRust = (file) => {
   const f = posixPath(file);
-  return GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f) || AHEAD_JOB_FILES.includes(f) || isRustFile(f);
+  return GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f) || isRustFile(f);
 };
 
 export const isMovedGlobalForCommit = (movedFile, commitFiles) => {
   const f = posixPath(movedFile);
-  if (GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f) || AHEAD_JOB_FILES.includes(f)) return true;
+  if (GLOBAL_TEST_INPUTS.has(f) || isMainCiCode(f)) return true;
   if (isRustFile(f)) return commitFiles.some((cf) => isRustFile(cf));
   return false;
 };

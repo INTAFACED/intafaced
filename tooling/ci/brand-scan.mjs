@@ -133,7 +133,7 @@ function selfTest() {
   assert(isInternalPastePath('docs/START-HERE.md') === false, 'ordinary docs not paste');
   assert(isInternalPastePath('docs/paste-extra/nope.md') === false, 'paste-extra is not paste-wN');
   assert(isAllowlisted('docs/START-HERE.md') === false, 'ordinary doc not archive');
-  assert(isAllowlisted(join('tooling', 'ci', 'ceilings.mjs')), 'factory code is not customer copy');
+  assert(isAllowlisted(join('tooling', 'ci', 'journey-seal.mjs')), 'factory code is not customer copy');
   assert(isAllowlisted(join('services', 'svc-pay', 'src', 'x.pg.test.ts')), 'a test file is not customer copy');
   for (const f of [
     join('apps', 'customer', 'src', 'x.tsx'),

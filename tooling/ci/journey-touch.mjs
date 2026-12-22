@@ -60,7 +60,6 @@ export const JOURNEY_CI = [
   'tooling/ci/menu-reach.test.mjs',
   'tooling/ci/review-marker.mjs',
   'tooling/ci/look-paths.mjs',
-  'tooling/ci/workflow-concurrency.test.mjs',
   'tooling/ci/factory-switch.mjs',
   'tooling/ci/api-budget.mjs',
   'tooling/ci/api-count.mjs',
@@ -97,7 +96,6 @@ export const JUDGE_ONLY = [
   'tooling/ci/menu-reach.test.mjs',
   'tooling/ci/review-marker.mjs',
   'tooling/ci/look-paths.mjs',
-  'tooling/ci/workflow-concurrency.test.mjs',
   'tooling/ci/factory-switch.mjs',
   'tooling/ci/api-budget.mjs',
   'tooling/ci/api-count.mjs',
@@ -131,7 +129,6 @@ export const DOCS_READ = [
 
 export const FACTORY_SCRIPTS = [
   'tooling/scripts/agent-models.test.mjs',
-  'tooling/scripts/fleet-tip-image.mjs',
   'tooling/scripts/journey-baseline-guard.test.mjs',
   'tooling/scripts/journey-fail-fast-retries.test.mjs',
   'tooling/scripts/journey-freeze-guard.test.mjs',

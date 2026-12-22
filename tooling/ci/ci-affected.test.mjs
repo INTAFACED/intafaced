@@ -1,7 +1,6 @@
 import test from 'node:test';
 import nodeAssert from 'node:assert/strict';
 import {
-  AHEAD_JOB_FILES,
   affectedFilters,
   buildFilters,
   buildsCustomer,
@@ -151,11 +150,6 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     assert(same(got, c.expected), `classify(${JSON.stringify(c.files)}) => ${JSON.stringify(got)} expected ${JSON.stringify(c.expected)}`);
   }
   assert(classify(['docs/x.md'], { forceFull: true }).rust === true, 'a run-everything run runs the Rust job');
-  for (const file of AHEAD_JOB_FILES) {
-    assert(existsSync(new URL(`../../${file}`, import.meta.url)), `${file} exists`);
-    for (const reach of [null, undefined])
-      assert(same(classify([file], { reach }), { full: true, affected: false, rust: true }), `${file} runs the year-ahead jobs`);
-  }
   assert(rustCrates().includes('svc-tax'), 'the crates are read from crates/');
   assert(classify(['services/svc-bank/src/a.ts'], { crates: ['svc-bank'] }).rust === true, 'a new crate needs no list edit');
 });

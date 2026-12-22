@@ -25,7 +25,6 @@
     "infra:down": "docker compose down",
     "infra:reset": "docker compose down -v && docker compose up -d",
     "platform:up": "docker compose -f docker-compose.apps.yml up -d --build",
-    "fleet:tip-images": "node tooling/scripts/fleet-tip-image.mjs",
     "platform:up:founder": "docker compose --env-file .env --env-file .env.founder.local -f docker-compose.apps.yml up -d --build",
     "platform:down": "docker compose -f docker-compose.apps.yml down",
     "platform:logs": "docker compose -f docker-compose.apps.yml logs -f",

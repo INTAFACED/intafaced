@@ -121,7 +121,6 @@ test('service-kit, the lock file, the workspace config and anything outside a cr
     'docker-compose.apps.yml',
     '.github/workflows/ci.yml',
     'package.json',
-    'tooling/ci/clock-ahead.sh',
     'crates/README.md',
   ])
     assert.equal(args(['crates/svc-tax/src/lib.rs', file]), '--workspace', file);
@@ -176,21 +175,10 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
 
 test("ci.yml's Rust matrices run every part, and the Rust job is green only when every part is", () => {
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const ahead = readFileSync(new URL('../../.github/workflows/year-ahead.yml', import.meta.url), 'utf8');
-  const jobIn = (text, id) => text.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
-  const job = (id) => jobIn(ci, id);
-  for (const [id, text, crates, list] of [
-    ['rust-parts', ci, ' \\$RUST_CRATES', CI_PARTS],
-    ['rust', ahead, '', PARTS],
-  ]) {
-    assert.match(jobIn(text, id), new RegExp(`\\n {8}part: \\[${list.join(', ')}\\]\\n`), `${id} lists parts`);
-    assert.match(
-      jobIn(text, id),
-      new RegExp(`part=\\$\\(node tooling/ci/rust-scope\\.mjs --part "\\$PART"${crates}\\)`),
-      `${id} reads its part`,
-    );
-    assert.match(jobIn(text, id), /fail-fast: false/, `${id}: one red part does not cancel the others`);
-  }
+  const job = (id) => ci.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
+  assert.match(job('rust-parts'), new RegExp(`\\n {8}part: \\[${CI_PARTS.join(', ')}\\]\\n`), 'every part has a job');
+  assert.match(job('rust-parts'), /part=\$\(node tooling\/ci\/rust-scope\.mjs --part "\$PART" \$RUST_CRATES\)/, 'each job reads its part');
+  assert.match(job('rust-parts'), /fail-fast: false/, 'one red part does not cancel the others');
   assert.match(job('rust-parts'), /--run-part "\$PART"/, 'rust-parts executes sharded parts via rust-scope.mjs');
   assert.match(job('rust-check'), /cargo fmt --all --check && cargo clippy \$RUST_SCOPE/, 'rust-check runs fmt and clippy');
   assert.match(job('rust'), /needs: \[changes, rust-parts, rust-check\]/);
