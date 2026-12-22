@@ -239,6 +239,8 @@ export function refusal(refused: OrderRefusal, ask: TradeAsk, world: AnswerWorld
       return alone(t(refused.side === 'buy' ? 'Long target side' : 'Short target side', { price: at(refused.price) }), fixes);
     case 'waits_side':
       return alone(t(refused.side === 'buy' ? 'Buy waits side' : 'Sell waits side', { price: at(refused.price) }), fixes);
+    case 'only_closes':
+      return alone(t(refused.held === 'long' ? 'Only closes long' : 'Only closes short'));
     case 'too_close':
       return alone(t('Too close', { distance: at(refused.distance) }), fixes);
     case 'liquidation':

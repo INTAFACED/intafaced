@@ -10,7 +10,7 @@ const COINS = new Map([
 const SAVED = [
   { word: 'scalp', line: 'long btc risk $200 stop 1% target 2r' },
   { word: 'share', line: 'short btc risk 1% stop 2%' },
-  { word: 'coins', line: 'long 0.5 btc stop 3%' },
+  { word: 'sized', line: 'long 0.5 btc stop 3%' },
   { word: 'level', line: 'long btc risk $200 stop 57000' },
   { word: 'here', line: 'long risk $50 stop 1%' },
   { word: 'halve', line: 'close half btc and stop to entry' },
@@ -31,7 +31,7 @@ describe('a saved word', () => {
     ['scalp eth 2%', 'long eth risk 2% stop 1% target 2r'],
     ['share 2', 'short btc risk 2% stop 2%'],
     ['share $300', 'short btc risk $300 stop 2%'],
-    ['coins eth 2', 'long 2 eth stop 3%'],
+    ['sized eth 2', 'long 2 eth stop 3%'],
     ['level 300', 'long btc risk $300 stop 57000'],
     ['here eth 75', 'long risk $75 stop 1% eth'],
     ['halve eth', 'close half eth and stop to entry'],
@@ -42,7 +42,7 @@ describe('a saved word', () => {
   // Catches: a price for one market carried to another, or a word it does not know dropped from an order; both leave an order that reads.
   it.each([
     ['level eth', { why: 'prices', market: 'btc' }],
-    ['scalp eth stop 3%', { why: 'extra', said: 'stop 3%' }],
+    ['scalp eth stop 3%', { why: 'extra', said: 'stop' }],
     ['scalp eth 500 now5', { why: 'extra', said: 'now5' }],
     ['halve 500', { why: 'extra', said: '500' }],
   ])('“%s” fills in nothing', (text, refused) => {

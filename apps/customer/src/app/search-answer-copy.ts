@@ -136,6 +136,8 @@ export const searchAnswerCopy = defineCopy('customer.search-answers', {
   'Short target side': 'A short’s target goes below {price}.',
   'Buy waits side': 'The price is {price} now. An order to buy waits below it.',
   'Sell waits side': 'The price is {price} now. An order to sell waits above it.',
+  'Only closes long': 'This only shrinks the long you hold, so a stop or a target has nothing to protect. Leave them out.',
+  'Only closes short': 'This only shrinks the short you hold, so a stop or a target has nothing to protect. Leave them out.',
   'Too close': 'Fees would take over half your risk. Move the stop at least {distance} away.',
   'Liquidation first': 'Liquidation comes first, at {price}.',
   'Smallest size': 'The smallest order here is {size} {symbol}.',

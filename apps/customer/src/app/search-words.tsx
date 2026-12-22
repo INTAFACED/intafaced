@@ -1,5 +1,5 @@
 import { Key, TextField, type IconName } from '@intafaced/ui/app';
-import type { DeskSettingsValue, DeskWord } from '@intafaced/contracts/desk-settings-preferences';
+import { DESK_WORDS_MAX, type DeskSettingsValue, type DeskWord } from '@intafaced/contracts/desk-settings-preferences';
 import { useRef, useState, type ReactNode } from 'react';
 import { keptSettings, notSavedKey, type Kept } from '../features/trade/screen/perps/desk-settings';
 import { perpsSettingsCopy } from '../features/trade/screen/perps/settings-copy';
@@ -43,11 +43,13 @@ export function useSavedWords({
   coins,
   query,
   type,
+  focus,
 }: {
   kept: KeptWords | null;
   coins: CoinWords;
   query: string;
   type: (text: string) => void;
+  focus: () => void;
 }) {
   const { t } = searchWordCopy.useCopy();
   const settings = perpsSettingsCopy.useCopy();
@@ -56,19 +58,24 @@ export function useSavedWords({
   const saved = savedIn(kept);
   const turnTo = (next: Omit<Extract<Page, { show: 'form' }>, 'on'> | Omit<Extract<Page, { show: 'remove' }>, 'on'>) =>
     setPage({ ...next, on: query });
-  const back = () => {
-    setPage(null);
-    type(query);
+  const say = (text: string | null) => {
+    setPage(text === null ? null : { on: query, show: 'said', text });
+    focus();
   };
-  const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue, done: string | null): Promise<void> => {
+  const back = () => say(null);
+  const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue): Promise<string | null> => {
     const written = await kept?.change(update);
-    if (!written) return;
-    setPage(
-      written.ok && done === null
-        ? null
-        : { on: query, show: 'said', text: written.ok ? (done ?? '') : settings.t(notSavedKey(written.code)) },
-    );
-    type(query);
+    return !written || written.ok ? null : settings.t(notSavedKey(written.code));
+  };
+  const save = async (draft: WordDraft, example: string): Promise<string | null> => {
+    let taken = false;
+    const failed = await write((value) => {
+      taken = (value.words ?? []).some((one) => one.word === draft.word && draft.word !== draft.was);
+      return taken ? value : withWord(value, draft);
+    });
+    if (taken) return t('Refused saved', { word: draft.word });
+    if (failed === null) say(t('Word saved', { line: example }));
+    return failed;
   };
   const edit = (word: string, line: string, asks: Asks) => turnTo({ show: 'form', draft: { word, line, was: word }, asks });
 
@@ -110,7 +117,7 @@ export function useSavedWords({
               hint: '',
               icon: 'ban',
               go: t('Remove'),
-              run: () => void write((value) => withoutWord(value, removing), null),
+              run: () => void write((value) => withoutWord(value, removing)).then(say),
             },
           ]
         : listing
@@ -120,7 +127,7 @@ export function useSavedWords({
       typed.length < 2 ? [] : saved.filter((one) => one.word.startsWith(typed.toLowerCase())).map(rowOf),
     command: { key: LIST, label: LIST, hint: t('Your words'), icon: 'spark', go: t('Open'), run: () => type(LIST) } satisfies WordRow,
     savable: (line: TypedLine): RowAction[] =>
-      kept && lineReads(line.text, coins)
+      (kept?.record.status === 'ready' || kept?.record.status === 'signed-out') && lineReads(line.text, coins)
         ? [
             {
               key: 'save-word',
@@ -159,7 +166,7 @@ export function useSavedWords({
           coins={coins}
           back={back}
           refusalOf={(draft) => wordRefusal(draft, saved, coins)}
-          save={(draft, example) => write((value) => withWord(value, draft), t('Word saved', { line: example }))}
+          save={save}
         />
       ) : null,
   };
@@ -183,20 +190,21 @@ function WordForm({
   coins: CoinWords;
   back: () => void;
   refusalOf: (draft: WordDraft) => ReturnType<typeof wordRefusal>;
-  save: (draft: WordDraft, example: string) => Promise<void>;
+  save: (draft: WordDraft, example: string) => Promise<string | null>;
 }) {
   const { t } = searchWordCopy.useCopy();
   const [word, setWord] = useState(draft.word);
   const [line, setLine] = useState(draft.line);
   const [pressed, setPressed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const box = useRef<HTMLFormElement>(null);
   useWhenSet(box, (form) => form.current?.querySelector('input')?.select());
   const typed = { ...draft, word: word.trim().toLowerCase(), line: line.trim() };
   const refused = typed.word || pressed ? refusalOf(typed) : null;
   const reads = lineReads(typed.line, coins);
   const says = refused && !(refused === 'shape' && !pressed) ? refused : null;
-  const problem = says ? t(`Refused ${says}`, { word: typed.word, count: '50' }) : reads ? null : t('Line unread');
+  const problem = says ? t(`Refused ${says}`, { word: typed.word, most: String(DESK_WORDS_MAX) }) : reads ? failed : t('Line unread');
   const parts = changesIn(typed.line, coins);
   const example = exampleOf({ ...typed, word: typed.word || 'scalp' }, coins);
   return (
@@ -210,7 +218,10 @@ function WordForm({
         setPressed(true);
         if (saving || refusalOf(typed) || !reads) return;
         setSaving(true);
-        void save(typed, example);
+        void save(typed, example).then((problem) => {
+          setFailed(problem);
+          setSaving(false);
+        });
       }}
     >
       {asks === 'name' ? (
@@ -243,11 +254,11 @@ function WordForm({
       <p className="finder-word__problem" role="alert">
         {problem}
       </p>
-      <div className="finder-keys">
+      <div className="finder-word__keys">
         <Key variant="quiet" data-finder-back="" onPress={back}>
           {t('Back')}
         </Key>
-        <Key variant="grey" type="submit" disabled={saving}>
+        <Key variant="lime" type="submit" disabled={saving}>
           {t('Save word')} <kbd className="finder-kbd">↵</kbd>
         </Key>
       </div>
