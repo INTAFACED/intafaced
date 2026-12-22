@@ -5,6 +5,8 @@
 #
 # Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set.
 #
+#   journey-shard.sh stack "<journey files>"     prints `own` when every one brings up a stack of its own (a `// Stack: own`
+#                                                line), so none is started beside it, else `shared`
 #   journey-shard.sh custody "<journey files>"   prints the switch launch-custody.mjs gives those files (on or off)
 #   journey-shard.sh start                       starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS)
 #   journey-shard.sh markets                     opens the TEST markets; history unless the shard's files read no past
@@ -19,6 +21,13 @@ export LOCAL_STACK_CODE_REACH=off
 custody_now() { node tooling/scripts/local-test-stack.mjs custody; }
 
 case "${1:-}" in
+  stack)
+    for file in ${2:?journey files}; do
+      grep -qx '// Stack: own' "apps/customer/tests/real-app/$file" || { echo shared; exit 0; }
+    done
+    echo own
+    ;;
+
   custody) node tooling/scripts/launch-custody.mjs --files "${2:?journey files}" ;;
 
   start)
@@ -96,7 +105,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "usage: journey-shard.sh custody|start|markets|content|first-trade|journeys" >&2
+    echo "usage: journey-shard.sh stack|custody|start|markets|content|first-trade|journeys" >&2
     exit 2
     ;;
 esac

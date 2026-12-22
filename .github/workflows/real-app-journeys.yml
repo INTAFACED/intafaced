@@ -179,6 +179,7 @@ jobs:
         run: |
           id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
           { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+          echo "console=real-app-journeys-console-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -249,7 +250,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/stack-console
-          key: real-app-journeys-console-${{ github.run_id }}
+          key: ${{ steps.bins-key.outputs.console }}
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
@@ -293,14 +294,17 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: This shard's custody switch
+      - name: What this shard needs
+        id: shard
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           custody=$(bash tooling/ci/journey-shard.sh custody "$files")
-          echo "custody $custody (tooling/scripts/launch-custody.mjs)"
+          echo "stack $stack, custody $custody (tooling/scripts/launch-custody.mjs)"
+          { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
           echo "LOCAL_STACK_TEST_MARKETS=$custody" >> "$GITHUB_ENV"
 
@@ -337,7 +341,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/stack-console
-          key: real-app-journeys-console-${{ github.run_id }}
+          key: ${{ steps.shard.outputs.console }}
       - name: Take the founder console's build
         if: steps.console.outputs.cache-hit == 'true'
         continue-on-error: true
@@ -349,18 +353,22 @@ jobs:
           rm -rf "$RUNNER_TEMP/stack-console"
 
       - name: Start the local test stack (TEST funds only)
+        if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh start
 
       - name: Open the TEST markets, write TEST chart history, start the TEST market maker
+        if: steps.shard.outputs.stack == 'shared'
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: bash tooling/ci/journey-shard.sh markets
 
       - name: Load the TEST content
+        if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh content
 
       - name: Wait for the first BTC/USDT trade
+        if: steps.shard.outputs.stack == 'shared'
         run: bash tooling/ci/journey-shard.sh first-trade
 
       - name: Journeys in the running app (this shard)
@@ -385,7 +393,7 @@ jobs:
           exit "$code"
 
       - name: No Content-Security-Policy violation (the production policy)
-        if: success() || failure()
+        if: (success() || failure()) && steps.shard.outputs.stack == 'shared'
         run: node tooling/scripts/local-test-stack.mjs csp-report --fail
 
       - name: Keep the shard's report
