@@ -104,7 +104,7 @@ interface LayoutsView {
   aside: readonly SetAside[];
 }
 
-const retriesByItself = (problem: NonNullable<LayoutsView['problem']>) =>
+export const retriesByItself = (problem: NonNullable<LayoutsView['problem']>) =>
   problem.kind === 'unread' || !NOT_WORTH_RETRYING.has(problem.code);
 
 export interface LayoutsBook {

@@ -22,14 +22,16 @@ const inMenu = async (page, name, item) => {
 
 function account() {
   const preferences = demoPreferences();
-  return (page) => async () =>
+  const answers = (page) => async () =>
     page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
       const r = route.request();
+      if (answers.down && r.method() === 'POST') return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
       const told = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW, preferences });
       return told
         ? route.fulfill({ status: told.status, contentType: 'application/json', body: JSON.stringify(told.json) })
         : route.fallback();
     });
+  return Object.assign(answers, { down: false });
 }
 
 async function reload(page) {
@@ -74,8 +76,21 @@ test('desk at 1440x900: a layout tab is dragged to a new place, Escape puts it b
   await expect(tab(page, third)).toBeFocused();
   await expect(page.getByText(`${third}, layout 1 of ${3 + rest.length}`)).toBeAttached();
 
+  for (let more = 0; more < 5; more += 1) {
+    await page.getByTestId('perps-layout-add').click();
+    await page.getByTestId('perps-preset-scratch').click();
+  }
+  await expect(tab(page, 'New layout 5')).toHaveAttribute('aria-current', 'true');
+  await expect(tab(page, third)).toBeHidden();
+  await tab(page, 'New layout 5').focus();
+  await page.keyboard.press('Home');
+  await expect(tab(page, third)).toBeFocused();
+  await expect(tab(page, third)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('End');
+  await expect(tab(page, 'New layout 5')).toBeFocused();
+
   await reload(page);
-  await expect.poll(() => names(page)).toEqual([third, first, second, ...rest]);
+  await expect.poll(async () => (await names(page)).slice(0, 3 + rest.length)).toEqual([third, first, second, ...rest]);
 });
 
 test('desk at 1440x900: a chosen icon stays with its layout, and a deleted layout comes back where it was with Undo or the undo keys', async ({
@@ -166,4 +181,24 @@ test('desk at 1440x900: the scalping template opens on a one-minute chart with a
   await expect(shown(page)).toHaveText('Scalping');
   await expect(shown(page).locator('.lucide-zap')).toBeVisible();
   await expect.poll(async () => (await ladder.boundingBox()).width).toBeGreaterThan(before + 20);
+});
+
+test('desk at 1440x900: a save the account doesn’t take says so without moving the desk, and goes through by itself once the account answers', async ({
+  page,
+}) => {
+  const answers = account();
+  await open(page, answers);
+  const all = await names(page);
+  const chart = page.locator('.sm-cell[data-kind="chart"]').first();
+  const before = await chart.boundingBox();
+  answers.down = true;
+  await inMenu(page, all[0], 'Move right');
+  await expect.poll(() => names(page)).toEqual([all[1], all[0], ...all.slice(2)]);
+  const notice = page.getByTestId('perps-layouts-problem');
+  await expect(notice).toContainText('not in your account yet');
+  expect(await chart.boundingBox()).toEqual(before);
+  answers.down = false;
+  await expect(notice).toHaveCount(0, { timeout: 20_000 });
+  await reload(page);
+  await expect.poll(() => names(page)).toEqual([all[1], all[0], ...all.slice(2)]);
 });
