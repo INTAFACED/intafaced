@@ -2,7 +2,7 @@
 // The merge seal: main's own copy of this file says whether a pull request's newest commit may merge. It passes only when
 //   1. CI ran every job the change needs, and none of its jobs is red;
 //   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
-//   3. the critical journeys it touches, and every step its title claims, are no redder than main's;
+//   3. the browser walks it needs (journey-pick.mjs) are no redder than main's, and every step its title claims passes;
 //   4. main hasn't moved in the code it changes since it was tested;
 //   5. no workflow on it asks for the right to write checks, and the factory switch says run.
 // The verdict is a check run of the seal's own GitHub App, the only one the branch rules accept, so nothing a pull request
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { classify, MONEY_SCREENS, reachesLook, SHARD_COUNT } from './ci-affected.mjs';
 import { switchProblem } from './factory-switch.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
-import { claimedSteps, JOURNEY_TEST, journeyOf, journeysRun, pickJourneys } from './journey-pick.mjs';
+import { claimedSteps, everyWalk, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
 import { runJobs } from './run-jobs.mjs';
@@ -37,7 +37,7 @@ const newest = (runs) => [...(runs ?? [])].sort((a, b) => b.id - a.id)[0] ?? nul
 const GREEN = new Set(['success', 'skipped', 'neutral']);
 export const TOOLING_SHARDS = 4;
 
-export function judgeCi({ run, jobs, files }) {
+export function judgeCi({ run, jobs, files, every = everyWalk() }) {
   if (!run) return waiting('CI has not started on this commit');
   if (run.status !== 'completed') return waiting('CI is still running');
   const results = new Map();
@@ -57,7 +57,8 @@ export function judgeCi({ run, jobs, files }) {
     for (let i = 1; i <= width; i++) if (results.get(`Tests (${i}/${width})`) !== 'success') missing.push(`Tests (${i}/${width})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
   if ((files === null || reachesLook(files)) && !ran(/^Look\b/)) missing.push('Look');
-  if ((files === null || files.some((f) => MONEY_SCREENS.test(f))) && !ran(/^Money rooms \(/)) missing.push('Money rooms');
+  // The mocked browser checks run on main, and here only while every walk does.
+  if (every && (files === null || files.some((f) => MONEY_SCREENS.test(f))) && !ran(/^Money rooms \(/)) missing.push('Money rooms');
   if (missing.length) return fail(`CI did not run what this change needs (${list(missing)}): merge main and push`);
   return pass('CI ran every job this change needs, all green');
 }
@@ -90,19 +91,33 @@ export function judgeReview({ attempts, files }) {
     : waiting('the CI review has not started');
 }
 
-// 3. The journeys
+// 3. The browser walks
+
+// The walk files a report holds a result of. `ran` leaves out a file whose tests carry no step number and failed.
+const filesRun = (report) => new Set([...(report.ran ?? []), ...(report.stepless ?? []).map((t) => t.file)]);
+
+// The failing tests that carry no step number, which the verdict on steps never sees.
+export const steplessReds = (report, files) =>
+  (report.stepless ?? [])
+    .filter((t) => files.includes(t.file) && ['failed', 'skipped'].includes(t.state))
+    .map(({ file, title, state, why }) => ({
+      step: `${[...journeysRun([file])][0]}#test ${file} › ${title}`,
+      why: why || state,
+      money: true,
+      kind: state,
+    }));
 
 // A step red here that main's own run has red in the same way is main's: this change adds no failure of its own
 // (project-state decision PR #4578). `mainRed`: main's own reds, step to state. That doesn't excuse a step whose entry on the
 // launch list this change edits.
 export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new Map(), edited = new Set() }) {
-  if (!picked.length) return pass('it reaches no critical journey, so its journeys run on main after the merge');
-  if (!run) return waiting('the journeys have not started on this commit');
-  if (run.status !== 'completed') return waiting('the journeys are still running');
+  if (!picked.length && !claimed.length) return pass('it touches no critical flow, so every walk runs on main after the merge');
+  if (!run) return waiting('its browser walks have not started on this commit');
+  if (run.status !== 'completed') return waiting('its browser walks are still running');
   if (!report) return fail('the journeys run ended with no report: re-run its failed jobs');
-  const ran = journeysRun(report.ran ?? []);
-  const notRun = picked.filter((j) => !ran.has(j));
-  if (notRun.length) return fail(`the journeys run left out ${list(notRun)}: re-run it`);
+  const ran = filesRun(report);
+  const notRun = picked.filter((f) => !ran.has(f));
+  if (notRun.length) return fail(`the journeys run left out ${list(notRun)}: re-run all its jobs`);
   const unproven = claimed.filter((s) => !['passed', 'flaky'].includes(report.states[s]));
   if (unproven.length)
     return fail(
@@ -111,7 +126,7 @@ export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new
   const onMain = (x) => mainRed.has(x.step) && mainRed.get(x.step) === x.kind;
   const own = red.filter((x) => edited.has(x.step) || !onMain(x));
   if (own.length) return fail(`journey steps it breaks: ${list(own.map((x) => `${x.step} (${x.why})`))}`);
-  return pass(`its ${picked.length} journeys add no failure${red.length ? `; ${red.length} red step(s) are main's own` : ''}`);
+  return pass(`its ${picked.length} walk(s) add no failure${red.length ? `; ${red.length} red step(s) are main's own` : ''}`);
 }
 
 // 4. Main since it was tested
@@ -130,15 +145,32 @@ export function areas(files) {
 }
 
 export const COMPARE_FILES_MAX = 300;
+// What changed since two commits parted. GitHub lists at most 300 files of a comparison, so after a big clean-up the two
+// whole trees are read instead: otherwise every waiting pull request would have to start again.
+export async function changedSince({ repo, base, head, get }) {
+  const c = await get(`/repos/${repo}/compare/${base}...${head}?per_page=1`);
+  if (!Array.isArray(c?.files) || !Number.isInteger(c.ahead_by)) throw new Error(`${base}...${head} could not be compared`);
+  if (c.files.length < COMPARE_FILES_MAX) return c;
+  const tree = async (ref) => {
+    const t = await get(`/repos/${repo}/git/trees/${ref}?recursive=1`);
+    if (t?.truncated !== false || !Array.isArray(t.tree)) throw new Error(`the files at ${ref} could not be listed whole`);
+    return new Map(t.tree.filter((e) => e.type !== 'tree').map((e) => [e.path, `${e.mode} ${e.sha}`]));
+  };
+  const [was, is] = await Promise.all([tree(c.merge_base_commit.sha), tree(head)]);
+  const paths = [...new Set([...was.keys(), ...is.keys()])].filter((p) => was.get(p) !== is.get(p));
+  return { ...c, files: paths.map((filename) => ({ filename })) };
+}
+
 export async function judgeStaleMain({ head, files, compare }) {
   const mine = areas(files ?? []);
   if (files && !mine.size) return pass('it changes no code that main could have moved under');
   const since = await compare(head, 'main');
   if (since.ahead_by === 0) return pass('it holds the newest main');
-  const theirs = since.files.length < COMPARE_FILES_MAX && files ? [...areas(pathsOf(since.files))] : null;
-  const crossed = theirs?.filter((a) => mine.has(a));
+  const crossed = files && [...areas(pathsOf(since.files))].filter((a) => mine.has(a));
   if (crossed && !crossed.length) return pass(`main moved ${since.ahead_by} commit(s), none in the code this change touches`);
-  return fail(`main moved ${crossed ? `in ${list(crossed, 3)}` : 'too far to compare'} since this commit was tested: merge main and push`);
+  return fail(
+    `main moved ${crossed ? `in ${list(crossed, 3)}` : 'and the files of this change could not be listed'} since this commit was tested: merge main and push`,
+  );
 }
 
 // Reading GitHub
@@ -155,11 +187,9 @@ export function reader(repo, token) {
   return {
     get,
     text: async (path, ref) => (await ask(`/repos/${repo}/contents/${path}?ref=${ref}`, 'application/vnd.github.raw+json')).text(),
-    compare: async (base, head) => {
-      const c = await get(`/repos/${repo}/compare/${base}...${head}?per_page=1`);
-      if (!Array.isArray(c?.files) || !Number.isInteger(c.ahead_by)) throw new Error(`${base}...${head} could not be compared`);
-      return c;
-    },
+    compare: (base, head) => changedSince({ repo, base, head, get }),
+    holds: async (sha, ancestor) =>
+      ['ahead', 'identical'].includes((await get(`/repos/${repo}/compare/${ancestor}...${sha}?per_page=1`)).status),
     // Every changed path, or null when GitHub can't list them whole.
     files: async (number) => {
       const all = [];
@@ -191,11 +221,11 @@ export async function mainReference({ repo, head, journeys, io, download = downl
   const read = (r) => {
     const raw = download(repo, r.id, 'report.json', true);
     const report = raw && readReport(raw);
-    const ran = report && journeysRun(report.ran);
+    const ran = report && journeysRun(filesRun(report));
     return report && [...journeys].every((j) => ran.has(j)) ? report : null;
   };
   const inHistory = [];
-  for (const r of done) if (['ahead', 'identical'].includes((await io.compare(r.head_sha, head)).status)) inHistory.push(r);
+  for (const r of done) if (await io.holds(head, r.head_sha)) inHistory.push(r);
   for (const r of [...inHistory, ...done]) {
     const main = read(r);
     if (main) return main;
@@ -214,21 +244,24 @@ export function editedEntries(mine, theirs) {
 }
 
 async function readJourneys({ repo, pull, files, io, journeys = journeysAt(ROOT) }) {
-  const picked = pickJourneys({ files: files ?? [], title: pull.title, body: pull.body });
+  const head = pull.head.sha;
+  const walks = await io.get(`/repos/${repo}/git/trees/${head}:${encodeURIComponent(JOURNEY_DIR.slice(0, -1))}`);
+  if (walks.truncated !== false) throw new Error('the walks at this commit could not be listed whole');
+  const picked = pickWalks({ files, title: pull.title, body: pull.body, here: walksIn(walks.tree.map((e) => e.path)) });
   const claimed = claimedSteps(pull);
-  if (!picked.length) return judgeJourneys({ picked, claimed });
-  const run = newest(await io.runs('real-app-journeys.yml', pull.head.sha, 'pull_request'));
+  if (!picked.length && !claimed.length) return judgeJourneys({ picked, claimed });
+  const run = newest(await io.runs('real-app-journeys.yml', head, 'pull_request'));
   const raw = run?.status === 'completed' ? downloadReport(repo, run.id, 'report.json', true) : null;
   if (!raw) return judgeJourneys({ picked, claimed, run, report: null });
   const report = readReport(raw);
   // A change to the launch list is read at this commit too: a step it adds must pass here, and one it marks as money is money.
   const changesList = files === null || files.includes(JOURNEYS_PATH);
-  const headJourneys = changesList ? JSON.parse(await io.text(JOURNEYS_PATH, pull.head.sha)) : journeys;
-  const red = judgeOwn({ newest: report, journeys, headJourneys, target: report.ran });
-  const main = red.length
-    ? await mainReference({ repo, head: pull.head.sha, journeys: new Set(red.map((x) => journeyOf(x.step))), io })
-    : null;
-  const mainRed = main ? redsOnMain(judgeOwn({ newest: main, journeys, target: main.ran })) : new Map();
+  const headJourneys = changesList ? JSON.parse(await io.text(JOURNEYS_PATH, head)) : journeys;
+  const judged = (newest, over = {}) => [...judgeOwn({ newest, journeys, target: newest.ran, ...over }), ...steplessReds(newest, picked)];
+  const red = judged(report, { headJourneys });
+  const reds = new Set(red.map((x) => journeyOf(x.step)));
+  const main = reds.size ? await mainReference({ repo, head, journeys: reds, io }) : null;
+  const mainRed = main ? redsOnMain(judged(main)) : new Map();
   return judgeJourneys({ picked, claimed, run, report, red, mainRed, edited: editedEntries(headJourneys, journeys) });
 }
 

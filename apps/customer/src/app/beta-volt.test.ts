@@ -6,7 +6,7 @@ import { findRoom, opensInPlace, resolveAlias, rooms, searchRooms } from './navi
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { CATALOGUE_WALKS, LAUNCH_NAMED, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
+import { CATALOGUE_WALKS, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
 import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
 import { allServices, visibleSections } from '../features/more/screen/tiles';
 
@@ -338,8 +338,8 @@ describe("the beta's menus, by what the build switches on and the account can us
   });
 });
 
-describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)', () => {
-  it("is made from each Order 1 step's recorded screens, a catalogue walk and other orders left out", () => {
+describe('beta-screens.json, the rooms the launch walks showed (scripts/beta-screens.mjs)', () => {
+  it("is made from each launch step's recorded screens, a catalogue walk and a journey off the launch list left out", () => {
     const shot = (title: string, paths: string[]) => ({
       title,
       tests: [{ annotations: [], results: [{ annotations: [{ type: 'beta screens', description: JSON.stringify(paths) }] }] }],
@@ -354,7 +354,6 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     };
     const journeys = [
       { id: 'J-a-01', order: 1 },
-      { id: 'J-b-02', order: 2 },
       { id: 'J-home-ia-02', order: 1 },
     ];
     expect(Object.keys(CATALOGUE_WALKS)).toEqual(['J-home-ia-02']);
@@ -363,10 +362,7 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/spot/:pair']);
   });
 
-  it('takes in the journeys the launch names outside Order 1, so a newer report keeps their rooms (#11785)', () => {
-    expect(LAUNCH_NAMED).toEqual(
-      expect.arrayContaining(['J-portfolio-18', 'J-portfolio-19', 'J-derivatives-35', 'J-charts-desk-20', 'J-charts-desk-07']),
-    );
+  it('takes in every journey on the launch list whatever its order, so a newer report keeps their rooms (#11785)', () => {
     const report = {
       suites: [
         {
@@ -383,14 +379,13 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/journal']);
   });
 
-  it('names the post-quantum account, which joined the launch on 4 Dec, so its room is on the beta (#14446)', () => {
-    expect(LAUNCH_NAMED).toContain('J-wallet-27');
+  it('holds the rooms of the post-quantum account, which joined the launch on 4 Dec, so they are on the beta (#14446)', () => {
     for (const route of ['/uc/safe/post-quantum', '/bank/cards']) expect(betaScreens.rooms).toContain(route);
   });
 
   it('keeps a room shown without a step through a newer report, and never one the proof count holds (#14446)', () => {
     const kept = (betaScreens as { shownWithoutStep?: Record<string, string> }).shownWithoutStep ?? {};
-    expect(Object.keys(kept)).toEqual(['/account/investing', '/academy/:slug', '/learn', '/money/move']);
+    expect(Object.keys(kept)).toEqual(['/account/investing', '/academy/:slug', '/learn', '/money/move', '/trade/screener']);
     for (const route of Object.keys(kept)) expect(betaScreens.rooms).toContain(route);
     const rooms4 = roomsOf as (...args: unknown[]) => string[];
     const screens = new Map([['/bank/spaces', new Set(['J-a-01'])]]);

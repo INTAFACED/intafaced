@@ -225,6 +225,7 @@ jobs:
           MAIN_BASE: ${{ steps.base.outputs.sha }}
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
         run: |
           if [ "$EVENT" = pull_request ] && [ -z "$MAIN_BASE" ]; then
             if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
@@ -1073,7 +1074,7 @@ jobs:
           DESK: ${{ needs.desk.result }}
         run: |
           [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
-          if [ "$SCREENS" != true ]; then echo "no money screen touched: nothing to check"; exit 0; fi
+          if [ "$SCREENS" != true ]; then echo "these run on main after the merge (tooling/ci/ci-affected.mjs)"; exit 0; fi
           [ "$ROOMS" = success ] && [ "$DESK" = success ] || { echo "::error::money rooms: $ROOMS; perp desk frame: $DESK"; exit 1; }
 
   order-path:

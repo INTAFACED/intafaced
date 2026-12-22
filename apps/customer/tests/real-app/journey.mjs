@@ -1,28 +1,14 @@
 import { test as base, chromium as playwrightChromium } from '@playwright/test';
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { guardPostingFreeze, postingFromHealth } from '../../../../tooling/scripts/journey-freeze-guard.mjs';
-import {
-  REACH_ATTACHMENT,
-  loadScript,
-  makeCodeReader,
-  makeLogReader,
-  makeRecorder,
-  originalAt,
-  settleCode,
-} from '../../../../tooling/scripts/journey-reach.mjs';
-import { codeReachDir, STACK_CODE_REACH_ENV } from '../../../../tooling/scripts/service-reach.mjs';
 import { makeFileContexts } from '../../../../tooling/scripts/journey-file-contexts.mjs';
-import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, pageText, takePicture } from './step-picture.mjs';
-import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, stacksWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does). Everything else is Playwright's own.
@@ -49,36 +35,18 @@ async function lift() {
   return stdout.trim().split('\n').at(-1) ?? 'lifted';
 }
 
-// What each journey file reached (tooling/scripts/journey-reach.mjs): the stack's ports and paths its Node code and its
-// pages called, and the customer app's functions its pages ran, attached to the report per test as `journey-reach`. The
-// file running now owns what is recorded; a file's own beforeAll and afterAll hooks enter it first (below).
-// The build on disk here, unless the stack serves the customer app from another folder (local-test-stack.mjs's
-// customer-dist override): then no script can be placed, and each record says so (otherDist).
-const servesOtherDist = !!process.env.LOCAL_STACK_CUSTOMER_DIST || existsSync(path.join(localStackState(), 'customer-dist.json'));
-// Which of each Node service's own files ran (service-reach.mjs, a preload the stack starts every Node service with).
-const stackCode = makeCodeReader(codeReachDir(localStackState()));
-const reach = makeRecorder({
-  root: ROOT,
-  distDir: servesOtherDist ? null : path.join(ROOT, 'apps', 'customer', 'dist'),
-  codeServices: () => stackCode.services(),
-});
-// Only main's runs feed the touched-journeys map, so a pull request's run turns the recording off (the stack's own switch).
-const recordsReach = process.env[STACK_CODE_REACH_ENV] !== 'off';
-let reachFile = 'outside-any-file';
-// What the stack's services logged they served, read from their own logs at each read below (journey-reach.mjs).
-const stackLogs = makeLogReader(path.join(localStackState(), 'logs'));
-const enterReach = (file) => {
+// The journey file running now: a file's own beforeAll and afterAll hooks enter it first (below).
+let currentFile = 'outside-any-file';
+const noteFile = (file) => {
   partnerFile(file);
-  reachFile = file;
-  reach.enter(file);
+  currentFile = file;
 };
-/** A file's first hook or test: the contexts an earlier file left open close first, read while that file still owns
- *  the records (journey-file-contexts.mjs), and then the records are this file's. */
+/** A file's first hook or test: the contexts an earlier file left open close first
+ *  (journey-file-contexts.mjs), and then this file is the one running. */
 const enterOwnFile = async (file) => {
-  if (file !== reachFile) await fileContexts.enter(file, closeContextQuietly);
-  enterReach(file);
+  if (file !== currentFile) await fileContexts.enter(file, closeContextQuietly);
+  noteFile(file);
 };
-const readLogs = () => noted(() => reach.served(stackLogs.read(), reachFile));
 const noted = (fn) => {
   try {
     fn();
@@ -96,7 +64,6 @@ globalThis.fetch = (input, init) => {
   } catch {
     /* recording never stops a request */
   }
-  noted(() => reach.request(reachFile, typeof input === 'string' ? input : (input?.url ?? String(input)), init?.method ?? input?.method));
   // The TEST partner bank's starts this file made, sent again first after a svc-bank restart, and each new one noted
   // (partner-start.mjs).
   const send = async () => {
@@ -107,131 +74,6 @@ globalThis.fetch = (input, init) => {
   const due = beforeRequest(nodeFetch);
   return due ? due.then(send) : send();
 };
-
-/**
- * Each page's coverage of the customer app: Chromium's precise coverage with call counts, started before the page's
- * first navigation and read without a gap at every test's end and before the page or its context closes (CDP
- * Profiler.takePreciseCoverage reads and resets the counts). A page the app opened by itself (a popup) starts counting
- * only once it is seen, so one that asked the customer app for anything before then (its URL, or a request seen for it,
- * askedEarly) may have run customer code no count holds; it, and a page that closed or lost its session before it was
- * read, can't be read whole: each marks the record incomplete, which the map reads as reaching every source. A popup
- * that asked the customer app for nothing first ran none of its code before its count began (only the customer app's
- * scripts are placed), so it marks nothing. (Failure it prevents: J-merchant-02 and J-merchant-02-payouts open a
- * founder console file as a blob: tab, and every record of theirs was incomplete (popup) in all three main runs the
- * touched-journeys map was built from on 22 Nov 2026, 44964720047, 44960297816 and 44959368996, so every pull request ran
- * them.)
- */
-const covered = new Map(); // page -> { cdp, gone, started }
-const askedEarly = new WeakSet(); // pages that asked the customer app for something before their coverage started
-async function startCoverage(page, { opened = false } = {}) {
-  if (!recordsReach || covered.has(page)) return;
-  const entry = { cdp: null, gone: false };
-  covered.set(page, entry);
-  page.on('close', () => {
-    if (!entry.gone) reach.incomplete(reachFile, 'closed');
-    covered.delete(page);
-  });
-  try {
-    entry.cdp = await page.context().newCDPSession(page);
-    await entry.cdp.send('Profiler.enable');
-    await entry.cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
-    entry.cdp.on('close', () => {
-      if (!entry.gone) reach.incomplete(reachFile, 'detached');
-    });
-    entry.started = true;
-    if (opened && (askedEarly.has(page) || reach.servesCustomer(page.url()))) reach.incomplete(reachFile, 'popup');
-  } catch {
-    reach.incomplete(reachFile, 'noStart');
-  }
-  page.on('websocket', (ws) => noted(() => reach.request(reachFile, ws.url(), 'WS')));
-}
-/** A built script's offset as its source file and line; its own address where the build has no map for it. */
-function sourceOf(url, offset) {
-  if (!URL.canParse(url)) return 'no address';
-  const script = loadScript({ distDir: path.join(ROOT, 'apps', 'customer', 'dist'), scriptPath: new URL(url).pathname });
-  const at = script.lines ? originalAt(script, offset) : null;
-  return at ? `${at.source}:${at.line}` : `${new URL(url).pathname}:${offset}`;
-}
-async function readCoverage(page, { last = false } = {}) {
-  const entry = covered.get(page);
-  // A page that once gave no answer is frozen: it is not asked again, so each later close costs nothing.
-  if (!entry?.cdp || entry.stuck) return;
-  try {
-    reach.coverage(reachFile, await takeCoverage(entry.cdp));
-  } catch (error) {
-    if (!entry.gone) reach.incomplete(reachFile, 'noRead');
-    if (error?.stuck) {
-      entry.stuck = true;
-      // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
-      // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which,
-      // over the time the script is given to stop, a new session says whether the browser or the page stopped answering,
-      // and their stacks say what they wait on.
-      const before = await processSampleOf(page);
-      let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
-      if (ran.startsWith('its script did not stop')) {
-        ran += `; ${await processesOf(page, before)}`;
-        ran += `; ${await sidesAnswering(() => page.context().newCDPSession(page)).catch((e) => `a new session not opened: ${e.message}`)}`;
-        // Each process's stacks name what its kernel wait (futex_do_wait) waits on, in this Chromium's own offsets.
-        if (before.list)
-          ran += `; Chromium ${page.context().browser()?.version()}; ${await stacksWhileStuck(before.list).catch((e) => `stacks not read: ${e.message}`)}`;
-      }
-      console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
-      if (!last) await page.close().catch(() => {});
-    }
-  }
-  if (last) entry.gone = true;
-}
-/** The browser's processes while a page is frozen outside its script (coverage-read.mjs processesWhileStuck). */
-const browserSessions = new WeakMap(); // browser -> its CDP session
-function browserSessionOf(page) {
-  const browser = page.context().browser();
-  if (!browser) throw new Error('no browser');
-  if (!browserSessions.has(browser)) browserSessions.set(browser, browser.newBrowserCDPSession());
-  return browserSessions.get(browser);
-}
-async function processSampleOf(page) {
-  try {
-    return await processSample(await browserSessionOf(page));
-  } catch (error) {
-    return { error };
-  }
-}
-async function processesOf(page, before) {
-  try {
-    if (before.error) throw before.error;
-    return `processes ${await processesWhileStuck(await browserSessionOf(page), before)}`;
-  } catch (error) {
-    return `processes not read: ${error?.message ?? error}`;
-  }
-}
-const readAll = (pages, opts) => Promise.all(pages.map((p) => readCoverage(p, opts)));
-
-/**
- * Playwright's API requests (page.request and context.request, the `request` fixture, playwright.request.newContext)
- * fire no context `request` event and skip Node's fetch: get, post and the rest all go through the instance's `fetch`,
- * which records the URL it was given (when whole) and the URL the response came from.
- */
-const watchedApi = new WeakSet();
-function watchApi(api) {
-  if (!api || typeof api.fetch !== 'function' || watchedApi.has(api)) return api;
-  watchedApi.add(api);
-  const fetchApi = api.fetch.bind(api);
-  api.fetch = async (urlOrRequest, options = {}) => {
-    const given = typeof urlOrRequest === 'string' ? urlOrRequest : urlOrRequest?.url?.();
-    const m = options?.method ?? (typeof urlOrRequest === 'string' ? undefined : urlOrRequest?.method?.()) ?? 'GET';
-    noted(() => reach.request(reachFile, given, m));
-    const response = await fetchApi(urlOrRequest, options);
-    noted(() => reach.request(reachFile, response.url(), m));
-    return response;
-  };
-  return api;
-}
-function watchApiMaker(apiRequest) {
-  if (!apiRequest || watchedApi.has(apiRequest)) return;
-  watchedApi.add(apiRequest);
-  const newContext = apiRequest.newContext.bind(apiRequest);
-  apiRequest.newContext = async (...args) => watchApi(await newContext(...args));
-}
 
 // Each context belongs to the journey file whose test or hook opened it (tooling/scripts/journey-file-contexts.mjs).
 const fileContexts = makeFileContexts();
@@ -244,57 +86,23 @@ const runningFile = () => {
   }
 };
 
-const creating = new WeakMap(); // context -> pages being made by our own newPage, not opened by the app
 const watched = new WeakSet();
 function watchContext(context) {
   if (watched.has(context)) return context;
   watched.add(context);
   noted(() => fileContexts.opened(context, runningFile()));
-  noted(() => watchApi(context.request));
   context.on('request', (req) => {
     recordSignIn(req.url(), req.postData() ?? undefined);
-    noted(() => reach.request(reachFile, req.url(), req.method()));
-    noted(() => {
-      if (!reach.servesCustomer(req.url())) return;
-      const page = req.frame().page(); // throws for a service worker's request, which no page made
-      if (!covered.get(page)?.started) askedEarly.add(page);
-    });
   });
-  context.on('page', (page) => {
-    if (!(creating.get(context) > 0)) void startCoverage(page, { opened: true });
-  });
-  const newPage = context.newPage.bind(context);
-  context.newPage = async (...args) => {
-    creating.set(context, (creating.get(context) ?? 0) + 1);
-    let page;
-    try {
-      page = await newPage(...args);
-    } finally {
-      creating.set(context, creating.get(context) - 1);
-    }
-    await startCoverage(page);
-    const close = page.close.bind(page);
-    page.close = async (...a) => {
-      await readCoverage(page, { last: true });
-      return close(...a);
-    };
-    return page;
-  };
-  const closeContext = context.close.bind(context);
-  context.close = async (...a) => {
-    await readAll(context.pages(), { last: true });
-    return closeContext(...a);
-  };
   return context;
 }
 const watchSignIns = watchContext;
 
-/** Every context of a browser reports its sign-ins and its reach: its own newContext and newPage, and its close. */
+/** Every context of a browser reports its sign-ins: its own newContext and newPage. */
 function watchBrowser(browser) {
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (...args) => watchContext(await newContext(...args));
-  // browser.newPage(options) is a page in a context of its own, closed with the page: made here the same way, so counting
-  // starts on about:blank, before its first navigation.
+  // browser.newPage(options) is a page in a context of its own, closed with the page: made here the same way.
   browser.newPage = async (options) => {
     const context = watchContext(await newContext(options));
     const page = await context.newPage();
@@ -304,14 +112,6 @@ function watchBrowser(browser) {
       await closeContextQuietly(context);
     };
     return page;
-  };
-  const closeBrowser = browser.close.bind(browser);
-  browser.close = async (...a) => {
-    await readAll(
-      browser.contexts().flatMap((c) => c.pages()),
-      { last: true },
-    );
-    return closeBrowser(...a);
   };
   return browser;
 }
@@ -348,14 +148,6 @@ const extended = base.extend({
   browser: [
     async ({ browser }, use) => {
       await use(watchBrowser(browser));
-    },
-    { scope: 'worker' },
-  ],
-  // The worker's API request maker (the `request` fixture and playwright.request.newContext) reports its requests too.
-  playwright: [
-    async ({ playwright }, use) => {
-      noted(() => watchApiMaker(playwright.request));
-      await use(playwright);
     },
     { scope: 'worker' },
   ],
@@ -422,29 +214,6 @@ const extended = base.extend({
       await use();
     },
     { auto: true, timeout: 150_000 },
-  ],
-  // What this test's file reached, read from every open page and attached (tooling/scripts/journey-reach.mjs). Records of
-  // other files still waiting (a file's afterAll hooks, run after its last test) are attached here too, each naming its
-  // own file. Never fails the test.
-  // It takes `context`, so it ends before the test's own context closes and reads its pages while they are open.
-  journeyReach: [
-    async ({ context }, use, testInfo) => {
-      void context;
-      await use();
-      if (!recordsReach) return;
-      try {
-        await readAll([...covered.keys()]);
-        readLogs();
-        await settleCode(stackCode, reach);
-        for (const file of reach.files()) {
-          const record = reach.take(file);
-          if (record) await testInfo.attach(REACH_ATTACHMENT, { body: JSON.stringify(record), contentType: 'application/json' });
-        }
-      } catch {
-        /* recording never fails a test */
-      }
-    },
-    { auto: true },
   ],
   // The proof reader's picture of this step in the run's report: the whole page of this test's own page, taken
   // when the test calls `await stepPicture()` (or `stepPicture(otherPage)`) at the moment the step's state is on screen,
@@ -524,45 +293,13 @@ extended.beforeAll = (...args) => {
   return beforeAll(...args, entered);
 };
 
-/** A file's afterAll hooks run after its last test: what they reach is its own, read once they end and attached from the
- *  hook itself, which Playwright reports on the file's last test. (Failure it prevents: the record waited for the next
- *  test, and a shard's last file has none, so in main's run 44964720047 all 19 files whose afterAll record never came
- *  were the last in their shard; the touched-journeys map then reads each as reaching everything, every pull request ran
- *  them, and the longest of them, J-campaigns-18 and J-cex-spot-17, each held a shard of their own and ended the run.) */
-/** The journey file (`*.pw.mjs`) whose loading registers a hook, from the call stack, or null. */
-const registeringFile = () => {
-  for (const line of String(new Error().stack).split('\n')) {
-    const m = line.match(/(file:\/\/[^\s()]+?\.pw\.mjs|\/[^\s()]+?\.pw\.mjs)/);
-    if (m) return m[1].startsWith('file:') ? fileURLToPath(m[1]) : m[1];
-  }
-  return null;
-};
+/** A file's afterAll hooks run after its last test, and what they open is still that file's. */
 const afterAll = extended.afterAll;
 extended.afterAll = (...args) => {
-  // Its records say a file's afterAll record is due, so the map can tell when it never came (journey-reach.mjs).
-  const from = registeringFile();
-  if (from) noted(() => reach.declaresAfterAll(from));
   const hook = args.pop();
-  const after = async (fixtures, testInfo) => {
-    enterReach(testInfo.file);
-    try {
-      return await hook(fixtures, testInfo);
-    } finally {
-      if (recordsReach) {
-        await readAll([...covered.keys()]).catch(() => {});
-        readLogs();
-        await settleCode(stackCode, reach);
-        reach.afterAll(testInfo.file);
-      }
-      try {
-        for (const file of reach.files()) {
-          const record = reach.take(file);
-          if (record) await testInfo.attach(REACH_ATTACHMENT, { body: JSON.stringify(record), contentType: 'application/json' });
-        }
-      } catch {
-        /* recording never fails a hook */
-      }
-    }
+  const after = (fixtures, testInfo) => {
+    noteFile(testInfo.file);
+    return hook(fixtures, testInfo);
   };
   after.toString = () => hook.toString();
   return afterAll(...args, after);

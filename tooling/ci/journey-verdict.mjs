@@ -70,21 +70,27 @@ export function testsOf(report) {
 }
 
 const RUN_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
-/** `states`: each step's. `ran`: the files that ran a step, and those without one whose tests all passed. */
+/** `states`: each step's. `ran`: the files that ran a step, and those without one whose tests all passed. `stepless`: the
+ *  tests that carry no step number, one row each. */
 export function readReport(report) {
   const states = {};
   const ran = new Set();
   const passed = new Set();
   const failed = new Set();
-  for (const { file, step, state } of testsOf(report)) {
+  const stepless = [];
+  for (const row of testsOf(report)) {
+    const { file, step, state } = row;
     if (step) {
       const had = states[step];
       states[step] = ['failed', 'flaky', 'passed'].find((s) => had === s || state === s) ?? 'skipped';
       if (file) ran.add(file);
-    } else if (RUN_FILE_NAME.test(file)) (['passed', 'flaky'].includes(state) ? passed : failed).add(file);
+    } else if (RUN_FILE_NAME.test(file)) {
+      stepless.push(row);
+      (['passed', 'flaky'].includes(state) ? passed : failed).add(file);
+    }
   }
   for (const f of passed) if (!failed.has(f)) ran.add(f);
-  return { states, ran: [...ran].sort() };
+  return { states, ran: [...ran].sort(), stepless };
 }
 
 // Every step says itself whether it is about money; one that doesn't say counts as money.
