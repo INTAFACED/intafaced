@@ -11,7 +11,7 @@ const en = {
   locked: 'Locked',
   yourCourses: 'Your courses',
   yourCoursesLead: 'The courses you are enrolled in, with what you have done so far.',
-  noCourses: 'You are not enrolled in a course. Open a course below to start.',
+  noCourses: 'You have no course. Open a course below to start.',
   nothingPublished: 'Nothing is published in the Academy.',
   nothingPublishedBody: 'Courses appear here once staff publish them.',
   academyTitle: 'The Academy',
