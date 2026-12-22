@@ -69,8 +69,9 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
   return (
     <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session">
       <p role="status" className="lt-note" data-testid="venue-session-line" data-session={line.line}>
-        {line.line === 'none' ? null : `${notRunningText(line.line, session.current, t)} `}
-        {t('Session offer', { count: TRADING_SESSION_HOURS })}
+        {line.line === 'none'
+          ? t('Session offer', { count: TRADING_SESSION_HOURS })
+          : `${line.line === 'elsewhere' ? t('Session left this tab') : notRunningText(line.line, session.current, t)} ${t('Session offer', { count: TRADING_SESSION_HOURS })}`}
       </p>
       <Button size="sm" disabled={busy !== null} onClick={() => void start()} data-testid="venue-session-start">
         {busy === 'start' ? t('Session starting') : t('Session start')}
