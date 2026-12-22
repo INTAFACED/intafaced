@@ -1,4 +1,5 @@
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
+import { intervalMs } from '../../../../shared/chart-intervals';
 import { stamp } from '../../../../shared/time';
 import { fractionDigits } from '../../../../data/decimal';
 import type { Candle, Loadable } from '../../../../data/types';
@@ -227,7 +228,7 @@ function fundingStudy(study: StudyInstance, ctx: StudyContext, traced: Traced): 
       : feed.result;
   const { rows, perpetual, intervalSeconds } = feed.data;
   if (rows.length === 0) return refuse('notServed', { series: 'Funding rate', symbol: ctx.symbol });
-  const stepMs = TIMEFRAME_MS[ctx.interval];
+  const stepMs = intervalMs(ctx.interval);
   const digits = Math.max(2, Math.max(...rows.map((r) => fractionOf(r.rate))) - 2);
   const closedBy = ctx.replayEnd ?? Number.POSITIVE_INFINITY;
   const values: Maybe[] = ctx.bars.map((bar) => {
@@ -322,7 +323,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
   }
   if (bars.length === 0 && study.kind === 'volume') return refuse('noVolume');
   if (bars.length === 0) return refuse('noBars');
-  const stepMs = TIMEFRAME_MS[interval];
+  const stepMs = intervalMs(interval);
   const stepSec = stepMs / 1000;
   const digits = fractionDigits(ctx.tickSize);
   const lotDigits = fractionDigits(ctx.lotSize);
@@ -429,7 +430,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       if (src === null) return refuse('badInput', { field: 'source' });
       const htf = readInterval(i.interval);
       if (htf === null) return refuse('enterInterval');
-      const htfStep = TIMEFRAME_MS[htf];
+      const htfStep = intervalMs(htf);
       if (htfStep <= stepMs) return refuse('htfNotCoarser', { interval: htf });
       const feed = feedOf(ctx.higher[study.id], 'noHigherBars');
       if (!feed.ok) return feed.result;

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import {
   streamedMarksDown,
   tellStreamedMarks,
@@ -11,7 +11,7 @@ import {
 import { useWhenSet } from '../../../shared/outside';
 import { useRunning } from '../../../shared/running';
 import type { VenueMarket } from '../venue-api';
-import { useVenueRead, watchLive, type SharedRead } from './shared-read';
+import { useVenueRead, VenueReadContext, watchLive, type SharedRead } from './shared-read';
 import { useVenueApi } from './venue-words';
 
 const LISTING_EVERY_MS = 5_000;
@@ -22,10 +22,10 @@ const marksOf = (listing: readonly VenueMarket[]): VenueMarks =>
 
 let desks = 0;
 let stopStream: () => void = () => undefined;
-const DESK_MARKS = {
+const deskMarks = (streams: boolean) => ({
   start: () => {
     desks += 1;
-    if (desks > 1) return;
+    if (desks > 1 || !streams) return;
     stopStream = watchLive(
       { ch: 'marks' },
       { update: (told) => (told.ch === 'marks' ? tellStreamedMarks(told) : undefined), down: streamedMarksDown },
@@ -35,9 +35,12 @@ const DESK_MARKS = {
     desks -= 1;
     if (desks > 0) return;
     stopStream();
+    stopStream = () => undefined;
     tellVenueMarks(null);
   },
-};
+});
+const STREAMED = deskMarks(true);
+const READ_ONLY = deskMarks(false);
 
 const tellRead = (told: VenueMarks | 'unread' | null) => {
   if (told === 'unread') venueMarksUnread();
@@ -82,7 +85,7 @@ export function useLiveListing(): LiveListing {
   const kept = last.current;
   const listed = read.data?.value ?? (kept && read.failure ? kept.map(withoutFigures) : null);
   const listing = useMemo(() => (listed && streaming ? atMarks(listed, marks) : listed), [listed, streaming, marks]);
-  useRunning(DESK_MARKS);
+  useRunning(useContext(VenueReadContext) ? READ_ONLY : STREAMED);
   useWhenSet(
     useMemo(() => (read.data ? marksOf(read.data.value) : read.failure ? 'unread' : null), [read.data, read.failure]),
     tellRead,

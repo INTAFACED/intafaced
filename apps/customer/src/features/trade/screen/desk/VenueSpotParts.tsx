@@ -234,9 +234,10 @@ interface SpotTicketKeys {
   worstOf: (side: VenueSide) => string | null;
   fill: (side: VenueSide, fill: TicketFill) => boolean;
   focus: () => void;
+  size: (at: number) => void;
 }
 
-function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus }: SpotTicketKeys): {
+function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fill: fillTicket, focus, size }: SpotTicketKeys): {
   keys: DeskKeys;
   toTicket: (side: VenueSide, fill?: TicketFill) => boolean;
 } {
@@ -256,6 +257,10 @@ function spotKeys({ openTicket, on, offeredTypes, bestBid, bestAsk, worstOf, fil
     focusSize: () => {
       needTicket();
       focus();
+    },
+    sizeKey: (at) => {
+      needTicket();
+      size(at);
     },
     holdFlatten: () => undefined,
     letGoFlatten: () => undefined,
