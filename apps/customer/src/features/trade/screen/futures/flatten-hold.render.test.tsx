@@ -16,10 +16,12 @@ const venueReads = {
   orders: [] as unknown[],
   byClientId: null as unknown,
   protections: [] as unknown[],
+  silent: false,
   asOf: '2026-11-28T05:00:00.000Z',
 };
+const unread = { ok: false, reason: 'unreachable', message: 'TEST venue silent' } as const;
 const venueApiProps = {
-  positions: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
+  positions: () => Promise.resolve(venueReads.silent ? unread : { ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
   openOrders: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.orders } }),
   orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.byClientId } }),
   protections: () => Promise.resolve({ ok: true, data: { protections: venueReads.protections } }),
@@ -93,6 +95,7 @@ beforeEach(() => {
   venueReads.orders = [];
   venueReads.byClientId = null;
   venueReads.protections = [];
+  venueReads.silent = false;
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -579,18 +582,31 @@ describe('one review before a flatten sends (project-state decision PR #5078)', 
     expect(closes(run)).toEqual([expect.objectContaining({ symbol: 'BTC-PERP', amount: '0.8' })]);
   });
 
-  // Catches: a worst price worked out from an old mark being sent minutes later.
-  it('a review older than 30 seconds refuses and shows the worst price from the mark now', async () => {
+  // Catches: a worst price worked out from an old mark being sent minutes later, or a review that calls its own age a change.
+  it('a review left open works out the worst price from the mark now, says no change, and one Confirm closes once', async () => {
     const run = vi.fn<RunAction>(async () => ((venueReads.positions = []), filled));
     render(run, [position('BTC-PERP', 'long', '0.5')]);
     await hold();
-    await pass(30_000);
+    expect(line('BTC-PERP', 'worst-price')).toBe('54000');
     venueReads.positions = [{ ...position('BTC-PERP', 'long', '0.5'), markPrice: '50000' }];
-    await confirm();
+    await pass(30_000);
     expect(run).not.toHaveBeenCalled();
     expect(line('BTC-PERP', 'worst-price')).toBe('45000');
+    expect(review()?.querySelector('[role="alert"]')).toBeNull();
     await confirm();
     expect(closes(run)).toEqual([expect.objectContaining({ price: '45000' })]);
+  });
+
+  // Catches: the only way out of a position locked behind a venue that has stopped answering reads.
+  it('a venue that goes silent while the review is open never takes Confirm away', async () => {
+    const run = vi.fn<RunAction>().mockResolvedValue(filled);
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await hold();
+    venueReads.silent = true;
+    await pass(61_000);
+    expect(review()?.querySelector('[data-testid="flatten-review-last-figures"]')).not.toBeNull();
+    await confirm();
+    expect(closes(run)).toEqual([expect.objectContaining({ symbol: 'BTC-PERP', amount: '0.5', reduceOnly: true })]);
   });
 
   // Catches: a second close signed by a double press, or by the press that opened the review still being down.

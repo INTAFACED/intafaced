@@ -23,7 +23,7 @@ let root: Root;
 let market: VenueMarket;
 
 beforeEach(async () => {
-  vi.useFakeTimers({ now: new Date(ASOF), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ now: new Date(ASOF), toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
   const perp = recorded.markets.find((m) => m.kind === 'perpetual')!;
   market = {
@@ -149,6 +149,20 @@ describe('a leverage setting', () => {
     await press('Confirm leverage');
     expect(run).not.toHaveBeenCalled();
     expect(words('send-review-problem')).toContain('nothing was sent');
+  });
+
+  // Catches: a leverage setting signed with nobody pressing, because the position closed while its review stood open and a setting that moves nothing goes without one.
+  it('left open while the position closes, it shows that and still waits for Confirm', async () => {
+    change('0.01');
+    await show(step(true));
+    await press('Sign this leverage setting');
+    change('0', '0');
+    await pass(31_000);
+    expect(run).not.toHaveBeenCalled();
+    expect(words('send-review-changed')).not.toBeNull();
+    expect(words('leverage-review-moves')).toBe('No margin moves.');
+    await press('Confirm leverage');
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   // Catches: a review with an empty line, or a made-up figure, where the venue gives no margin.
