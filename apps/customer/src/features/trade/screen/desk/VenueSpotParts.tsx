@@ -68,7 +68,7 @@ function useSpotRows(orders: SpotOrders, onTrade: () => void) {
   const only = desktop ? at : null;
   const open = saidBy(orders.account.openOrders);
   const shown = only ? keptRows(open.data, (symbol) => symbol === only.symbol) : open.data;
-  const resting = open.data ? open.data.value : [];
+  const resting = open.data?.value ?? null;
   const empty = (kind: 'orders' | 'history', none: string) => {
     if (!desktop) return undefined;
     const read = kind === 'orders' ? orders.account.openOrders : orders.account.fills;

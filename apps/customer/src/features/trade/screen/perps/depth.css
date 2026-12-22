@@ -44,6 +44,16 @@
   color: var(--ds-summit-muted);
   font-size: var(--lit-type-caption-size);
 }
+.dp > .vr-missing {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 4.75rem;
+  margin: 0;
+  line-height: 1.75rem;
+}
+.dp:has(> .vr-missing) .dp-state {
+  visibility: hidden;
+}
 .dp-state:is([data-state='stopped'], [data-state='closed']) {
   color: var(--ds-summit-link-amber);
   font-weight: 560;

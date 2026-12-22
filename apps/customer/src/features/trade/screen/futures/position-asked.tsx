@@ -32,7 +32,7 @@ export function PositionAsked({
   const account = useVenueAccount(owner, { positions: true });
   const { run } = useVenueActions(owner);
   const { failure } = account.positions;
-  const { data } = saidBy(account.positions);
+  const { data, old } = saidBy(account.positions);
   const now =
     data?.value.find((one) => one.symbol === ask.symbol && (ask.side ?? one.side) === one.side && parseAmount(one.size) > 0n) ?? null;
   const [found, setFound] = useState(now);
@@ -81,6 +81,7 @@ export function PositionAsked({
   return (
     <CloseControl
       position={position}
+      old={old}
       figuresAsOf={data?.asOf ?? null}
       market={market}
       owner={owner}
