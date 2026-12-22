@@ -1,6 +1,7 @@
 import {
   DESK_KEY_ACTIONS,
   DESK_LAYOUT_KEY_ACTIONS,
+  TICKET_SIZE_KEYS,
   boundKey,
   deskKeyHolder,
   deskKeyRefusal,
@@ -12,6 +13,7 @@ import {
 import { useContext } from 'react';
 import { currentPreferences } from '../../../../shared/preferences';
 import { typing } from '../../../../shared/typing';
+import type { VenueMarket } from '../../venue-api';
 import { DeskSettingsContext, keptSettings, type DeskSettingsValue } from './desk-settings';
 
 export { boundKey, type DeskKey, type DeskKeyAction, type DeskKeys };
@@ -36,8 +38,23 @@ export const dialogOpen = (target: EventTarget | null, doc: Document | null) => 
 
 export const deskKeysOn = () => currentPreferences().deskKeys;
 
+const TAKES_NO_LETTERS = ['checkbox', 'radio', 'range', 'button', 'submit', 'reset'];
+const OPEN_LIST = '[role="menu"], [role="listbox"], [role="combobox"][aria-expanded="true"]';
+
+const takesLetters = (target: EventTarget | null) =>
+  typing(target) && !(target instanceof HTMLInputElement && TAKES_NO_LETTERS.includes(target.type));
+
+const pickingFromList = (target: EventTarget | null) =>
+  typeof Element !== 'undefined' && target instanceof Element && target.closest(OPEN_LIST) !== null;
+
 export const keysBlocked = (e: KeyEvent, doc: Document | null) =>
-  !deskKeysOn() || e.defaultPrevented || e.ctrlKey || e.metaKey || typing(e.target) || dialogOpen(e.target, doc);
+  !deskKeysOn() ||
+  e.defaultPrevented ||
+  e.ctrlKey ||
+  e.metaKey ||
+  takesLetters(e.target) ||
+  pickingFromList(e.target) ||
+  dialogOpen(e.target, doc);
 
 const sameKey = (a: DeskKey, b: Pick<DeskKey, 'code' | 'shift' | 'alt'>) => a.code === b.code && a.shift === b.shift && a.alt === b.alt;
 
@@ -54,6 +71,17 @@ export function keyActionOf(
   });
   if (!action) return null;
   return e.repeat && !DESK_LAYOUT_KEY_ACTIONS.includes(action) ? null : action;
+}
+
+const SIZE_KEY_CODES = Array.from({ length: TICKET_SIZE_KEYS }, (_, at): DeskKey => ({ code: `Digit${at + 1}`, shift: false, alt: false }));
+
+export const freeSizeKeys = (keys: DeskKeys | undefined): readonly (DeskKey | null)[] =>
+  SIZE_KEY_CODES.map((key) => (deskKeyHolder(keys, null, key) === null ? key : null));
+
+export function sizeKeyOf(e: KeyEvent, keys: DeskKeys | undefined): number | null {
+  if (e.repeat || keysBlocked(e, typeof document === 'undefined' ? null : document)) return null;
+  const at = freeSizeKeys(keys).findIndex((key) => key !== null && sameKey(key, { code: e.code, shift: e.shiftKey, alt: e.altKey }));
+  return at < 0 ? null : at;
 }
 
 export function useBoundKeys(): DeskKeys | undefined {
@@ -92,6 +120,38 @@ export function recordedKey(e: Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey
   if (e.ctrlKey || e.metaKey) return 'modified';
   return { code: e.code, shift: e.shiftKey, alt: e.altKey };
 }
+
+export const KEY_ACTION_WORDS = {
+  buyMarket: 'Key buy market',
+  sellMarket: 'Key sell market',
+  buyLimit: 'Key buy limit',
+  sellLimit: 'Key sell limit',
+  focusSize: 'Key size',
+  flatten: 'Key flatten',
+  closePosition: 'Key close position',
+  cancelOrders: 'Key cancel orders',
+  settings: 'Key settings',
+  previousLayout: 'Key previous layout',
+  nextLayout: 'Key next layout',
+  newLayout: 'Key new layout',
+} as const satisfies Record<DeskKeyAction, string>;
+
+type MarketKeyAction = 'flatten' | 'closePosition' | 'cancelOrders';
+const ON_A_POSITION: readonly MarketKeyAction[] = ['flatten', 'closePosition', 'cancelOrders'];
+const ON_ORDERS_ONLY: readonly MarketKeyAction[] = ['cancelOrders'];
+
+export interface KeyMarket {
+  readonly symbol: string;
+  readonly acts: readonly MarketKeyAction[];
+}
+
+export const keyMarketOf = (desk: VenueMarket['kind'], { symbol, kind }: Pick<VenueMarket, 'symbol' | 'kind'>): KeyMarket => ({
+  symbol,
+  acts: kind !== desk ? [] : kind === 'perpetual' ? ON_A_POSITION : ON_ORDERS_ONLY,
+});
+
+export const isDeskKeyAction = (name: string | undefined): name is DeskKeyAction =>
+  name !== undefined && (DESK_KEY_ACTIONS as readonly string[]).includes(name);
 
 const NAMED: Record<string, string> = {
   Comma: ',',
