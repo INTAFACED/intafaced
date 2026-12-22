@@ -97,7 +97,7 @@ describe('Pay yourself when the signed withdrawal’s answer is lost', () => {
                   },
                   failure: null,
                 }}
-                networks={[{ chainId: 421614, name: 'TEST chain', data: null, unlisted: false }]}
+                networks={[{ chainId: 421614, name: 'TEST chain', data: null, unlisted: false, asked: true }]}
               />
             </TestPolledProvider>
           </TestWalletProvider>

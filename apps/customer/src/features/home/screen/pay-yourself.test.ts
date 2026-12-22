@@ -79,6 +79,7 @@ describe('Spendable now (J-bank-31)', () => {
       chainId,
       name,
       unlisted: false,
+      asked: true,
       data:
         amount === null
           ? { ok: false as const }

@@ -164,7 +164,7 @@ export function StandingFigure({ hidden, drawn, change }: { hidden: boolean; dra
       testId="home-standing"
       drawn={drawn}
       change={change}
-      holdsNothing={state === 'new'}
+      holdsNothing={state === 'new' && read.standing.standing.parts.every((part) => part.elsewhere.length === 0)}
     />
   );
 }

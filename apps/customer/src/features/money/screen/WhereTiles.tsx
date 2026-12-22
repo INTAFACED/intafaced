@@ -62,7 +62,7 @@ export function WhereTiles({
   );
   const partnerName = partner.state === 'read' ? partner.label : partnerAccount.state === 'read' ? partnerAccount.label : null;
   const held = useMemo(() => walletHoldings(wallet), [wallet]);
-  const walletMissing = held.state === 'read' ? held.missing : [];
+  const walletMissing = held.state === 'read' ? [...held.missing, ...held.elsewhere] : [];
   const walletRows = held.state === 'read' && (held.rows.length > 0 || held.missing.length === 0) ? held.rows : null;
   const outgoing = useMemo(() => pendingWithdrawals(withdrawals), [withdrawals]);
   const tiles = useMemo(() => {

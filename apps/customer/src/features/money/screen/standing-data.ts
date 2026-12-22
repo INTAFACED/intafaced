@@ -57,27 +57,28 @@ function useWalletRead(
   );
   const node: NodeRead | null = reader ? (method, params) => reader.read(method, params) : null;
   const key = `${owner}:${chainId}:${reader?.via ?? 'reader-loading'}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.address ?? token.symbol).join(',')}`;
-  return usePolled<WalletRead>(
+  const read = usePolled<WalletRead>(
     async () => (tokens === null || node === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
     everyMs,
     'foreground',
   );
+  return { read, canAsk: reader?.via !== 'none' };
 }
 
 /** The wallet on the venue's network, and on the app's own network, the one Receive gives, when the two differ. */
 function useWalletNetworks(owner: string, chainId: number, network: string, deposit: VenueDepositRoute | null) {
   const pools = usePoolTokens();
   const both = chainId !== APP_CHAIN_ID;
-  const wallet = useWalletRead(owner, chainId, deposit, pools);
-  const other = useWalletRead(owner, APP_CHAIN_ID, deposit, pools, { asked: both, everyMs: OTHER_NETWORK_EVERY_MS });
+  const { read: wallet } = useWalletRead(owner, chainId, deposit, pools);
+  const { read: other, canAsk } = useWalletRead(owner, APP_CHAIN_ID, deposit, pools, { asked: both, everyMs: OTHER_NETWORK_EVERY_MS });
   const unlisted = pools.status === 'failed' && pools.failure.code !== NO_POOLS_HERE;
   const networks = useMemo<WalletNetwork[]>(
     () => [
-      { chainId, name: network, data: wallet.data, unlisted: unlisted && !both },
-      ...(both ? [{ chainId: APP_CHAIN_ID, name: networkLabel(APP_CHAIN_ID).name, data: other.data, unlisted }] : []),
+      { chainId, name: network, data: wallet.data, unlisted: unlisted && !both, asked: true },
+      ...(both ? [{ chainId: APP_CHAIN_ID, name: networkLabel(APP_CHAIN_ID).name, data: other.data, unlisted, asked: canAsk }] : []),
     ],
-    [chainId, network, wallet.data, other.data, unlisted, both],
+    [chainId, network, wallet.data, other.data, unlisted, both, canAsk],
   );
   return { wallet, networks };
 }

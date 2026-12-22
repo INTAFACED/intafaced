@@ -39,7 +39,7 @@ const renderPayYourself = () => (
           status={{ venue: { displayName: 'TEST venue' } } as never}
           partner={{ state: 'unread' } as never}
           venue={{ data: null, failure: { reason: 'unavailable' } } as never}
-          networks={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false }]}
+          networks={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
         />
       </TestPolledProvider>
     </TestWalletProvider>

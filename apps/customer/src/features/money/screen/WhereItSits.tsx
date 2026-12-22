@@ -424,6 +424,13 @@ function Read({
                       {t('Incomplete')}
                     </p>
                   )}
+                  {standing.parts
+                    .filter((p) => !hideBalances && p.elsewhere.length > 0)
+                    .map((p) => (
+                      <p key={p.id} role="status" className="app-label app-t2" data-testid="assets-elsewhere">
+                        {t('Elsewhere excluded', { networks: p.elsewhere.join(', ') })}
+                      </p>
+                    ))}
                 </div>
                 <MoveKeys t={t} onMove={onMove} pay={partner.state !== 'none'} />
               </HeroBalance>
@@ -462,7 +469,7 @@ function Read({
                         ) : value.valueUsd !== null ? (
                           <Shown text={num.money(value.valueUsd)} hidden={false} />
                         ) : value.rows.length === 0 ? (
-                          value.missing.length > 0 ? (
+                          value.missing.length + value.elsewhere.length > 0 ? (
                             t('Unavailable')
                           ) : (
                             <Shown text={num.money('0')} hidden={false} />
@@ -962,7 +969,7 @@ export function WalletSource({
 }
 
 function WalletOn({
-  network: { chainId, name: network, data, unlisted },
+  network: { chainId, name: network, data, unlisted, asked },
   onVenue,
   valued,
   t,
@@ -974,6 +981,12 @@ function WalletOn({
   t: T;
 }) {
   const move = !onVenue || isHiddenPath('/wallet/venue') ? null : '/wallet/venue';
+  if (!asked)
+    return (
+      <p role="status" data-testid="source-wallet-not-asked" className="app-pline">
+        {t('Wallet not asked', { network })}
+      </p>
+    );
   if (!data) return <p className="app-pline">{t('Reading')}</p>;
   if (!data.ok) return <Fail name={t('Wallet read failed', { network })} />;
   return (

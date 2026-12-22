@@ -35,28 +35,35 @@ export interface WalletRow {
 export type WalletRead =
   { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
 
-/** The wallet on one of the networks it uses. `unlisted`: the list of coins on that network could not be read. */
+/**
+ * The wallet on one of the networks it uses. `unlisted`: the list of coins on that network could not be read.
+ * `asked: false`: nothing here can read that network for this wallet, such as a browser wallet that is on another one.
+ */
 export interface WalletNetwork {
   chainId: number;
   name: string;
   data: WalletRead | null;
   unlisted: boolean;
+  asked: boolean;
 }
 
 export type WalletHoldings =
-  { state: 'reading' } | { state: 'unread' } | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[] };
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[]; elsewhere: string[] };
 
 export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
 
+/** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here. */
 export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldings {
-  if (networks.some((network) => network.data === null)) return { state: 'reading' };
+  if (networks.some(({ data, asked }) => asked && data === null)) return { state: 'reading' };
   const read = networks.flatMap(({ chainId, data }) => (data?.ok ? [{ chainId, data }] : []));
   const oldest = read.reduce<string | null>(
     (min, { data: { asOf } }) => (min === null || Date.parse(asOf) < Date.parse(min) ? asOf : min),
     null,
   );
   if (oldest === null) return { state: 'unread' };
-  const missing = networks.flatMap(({ name, data, unlisted }) => {
+  const unknown = networks.map(({ name, data, unlisted }) => {
     if (!data?.ok) return [name];
     return [...data.unread.map((symbol) => (networks.length > 1 ? `${symbol} (${name})` : symbol)), ...(unlisted ? [name] : [])];
   });
@@ -64,7 +71,8 @@ export function walletHoldings(networks: readonly WalletNetwork[]): WalletHoldin
     state: 'read',
     asOf: oldest,
     rows: read.flatMap(({ chainId, data }) => data.rows.map((row) => ({ ...row, key: walletRowKey(chainId, row.token) }))),
-    missing,
+    missing: unknown[0] ?? [],
+    elsewhere: unknown.slice(1).flat(),
   };
 }
 

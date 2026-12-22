@@ -35,7 +35,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function money(onVenue: WalletRead, onApp: WalletRead, pools: 'ready' | 'failed' = 'ready') {
+async function money(onVenue: WalletRead, onApp: WalletRead | null, pools: 'ready' | 'failed' = 'ready') {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
     root!.render(
@@ -46,7 +46,9 @@ async function money(onVenue: WalletRead, onApp: WalletRead, pools: 'ready' | 'f
               ? pools === 'ready'
                 ? { status: 'ready', data: { tokens: [] } as never }
                 : { status: 'failed', failure: { ok: false, reason: 'unreachable', status: 503, message: 'TEST' } }
-              : { status: 'loading' },
+              : key.startsWith('embedded-wallet-address:') && onApp === null
+                ? { status: 'ready', data: { provider: null, wallet: null, gasSponsor: { set: false, code: '' } } as never }
+                : { status: 'loading' },
           reload: () => undefined,
         })}
       >
@@ -106,12 +108,23 @@ describe('Money shows the wallet on the venue’s network and on the one Receive
   it('a network that could not be read is named, never shown as empty', async () => {
     const down = await money(holds(VENUE_CHAIN, []), { ok: false });
     expect(down.card).not.toContain('$0.00');
-    expect(down.at('standing-missing')?.textContent).toContain('Base Sepolia test network');
+    expect(down.at('assets-elsewhere')?.textContent).toContain('Base Sepolia test network');
     expect(down.on(APP_CHAIN_ID)?.textContent).toContain('Base Sepolia test network did not answer');
     act(() => root?.unmount());
     document.body.replaceChildren();
     const unlisted = await money(holds(VENUE_CHAIN, []), holds(APP_CHAIN_ID, []), 'failed');
     expect(unlisted.card).not.toContain('$0.00');
     expect(unlisted.at('source-wallet-unlisted')?.textContent).toContain('Base Sepolia test network');
+  });
+
+  // Catches: a browser wallet on the venue's network, which nothing here can read on the other one, told that network did not
+  // answer, or losing the figures that were read (#16544); the reads have one type either way, so only the drawn page shows it.
+  it('a network that cannot be asked through a browser wallet is named, and what was read stays whole', async () => {
+    const page = await money(holds(VENUE_CHAIN, [{ symbol: 'USDC', token: '0xc1', amount: '5' }]), null);
+    expect(page.total).toBe('5.00');
+    expect(page.at('standing-missing')).toBeNull();
+    expect(page.at('assets-elsewhere')?.textContent).toContain('Base Sepolia test network');
+    expect(page.at('source-wallet-not-asked')?.textContent).toContain('Base Sepolia test network');
+    expect(page.at('source-wallet')?.textContent).not.toContain('did not answer');
   });
 });

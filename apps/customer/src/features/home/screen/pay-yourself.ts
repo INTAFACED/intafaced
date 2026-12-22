@@ -47,7 +47,7 @@ export function spendableNow(parts: readonly SourceFigure[]): Spendable {
 }
 
 function walletFigure(networks: readonly WalletNetwork[]): SourceFigure {
-  if (networks.some(({ data }) => data === null)) return sourceFigure('wallet', { state: 'reading' });
+  if (networks.some(({ data, asked }) => asked && data === null)) return sourceFigure('wallet', { state: 'reading' });
   const read = networks.flatMap(({ name, data, unlisted }) =>
     data?.ok && !data.unread.some(isSpendable) ? [{ name, data, unlisted }] : [],
   );

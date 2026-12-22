@@ -54,7 +54,7 @@ const render = (partner: unknown, venue: unknown, summaryFailed = false) =>
               status={{ venue: { displayName: 'TEST venue' } } as never}
               partner={partner as never}
               venue={venue as never}
-              networks={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false }]}
+              networks={[{ chainId: 421614, name: 'TEST chain', data: { ok: false }, unlisted: false, asked: true }]}
             />
           </TestPolledProvider>
         </TestWalletProvider>
