@@ -73,7 +73,7 @@ describe('a slow read across an outage', () => {
   it('is read at once after the computer slept, and its old answer goes when that read fails', async () => {
     let answer: Outcome<number> = { ok: true, data: 5 };
     const { source, end } = thirtySeconds(() => answer);
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(2_500);
     vi.setSystemTime(Date.now() + 3_600_000);
     answer = down;
     await vi.advanceTimersByTimeAsync(2_500);
