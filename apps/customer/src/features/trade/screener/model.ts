@@ -63,7 +63,7 @@ function boundOf(text: string): string | null {
 
 export const isBadBound = (text: string) => text.trim() !== '' && boundOf(text) === null;
 
-export const BOUNDS = [
+const BOUNDS = [
   'changeMin',
   'changeMax',
   'volumeMin',
