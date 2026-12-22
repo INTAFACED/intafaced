@@ -123,7 +123,7 @@ async function openLong(page, size, extra = async () => {}) {
     await continueInWallet(page);
     await expect(approval).toHaveText(/Signed, up to/, { timeout: 15_000 });
   }
-  await sheet.getByRole('button', { name: /^Open long$|^Add to long$/ }).click();
+  await sheet.getByRole('button', { name: 'Open long' }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   return sheet;
@@ -305,7 +305,7 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: /^Open long$|^Add to long$/ }).click();
+  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
   await continueInWallet(page);
   // The entry opens on the venue, resting: nothing has filled, the position is as it was.
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
@@ -749,7 +749,7 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
     await ticket.getByRole('checkbox', { name: 'Reduce-only' }).check();
     await ticket.getByRole('button', { name: 'Review short' }).click();
     const review = page.getByTestId('venue-review');
-    await review.getByRole('button', { name: /^Close long$|^Make long smaller$/ }).click();
+    await review.getByRole('button', { name: 'Open short' }).click();
     await continueInWallet(page);
     return review;
   };
@@ -867,7 +867,7 @@ async function openShort(page, size) {
   await ticket.getByRole('button', { name: 'Review short', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  await sheet.getByRole('button', { name: /^Open short$|^Add to short$/ }).click();
+  await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
