@@ -12,7 +12,6 @@ import { fund } from './stack.mjs';
 // (every posting with where the value came from and went and the balances before and after it, the reference, the request
 // and ledger times), traces its business key to its log sequence and audit entry, finds the customer's account by address
 // prefix with its volumes and balance, and counts the book. Every number on the desk is the ledger's.
-// #6 and #7 are off the journey list; their texts wait in git (project-state decision PR #5344).
 
 const PAGE = 50;
 const DEPOSITS = PAGE + 1;
