@@ -27,7 +27,7 @@ export function ReaderDesk({
           tools={meta}
         />
         {outline ? (
-          <PaneRow cols="calc(var(--app-sheet-w) * 0.62) minmax(0, 1fr)" fill>
+          <PaneRow cols="calc(var(--app-sheet-w) * 0.6) minmax(0, 1fr)" fill>
             <div className="ln-outline">{outline}</div>
             {article}
           </PaneRow>
