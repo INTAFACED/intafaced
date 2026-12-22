@@ -376,7 +376,7 @@ export function StudiesBar({
     });
   }, []);
 
-  const step = TIMEFRAME_MS[interval];
+  const step = intervalMs(interval);
   const wanted = useMemo(() => Math.max(0, ...shown.map((study) => barsWanted(study, step))), [shown, step]);
   const [first, short] = [bars?.[0]?.t, (bars?.length ?? wanted) < wanted];
   const missing = useMemo(() => (first !== undefined && short ? { first, wanted } : null), [first, short, wanted]);
