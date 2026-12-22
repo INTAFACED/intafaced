@@ -288,7 +288,7 @@ describe('multiplexing — one connection, many channels', () => {
         { ch: 'book', market: 'NOPE-USDT' },
         { ch: 'book', market: BTC },
         { ch: 'orders', market: BTC },
-        { ch: 'candles', market: BTC, interval: '3m' },
+        { ch: 'candles', market: BTC, interval: '7m' },
       ],
     });
     const results = r.socket.acks()[0].results;
