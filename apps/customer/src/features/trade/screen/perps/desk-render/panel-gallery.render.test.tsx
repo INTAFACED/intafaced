@@ -17,6 +17,11 @@ describe("/trade/perps's panel gallery", () => {
 
   const openGallery = () => press(host.querySelector('[data-testid="perps-panel-add"]'));
 
+  const pressLongOnTheBook = () => {
+    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
+    press(host.querySelector('[data-testid="perps-book-long"]'));
+  };
+
   it('a removed panel comes back from the gallery, and the ticket keeps what it holds throughout; kept on the device', () => {
     render(perps());
     const ticket = host.querySelector('[data-testid="venue-ticket"]');
@@ -76,7 +81,7 @@ describe("/trade/perps's panel gallery", () => {
     expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
     tabTo('Open orders');
     expect(host.querySelector('[data-testid="venue-blotter"]')?.textContent).toContain('55,000');
-    press(host.querySelector('[data-testid="perps-book-long"]'));
+    pressLongOnTheBook();
     expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
     expect(host.querySelector('[data-testid="perps-floating-ticket"] [data-testid="venue-ticket"]')).not.toBeNull();
     const values = [...host.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].map((el) => el.value);
@@ -98,7 +103,7 @@ describe("/trade/perps's panel gallery", () => {
       render(perps());
       remove('perps-ticket');
       const float = () => host.querySelector<HTMLElement>('[data-testid="perps-floating-ticket"]');
-      press(host.querySelector('[data-testid="perps-book-long"]'));
+      pressLongOnTheBook();
       expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
       const size = [...float()!.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].find(
         (el) => el.value === '0.01',

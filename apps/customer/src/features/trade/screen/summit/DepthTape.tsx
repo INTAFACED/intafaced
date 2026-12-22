@@ -212,7 +212,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep }: DepthTapeProps) {
         {listed.length > 0 ? (
           <span
             className="dp-taken"
-            aria-label={t('Bought and sold name', { bought: words(bought), sold: words(sold), unit, count: String(listed.length) })}
+            aria-label={t('Bought and sold name', { bought: words(bought), sold: words(sold), unit, count: listed.length })}
             role="img"
           >
             <span data-side="buy">

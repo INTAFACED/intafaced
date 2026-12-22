@@ -66,6 +66,7 @@ for (const [width, height] of [
     for (const key of ['deposit', 'close']) expect(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
   });
 
+// Catches: the coin and scanner panels keeping margins of their own beside the other widgets; no other test reads where their titles start.
 test('desk at 1440x900: the coin and scanner panels start their titles where every other panel does', async ({ page }) => {
   await openDesk(page, 1440, 900);
   await page.getByTestId('perps-layout-add').first().click();

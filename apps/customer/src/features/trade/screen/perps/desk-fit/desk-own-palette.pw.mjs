@@ -103,7 +103,13 @@ const outsideTheDesksOwnSet = () => {
 };
 const still = (page) =>
   expect
-    .poll(() => page.evaluate(() => document.getAnimations().filter((one) => one.effect?.getTiming().iterations !== Infinity).length))
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.getAnimations().filter((one) => one.timeline === document.timeline && one.effect?.getTiming().iterations !== Infinity)
+            .length,
+      ),
+    )
     .toBe(0);
 const shoot = async (page, name, panels = false) => {
   await still(page);
@@ -131,6 +137,7 @@ const settled = async (page) => {
   await still(page);
 };
 
+// Catches: a colour of the app or of an older look left in one widget; each is a valid colour, so only the drawn page tells.
 for (const preset of dir ? ['summit', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options'] : ['summit'])
   test(`the ${preset} layout draws only with the desk's own colours and typeface`, async ({ page }) => {
     await openDesk(page, 1440, 900);
@@ -140,6 +147,7 @@ for (const preset of dir ? ['summit', 'chart-focus', 'two-charts', 'scanner', 'p
     await atEverySize(page, `p-${preset}`, true);
   });
 
+// Catches: the finish reaching the perpetuals desk only, so spot keeps the older surfaces; both use the same widgets.
 test("the spot desk draws only with the desk's own colours and typeface", async ({ page }) => {
   await openDesk(page, 1440, 900, async () => {}, '/trade/spot/PURR-USDC');
   await settled(page);
@@ -152,6 +160,7 @@ const WIDGETS = [
   ['pnl', 'scanner', 'tape', 'depth', 'orders'],
   ['option-chain', 'watchlist', 'chart', 'order-entry'],
 ];
+// Catches: a widget no preset layout shows, or one new to the gallery, drawn in colours of its own.
 for (const [i, group] of WIDGETS.entries())
   test(`the widgets ${group.join(', ')} draw only with the desk's own colours and typeface`, async ({ page }) => {
     await openDesk(page, 1440, 900, async () => {}, '/trade/futures?layout=trade');
@@ -208,6 +217,7 @@ const reviewable = async (page) => {
   });
 };
 
+// Catches: a menu that opens sliced by its panel, or a dialog in the app's colours; a walk that only takes pictures passes both.
 test("every menu, dialog and the order review open, and draw only with the desk's own colours and typeface", async ({ page }) => {
   test.slow();
   await openDesk(page, 1440, 900, () => reviewable(page));
@@ -242,12 +252,15 @@ test("every menu, dialog and the order review open, and draw only with the desk'
     await open();
     await expect(opened, `${name} opens`).toBeVisible();
     await still(page);
+    const sliced = await opened.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [box.top + 6, box.bottom - 6].filter((y) => !el.contains(document.elementFromPoint(box.left + box.width / 2, y))).length;
+    });
+    expect(sliced, `${name} lies whole over the desk, its first and last lines uncovered`).toBe(0);
     outside.push(...(await page.evaluate(outsideTheDesksOwnSet)).map((found) => `${name} > ${found}`));
     if (dir) await shoot(page, `m-${name}`);
-    await expect(async () => {
-      await page.keyboard.press('Escape');
-      await expect(opened).toBeHidden({ timeout: 1000 });
-    }, `${name} closes on Escape`).toPass();
+    await page.keyboard.press('Escape');
+    await expect(opened, `${name} closes on Escape`).toBeHidden();
   }
   expect(outside, 'use a role of the desk (summit.css), never a colour or typeface of the menu’s own').toEqual([]);
 });
