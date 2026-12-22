@@ -62,32 +62,38 @@ dialog.app-plane--glass,
   border-radius: var(--app-r-sheet);
   color: var(--app-text-1);
 }
-.app-actionbar {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  padding: var(--app-sp-1);
-  isolation: isolate;
+.app-canvas .app-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
 }
 .app-actionbar > :is(button, a) {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--app-sp-2);
-  padding: var(--app-sp-3) var(--app-sp-1);
+  gap: 6px;
+  min-block-size: var(--app-key-h);
+  padding: 0 var(--app-sp-3);
   border: 0;
-  border-radius: var(--app-r-card);
+  border-radius: var(--app-r-action);
   color: var(--app-text-1);
-  background: none;
+  background: var(--app-raised);
   text-decoration: none;
   cursor: pointer;
-  text-align: center;
   font: inherit;
-  font-size: var(--app-t-label);
-  font-weight: var(--app-w-body);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  font-size: var(--app-t-body);
+  font-weight: var(--app-w-strong);
+  white-space: nowrap;
+}
+.app-actionbar .app-ic {
+  inline-size: var(--app-ic-s);
+  block-size: var(--app-ic-s);
 }
 .app-actionbar > .app-act--lime {
   color: var(--app-on-key);
@@ -352,33 +358,6 @@ dialog.app-plane--glass,
   padding-inline: max(var(--app-margin-laptop), calc((100% - var(--app-canvas-width)) / 2 + var(--app-margin-laptop)));
   block-size: var(--canvas-bar);
   gap: var(--app-sp-4);
-}
-.app-canvas .app-topbar-l:where(:not([data-trace-bar])) nav {
-  padding: var(--app-sp-1);
-  border-radius: var(--app-r-round);
-  background: var(--app-veil);
-  box-shadow: inset 0 0 0 var(--app-hairline) var(--app-line-2);
-}
-.app-canvas .app-topbar-l:where(:not([data-trace-bar])) nav :is(a, button) {
-  display: inline-flex;
-  align-items: center;
-  padding-inline: var(--app-sp-4);
-  border: 0;
-  border-radius: var(--app-r-round);
-  background: transparent;
-  color: var(--app-text-2);
-  font-size: var(--app-t-body);
-  font-weight: var(--app-w-strong);
-  cursor: pointer;
-}
-.app-canvas .app-topbar-l:where(:not([data-trace-bar])) nav :is([aria-current], a:hover, button:hover) {
-  background: var(--app-raised-hover);
-  color: var(--app-text-1);
-}
-.app-canvas .app-topbar-l:where(:not([data-trace-bar])) nav [aria-current] {
-  color: var(--app-text-1);
-  box-shadow: var(--app-e2-depth);
-  background: var(--app-polish), var(--app-raised);
 }
 .app-statement > .app-wealth,
 .app-columns {
