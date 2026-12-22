@@ -49,7 +49,7 @@ test('desk at 1710x985: every sortable header key is its whole header cell, 30px
 
 test("desk at 1710x985: the watchlist's title switch is 28px high", async ({ page }) => {
   await openDesk(page, ...SIZE);
-  const title = page.locator('.pdm .watchlist-title').first();
+  const title = page.getByTestId('perps-markets').locator('.watchlist-title');
   await expect(title).toBeVisible();
   expect(await title.evaluate((e) => Math.round(e.getBoundingClientRect().height))).toBe(28);
 });

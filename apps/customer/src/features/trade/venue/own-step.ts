@@ -1,0 +1,33 @@
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+
+const MILLIONTH = 10n ** 12n;
+const HUNDRED_MILLIONTH = 10n ** 10n;
+const CENT = 10n ** 16n;
+
+const placesOf = (figure: string): number => figure.split('.')[1]?.length ?? 0;
+
+function nearest(value: string, step: bigint): string {
+  if (step <= 0n) return value;
+  const negative = value.startsWith('-');
+  const units = parseAmount(negative ? value.slice(1) : value);
+  const near = ((units + step / 2n) / step) * step;
+  if (near === 0n && units !== 0n) return value;
+  if (near === units && placesOf(value) <= placesOf(formatAmount(step))) return value;
+  return `${negative && near !== 0n ? '-' : ''}${formatAmount(near)}`;
+}
+
+export const priceAtTick = (price: string, tick: string | null | undefined): string =>
+  displayAmount(tick ? nearest(price, parseAmount(tick)) : price);
+
+export function averageAtStep(average: string, prices: readonly string[]): string {
+  const places = Math.max(0, ...prices.map(placesOf));
+  return displayAmount(nearest(average, 10n ** BigInt(18 - Math.min(18, places))));
+}
+
+export const amountAtStep = (amount: string, asset: string): string =>
+  displayAmount(nearest(amount, asset.startsWith('USD') ? MILLIONTH : HUNDRED_MILLIONTH));
+
+export function moneyAtCent(money: string): string {
+  const cents = nearest(money, CENT);
+  return displayAmount(cents === money ? nearest(money, MILLIONTH) : cents, 2);
+}

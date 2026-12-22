@@ -39,16 +39,19 @@ function chipText(status: DataStatus, t: Words): string {
 export function StatusChip({ status }: { status: DataStatus }) {
   const { t } = chartsCopy.useCopy();
   const text = chipText(status, t);
+  const label = t('Status label', { status: text });
+  const quiet = status.chip === 'class_unset';
   return (
     <span
       className="cw-status"
       data-testid="chart-status"
       data-status={status.chip}
       data-feed={status.feed}
-      aria-label={t('Status label', { status: text })}
+      aria-label={label}
+      title={quiet ? label : undefined}
     >
       <span className="cw-status-dot" aria-hidden="true" />
-      {text}
+      {quiet ? null : text}
     </span>
   );
 }

@@ -8,6 +8,7 @@ import {
   preparedAnswerSchema,
   submitAnswerSchema,
   sumKnown,
+  venueApi,
   venuePreviewSchema,
   venueStatusSchema,
   venueWithdrawalSchema,
@@ -43,6 +44,35 @@ const SIM_TYPED = {
   },
 };
 const OWNER = '0x00000000000000000000000000000000000000AA';
+
+describe('what the venue does not offer', () => {
+  // Catches: a desk that asks every minute, and again for each number typed, for a figure the venue already said it does not have; on screen both look the same.
+  it('is asked once for each market, and again only after the venue’s own status changed', async () => {
+    const asked: string[] = [];
+    let status: unknown = { enabled: true, available: false, refusal: { code: 'TEST', detail: 'first' } };
+    const rest = async (path: string, _schema: unknown, options: { query?: { symbol?: string } }) => {
+      if (path === '/venue/status') return { ok: true, data: status };
+      asked.push(`${path} ${options.query?.symbol ?? ''}`.trim());
+      return { ok: false, reason: 'error', status: 422, code: 'trade.venue.not_offered', message: 'TEST: not offered' };
+    };
+    const api = { rest } as unknown as Parameters<typeof venueApi>[0];
+    const change = (symbol: string, leverageBps: number) =>
+      venueApi(api).leverageChange(OWNER, { symbol, leverageBps, marginMode: 'cross' });
+    await venueApi(api).status();
+    expect(await change('BTC-PERP', 100_000)).toMatchObject({ ok: false, code: 'trade.venue.not_offered' });
+    expect(await change('BTC-PERP', 250_000)).toMatchObject({ ok: false, code: 'trade.venue.not_offered' });
+    await venueApi(api).settlements(OWNER, '2026-12-01T00:00:00Z');
+    await venueApi(api).settlements(OWNER, '2026-12-02T00:00:00Z');
+    await change('ETH-PERP', 100_000);
+    await venueApi(api).status();
+    await change('BTC-PERP', 100_000);
+    expect(asked).toEqual(['/venue/leverage-change BTC-PERP', '/venue/settlements', '/venue/leverage-change ETH-PERP']);
+    status = { enabled: true, available: false, refusal: { code: 'TEST', detail: 'second' } };
+    await venueApi(api).status();
+    await change('BTC-PERP', 100_000);
+    expect(asked).toHaveLength(4);
+  });
+});
 
 describe('venue client', () => {
   it('declares EIP712Domain so the wallet signs the digest the venue checks, and the sheet accepts it', () => {

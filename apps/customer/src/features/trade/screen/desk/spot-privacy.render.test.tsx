@@ -310,8 +310,6 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
   const oneClick = () => (
     <OneClickBar
       market={flowMarketOf(market)}
-      instant={{ state: { status: 'loading' }, on: false, turnOn: async () => 'unknown', turnOff: async () => 'unknown' }}
-      zone="UTC"
       presets={[]}
       clickAmount=""
       onAmount={() => {}}
@@ -349,7 +347,6 @@ describe('the DOM: one-click close, my orders on the ladder and in the queue', (
         onSetting={() => {}}
         onPick={() => {}}
         onClose={() => {}}
-        instant={false}
         oneClick={null}
         cancelOne={async () => 'done'}
         onCancelled={() => {}}

@@ -40,6 +40,20 @@ export interface TicketDraft {
 
 export const NO_EXIT: ExitEntry = { unit: 'price', text: '' };
 
+export const NOTHING_ASKED = {
+  ladderDraft: { start: '', end: '', count: '' },
+  typedIn: 'base',
+  size: '',
+  value: '',
+  share: '',
+  risk: '',
+  price: '',
+  priceTyped: false,
+  takeProfit: NO_EXIT,
+  stopLoss: NO_EXIT,
+  label: '',
+} as const satisfies Partial<TicketDraft>;
+
 export function blankDraft(type: 'limit' | 'market', marginAsset: string): TicketDraft {
   return {
     type,
@@ -121,13 +135,13 @@ function readable(raw: unknown): raw is TicketDraft {
   );
 }
 
-function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
+export function readDraft(owner: string, market: string, store: Store | null = tabStore()): TicketDraft | null {
   const found = keptOf(owner, store).find(([at]) => at === market)?.[1];
   if (!readable(found)) return null;
   return found.priceTyped && found.price !== '' ? found : { ...found, price: '', priceTyped: false };
 }
 
-function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {
+export function writeDraft(owner: string, market: string, draft: TicketDraft | null, store: Store | null = tabStore()): void {
   const name = nameOf(owner);
   const others = keptOf(owner, store).filter(([at]) => at !== market);
   const next: Kept = draft === null ? others : [...others, [market, draft] as const].slice(-MOST_KEPT);
@@ -155,7 +169,11 @@ export function useTicketDraft(owner: string, market: string, blank: TicketDraft
     writeDraft(owner, market, alreadySent || sameDraft(next, start) ? null : next);
     setDraft(next);
   };
-  const sent = () => {
+  const sent = (whole: boolean) => {
+    if (whole) {
+      latest.current = { ...latest.current, ...NOTHING_ASKED };
+      setDraft(latest.current);
+    }
     lastSent.current = withoutBookPrice(latest.current);
     writeDraft(owner, market, null);
   };
