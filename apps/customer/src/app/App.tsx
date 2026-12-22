@@ -36,6 +36,7 @@ const loadPublic = () => import('../features/public/PublicRoutes').then((m) => (
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
 const PublicRoutes = lazyRoom(loadPublic);
+const VisitorHome = lazyRoom(() => import('../features/home/screen/VisitorHome'));
 const SignInGate = lazyRoom(() => import('../features/public/way-in-desk/SignInGate').then((m) => ({ default: m.SignInGate })));
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
@@ -223,8 +224,10 @@ export function App() {
     if (session && url.pathname === '/verification' && /^\/bank(\/|$)/.test(path)) void askForBank(api);
     navigate(url.pathname + url.search + url.hash);
   }
+  const visitorHome = path === '/home' && !session && !restoring && !restoreFailed;
   const needsSession =
     room &&
+    !visitorHome &&
     ['home', 'money', 'pay', 'more', 'person'].includes(room.area) &&
     path !== '/pay/checkout' &&
     !isAcademyPath(path) &&
@@ -262,6 +265,12 @@ export function App() {
     body = (
       <Suspense fallback={fallback}>
         <VoltKit />
+      </Suspense>
+    );
+  else if (visitorHome)
+    body = (
+      <Suspense fallback={fallback}>
+        <VisitorHome />
       </Suspense>
     );
   else if (needsSession && !session && restoreFailed)

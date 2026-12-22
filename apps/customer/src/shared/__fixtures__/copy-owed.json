@@ -181,6 +181,8 @@
     "customer.shell/fr",
     "customer.supportEvents/es",
     "customer.supportEvents/fr",
+    "customer.visitor-home/es",
+    "customer.visitor-home/fr",
     "customer.visitorMarket/es",
     "customer.visitorMarket/fr",
     "customer.waits-for/es",

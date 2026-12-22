@@ -1,0 +1,53 @@
+import { defineCopy } from '../../../shared/i18n';
+
+const messages = {
+  title: 'Home',
+  sub: 'Look around first',
+  intro: 'Only trading needs an account.',
+  signIn: 'Sign in to trade',
+  allMarkets: 'See all markets',
+  places: 'Where to go',
+  markets: 'Markets',
+  marketsSub: 'Every market with its price now',
+  desk: 'Pro Desk',
+  deskSub: 'The full trading screen',
+  learn: 'Learn',
+  learnSub: 'Short lessons on trading and wallets',
+  help: 'Help',
+  helpSub: 'Answers, and a way to reach us',
+} as const;
+
+export const visitorHomeCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.visitor-home', messages, {
+  es: {
+    title: 'Inicio',
+    sub: 'Echa un vistazo primero',
+    intro: 'Solo necesitas una cuenta para operar.',
+    signIn: 'Inicia sesión para operar',
+    allMarkets: 'Ver todos los mercados',
+    places: 'Adónde ir',
+    markets: 'Mercados',
+    marketsSub: 'Todos los mercados con su precio actual',
+    desk: 'Pro Desk',
+    deskSub: 'La pantalla de trading completa',
+    learn: 'Aprender',
+    learnSub: 'Lecciones cortas sobre trading y wallets',
+    help: 'Ayuda',
+    helpSub: 'Respuestas y cómo contactarnos',
+  },
+  fr: {
+    title: 'Accueil',
+    sub: 'Regardez d’abord',
+    intro: 'Il ne faut un compte que pour trader.',
+    signIn: 'Se connecter pour trader',
+    allMarkets: 'Voir tous les marchés',
+    places: 'Où aller',
+    markets: 'Marchés',
+    marketsSub: 'Tous les marchés avec leur prix actuel',
+    desk: 'Pro Desk',
+    deskSub: 'L’écran de trading complet',
+    learn: 'Apprendre',
+    learnSub: 'De courtes leçons sur le trading et les portefeuilles',
+    help: 'Aide',
+    helpSub: 'Des réponses, et comment nous joindre',
+  },
+});

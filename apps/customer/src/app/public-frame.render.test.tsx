@@ -34,7 +34,7 @@ afterEach(() => {
   host.remove();
 });
 
-async function open(path: string) {
+async function show(path: string) {
   history.replaceState(null, '', path);
   await act(async () =>
     root.render(
@@ -49,6 +49,10 @@ async function open(path: string) {
       </TestSessionProvider>,
     ),
   );
+}
+
+async function open(path: string) {
+  await show(path);
   await act(async () => {
     await vi.waitFor(() => expect(host.querySelector('.public-shell')).not.toBeNull());
   });
@@ -110,6 +114,23 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 
+  // Catches: Home answering a stranger with only "Sign in to continue", as it did until 23 Dec
+  it('opens Home for a signed-out visitor, with the ways to Markets, the desk, Learn and Help', async () => {
+    state.signedIn = false;
+    await show('/home');
+    // Home is loaded on its own, and React draws what arrives only between two act() calls
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(host.querySelector('main a[href="/learn"]')).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
+    expect(host.textContent).not.toContain('Sign in to continue');
+    const hrefs = [...host.querySelectorAll('main a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining(['/trade', '/trade/futures', '/learn', '/help', '/login?redirect=%2Ftrade%2Ffutures']));
+  });
+
   it("gives a signed-out visitor the app's bar with Sign in, Sign up and Pro Desk in place of the tabs, and no website header", async () => {
     state.signedIn = false;
     await open('/help');
@@ -118,6 +139,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(bar.querySelector('nav[aria-label="Main navigation"]'), 'no tabs for a visitor').toBeNull();
     const doors = bar.querySelector('nav[aria-label="Public navigation"]');
     expect([...(doors?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Home', '/home'],
       ['Markets', '/trade'],
       ['Fees', '/fees'],
       ['Help', '/help'],
@@ -128,7 +150,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
         a.getAttribute('href'),
       ]),
     ).toEqual([
-      ['INTAFACED', '/trade/futures'],
+      ['Go to Home', '/home'],
       ['Pro Desk ↗', '/trade/futures'],
       ['Sign in', '/login?redirect=%2Fhelp'],
       ['Sign up', '/register'],
