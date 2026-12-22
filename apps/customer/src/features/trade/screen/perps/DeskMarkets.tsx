@@ -1,7 +1,7 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
 import { useAppProduct } from '@intafaced/ui/product';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListRestart, Plus, X } from 'lucide-react';
 import { Button, MarketTable, Menu, Pct, Popover, type MenuItemSpec } from '@intafaced/ui/lit';
 import type { Column } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
@@ -38,8 +38,9 @@ import { deskQuotesBackend, quotesFromVenue, watchDeskQuotes, type DeskQuotes } 
 import { liveReducer, quoteRows, type LiveAction } from './quotes/desk-quotes-state';
 import { deskMarketsCopy } from './markets-copy';
 import { MarketSearch } from './market-search';
-import { calmly, useHeldOrder, useRowDrag } from './markets-hands';
+import { calmly, useHeldOrder, useRowDrag, useShortPanel } from './markets-hands';
 import { WatchlistMenu } from './markets-menu';
+import { useHeadTitleAt } from './panel-market';
 import { usePopover } from './popover';
 import {
   DESK_ROW_KEYS,
@@ -110,6 +111,9 @@ export function DeskMarkets({
   const { t } = deskMarketsCopy.useCopy();
   const wide = useAppProduct() === 'desktop';
   const summit = useSummit();
+  const titleAt = useHeadTitleAt();
+  const short = useShortPanel(titleAt);
+  const nameInHead = short === 'name in head';
   const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
   const builtInName = kind === 'spot' ? t('Spot') : t('Perpetuals');
   const listId = list === undefined || isVenueList(list) ? builtIn : list;
@@ -205,9 +209,9 @@ export function DeskMarkets({
   };
   const emptyNote =
     movers === 'gainers'
-      ? t(kind === 'spot' ? 'No spot gainers' : 'No gainers', { venue })
+      ? t(kind === 'spot' ? 'No spot gainers' : 'No gainers')
       : movers === 'losers'
-        ? t(kind === 'spot' ? 'No spot losers' : 'No losers', { venue })
+        ? t(kind === 'spot' ? 'No spot losers' : 'No losers')
         : noOwnList
           ? userId === null
             ? t('Favourites signed out')
@@ -228,7 +232,7 @@ export function DeskMarkets({
   const save = async (update: Parameters<Lists['commit']>[0], done: Notice | null = null) => {
     setNotice(done);
     const outcome = await lists.commit(update);
-    if (!outcome.ok) setNotice({ text: t('Not saved', { code: outcome.code }) });
+    if (!outcome.ok) setNotice({ text: t('Not saved') });
     return outcome.ok;
   };
   const undo = async (from: Notice) => {
@@ -389,6 +393,38 @@ export function DeskMarkets({
       <Plus aria-hidden="true" />
     </Button>
   );
+  const titleRow = (
+    <div className="pdm-head" ref={head}>
+      <Button
+        ref={listKey}
+        tone="bare"
+        className="watchlist-title"
+        aria-haspopup="menu"
+        aria-expanded={switching}
+        aria-label={t('Switch watchlist', { name: title })}
+        title={nameInHead ? title : undefined}
+        onClick={() => setSwitching((open) => !open)}
+        data-testid="perps-watchlist-switch"
+      >
+        <span data-panel-title="">{title}</span>
+        <DeskIcon name="chevron" />
+      </Button>
+      {wide && shown && !ownOrder ? (
+        <Button
+          tone={nameInHead ? 'bare' : 'quiet'}
+          size="sm"
+          className="pdm-own-order"
+          aria-label={t('Back to own order', { list: shown.name })}
+          title={nameInHead ? t('My order') : undefined}
+          onClick={backToOwnOrder}
+          data-testid="perps-watchlist-own-order"
+        >
+          {nameInHead ? <ListRestart aria-hidden="true" /> : t('My order')}
+        </Button>
+      ) : null}
+      {keys ? createPortal(headKeys, keys) : headKeys}
+    </div>
+  );
   const current = shown?.id ?? (movers || noOwnList ? listId : builtIn);
   const dayFigures: Column<DeskRow>[] = [
     {
@@ -425,6 +461,7 @@ export function DeskMarkets({
       <div
         className="pdm"
         data-testid="perps-watchlist"
+        data-short={short ? (nameInHead ? 'head' : 'list') : undefined}
         data-own-search={wide ? '' : undefined}
         onKeyDown={(e) => {
           if (!wide || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing(e.target) || searching) return;
@@ -433,34 +470,7 @@ export function DeskMarkets({
           setSearching('find');
         }}
       >
-        <div className="pdm-head" ref={head}>
-          <Button
-            ref={listKey}
-            tone="bare"
-            className="watchlist-title"
-            aria-haspopup="menu"
-            aria-expanded={switching}
-            aria-label={t('Switch watchlist', { name: title })}
-            onClick={() => setSwitching((open) => !open)}
-            data-testid="perps-watchlist-switch"
-          >
-            <span data-panel-title="">{title}</span>
-            <DeskIcon name="chevron" />
-          </Button>
-          {wide && shown && !ownOrder ? (
-            <Button
-              tone="quiet"
-              size="sm"
-              className="pdm-own-order"
-              aria-label={t('Back to own order', { list: shown.name })}
-              onClick={backToOwnOrder}
-              data-testid="perps-watchlist-own-order"
-            >
-              {t('My order')}
-            </Button>
-          ) : null}
-          {keys ? createPortal(headKeys, keys) : headKeys}
-        </div>
+        {nameInHead && titleAt ? createPortal(titleRow, titleAt) : titleRow}
         {switching ? (
           <WatchlistMenu
             id={listMenu}
@@ -615,16 +625,18 @@ export function DeskMarkets({
           />
           <p className="pdm-test"></p>
         </div>
-        <Button
-          tone="bare"
-          className="pdm-foot-add"
-          aria-label={t('Add to list', { list: targetName })}
-          onClick={() => setSearching('add')}
-          data-testid="perps-watchlist-add-foot"
-        >
-          <Plus aria-hidden="true" />
-          <span>{t('Add')}</span>
-        </Button>
+        {short && rows.length > 0 ? null : (
+          <Button
+            tone="bare"
+            className="pdm-foot-add"
+            aria-label={t('Add to list', { list: targetName })}
+            onClick={() => setSearching('add')}
+            data-testid="perps-watchlist-add-foot"
+          >
+            <Plus aria-hidden="true" />
+            <span>{t('Add')}</span>
+          </Button>
+        )}
         {searching ? (
           <MarketSearch
             anchor={head}

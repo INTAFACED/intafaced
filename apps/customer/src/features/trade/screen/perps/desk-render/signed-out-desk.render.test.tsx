@@ -8,6 +8,8 @@ vi.mock('../../../../../data/venue-market-states', async (original) => ({
 }));
 
 import FuturesScreen from '../../futures';
+import { AccountViews } from '../../summit/AccountViews';
+import { UnverifiedContext } from '../../../venue/public-reads';
 import type { VenueMarketState, VenueMarketStates } from '../../../../../data';
 
 function publicList(markets = mockState.markets) {
@@ -86,6 +88,23 @@ describe('/trade/futures signed out, the venue door on', () => {
     expect(size.value).toBe('0.05');
     expect(sessionStorage.getItem('if.venue.ticket.before-wallet')).toContain('0.05');
     expect(mockState.venueCalls).toEqual([]);
+  });
+
+  // Catches: a visitor told their account data is "unavailable", as if the desk were broken, where they only have to sign in.
+  it('says on the exposure and exit panels that signing in shows them, never that data is unavailable', () => {
+    for (const [stops, words] of [
+      [false, 'Sign in to see your exposure.'],
+      [true, 'Sign in to see your pending exits.'],
+    ] as const) {
+      render(
+        <UnverifiedContext.Provider value="sign-in">
+          <AccountViews owner={null} stops={stops} />
+        </UnverifiedContext.Provider>,
+      );
+      expect(host.textContent).toContain(words);
+      expect(host.querySelector('a')?.getAttribute('href')).toMatch(/^\/login\?redirect=/);
+      expect(host.textContent).not.toContain('unavailable');
+    }
   });
 
   it('asks the venue door nothing private: no account, markets or gated-list read', () => {
