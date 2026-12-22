@@ -123,32 +123,36 @@ describe('useVenueMode', () => {
     expect(venueStatus).toHaveBeenCalledTimes(11);
   });
 
-  it.each<[string, ApiResult<VenueStatus>]>([
+  it.each<[string, ApiResult<VenueStatus>, true?]>([
     ['enabled: false', { ok: true, data: { enabled: false } }],
     ['404 not_mounted', authoredRefusal('not_mounted', { key: 'serviceRefusal' }, 404)],
     ['501 not_supported', authoredRefusal('not_supported', { key: 'serviceRefusal' }, 501)],
-    ['401 unauthorized', authoredRefusal('unauthorized', { key: 'serviceRefusal' }, 401)],
-    ['invalid_response', authoredRefusal('invalid_response', { key: 'unverifiedRead' }, 200)],
     ['edge.upstream_unwired', { ok: false, reason: 'unreachable', message: 'Not connected', code: 'edge.upstream_unwired', status: 503 }],
-  ])('settles immediately to off with no retry on permanent answer: %s', async (_label, reply) => {
-    venueStatus.mockResolvedValue(reply);
+    ['401 unauthorized', authoredRefusal('unauthorized', { key: 'serviceRefusal' }, 401), true],
+    ['invalid_response', authoredRefusal('invalid_response', { key: 'unverifiedRead' }, 200), true],
+  ])(
+    'settles immediately to off with no retry on permanent answer, and says when it could not be read: %s',
+    async (_label, reply, unread) => {
+      const settled = unread ? { mode: 'off', unread: true } : { mode: 'off' };
+      venueStatus.mockResolvedValue(reply);
 
-    act(() =>
-      root.render(
-        <TestSessionProvider value={session}>
-          <Probe />
-        </TestSessionProvider>,
-      ),
-    );
-    await flush();
+      act(() =>
+        root.render(
+          <TestSessionProvider value={session}>
+            <Probe />
+          </TestSessionProvider>,
+        ),
+      );
+      await flush();
 
-    expect(venueStatus).toHaveBeenCalledTimes(1);
-    expect(latest).toEqual({ mode: 'off' });
+      expect(venueStatus).toHaveBeenCalledTimes(1);
+      expect(latest).toEqual(settled);
 
-    await act(async () => void vi.advanceTimersByTime(60_000));
-    expect(venueStatus).toHaveBeenCalledTimes(1);
-    expect(latest).toEqual({ mode: 'off' });
-  });
+      await act(async () => void vi.advanceTimersByTime(60_000));
+      expect(venueStatus).toHaveBeenCalledTimes(1);
+      expect(latest).toEqual(settled);
+    },
+  );
 
   it('keeps mode on across reload() while retrying a transient failure, then applies the fresh status', async () => {
     const down: VenueStatus = {
