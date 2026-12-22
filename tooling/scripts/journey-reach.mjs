@@ -185,7 +185,7 @@ export function originalAt(script, offset) {
   return source ? { source, line: segs[i][2] + 1 } : null;
 }
 
-function spanSources(script, start, end) {
+export function spanSources(script, start, end) {
   const out = {};
   const note = (seg) => {
     const source = script.sources[seg[1]];
@@ -210,7 +210,7 @@ function spanSources(script, start, end) {
   return out;
 }
 
-function executedRanges(script, functions) {
+export function executedRanges(script, functions) {
   const out = {};
   let loaded = false;
   for (const f of functions ?? []) {

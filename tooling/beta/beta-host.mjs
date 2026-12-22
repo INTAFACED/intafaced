@@ -34,7 +34,7 @@ const LAUNCH_CUSTODY_FILE = fileURLToPath(new URL('../scripts/launch-custody.mjs
 const selfHash = () => `${fileHash(SELF)}:${fileHash(LAUNCH_CUSTODY_FILE)}`;
 
 export { BETA_SLOT };
-const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
+export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
 const MAILBOX_PORT = 6290;
 const MAILBOX_LINK = `http://localhost:${MAILBOX_PORT}/`;
 const BANNER_MARK = 'data-money-mode="test"';
@@ -207,7 +207,7 @@ const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
   );
 };
 
-function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 15 * 60_000 })) {
+export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 15 * 60_000 })) {
   const have = sh('docker', ['image', 'inspect', '--format', '{{.Id}}', ANVIL_IMAGE]).status === 0;
   const pulled = have || sh('docker', ['pull', '--quiet', ANVIL_IMAGE]).status === 0;
   if (!pulled) {
@@ -226,7 +226,7 @@ function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessId
   return Boolean(rec && processRecordMatches(rec, readIdentity(rec.pid)));
 }
 
-function stopLeftoverAnvils(
+export function stopLeftoverAnvils(
   paths,
   {
     sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000 }),
@@ -434,7 +434,7 @@ async function checkStack(state, link, allow = NO_HOSTS, custody = null) {
   return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow, custody });
 }
 
-function readied({ markets, tickers }) {
+export function readied({ markets, tickers }) {
   let list;
   let prices;
   try {
@@ -546,7 +546,7 @@ function signUpLead(viewer, link) {
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
-function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
+export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
   const body = rows.length
     ? rows
         .map(
@@ -663,7 +663,7 @@ const limitPaths = (paths) => ({
   backupOffBox: backupPaths(paths.root).offBox,
 });
 
-async function recordLimits(paths, deps = {}) {
+export async function recordLimits(paths, deps = {}) {
   const limits = await readLimits(limitPaths(paths), {
     spotFree: liveDeps().spotFree,
     walletProvider: BETA_WALLET_PROVIDER,
@@ -1377,7 +1377,7 @@ async function serve(paths) {
 
 const BETA_SERVICE = 'intafaced-beta.service';
 
-function selfRestart({
+export function selfRestart({
   pid = process.pid,
   systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
 } = {}) {

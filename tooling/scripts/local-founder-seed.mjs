@@ -104,7 +104,7 @@ function base32Decode(input) {
 export function canonicalInvite(code) {
   return code.replace(/[\s-]/g, '').toUpperCase();
 }
-function hashInvite(canonical) {
+export function hashInvite(canonical) {
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 function groupInvite(canonical) {

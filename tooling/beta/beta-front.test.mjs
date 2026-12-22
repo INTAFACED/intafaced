@@ -367,6 +367,143 @@ test("a sign-up with any address but the viewer's TEST address or own Access ema
   }
 });
 
+test("the front names when the viewer's account changed, and an open tab reloads once when it moves", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT } = await import('./beta-front.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-changed-'));
+  const changedFile = path.join(dir, 'changed.json');
+  const alice = viewerToken('alice@gmail.com');
+  fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
+  const front = frontApp({ upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const state = (headers = {}) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: '/__beta/state', headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+        })
+        .on('error', reject);
+    });
+  try {
+    assert.deepEqual(await state({ cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` }), {
+      hold: null,
+      changed: '2026-11-28T01:00:00.000Z',
+    });
+    assert.deepEqual(await state({ cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}` }), { hold: null, changed: null });
+    assert.deepEqual(await state(), { hold: null, changed: null });
+  } finally {
+    front.close();
+  }
+
+  const run = (answers, edits = []) => {
+    let reloads = 0;
+    let tick = null;
+    let i = 0;
+    const sandbox = {
+      document: { querySelectorAll: () => edits },
+      addEventListener: (type, fn) => {
+        if (type === 'input') for (const target of edits) fn({ target });
+      },
+      fetch: async () => ({ json: async () => answers[Math.min(i++, answers.length - 1)] }),
+      setInterval: (fn, ms) => {
+        if (ms === 15000) tick = fn;
+        return ms;
+      },
+      clearInterval: () => (tick = null),
+      location: { reload: () => reloads++ },
+    };
+    vm.runInNewContext(WATCH_SCRIPT, sandbox);
+    return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
+  };
+  const asked = [];
+  const on = {};
+  let look = null;
+  vm.runInNewContext(WATCH_SCRIPT, {
+    document: { querySelectorAll: () => [] },
+    addEventListener: (type, fn) => (on[type] ??= []).push(fn),
+    fetch: async (url) => (asked.push(url), { json: async () => ({ hold: null, changed: null }) }),
+    setInterval: (fn, ms) => (ms === 15000 && (look = fn), ms),
+    clearInterval: () => {},
+    location: { reload: () => {} },
+  });
+  await look();
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    for (const fn of on[type]) fn({ target: {} });
+    await look();
+    await look();
+  }
+  const idle = '/__beta/state';
+  const touched = `${idle}?used=1`;
+  assert.deepEqual(
+    asked,
+    [idle, idle, touched, idle, touched, idle, touched, idle],
+    'a tap, key or scroll is told once, with the next look',
+  );
+  const quiet = run([{ hold: null, changed: null }]);
+  for (let n = 0; n < 3; n++) await quiet.tick();
+  await quiet.settle();
+  assert.equal(quiet.reloads(), 0, 'nothing changed: no reload');
+  const approved = run([
+    { hold: null, changed: null },
+    { hold: null, changed: null },
+    { hold: null, changed: '2026-11-28T01:00:00.000Z' },
+  ]);
+  await approved.settle();
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 0);
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 1, 'approved or funded: one reload');
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 1, 'and only one');
+  const fields = [{ value: 'unsaved note' }];
+  const editing = run(
+    [
+      { hold: null, changed: null },
+      { hold: null, changed: 'funded' },
+    ],
+    fields,
+  );
+  await editing.settle();
+  await editing.tick();
+  assert.equal(editing.reloads(), 0, 'a routine funding update must not destroy a draft');
+  fields.length = 0;
+  await editing.tick();
+  assert.equal(editing.reloads(), 1, 'leaving the editor lets the pending update through');
+  const held = run(
+    [
+      { hold: null, changed: null },
+      { hold: 'updating', changed: null },
+    ],
+    [{ value: 'draft' }],
+  );
+  await held.settle();
+  await held.tick();
+  assert.equal(held.reloads(), 1, 'a mandatory hold takes precedence over edits');
+  const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
+  await loadedAfter.settle();
+  await loadedAfter.tick();
+  await loadedAfter.settle();
+  assert.equal(loadedAfter.reloads(), 0, 'a page loaded after the change is already current');
+  const updating = run([
+    { hold: null, changed: null },
+    { hold: 'updating', changed: null },
+  ]);
+  await updating.settle();
+  await updating.tick();
+  await updating.settle();
+  assert.equal(updating.reloads(), 1, 'the beta updating still reloads onto its page');
+});
+
 const ADDRESS_FIELD = /(^|[a-z])(email|Email)$|^identifier$/;
 const NOT_OWN = new Set(['scope', 'service']);
 
@@ -526,6 +663,142 @@ test("every address-taking identity call is refused at the front for any address
     front.close();
     upstream.close();
   }
+});
+
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; only a touched page marks the viewer seen', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT, BEACON_PATH, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-events-'));
+  const eventsFile = path.join(dir, 'front-events.log');
+  const seenFile = path.join(dir, 'seen.json');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const token = viewerToken('alice@gmail.com');
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      if (req.url.startsWith('/api/identity/trpc/auth.signUpFinish')) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return void res.end(
+          '{"error":{"message":"boom","code":-32603,"data":{"code":"INTERNAL_SERVER_ERROR","appCode":"identity.signup_failed"}}}',
+        );
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+  });
+  const upPort = await listen(upstream);
+  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const port = await listen(front);
+  const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: p,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...(cookie ? { cookie } : {}),
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  try {
+    assert.equal(
+      await send('POST', '/api/identity/trpc/auth.signUpFinish?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
+      500,
+    );
+    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpFinish', { email: 'alice@work.example' }), 400);
+    assert.equal(await send('POST', '/api/identity/trpc/auth.me', {}), 200);
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'error',
+        message: 'TypeError: x is undefined at alice@gmail.com',
+        where: '/signup?email=a@b.c',
+      }),
+      204,
+    );
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'rejection',
+        message: 'ResizeObserverLoopError: bad code 482913 for session eyJhbGciOiJIUzI1NiJ9abc_-',
+        where: '/',
+      }),
+      204,
+    );
+    assert.equal(await send('POST', BEACON_PATH, 'not json'), 400);
+    assert.equal(await send('POST', BEACON_PATH, { kind: 'error', message: 'no viewer' }, null), 403, 'no Access token, no beacon');
+
+    const events = readFrontEvents(eventsFile);
+    assert.deepEqual(
+      events.map(({ time: _t, ...e }) => e),
+      [
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpFinish', status: 500, code: 'identity.signup_failed' },
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpFinish', status: 400, code: 'beta.signup_address_not_yours' },
+        { msg: FRONT_EVENT.client, viewer: token, kind: 'error', message: 'TypeError: x is undefined at <address>', where: '/signup' },
+        {
+          msg: FRONT_EVENT.client,
+          viewer: token,
+          kind: 'rejection',
+          message: 'ResizeObserverLoopError: bad code <code> for session <secret>',
+          where: '/',
+        },
+      ],
+    );
+    assert.ok(events.every((e) => Number.isFinite(e.time)));
+    assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
+    assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
+    await send('GET', '/__beta/state');
+    assert.equal(fs.existsSync(seenFile), false, 'a tab nobody touches asks every 15 s, and marks nobody');
+    await send('GET', '/__beta/state?used=1');
+    assert.ok(
+      Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
+      'a touch marks the viewer seen',
+    );
+  } finally {
+    front.close();
+    upstream.close();
+  }
+
+  const beacons = [];
+  const listeners = {};
+  const sandbox = {
+    fetch: async () => ({ json: async () => ({ hold: null, changed: null }) }),
+    setInterval: () => 1,
+    clearInterval: () => {},
+    location: { reload: () => {}, origin: 'https://beta.intafaced.com', pathname: '/trade' },
+    navigator: { sendBeacon: (url, body) => beacons.push({ url, body: JSON.parse(body) }) },
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(WATCH_SCRIPT, sandbox);
+  listeners.error({ message: 'Uncaught TypeError: boom', filename: 'https://beta.intafaced.com/assets/index.js', lineno: 3, colno: 9 });
+  listeners.error({ message: 'extension noise', filename: 'chrome-extension://abc/x.js' });
+  listeners.unhandledrejection({ reason: new Error('fetch failed') });
+  assert.deepEqual(
+    beacons.map((b) => [b.url, b.body.kind, b.body.message, b.body.where]),
+    [
+      [BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade'],
+      [BEACON_PATH, 'rejection', 'Error: fetch failed', '/trade'],
+    ],
+  );
+  fs.rmSync(dir, { recursive: true });
 });
 
 async function frontHarness(options = {}) {

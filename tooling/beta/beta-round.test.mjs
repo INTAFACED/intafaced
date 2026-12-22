@@ -1,14 +1,26 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-
+import net from 'node:net';
 import os from 'node:os';
 import { removedAtExit } from '../scripts/temp-dir.test-util.mjs';
 import path from 'node:path';
 import test from 'node:test';
-import { READY_WAIT_MS, askBack, askKeep, askMove, betaPaths, provenHead, round, venueReadied } from './beta-host.mjs';
+import {
+  BETA_SLOT,
+  READY_WAIT_MS,
+  askBack,
+  askKeep,
+  askMove,
+  betaPaths,
+  ensureAnvil,
+  provenHead,
+  readied,
+  round,
+  statusLine,
+  venueReadied,
+} from './beta-host.mjs';
 import * as host from './beta-host.mjs';
 import { holdOf } from './beta-front.mjs';
 
@@ -96,6 +108,30 @@ function fakes(
   };
   return { io, seen };
 }
+
+test("readied with custody off reads the venue's own prices, since our own book's markets have none at launch (#11019)", () => {
+  const live = JSON.stringify({
+    venueId: 'hyperliquid-testnet',
+    value: {
+      'PURR-USDC': { symbol: 'PURR-USDC', last: '4.5795', bid: '4.5342', ask: '4.5795' },
+      'BTC-USDC': { symbol: 'BTC-USDC', last: '6100', bid: null, ask: '6100' },
+    },
+    asOf: '2026-11-27T03:38:04.606Z',
+    test: true,
+  });
+  assert.deepEqual(venueReadied(live), {
+    ok: true,
+    answered: true,
+    why: "2 of 2 of the venue's markets (hyperliquid-testnet) have a price",
+  });
+  assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).ok, false);
+  assert.equal(venueReadied(JSON.stringify({ code: 'trade.user_venue_off' })).ok, false);
+  assert.equal(venueReadied(null).ok, false);
+  assert.equal(
+    readied({ markets: JSON.stringify([{ symbol: 'BTC/USDC', test: false }]), tickers: JSON.stringify({ 'BTC/USDC': { last: null } }) }).ok,
+    false,
+  );
+});
 
 test('a database served custody on is kept aside once, so svc-ledger starts custody off on a fresh book (#11019)', async () => {
   const paths = home();
@@ -206,6 +242,20 @@ test("a stack on the TEST provider is stopped and started whole on the owner's w
   const status = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
   assert.equal(status.walletProvider, 'turnkey', 'status.json names the provider on');
   assert.equal(status.invitesRefused, null);
+});
+
+test('a stack on localhost passkeys is stopped and started whole on the public name, so passkeys work there', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.settings, 'LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test\n');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T08:30:00Z' }));
+  const { io, seen } = fakes(paths, { head: OLD, target: OLD });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up');
+  assert.ok(
+    seen.some((s) => s.step === 'stop'),
+    'a marker without LOCAL_STACK_PUBLIC_ORIGIN restarts the stack',
+  );
+  assert.equal(fs.readFileSync(paths.settings, 'utf8'), `${SETTINGS}\n`);
 });
 
 test("the beta moves only to main's newest version that passed everything, never to main itself", async () => {
@@ -380,6 +430,34 @@ test('a moved commit that fails its check goes back to the last good commit, whi
   assert.equal(past.refused ?? null, null, 'forgotten once main moved past it');
 });
 
+test('`beta-host.mjs back`: the beta goes back to the named commit behind the updating page and is held there until main moves past the main of the ask (#11065)', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: NEW, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: NEW, refused: null }));
+  askBack(paths, { sha: OLD, bad: NEW });
+  const { io, seen } = fakes(paths, { head: NEW, target: NEW });
+  const end = await round(paths, io);
+  assert.deepEqual(steps(seen).slice(0, 4), ['checkout', 'install', 'launch', 'check'], 'it moves, though main has not');
+  for (const s of seen) assert.equal(s.shown, 'updating', `${s.step}: testers see the updating page until the commit is readied`);
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, OLD);
+  assert.equal(end.mainAt, NEW);
+  assert.deepEqual({ sha: end.held.sha, bad: end.held.bad, mainAt: end.held.mainAt }, { sha: OLD, bad: NEW, mainAt: NEW });
+  assert.match(end.why, /held on aaaaaaaaa \(beta-host\.mjs back\): bbbbbbbbb broke testers; main waits until it moves past bbbbbbbbb/);
+  assert.match(statusLine(readStatus(paths)), /^up: serves aaaaaaaaa; main is at bbbbbbbbb; held on aaaaaaaaa/);
+  assert.equal(fs.existsSync(paths.backTo), false, 'the ask is used once');
+  const again = await round(paths, fakes(paths, { head: OLD, target: NEW }).io);
+  assert.equal(again.sha, OLD);
+  assert.equal(again.held.sha, OLD);
+  assert.match(again.why, /held on aaaaaaaaa/);
+  const past = await round(paths, fakes(paths, { head: OLD, target: THIRD }).io);
+  assert.equal(past.sha, THIRD);
+  assert.equal(past.state, 'up');
+  assert.equal(past.held ?? null, null);
+  assert.equal(JSON.parse(fs.readFileSync(paths.served, 'utf8')).held, undefined, 'forgotten once main moved past it');
+  assert.match(fs.readFileSync(paths.log, 'utf8'), /back: main moved past bbbbbbbbb to ccccccccc, so the hold on aaaaaaaaa ends/);
+});
+
 test('#12396: a checkout of main that fails (a damaged object after an unclean restart) launches the commit that works and stays up', async () => {
   const paths = home();
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
@@ -459,4 +537,235 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
   assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
+});
+
+const portOpen = (port) =>
+  new Promise((resolve) => {
+    const s = net.connect({ host: '127.0.0.1', port });
+    s.once('connect', () => (s.destroy(), resolve(true)));
+    s.once('error', () => resolve(false));
+    s.setTimeout(500, () => (s.destroy(), resolve(false)));
+  });
+
+const waitReady = (child) =>
+  new Promise((resolve, reject) => {
+    let buf = '';
+    const onData = (chunk) => {
+      buf += chunk;
+      const m = /READY (\d+)/.exec(buf);
+      if (m) {
+        child.stdout.off('data', onData);
+        child.off('exit', onExit);
+        resolve(Number(m[1]));
+      }
+    };
+    const onExit = (code) => {
+      child.stdout.off('data', onData);
+      reject(new Error(`fake docker exited (${code}) before listening: ${buf.trim() || 'no output'}`));
+    };
+    child.stdout.on('data', onData);
+    child.once('exit', onExit);
+  });
+
+function makeFakeDocker(root) {
+  const binDir = path.join(root, 'bin');
+  const dbFile = path.join(root, 'docker-containers.json');
+  const dockerPath = path.join(binDir, 'docker');
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.writeFileSync(dbFile, '[]');
+  const script = `#!${process.execPath}
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+const db = ${JSON.stringify(dbFile)};
+const read = () => { try { return JSON.parse(fs.readFileSync(db, 'utf8')); } catch { return []; } };
+const write = (rows) => fs.writeFileSync(db, JSON.stringify(rows));
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const args = process.argv.slice(2);
+if (args[0] === 'image' && args[1] === 'inspect') process.exit(0);
+if (args[0] === 'run') {
+  const labels = {};
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--label' && args[i + 1]) {
+      const kv = args[++i];
+      const eq = kv.indexOf('=');
+      if (eq > 0) labels[kv.slice(0, eq)] = kv.slice(eq + 1);
+    }
+  }
+  const cmd = args.at(-1) ?? '';
+  const m = /--port\\s+(\\d+)/.exec(cmd);
+  if (!m) { console.error('missing --port'); process.exit(2); }
+  const port = Number(m[1]);
+  const child = spawn(
+    process.execPath,
+    [
+      '-e',
+      'import("node:net").then((n) => { const s = n.createServer(); s.once("error", (e) => { process.stdout.write("FAILED " + e.code); process.exit(1); }); s.listen(' +
+        port +
+        ', "127.0.0.1", () => process.stdout.write("READY " + s.address().port)); })',
+    ],
+    { detached: true, stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  child.stdout.once('data', (chunk) => {
+    const m = /READY (\\d+)/.exec(String(chunk));
+    if (!m) { process.stdout.write(String(chunk)); process.exit(1); }
+    child.stdout.destroy();
+    child.unref();
+    const id = crypto.randomBytes(6).toString('hex');
+    const rows = read().filter((r) => alive(r.pid));
+    rows.push({ id, pid: child.pid, labels, port: Number(m[1]) });
+    write(rows);
+    process.stdout.write('READY ' + m[1]);
+  });
+  const stop = () => { try { process.kill(child.pid, 'SIGKILL'); } catch {} process.exit(0); };
+  process.on('SIGTERM', stop).on('SIGINT', stop);
+  setInterval(() => { if (!alive(child.pid)) process.exit(0); }, 100);
+} else if (args[0] === 'ps') {
+  const want = [];
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--filter' && args[i + 1]?.startsWith('label=')) {
+      const kv = args[++i].slice('label='.length);
+      const eq = kv.indexOf('=');
+      if (eq > 0) want.push([kv.slice(0, eq), kv.slice(eq + 1)]);
+    }
+  }
+  const live = read().filter((r) => alive(r.pid));
+  write(live);
+  for (const r of live) {
+    if (want.every(([k, v]) => r.labels?.[k] === v)) console.log(r.id);
+  }
+  process.exit(0);
+} else if (args[0] === 'rm') {
+  const ids = new Set(args.slice(1).filter((a) => !a.startsWith('-')));
+  const rows = read();
+  const keep = [];
+  for (const r of rows) {
+    if (ids.has(r.id)) {
+      try { process.kill(r.pid, 'SIGKILL'); } catch {}
+      const until = Date.now() + 2000;
+      while (alive(r.pid) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      console.log(r.id);
+    } else if (alive(r.pid)) {
+      keep.push(r);
+    }
+  }
+  write(keep);
+  process.exit(0);
+} else {
+  process.exit(1);
+}
+`;
+  fs.writeFileSync(dockerPath, script);
+  fs.chmodSync(dockerPath, 0o755);
+  const env = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ''}` };
+  const sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', env, timeout: 10_000 });
+  const containers = () => JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  const cleanup = () => {
+    for (const c of containers()) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {}
+    }
+  };
+  return { env, sh, containers, cleanup };
+}
+
+test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
+  const { stopLeftoverAnvils } = await import('./beta-host.mjs');
+  const { startNewAnvil } = await import('../scripts/local-test-stack.mjs');
+  const { CHAIN_PORTS } = await import('../scripts/local-test-chain.mjs');
+  const paths = home();
+  const docker = makeFakeDocker(paths.root);
+  let port = 0;
+  const children = [];
+  const stranger = net.createServer();
+  try {
+    assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
+    const prevClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', '0', '--chain-id', '84532'], {
+      env: docker.env,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.push(prevClient);
+    port = await waitReady(prevClient);
+    assert.equal(await portOpen(port), true, 'previous beta container bound the slot port');
+    const first = docker.containers().find((c) => c.port === port);
+    assert.ok(first, 'previous beta container recorded');
+
+    process.kill(prevClient.pid, 'SIGKILL');
+    await new Promise((r) => prevClient.once('exit', r));
+    assert.equal(await portOpen(port), true, 'leftover container still holds the port after host SIGKILL');
+
+    let refused = null;
+    const launchRound = async (checkOk) => {
+      const { io } = fakes(paths, {
+        head: OLD,
+        target: OLD,
+        warmBefore: false,
+        check: checkOk ? PASS : { ok: false, lines: ['FAIL the Customer page did not answer'] },
+      });
+      return round(paths, {
+        ...io,
+        anvil: (p) => ensureAnvil(p, docker.sh),
+        ...(stopLeftoverAnvils ? { reapAnvil: (p) => stopLeftoverAnvils(p, { sh: docker.sh }) } : {}),
+        run: async (_p, _cmd, args) => {
+          if (!args.includes('launch')) return 0;
+          refused = null;
+          let nextClient = null;
+          try {
+            await startNewAnvil({}, paths.anvil, {
+              alive: () => false,
+              open: async (p) => (p === CHAIN_PORTS.anvil ? portOpen(port) : false),
+              taken: (p, what) => {
+                refused = `port ${p} (${what}) is held by a process this stack did not start`;
+                throw new Error(refused);
+              },
+              dropRecord: () => {},
+              start: () => {
+                nextClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '84532'], {
+                  env: docker.env,
+                  stdio: ['ignore', 'pipe', 'ignore'],
+                });
+                children.push(nextClient);
+              },
+            });
+          } catch (err) {
+            if (!refused) throw err;
+          }
+          if (refused) return 1;
+          if (nextClient) {
+            await waitReady(nextClient);
+            assert.equal(await portOpen(port), true, 'replacement container bound the slot port');
+          }
+          return 0;
+        },
+      });
+    };
+
+    const recovered = await launchRound(true);
+    assert.equal(refused, null, 'leftover beta container was stopped before startNewAnvil checked the port');
+    assert.equal(recovered.state, 'up', `launch passes after replacing leftover container: ${recovered.reason}`);
+    const replacement = docker.containers().find((c) => c.port === port);
+    assert.ok(replacement, 'replacement container is running');
+    assert.notEqual(replacement.id, first.id, 'the leftover container was replaced by a fresh one');
+    assert.match(
+      fs.readFileSync(paths.log, 'utf8'),
+      new RegExp(`anvil: stopped 1 leftover TEST chain container\\(s\\) on slot ${BETA_SLOT} \\(${first.id}\\)`),
+    );
+
+    stopLeftoverAnvils(paths, { sh: docker.sh });
+    assert.equal(await portOpen(port), false);
+    await new Promise((resolve) => stranger.listen(port, '127.0.0.1', resolve));
+    const blocked = await launchRound(false);
+    assert.equal(blocked.state, 'refused');
+    assert.match(refused ?? '', /is held by a process this stack did not start/);
+    assert.equal(await portOpen(port), true, 'the unrelated process on the port was never touched');
+  } finally {
+    stranger.close();
+    for (const c of children) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {}
+    }
+    docker.cleanup();
+  }
 });

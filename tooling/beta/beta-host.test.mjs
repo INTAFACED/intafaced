@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
+
 import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
-
+import { paidSignaturesLimit } from './beta-limits.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
   BETA_CUSTODY,
+  BETA_LINK,
   BETA_OWN_HOSTS,
   BETA_PAID_SIGNATURES_PER_MONTH,
   BETA_WALLET_PROVIDER,
@@ -19,6 +21,7 @@ import {
   serveMailbox,
   statusLine,
   betaPaths,
+  recordLimits,
   environEntries,
   fundsCheck,
   listeningSockets,
@@ -26,9 +29,11 @@ import {
   readListeners,
   HOSTED_TEST_NETWORK_HOSTS,
   hostedAllowList,
+  mailboxPage,
   mailboxRows,
   outsideAddresses,
   reservedHost,
+  selfRestart,
   stackEnv,
 } from './beta-host.mjs';
 
@@ -305,6 +310,51 @@ test('hosted allow list (#10208): the beta host is one plain DNS name, else it t
     assert.throws(() => hostedAllowList(bad), /one plain DNS name/, String(bad));
 });
 
+test('mailboxRows: the last day, newest first, codes and links read from the outbox lines', () => {
+  const now = Date.parse('2026-11-22T12:00:00Z');
+  const text = [
+    'LOCAL-TEST purpose=signup-code email=old@local-test.invalid expires=2026-11-20T10:00:00.000Z code=111111',
+    'LOCAL-TEST purpose=signup-code email=a@local-test.invalid expires=2026-11-22T11:10:00.000Z code=222222',
+    'something else',
+    'LOCAL-TEST purpose=email-confirm email=a@local-test.invalid expires=2026-11-22T13:00:00.000Z link=confirm-email?token=abc',
+  ].join('\n');
+  const rows = mailboxRows(text, { now });
+  assert.deepEqual(
+    rows.map((r) => [r.purpose, r.email, r.code, r.link]),
+    [
+      ['email-confirm', 'a@local-test.invalid', null, 'confirm-email?token=abc'],
+      ['signup-code', 'a@local-test.invalid', '222222', null],
+    ],
+  );
+  const page = mailboxPage(rows);
+  assert.match(page, /TEST MAILBOX/);
+  assert.match(page, /222222/);
+  assert.ok(page.includes(`href="${BETA_LINK}confirm-email?token=abc"`), 'a mailed link opens on the beta app');
+  assert.match(mailboxPage([]), /No mail yet/);
+  assert.ok(!mailboxPage([{ purpose: '<script>', email: 'x', code: '1' }]).includes('<script>'), 'escaped');
+});
+
+test('a new copy of the supervisor starts at once, so the TEST mailbox is never down for the restart delay (#10888)', () => {
+  const calls = [];
+  const systemctl =
+    (pid) =>
+    (...args) => {
+      calls.push(args);
+      if (args[0] === 'show') return { status: 0, stdout: `MainPID=${pid}\n` };
+      return { status: 0, stdout: '' };
+    };
+  assert.equal(selfRestart({ pid: 4242, systemctl: systemctl(4242) }), 'restart');
+  assert.deepEqual(calls.at(-1), ['restart', '--no-block', 'intafaced-beta.service']);
+
+  calls.length = 0;
+  assert.equal(selfRestart({ pid: 4242, systemctl: systemctl(999) }), 'exit', 'run by hand, not as the unit');
+  assert.ok(!calls.some((a) => a[0] === 'restart'));
+
+  const refused = (...args) => (args[0] === 'show' ? { status: 0, stdout: 'MainPID=4242\n' } : { status: 1, stdout: '' });
+  assert.equal(selfRestart({ pid: 4242, systemctl: refused }), 'exit', 'a refused restart falls back to exiting');
+  assert.equal(selfRestart({ pid: 4242, systemctl: () => ({ status: 1, stdout: '' }) }), 'exit', 'no systemd');
+});
+
 test('reserved names never reach a service, so they pass; a real host that only looks like one does not', () => {
   for (const h of [
     '198.51.100.1',
@@ -490,6 +540,35 @@ test('the owner-walk opt-in names one walker account, restarts the stack once on
     assert.equal(ownerWalkEmail(paths), null, bad);
     assert.equal(stackEnv(paths, {}).LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, undefined, bad);
   }
+});
+
+test('status shows this month’s paid signatures against the ceiling, from svc-protocol’s log', async () => {
+  const now = Date.parse('2026-11-29T12:00:00.000Z');
+  const line = (month, count) => ({ month, count, ceiling: 400 });
+  assert.deepEqual(paidSignaturesLimit({ last: line('2026-11', 12), ceiling: 400, now }), {
+    name: 'paid-signatures',
+    state: 'ok',
+    line: 'paid signatures this month: 12 of 400',
+  });
+  assert.equal(paidSignaturesLimit({ last: line('2026-11', 320), ceiling: 400, now }).state, 'warn');
+  assert.equal(
+    paidSignaturesLimit({ last: line('2026-11', 400), ceiling: 400, now }).line,
+    'paid signatures this month: 400 of 400; further signatures are refused until the 1st (UTC)',
+  );
+  assert.equal(paidSignaturesLimit({ last: line('2026-10', 399), ceiling: 400, now }).line, 'paid signatures this month: 0 of 400');
+  assert.equal(paidSignaturesLimit({ last: undefined, ceiling: 400, now }).state, 'unread');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-paid-status-'));
+  const paths = betaPaths(root);
+  fs.mkdirSync(path.join(paths.state, 'logs'), { recursive: true });
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'abc' }));
+  const month = new Date().toISOString().slice(0, 7);
+  fs.writeFileSync(
+    path.join(paths.state, 'logs', 'protocol.log'),
+    `${JSON.stringify({ msg: 'protocol.paid_signatures', month, count: 7, ceiling: 400, at: new Date().toISOString() })}\n`,
+  );
+  const limits = await recordLimits(paths, { spotFree: async () => '1000', seatLimit: '', paidCeiling: 400 });
+  assert.equal(limits.find((l) => l.name === 'paid-signatures').line, 'paid signatures this month: 7 of 400');
+  assert.match(fs.readFileSync(paths.status, 'utf8'), /paid signatures this month: 7 of 400/);
 });
 
 test('a revoked tester is refused at the mailbox and never recorded again (#12398)', async () => {

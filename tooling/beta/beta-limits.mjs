@@ -87,7 +87,7 @@ function lastPaidSignatures(text) {
   return last;
 }
 
-function paidSignaturesLimit({ last, ceiling, provider = 'turnkey', now = Date.now() }) {
+export function paidSignaturesLimit({ last, ceiling, provider = 'turnkey', now = Date.now() }) {
   const name = 'paid-signatures';
   const month = new Date(now).toISOString().slice(0, 7);
   if (last === undefined)

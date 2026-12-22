@@ -1690,7 +1690,7 @@ async function startTestChain(secrets) {
   return afterSeed({ seeded, renewed, forget: () => forgetOldChain(secrets) });
 }
 
-async function startNewAnvil(
+export async function startNewAnvil(
   procs,
   bin,
   {

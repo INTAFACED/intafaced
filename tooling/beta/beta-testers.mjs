@@ -142,7 +142,7 @@ function readCallsSince({ file, cursor, accountIds }) {
   return { calls, read, cursor: { offset, copiedAt, calls: Object.fromEntries(calls) } };
 }
 
-function readFrontEvents(file) {
+export function readFrontEvents(file) {
   const events = [];
   for (const f of [`${file}.1`, file]) {
     let text = '';

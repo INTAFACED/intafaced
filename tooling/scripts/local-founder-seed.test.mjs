@@ -16,6 +16,7 @@ import {
   canonicalInvite,
   enrol,
   generateInvites,
+  hashInvite,
   init,
   isLoopbackHttpUrl,
   parseDotenv,
@@ -67,6 +68,44 @@ test('guard: the edge must be http on loopback', () => {
   }
   refuses(() => assertLocalOnly({ env: { ...LOCAL, INTAFACED_LOCAL_EDGE_URL: 'https://api.intafaced.com' }, needEdge: true }), /edge URL/);
   assert.equal(assertLocalOnly({ env: LOCAL, needEdge: true }), 'dev');
+});
+
+test('invites: two distinct 160-bit codes, hashes are sha256 of the canonical form, expiry is +72 h', () => {
+  const now = new Date('2026-10-17T00:00:00Z');
+  const inv = generateInvites({ now, rand: seeded() });
+  assert.equal(inv.codes.length, 2);
+  assert.notEqual(inv.codes[0], inv.codes[1]);
+  assert.equal(inv.expiresAt, '2026-10-20T00:00:00.000Z');
+  inv.codes.forEach((code, i) => {
+    assert.match(code, /^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$/);
+    const canonical = canonicalInvite(code);
+    assert.equal(canonical.length, 32);
+    assert.equal(inv.hashes[i], createHash('sha256').update(canonical, 'utf8').digest('hex'));
+    assert.equal(hashInvite(canonical), inv.hashes[i]);
+    assert.match(inv.hashes[i], /^[0-9a-f]{64}$/);
+  });
+  assert.notEqual(generateInvites().codes[0], generateInvites().codes[0]);
+});
+
+test('invites: accepted by the real svc-identity parsers (skipped if tsx is not installed)', (t) => {
+  const tsx = resolve(here, '../../services/svc-identity/node_modules/.bin/tsx');
+  if (!existsSync(tsx)) return t.skip('tsx not installed');
+  const inv = generateInvites();
+  const probe = `
+    import { founderEnrolmentConfig, matchInvite } from './src/auth/founder-enrolment.ts';
+    const [h, e, a, b] = process.argv.slice(1);
+    const cfg = founderEnrolmentConfig(h, e);
+    if (!cfg) throw new Error('config rejected');
+    if (matchInvite(a, cfg.hashes) !== cfg.hashes[0]) throw new Error('code 1 does not match hash 1');
+    if (matchInvite(b, cfg.hashes) !== cfg.hashes[1]) throw new Error('code 2 does not match hash 2');
+    console.log('ok');`;
+  const dir = resolve(here, '../../services/svc-identity');
+  const r = spawnSync(tsx, ['--eval', probe, inv.hashes.join(','), inv.expiresAt, inv.codes[0], inv.codes[1]], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /ok/);
 });
 
 test('env helpers: upsert replaces in place and appends; the file carries hashes, never invite codes', () => {

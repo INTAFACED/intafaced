@@ -427,6 +427,76 @@ console.log('local-test-stack: 6 refusal checks passed');
   console.log('local-test-stack: identity idle sign-out and device limit are off unless switched on, then from the profile');
 }
 
+{
+  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
+  const prior = process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+  const bankEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env;
+  try {
+    delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, undefined);
+    process.env.LOCAL_STACK_PUBLIC_ORIGIN = 'https://beta.example.com';
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, 'tools');
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    else process.env.LOCAL_STACK_PUBLIC_ORIGIN = prior;
+  }
+}
+
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
+  const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
+  const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const outside = (env) =>
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_HEADLINES_SOURCE', 'TRADE_OPTIONS_QUOTE_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
+  const tradeEnvWith = (switches) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, switches);
+    return localTestServiceEnvs().find((service) => service.name === 'trade').env;
+  };
+  try {
+    const journeys = tradeEnvWith({});
+    assert.ok(Object.keys(outside(journeys)).length > 0, 'the stack names the outside sources');
+    for (const [key, value] of Object.entries(outside(journeys))) assert.equal(value, '', `${key} must be blank on a journeys' stack`);
+    for (const [key, value] of Object.entries(outside(tradeEnvWith({ LOCAL_STACK_LIVE_TEST_NETWORK: 'on' })))) {
+      assert.equal(value, '', `${key} must be blank on the daily live test network run`);
+    }
+    const betaSwitches = Object.fromEntries(keys.map((k) => [k, stackEnv(betaPaths('/home/x'), {})[k]]));
+    for (const [key, value] of Object.entries(outside(tradeEnvWith(betaSwitches))))
+      assert.notEqual(value, '', `${key} must be set on the beta`);
+  } finally {
+    for (const k of keys) {
+      if (before[k] === undefined) delete process.env[k];
+      else process.env[k] = before[k];
+    }
+  }
+  console.log('local-test-stack: the desk reads its outside sources on the beta stack alone');
+}
+
+{
+  const { mintLocalTestSecret } = await import('./local-test-stack.mjs');
+  const key = mintLocalTestSecret('adminSession');
+  assert.match(key, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(Buffer.from(key, 'base64url').length, 32);
+  assert.match(source, /s\.adminSession = mintLocalTestSecret\('adminSession'\);/);
+  console.log("local-test-stack: the staff tool's session key is minted, 32 random bytes");
+}
+
+{
+  const planHome = mkdtempSync(join(tmpdir(), 'local-test-stack-plan-'));
+  try {
+    const r = spawnSync(process.execPath, [script, 'plan', '--json'], { env: homeEnv(planHome), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(/x{32}/.test(r.stdout), false, 'plan output must not carry any secret value');
+    for (const sv of JSON.parse(r.stdout).services) assert.equal(sv.url, `http://127.0.0.1:${sv.port}`, `${sv.name} must bind loopback`);
+  } finally {
+    rmSync(planHome, { recursive: true, force: true });
+  }
+  console.log('local-test-stack: the plan names no secret and binds every service to this machine');
+}
+
 const distHome = mkdtempSync(join(tmpdir(), 'local-test-stack-dist-'));
 const outside = mkdtempSync(join(tmpdir(), 'local-test-stack-outside-'));
 try {

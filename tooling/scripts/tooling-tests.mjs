@@ -19,7 +19,7 @@ export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith
 const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
 const SLOW_MS = 25_000;
 
-function testFiles(dir = DIR) {
+export function testFiles(dir = DIR) {
   const found = [];
   const walk = (d) => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {
