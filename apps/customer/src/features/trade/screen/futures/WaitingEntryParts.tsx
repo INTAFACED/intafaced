@@ -10,7 +10,7 @@ import { priceStepOf } from '../perps/price-step';
 import { waitingEntryCopy } from './waiting-entry-copy';
 
 type Side = 'buy' | 'sell';
-type Then = 'market' | 'limit';
+type SendsAs = 'market' | 'limit';
 
 const STILL_REFUSED_PRECISION = 18;
 
@@ -29,8 +29,8 @@ export function WaitingEntryFields({
   entry,
   side,
   market,
-  then,
-  thenOffered,
+  sends,
+  sendsOffered,
   price,
   capSet,
   short,
@@ -41,13 +41,13 @@ export function WaitingEntryFields({
   entry: WaitingEntry;
   side: Side;
   market: VenueMarket;
-  then: Then;
-  thenOffered: readonly Then[];
+  sends: SendsAs;
+  sendsOffered: readonly SendsAs[];
   price: string;
   capSet: boolean;
   short: string | null;
   refusals: Record<'trigger' | 'price', { id: string | undefined; says: ReactNode }>;
-  onChange: (next: { kind?: EntryKind; trigger?: string; then?: Then; limit?: string }) => void;
+  onChange: (next: { kind?: EntryKind; trigger?: string; sends?: SendsAs; limit?: string }) => void;
   onFocusChange: (at: 'trigger' | 'price' | null) => void;
 }) {
   const { t } = waitingEntryCopy.useCopy();
@@ -82,11 +82,11 @@ export function WaitingEntryFields({
       <Segmented
         oneTabStop
         label={t('Once triggered')}
-        options={thenOffered.map((one) => ({ value: one, label: t(one === 'market' ? 'Market' : 'Limit') }))}
-        value={then}
-        onChange={(next) => onChange({ then: next })}
+        options={sendsOffered.map((one) => ({ value: one, label: t(one === 'market' ? 'Market' : 'Limit') }))}
+        value={sends}
+        onChange={(next) => onChange({ sends: next })}
       />
-      {then === 'limit' ? (
+      {sends === 'limit' ? (
         <DecimalInput
           label={t('Limit price')}
           value={price}
@@ -104,7 +104,7 @@ export function WaitingEntryFields({
       ) : null}
       {refusals.price.says}
       <p className="lt-note" data-testid="venue-waiting-entry-then">
-        {then === 'limit'
+        {sends === 'limit'
           ? t('Limit then')
           : price !== ''
             ? t(side === 'buy' ? 'Market buy worst' : 'Market sell worst', { price: fmtPrice(price, market.tickSize) })
@@ -134,10 +134,11 @@ export function WaitingEntryRows({
   const { t } = waitingEntryCopy.useCopy();
   const at = displayAmount;
   const quote = market.quoteAsset;
-  const locked = preview.atTrigger?.locked;
-  const rows = {
-    when: ['Review when', t(waitsAbove(intent.side, entry.kind) ? 'Review rises' : 'Review falls', { price: at(entry.price), quote })],
-    then: [
+  const holds = preview.atTrigger?.holds;
+  const rows = [
+    ['when', 'Review when', t(waitsAbove(intent.side, entry.kind) ? 'Review rises' : 'Review falls', { price: at(entry.price), quote })],
+    [
+      'then',
       'Review then',
       t(`Then ${intent.type} ${intent.side}`, {
         size: displayAmount(intent.amount),
@@ -146,21 +147,22 @@ export function WaitingEntryRows({
         quote,
       }),
     ],
-    until: [
+    [
+      'until',
       'Review until',
-      !locked?.known
+      !holds?.known
         ? t('Until lock unread')
-        : parseAmount(locked.value) === 0n
+        : parseAmount(holds.value) === 0n
           ? t('Until nothing locked')
-          : t('Until locked', { locked: amountAtStep(locked.value, preview.lock.asset), asset: preview.lock.asset }),
+          : t('Until locked', { locked: amountAtStep(holds.value, preview.lock.asset), asset: preview.lock.asset }),
     ],
-    estimates: ['Review estimates', t('Estimates value', { price: at(intent.price), quote })],
-    short: ['Review short', t('Short value')],
-    exits: ['Review exits', t('Exits value')],
-  } as const;
+    ['estimates', 'Review estimates', t('Estimates value', { price: at(intent.price), quote })],
+    ['short', 'Review short', t('Short value')],
+    ['exits', 'Review exits', t('Exits value')],
+  ] as const;
   return (
     <>
-      {Object.entries(rows).map(([line, [label, says]]) => (
+      {rows.map(([line, label, says]) => (
         <div key={line}>
           <dt>{t(label)}</dt>
           <dd data-line={`entry-${line}`}>{says}</dd>
