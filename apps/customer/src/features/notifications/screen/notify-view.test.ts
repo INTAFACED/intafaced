@@ -151,6 +151,7 @@ describe('linkFor', () => {
   it('opens a live room for a stored old-style link', () => {
     expect(linkFor({ kind: 'p2p.escrow.locked', href: '/p2p/trades/t1' })).toBe('/p2p/orders/t1');
     expect(linkFor({ kind: 'x', href: '/settings/verification' })).toBe('/verification');
+    expect(linkFor({ kind: 'alert.price.crossed', href: '/markets/BTC-PERP' })).toBe('/trade/perps?symbol=BTC-PERP');
     expect(linkFor({ kind: 'x', href: '/profile/rank' })).toBe('/uc/account');
     expect(linkFor({ kind: 'x', href: '/token/stakes/s1' })).toBe('/token');
     expect(linkFor({ kind: 'x', href: '/p2p/trades/a%20b' })).toBe('/p2p/orders/a%20b');
@@ -181,6 +182,36 @@ describe('the row mark and the deposit words', () => {
     expect(kindIcon('trade.fill')).toBe('trade');
     expect(kindIcon('alert.price.crossed')).toBe('pulse');
     expect(kindIcon('something.new')).toBe('bell');
+  });
+
+  // Catches: a stop that fired on the venue read as "Your sell order was filled.", with no market, size, price or result; the params are untyped text.
+  it('says which stop fired on the venue, how much, at what price, what it made or cost, and what is still open', () => {
+    const fired = {
+      ...base,
+      params: {
+        symbol: 'BTC-PERP',
+        marketId: 'BTC-PERP',
+        side: 'sell',
+        price: '45109',
+        qty: '0.001',
+        exit: 'stop_loss',
+        trigger: '45115',
+        result: '-0.41',
+        fee: '0.02',
+        asset: 'USDC',
+        stillOpen: '0',
+      },
+    };
+    const said = (params: object) => describeNotification({ ...fired, params: { ...fired.params, ...params } }, markets, copy, 'device');
+    expect(said({})).toMatchObject({
+      title: 'Stop loss filled',
+      body: 'Sold 0.001 BTC-PERP at 45,109. Result −0.41 USDC, fees 0.02 USDC. Position closed.',
+    });
+    expect(said({ exit: 'take_profit', result: '3', stillOpen: '0.002' })).toMatchObject({
+      title: 'Take profit filled',
+      body: 'Sold 0.001 BTC-PERP at 45,109. Result +3 USDC, fees 0.02 USDC. 0.002 still open.',
+    });
+    expect(said({ exit: undefined, stillOpen: undefined })).toMatchObject({ title: 'Order filled', body: 'Sold 0.001 BTC-PERP at 45,109' });
   });
 
   // Catches: a deposit row showing the raw decimal or a made-up figure; the server sends the amount as a plain string.

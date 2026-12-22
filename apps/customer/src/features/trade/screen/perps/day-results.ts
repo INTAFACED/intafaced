@@ -1,6 +1,6 @@
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
-import type { VenueFill, VenueMarket } from '../../venue-api';
-import { VENUE_FILLS_KEPT, venueFillResult } from '../../venue/venue-fill-result';
+import type { VenueFill, VenueFundingPayment, VenueMarket } from '../../venue-api';
+import { moneyUnit, VENUE_FILLS_KEPT, venueFillResult } from '../../venue/venue-fill-result';
 import { utcDay, utcMonth } from '../../../../shared/time';
 
 const DAY_MS = 86_400_000;
@@ -52,4 +52,35 @@ export function dayResults(fills: readonly VenueFill[], month: string, asset: st
       if (sum === null || (lastPartDay !== null && day <= lastPartDay)) return { day, state: 'unknown' };
       return sum === undefined ? { day, state: 'none' } : { day, state: 'result', result: formatAmount(sum) };
     });
+}
+
+export interface MonthSum {
+  readonly result: string;
+  readonly up: number;
+  readonly down: number;
+  readonly unknown: number;
+  readonly funding: string | null;
+  readonly net: string | null;
+}
+
+export function monthFunding(payments: readonly VenueFundingPayment[], month: string, asset: string): string | null {
+  const paid = payments.filter((p) => utcMonth(Date.parse(p.periodAt)) === month);
+  return paid.some((p) => moneyUnit(p.asset) !== asset)
+    ? null
+    : formatAmount(paid.reduce((sum, p) => add(sum, parseAmount(p.amount)), ZERO));
+}
+
+export function monthSum(days: readonly DayResult[], funding: string | null): MonthSum | null {
+  const known = days.flatMap((d) => (d.state === 'result' ? [parseAmount(d.result)] : []));
+  const paid = funding === null ? null : parseAmount(funding);
+  if (known.length === 0 && (paid === null || paid === ZERO)) return null;
+  const result = known.reduce((sum, one) => add(sum, one), ZERO);
+  return {
+    result: formatAmount(result),
+    funding,
+    net: paid === null ? null : formatAmount(add(result, paid)),
+    up: known.filter((one) => one > ZERO).length,
+    down: known.filter((one) => one < ZERO).length,
+    unknown: days.filter((d) => d.state === 'unknown').length,
+  };
 }
