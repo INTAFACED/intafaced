@@ -299,16 +299,17 @@ export function PerpsChart({
   const status = useSame(data.status);
   const entryStop = refusalText(data.stop, ct);
   const statusTime = (ms: number) => stamp(ms, timeZone);
+  const priceSource = useDeskPriceSource(symbol, chartInterval, limit);
+  const pickBasis = useSteady(priceSource.pick);
+  const onMark = priceSource.basis === 'mark';
   const older = useOlderCandles({
     host,
     recent,
     chartKey,
     interval: chartInterval,
+    fillsView: !onMark,
     read: (before) => venue.candles(symbol, chartInterval, OLDER_PAGE, undefined, before),
   });
-  const priceSource = useDeskPriceSource(symbol, chartInterval, limit);
-  const pickBasis = useSteady(priceSource.pick);
-  const onMark = priceSource.basis === 'mark';
   const loaded = onMark ? priceSource.bars : older.bars;
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
   const replaying = replay.active !== null;
