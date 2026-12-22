@@ -123,11 +123,14 @@ function firstClearTop(from: number, toast: DOMRect, height: number, taken: read
 }
 
 function startClearOfKeys(region: HTMLElement, host: HTMLDialogElement | null): void {
+  if (region.hasAttribute('data-open')) return;
   const toasts = Array.from(region.querySelectorAll<HTMLElement>('[data-slot="toast"]'));
   const [first] = toasts;
   if (!first) return void region.style.removeProperty('--toasts-start');
   const toast = drawn(first);
-  const height = Math.max(...toasts.map((one) => one.offsetHeight || drawn(one).height));
+  const heights = toasts.map((one) => one.offsetHeight || drawn(one).height);
+  const stacked = region.hasAttribute('data-stack') ? Math.max(...heights) : heights.reduce((sum, one) => sum + one, 0);
+  const height = stacked + (toasts.length - 1) * BESIDE_A_KEY;
   const keys = Array.from((host ?? document).querySelectorAll(host ? KEYS : `${KEYS}, ${KEPT_CLEAR}`))
     .filter((el) => !region.contains(el))
     .map(drawn);
@@ -166,14 +169,7 @@ function useModalHost(): HTMLDialogElement | null {
   return host;
 }
 
-export function ToastProvider({
-  children,
-  closeLabel,
-  timeout = 5000,
-  limit = 3,
-  stack = false,
-  clearOfKeys = false,
-}: ToastProviderProps) {
+export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false, clearOfKeys = false }: ToastProviderProps) {
   const [toasts, setToasts] = React.useState<readonly Shown[]>([]);
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
