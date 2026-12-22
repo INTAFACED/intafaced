@@ -215,7 +215,7 @@ export function betaEnvs(values, uses = secretUses(), plan = betaSecretPlan(uses
   });
 }
 
-function planText(plan) {
+export function planText(plan) {
   const lines = [`The hosted beta's secrets: ${plan.secrets.length}, written to a GitHub environment, never printed.`, ''];
   for (const s of plan.secrets) {
     lines.push(`${s.name}  (${s.shape.bytes} random bytes, ${s.shape.encoding})${s.note ? `  ${s.note}` : ''}`);
