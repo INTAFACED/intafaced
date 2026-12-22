@@ -299,6 +299,11 @@
       color: var(--ds-summit-secondary);
       font-weight: 470;
     }
+    & [role='group'] > button {
+      padding-inline: 0.4375rem;
+      font-size: var(--lit-type-label-size);
+      font-weight: 540;
+    }
   }
   & .ac-history > figure {
     & svg {

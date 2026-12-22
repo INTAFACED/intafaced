@@ -874,6 +874,13 @@
       color: var(--ds-summit-secondary);
       font-size: var(--lit-type-label-size);
       font-weight: 510;
+      & > :last-child {
+        inline-size: 0.375rem;
+        block-size: 0.375rem;
+        margin-inline-end: 0.125rem;
+        border-width: 0 1px 1px 0;
+        translate: 0 -0.125rem;
+      }
     }
     @container pdt-column (height < 46rem) {
       min-block-size: 1.75rem;
