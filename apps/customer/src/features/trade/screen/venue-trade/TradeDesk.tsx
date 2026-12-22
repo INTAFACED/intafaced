@@ -179,9 +179,6 @@ function AccountStrip({
   return (
     <Pane label={t('Trading account')} testId="trade-account">
       <div className="tk-strip">
-        <a className="app-link tk-strip__title" href="/money" aria-label={t('Open Money')}>
-          {t('Trading account')}
-        </a>
         <Stats items={items} label={t('Trading account')} />
       </div>
     </Pane>

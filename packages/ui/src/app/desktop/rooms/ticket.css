@@ -26,7 +26,7 @@
     gap: var(--app-sp-2);
     min-block-size: var(--app-row-1);
   }
-  .tk-head .app-seg {
+  .tk .app-seg {
     display: flex;
     inline-size: auto;
     padding: 0;
@@ -35,7 +35,7 @@
     border-radius: var(--app-r-action);
     box-shadow: none;
   }
-  .tk-head .app-seg button {
+  .tk .app-seg button {
     min-inline-size: max-content;
     block-size: var(--app-portfolio-row);
     min-block-size: var(--app-portfolio-row);
@@ -48,7 +48,7 @@
     font-size: var(--app-t-label);
     white-space: nowrap;
   }
-  .tk-head .app-seg button[aria-selected='true'] {
+  .tk .app-seg button[aria-selected='true'] {
     background: var(--app-key-wash);
     color: var(--app-text-1);
     font-weight: var(--app-w-strong);
@@ -76,6 +76,37 @@
   .tk--dock > .app-seg {
     margin-inline: var(--app-pad);
     padding-inline: 0;
+  }
+  .tk--dock > .app-seg {
+    align-self: flex-start;
+  }
+  .tk--dock .app-entry {
+    justify-items: stretch;
+    padding: 0;
+    text-align: start;
+  }
+  .tk--dock .app-tradeentry .app-field {
+    align-items: flex-start;
+  }
+  .tk--dock .app-tradeentry .app-field__in {
+    text-align: start;
+  }
+  .tk--dock .app-entry__amount {
+    font-size: var(--app-t-hero);
+    line-height: var(--app-lh-hero);
+  }
+  .tk--dock .app-chips--quick {
+    justify-content: flex-start;
+    gap: var(--app-sp-1);
+  }
+  .tk--dock .app-chips--quick .app-chip {
+    min-block-size: var(--app-portfolio-row);
+    block-size: var(--app-portfolio-row);
+    padding: 0 var(--app-sp-2);
+    border-radius: var(--app-r-action);
+    background: var(--app-portfolio-mark);
+    box-shadow: none;
+    font-size: var(--app-t-label);
   }
   .tk-body {
     display: grid;
@@ -230,6 +261,23 @@
     color: var(--app-down);
   }
 
+  /* the Buy and Convert rooms on this exchange: their card is the side */
+  .tk-words {
+    margin: 0;
+    color: var(--app-text-2);
+  }
+  .ws-tools .app-tradepage__crumbs {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    color: var(--app-text-3);
+  }
+  .tk--own > * {
+    max-inline-size: none;
+    inline-size: 100%;
+    margin: 0;
+  }
+
   /* the side when the ticket is put away */
   .tk-reopen {
     display: grid;
@@ -244,20 +292,18 @@
 
   /* the Trade room's main panes */
   .tk-strip {
-    display: flex;
-    align-items: center;
-    gap: var(--app-sp-5);
     padding-block: var(--app-sp-3) 0;
   }
-  .tk-strip__title {
-    flex: none;
-    font-size: var(--app-t-head);
-    font-weight: var(--app-w-strong);
-    color: var(--app-text-1);
-    text-decoration: none;
-  }
   .tk-strip .ws-stats {
-    flex: 1;
+    flex-wrap: nowrap;
+  }
+  .tk-strip .ws-stats > div {
+    min-inline-size: 0;
+  }
+  .tk-strip .ws-stats :is(dt, dd) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .tk-table {
     inline-size: 100%;

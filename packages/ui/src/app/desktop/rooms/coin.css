@@ -154,7 +154,7 @@
     transform: translateY(-50%);
   }
   .cn-plot .app-foil {
-    block-size: max(var(--app-chart-h-l), 38dvh);
+    block-size: max(var(--app-chart-h-l), 30dvh);
   }
   .cn-returns {
     display: grid;

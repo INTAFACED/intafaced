@@ -122,6 +122,7 @@ const messages = {
   '{share} away': '{share} away',
   'Account details': 'Account details',
   'Price scenarios': 'Price scenarios',
+  'Your holding of {asset}': 'Your holding of {asset}',
   'Scenario note trade': 'After the {side} of {units} {asset} in the ticket, before fees',
   'Scenario note none': 'Preview a trade in the ticket to see each move after it',
   buy: 'buy',

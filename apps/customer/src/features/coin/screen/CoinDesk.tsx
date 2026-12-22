@@ -150,7 +150,7 @@ function DeskBody({ trading, ...p }: DeskProps & { trading: Trading | null }) {
   const spotTicker = p.market && !p.perpetual ? ready(p.market.symbol) : null;
   const perpTicker = ready(p.perpSymbol);
   const row = trading?.rows ? (trading.rows.find((r) => r.asset === p.asset) ?? { amount: '0', usdValue: '0', priceUsd: null }) : null;
-  const known = trading ? trading.rows !== null : p.holdsKnown;
+  const known = row !== null || p.holdsKnown;
   const spotUnits = row?.amount ?? p.holds?.total ?? (known ? '0' : null);
   const spotValue = row?.usdValue ?? p.holds?.usdValue ?? (known ? '0' : null);
   const dollarLast = spotTicker && p.market && PAR_ASSETS.has(p.market.quote) ? spotTicker.last : null;
