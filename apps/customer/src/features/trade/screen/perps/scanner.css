@@ -171,8 +171,8 @@
     margin-block-start: 0.5rem;
   }
   .pd-own .scan-price {
-    font-size: 1.25rem;
-    line-height: 1.75rem;
+    font-size: var(--lit-type-pane-size);
+    line-height: var(--lit-type-pane-line);
   }
   .pd-own .scan-empty p {
     font-size: var(--lit-type-body-size);
