@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { savePreferences } from '../../../../shared/preferences';
 import { ShortcutsDialog } from './DeskShortcuts';
-import { boundKey } from './desk-keys';
+import { boundKey, keyMarketOf } from './desk-keys';
 import { QUICK_TOOLS } from './drawing-keys';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
 
@@ -15,7 +15,8 @@ let root: Root;
 let held: DeskSettingsValue;
 let refuse: string | null;
 
-const draw = () =>
+const PERP = keyMarketOf('perpetual', { symbol: 'BTC-PERP', kind: 'perpetual' });
+const draw = (keyMarket = PERP) =>
   act(() =>
     root.render(
       <DeskSettingsProvider
@@ -28,7 +29,7 @@ const draw = () =>
           },
         }}
       >
-        <ShortcutsDialog keyMarket="BTC-PERP" onClose={() => undefined} />
+        <ShortcutsDialog keyMarket={keyMarket} onClose={() => undefined} />
       </DeskSettingsProvider>,
     ),
   );
@@ -89,6 +90,18 @@ it('a key that could not be saved says so in words and keeps the old one', async
     'We couldn’t confirm that was saved. This page shows what your account holds now.',
   );
   expect(boundKey(held.keys, 'buyMarket')?.code).toBe('KeyB');
+});
+
+// Catches: a close or flatten key listed on a spot desk, or over a market of the other kind, where pressing it does nothing; every row is valid copy.
+it.each([
+  ['a perpetual', 'perpetual', { symbol: 'BTC-PERP', kind: 'perpetual' }, ['flatten', 'closePosition', 'cancelOrders']],
+  ['a spot market', 'spot', { symbol: 'PURR-USDC', kind: 'spot' }, ['cancelOrders']],
+  ['a spot market on a perpetual desk', 'perpetual', { symbol: 'PURR-USDC', kind: 'spot' }, []],
+  ['a perpetual on a spot desk', 'spot', { symbol: 'BTC-PERP', kind: 'perpetual' }, []],
+] as const)('over %s the list names only the market keys that work there', (_name, kind, market, works) => {
+  draw(keyMarketOf(kind, market));
+  expect(['flatten', 'closePosition', 'cancelOrders'].filter((action) => at(`change-${action}`))).toEqual(works);
+  expect(at('change-buyMarket')).not.toBeNull();
 });
 
 // Catches: a drawing key that works but is listed nowhere, so a trader who types it by accident can't find out what it did.

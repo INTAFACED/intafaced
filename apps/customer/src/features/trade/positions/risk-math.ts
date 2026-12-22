@@ -110,9 +110,9 @@ export function fundingBySymbol(payments: readonly VenueFundingPayment[]): Map<s
 
 export type PositionsRead = 'reading' | 'known' | 'unread';
 
-export function positionsRead(reads: readonly { readonly positions: unknown }[] | null): PositionsRead {
+export function positionsRead(reads: readonly { readonly positions: unknown; readonly kept?: boolean }[] | null): PositionsRead {
   if (reads === null) return 'reading';
-  return reads.every((read) => read.positions !== null) ? 'known' : 'unread';
+  return reads.every((read) => read.positions !== null && !read.kept) ? 'known' : 'unread';
 }
 
 export function sumOfText(values: readonly (string | null | undefined)[]): string | null {
