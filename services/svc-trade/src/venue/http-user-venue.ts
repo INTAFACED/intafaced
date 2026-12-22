@@ -16,6 +16,8 @@ import {
   type VenueBook,
   type VenueBookListener,
   type VenuePrint,
+  type VenuePricesListener,
+  type VenuePricesUpdate,
   type VenueRefusal,
   type VenueTradesListener,
   type VenueSignature,
@@ -127,7 +129,7 @@ export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
 
-export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades'> {
+export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchPrices'> {
   private constructor(
     readonly venue: UserVenueDescriptor,
     readonly chainId: number,
@@ -246,9 +248,15 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     );
   }
 
+  watchPrices(listener: VenuePricesListener): () => void {
+    return this.watchEvents({ path: '/prices-stream', query: {}, onRefusal: listener.onRefusal }, (data) =>
+      listener.onPrices(decodeVenueWire<AsOf<VenuePricesUpdate>>(JSON.parse(data))),
+    );
+  }
+
   private watchEvents(
     stream: {
-      readonly path: '/book-stream' | '/trades-stream';
+      readonly path: '/book-stream' | '/trades-stream' | '/prices-stream';
       readonly query: Record<string, string>;
       readonly onRefusal: (refusal: VenueRefusal) => void;
     },

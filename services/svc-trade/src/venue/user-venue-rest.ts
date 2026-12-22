@@ -29,6 +29,7 @@ import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey, refusedBef
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
+import { watchPublicPrices } from './public-prices.js';
 import { presentVenueSellQuote, type VenueSellQuotes } from './venue-sell-quotes.js';
 import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
 import { StatementError } from '../statements/statement-export.js';
@@ -44,13 +45,14 @@ const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
 
 const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
 const PUBLIC_TRADES_STREAM_LIMIT_CODE = 'trade.public_trades_stream_limit' as const;
+const PUBLIC_PRICES_STREAM_LIMIT_CODE = 'trade.public_prices_stream_limit' as const;
 
 class PublicBookStreamCap {
   readonly maxPerClient: number;
   readonly #open = new Map<string, number>();
 
   constructor(
-    readonly what: 'book' | 'trades' = 'book',
+    readonly what: 'book' | 'trades' | 'prices' = 'book',
     readonly code: string = PUBLIC_BOOK_STREAM_LIMIT_CODE,
     maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT,
   ) {
@@ -251,6 +253,7 @@ async function streamPublicBook(
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
   const publicBookStreamCap = new PublicBookStreamCap();
   const publicTradesStreamCap = new PublicBookStreamCap('trades', PUBLIC_TRADES_STREAM_LIMIT_CODE);
+  const publicPricesStreamCap = new PublicBookStreamCap('prices', PUBLIC_PRICES_STREAM_LIMIT_CODE);
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -533,6 +536,18 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         onTrades: (value, test) => listener.onBook({ value, test }),
         onRefusal: listener.onRefusal,
       });
+    }),
+  );
+  app.get<{ Querystring: Query }>('/api/v1/venue/public-prices/stream', publicRead, async (req, reply) =>
+    streamPublicBook(reply, publicPricesStreamCap, async (listener) => {
+      if (!router)
+        throw new UserVenueDoorError(
+          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',
+          'trade.user_venue_off',
+          404,
+        );
+      const door = await router.door(req.query.venueId);
+      return watchPublicPrices(door, { onPrices: listener.onBook, onRefusal: listener.onRefusal });
     }),
   );
   app.get<{ Querystring: Query }>('/api/v1/venue/tickers', publicRead, async (req, reply) => {
