@@ -567,26 +567,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
       maintenanceMarginRate: { known: true, value: '0.025' },
     }));
     mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'cross' };
-    mockState.read = (key) =>
-      key.startsWith('perps-account-summary:')
-        ? {
-            data: {
-              asOf: '2026-11-24T00:00:00Z',
-              value: {
-                asset: 'USDC',
-                equity: '100',
-                free: '100',
-                withdrawable: '100',
-                usedMargin: '0',
-                maintenanceMargin: '0',
-                marginRatio: { known: false },
-                crossAvailable: { known: true, value: '100' },
-              },
-            },
-            failure: null,
-            reload: vi.fn(),
-          }
-        : undefined;
     render(perps());
     chooseType('Limit');
     type(box('perps-ticket-size'), '0.01');
@@ -594,8 +574,10 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const row = [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] [data-slot="key-value-row"]')].find((r) =>
       r.textContent?.startsWith('Liquidation, est.'),
     );
-    expect(row?.querySelector('dd bdi')?.textContent).toMatch(/^50,2\d\d\.\d$/);
-    expect(row?.querySelector('.lt-kv-note')?.textContent).toContain('With your whole account behind it');
+    expect(row?.querySelector('dd bdi')?.textContent).toBe('48,675.0');
+    expect(row?.querySelector('.lt-kv-note')?.textContent).toBe(
+      'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
+    );
     expect(row?.textContent).not.toContain('At review');
   });
 

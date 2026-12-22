@@ -113,7 +113,7 @@ function VenueCalculatorWithFees({
   test: boolean;
 }) {
   const venue = useVenueApi();
-  const cross = useCrossAvailable(market, { owner });
+  const cross = useCrossAvailable(market, { owner, venueId });
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),

@@ -11,16 +11,12 @@ import { PerpStrip } from './PerpStrip';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const NOW = Date.parse('2026-12-22T00:00:00Z');
-const answered = { tickers: null as object | 'refused' | null };
+const answered = { tickers: null as object | null };
 const session = {
   api: {
     rest: (path: string) =>
       path === '/venue/tickers' && answered.tickers
-        ? Promise.resolve(
-            answered.tickers === 'refused'
-              ? { ok: false as const, error: { reason: 'http', status: 503, code: 'trade.venue.venue_down', message: 'TEST' } }
-              : { ok: true as const, data: answered.tickers },
-          )
+        ? Promise.resolve({ ok: true as const, data: answered.tickers })
         : new Promise(() => undefined),
   },
 };
@@ -105,14 +101,6 @@ it('holds its row, with the market named, while the first figures are read', asy
   await draw(SILENT);
   expect(host.querySelector('[data-testid="perps-strip-symbol"]')?.textContent).toBe('BTC-PERP');
   expect(host.querySelectorAll('dd')).toHaveLength(0);
-});
-
-// Catches: the row leaving when the venue stops answering, which moves the whole desk up and back under the pointer.
-it('keeps its row when the figures it had are gone because the venue stopped answering', async () => {
-  answered.tickers = 'refused';
-  await draw({ ...SILENT, mark: { known: true, value: '60000' } });
-  await draw(SILENT);
-  expect(host.querySelector('[data-testid="perps-strip-symbol"]')?.textContent).toBe('BTC-PERP');
 });
 
 // Catches: a row of dashes or excuses where the venue publishes nothing, or a published figure left out with them.

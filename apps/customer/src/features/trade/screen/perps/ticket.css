@@ -55,11 +55,11 @@
   .pd [data-testid='perps-floating-ticket']:has(.pdt-session) {
     --pdt-session-room: 5.25rem;
   }
-  .pd [data-testid='perps-floating-ticket']:has(.pdt-session > [data-session='ending'] + div:last-child) {
+  .pd
+    [data-testid='perps-floating-ticket']:has(
+      .pdt-session > :is([data-session='none'] + button, [data-session='ending'] + div):last-child
+    ) {
     --pdt-session-room: 2.375rem;
-  }
-  .pd [data-testid='perps-floating-ticket']:has(.pdt-session > [data-session='none'] + button:last-child) {
-    --pdt-session-room: 2.125rem;
   }
   .pd [data-testid='perps-floating-ticket'] [data-lit-part='ticket'] > .pdt-fields {
     flex: 0 1 auto;

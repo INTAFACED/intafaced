@@ -71,7 +71,7 @@ export function ReadProblem({
   const here = kept ? (
     <span ref={outage.place} />
   ) : (
-    <p className="lt-quiet vr-missing" data-testid="venue-read-missing" ref={outage.place}>
+    <p className="lt-quiet" data-testid="venue-read-missing" ref={outage.place}>
       {t('Not read')}
     </p>
   );

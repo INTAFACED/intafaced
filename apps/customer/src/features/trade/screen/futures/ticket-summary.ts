@@ -1,6 +1,6 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../venue-api';
-import { calculateVenueMargin, countsWholeAccount, type HeldInCalc } from './venue-calculator-logic';
+import { calculateVenueMargin, type HeldInCalc } from './venue-calculator-logic';
 import { openingShare, openingSize, type OpeningOrder } from './margin-short';
 
 export interface TicketSummary {
@@ -10,7 +10,7 @@ export interface TicketSummary {
   readonly liquidation: string | null;
   readonly liquidationMarginAlone: string | null;
   readonly liquidationOnAccount: string | null;
-  readonly liquidationGap: 'leverage' | 'opens-nothing' | 'not-published' | 'unsigned' | 'none' | 'account' | null;
+  readonly liquidationGap: 'leverage' | 'opens-nothing' | 'not-published' | 'unsigned' | 'none' | null;
   readonly fee: string | null;
   readonly feeRole: 'maker' | 'taker' | null;
   readonly venueFee: FeePart | null;
@@ -137,8 +137,10 @@ export function ticketSummary(input: {
           : (figures(formatAmount(opens))?.liquidationPrice ?? null);
   const neverLiquidated = isolated && opened !== null && parseAmount(opened) === 0n;
   const free = isolated ? null : (input.crossAvailable ?? null);
+  const tiers = input.market.marginTiers;
+  const accountCounts = tiers?.known === true && tiers.value.some((tier) => tier.maintenanceDeduction !== undefined);
   const onAccount =
-    opened === null || opens === null || free === null || !countsWholeAccount(input.market)
+    opened === null || opens === null || free === null || !accountCounts
       ? null
       : (figures(input.size, { crossAvailable: free, held: input.held })?.liquidationPrice ?? null);
   const venueFee = rate.known ? partOf(calc.notional, rate.value) : null;
@@ -160,9 +162,7 @@ export function ticketSummary(input: {
             ? 'not-published'
             : neverLiquidated
               ? 'none'
-              : !isolated && onAccount === null
-                ? 'account'
-                : null,
+              : null,
     fee,
     feeRole,
     venueFee,
