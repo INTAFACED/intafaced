@@ -80,10 +80,7 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForApi('/api/pay-ops/transfer')).toBe('pay-ops');
     expect(moduleForPage('/pay-ops')).toBe('pay-ops');
     expect(moduleForApi('/api/pay-halts')).toBe('ledger');
-    expect(moduleForApi('/api/academy-ops')).toBe('academy-ops');
     expect(moduleForApi('/api/more-ops')).toBe('more-ops');
-    expect(moduleForApi('/api/protocol-ops')).toBe('protocol-ops');
-    expect(moduleForPage('/protocol-ops')).toBe('protocol-ops');
     expect(moduleForApi('/api/session')).toBeNull();
     expect(moduleForApi('/api/session/passkey')).toBeNull();
   });

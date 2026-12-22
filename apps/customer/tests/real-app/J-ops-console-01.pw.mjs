@@ -9,14 +9,12 @@ import { mailedCodes, nextMailedCode } from './stack.mjs';
 import { staffSignIn } from './staff.mjs';
 
 // J-ops-console-01: a founder signs in to the console and sees how every module is doing.
-// Steps covered here: #1 (sign in as a founder) and #5 (the same eight sections on each of the five desks).
+// Steps covered here: #1 (sign in as a founder) and #5 (the same eight sections on each desk).
 const SECTIONS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'];
 const DESKS = [
   { path: '/bank-ops', title: 'Bank operations' },
   { path: '/pay-ops', title: 'Personal Pay operations' },
-  { path: '/academy-ops', title: 'Academy operations' },
   { path: '/more-ops/mining', title: 'Mining operations' },
-  { path: '/more-ops/predict', title: 'Predict operations' },
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -67,9 +65,7 @@ test('J-ops-console-01 #1 a founder follows the runbook on a clean browser and s
   }
 });
 
-test('J-ops-console-01 #5 each of the five desks shows all eight common sections, and a section with no source names its blocker', async ({
-  page,
-}) => {
+test('J-ops-console-01 #5 each desk shows all eight common sections, and a section with no source names its blocker', async ({ page }) => {
   await founderSignIn(page, 'a');
   for (const desk of DESKS) {
     await page.goto(`${ADMIN}${desk.path}`);
@@ -83,7 +79,6 @@ test('J-ops-console-01 #5 each of the five desks shows all eight common sections
       await expect(card).toContainText('no source');
       await expect(card).toContainText('ops.desk_section_unwired');
     }
-    if (desk.path === '/more-ops/predict') await expect(unwired).toHaveCount(8);
   }
   // A wired section links to the desk's own section on the page.
   await page.goto(`${ADMIN}/bank-ops`);

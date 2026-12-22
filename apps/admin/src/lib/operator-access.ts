@@ -16,7 +16,6 @@ const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
   jurisdiction: 'settings',
   tools: 'settings',
   notify: 'settings',
-  'academy-ops': 'settings',
   'more-ops': 'settings',
   ledger: 'ledger',
   'custody-ops': 'ledger',
@@ -24,7 +23,6 @@ const MODULE_STAFF_AREA: Readonly<Record<ModuleId, StaffArea>> = {
   'bank-ops': 'payments',
   'pay-ops': 'payments',
   'p2p-ops': 'trading',
-  'protocol-ops': 'trading',
   tradeops: 'trading',
   'identity-ops': 'authentication',
 };

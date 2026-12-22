@@ -20,12 +20,6 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     job: 'Fee versions by pair group, VIP tiers, rebates and notices with a second founder; Convert limits, quotes and fiat buy fees.',
   },
   {
-    id: 'rulebook',
-    href: '/trade-ops/rulebook',
-    label: 'Rulebook',
-    job: 'The trading rulebook customers read: versions, history, and a new version with a second founder.',
-  },
-  {
     id: 'feeds',
     href: '/trade-ops/feeds',
     label: 'Market feeds',
@@ -72,18 +66,6 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     href: '/trade-ops/vip-applications',
     label: 'VIP applications',
     job: 'Decide applications for a VIP fee tier with a second founder; grant the trial the owner publishes.',
-  },
-  {
-    id: 'copy',
-    href: '/trade-ops/copy',
-    label: 'Copy trading',
-    job: 'Vet who may lead copy trading with a second founder; set the lead criteria; suspend a lead.',
-  },
-  {
-    id: 'copy-settlements',
-    href: '/trade-ops/copy/settlements',
-    label: 'Copy settlements',
-    job: 'Each lead fee share against its ledger post and the builder fee the venue reports; held rows with their key; reconcile a window.',
   },
   {
     id: 'seeding',
@@ -140,12 +122,6 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     href: '/trade-ops/surveillance',
     label: 'Surveillance',
     job: 'Spoofing and layering cases; no automatic sanctions.',
-  },
-  {
-    id: 'copy-bots-otc',
-    href: '/trade-ops/copy-bots-otc',
-    label: 'Copy, bots and OTC',
-    job: 'Module numbers; one customer’s follows, bots and quotes; the quote desk and its settlement exceptions.',
   },
   { id: 'exports', href: '/trade-ops/exports', label: 'Exports', job: 'Save order, fill and audit records as CSV.' },
   { id: 'audit', href: '/trade-ops/audit', label: 'Audit', job: 'Who changed what: kill switches, restrictions, approvals.' },

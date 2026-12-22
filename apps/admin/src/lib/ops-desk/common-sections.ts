@@ -14,7 +14,7 @@ const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   exports: 'Exports',
 };
 
-export type CommonDeskId = 'bank' | 'pay' | 'academy' | 'mining' | 'predict';
+export type CommonDeskId = 'bank' | 'pay' | 'mining';
 
 export const DESK_SECTION_UNWIRED = 'ops.desk_section_unwired';
 
@@ -100,24 +100,6 @@ const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
     audit: unwired('svc-bank keeps no operator audit read for personal transfers, so who did what cannot be listed here.'),
     exports: EXPORTS,
   },
-  academy: {
-    overview: wired('Whether svc-academy answers, and how much teaching content exists.', ['catalogue']),
-    items: wired('The curriculum, certificate definitions, seasons and paper trading.', ['catalogue', 'certificates', 'programmes']),
-    failures: unwired(
-      'svc-academy gives no failure read: no list of failed imports, grants or enrolments. Import status shows only whether the content bar is met.',
-    ),
-    limits: unwired('svc-academy has no operator-set limits to read.'),
-    halt: wired(
-      'Stop the Academy at the edge; it needs a second founder.',
-      [],
-      [killLink('academy', 'Academy kill switch (two founders)')],
-    ),
-    approvals: wired('Appointing, freezing and unfreezing ambassadors, and deciding residencies, each a two-founder request.', [
-      'ambassadors',
-    ]),
-    audit: unwired('svc-academy has no operator read of certificate grants or of who changed what, so there is no audit to show.'),
-    exports: EXPORTS,
-  },
   mining: {
     overview: wired('Pool terms and payout windows as svc-mining-pool reports them.', ['mining']),
     items: wired('Payout windows, shares by window and registered workers.', ['mining']),
@@ -132,14 +114,6 @@ const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
     audit: unwired('svc-mining-pool has no operator audit read.'),
     exports: EXPORTS,
   },
-  predict: Object.fromEntries(
-    COMMON_SECTION_IDS.map((id) => [
-      id,
-      unwired(
-        'No Predict service runs on this deployment: INTACORE and the Predict service are not built yet, so there is nothing to read or act on.',
-      ),
-    ]),
-  ) as Record<CommonSectionId, CommonFill>,
 };
 
 export interface ResolvedCommonSection {

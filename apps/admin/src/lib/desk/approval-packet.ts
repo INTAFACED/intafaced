@@ -7,15 +7,6 @@ import {
 import { COST_AMOUNT, COST_ASSET, PERIOD, isCategory, type CostCategory } from '@/lib/venue-economics';
 import { OPS_CAPITAL_ASSET, OPS_CAPITAL_CONTACT_MAX, OPS_CAPITAL_MINIMUM } from '@intafaced/contracts/ops-capital';
 import { CASE_REF, DEPOSIT_ADDRESS, METADATA_KEY, NETWORK_ID, REASON_MAX, REASON_MIN, UUID } from '@/lib/approval-fields';
-import { GOVERNANCE_ROLES, MS, ROLE_USER, durationWords, type GovernanceRole } from '@/lib/token-governance';
-import {
-  LAUNCH_ID,
-  LAUNCH_ISSUER_STATES,
-  LAUNCH_MOVE_TARGETS,
-  readLaunchEventPayload,
-  type LaunchIssuerState,
-  type LaunchMoveTarget,
-} from '@/lib/launch-issuers';
 import { RESTORE_NO, RESTORE_SERVICES, type RestoreServiceName } from '@/lib/restore';
 import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN } from '@intafaced/contracts/ops-staff-holds';
 import { kycSelfieDecisionSchema, type KycSelfieDecision } from '@intafaced/contracts/identity-kyc-selfie';
@@ -38,8 +29,6 @@ const MAX_PACKET_CHARS = 6_000;
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const VERSION = /^[\x20-\x7e]{1,128}$/;
 const WHOLE = /^[1-9][0-9]{0,8}$/;
-const GOV_REVISION = /^(?:0|[1-9][0-9]{0,8})$/;
-const REVISION = /^(?:0|[1-9][0-9]{0,8})$/;
 const STAFF_REQUEST_ID = /^[A-Za-z0-9._:-]{8,160}$/;
 const STAFF_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,189}\.[^\s@]{2,}$/;
 
@@ -69,13 +58,6 @@ export type DeskRequest =
       readonly reason: string;
       readonly version: string;
     }
-  | { readonly kind: 'market.vendor.vet'; readonly vendorId: string; readonly decision: VendorDecision; readonly reason: string }
-  | { readonly kind: 'academy.ambassador.freeze'; readonly userId: string; readonly reason: string }
-  | { readonly kind: 'academy.ambassador.unfreeze'; readonly userId: string }
-  | { readonly kind: 'academy.ambassador.appoint'; readonly userId: string }
-  | { readonly kind: 'academy.residency.decide'; readonly id: string; readonly decision: ResidencyDecision }
-  | { readonly kind: 'academy.cert.revoke'; readonly publicId: string; readonly reason: string }
-  | { readonly kind: 'academy.cert.exception'; readonly userId: string; readonly certId: string; readonly reason: string }
   | { readonly kind: 'bank.card.status'; readonly cardId: string; readonly status: CardStatus; readonly reason: string }
   | {
       readonly kind: 'bank.card.funding';
@@ -84,7 +66,6 @@ export type DeskRequest =
       readonly threshold: string;
       readonly reason: string;
     }
-  | { readonly kind: 'market.listing.takedown'; readonly listingId: string; readonly reason: string }
   | {
       readonly kind: 'p2p.dispute.resolve';
       readonly tradeId: string;
@@ -104,24 +85,7 @@ export type DeskRequest =
       readonly expectedVersion: string;
     }
   | { readonly kind: 'identity.staff.invite'; readonly requestId: string; readonly email: string; readonly displayName: string }
-  | { readonly kind: 'campaigns.waitlist.wave_release'; readonly wave: string; readonly size: string }
-  | {
-      readonly kind: 'token.governance.settings.set';
-      readonly votingDelayMs: string;
-      readonly votingPeriodMs: string;
-      readonly revision: string;
-    }
-  | { readonly kind: 'token.governance.role.set'; readonly userId: string; readonly role: GovernanceRole | ''; readonly revision: string }
   | { readonly kind: 'identity.account.unfreeze'; readonly userId: string; readonly reason: string; readonly version: string }
-  | {
-      readonly kind: 'token.launch.issuer.set';
-      readonly issuerId: string;
-      readonly name: string;
-      readonly state: LaunchIssuerState;
-      readonly revision: string;
-    }
-  | { readonly kind: 'token.launch.event.create'; readonly event: string }
-  | { readonly kind: 'token.launch.event.move'; readonly eventId: string; readonly to: LaunchMoveTarget; readonly revision: string }
   | {
       readonly kind: 'pay.deposit_address.unfreeze';
       readonly userId: string;
@@ -201,16 +165,6 @@ export type DeskRequest =
       readonly asset: string;
       readonly reason: string;
     }
-  | {
-      readonly kind: 'protocol.pool.hide';
-      readonly chainId: number;
-      readonly poolAddress: string;
-      readonly reasonCode: string;
-      readonly reason: string;
-    }
-  | { readonly kind: 'protocol.pool.restore'; readonly chainId: number; readonly poolAddress: string }
-  | { readonly kind: 'protocol.market.delist'; readonly symbol: string; readonly reasonCode: string; readonly reason: string }
-  | { readonly kind: 'protocol.market.restore'; readonly symbol: string }
   | { readonly kind: 'ops.console_mode.on'; readonly reason: string }
   | { readonly kind: 'ops.console_mode.off' }
   | { readonly kind: 'identity.kyc_document.open'; readonly documentId: string }
@@ -219,8 +173,6 @@ export type DeskRequest =
   | { readonly kind: 'ops.restore.record'; readonly service: RestoreServiceName; readonly stampKind: string; readonly watermark: string }
   | { readonly kind: 'ops.restore.finalize'; readonly restoreNo: string; readonly cutOff: string };
 
-const VENDOR_DECISIONS = ['approved', 'rejected', 'suspended'] as const;
-export type VendorDecision = (typeof VENDOR_DECISIONS)[number];
 const DISPUTE_RESOLUTIONS = ['release', 'refund'] as const;
 export type DisputeResolution = (typeof DISPUTE_RESOLUTIONS)[number];
 const CARD_STATUSES = ['frozen', 'active'] as const;
@@ -229,16 +181,9 @@ const CARD_FUNDING_KINDS = ['fund', 'defund', 'auto_reload'] as const;
 export type CardFundingKind = (typeof CARD_FUNDING_KINDS)[number];
 const POSITIVE_DECIMAL = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 const positiveDecimal = (v: unknown): v is string => typeof v === 'string' && POSITIVE_DECIMAL.test(v) && /[1-9]/.test(v);
-const RESIDENCY_DECISIONS = ['accepted', 'rejected'] as const;
-export type ResidencyDecision = (typeof RESIDENCY_DECISIONS)[number];
 export const SELFIE_DECISIONS = kycSelfieDecisionSchema.options;
 export type SelfieDecision = KycSelfieDecision;
 const AUTH_KEY_ID = /^[a-z0-9][a-z0-9._-]{0,31}$/;
-const POOL_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const REASON_CODE = /^[A-Za-z0-9._:-]{1,64}$/;
-const MARKET_SYMBOL = /^[A-Z0-9][A-Z0-9._/-]{0,63}$/;
-const CERT_PUBLIC_ID = /^[0-9a-f]{32}$/;
-const CERT_ID = /^[a-z0-9:_-]{1,64}$/;
 const EVIDENCE_HASH = /^[0-9a-f]{64}$/;
 const HOLD_NO = /^[1-9][0-9]{0,18}$/;
 const REVERSAL_NO = /^[1-9][0-9]{0,18}$/;
@@ -327,63 +272,11 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (typeof raw.version !== 'string' || !WHOLE.test(raw.version)) return null;
     return { kind: 'ledger.account_metadata.delete', accountId: raw.accountId, key: raw.key, reason: raw.reason, version: raw.version };
   }
-  if (raw.kind === 'market.vendor.vet') {
-    if (keys !== 'decision,kind,reason,vendorId') return null;
-    if (typeof raw.vendorId !== 'string' || !UUID.test(raw.vendorId) || !validReason(raw.reason)) return null;
-    if (typeof raw.decision !== 'string' || !(VENDOR_DECISIONS as readonly string[]).includes(raw.decision)) return null;
-    return { kind: 'market.vendor.vet', vendorId: raw.vendorId, decision: raw.decision as VendorDecision, reason: raw.reason };
-  }
-  if (raw.kind === 'academy.ambassador.freeze') {
-    if (keys !== 'kind,reason,userId') return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
-    return { kind: 'academy.ambassador.freeze', userId: raw.userId, reason: raw.reason };
-  }
-  if (raw.kind === 'academy.ambassador.unfreeze') {
-    if (keys !== 'kind,userId') return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId)) return null;
-    return { kind: 'academy.ambassador.unfreeze', userId: raw.userId };
-  }
   if (raw.kind === 'identity.account.unfreeze') {
     if (keys !== 'kind,reason,userId,version') return null;
     if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
     if (typeof raw.version !== 'string' || !/^(?:0|[1-9]\d{0,39})$/.test(raw.version)) return null;
     return { kind: 'identity.account.unfreeze', userId: raw.userId, reason: raw.reason, version: raw.version };
-  }
-  if (raw.kind === 'token.governance.settings.set') {
-    if (keys !== 'kind,revision,votingDelayMs,votingPeriodMs') return null;
-    const { votingDelayMs: d, votingPeriodMs: p, revision } = raw;
-    if (typeof d !== 'string' || (d !== '' && !MS.test(d)) || typeof p !== 'string' || (p !== '' && !MS.test(p))) return null;
-    if (p === '0' || typeof revision !== 'string' || !GOV_REVISION.test(revision)) return null;
-    return { kind: 'token.governance.settings.set', votingDelayMs: d, votingPeriodMs: p, revision };
-  }
-  if (raw.kind === 'token.governance.role.set') {
-    if (keys !== 'kind,revision,role,userId') return null;
-    if (typeof raw.userId !== 'string' || !ROLE_USER.test(raw.userId)) return null;
-    if (raw.role !== '' && !(GOVERNANCE_ROLES as readonly unknown[]).includes(raw.role)) return null;
-    if (typeof raw.revision !== 'string' || !GOV_REVISION.test(raw.revision)) return null;
-    if (raw.role === '' && raw.revision === '0') return null;
-    return { kind: 'token.governance.role.set', userId: raw.userId, role: raw.role as GovernanceRole | '', revision: raw.revision };
-  }
-  if (raw.kind === 'token.launch.issuer.set') {
-    if (keys !== 'issuerId,kind,name,revision,state') return null;
-    if (typeof raw.issuerId !== 'string' || !LAUNCH_ID.test(raw.issuerId) || typeof raw.name !== 'string') return null;
-    const name = raw.name.trim();
-    if (name !== raw.name || name.length < 1 || name.length > 120) return null;
-    if (typeof raw.state !== 'string' || !(LAUNCH_ISSUER_STATES as readonly string[]).includes(raw.state)) return null;
-    if (typeof raw.revision !== 'string' || !REVISION.test(raw.revision)) return null;
-    if (raw.revision === '0' && raw.state !== 'applied') return null;
-    return { kind: 'token.launch.issuer.set', issuerId: raw.issuerId, name, state: raw.state as LaunchIssuerState, revision: raw.revision };
-  }
-  if (raw.kind === 'token.launch.event.create') {
-    if (keys !== 'event,kind' || typeof raw.event !== 'string' || readLaunchEventPayload(raw.event) === null) return null;
-    return { kind: 'token.launch.event.create', event: raw.event };
-  }
-  if (raw.kind === 'token.launch.event.move') {
-    if (keys !== 'eventId,kind,revision,to') return null;
-    if (typeof raw.eventId !== 'string' || !LAUNCH_ID.test(raw.eventId)) return null;
-    if (typeof raw.to !== 'string' || !(LAUNCH_MOVE_TARGETS as readonly string[]).includes(raw.to)) return null;
-    if (typeof raw.revision !== 'string' || !REVISION.test(raw.revision)) return null;
-    return { kind: 'token.launch.event.move', eventId: raw.eventId, to: raw.to as LaunchMoveTarget, revision: raw.revision };
   }
   if (raw.kind === 'pay.deposit_address.unfreeze') {
     if (keys !== 'address,freezeId,kind,networkId,reason,userId') return null;
@@ -481,28 +374,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       version: raw.version,
     };
   }
-  if (raw.kind === 'academy.ambassador.appoint') {
-    if (keys !== 'kind,userId') return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId)) return null;
-    return { kind: 'academy.ambassador.appoint', userId: raw.userId };
-  }
-  if (raw.kind === 'academy.residency.decide') {
-    if (keys !== 'decision,id,kind') return null;
-    if (typeof raw.id !== 'string' || !UUID.test(raw.id)) return null;
-    if (typeof raw.decision !== 'string' || !(RESIDENCY_DECISIONS as readonly string[]).includes(raw.decision)) return null;
-    return { kind: 'academy.residency.decide', id: raw.id, decision: raw.decision as ResidencyDecision };
-  }
-  if (raw.kind === 'academy.cert.revoke') {
-    if (keys !== 'kind,publicId,reason') return null;
-    if (typeof raw.publicId !== 'string' || !CERT_PUBLIC_ID.test(raw.publicId) || !validReason(raw.reason)) return null;
-    return { kind: 'academy.cert.revoke', publicId: raw.publicId, reason: raw.reason };
-  }
-  if (raw.kind === 'academy.cert.exception') {
-    if (keys !== 'certId,kind,reason,userId') return null;
-    if (typeof raw.userId !== 'string' || !UUID.test(raw.userId) || !validReason(raw.reason)) return null;
-    if (typeof raw.certId !== 'string' || !CERT_ID.test(raw.certId)) return null;
-    return { kind: 'academy.cert.exception', userId: raw.userId, certId: raw.certId, reason: raw.reason };
-  }
   if (raw.kind === 'bank.card.status') {
     if (keys !== 'cardId,kind,reason,status') return null;
     if (typeof raw.cardId !== 'string' || !UUID.test(raw.cardId) || !validReason(raw.reason)) return null;
@@ -522,11 +393,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       reason: raw.reason,
     };
   }
-  if (raw.kind === 'market.listing.takedown') {
-    if (keys !== 'kind,listingId,reason') return null;
-    if (typeof raw.listingId !== 'string' || !UUID.test(raw.listingId) || !validReason(raw.reason)) return null;
-    return { kind: 'market.listing.takedown', listingId: raw.listingId, reason: raw.reason };
-  }
   if (raw.kind === 'p2p.dispute.resolve') {
     if (keys !== 'disputeId,kind,reason,resolution,tradeId') return null;
     const { tradeId, disputeId, resolution, reason } = raw;
@@ -539,11 +405,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     if (keys !== 'keyId,kind') return null;
     if (typeof raw.keyId !== 'string' || !AUTH_KEY_ID.test(raw.keyId) || raw.keyId === 'legacy') return null;
     return { kind: 'identity.auth_key.rotate', keyId: raw.keyId };
-  }
-  if (raw.kind === 'campaigns.waitlist.wave_release') {
-    if (keys !== 'kind,size,wave') return null;
-    if (typeof raw.wave !== 'string' || !WHOLE.test(raw.wave) || typeof raw.size !== 'string' || !WHOLE.test(raw.size)) return null;
-    return { kind: 'campaigns.waitlist.wave_release', wave: raw.wave, size: raw.size };
   }
   if (raw.kind === 'identity.approval_policy.set') {
     if (keys !== 'actionType,applier,approverAudience,expectedVersion,kind,maxAgeSeconds,requiredApprovals') return null;
@@ -650,34 +511,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
       reason: raw.reason,
     };
   }
-  if (raw.kind === 'protocol.pool.hide') {
-    if (keys !== 'chainId,kind,poolAddress,reason,reasonCode') return null;
-    if (!isChainId(raw.chainId) || typeof raw.poolAddress !== 'string' || !POOL_ADDRESS.test(raw.poolAddress)) return null;
-    if (typeof raw.reasonCode !== 'string' || !REASON_CODE.test(raw.reasonCode) || !validReason(raw.reason)) return null;
-    return {
-      kind: 'protocol.pool.hide',
-      chainId: raw.chainId,
-      poolAddress: raw.poolAddress,
-      reasonCode: raw.reasonCode,
-      reason: raw.reason,
-    };
-  }
-  if (raw.kind === 'protocol.pool.restore') {
-    if (keys !== 'chainId,kind,poolAddress') return null;
-    if (!isChainId(raw.chainId) || typeof raw.poolAddress !== 'string' || !POOL_ADDRESS.test(raw.poolAddress)) return null;
-    return { kind: 'protocol.pool.restore', chainId: raw.chainId, poolAddress: raw.poolAddress };
-  }
-  if (raw.kind === 'protocol.market.delist') {
-    if (keys !== 'kind,reason,reasonCode,symbol') return null;
-    if (typeof raw.symbol !== 'string' || !MARKET_SYMBOL.test(raw.symbol)) return null;
-    if (typeof raw.reasonCode !== 'string' || !REASON_CODE.test(raw.reasonCode) || !validReason(raw.reason)) return null;
-    return { kind: 'protocol.market.delist', symbol: raw.symbol, reasonCode: raw.reasonCode, reason: raw.reason };
-  }
-  if (raw.kind === 'protocol.market.restore') {
-    if (keys !== 'kind,symbol') return null;
-    if (typeof raw.symbol !== 'string' || !MARKET_SYMBOL.test(raw.symbol)) return null;
-    return { kind: 'protocol.market.restore', symbol: raw.symbol };
-  }
   if (raw.kind === 'ops.restore.record') {
     if (keys !== 'kind,service,stampKind,watermark') return null;
     const service = RESTORE_SERVICES.find((s) => s === raw.service);
@@ -692,10 +525,6 @@ export function readDeskRequest(raw: unknown): DeskRequest | null {
     return { kind: 'ops.restore.finalize', restoreNo: raw.restoreNo, cutOff: raw.cutOff };
   }
   return null;
-}
-
-function isChainId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 export function isApprovalId(value: unknown): value is string {
@@ -760,10 +589,6 @@ export function decodePacket(text: string): PacketReading {
   };
 }
 
-export function needsStepUp(request: DeskRequest): boolean {
-  return request.kind === 'token.governance.role.set';
-}
-
 export function confirmPhrase(request: DeskRequest): string {
   switch (request.kind) {
     case 'edge.kill':
@@ -778,26 +603,10 @@ export function confirmPhrase(request: DeskRequest): string {
       return `${request.lifecycle.toUpperCase()} CONTROL ${request.controlId.slice(0, 8)}`;
     case 'ledger.account_metadata.delete':
       return `DELETE KEY ${request.key}`;
-    case 'market.vendor.vet':
-      return `${request.decision === 'approved' ? 'APPROVE' : request.decision === 'rejected' ? 'REJECT' : 'SUSPEND'} VENDOR ${request.vendorId.slice(0, 8)}`;
-    case 'academy.ambassador.freeze':
-      return `FREEZE AMBASSADOR ${request.userId.slice(0, 8)}`;
-    case 'academy.ambassador.unfreeze':
-      return `UNFREEZE AMBASSADOR ${request.userId.slice(0, 8)}`;
-    case 'academy.ambassador.appoint':
-      return `APPOINT AMBASSADOR ${request.userId.slice(0, 8)}`;
-    case 'academy.residency.decide':
-      return `${request.decision === 'accepted' ? 'ACCEPT' : 'REJECT'} RESIDENCY ${request.id.slice(0, 8)}`;
-    case 'academy.cert.revoke':
-      return `REVOKE CERTIFICATE ${request.publicId.slice(0, 8)}`;
-    case 'academy.cert.exception':
-      return `ISSUE CERTIFICATE ${request.userId.slice(0, 8)}`;
     case 'bank.card.status':
       return `${request.status === 'frozen' ? 'FREEZE' : 'UNFREEZE'} CARD ${request.cardId.slice(0, 8)}`;
     case 'bank.card.funding':
       return `${request.fundingKind === 'auto_reload' ? 'AUTO RELOAD' : request.fundingKind.toUpperCase()} CARD PROGRAMME ${request.amount}`;
-    case 'market.listing.takedown':
-      return `TAKE DOWN LISTING ${request.listingId.slice(0, 8)}`;
     case 'p2p.dispute.resolve':
       return `${request.resolution === 'release' ? 'PAY BUYER' : 'RETURN TO SELLER'} ${request.tradeId.slice(0, 8)}`;
     case 'identity.auth_key.rotate':
@@ -808,20 +617,8 @@ export function confirmPhrase(request: DeskRequest): string {
       return `SET POLICY ${request.actionType.toUpperCase()}`;
     case 'identity.staff.invite':
       return `INVITE ${request.email.toUpperCase()}`;
-    case 'campaigns.waitlist.wave_release':
-      return `RELEASE WAVE ${request.wave}`;
     case 'identity.account.unfreeze':
       return `UNFREEZE ACCOUNT ${request.userId.slice(0, 8)}`;
-    case 'token.governance.settings.set':
-      return 'GOVERNANCE SETTINGS';
-    case 'token.governance.role.set':
-      return `ROLE ${request.userId.slice(0, 8)} ${request.role === '' ? 'NONE' : request.role.toUpperCase()}`;
-    case 'token.launch.issuer.set':
-      return `ISSUER ${request.issuerId} ${request.state.toUpperCase()}`;
-    case 'token.launch.event.create':
-      return `DRAFT LAUNCH ${readLaunchEventPayload(request.event)?.id ?? ''}`;
-    case 'token.launch.event.move':
-      return `LAUNCH ${request.eventId} ${request.to.toUpperCase()}`;
     case 'pay.deposit_address.unfreeze':
       return `UNFREEZE ADDRESS ${request.address.slice(0, 10)}`;
     case 'identity.account.close':
@@ -846,14 +643,6 @@ export function confirmPhrase(request: DeskRequest): string {
       return `ACCEPT ALERT ${request.alertId.slice(0, 8)}`;
     case 'ops.ledger.reverse':
       return `REVERSE REQUEST ${request.requestNo}`;
-    case 'protocol.pool.hide':
-      return `HIDE POOL ${request.poolAddress.slice(0, 10)}`;
-    case 'protocol.pool.restore':
-      return `RESTORE POOL ${request.poolAddress.slice(0, 10)}`;
-    case 'protocol.market.delist':
-      return `DELIST ${request.symbol}`;
-    case 'protocol.market.restore':
-      return `RELIST ${request.symbol}`;
     case 'ops.console_mode.on':
       return 'CONSOLE READ ONLY';
     case 'ops.console_mode.off':
@@ -893,26 +682,6 @@ export function describeRequest(request: DeskRequest): string {
           : `Retire reconciliation control ${request.controlId} ("${request.reason}"): it never runs again and cannot be edited or brought back. Its row, runs and history stay. It moves only if the control is still at version ${request.version}.`;
     case 'ledger.account_metadata.delete':
       return `Delete the metadata key "${request.key}" on ledger account ${request.accountId} ("${request.reason}"). svc-ledger records the value before and after with who asked and who approved. It is a label only: no posting, balance or transaction changes. It deletes only if the key is still at revision ${request.version}.`;
-    case 'market.vendor.vet':
-      return request.decision === 'approved'
-        ? `Approve market vendor ${request.vendorId}: they may be listed and sell in the market.`
-        : request.decision === 'rejected'
-          ? `Reject the market vendor application ${request.vendorId}: they are not listed.`
-          : `Suspend market vendor ${request.vendorId}: they are taken out of the market.`;
-    case 'academy.ambassador.freeze':
-      return `Freeze Academy ambassador ${request.userId}: they stop holding the ambassador role until it is lifted.`;
-    case 'academy.ambassador.unfreeze':
-      return `Lift the freeze on Academy ambassador ${request.userId}: they hold the ambassador role again.`;
-    case 'academy.ambassador.appoint':
-      return `Appoint ${request.userId} as an Academy ambassador: they hold the ambassador role and its badge. This is a status only; it pays nothing.`;
-    case 'academy.residency.decide':
-      return request.decision === 'accepted'
-        ? `Accept residency application ${request.id}: the application is recorded as accepted.`
-        : `Reject residency application ${request.id}: the application is recorded as rejected.`;
-    case 'academy.cert.revoke':
-      return `Revoke issued certificate ${request.publicId} ("${request.reason}"): its public check says revoked, the learner can no longer claim it, and the revoke is listed in the grant audit with who did it and why. The grant row stays. No money moves.`;
-    case 'academy.cert.exception':
-      return `Issue certificate ${request.certId} to learner ${request.userId} as an exception ("${request.reason}"), without every required item: it is their one grant of that certificate, and the issued list and the grant audit show it with this reason. No money moves.`;
     case 'bank.card.status':
       return request.status === 'frozen'
         ? `Freeze card ${request.cardId} as an operator: the card is frozen and its owner cannot unfreeze it. Only an operator can lift it. The owner can still close it.`
@@ -921,8 +690,6 @@ export function describeRequest(request: DeskRequest): string {
       return request.fundingKind === 'auto_reload'
         ? `Set auto reload at the card partner: when the programme falls below ${request.threshold}, the partner tops it up by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`
         : `${request.fundingKind === 'fund' ? 'Fund' : 'Defund'} the card programme at the partner by ${request.amount} of the funding stablecoin. The partner moves the money under its own licence; nothing posts to INTAFACED's ledger.`;
-    case 'market.listing.takedown':
-      return `Take down market listing ${request.listingId}: it leaves the market for good. Nobody can set it active again, and the vendor cannot restore it. Purchases already settled keep their access, and nothing is refunded.`;
     case 'p2p.dispute.resolve':
       return `Rule on dispute ${request.disputeId}: the coins of order ${request.tradeId} go ${request.resolution === 'release' ? 'to the buyer' : 'back to the seller'}. A ruling cannot be changed here afterwards. The escrow contract holds the coins, so they move only when two support judges sign this ruling with their own wallets.`;
     case 'identity.auth_key.rotate':
@@ -935,31 +702,8 @@ export function describeRequest(request: DeskRequest): string {
     }
     case 'identity.staff.invite':
       return `Invite ${request.displayName} (${request.email}) to the console as staff. They get a one-time link by email and set their own password at first connection. They hold no role, and so can do nothing, until roles are given to them.`;
-    case 'campaigns.waitlist.wave_release':
-      return `Release waitlist wave ${request.wave}: the ${request.size} people highest in the queue (most friends invited, then who joined first) are invited, once. A release is a record, not an account: nobody is signed up and nothing moves value. The invitation email is not connected, so each person sees it on their waitlist page.`;
     case 'identity.account.unfreeze':
       return `Lift the staff freeze on account ${request.userId} ("${request.reason}"): its owner can sign in again. Sessions, API keys and sub-accounts revoked by the freeze stay revoked. Identity applies it only if the account is still at control version ${request.version}.`;
-    case 'token.governance.settings.set':
-      return `Set the governance voting delay to ${durationWords(request.votingDelayMs || null)} and the voting period to ${durationWords(request.votingPeriodMs || null)}. A proposal that gives no time of its own opens after the delay and closes after the period; while either is not set, a proposal must give that time itself. Open proposals keep their times. svc-token applies it only if the settings are still at revision ${request.revision}. No money moves.`;
-    case 'token.governance.role.set':
-      return request.role === ''
-        ? `Remove the governance role of account ${request.userId}: it can no longer cancel proposals. svc-token applies it only if the role is still at revision ${request.revision}. No money moves.`
-        : `Give account ${request.userId} the governance role ${request.role}${request.role === 'author' ? ' (it cancels no proposal)' : ': it may cancel any draft or open proposal, with a reason, and the votes stay'}. svc-token applies it only if the role is still at revision ${request.revision}, and refuses it when a founder on this request is that account. No money moves.`;
-    case 'token.launch.issuer.set':
-      return request.revision === '0'
-        ? `Add issuer ${request.issuerId} ("${request.name}") as applied. It cannot announce a launch until it is reviewed and onboarded. No money moves.`
-        : request.state === 'suspended'
-          ? `Suspend issuer ${request.issuerId} ("${request.name}"). Each of its open launches closes in the same step, and every move is recorded with both founders. svc-token applies it only if the issuer is still at revision ${request.revision}. No money moves.`
-          : `Move issuer ${request.issuerId} ("${request.name}") to ${request.state}. svc-token applies it only if the issuer is still at revision ${request.revision}. No money moves.`;
-    case 'token.launch.event.create': {
-      const e = readLaunchEventPayload(request.event);
-      if (!e) return 'This draft cannot be read.';
-      const [announce, snapshot, open, close, distribution] = e.periods;
-      const money = (v: string | null) => (v === null ? 'not set' : `${v} ${e.paymentAsset ?? ''}`.trim());
-      return `Save launch ${e.id} ("${e.projectName}", ${e.symbol}, ${e.type.replace(/_/g, ' ')}) for issuer ${e.issuerId} as a draft. Periods (UTC): announce ${announce}, snapshot ${snapshot}, open ${open}, close ${close}, distribution ${distribution}. Allocation ${e.method?.replace(/_/g, ' ') ?? 'not set'}, cap per account ${e.perUserCap === null ? 'not set' : `${e.perUserCap} ${e.symbol}`}, ticket size ${e.ticketSize ?? 'not set'}. Price ${money(e.price)}, currency ${e.paymentAsset ?? 'not set'}, rate source ${e.rateSource ?? 'not set'}. A draft is not published: nobody outside this console sees it until it is announced. No money moves.`;
-    }
-    case 'token.launch.event.move':
-      return `Move launch ${request.eventId} to ${request.to}. svc-token checks the period and that the issuer is onboarded, and applies it only if the launch is still at revision ${request.revision}. No money moves.`;
     case 'pay.deposit_address.unfreeze':
       return `Lift the compliance freeze on deposit address ${request.address} (${request.networkId}) of account ${request.userId} ("${request.reason}"). Deposits held by the freeze are judged again, and each one that has its confirmations is credited once, under the same key as any deposit. svc-pay lifts it only if freeze ${request.freezeId.slice(0, 8)} is still the open one, and refuses the founder who approved it as the one who runs it.`;
     case 'identity.account.close':
@@ -986,14 +730,6 @@ export function describeRequest(request: DeskRequest): string {
         : `Set the minimum buffer for ${request.assetId} to ${request.minimum} ("${request.reason}"): while INTAFACED's own funds in ${request.assetId} in the ledger are below it, the capital monitor opens one breach alert per day, escalated to ${request.contact}. No money moves.`;
     case 'ops.venue_cost.record':
       return `Record a venue cost for ${request.period}: ${request.category.replace(/_/g, ' ')} is ${request.amount} ${request.asset}, from "${request.reason}". It becomes the figure the unit-economics report uses for that line; an earlier figure stays in the history. No money moves.`;
-    case 'protocol.pool.hide':
-      return `Hide pool ${request.poolAddress} on chain ${request.chainId} (reason code ${request.reasonCode}: "${request.reason}"). It leaves INTAFACED's routing and default pool list and shows "Hidden by INTAFACED". This is a listing decision only: the pool has no admin and no pause, and stays usable by a direct call.`;
-    case 'protocol.pool.restore':
-      return `Restore pool ${request.poolAddress} on chain ${request.chainId}: it is listed and routed again. Nothing on chain changes.`;
-    case 'protocol.market.delist':
-      return `Delist market ${request.symbol} (reason code ${request.reasonCode}: "${request.reason}"). The DEX stops quoting it. This is a listing decision only; nothing on chain changes.`;
-    case 'protocol.market.restore':
-      return `Relist market ${request.symbol}: the DEX quotes it again.`;
     case 'ops.console_mode.on':
       return `Turn on maintenance mode ("${request.reason}"): this console becomes read-only. Every write refuses ops.console_read_only and a banner says so; reads still work. The halts (posting freeze, module kill, payment halts) and turning the mode off stay open. The posting freeze and every account stay as they are, and the platform keeps running.`;
     case 'ops.console_mode.off':
@@ -1016,27 +752,16 @@ export function describeRequest(request: DeskRequest): string {
 export function requestReason(request: DeskRequest): string | null {
   switch (request.kind) {
     case 'ledger.unfreeze':
-    case 'academy.ambassador.unfreeze':
-    case 'academy.ambassador.appoint':
-    case 'academy.residency.decide':
     case 'identity.auth_key.rotate':
     case 'identity.auth_key.remove_old':
     case 'identity.approval_policy.set':
     case 'identity.staff.invite':
-    case 'campaigns.waitlist.wave_release':
-    case 'protocol.pool.restore':
-    case 'protocol.market.restore':
     case 'ops.console_mode.off':
     case 'identity.kyc_document.open':
     case 'identity.kyc_selfie.decide':
     case 'identity.kyc.approve':
-    case 'token.launch.issuer.set':
-    case 'token.launch.event.create':
-    case 'token.launch.event.move':
     case 'ops.restore.record':
     case 'ops.restore.finalize':
-    case 'token.governance.settings.set':
-    case 'token.governance.role.set':
       return null;
     default:
       return request.reason;

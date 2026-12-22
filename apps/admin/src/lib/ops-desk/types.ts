@@ -2,7 +2,7 @@ import type { DeskModule, Part } from '@/lib/desk';
 import type { CommonDeskId } from './common-sections';
 import type { ModuleId as AdminModuleId } from '@/lib/modules';
 
-export type OpsDeskId = 'bank' | 'p2p' | 'academy' | 'more' | 'protocol' | 'pay';
+export type OpsDeskId = 'bank' | 'p2p' | 'more' | 'pay';
 
 export type CellKind = 'text' | 'int' | 'bool' | 'time' | 'bps' | 'seconds' | 'amount' | 'code' | 'list' | 'assetAmounts';
 
@@ -55,10 +55,6 @@ export interface ReadSpec {
 }
 
 export type RowAction =
-  | 'market.vendor.vet'
-  | 'market.listing.takedown'
-  | 'academy.ambassador'
-  | 'academy.residency'
   | 'p2p.dispute.escalate'
   | 'p2p.dispute.sign'
   | 'pay.transfer.detail'
@@ -68,10 +64,9 @@ export type RowAction =
   | 'pay.deposit_address'
   | 'pay.deposit_travel_rule';
 
-export type SectionAction =
-  'academy.ambassador.appoint' | 'bank.card.status' | 'bank.card.funding' | 'pay.transfer.lookup' | 'bank.customer.balances';
+export type SectionAction = 'bank.card.status' | 'bank.card.funding' | 'pay.transfer.lookup' | 'bank.customer.balances';
 
-export type SectionPanel = 'protocol.blockers' | 'protocol.trust' | 'agents.routes';
+export type SectionPanel = 'agents.routes';
 
 export interface Unavailable {
   readonly id: string;
