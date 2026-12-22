@@ -51,7 +51,11 @@ for (const [width, height] of [
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     const panel = page.getByTestId('perps-chart');
-    await expect(panel.getByTestId('venue-book-tape')).toBeVisible();
+    const book = panel.getByTestId('venue-book-tape');
+    const showBook = panel.getByRole('button', { name: 'Show book', exact: true });
+    await expect.poll(async () => (await book.isVisible()) || (await showBook.isVisible())).toBe(true);
+    if (await showBook.isVisible()) await showBook.click();
+    await expect(book).toBeVisible();
     await panel.getByRole('button', { name: 'Panel menu' }).click();
     await page.getByTestId('dk-open-dom').click();
     await expect(panel.getByTestId('of-chart-buy')).toBeVisible();
