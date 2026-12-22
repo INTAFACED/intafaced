@@ -1,5 +1,6 @@
 import { absentRules } from './absent-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
+import { sendAsksFirstRules } from './send-asks-first-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
 import { copyRules } from './copy-rules.js';
 import { deepEntryRules } from './deep-entry-rule.js';
@@ -210,6 +211,7 @@ export default {
     'no-wait-for-timeout': noWaitForTimeout,
     ...absentRules,
     ...assetIdRules,
+    ...sendAsksFirstRules,
     ...composeOnlyRules,
     ...copyRules,
     ...deepEntryRules,
