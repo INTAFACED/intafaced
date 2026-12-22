@@ -213,75 +213,58 @@ async function openPortfolio(page) {
   await connectDemoWallet(page, { signedIn: true });
   const ticket = page.getByTestId('portfolio-order');
   const order = ticket.locator('input').first();
-  const holding = page.locator('#root .portfolio-table tbody tr');
+  const holding = page.locator('#root .hd-table tbody tr');
   await expect(holding.first()).toBeVisible();
   await expect(page.locator('#boot-frame')).toBeHidden();
-  await expect(page.locator('button[data-contributor]').first()).toBeVisible();
+  await expect(page.getByTestId('home-statement')).toBeVisible();
   await expect(order).toBeVisible();
   return { ticket, order, holding };
 }
 
-// Catches: a desktop layout losing the approved chart colour, landmarks or usable controls at different widths.
-test('desktop portfolio matches the shipped layout and fits the viewport', async ({ page }) => {
+// Catches: the desktop Home losing the approved chart colour, its panes that touch and fill the window, or the chart, the
+// first holding and the order falling out of sight at a laptop, desktop or very wide window.
+test('desktop Home fills the window with touching panes and keeps the chart, holdings and order in sight', async ({ page }) => {
   const { order, holding } = await openPortfolio(page);
   const chart = page.getByTestId('home-value-chart').locator('.app-foil');
-  await expect(page.locator('#root .portfolio-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(77, 224, 172)');
-  await expect(page.locator('#root .app-canvas[data-portfolio] .portfolio-workspace')).toBeVisible();
-  for (const [width, height, top, rail, split, firstRow, ticketTop, tableEnd] of [
-    [1440, 900, 0, 1040, 351, 478, 513, 657],
-    [2560, 1440, 589, 2054, 492, 626, 1038, 827],
-    [5120, 1440, 1976, 3551, 492, 626, 1038, 827],
-    [1024, 768, 0, 678, 298, 416, 422, 560],
-    [1280, 720, 0, 924, 297, 413, 374, 560],
+  await expect(page.locator('#root .hd-plot .app-foil > svg').first()).toHaveCSS('color', 'rgb(77, 224, 172)');
+  for (const [width, height, rail] of [
+    [1440, 900, 1040],
+    [2560, 1440, 2054],
+    [5120, 1440, 4614],
+    [1024, 768, 678],
+    [1280, 720, 924],
   ]) {
     await page.setViewportSize({ width, height });
     await expect
       .poll(
         async () => {
-          const overview = await page.locator('#root .portfolio-scene').boundingBox();
-          const companion = await page.locator('#root .portfolio-companion').boundingBox();
-          const selected = await page.locator('#root .portfolio-selected').boundingBox();
-          const row = await holding.first().boundingBox();
-          const orderBox = await page.locator('#root .portfolio-ticket').boundingBox();
-          const table = await page.locator('#root .portfolio-table').boundingBox();
-          if (!orderBox || !table) return Infinity;
-          if (!overview || !companion || !selected || !row) return Infinity;
+          const desk = await page.getByTestId('home-desk').boundingBox();
+          const top = await page.locator('#root .hd-top').boundingBox();
+          const side = await page.locator('#root .ws-side').boundingBox();
+          const tabs = await page.locator('#root .hd-tabs').boundingBox();
+          if (!desk || !top || !side || !tabs) return Infinity;
           return Math.max(
-            Math.abs(overview.x - top),
-            Math.abs(overview.y - 52),
-            Math.abs(companion.x - rail),
-            Math.abs(selected.y - overview.y),
-            Math.abs(companion.y + companion.height - height),
-            Math.abs(selected.y + selected.height - (companion.y + companion.height)),
-            Math.abs(row.y - firstRow),
-            Math.abs(orderBox.y - ticketTop),
-            Math.abs(table.y + table.height - tableEnd),
-            Math.abs(overview.y + overview.height - split),
-            Math.abs(overview.x + overview.width - companion.x),
+            Math.abs(desk.x),
+            Math.abs(desk.y - 52),
+            Math.abs(desk.y + desk.height - height),
+            Math.abs(side.x - rail),
+            Math.abs(side.y - desk.y),
+            Math.abs(side.y + side.height - height),
+            Math.abs(top.x),
+            Math.abs(top.y - desk.y),
+            Math.abs(top.x + top.width - rail),
+            Math.max(0, tabs.y + tabs.height - height * 0.62),
           );
         },
-        { message: 'portfolio landmarks at ' + width },
+        { message: 'Home panes at ' + width },
       )
       .toBeLessThanOrEqual(2);
-    if (width === 5120) {
-      const activity = page.locator('[data-portfolio-panel=activity]');
-      const markets = page.locator('[data-portfolio-panel=markets]');
-      for (const wing of [markets, activity]) {
-        await expect(wing).toBeInViewport();
-        await expect(wing).not.toBeEmpty();
-      }
-      expect((await markets.boundingBox()).x).toBeGreaterThan(rail);
-      const recent = await activity.boundingBox();
-      expect((await page.locator('#root .portfolio-watch').boundingBox()).x).toBeGreaterThanOrEqual(recent.x + recent.width);
-    }
     await expect(chart).toBeInViewport({ ratio: 0.99 });
     await expect(order).toBeInViewport({ ratio: 1 });
     await expect(holding.first()).toBeInViewport({ ratio: 0.99 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await page.locator('#root .ws-main').evaluate((main) => main.scrollWidth - main.clientWidth)).toBeLessThanOrEqual(0);
     expect((await chart.boundingBox()).height).toBeGreaterThan(75);
-    const orders = page.locator('.trace-orders ul');
-    await expect(orders.locator('li')).toHaveCount(3);
-    expect(await orders.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
   }
 });
 
@@ -303,10 +286,10 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await expect(stress).toContainText('4.76');
   await stress.getByRole('button', { name: '+5%', exact: true }).click();
   await expect(stress.locator('bdi').last()).toHaveAttribute('data-trend', 'gain');
-  const ethNet = holding.filter({ hasText: 'Ethereum' }).locator('td').nth(5);
+  const ethNet = holding.filter({ hasText: 'Ethereum' }).locator('td').nth(6);
   await expect(ethNet).toHaveText(/4,281.76/);
   const beforeNet = await ethNet.innerText();
-  await page.locator('.portfolio-snapshot a[href="/trade"]').click();
+  await page.locator('#root .hd-asset-tools a[href="/trade"]').click();
   await expect(page.getByTestId('if-markets')).toBeVisible();
   await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="net"]')).toHaveText(beforeNet);
   await expect(page.locator('[data-symbol="ETH-USDC"] [data-cell="exposure"]')).toHaveText('$696.74');
@@ -328,8 +311,8 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   expect(accepts).toEqual([]);
-  await page.locator('button[data-contributor]').filter({ hasText: 'ETH' }).click();
-  await expect(page.locator('#root .portfolio-snapshot h2')).toContainText('ETH');
+  await holding.filter({ hasText: 'Ethereum' }).getByRole('button').click();
+  await expect(page.locator('#root .hd-asset-head')).toContainText('ETH');
   await expect(page.getByRole('button', { name: 'Buy PURR' })).toHaveCount(0);
   await purr.click();
   await expect(order).toHaveValue('');
@@ -348,16 +331,15 @@ test('portfolio selection, review, cancellation and privacy stay linked', async 
   await expect(holding).toHaveCount(held);
   await expect.poll(whichHavePrices).toEqual(before);
   for (const cell of await holding.locator('td:nth-of-type(n+4)').all()) await expect(cell).toHaveText(/^•+$/);
-  await expect(page.locator('#root .portfolio-price strong')).toHaveText(/\d/);
-  for (const figure of await page.locator('#root .portfolio-owned bdi').all()) await expect(figure).toHaveText(/^•+( [A-Z]+)?$/);
-  const contributors = page.locator('button[data-contributor]');
-  await expect(contributors.first()).toBeVisible();
-  for (const row of await contributors.all()) {
-    await expect(row.locator('> span').last()).toHaveText(/^•+$/);
-    await expect(row.locator('rect')).toHaveCount(0);
-  }
+  await expect(page.locator('#root .hd-asset-price strong')).toHaveText(/\d/);
+  const owned = page.locator('#root .hd-asset-own [data-slot]');
+  await expect(owned.first()).toBeAttached();
+  for (const figure of await owned.all()) await expect(figure).toHaveText(/^•+$/);
+  for (const part of ['[data-testid="home-statement"]', '.hd-alloc', '.hd-movers', '.hd-table tfoot'])
+    for (const figure of await page.locator(`#root ${part} [data-slot]`).all()) await expect(figure, part).toHaveText(/^•+$/);
+  await expect(page.locator('#root :is(.hd-alloc, .hd-movers, .hd-weight) svg')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('#root .portfolio-workspace')).toHaveCount(0);
+  await expect(page.locator('#root .ws')).toHaveCount(0);
   await expect(page.locator('#root [data-portfolio]')).toHaveCount(0);
 });
 

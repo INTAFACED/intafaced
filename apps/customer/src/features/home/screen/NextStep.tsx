@@ -132,12 +132,12 @@ export function NextStep({ part = 'all', ...reads }: NextReads & { part?: 'all' 
   );
 }
 
-export function NextSteps(reads: NextReads & { busiest: string | null; desk: string | null }) {
+export function NextSteps(reads: NextReads & { busiest: string | null; desk: string | null; started?: boolean }) {
   const { t } = commandCopy.useCopy();
   const home = homeCopy.useCopy();
-  const { backup, steps, busiest, desk, connect } = reads;
+  const { backup, steps, busiest, desk, connect, started = false } = reads;
   const needs = useWorkCard(reads);
-  const next = nextStep(steps);
+  const next = started ? undefined : nextStep(steps);
   const step = next?.status === 'todo' ? next : undefined;
   const rows = [
     needs,
@@ -186,20 +186,24 @@ export function NextSteps(reads: NextReads & { busiest: string | null; desk: str
       <Row size="card" lead={<Icon name="shield" small />} name={t('Back up your wallet')} sub={t('Back up later')} />
     ) : null,
   ].filter(Boolean);
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !started) return null;
   return (
     <section className="hm-steps" data-testid="home-next" aria-labelledby="home-next-title">
       <div className="app-panel__head">
         <h2 className="app-head" id="home-next-title">
           {t('Next')}
-          <span className="app-panel__count">{t('{count} steps', { count: rows.length })}</span>
+          {rows.length > 0 && <span className="app-panel__count">{t('{count} steps', { count: rows.length })}</span>}
         </h2>
       </div>
-      <Rows>
-        {rows.map((row, index) => (
-          <li key={index}>{row}</li>
-        ))}
-      </Rows>
+      {rows.length === 0 ? (
+        <p className="app-label app-t2">{t('Nothing else waits')}</p>
+      ) : (
+        <Rows>
+          {rows.map((row, index) => (
+            <li key={index}>{row}</li>
+          ))}
+        </Rows>
+      )}
     </section>
   );
 }

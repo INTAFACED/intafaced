@@ -13,7 +13,7 @@ import { compareDecimal, dec, str, sumOf } from '../../../data/decimal';
 import { num } from '../../../data/figures';
 import { marketName } from '../../../data/market-name';
 import { NO_FIGURE } from '../../../shared/money';
-import type { Decimal, Loadable } from '../../../data/types';
+import type { Loadable } from '../../../data/types';
 import { coinHref } from '../../../app/navigation';
 import { MarketSpark } from '../../../shared/MarketSpark';
 import { maintenanceOf } from '../../../shared/market-maintenance';

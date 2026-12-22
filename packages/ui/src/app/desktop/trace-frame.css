@@ -159,17 +159,53 @@
 #boot-frame .app-scope > .app-grid {
   display: none;
 }
-#boot-frame .portfolio-workspace .bf-line {
+#boot-frame .ws-main {
+  container: hd-main / inline-size;
+}
+#boot-frame .hd-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement);
+  flex: none;
+  block-size: var(--app-portfolio-head);
+}
+#boot-frame .hd-top > * + * {
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+}
+#boot-frame .hd-movers {
+  display: none;
+}
+@container hd-main (min-width: 1500px) {
+  #boot-frame .hd-top {
+    grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement) var(--app-portfolio-statement);
+  }
+  #boot-frame .hd-movers {
+    display: block;
+  }
+}
+#boot-frame .hd-alloc {
+  flex: none;
+  min-block-size: var(--app-portfolio-allocation);
+}
+#boot-frame .hd-tabs {
+  flex: none;
+  block-size: var(--app-portfolio-tabs);
+}
+#boot-frame .hd-region {
+  flex: 1 0 auto;
+}
+#boot-frame .hd-asset {
+  min-block-size: 100%;
+}
+#boot-frame .ws .bf-line {
   inline-size: 45%;
   block-size: var(--app-skel-bar);
   margin: var(--app-sp-4) var(--app-portfolio-pad);
   background: var(--app-portfolio-line);
 }
-#boot-frame .portfolio-scene .bf-line {
-  margin-inline: 0;
-  inline-size: 24%;
+#boot-frame .hd-assets {
+  display: flow-root;
 }
-#boot-frame .portfolio-table .bf-line {
+#boot-frame .hd-assets .bf-line {
   inline-size: 84%;
 }
 #boot-frame .bf-top {
