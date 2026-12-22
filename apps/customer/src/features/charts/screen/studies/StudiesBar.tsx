@@ -40,6 +40,7 @@ import {
 import { useFunding, useTape, type FundingFeed } from './data';
 import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialogs';
 import { useStudyDraw } from './useStudyDraw';
+import { chipText, studyValues } from './study-names';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
@@ -60,8 +61,21 @@ export interface StudiesBarProps {
   leftOut?: readonly StudyKind[];
   menu?: {
     managing: boolean;
-    rows: (studies: ReadonlyArray<{ id: string; name: string; note: string | null; open: () => void }>, add: () => void) => ReactNode;
+    rows: (studies: readonly StudyMenuRow[], add: () => void) => ReactNode;
+    legend?: { keys: (study: StudyMenuRow) => ReactNode; more: (count: number) => string };
   };
+}
+
+export interface StudyMenuRow {
+  id: string;
+  name: string;
+  title: string;
+  params: string;
+  note: string | null;
+  shown: boolean;
+  open: () => void;
+  toggle: () => void;
+  remove: () => void;
 }
 
 export interface AccountStudies {
@@ -135,20 +149,6 @@ function reasonText(r: Refusal, t: Words['t'], word: Words['word']): string {
     case 'weightsZero':
       return t('The rating weights are all zero, so there is no score to show.');
   }
-}
-
-function studyValues(study: StudyInstance): string {
-  const def = studyDef(study.kind);
-  return def.inputs
-    .filter((input) => input.kind === 'period' || input.kind === 'number')
-    .map((input) => study.inputs[input.key] ?? '')
-    .filter((v) => v !== '')
-    .join(' ');
-}
-
-function chipText(study: StudyInstance, word: Words['word']): string {
-  const def = studyDef(study.kind);
-  return [word(def.short), studyValues(study)].filter((v) => v !== '').join(' ');
 }
 
 function valueAt(series: SeriesOut, time: number): string | null {
@@ -430,9 +430,26 @@ export function StudiesBar({
       });
     });
 
+  const menuRow = (s: StudyInstance): StudyMenuRow => ({
+    id: s.id,
+    name: nameOf(s),
+    title: word(studyDef(s.kind).name),
+    params: studyValues(s),
+    note: noteOf(s),
+    shown: shownOn(s, interval),
+    open: () => setEditing(s.id),
+    toggle: () => toggleHere(s.id),
+    remove: () => remove(s.id),
+  });
+  const legend = menu?.legend;
+  const keyed = (s: StudyInstance) =>
+    legend ? { name: word(studyDef(s.kind).short), params: studyValues(s), keys: legend.keys(menuRow(s)) } : { name: chipText(s, word) };
+
   const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
     const study = store.studies.find((x) => x.id === id);
     const result = resultFor(id);
+    if (study && legend && pane === 'price' && offered(study) && !shownOn(study, interval))
+      return [{ id, ...keyed(study), color: `var(${colourVar(study.color)})`, values: [], off: true }];
     if (!study || result?.status !== 'ready') return [];
     const at = cursor ?? lastTime;
     const lines = result.series
@@ -442,7 +459,7 @@ export function StudiesBar({
         text: (at === null ? null : valueAt(x, at)) ?? '—',
         color: x.style === 'line' ? `var(${colourVar(x.color)})` : undefined,
       }));
-    return lines.length === 0 ? [] : [{ id, name: chipText(study, word), color: lines[0]!.color, values: lines }];
+    return lines.length === 0 ? [] : [{ id, ...keyed(study), color: lines[0]!.color, values: lines }];
   };
 
   const paneControls = (s: StudyInstance) => {
@@ -642,13 +659,11 @@ export function StudiesBar({
           element={host.element}
           heights={() => host.chart.panes().map((pane) => pane.getHeight())}
           labels={paneOrder.flatMap((id) => labelOf(id, 'own'))}
-          onPrice={shown.flatMap((s) => labelOf(s.id, 'price'))}
+          onPrice={(legend ? store.studies : shown).flatMap((s) => labelOf(s.id, 'price'))}
+          more={legend?.more}
         />
       ) : null}
-      {menu?.rows(
-        store.studies.map((s) => ({ id: s.id, name: nameOf(s), note: noteOf(s), open: () => setEditing(s.id) })),
-        () => setAdding(true),
-      )}
+      {menu?.rows(store.studies.map(menuRow), () => setAdding(true))}
       {menu ? (
         <div className="st-managed" hidden={!menu.managing}>
           {parts}

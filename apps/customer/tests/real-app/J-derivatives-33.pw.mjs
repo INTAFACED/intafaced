@@ -515,7 +515,7 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   expect(await positionsOf(owner)).toEqual([]);
   expect(await openOrdersOf(owner)).toEqual([]);
   // The desk's blotter tabs, from the venue: no position, no open order.
-  const blotter = page.getByTestId('venue-blotter');
+  const blotter = page.getByTestId('perps-blotter');
   await expect(blotter.getByTestId('venue-positions')).toContainText('No open position on the venue.', { timeout: 20_000 });
   await blotter
     .getByRole('radio', { name: 'Open orders', exact: true })
