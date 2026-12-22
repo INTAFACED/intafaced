@@ -368,11 +368,10 @@ function Read({
         owner={owner}
         connected={connected}
         status={status}
-        network={network}
         t={t}
         standing={standing}
         pricesFailed={pricesFailed}
-        wallet={wallet}
+        networks={networks}
         venue={venue}
         partner={partner}
         withdrawals={withdrawals}

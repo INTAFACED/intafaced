@@ -302,6 +302,7 @@ export function useStanding(
   const partner = usePartnerRead();
   const { prices, failed } = useValuationPrices();
   const walletRead = walletPart(walletHoldings(networks));
+  const answered = networks.filter(({ data }) => data?.ok);
   const venueRead = venuePart(venue);
   const movingRead = movingPart(withdrawals);
   const partnerRead: PartRead | null =
@@ -325,7 +326,12 @@ export function useStanding(
   const venueQuotes = useVenueMarketQuotes(Boolean(published), names.venue, names.venueTest, venueAssets);
   const result = standing(
     [
-      { id: 'wallet', label: networks.map(({ name }) => name).join(', '), read: walletRead, test: isTestBuild() },
+      {
+        id: 'wallet',
+        label: (answered.length > 0 ? answered : networks).map(({ name }) => name).join(', '),
+        read: walletRead,
+        test: isTestBuild(),
+      },
       { id: 'venue', label: names.venue, read: venueRead, test: names.venueTest },
       ...(partner.state === 'none' || !partnerRead
         ? []

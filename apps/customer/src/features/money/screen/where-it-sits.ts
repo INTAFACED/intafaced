@@ -52,6 +52,10 @@ export type WalletHoldings =
   | { state: 'unread' }
   | { state: 'read'; asOf: string; rows: Array<WalletRow & { key: string }>; missing: string[]; elsewhere: string[] };
 
+/** Whether `unknown` (a part's `missing`) names this coin, alone or with its network after it. */
+export const tokenUnread = (unknown: readonly string[], asset: string): boolean =>
+  unknown.some((entry) => entry === asset || entry.startsWith(`${asset} (`));
+
 export const walletRowKey = (chainId: number, token: string | null): string => `${chainId}:${token ?? 'native'}`;
 
 /** The first network is the venue's. What is not known on another one is named in `elsewhere`, so it never hides what was read here. */
