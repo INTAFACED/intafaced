@@ -69,6 +69,7 @@ import { useCrossAvailable } from './use-cross-available';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
 import { ReadingRows } from './OwnWait';
+import { onDesk, signedMoney, signedText } from './signed';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
@@ -559,7 +560,7 @@ function PositionsTable({
       label: summit || !docked ? t('Position open result') : pos('Result'),
       chooserLabel: t('Position open result'),
       align: 'end',
-      cell: (row) => shown(row.unrealisedPnl),
+      cell: (row) => shown(onDesk(signedMoney(row.unrealisedPnl), row.unrealisedPnl)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
@@ -992,7 +993,7 @@ function History({ fills: every, desk }: { fills: AsOf<VenueFill[]> | null; desk
               key: 'realised',
               label: v('Realised result'),
               align: 'end',
-              cell: (r) => shown(r.realised),
+              cell: (r) => shown(onDesk(signedText(displayAmount(r.realised)), r.realised)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {
@@ -1203,7 +1204,10 @@ export function RecentOrders({
             key: 'realised',
             label: t('Order realised'),
             align: 'end',
-            cell: (r) => shown(fmtPrice(recentOrderRealised(r.order, fillsByOrder), '0.01')),
+            cell: (r) => {
+              const realised = recentOrderRealised(r.order, fillsByOrder);
+              return shown(onDesk(signedMoney(realised), fmtPrice(realised, '0.01')));
+            },
             cellMarks: (r) => ({ 'data-cell': 'realised', ...signOf(recentOrderRealised(r.order, fillsByOrder)) }),
           },
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
@@ -1341,7 +1345,7 @@ function Settlements({ owner }: { owner: string }) {
               key: 'realised',
               label: t('Settlement result'),
               align: 'end',
-              cell: (s) => shown(s.realisedPnl),
+              cell: (s) => shown(onDesk(signedText(displayAmount(s.realisedPnl)), s.realisedPnl)),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {

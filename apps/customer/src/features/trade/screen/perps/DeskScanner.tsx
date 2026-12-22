@@ -38,7 +38,7 @@ import { pairOf } from '../desk/market';
 import { useSummit } from '../summit/summit-context';
 import { DeskIcon } from './desk-icons';
 import { PerpPreview, PerpScan, SpotPreview, SpotScan, type ScanResultsProps, type ScanView } from './scan-results';
-import { KEY_OF_COLUMN, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept } from './scan-table';
+import { KEY_OF_COLUMN, moversOf, scanOrder, screenSortOf, shownInOrder, sortOfScreen, sortsOfKept, withMovers } from './scan-table';
 import { scannerCopy } from './scanner-copy';
 import './redesign-panels.css';
 import './scanner.css';
@@ -110,6 +110,9 @@ export function DeskScanner({
   const kind = kindOf(filters);
   const tf = kind === 'spot' ? pickedTf : '24h';
   const sort = screenSortOf(sorts) ?? undefined;
+  const sortedAs = startOf(sort);
+  const movers = desktop && !every ? moversOf(sortedAs) : null;
+  const start = desktop && every && moversOf(sortedAs) !== null ? null : sortedAs;
   type Scan = {
     filters: ScreenFilters;
     sorts: SortState[];
@@ -135,7 +138,7 @@ export function DeskScanner({
     ...(shown.every ? { every: true } : {}),
   });
   const current = {
-    filters,
+    filters: withMovers(filters, movers),
     columns: shownInOrder(columnsFor(kind), columns, order),
     changeTimeframe: tf,
     ...(sort ? { sort } : {}),
@@ -165,9 +168,10 @@ export function DeskScanner({
       offered.includes(column) ? !hidden.includes(KEY_OF_COLUMN[column]) : columns.includes(column),
     );
     const sameColumns = nextColumns.length === columns.length && nextColumns.every((column) => columns.includes(column));
+    const sameSorts = nextSorts.map(encodeSort).join() === sorts.map(encodeSort).join();
     scan({
       sorts: nextSorts,
-      every: nextSorts.length === 0,
+      every: desktop ? every || nextSorts.length === 0 || !sameSorts : nextSorts.length === 0,
       order: next.order ? [...next.order] : undefined,
       w:
         next.w && Object.keys(next.w).length > 0
@@ -189,7 +193,7 @@ export function DeskScanner({
   const listName = lists.value.find((item) => item.id === filters.listId)?.name ?? null;
   const screenBy = (next: ScreenFilters) => {
     setDraft(draftOf(next));
-    scan({ filters: next, every: true });
+    scan({ filters: next, every: movers === null });
   };
   const showSaved = (saved: SavedScreen) => {
     setDraft(draftOf(saved.filters));
@@ -218,7 +222,6 @@ export function DeskScanner({
     [drafted, lists.value],
   );
   const summit = useSummit();
-  const start = startOf(sort);
   const idle = sorts.length === 0 && partsSet(filters).length === 0 && !every;
   const pick = (symbol: string) => (kind === 'spot' ? navigate(`/trade/spot/${encodeURIComponent(pairOf(symbol))}`) : choose(symbol));
   const quotes = useMemo(() => [...new Set(perps.map((m) => m.quoteAsset))].sort(), [perps]);
@@ -311,6 +314,7 @@ export function DeskScanner({
   const results: ScanResultsProps = {
     kind,
     filters,
+    movers,
     setFilters: screenBy,
     clear,
     table: { sorts, order, w: widths },
