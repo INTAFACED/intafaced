@@ -130,6 +130,18 @@ describe('a stop-loss resting on the venue', () => {
     expect(row.querySelector('[data-cell="type"]')?.textContent).toBe('Stop loss at 95: armed (mark price)');
   });
 
+  // Catches: a stop the venue holds behind an order that hasn't filled read as armed, or offered a move the venue has no answer for.
+  it('one that waits for its order is not called armed, and can only be cancelled', async () => {
+    const waits = { ...stop, waitsForEntry: true };
+    const orders = { venueId: 'test', value: [waits], asOf: '2026-12-02T00:00:00.000Z' };
+    await act(async () => root.render(<OrdersTable orders={orders} onCancel={() => {}} onEdit={() => {}} />));
+    const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
+    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe(
+      'Stop loss at 95: waits for its order to fill, not armed yet (mark price)',
+    );
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel']);
+  });
+
   // Catches: a cancelled stop still read as armed among the finished orders; the venue keeps its trigger as waiting, so only the words show it.
   it('Finished orders never call a cancelled stop armed', () => {
     act(() => root.render(<OrdersTable orders={null} finished={[{ ...stop, status: 'canceled' }]} onCancel={() => {}} />));

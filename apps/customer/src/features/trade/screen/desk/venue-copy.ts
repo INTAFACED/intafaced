@@ -181,6 +181,8 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Amend review': 'Your order goes from {from} left to {to} left, at the same price of {price}. The venue changes it in place.',
   'Change unread': 'Your open orders could not be read, so nothing was sent. Try again in a moment.',
   'Change gone': 'This order is no longer resting (it filled or was cancelled), so nothing was sent.',
+  'Change holds exits':
+    'The venue holds a take profit or stop loss with this order, and a change would drop it. Nothing was sent: cancel the order, then place it again with its exits.',
   'Amend done': 'Changed on the venue: {amount} left, same price. Your place in the queue was kept. The venue now locks {lock}.',
   'Replace review': 'Your order at {old} is cancelled on the venue, then {amount} is placed at {price}. One signature covers both.',
   'Replace id': 'The replacement’s own client id, held for retry: {id}',
