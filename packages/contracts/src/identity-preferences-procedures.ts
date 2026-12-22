@@ -7,7 +7,7 @@ import { savedScreensPreferenceSchema, watchlistsPreferenceSchema } from './watc
 import { addressWatchesPreferenceSchema, tokenWatchlistPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
-import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { deskSettingsPreferenceSchema, ticketDefaultsPreferenceSchema } from './desk-settings-preferences.js';
 import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
@@ -53,6 +53,7 @@ export const preference = z.union([
   deskSettingsPreferenceSchema,
   favoritesPreferenceSchema,
   socialSettingsPreferenceSchema,
+  ticketDefaultsPreferenceSchema,
 ]);
 
 export const IDENTITY_PREFERENCES_GET = defineProcedure({
@@ -142,6 +143,7 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
     desk_interval_favourites_holds: { at: 'output|11.value.chart.intervalFavourites', says: 'each interval once' },
     desk_keys_holds: { at: 'output|11.value.keys', says: 'each key one its action may take; each key held by one action' },
     desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
+    ticket_markets_holds: { at: ['output|14.value.perpetual.markets', 'output|14.value.spot.markets'], says: 'too many markets' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'trade.desk.layouts' } },
@@ -166,6 +168,7 @@ export const storedPreference = z.union([
   deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
   favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
   socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  ticketDefaultsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
 
 export const IDENTITY_PREFERENCES_SET = defineProcedure({
@@ -262,6 +265,7 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
     desk_interval_favourites_holds: { at: 'output|11.value.chart.intervalFavourites', says: 'each interval once' },
     desk_keys_holds: { at: 'output|11.value.keys', says: 'each key one its action may take; each key held by one action' },
     desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
+    ticket_markets_holds: { at: ['output|14.value.perpetual.markets', 'output|14.value.spot.markets'], says: 'too many markets' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC', value: {}, ifVersion: 1, clientRequestId: 'USDC' } },
