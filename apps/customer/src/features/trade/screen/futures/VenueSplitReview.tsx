@@ -17,7 +17,9 @@ import {
 } from '../../venue-api';
 import { AsOfLine, Known, OutcomeLine, type ActionResult, type RunAction, type VenueAccount } from '../../venue/VenueKit';
 import { builderApprovalLine, builderApproved, carriesBuilderFee, fillsNothing } from '../../venue/VenueReview';
+import { aHeldKeyPressesNothing, ConfirmKey } from '../../venue/ConfirmKey';
 import { venueCopy } from '../../venue/venue-copy';
+import { useOnDesk } from '../summit/on-desk';
 import { futuresVenueCopy } from './venue-copy';
 import { orderWords, type PositionEffect } from './position-effect';
 import { venueRiskCopy } from './venue-risk-copy';
@@ -60,6 +62,7 @@ export function VenueSplitReview({
   dailyLoss,
   coolDown = null,
   tradeLimit = null,
+  sending = false,
   onConfirm,
   onClose,
 }: {
@@ -77,6 +80,7 @@ export function VenueSplitReview({
   dailyLoss: CountedDailyLoss | null;
   coolDown?: CoolDownView | null;
   tradeLimit?: TradeLimitView | null;
+  sending?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -85,6 +89,7 @@ export function VenueSplitReview({
   const v = venueCopy.useCopy().t;
   const l = ladderCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  const onDesk = useOnDesk();
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
@@ -140,9 +145,39 @@ export function VenueSplitReview({
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const { does, confirm: confirmLabel } = orderWords(f, effect, side, market.symbol);
 
+  const off =
+    !!expiryNotice ||
+    approved !== true ||
+    holds.waits ||
+    (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed');
+  const back = (
+    <Button
+      tone="secondary"
+      data-autofocus={onDesk ? '' : undefined}
+      onKeyDown={onDesk ? aHeldKeyPressesNothing : undefined}
+      onClick={onClose}
+    >
+      {v('Close review')}
+    </Button>
+  );
+  const confirmKey = (
+    <ConfirmKey
+      phase={sending ? 'sending' : off ? 'waits' : 'ready'}
+      words={confirmLabel}
+      tone={approved === false ? 'secondary' : 'primary'}
+      busy={onDesk && sending}
+      disabled={off}
+      onClick={() => {
+        if (hold.held()) return;
+        setApproving(null);
+        onConfirm();
+      }}
+    />
+  );
   return (
     <Sheet
       open
+      closeButton={!onDesk}
       title={
         ladder
           ? l('Ladder review title', { count: String(data.orders.length), does })
@@ -152,7 +187,7 @@ export function VenueSplitReview({
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
     >
-      <div data-testid="venue-split-review" className="lt-stack">
+      <div data-testid="venue-split-review" data-order-first={onDesk || undefined} className="lt-stack">
         <dl className="lt-kv">
           <div>
             <dt>{t('Split review row')}</dt>
@@ -285,25 +320,16 @@ export function VenueSplitReview({
         {expiryNotice && !result ? <p role="alert">{expiryNotice}</p> : null}
         {holds.ticks}
         {hold.ticks}
-        <Button
-          tone={approved === false ? 'secondary' : 'primary'}
-          disabled={
-            !!expiryNotice ||
-            approved !== true ||
-            holds.waits ||
-            (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-          }
-          onClick={() => {
-            if (hold.held()) return;
-            setApproving(null);
-            onConfirm();
-          }}
-        >
-          {confirmLabel}
-        </Button>{' '}
-        <Button tone="secondary" onClick={onClose}>
-          {v('Close review')}
-        </Button>
+        {onDesk ? (
+          <div className="lt-row">
+            {back}
+            {confirmKey}
+          </div>
+        ) : (
+          <>
+            {confirmKey} {back}
+          </>
+        )}
         <OutcomeLine result={result} owner={owner} />
         {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
         {result?.kind === 'refused' && coolDownRefusal(result.code) ? <CooldownRefused view={coolDown} code={result.code ?? ''} /> : null}

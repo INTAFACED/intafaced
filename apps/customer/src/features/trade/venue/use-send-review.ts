@@ -22,9 +22,11 @@ export interface ReviewDoor<A, T> {
 }
 
 type Stage = 'idle' | 'reading' | 'checking' | 'sending';
+export type ReviewPhase = 'waits' | 'ready' | 'updating' | 'checking' | 'sending';
 type Shown<A, T> = {
   readonly ask: A;
   readonly value: T;
+  readonly was: T | null;
   readonly readAt: number;
   readonly changed: boolean;
   readonly unreadAt: number | null;
@@ -38,8 +40,10 @@ export interface SendReview<A, T> {
   readonly shown: T | null;
   readonly leaving: T | null;
   readonly changed: boolean;
+  readonly was: T | null;
   readonly armed: boolean;
   readonly stage: Stage;
+  readonly phase: ReviewPhase;
   readonly problem: string | null;
   readonly open: (ask: A) => Promise<void>;
   readonly confirm: () => Promise<void>;
@@ -54,6 +58,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
   const [armedFor, setArmedFor] = useState<Shown<A, T> | null>(null);
   const [leaving, setLeaving] = useState<T | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
+  const [pressed, setPressed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const shownNow = useRef<Shown<A, T> | null>(null);
   const stageNow = useRef<Stage>('idle');
@@ -92,7 +97,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
     if (!facts.ok || facts.value === null) return to('idle');
     if (movesNothing?.(facts.value)) return sendNow(facts.value);
     to('idle');
-    put({ ask, value: facts.value, readAt, changed: false, unreadAt: null });
+    put({ ask, value: facts.value, was: null, readAt, changed: false, unreadAt: null });
   }
 
   function notRead(review: Shown<A, T>, why: string) {
@@ -115,7 +120,14 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
     }
     const changed = found === 'changed' || (differs?.(review.value, facts.value) ?? false);
     setProblem(pressed && !changed ? t('Review read again') : null);
-    put({ ask: review.ask, value: facts.value, readAt, changed: changed || review.changed, unreadAt: null });
+    put({
+      ask: review.ask,
+      value: facts.value,
+      was: changed ? review.value : review.was,
+      readAt,
+      changed: changed || review.changed,
+      unreadAt: null,
+    });
   }
 
   async function refresh() {
@@ -123,6 +135,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
     if (!review || openedIn !== scope || stageNow.current !== 'idle' || !pageShown() || Date.now() < dueAt(review)) return;
     if (review.unreadAt === null && armedNow.current !== review) return;
     const mine = turn.current;
+    setPressed(false);
     to('checking');
     const found = await checked(review);
     if (turn.current === mine) await readAgain(review, found, false);
@@ -132,6 +145,7 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
     const review = shownNow.current;
     if (!review || openedIn !== scope || armedFor !== review || stageNow.current !== 'idle') return;
     const mine = turn.current;
+    setPressed(true);
     to('checking');
     setProblem(null);
     const found = await checked(review);
@@ -168,12 +182,22 @@ export function useSendReview<A, T>({ scope, read, check, send, noAnswer, differ
 
   useWhenSet(openedIn !== scope ? openedIn : null, close);
 
+  const armed = shown !== null && armedFor === shown;
+  const settles = shown !== null && !armed && shown.unreadAt === null;
+  function phase(): ReviewPhase {
+    if (stage === 'sending') return 'sending';
+    if (stage === 'checking' && !settles) return pressed ? 'checking' : 'updating';
+    return armed && stage === 'idle' ? 'ready' : 'waits';
+  }
+
   return {
     shown: shown?.value ?? null,
     leaving,
     changed: shown?.changed ?? false,
-    armed: shown !== null && armedFor === shown,
+    was: shown?.was ?? null,
+    armed,
     stage,
+    phase: phase(),
     problem,
     open,
     confirm,

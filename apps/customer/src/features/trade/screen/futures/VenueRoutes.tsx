@@ -29,6 +29,9 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
+import { aHeldKeyPressesNothing, ConfirmKey } from '../../venue/ConfirmKey';
+import type { ReviewPhase } from '../../venue/use-send-review';
+import { useOnDesk } from '../summit/on-desk';
 import { futuresRoutesCopy } from './routes-copy';
 import { BuilderFeeAmount, carriesBuilderFee } from '../../venue/VenueReview';
 import { approvalAtConfirm, approvalState } from './venue-routes-logic';
@@ -386,6 +389,7 @@ export function RoutedReview({
   );
   const [step, setStep] = useState<Step>('review');
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -408,7 +412,8 @@ export function RoutedReview({
 
   async function order() {
     if (!chosen || priceExpired?.()) return;
-    const answer = await run(intent, { venueId: chosen.venueId });
+    setLeaving(true);
+    const answer = await run(intent, { venueId: chosen.venueId }).finally(() => setLeaving(false));
     setResult(answer);
     onSent(answer);
   }
@@ -469,9 +474,50 @@ export function RoutedReview({
 
   const filled = result?.kind === 'outcome' && result.outcome.accepted ? result.outcome : null;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  const onDesk = useOnDesk();
+  const routedPhase = (waits: boolean): ReviewPhase => {
+    if (leaving) return 'sending';
+    if (busy && step !== 'approval') return 'checking';
+    return waits ? 'waits' : 'ready';
+  };
+  const off =
+    busy ||
+    !!expiryNotice ||
+    holds.waits ||
+    step === 'approval' ||
+    approvalNow === 'reading' ||
+    (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed');
+  const back = (
+    <Button
+      tone="secondary"
+      data-autofocus={onDesk ? '' : undefined}
+      onKeyDown={onDesk ? aHeldKeyPressesNothing : undefined}
+      onClick={onClose}
+    >
+      {t('Close review')}
+    </Button>
+  );
+  const again =
+    result?.kind === 'unknown' ? (
+      <Button tone="secondary" disabled={busy} onClick={() => void sendAgain()}>
+        {t('Send again')}
+      </Button>
+    ) : null;
+  const confirmKey = chosen ? (
+    <ConfirmKey
+      phase={routedPhase(off)}
+      words={confirmLabel}
+      tone={step === 'approval' ? 'secondary' : 'primary'}
+      disabled={off}
+      onClick={() => {
+        setStep('review');
+        void confirm();
+      }}
+    />
+  ) : null;
   return (
-    <Sheet open title={title} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
-      <div data-testid="venue-route-review" className="lt-stack">
+    <Sheet open title={title} onClose={onClose} closeButton={!onDesk} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+      <div data-testid="venue-route-review" data-order-first={onDesk || undefined} className="lt-stack">
         {!chosen ? (
           <div role="alert" data-testid="venue-route-none">
             <p className="lt-callout lt-callout-bad">{t('Why none')}</p>
@@ -603,33 +649,17 @@ export function RoutedReview({
         {expiryNotice && chosen && !result ? <p role="alert">{expiryNotice}</p> : null}
         {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
-        {chosen ? (
-          <Button
-            tone={step === 'approval' ? 'secondary' : 'primary'}
-            disabled={
-              busy ||
-              !!expiryNotice ||
-              holds.waits ||
-              step === 'approval' ||
-              approvalNow === 'reading' ||
-              (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-            }
-            onClick={() => {
-              setStep('review');
-              void confirm();
-            }}
-          >
-            {confirmLabel}
-          </Button>
-        ) : null}{' '}
-        {result?.kind === 'unknown' ? (
-          <Button tone="secondary" disabled={busy} onClick={() => void sendAgain()}>
-            {t('Send again')}
-          </Button>
-        ) : null}{' '}
-        <Button tone="secondary" onClick={onClose}>
-          {t('Close review')}
-        </Button>
+        {onDesk ? (
+          <div className="lt-row">
+            {back}
+            {again}
+            {confirmKey}
+          </div>
+        ) : (
+          <>
+            {confirmKey} {again} {back}
+          </>
+        )}
         {receipt}
         <OutcomeLine result={result} owner={owner} {...(chosen ? { venueId: chosen.venueId } : {})} />
         {filled && chosen ? (

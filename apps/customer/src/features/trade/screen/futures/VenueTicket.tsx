@@ -2418,6 +2418,7 @@ export function Ticket({
           dailyLoss={dailyLoss}
           coolDown={coolDown}
           tradeLimit={tradeLimit}
+          sending={stated.sent && (splitResult === null || splitResult.kind === 'rejected' || splitResult.kind === 'wallet_failed')}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
             setSplitReview(null);
@@ -2542,6 +2543,7 @@ export function Ticket({
             </>
           }
           receipt={stated.sent ? stopReceipt : null}
+          sending={stated.sent && (result === null || result.kind === 'rejected' || result.kind === 'wallet_failed')}
           result={result}
           ring={ring}
           onRingEnd={() => setRing(null)}

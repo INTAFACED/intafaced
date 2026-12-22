@@ -2,6 +2,7 @@ import { useBalance, useDeskView } from './desk-view';
 import { useCancelOne } from './cancel-one';
 import { restsOnVenue, WorkResting, type RestingWork } from './resting-work';
 import { useSendReview } from '../../venue/use-send-review';
+import { aHeldKeyPressesNothing, Changed, ConfirmKey } from '../../venue/ConfirmKey';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
@@ -903,6 +904,10 @@ interface CloseFacts {
   readonly quote: string;
 }
 
+const feesOf = ({ value }: AsOf<VenuePreview>) => JSON.stringify([value.venueFee, value.builderFee]);
+const samePriced = (was: CloseFacts, now: CloseFacts) =>
+  was.intent.price === now.intent.price && (!was.preview || !now.preview || feesOf(was.preview) === feesOf(now.preview));
+
 function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
   const part = Number(percent);
@@ -1008,6 +1013,7 @@ export function CloseControl({
       setResult({ amount: intent.amount, asset, result: answer });
       onDone();
     },
+    differs: (was, now) => onDeskNow && !samePriced(was, now),
     noAnswer: t('Close refused', { detail: '' }),
   });
   const reading = review.stage === 'reading';
@@ -1148,102 +1154,117 @@ export function CloseControl({
       ) : null}
     </>
   );
-  const sheet = facts ? (
-    <Sheet key="review" open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={dismiss} closeButton={false}>
-      <div className="lt-stack" data-testid="venue-close-review">
-        {review.changed ? (
-          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-            {v('Review changed')}
-          </p>
-        ) : null}
-        {review.problem ? (
-          <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
-            {review.problem}
-          </p>
-        ) : null}
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('Close review size')}</dt>
-            <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
-              {shown(displayAmount(facts.intent.amount))} {facts.asset}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Close review side')}</dt>
-            <dd data-line="close-side" data-value={facts.intent.side}>
-              {t('Close review side value', { side: word(v, 'side', facts.intent.side) })}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('Close review worst')}</dt>
-            <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
-              {displayAmount(facts.intent.price)} {facts.quote}
-            </dd>
-          </div>
-          <div>
-            <dt>{v('Venue fee')}</dt>
-            <dd className="lt-num" data-line="venue-fee">
-              {fee(facts.preview?.value.venueFee)}
-            </dd>
-          </div>
-          <div>
-            <dt>{v('Our builder fee')}</dt>
-            <dd className="lt-num" data-line="builder-fee">
-              {fee(facts.preview?.value.builderFee)}
-            </dd>
-          </div>
-        </dl>
-        {tooSmall ? (
-          <p
-            className={wholeOnly ? 'lt-callout lt-callout-bad' : 'lt-callout lt-callout-warn'}
-            role="alert"
-            data-testid="venue-close-too-small"
-          >
-            {t(wholeOnly ? 'Close part small' : 'Close whole small', {
-              size: shown(displayAmount(facts.intent.amount)),
-              whole: shown(displayAmount(facts.position.size)),
-              base: facts.asset,
-              worth: shown(tooSmall.worth),
-              least: tooSmall.least,
-              quote: facts.quote,
-            })}
-          </p>
-        ) : null}
-        {facts.sentBefore ? (
-          <p className="lt-callout lt-callout-warn" role="status" data-testid="venue-close-same-again">
-            {t('Close same again')}
-          </p>
-        ) : null}
-        {facts.preview || tooSmall ? null : (
-          <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
-            {t('Close review last figures')}
-          </p>
-        )}
-        <AsOfLine asOf={facts.preview ? facts.preview.asOf : facts.positionAsOf} />
-        <p className="lt-quiet">{t('Close review note')}</p>
-        {wholeOnly ? null : <SessionFirst />}
-        <div className="lt-actions">
-          <Button tone="secondary" onClick={dismiss}>
-            {v('Cancel')}
-          </Button>
-          {wholeOnly ? (
-            <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
-              {t('Close whole instead')}
-            </Button>
-          ) : sessionFirst ? null : (
-            <Button
-              tone="primary"
-              busy={review.stage === 'checking' || review.stage === 'sending'}
-              disabled={!review.armed}
-              onClick={() => void review.confirm()}
+  const linesOf = ({ intent, asset, quote, preview }: CloseFacts) => ({
+    size: `${shown(displayAmount(intent.amount))} ${asset}`,
+    side: t('Close review side value', { side: word(v, 'side', intent.side) }),
+    worst: `${displayAmount(intent.price)} ${quote}`,
+    venueFee: fee(preview?.value.venueFee),
+    builderFee: fee(preview?.value.builderFee),
+  });
+  const now = facts && linesOf(facts);
+  const was = onDeskNow && review.was ? linesOf(review.was) : null;
+  const sameClose = was !== null && was.size === now?.size && was.side === now.side;
+  const sheet =
+    facts && now ? (
+      <Sheet key="review" open title={t('Close review title', { symbol: facts.intent.symbol })} onClose={dismiss} closeButton={false}>
+        <div className="lt-stack" data-testid="venue-close-review">
+          {review.changed ? (
+            <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
+              {v(sameClose ? 'Price changed' : 'Review changed')}
+            </p>
+          ) : null}
+          {review.problem ? (
+            <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-problem">
+              {review.problem}
+            </p>
+          ) : null}
+          <dl className="lt-kv">
+            <div>
+              <dt>{t('Close review size')}</dt>
+              <dd className="lt-num" data-line="close-size" data-value={facts.intent.amount}>
+                <Changed was={was?.size} now={now.size} />
+              </dd>
+            </div>
+            <div>
+              <dt>{t('Close review side')}</dt>
+              <dd data-line="close-side" data-value={facts.intent.side}>
+                <Changed was={was?.side} now={now.side} />
+              </dd>
+            </div>
+            <div>
+              <dt>{t('Close review worst')}</dt>
+              <dd className="lt-num" data-line="worst-price" data-value={facts.intent.price}>
+                <Changed was={was?.worst} now={now.worst} />
+              </dd>
+            </div>
+            <div>
+              <dt>{v('Venue fee')}</dt>
+              <dd className="lt-num" data-line="venue-fee">
+                <Changed was={was?.venueFee} now={now.venueFee} />
+              </dd>
+            </div>
+            <div>
+              <dt>{v('Our builder fee')}</dt>
+              <dd className="lt-num" data-line="builder-fee">
+                <Changed was={was?.builderFee} now={now.builderFee} />
+              </dd>
+            </div>
+          </dl>
+          {tooSmall ? (
+            <p
+              className={wholeOnly ? 'lt-callout lt-callout-bad' : 'lt-callout lt-callout-warn'}
+              role="alert"
+              data-testid="venue-close-too-small"
             >
-              {t('Close confirm')}
-            </Button>
+              {t(wholeOnly ? 'Close part small' : 'Close whole small', {
+                size: shown(displayAmount(facts.intent.amount)),
+                whole: shown(displayAmount(facts.position.size)),
+                base: facts.asset,
+                worth: shown(tooSmall.worth),
+                least: tooSmall.least,
+                quote: facts.quote,
+              })}
+            </p>
+          ) : null}
+          {facts.sentBefore ? (
+            <p className="lt-callout lt-callout-warn" role="status" data-testid="venue-close-same-again">
+              {t('Close same again')}
+            </p>
+          ) : null}
+          {facts.preview || tooSmall ? null : (
+            <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
+              {t('Close review last figures')}
+            </p>
           )}
+          <AsOfLine asOf={facts.preview ? facts.preview.asOf : facts.positionAsOf} />
+          <p className="lt-quiet">{t('Close review note')}</p>
+          {wholeOnly ? null : <SessionFirst />}
+          <div className="lt-actions">
+            <Button
+              tone="secondary"
+              data-autofocus={onDeskNow ? '' : undefined}
+              onKeyDown={onDeskNow ? aHeldKeyPressesNothing : undefined}
+              onClick={dismiss}
+            >
+              {v('Cancel')}
+            </Button>
+            {wholeOnly ? (
+              <Button tone="primary" disabled={review.stage !== 'idle'} onClick={() => closeAll(facts.market)}>
+                {t('Close whole instead')}
+              </Button>
+            ) : sessionFirst ? null : (
+              <ConfirmKey
+                phase={review.phase}
+                words={t('Close confirm')}
+                busy={review.stage === 'checking' || review.stage === 'sending'}
+                disabled={!review.armed}
+                onClick={() => void review.confirm()}
+              />
+            )}
+          </div>
         </div>
-      </div>
-    </Sheet>
-  ) : null;
+      </Sheet>
+    ) : null;
   if (asked)
     return (
       <div data-testid="venue-close-asked" ref={leaves}>

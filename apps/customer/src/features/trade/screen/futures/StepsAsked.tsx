@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { dec, str } from '../../../../data/decimal';
@@ -6,6 +6,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../../shared/mon
 import { useWhenSet } from '../../../../shared/outside';
 import type { VenueFill, VenueMarket, VenueUp } from '../../venue-api';
 import { amountAtStep, priceAtTick } from '../../venue/own-step';
+import { aHeldKeyPressesNothing, ConfirmKey } from '../../venue/ConfirmKey';
 import { AsOfLine, useVenueAccount, useVenueActions, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { SessionFirst, SessionFirstSheet, useSessionFirst } from '../../venue/VenueSession';
@@ -32,10 +33,6 @@ export function StepsAsked(place: StepsPlace) {
   if (!ready) return <SessionFirstSheet onLive={() => setReady(true)} onClose={place.onClose} />;
   return <StepsReview {...place} />;
 }
-
-const heldKeyPressesNothing = (e: KeyboardEvent) => {
-  if (e.repeat) e.preventDefault();
-};
 
 const NO_FILLS: readonly VenueFill[] = [];
 const MARKS = { done: '✓', unknown: '?', checking: '…', doing: '…' } as const;
@@ -65,7 +62,7 @@ function StepsReview({ ask, market, status, owner, onClose }: StepsPlace) {
   const count = plan ? [plan.close, plan.stop, plan.target].filter(Boolean).length : 0;
   const confirm = count === 1 ? t('Confirm one') : count === 2 ? t('Confirm two') : t('Confirm three');
   const back = (words: string) => (
-    <Button tone="secondary" data-autofocus="" disabled={working} onKeyDown={heldKeyPressesNothing} onClick={close}>
+    <Button tone="secondary" data-autofocus="" disabled={working} onKeyDown={aHeldKeyPressesNothing} onClick={close}>
       {words}
     </Button>
   );
@@ -75,11 +72,11 @@ function StepsReview({ ask, market, status, owner, onClose }: StepsPlace) {
     <>
       {back(t('Done'))}
       {on?.how === 'finish' ? (
-        <Button tone="primary" onKeyDown={heldKeyPressesNothing} onClick={finish}>
+        <Button tone="primary" onKeyDown={aHeldKeyPressesNothing} onClick={finish}>
           {t(`Finish ${on.step}`)}
         </Button>
       ) : on ? (
-        <Button tone="primary" onKeyDown={heldKeyPressesNothing} onClick={reviewRest}>
+        <Button tone="primary" onKeyDown={aHeldKeyPressesNothing} onClick={reviewRest}>
           {t('Review rest')}
         </Button>
       ) : null}
@@ -88,15 +85,14 @@ function StepsReview({ ask, market, status, owner, onClose }: StepsPlace) {
     <>
       {back(t('Back'))}
       {sessionFirst ? null : (
-        <Button
-          tone="primary"
+        <ConfirmKey
+          phase={review.phase}
+          words={confirm}
           busy={review.stage === 'checking'}
           disabled={!review.armed}
-          onKeyDown={heldKeyPressesNothing}
+          onKeyDown={aHeldKeyPressesNothing}
           onClick={() => void review.confirm()}
-        >
-          {confirm}
-        </Button>
+        />
       )}
     </>
   );

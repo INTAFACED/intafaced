@@ -108,6 +108,7 @@ export function useOrderDrop({
         testId="protect-cancel-review"
         title={t('Cancel review title', { kind: kindOf(t, shown.order).toLowerCase(), symbol: shown.order.symbol })}
         backLabel={t('Keep order')}
+        about="change"
         confirmLabel={t('Cancel confirm')}
         asOf={shown.asOf}
       >

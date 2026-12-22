@@ -63,6 +63,7 @@ export function usePositionMoveReview({ owner, venue: on, send }: OnVenue & { se
         review={review}
         testId="position-move-review"
         title={t('positionMoveReview', { symbol: facts.move.symbol, venue: on.name })}
+        about="change"
         confirmLabel={t('moveConfirm')}
         asOf={facts.asOf}
       >
@@ -130,6 +131,7 @@ export function usePositionModeReview({ owner, venue: on, send }: OnVenue & { se
         review={review}
         testId="position-mode-review"
         title={t('modeReview', { symbol: facts.change.symbol, venue: on.name })}
+        about="change"
         confirmLabel={t('modeConfirm')}
         asOf={facts.asOf}
       >

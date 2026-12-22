@@ -4,6 +4,7 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { draftId, keys, type AsOf, type OrderIntent, type VenuePreview, type VenueUp } from '../venue-api';
+import { aHeldKeyPressesNothing, ConfirmKey } from './ConfirmKey';
 import { AsOfLine, Known, KnownAmount, OutcomeLine, word, type ActionResult, type RunAction, type VenueAccount } from './VenueKit';
 import { venueCopy } from './venue-copy';
 
@@ -83,6 +84,7 @@ export function ReviewDialog({
   extra,
   after,
   receipt,
+  sending = false,
   result,
   ring = null,
   onRingEnd,
@@ -104,6 +106,7 @@ export function ReviewDialog({
   extra?: ReactNode;
   after?: ReactNode;
   receipt?: ReactNode;
+  sending?: boolean;
   result: ActionResult | null;
   ring?: 'buy' | 'sell' | null;
   onRingEnd?: () => void;
@@ -143,8 +146,15 @@ export function ReviewDialog({
     onConfirm();
   }
 
+  const answered = result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed';
+  const off = approved === null || busy || confirmDisabled || answered;
   const backKey = (
-    <Button tone="secondary" onClick={onClose}>
+    <Button
+      tone="secondary"
+      data-autofocus={orderFirst ? '' : undefined}
+      onKeyDown={orderFirst ? aHeldKeyPressesNothing : undefined}
+      onClick={onClose}
+    >
       {t('Close review')}
     </Button>
   );
@@ -159,22 +169,18 @@ export function ReviewDialog({
       {beforeConfirm}
       <div className="lt-row">
         {orderFirst ? backKey : null}
-        <Button
+        <ConfirmKey
+          phase={sending ? 'sending' : off ? 'waits' : 'ready'}
+          words={confirmLabel}
           tone={approved === false ? 'secondary' : 'primary'}
-          disabled={
-            approved === null ||
-            busy ||
-            confirmDisabled ||
-            (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-          }
+          busy={orderFirst && sending}
+          disabled={off}
           onClick={() => void confirm()}
           data-lit-ring={ring ?? undefined}
           onAnimationEnd={(e) => {
             if (e.animationName === 'lit-ring-clear') onRingEnd?.();
           }}
-        >
-          {confirmLabel}
-        </Button>
+        />
         {orderFirst ? null : backKey}
       </div>
       {receipt}
@@ -186,7 +192,14 @@ export function ReviewDialog({
   );
 
   return (
-    <Sheet open title={title} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+    <Sheet
+      open
+      title={title}
+      onClose={onClose}
+      closeButton={!orderFirst}
+      closeLabel={ui('closeDialog')}
+      closeLang={uiLanguage('closeDialog')}
+    >
       <div data-testid="venue-review" data-order-first={orderFirst || undefined} className="lt-stack">
         {!orderFirst && beforeConfirm ? actions : null}
         <dl className="lt-kv">

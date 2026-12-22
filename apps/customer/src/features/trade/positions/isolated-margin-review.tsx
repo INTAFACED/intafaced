@@ -82,6 +82,7 @@ export function useIsolatedMarginReview({
         review={review}
         testId="isolated-margin-review"
         title={t(facts.change.direction === 'add' ? 'marginReviewAdd' : 'marginReviewRemove', { symbol, venue: on.name })}
+        about="change"
         confirmLabel={t(facts.change.direction === 'add' ? 'marginConfirmAdd' : 'marginConfirmRemove')}
         asOf={facts.asOf}
       >

@@ -33,7 +33,6 @@ import {
 import { lostStop, ofOpenPosition } from './lost-stop';
 import {
   AsOfLine,
-  Known,
   SESSION_KEY_GONE,
   SESSION_NEEDED,
   VENUE_POLL_MS,
@@ -50,10 +49,12 @@ import {
 import { signWithSessionKey, useConnectWallet, useWallet } from '../../../protocol';
 import { whenConnected, type SessionSigning } from '../../venue/session-signer';
 import { venueCopy } from '../../venue/venue-copy';
+import { unknownText } from '../../venue/venue-words';
 import { useBalance, useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
 import { useOnDesk } from '../summit/on-desk';
 import { useSendReview } from '../../venue/use-send-review';
+import { aHeldKeyPressesNothing, Changed, ConfirmKey } from '../../venue/ConfirmKey';
 import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
@@ -966,6 +967,7 @@ export function ReverseDialog({
       }
       onDone();
     },
+    differs: (was, now) => onDesk && was.price !== now.price,
     noAnswer: t('Reverse unread'),
   });
   useWhenSet(snapshot, (position) => void review.open(position));
@@ -1022,9 +1024,8 @@ export function ReverseDialog({
 
   const fee = (value: VenuePreview['venueFee']) =>
     value.known ? `${shown(amountAtStep(value.value.amount, value.value.asset))} ${value.value.asset}` : v('Not known');
-  const quoted = (value: VenuePosition['liquidationPrice'] | undefined, figure: (raw: string) => string) => (
-    <Known value={value ?? { known: false }} render={(a) => `${shown(figure(a))} ${market.quoteAsset}`} />
-  );
+  const quoted = (value: VenuePosition['liquidationPrice'] | undefined, figure: (raw: string) => string) =>
+    value?.known ? `${shown(figure(value.value))} ${market.quoteAsset}` : unknownText(v, value ?? { known: false });
   const money = (raw: string) => amountAtStep(raw, market.quoteAsset);
   const priced = (raw: string) => priceAtTick(raw, market.tickSize);
   const lines = (c: ReverseFacts) =>
@@ -1056,22 +1057,39 @@ export function ReverseDialog({
     </Button>
   );
   const sign = sessionFirst ? null : (
-    <Button
-      tone="primary"
+    <ConfirmKey
+      phase={review.phase}
+      words={t(onDesk ? 'Flip confirm' : 'Reverse sign')}
       busy={review.stage === 'checking' || review.stage === 'sending'}
       disabled={!review.armed}
       onClick={() => void review.confirm()}
-    >
-      {t('Reverse sign')}
+    />
+  );
+  const setStop = now ? (
+    <Button tone="primary" onClick={() => onSetStop(now)}>
+      {t('Reverse set stop', { side: sideWords(t, now.side) })}
     </Button>
+  ) : null;
+  const readsAgain = problem?.next === 'read again' && !now && !facts && !refusal && review.stage === 'idle';
+  const was = onDesk && review.was ? lines(review.was) : null;
+  const sameFlip = was !== null && review.was?.size === facts?.size && review.was?.stopped === facts?.stopped;
+  const foot = (
+    <>
+      <Button tone="secondary" data-autofocus="" onKeyDown={aHeldKeyPressesNothing} onClick={onClose}>
+        {settled && !facts ? t('Flip leave') : v('Cancel')}
+      </Button>
+      {facts ? sign : refusal || readsAgain ? again : setStop}
+    </>
   );
   return (
     <Sheet
       open
-      title={t('Reverse title', { symbol: snapshot.symbol })}
+      title={t(onDesk ? 'Flip title' : 'Reverse title', { symbol: snapshot.symbol })}
       onClose={onClose}
+      closeButton={!onDesk}
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
+      footer={onDesk ? foot : undefined}
     >
       <div className="lt-stack" data-testid="reverse-dialog">
         {now ? null : (
@@ -1091,7 +1109,7 @@ export function ReverseDialog({
           <>
             {review.changed ? (
               <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-                {v('Review changed')}
+                {v(sameFlip ? 'Price changed' : 'Review changed')}
               </p>
             ) : null}
             {review.problem ? (
@@ -1109,32 +1127,23 @@ export function ReverseDialog({
               </p>
             )}
             <dl className="lt-kv" data-testid="reverse-cost">
-              {lines(facts).map(([line, label, value]) => (
+              {lines(facts).map(([line, label, value], i) => (
                 <div key={line}>
                   <dt>{label}</dt>
                   <dd className="lt-num" data-line={line}>
-                    {value}
+                    <Changed was={was?.[i]?.[2]} now={value} />
                   </dd>
                 </div>
               ))}
             </dl>
             <AsOfLine asOf={facts.asOf} />
             <SessionFirst />
-            {onDesk ? (
-              <div className="lt-actions">
-                <Button tone="secondary" onClick={onClose}>
-                  {v('Cancel')}
-                </Button>
-                {sign}
-              </div>
-            ) : (
-              sign
-            )}
+            {onDesk ? null : sign}
           </>
         ) : refusal ? (
           <>
             <RefusalAlert refusal={refusal} />
-            {again}
+            {onDesk ? null : again}
           </>
         ) : settled ? null : (
           <p className="lt-quiet" role="status">
@@ -1146,7 +1155,7 @@ export function ReverseDialog({
             <p className="lt-callout lt-callout-bad" role="alert" data-testid="reverse-problem">
               {problem.text}
             </p>
-            {problem.next === 'read again' && !facts && !refusal && review.stage === 'idle' ? again : null}
+            {readsAgain && !onDesk ? again : null}
           </>
         ) : null}
         {opened !== null || now ? (
@@ -1166,9 +1175,7 @@ export function ReverseDialog({
             <p className="lt-callout lt-callout-warn" data-testid="reverse-now-bare">
               {t('Reverse now bare', { side: sideWords(t, now.side) })}
             </p>
-            <Button tone="primary" onClick={() => onSetStop(now)}>
-              {t('Reverse set stop', { side: sideWords(t, now.side) })}
-            </Button>
+            {onDesk ? null : setStop}
           </>
         ) : null}
       </div>

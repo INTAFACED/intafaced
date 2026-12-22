@@ -26,7 +26,10 @@ import { LostStops } from '../futures/LostStops';
 import { leavingNow, losesTheSame, type Leaving } from '../futures/order-drop';
 import { TriggerEdit } from '../futures/TriggerEdit';
 import { canonical } from '../futures/venue-protect-logic';
+import { useOnDesk } from '../summit/on-desk';
+import { aHeldKeyPressesNothing, ConfirmKey } from '../../venue/ConfirmKey';
 import { cancelThenPlace } from './cancel-then-place';
+import { ReplaceFacts, sameButPriced, type Replaced } from './ReplaceFacts';
 import { cancelledThenPlaced, moneyWords, notDone, replaced, type ChangeNote } from './order-change-words';
 import { spotVenueCopy } from './venue-copy';
 
@@ -88,6 +91,15 @@ interface EditFacts {
   readonly order: VenueOrder;
   readonly replacement: Replacement | null;
 }
+const replacedBy = (facts: EditFacts | null): Replaced | null =>
+  facts?.replacement
+    ? {
+        side: facts.order.side,
+        from: { price: facts.order.price, amount: facts.order.remaining },
+        to: { price: facts.replacement.intent.price, amount: facts.replacement.intent.amount },
+        preview: facts.replacement.preview,
+      }
+    : null;
 interface Edited {
   readonly note: Note;
   readonly next: 'close' | 'send again' | 'edit again';
@@ -239,8 +251,14 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
   const shown = review.shown ?? review.leaving ?? sent?.facts ?? null;
   const reading = review.stage === 'reading';
   const note: Note = review.problem ? { tone: 'bad', text: review.problem } : (edited?.note ?? null);
-  const confirmLabel = shown?.replacement ? t('Confirm replace') : t('Confirm amend');
   const sessionFirst = useSessionFirst();
+  const onDesk = useOnDesk();
+  const replaceKey = opened.side === 'buy' ? 'Replace buy key' : 'Replace sell key';
+  const confirmLabel = shown?.replacement ? t(onDesk ? replaceKey : 'Confirm replace') : t('Confirm amend');
+  const replacing = onDesk ? replacedBy(shown) : null;
+  const was = replacedBy(review.was);
+  const wayBack = useRef<HTMLButtonElement | null>(null);
+  useWhenSet(onDesk && review.shown ? 'review' : null, () => wayBack.current?.focus());
   return !signing ? (
     <Sheet
       open
@@ -253,18 +271,18 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
       }}
       footer={
         <>
-          <Button tone="secondary" disabled={busy} onClick={onClose}>
+          <Button ref={wayBack} tone="secondary" disabled={busy} onKeyDown={onDesk ? aHeldKeyPressesNothing : undefined} onClick={onClose}>
             {t('Close')}
           </Button>
           {review.shown && sessionFirst ? null : review.shown || review.leaving ? (
-            <Button
-              tone="primary"
+            <ConfirmKey
+              phase={review.phase}
+              words={confirmLabel}
+              about={shown?.replacement ? 'order' : 'change'}
               busy={busy || review.stage === 'checking'}
               disabled={busy || !review.armed}
               onClick={() => void review.confirm()}
-            >
-              {confirmLabel}
-            </Button>
+            />
           ) : sent?.next === 'send again' ? (
             <Button tone="primary" disabled={busy} onClick={() => void send(sent.facts)}>
               {confirmLabel}
@@ -279,23 +297,35 @@ function LimitEdit({ order: opened, market, status, owner, run, onDone, onClose 
     >
       {review.changed ? (
         <p className="lt-note lt-note-bad" role="alert" data-testid="send-review-changed">
-          {v('Review changed')}
+          {v(replacing && was && sameButPriced(was, replacing) ? 'Price changed' : 'Review changed')}
         </p>
       ) : null}
       {shown?.replacement ? (
         <div data-testid="venue-replace-review">
-          <p>
-            {t(split ? 'Replace review split' : 'Replace review', {
-              old: displayAmount(shown.order.price),
-              amount: displayAmount(shown.replacement.intent.amount),
-              price: displayAmount(shown.replacement.intent.price),
-            })}
-          </p>
-          <p data-testid="venue-replace-lock">
-            {t('Replace lock', {
-              lock: moneyWords(shown.replacement.preview.lock),
-            })}
-          </p>
+          {replacing ? (
+            <ReplaceFacts
+              now={replacing}
+              was={was}
+              gap={t(split ? 'Replace gap' : 'Replace one signature')}
+              unit={{ base: market?.baseAsset ?? '', quote: market?.quoteAsset ?? '' }}
+              lockTestId="venue-replace-lock"
+            />
+          ) : (
+            <>
+              <p>
+                {t(split ? 'Replace review split' : 'Replace review', {
+                  old: displayAmount(shown.order.price),
+                  amount: displayAmount(shown.replacement.intent.amount),
+                  price: displayAmount(shown.replacement.intent.price),
+                })}
+              </p>
+              <p data-testid="venue-replace-lock">
+                {t('Replace lock', {
+                  lock: moneyWords(shown.replacement.preview.lock),
+                })}
+              </p>
+            </>
+          )}
           <Fold name={t('Order ids')} data-testid="venue-order-ids">
             <p>{t('Replace id old', { id: cloid })}</p>
             <p data-testid="venue-replace-id">{t('Replace id', { id: shown.replacement.intent.clientOrderKey })}</p>
@@ -565,7 +595,7 @@ export function VenueCancelMany({
           onClose={close}
           footer={
             <>
-              <Button tone="secondary" disabled={busy} onClick={close}>
+              <Button tone="secondary" data-autofocus="" disabled={busy} onClick={close}>
                 {finished || lines.length > 0 ? t('Close') : t('Keep orders')}
               </Button>
               {finished || sessionWanted ? null : facts === null ? (
@@ -578,14 +608,14 @@ export function VenueCancelMany({
                   {t('Cancel many read again')}
                 </Button>
               ) : (
-                <Button
-                  tone="primary"
+                <ConfirmKey
+                  phase={count === 0 || most < 1 ? 'waits' : review.shown === null && answered && !busy ? 'ready' : review.phase}
+                  words={t('Confirm cancel', { count })}
+                  about="change"
                   busy={busy || review.stage === 'checking'}
                   disabled={busy || count === 0 || most < 1 || (review.shown !== null && !review.armed)}
                   onClick={() => void (review.shown === null && answered ? again(answered) : review.confirm())}
-                >
-                  {t('Confirm cancel', { count })}
-                </Button>
+                />
               )}
             </>
           }

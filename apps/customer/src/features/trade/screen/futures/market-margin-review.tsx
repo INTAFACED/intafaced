@@ -62,6 +62,7 @@ export function useMarketMarginReview({
         review={review}
         testId="market-margin-review"
         title={t(into ? 'Move title in' : 'Move title out', { asset, name })}
+        about="change"
         confirmLabel={t('Move confirm')}
         asOf={facts.asOf}
         signedBy="wallet or engine"

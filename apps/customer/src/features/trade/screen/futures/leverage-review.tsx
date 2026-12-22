@@ -90,6 +90,7 @@ export function useLeverageReview({
         review={review}
         testId="leverage-review"
         title={t('Leverage title', { symbol })}
+        about="change"
         confirmLabel={t('Leverage confirm')}
         asOf={facts.change?.asOf ?? null}
       >

@@ -527,6 +527,7 @@ function ChangeReview({
       review={review}
       testId={change === 'cancel' ? 'spot-conditional-cancel' : 'spot-conditional-modify'}
       title={t(change === 'cancel' ? 'Cancel title' : 'Modify title', names)}
+      about={change === 'cancel' ? 'change' : 'order'}
       confirmLabel={t(change === 'cancel' ? 'Cancel confirm' : 'Modify confirm')}
       asOf={null}
       signedBy="wallet or engine"
@@ -689,6 +690,7 @@ export function AgentPermission({ owner }: { owner: string }) {
           review={revokeReview}
           testId="spot-revoke-review"
           title={t('Revoke title')}
+          about="change"
           confirmLabel={t('Revoke confirm')}
           asOf={null}
           signedBy="wallet or engine"

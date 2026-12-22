@@ -183,6 +183,7 @@ export function DropReview<A>({ review, shown, market }: { review: SendReview<A,
       testId="protect-cancel-review"
       title={t('Cancel review title', { kind: t(`kind_${p.kind}`).toLowerCase(), symbol: market.symbol })}
       backLabel={t('Keep order')}
+      about="change"
       confirmLabel={t('Cancel confirm')}
       asOf={shown.readAt}
       signedBy={signerWhere(p.restsOn)}
@@ -200,6 +201,7 @@ export function RevokeReview<A>({ review, shown }: { review: SendReview<A, Revok
       review={review}
       testId="protect-revoke-review"
       title={t('Revoke review title')}
+      about="change"
       confirmLabel={t('Revoke confirm')}
       asOf={shown.readAt}
       signedBy="wallet or engine"

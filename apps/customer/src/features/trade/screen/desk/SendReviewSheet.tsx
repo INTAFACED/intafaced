@@ -1,14 +1,11 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { aHeldKeyPressesNothing, ConfirmKey } from '../../venue/ConfirmKey';
 import type { SendReview } from '../../venue/use-send-review';
 import { AsOfLine } from '../../venue/VenueKit';
 import { SessionFirst, useSessionFirst } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
-
-const aHeldKeyPressesNothing = (e: KeyboardEvent) => {
-  if (e.repeat) e.preventDefault();
-};
 
 export function SendReviewSheet<A, T>({
   review,
@@ -19,6 +16,8 @@ export function SendReviewSheet<A, T>({
   asOf,
   note,
   signedBy = 'trading session',
+  about,
+  changedSays,
   children,
 }: {
   review: SendReview<A, T>;
@@ -29,6 +28,8 @@ export function SendReviewSheet<A, T>({
   asOf: string | null;
   note?: string;
   signedBy?: 'trading session' | 'wallet or engine';
+  about?: 'order' | 'change';
+  changedSays?: string;
   children: ReactNode;
 }) {
   const { t } = venueCopy.useCopy();
@@ -47,15 +48,15 @@ export function SendReviewSheet<A, T>({
             {backLabel ?? t('Cancel')}
           </Button>
           {sessionFirst ? null : (
-            <Button
-              tone="primary"
+            <ConfirmKey
+              phase={review.phase}
+              words={confirmLabel}
+              about={about}
               busy={checking}
               disabled={!review.armed}
               onKeyDown={aHeldKeyPressesNothing}
               onClick={() => void review.confirm()}
-            >
-              {confirmLabel}
-            </Button>
+            />
           )}
         </>
       }
@@ -63,7 +64,7 @@ export function SendReviewSheet<A, T>({
       <div className="lt-stack">
         {review.changed ? (
           <p className="lt-callout lt-callout-bad" role="alert" data-testid="send-review-changed">
-            {t('Review changed')}
+            {changedSays ?? t('Review changed')}
           </p>
         ) : null}
         {review.problem ? (

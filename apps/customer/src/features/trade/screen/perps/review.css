@@ -109,10 +109,79 @@
     border-block-start: 1px solid var(--ds-summit-line);
   }
   & :is(.lt-sheet-foot, .lt-sheet-body > * > .lt-actions, [data-order-first] > .lt-row) > button {
-    min-block-size: 1.75rem;
+    min-block-size: 2rem;
     padding-inline: 0.75rem;
     font-size: var(--lit-type-label-size);
     font-weight: 560;
+  }
+  /* The key that sends keeps one width whatever it says: its longest words stand under it, unseen. */
+  & button[data-confirm] {
+    display: inline-grid;
+    gap: 0;
+    place-content: center;
+    justify-items: center;
+    &::before {
+      content: attr(data-room);
+      block-size: 0;
+      overflow: hidden;
+      visibility: hidden;
+      white-space: pre;
+    }
+  }
+  & button[data-confirm][data-tone='primary'] {
+    color: var(--ds-summit-secondary);
+    background: var(--ds-summit-wash);
+    box-shadow: inset 0 0 0 1px var(--ds-summit-rim);
+    transition-duration: 80ms;
+    &[data-confirm='ready'] {
+      color: var(--ds-summit-text);
+      background: color-mix(in srgb, var(--ds-summit-text) 12%, transparent);
+      box-shadow: inset 0 0 0 1px var(--ds-summit-secondary);
+      &:hover {
+        background: color-mix(in srgb, var(--ds-summit-text) 18%, transparent);
+      }
+    }
+  }
+  & .sm-was {
+    color: var(--ds-summit-secondary);
+    text-decoration-thickness: 1px;
+  }
+}
+/* An order that takes another's place: what rests now beside what will, the steps in the order they happen, then what they cost. */
+.pd[data-summit-surface] dialog.lt-sheet .sm-replace {
+  display: grid;
+  gap: 0.625rem;
+  & table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+  & :is(th, td) {
+    block-size: 1.625rem;
+    padding: 0 0 0 0.75rem;
+    border-block-end: 1px solid var(--ds-summit-line);
+    font-weight: 500;
+    text-align: end;
+  }
+  & th {
+    color: var(--ds-summit-secondary);
+    font-weight: 470;
+  }
+  & tr > :first-child {
+    padding-inline-start: 0;
+    text-align: start;
+  }
+  & ol {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding-inline-start: 1rem;
+    & > li::marker {
+      color: var(--ds-summit-secondary);
+    }
+  }
+  & > p {
+    margin: 0;
+    color: var(--ds-summit-secondary);
   }
 }
 /* What was filled and how much of the position its stops cover, in the review that sent it and in the ticket. */

@@ -70,6 +70,7 @@ export function useSubAccountReview(owner: string, send: (move: SubAccountMove) 
         review={review}
         testId="sub-account-review"
         title={t(out ? 'Sub move title out' : 'Sub move title', { asset: facts.move.asset, name: facts.move.name })}
+        about="change"
         confirmLabel={t('Sub move confirm')}
         asOf={facts.asOf}
         signedBy="wallet or engine"

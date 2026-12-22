@@ -761,6 +761,7 @@ function SpotMoveReview({ review, facts, t }: { review: SendReview<string, SpotM
       review={review}
       testId="spot-move-review"
       title={t('spotMoveTitle')}
+      about="change"
       confirmLabel={t('spotMoveConfirm')}
       asOf={facts.asOf}
     >

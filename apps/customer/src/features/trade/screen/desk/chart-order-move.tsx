@@ -17,6 +17,9 @@ import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { OWNER_VALUE_UNSET, ownerValue, protectionCheck, samePrice, useChartOwnerCounts } from '../../../charts';
 import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { cancelledThenPlaced, heldBy, moneyWords } from './order-change-words';
+import { useOnDesk } from '../summit/on-desk';
+import { venueCopy } from '../../venue/venue-copy';
+import { ReplaceFacts, sameButPriced, type Replaced } from './ReplaceFacts';
 import { SendReviewSheet } from './SendReviewSheet';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
 import { spotVenueCopy } from './venue-copy';
@@ -319,7 +322,7 @@ export function useOrderMove({ market, owner, off, run, splits, postOnly, onChan
           </div>
         ) : null}
         {moving.shown ? (
-          <MoveReview review={moving} facts={moving.shown} base={market.baseAsset} split={splits(moving.shown.order)} postOnly={postOnly} />
+          <MoveReview review={moving} facts={moving.shown} market={market} split={splits(moving.shown.order)} postOnly={postOnly} />
         ) : null}
         {stopped && !stopped.session ? (
           <Button tone="secondary" size="sm" onClick={again} disabled={busy || locked} data-testid="chart-move-again">
@@ -332,41 +335,66 @@ export function useOrderMove({ market, owner, off, run, splits, postOnly, onChan
   };
 }
 
+const replacedBy = ({ order, price, intent, preview }: MoveFacts): Replaced => ({
+  side: order.side,
+  from: { price: order.price, amount: order.remaining },
+  to: { price, amount: intent.amount },
+  preview,
+});
+
 function MoveReview({
   review,
   facts,
-  base,
+  market,
   split,
   postOnly,
 }: {
   review: ReturnType<typeof useSendReview<MoveAsk, MoveFacts>>;
   facts: MoveFacts;
-  base: string;
+  market: VenueMarket;
   split: boolean;
   postOnly: boolean;
 }) {
   const { t } = chartOrdersCopy.useCopy();
+  const change = spotVenueCopy.useCopy().t;
+  const v = venueCopy.useCopy().t;
+  const onDesk = useOnDesk();
   const { order, price, intent, preview } = facts;
   const becomesPostOnly = !split && postOnly && intent.timeInForce === 'GTC';
+  const now = replacedBy(facts);
+  const was = review.was && replacedBy(review.was);
   return (
     <SendReviewSheet
       review={review}
       testId="chart-move-review"
       title={t('Review move')}
-      confirmLabel={t('Confirm')}
+      confirmLabel={onDesk ? change(order.side === 'buy' ? 'Replace buy key' : 'Replace sell key') : t('Confirm')}
+      changedSays={onDesk && was && sameButPriced(was, now) ? v('Price changed') : undefined}
       asOf={null}
       note={t('Review before send')}
     >
-      <p>
-        {t(becomesPostOnly ? 'Move line post only' : 'Move line', {
-          side: t(order.side === 'buy' ? 'Buy' : 'Sell'),
-          amount: displayAmount(order.remaining),
-          asset: base,
-          from: displayAmount(order.price),
-          to: displayAmount(price),
-        })}
-      </p>
-      <p>{t(split ? 'Move note split' : 'Move note')}</p>
+      {onDesk ? (
+        <ReplaceFacts
+          now={now}
+          was={was}
+          gap={split ? change('Replace gap') : t('Move note')}
+          unit={{ base: market.baseAsset, quote: market.quoteAsset }}
+          lockTestId="chart-move-lock"
+        />
+      ) : (
+        <>
+          <p>
+            {t(becomesPostOnly ? 'Move line post only' : 'Move line', {
+              side: t(order.side === 'buy' ? 'Buy' : 'Sell'),
+              amount: displayAmount(order.remaining),
+              asset: market.baseAsset,
+              from: displayAmount(order.price),
+              to: displayAmount(price),
+            })}
+          </p>
+          <p>{t(split ? 'Move note split' : 'Move note')}</p>
+        </>
+      )}
       {becomesPostOnly ? <p data-testid="chart-move-post-only">{t('Move post only')}</p> : null}
       {split && order.reduceOnly ? <p data-testid="chart-move-reduce-only">{t('Move reduce only')}</p> : null}
       {split && preview.role === 'taker' ? (
@@ -374,10 +402,12 @@ function MoveReview({
           {t('Move trades now')}
         </p>
       ) : null}
-      <p data-testid="chart-move-lock" data-lock={preview.lock.amount}>
-        {t('Move lock', { lock: moneyWords(preview.lock) })}
-        {split ? ` ${t('Move fees', { venueFee: feeSaid(t, preview.venueFee), builderFee: feeSaid(t, preview.builderFee) })}` : ''}
-      </p>
+      {onDesk ? null : (
+        <p data-testid="chart-move-lock" data-lock={preview.lock.amount}>
+          {t('Move lock', { lock: moneyWords(preview.lock) })}
+          {split ? ` ${t('Move fees', { venueFee: feeSaid(t, preview.venueFee), builderFee: feeSaid(t, preview.builderFee) })}` : ''}
+        </p>
+      )}
     </SendReviewSheet>
   );
 }
