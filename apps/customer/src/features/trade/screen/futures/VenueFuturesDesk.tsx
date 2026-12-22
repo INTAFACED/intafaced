@@ -24,11 +24,11 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
+import { useSaidForTheDesk } from '../perps/read-problem';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { Contracts } from './DeskContracts';
 import { GatedList } from './GatedList';
-import { MarketsNotice } from './MarketsNotice';
 import { EmptyBook, EmptyChart, EmptyContract, EmptyTicket } from './EmptyDesk';
 import { deskCopy } from './desk-copy';
 import type { DeskFrame } from './desk-parts';
@@ -66,7 +66,8 @@ function Desk({
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const markets = useLiveListing();
-  const { listing } = markets;
+  const { kept, listing } = markets;
+  const saidAbove = useSaidForTheDesk(markets.failure);
   if (!status.available) {
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
@@ -77,11 +78,16 @@ function Desk({
     );
   }
   const perps = (listing ?? []).filter((m) => m.kind === 'perpetual');
+  const down = markets.failure?.code === 'trade.venue.venue_down';
   const header = <VenueHeader status={status} title={t('Futures on venue')} />;
+  const unread = !markets.data && !kept && markets.failure !== null && !isVerifyFirst(markets.failure);
   const alerts = (
     <>
       <ActionLimitWarning venueName={status.venue.displayName} />
-      <MarketsNotice markets={markets} venueName={status.venue.displayName} />
+      {down || markets.failure ? <ReadProblem failure={markets.failure} venueName={status.venue.displayName} /> : null}
+      {markets.failure && !isVerifyFirst(markets.failure) && (unread || !saidAbove) ? (
+        <MarketsUnread degraded={unread} reload={markets.reload} />
+      ) : null}
     </>
   );
   if (listing && perps.length > 0)
@@ -136,6 +142,18 @@ function Desk({
       />
     );
   return refused;
+}
+
+function MarketsUnread({ degraded, reload }: { degraded: boolean; reload: () => void }) {
+  const { t } = futuresVenueCopy.useCopy();
+  return (
+    <div className="lt-row" role="status" data-testid="venue-markets-unread">
+      <p className="lt-quiet">{t(degraded ? 'Markets unread degraded' : 'Markets unread kept')}</p>
+      <Button tone="secondary" onClick={reload} data-testid="venue-markets-retry">
+        {t('Markets try again')}
+      </Button>
+    </div>
+  );
 }
 
 function PublicListingDesk({

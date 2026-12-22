@@ -50,7 +50,7 @@ export const routeLiveVenue = (page, marks) =>
     };
     venue.fall = () => {
       venue.down = true;
-      for (const one of sockets) one.close();
+      for (const one of [...sockets]) one.close();
     };
     venue.rise = (moved) => {
       Object.assign(venue.marks, moved);
