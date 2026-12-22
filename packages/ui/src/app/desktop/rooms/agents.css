@@ -1,0 +1,768 @@
+/*
+ * The agents lane's rooms on desktop (project-state decision PR #5070): Agents, an agent of your own, New agent,
+ * Connect your assistant, Mining and Person-to-person. Panes from workspace.css; these are the parts only these rooms use.
+ */
+@media (min-width: 1024px) {
+  .app-scope:has(> .app-tools > .ws),
+  .app-scope:has(> .ws) {
+    display: block;
+    padding: 0;
+    margin: 0;
+    max-inline-size: none;
+  }
+  .ws {
+    --ag-lower: minmax(0, 1.6fr) minmax(0, 1fr);
+    --ag-pair: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .app-tools:has(> .ws) {
+    display: block;
+  }
+  .app-tools:has(> .ws) > :not(.ws) {
+    padding-inline: var(--app-portfolio-pad);
+  }
+
+  /* ── a room's head: its name, what it is, when it was read, and what you can do ── */
+  .ws-pane:has(> .ws-head > h1) > .ws-head {
+    flex-wrap: wrap;
+    row-gap: var(--app-sp-1);
+    padding-block: var(--app-sp-3);
+  }
+  .ws-head > h1 + .ws-sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-1) var(--app-sp-3);
+  }
+  .ws-head > h1 + .ws-sub > * + *::before {
+    content: '·';
+    margin-inline-end: var(--app-sp-3);
+    color: var(--app-text-3);
+  }
+  .ag-keys .app-agenthero__keys {
+    display: block;
+    inline-size: auto;
+    align-self: auto;
+    border-inline-start: 0;
+  }
+  .ag-keys .app-actionbar {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: var(--app-sp-1);
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-radius: 0;
+  }
+  .ag-keys .app-actionbar > :is(button, a) {
+    min-block-size: var(--app-seg-h);
+    padding-inline: var(--app-sp-3);
+    font-size: var(--app-t-label);
+    border-radius: var(--app-r-chip);
+  }
+  .ag-notice {
+    padding: var(--app-sp-2) var(--app-portfolio-pad);
+    background: var(--app-portfolio-mark);
+  }
+  .ag-notice > * {
+    margin: 0;
+  }
+
+  /* ── figures: the lead one larger, the rest beside it ── */
+  .ws-pane:has(> .ws-body > .ws-stats, > .ws-body > .ag-figs) {
+    padding-block: var(--app-sp-3);
+  }
+  .ag-figs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--app-sp-3) var(--app-sp-5);
+  }
+  .ag-figs > .ws-stats {
+    flex: 1 1 0;
+  }
+  .ag-made {
+    display: grid;
+    gap: var(--app-sp-1);
+    min-inline-size: 0;
+  }
+  .ag-made .app-hero__figure {
+    font-size: var(--app-t-hero);
+    line-height: var(--app-lh-hero);
+  }
+  .ag-figs > .app-balance {
+    padding: 0;
+  }
+  .ws-stats dt {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+  }
+  .ws-stats dt .app-iconkey {
+    block-size: var(--app-tag-h);
+    inline-size: var(--app-tag-h);
+  }
+  .ag-meter {
+    margin-block-start: var(--app-sp-3);
+  }
+
+  /* ── a meter: how much of an allowance is used; its figure always stands beside it ── */
+  .ag-bar {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: var(--app-chart-gutter);
+    block-size: var(--app-bar-thin);
+    border-radius: var(--app-r-bar);
+    background: var(--app-line);
+    overflow: hidden;
+  }
+  .ag-bar > i {
+    display: block;
+    block-size: 100%;
+    background: var(--app-portfolio-accent);
+  }
+  .ag-bar > i[data-full] {
+    background: var(--app-warn);
+  }
+
+  /* ── the desk's tables ── */
+  .ag-scroll {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-line-2) transparent;
+  }
+  .ag-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--app-t-body);
+  }
+  .ag-table :is(th, td) {
+    padding: var(--app-sp-1) var(--app-sp-2);
+    block-size: var(--app-portfolio-data);
+    text-align: start;
+    vertical-align: middle;
+    white-space: nowrap;
+    font-weight: var(--app-w-body);
+    border-block-end: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .ag-table :is(th, td):first-child {
+    padding-inline-start: var(--app-portfolio-pad);
+  }
+  .ag-table :is(th, td):last-child {
+    padding-inline-end: var(--app-portfolio-pad);
+  }
+  .ag-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    block-size: auto;
+    padding-block: var(--app-sp-2);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    background: var(--app-page);
+    border-block-end-color: var(--app-line);
+  }
+  .ag-table [data-num] {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .ag-table tbody tr:not([data-plain]) {
+    cursor: pointer;
+  }
+  .ag-table tbody tr:hover {
+    background: var(--app-row-hover);
+  }
+  .ag-table tbody tr[aria-selected='true'] {
+    background: var(--app-portfolio-mark);
+    box-shadow: var(--app-chosen-row);
+  }
+  .ag-table tbody tr:focus-visible {
+    outline: var(--app-focus-ring);
+    outline-offset: calc(-1 * var(--app-focus-gap));
+  }
+  .ag-table tbody th a,
+  .ag-table tbody th {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+    text-decoration: none;
+  }
+  .ag-table tbody th a:hover {
+    text-decoration: underline;
+  }
+  .ag-name {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+  }
+  .ag-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--app-mark-s);
+    block-size: var(--app-mark-s);
+    border-radius: var(--app-r-round);
+    color: var(--app-text-2);
+    box-shadow: var(--app-hair-inset-2);
+  }
+  .ag-two {
+    display: inline-grid;
+    gap: 0;
+    min-inline-size: 0;
+    line-height: var(--app-lh-label);
+  }
+  [data-num] > .ag-two {
+    justify-items: end;
+  }
+  .ag-two small,
+  .ag-table small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    font-weight: var(--app-w-label);
+  }
+  .ag-two .ag-bar {
+    margin-block-start: var(--app-sp-1);
+  }
+  .ag-clip {
+    display: inline-block;
+    max-inline-size: 28ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+  .ag-ask {
+    color: var(--app-warn);
+  }
+  .ag-controls {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--app-sp-1);
+  }
+  .ag-controls .app-key {
+    min-block-size: var(--app-tag-h);
+    padding-inline: var(--app-sp-2);
+    font-size: var(--app-t-label);
+  }
+  .ag-revoke,
+  .ag-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .ag-link:hover {
+    color: var(--app-text-1);
+  }
+  .ag-revoke {
+    color: var(--app-down);
+  }
+  :is(.ag-revoke, .ag-link):hover {
+    text-decoration: underline;
+  }
+
+  .ag-dot {
+    flex: none;
+    inline-size: var(--app-dot);
+    block-size: var(--app-dot);
+    border-radius: var(--app-r-round);
+    box-shadow: var(--app-hair-inset-2);
+  }
+  .ag-dot[data-on] {
+    background: var(--app-portfolio-accent);
+    box-shadow: none;
+  }
+  .ag-name .app-state {
+    font-size: var(--app-t-label);
+    color: var(--app-text-2);
+  }
+
+  /* ── the chosen agent, beside the list ── */
+  .ag-sidekeys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-2);
+  }
+  .ag-sidekeys .app-key {
+    min-block-size: var(--app-seg-h);
+    font-size: var(--app-t-label);
+  }
+  .ag-rights {
+    display: grid;
+    gap: var(--app-sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ag-rights li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--app-sp-2);
+    color: var(--app-text-1);
+  }
+  .ag-rights .app-ic {
+    flex: none;
+    align-self: center;
+    color: var(--app-text-2);
+  }
+  .ag-rights li[data-never] .app-ic {
+    color: var(--app-down);
+  }
+  .ag-allow {
+    display: grid;
+    gap: var(--app-sp-2);
+    margin-block-start: var(--app-sp-3);
+    padding-block-start: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ag-allow > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--app-sp-3);
+    color: var(--app-text-2);
+  }
+  .ag-allow b {
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .ag-pairs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--app-sp-2) var(--app-sp-4);
+    margin: 0;
+  }
+  .ag-pairs > div {
+    display: grid;
+    gap: 0;
+  }
+  .ag-pairs dt {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .ag-pairs dd {
+    margin: 0;
+    color: var(--app-text-1);
+    font-weight: var(--app-w-strong);
+  }
+  .ag-log {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ag-log li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--app-sp-2);
+    min-block-size: var(--app-portfolio-data);
+    padding: var(--app-sp-1) var(--app-pad);
+    border-block-end: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .ag-log .ag-two > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ag-empty {
+    margin: 0;
+    padding: var(--app-sp-2) var(--app-pad);
+    color: var(--app-text-2);
+  }
+
+  /* ── older parts placed in a pane: their heads and rows take the pane's measure ── */
+  .ws .app-panel__head {
+    min-block-size: var(--app-row-head);
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .ws-side .app-panel__head,
+  .ws-side .app-panel > :not(.app-panel__head) {
+    padding-inline: var(--app-pad);
+  }
+  .ws .app-panel .app-head {
+    font-size: var(--app-t-body);
+  }
+  .ws .app-row {
+    min-block-size: var(--app-portfolio-data);
+  }
+  .ws-side .app-rows {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .ws-side .app-panel > .app-rows {
+    padding-inline: 0;
+  }
+  .ws-side .app-rows > li > .app-row {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    margin-inline: 0;
+    padding-inline: var(--app-pad);
+  }
+  .ws-side .app-row__end,
+  .ws-side .app-row__main {
+    min-inline-size: 0;
+  }
+
+  /* ── a flow (connect, new agent): its steps side by side, its rights beside them ── */
+  .ag-flow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .ag-flow > * {
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--app-sp-4) var(--app-portfolio-pad);
+    border-block-end: var(--app-hairline) solid var(--app-line);
+  }
+  .ag-flow > :nth-child(even) {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ag-flow > :is([data-testid='agent-connect__accounts'], [data-testid='agent-connect__connections'], :only-child) {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+  }
+  .ws-row > .ag-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ws-row > .ag-flow > * {
+    border-inline-start: 0;
+  }
+  .ag-flowside > * {
+    padding: var(--app-sp-3) var(--app-pad);
+  }
+  .ag-flow :is(.lt-heading, h2) {
+    margin-block: 0 var(--app-sp-2);
+    font-size: var(--app-t-body);
+  }
+
+  /* ── mining: the pool's own parts beside the figures ── */
+  .mn-side {
+    padding: var(--app-sp-3) var(--app-pad);
+  }
+  .mn-side :is(h2, .lt-heading) {
+    margin-block: 0 var(--app-sp-2);
+    font-size: var(--app-t-body);
+    font-weight: var(--app-w-strong);
+    color: var(--app-text-1);
+  }
+  .mn-side :is(p, dl, .lt-kv) {
+    margin-block: 0 var(--app-sp-2);
+    font-size: var(--app-t-label);
+  }
+  .mn-body {
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+    min-inline-size: 0;
+  }
+  .mn-journey {
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+  }
+  .mn-journey > .lt-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--app-sp-5);
+  }
+  .mn-journey ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--app-sp-3) var(--app-sp-4);
+    margin: 0 0 var(--app-sp-3);
+    padding: 0;
+    list-style: none;
+  }
+  .mn-journey :is(p, h3) {
+    margin-block: 0 var(--app-sp-1);
+    font-size: var(--app-t-label);
+  }
+
+  /* ── a table's second line: the same size, quieter ── */
+  .ag-table small,
+  .ag-two small {
+    font-size: inherit;
+    color: var(--app-text-3);
+  }
+  .ag-hidden {
+    position: absolute;
+    inline-size: var(--app-hairline);
+    block-size: var(--app-hairline);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ag-codes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-1);
+  }
+  .ag-codes code {
+    font-family: var(--app-font-mono);
+    font-size: var(--app-t-label);
+    color: var(--app-text-2);
+  }
+  .ag-money {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-1);
+    color: var(--app-text-2);
+  }
+  .ag-money .app-ic {
+    color: var(--app-text-3);
+  }
+  .ag-money[data-moves] .app-ic {
+    color: var(--app-warn);
+  }
+  .ag-table .app-key {
+    display: inline-flex;
+    min-block-size: var(--app-seg-h);
+    font-size: var(--app-t-label);
+  }
+  .ag-pairs--one {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .ag-pairs--one > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--app-sp-3);
+    min-block-size: var(--app-portfolio-data);
+    align-items: center;
+    border-block-end: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .ag-pairs--one dt {
+    font-size: inherit;
+  }
+  .ag-pairs--one dd {
+    font-weight: var(--app-w-body);
+    text-align: end;
+  }
+
+  /* ── Connect your assistant: each account's controls side by side, the rights in plain words beside them ── */
+  .ag-flow [data-testid='agent-connect__manage'] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin-block-start: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ag-flow [data-testid='agent-connect__manage'] > :not(form) {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-block: var(--app-sp-2) 0;
+  }
+  .ag-flow [data-testid='agent-connect__manage'] > form {
+    align-content: start;
+    margin: 0;
+    padding: var(--app-sp-3) var(--app-sp-3) var(--app-sp-3) 0;
+  }
+  .ag-flow [data-testid='agent-connect__manage'] > form + form {
+    padding-inline-start: var(--app-sp-3);
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ag-flow [data-testid='agent-connect__set-limits'] {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: var(--app-sp-3);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .ag-flow [data-testid='agent-connect__manage'] > [data-testid='agent-connect__set-limits'] {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+  .ag-flow [data-testid='agent-connect__set-limits'] > p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .ag-flow [data-testid='agent-connect__manage'] .lt-actions {
+    margin: 0;
+  }
+  .ag-flow :is(form, .lt-actions) > button {
+    justify-self: start;
+    inline-size: auto;
+  }
+  .ag-flowside ul {
+    display: grid;
+    gap: var(--app-sp-1);
+    margin: 0 0 var(--app-sp-2);
+    padding: 0;
+    list-style: none;
+  }
+  .ag-flowside li {
+    display: flex;
+    gap: var(--app-sp-2);
+    color: var(--app-text-1);
+  }
+  .ag-flowside [data-testid='agent-connect__can'] > ul > li::before {
+    content: '✓' / '';
+    color: var(--app-text-2);
+  }
+  .ag-flowside [data-testid='agent-connect__cannot'] li::before {
+    content: '×' / '';
+    color: var(--app-down);
+  }
+  .ag-flowside :is(h2, h3, .lt-heading) {
+    margin-block: var(--app-sp-2);
+    font-size: var(--app-t-body);
+    font-weight: var(--app-w-strong);
+    color: var(--app-text-1);
+  }
+
+  /* ── Mining: a value and its copy key on one line ── */
+  .mn-side .lt-kv {
+    display: grid;
+    gap: var(--app-sp-2);
+    margin: 0 0 var(--app-sp-2);
+  }
+  .mn-side .lt-kv > div {
+    display: grid;
+    gap: 0;
+    padding-block: var(--app-sp-1);
+    border-block-end-color: var(--app-grid-line);
+  }
+  .mn-side .lt-kv dt {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .mn-side .lt-kv dd {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    margin-inline-start: 0;
+    text-align: start;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-sp-2);
+    margin: 0;
+    min-inline-size: 0;
+  }
+  .mn-side .lt-kv dd > :is(code, span) {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+    font-family: var(--app-font-mono);
+    font-size: var(--app-t-label);
+    color: var(--app-text-1);
+  }
+  .mn-side .lt-kv dd > button {
+    flex: none;
+  }
+  .mn-body :is(table, .lt-table) :is(th, td) {
+    block-size: var(--app-portfolio-data);
+    padding-block: var(--app-sp-1);
+  }
+
+  /* ── Person-to-person: two-line rows with room to breathe, the note inside the pane's margin ── */
+  .pp-board .app-table tbody td {
+    block-size: var(--app-row-2);
+    padding-block: var(--app-sp-1);
+  }
+  .pp-board .app-table__two {
+    display: grid;
+    gap: var(--app-sp-1);
+    line-height: var(--app-lh-label);
+  }
+  .pp-board > :not(table, .app-table, div) {
+    padding-inline: var(--app-portfolio-pad);
+  }
+
+  /* ── New agent: the template table wraps its words; the assistant's keys stay in view ── */
+  .ag-table--wrap :is(th, td):not(:last-child) {
+    white-space: normal;
+  }
+  .ag-table--wrap tbody :is(th, td) {
+    block-size: var(--app-row-2);
+  }
+  .ag-table--wrap tbody th {
+    inline-size: 30%;
+  }
+  .mn-body :is(.lt-field, form > div, label) {
+    max-inline-size: var(--app-sheet-w);
+  }
+  .ag-assist {
+    display: grid;
+    gap: var(--app-sp-3);
+    padding-block-end: var(--app-sp-3);
+  }
+  .ag-assist .app-key[disabled] {
+    display: inline-flex;
+  }
+  .ag-said {
+    margin: 0;
+    color: var(--app-text-2);
+  }
+  .ag-said code {
+    font-family: var(--app-font-mono);
+  }
+  .ag-proposal {
+    display: grid;
+    gap: var(--app-sp-2);
+  }
+  .ag-proposal h3 {
+    margin: 0;
+    font-size: var(--app-t-body);
+    font-weight: var(--app-w-strong);
+  }
+  .ag-proposal ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ws-row .app-table :is(th, td) {
+    padding-inline: var(--app-sp-2);
+  }
+  .ws-row .app-table :is(th, td):first-child {
+    padding-inline-start: var(--app-portfolio-pad);
+  }
+  .ws-row .app-table :is(th, td):last-child {
+    padding-inline-end: var(--app-portfolio-pad);
+  }
+
+  /* ── narrower windows: fewer columns, never a cut figure ── */
+  @media (max-width: 1699px) {
+    .ag-table [data-col='week'] {
+      display: none;
+    }
+  }
+  @media (max-width: 1599px) {
+    .ag-table :is([data-col='mode'], [data-col='since']) {
+      display: none;
+    }
+  }
+  @media (max-width: 1439px) {
+    .ag-clip {
+      max-inline-size: 18ch;
+    }
+  }
+  @media (max-width: 1399px) {
+    .ag-table [data-col='last'] {
+      display: none;
+    }
+  }
+  @media (max-width: 1279px) {
+    .ws {
+      --ag-lower: minmax(0, 1fr);
+      --ag-pair: minmax(0, 1fr);
+    }
+    .pp-board .app-table :is(th, td):nth-child(5) {
+      display: none;
+    }
+    .ag-flow [data-testid='agent-connect__manage'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ag-flow [data-testid='agent-connect__manage'] > form + form {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+    }
+  }
+  @media (max-width: 1199px) {
+    .ag-table :is([data-col='today'], [data-col='may']) {
+      display: none;
+    }
+  }
+}

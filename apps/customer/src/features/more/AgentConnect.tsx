@@ -4,6 +4,8 @@ import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useProduct } from '../../shared/product';
+import { ConnectDesk } from './agents-room/AgentFlowDesk';
 import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
@@ -111,8 +113,33 @@ function AgentConnectRoom() {
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readRoom(api, signal), `agent-connect:${userId}`);
   const last = useRef<Ready | null>(null);
+  const desktop = useProduct() === 'desktop';
   if (resource.status === 'ready') last.current = resource.data;
   const data = resource.status === 'ready' ? resource.data : resource.status === 'loading' ? last.current : null;
+  const rights = <CanCannot terms={data && !data.off ? data.terms : null} />;
+  const body = (
+    <>
+      {resource.status === 'loading' && !data && <Waiting label={t('loading')} />}
+      {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
+      {data?.off && (
+        <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
+          <p className="lt-muted" role="status">
+            {t('doorOff')}
+          </p>
+          <Button tone="primary" disabled>
+            {t('create')}
+          </Button>
+        </Section>
+      )}
+      {data && !data.off && <Room data={data} reload={reload} />}
+    </>
+  );
+  if (desktop)
+    return (
+      <ConnectDesk title={t('title')} words={t('description')} back={t('back')} rights={rights}>
+        {body}
+      </ConnectDesk>
+    );
 
   return (
     <FlowTemplate
@@ -124,20 +151,8 @@ function AgentConnectRoom() {
           <a className="lt-link" href="/agents">
             {t('back')}
           </a>
-          <CanCannot terms={data && !data.off ? data.terms : null} />
-          {resource.status === 'loading' && !data && <Waiting label={t('loading')} />}
-          {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
-          {data?.off && (
-            <Section className="lt-stack" title={t('accountsTitle')} data-testid="agent-connect__accounts">
-              <p className="lt-muted" role="status">
-                {t('doorOff')}
-              </p>
-              <Button tone="primary" disabled>
-                {t('create')}
-              </Button>
-            </Section>
-          )}
-          {data && !data.off && <Room data={data} reload={reload} />}
+          {rights}
+          {body}
         </div>
       }
     />
