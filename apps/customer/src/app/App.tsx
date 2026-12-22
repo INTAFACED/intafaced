@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent,
 import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
-import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomTitle, type Room } from './navigation';
+import { deskPairLabel, findRoom, opensInPlace, resolveAlias, roomDescription, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
@@ -36,6 +36,7 @@ const loadPublic = () => import('../features/public/PublicRoutes').then((m) => (
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
 const PublicRoutes = lazyRoom(loadPublic);
+const SignInGate = lazyRoom(() => import('../features/public/way-in-desk/SignInGate').then((m) => ({ default: m.SignInGate })));
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
@@ -100,7 +101,7 @@ function DevRibbon({ feature }: { feature: Feature }) {
 }
 
 const SIGN_IN_PAGES = new Set(['/login', '/findPwd', '/freeze/confirm']);
-const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email)(\/|$)/;
+const DESKTOP_WAY_IN = /^\/(login|findPwd|confirm-email|freeze\/confirm|support\/guest)(\/|$)/;
 
 function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
@@ -151,7 +152,8 @@ export function App() {
   const room = findRoom(path);
   const web3Frame = room?.area === 'web3' && !inExchangeFrame(path);
   const { api, session, restoring, restoreFailed, retryRestore } = useSession();
-  const wayInDesk = useProduct() === 'desktop' && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
+  const desktop = useProduct() === 'desktop';
+  const wayInDesk = desktop && room?.area === 'public' && DESKTOP_WAY_IN.test(path);
   const betaEnabled = betaRooms() !== undefined;
   useFollowBetaAccess();
   const dev = isDevBuild();
@@ -228,7 +230,8 @@ export function App() {
     !isAcademyPath(path) &&
     !isLaunchCataloguePath(path) &&
     !isQuantPreviewPath(path);
-  const guestRequest = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const guestSupport = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
   useWhenSet(room && willRender ? path : null, () => {
     if (!room) return;
@@ -269,6 +272,12 @@ export function App() {
         </Page>
       </div>
     );
+  else if (needsSession && !session && desktop && room)
+    body = (
+      <Suspense fallback={fallback}>
+        <SignInGate title={roomTitle(room, requestedLocale)} description={roomDescription(room, requestedLocale)} />
+      </Suspense>
+    );
   else if (needsSession && !session)
     body = (
       <div className="legacy-room">
@@ -305,7 +314,7 @@ export function App() {
     <Shell door={room?.door} path={path}>
       <SessionRetryPanel retry={retryRestore} />
     </Shell>
-  ) : room?.area === 'public' && (!room.publicFrame || wayInDesk) && !guestRequest ? (
+  ) : (room?.area === 'public' && (!room.publicFrame || wayInDesk)) || (guestSupport && desktop) ? (
     <Shell door={undefined} path={path}>
       {ribbon}
       <RoomBoundary key={path}>

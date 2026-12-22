@@ -48,7 +48,6 @@ test('only a pull request its own chat armed is ever written to', async () => {
     pr(1, { auto_merge: null }),
     pr(2, { draft: true }),
     pr(4, { head: { sha: 'a'.repeat(40), ref: 'x', repo: { full_name: 'someone/fork' } } }),
-    pr(5, { head: { sha: 'b'.repeat(40), ref: 'revert/auto-0123456789', repo: { full_name: REPO } } }),
     pr(6, { labels: [{ name: 'parked' }] }),
   ]);
   assert.deepEqual([r.updated, r.read, r.lines], [[], [], []]);

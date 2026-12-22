@@ -17,7 +17,7 @@ import {
 } from '../../protocol';
 import { useVenueApi, type VenueUp } from '../../trade';
 import type { PartnerRead } from '../../money';
-import type { VenueRow, WalletRead } from '../../money';
+import type { VenueRow, WalletNetwork } from '../../money';
 import { payYourselfCopy } from './pay-yourself-copy';
 import {
   PAY_ASSET,
@@ -77,14 +77,14 @@ export default function PayYourself({
   status,
   partner,
   venue,
-  wallet: walletRead,
+  networks,
   valuationUnavailable = false,
 }: {
   owner: string;
   status: VenueUp;
   partner: PartnerRead;
   venue: { data: { asOf: string; rows: VenueRow[] } | null; failure: unknown };
-  wallet: { data: WalletRead | null };
+  networks: readonly WalletNetwork[];
   valuationUnavailable?: boolean;
 }) {
   const { t } = payYourselfCopy.useCopy();
@@ -109,7 +109,8 @@ export default function PayYourself({
         : t('partWallet');
   const venueSnapshot = venue.data && !venue.failure ? venue.data : null;
   const venueRows = venueSnapshot?.rows ?? [];
-  const parts = spendableFrom({ partner, venue: { data: venueSnapshot, failure: venue.failure }, wallet: walletRead });
+  const parts = spendableFrom({ partner, venue: { data: venueSnapshot, failure: venue.failure }, networks });
+  const unread = [...parts.notCounted.map(partName), ...parts.unreadNetworks.map((network) => t('partWalletOn', { network }))];
   const someRead = parts.parts.some((part) => part.state === 'read');
   const s = summary.failure ? null : summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
@@ -236,9 +237,9 @@ export default function PayYourself({
             )}
           </div>
         )}
-        {someRead && parts.notCounted.length > 0 ? (
+        {someRead && unread.length > 0 ? (
           <p className="lt-hint" data-testid="spendable-not-counted">
-            {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
+            {t('spendableNotCounted', { names: unread.join(', ') })}
           </p>
         ) : null}
         <p className="lt-hint">{t('spendableNote')}</p>

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import { appJwt, mintToken } from './app-token.mjs';
-import { REVERT_TOKEN } from './journeys-revert.mjs';
 
 const KEYS = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const PEM = KEYS.privateKey.export({ type: 'pkcs1', format: 'pem' });
@@ -24,7 +23,7 @@ test("the App's JWT is RS256 by its client id, nine minutes long, and verifies o
 });
 
 test('a minted token is refused unless GitHub grants exactly what was asked (metadata aside)', async () => {
-  const spec = REVERT_TOKEN;
+  const spec = { repositories: ['r'], permissions: { contents: 'write', pull_requests: 'write' } };
   const fake = (granted) => (token) => ({
     json: async (path) => {
       assert.equal(path, '/repos/o/r/installation');

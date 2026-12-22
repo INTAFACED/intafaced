@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { ReadingTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { useAppProduct } from '@intafaced/ui/product';
 import { useDataEnv, useSource } from '../../../data/hooks';
 import { refusalCopy } from '../../../data';
 import type { Loadable } from '../../../data/types';
 import { SECURITY_PAGE_OFF, securityPageFetcher, type SecurityPage } from './security-data';
 import { securityCopy } from './security-copy';
+import { SecurityDesk } from './SecurityDesk';
 
 const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -19,6 +21,8 @@ export function SecurityRoom() {
 
 function SecurityView({ load }: { load: Loadable<SecurityPage> }) {
   const { t } = securityCopy.useCopy();
+  const desk = useAppProduct() === 'desktop';
+  if (desk) return <SecurityDesk load={load} />;
   const protections = load.status === 'ready' ? load.data.protections : [];
 
   let state: RoomState;

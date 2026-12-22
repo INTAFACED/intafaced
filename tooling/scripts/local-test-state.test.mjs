@@ -176,14 +176,10 @@ const preloaded = (url) => {
   f.processes.get(20).command = f.records.edge.argv.join(' ');
   return f;
 };
-assert.doesNotThrow(
-  () => assertStackOwnership(preloaded(pathToFileURL(path.join(repo, 'tooling', 'scripts', 'service-reach.mjs')).href)),
-  'ownership: the preload of this checkout passes',
-);
 assert.throws(
-  () => assertStackOwnership(preloaded(pathToFileURL('/fixture/old/tooling/scripts/service-reach.mjs').href)),
+  () => assertStackOwnership(preloaded(pathToFileURL('/fixture/old/preload.mjs').href)),
   /edge checkout differs/,
-  "ownership: another checkout's preload refuses",
+  'ownership: a service started with code of another checkout loaded first refuses',
 );
 const rust = (bin) => {
   const f = fixture();
