@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.mjs';
-import { routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
-import { connected, openLinkedDesk, settled, shot } from '../testing/link-desk.test-util.mjs';
+import { openDesk, routeDeskSettings, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openLinkedDesk, settled, shot } from '../testing/link-desk.test-util.mjs';
 import { readChartLibrary, savedDeskOf } from '../testing/many-charts.test-util.mjs';
 
 useDemoNode();
@@ -283,7 +283,7 @@ test('desk at 2560x1440 with nine charts: an order is cancelled from a small cha
   test.setTimeout(120_000);
   let door;
   await readChartLibrary(page);
-  await openLinkedDesk(page, 2560, 1440, async () => {
+  await openDesk(page, 2560, 1440, async () => {
     door = await openDoor(page);
     await routeDeskSettings(page, 'trade.desk.layouts', savedDeskOf(9));
   });

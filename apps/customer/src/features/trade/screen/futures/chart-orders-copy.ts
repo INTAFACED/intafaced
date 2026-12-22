@@ -16,6 +16,8 @@ const en = {
   'Start buy at': 'Start a buy at {price}',
   'Start sell at': 'Start a sell at {price}',
   Cancelling: 'Cancelling {order}…',
+  'Change named': 'Edit {order}',
+  'Cancel named': 'Cancel {order}',
 } as const;
 
 const es = {
@@ -34,6 +36,8 @@ const es = {
   'Start buy at': 'Empezar una compra a {price}',
   'Start sell at': 'Empezar una venta a {price}',
   Cancelling: 'Cancelando {order}…',
+  'Change named': 'Editar {order}',
+  'Cancel named': 'Cancelar {order}',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -52,6 +56,8 @@ const fr = {
   'Start buy at': 'Commencer un achat à {price}',
   'Start sell at': 'Commencer une vente à {price}',
   Cancelling: 'Annulation : {order}…',
+  'Change named': 'Modifier {order}',
+  'Cancel named': 'Annuler {order}',
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartOrderMenuCopy = defineCopy('trade.perps.chart-orders', en, { es, fr });
