@@ -116,20 +116,32 @@ test('every word in the command window uses the window’s own typefaces', async
   expect(strays).toEqual([]);
 });
 
-test('letters typed while the command window is still loading land in its search, not in the order', async ({ page }) => {
+test('keys pressed while the command window is still loading go to its search, never to the order', async ({ page }) => {
+  let load;
+  const asked = new Promise((resolve) => {
+    load = resolve;
+  });
   await page.route(/\/Finder-[^/]*\.js$/, async (route) => {
-    await new Promise((done) => setTimeout(done, 1500));
+    await asked;
     await route.continue();
   });
   await openDesk(page, 1280, 900);
-  const size = page.getByTestId('perps-ticket').getByRole('textbox', { name: 'Size (BTC)', exact: true });
+  const ticket = page.getByTestId('perps-ticket');
+  const price = ticket.getByRole('textbox', { name: 'Price', exact: true });
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true });
   await size.fill('0.012');
-  await size.press('Control+k');
+  await price.fill('58400');
+  await price.press('Control+k');
   await page.keyboard.type('eth1');
-  await page.keyboard.press('Backspace');
+  for (const key of ['Backspace', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
+  await expect(price).toHaveValue('58400');
+  await expect(size).toHaveValue('0.012');
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
+  load();
   const search = page.locator('.finder-dialog input[name="global-search"]');
   await expect(search).toHaveValue('eth');
   await page.keyboard.type('-p');
   await expect(search).toHaveValue('eth-p');
-  await expect(size).toHaveValue('0.012');
+  await expect(price).toHaveValue('58400');
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
 });
