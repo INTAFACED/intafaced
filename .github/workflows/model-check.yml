@@ -120,7 +120,7 @@ jobs:
     permissions:
       actions: read # this run's model jobs, for their Could not check step
     steps:
-      # A model that could not be checked, with none broken, is no verdict: judge down (journey-seal.mjs isModelDown).
+      # A model that could not be checked, with none broken, is no verdict: judge down.
       - name: Read the models
         id: read
         env:

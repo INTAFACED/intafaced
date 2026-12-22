@@ -67,7 +67,7 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
         l.includes('no-real-clock-wait-in-tests') &&
         l.includes('useFakeTimers') &&
         l.includes('agePast') &&
-        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;'),
+        l.includes('signed job door (as apps/customer/tests/real-app/J-agents-07.pw.mjs'),
     ),
     'the wait message names the fix: a fake clock in a unit test, the TEST age door or a job pass in a journey',
   );
@@ -80,7 +80,7 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
           'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
         ) &&
         l.includes('locator, response or event') &&
-        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;') &&
+        l.includes('signed job door (as apps/customer/tests/real-app/J-agents-07.pw.mjs') &&
         l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),
     ),
     'the waitForTimeout message names the TEST age door, the event, the job pass door for nothing happening, and how to keep a wait no pass replaces',
