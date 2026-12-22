@@ -1,3 +1,4 @@
+import { createCipheriv } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_COOKIE,
@@ -7,6 +8,7 @@ import {
   assertCurrentFounder,
   authorizeAdminRequest,
   founderEdgeCall,
+  openFounderSession,
   sealFounderSession,
   deviceAuthorisationOf,
   upstreamCodeOf,
@@ -54,6 +56,48 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+// Catches: a founder console sign-in made for another address or key, changed on the way or carrying an extra field opening
+// here (founder-session.ts loses its bound address, its integrity check or its exact field list); every other console test
+// seals and opens with one address and one key, so it stays green.
+describe('the sealed founder cookie opens only where it was made', () => {
+  const open = (sealed: string, overrides: Partial<AdminSessionConfig> = {}) =>
+    openFounderSession(`${ADMIN_COOKIE}=${sealed}`, config(overrides), NOW);
+  const required = expect.objectContaining({ code: 'admin.session_required', status: 401 });
+  const refusal = (run: () => unknown): unknown => {
+    try {
+      return run();
+    } catch (error) {
+      return error;
+    }
+  };
+
+  it('opens the session it sealed', () => {
+    expect(open(sealFounderSession(session(), config(), NOW))).toEqual(session());
+  });
+
+  it('refuses it at another address and under another key', () => {
+    const sealed = sealFounderSession(session(), config(), NOW);
+    expect(refusal(() => open(sealed, { origin: 'https://other.example.test' }))).toEqual(required);
+    expect(refusal(() => open(sealed, { key: Buffer.alloc(32, 8) }))).toEqual(required);
+  });
+
+  it('refuses one changed on the way, though it still reads as a session', () => {
+    const bytes = Buffer.from(sealFounderSession(session(), config(), NOW), 'base64url');
+    const at = 28 + JSON.stringify(session()).indexOf('refresh-token');
+    bytes.writeUInt8(bytes.readUInt8(at) ^ 1, at);
+    expect(refusal(() => open(bytes.toString('base64url')))).toEqual(required);
+  });
+
+  it('refuses a well sealed session with a field of its own', () => {
+    const iv = Buffer.alloc(12, 1);
+    const cipher = createCipheriv('aes-256-gcm', config().key, iv);
+    cipher.setAAD(Buffer.from(`${ADMIN_COOKIE}\n${ORIGIN}\nv1`));
+    const body = Buffer.concat([cipher.update(JSON.stringify({ ...session(), scopes: 'x' }), 'utf8'), cipher.final()]);
+    const sealed = Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+    expect(refusal(() => open(sealed))).toEqual(required);
+  });
 });
 
 describe('founder admin session security boundaries', () => {
