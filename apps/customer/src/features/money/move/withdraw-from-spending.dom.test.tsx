@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { TestWalletProvider } from '../../protocol';
 import { TestSessionProvider } from '../../session';
 import { MoveMoneySheet } from './MoveMoneySheet';
