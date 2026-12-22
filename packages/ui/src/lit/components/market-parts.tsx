@@ -11,6 +11,7 @@ export interface MarketRow {
   id: string;
   symbol: string;
   name?: string;
+  tag?: string;
   price: string | null;
   change: string | null;
   trend?: readonly DecimalString[];
@@ -53,13 +54,18 @@ export interface MarketTableProps<R extends MarketRow = MarketRow> {
 
 const PLACEHOLDER = (i: number): MarketRow => ({ id: `placeholder-${i}`, symbol: '', price: null, change: null });
 
-export function MarketName({ symbol, name }: { symbol: string; name?: string }) {
+export function MarketName({ symbol, name, tag }: { symbol: string; name?: string; tag?: string }) {
   return (
     <span className="lt-market-name">
       {symbol === '' ? <span className="lt-market-bone" aria-hidden="true" /> : <AssetIcon asset={symbol} />}
       <span className="lt-market-text">
         <span className="lt-market-symbol">{symbol}</span>
-        {name ? <span className="lt-market-full">{name}</span> : null}
+        {name ? (
+          <span className="lt-market-full">
+            {name}
+            {tag ? <span className="lt-market-tag">{tag}</span> : null}
+          </span>
+        ) : null}
       </span>
     </span>
   );
@@ -142,10 +148,10 @@ function MarketGrid<R extends MarketRow>({
             aria-label={pickLabel(r)}
             onClick={() => onSelect(r.id)}
           >
-            <MarketName symbol={r.symbol} name={r.name} />
+            <MarketName symbol={r.symbol} name={r.name} tag={r.tag} />
           </button>
         ) : (
-          <MarketName symbol={r.symbol} name={r.name} />
+          <MarketName symbol={r.symbol} name={r.name} tag={r.tag} />
         ),
     },
     ...lead.map(marked),

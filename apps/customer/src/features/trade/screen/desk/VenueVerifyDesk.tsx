@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { DecimalInput, DeskTemplate, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { refusalCopy } from '../../../../data';
 import { type VenueUp } from '../../venue-api';
@@ -11,21 +11,28 @@ import type { VenueOrderType, VenueSide } from './venue-desk';
 import { KYC_REQUIRED, useTradeAccess } from './venue-access';
 import { VenueWalletRow } from './VenueAccountPanel';
 
-export function VerifyNote({ review = false }: { review?: boolean }) {
+export function VerifyNote({ review = false, quiet = false }: { review?: boolean; quiet?: boolean }) {
   const { t } = spotVenueCopy.useCopy();
+  const look = quiet ? 'lt-stack-tight' : 'lt-callout lt-callout-bad';
+  const role = quiet ? 'note' : 'alert';
+  const words = quiet ? 'lt-note' : undefined;
   if (review)
     return (
-      <div data-testid="dk-note--bad" className="lt-callout lt-callout-bad" role="alert" data-access="review">
+      <div data-testid="dk-note--bad" className={look} role={role} data-access="review">
         <p className="lt-strong">{t('Under review')}</p>
-        <p>{t('Under review body')}</p>
+        <p className={words}>{t('Under review body')}</p>
       </div>
     );
   const verify = refusalCopy(KYC_REQUIRED, {});
   return (
-    <div data-testid="dk-note--bad" className="lt-callout lt-callout-bad" role="alert">
+    <div data-testid="dk-note--bad" className={look} role={role}>
       <p className="lt-strong">{verify.title}</p>
-      <p>{verify.body}</p>
-      {verify.action ? (
+      <p className={words}>{verify.body}</p>
+      {verify.action && quiet ? (
+        <ButtonLink tone="primary" size="sm" href={verify.action.href}>
+          {verify.action.label}
+        </ButtonLink>
+      ) : verify.action ? (
         <a className="lt-link" href={verify.action.href}>
           {verify.action.label}
         </a>

@@ -4,7 +4,9 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-test('desk at 1710x985: each panel head holds its link square and its market search in cells of their own', async ({ page }) => {
+test('desk at 1710x985: each panel head starts with its link square, then its market search, 8 px apart with no divider', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -57,19 +59,19 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
   expect(heads.map((h) => h.id)).toContain('perps-chart');
   for (const h of heads) {
     const at = JSON.stringify(h);
-    expect(h.link.left - h.tile.left, at).toBeCloseTo(0, 0);
-    expect(h.link.width, at).toBeCloseTo(45, 0);
-    expect(h.link.divider, at).toEqual({ width: '1px', style: 'solid' });
+    expect(h.head.inner, at).toBe(32);
+    expect(h.link.left - h.tile.left, at).toBeCloseTo(10, 0);
+    expect(h.link.width, at).toBeCloseTo(16, 0);
+    expect(h.link.divider.width, at).toBe('0px');
     expect(h.link.top, at).toBeCloseTo(h.head.top, 0);
     expect(h.link.bottom - h.link.top, at).toBeCloseTo(h.head.inner, 0);
-    expect(h.chip.left - h.tile.left, at).toBeCloseTo(17, 0);
-    expect(h.chip.width, at).toBeCloseTo(12, 0);
+    expect(h.chip.left - h.tile.left, at).toBeCloseTo(13, 0);
+    expect(h.chip.width, at).toBeCloseTo(10, 0);
     expect(h.chip.mid, at).toBeCloseTo(h.head.top + h.head.inner / 2, 0);
     if (!h.search) continue;
-    expect(h.search.left, at).toBeCloseTo(h.link.left + h.link.width, 0);
-    const showsMarket = ['chart', 'asset', 'option-chain'].includes(h.type) || h.search.narrowed;
-    if (showsMarket) expect(h.search.divider, at).toEqual({ width: '1px', style: 'solid' });
+    expect(h.search.left - (h.link.left + h.link.width), at).toBeCloseTo(8, 0);
+    expect(h.search.divider.width, at).toBe('0px');
     expect(h.search.bottom - h.search.top, at).toBeCloseTo(h.head.inner, 0);
-    expect(h.search.glass - h.search.left, at).toBeCloseTo(9, 0);
+    expect(h.search.glass - h.tile.left, at).toBeCloseTo(34, 0);
   }
 });
