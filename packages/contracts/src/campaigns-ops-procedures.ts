@@ -7,7 +7,6 @@ import {
   campaignTransitionInputSchema,
   campaignUpdateInputSchema,
 } from './campaigns-catalogue.js';
-import { ruleLibraryEntrySchema, ruleLibrarySaveInputSchema, ruleTestInputSchema, ruleTestResultSchema } from './campaigns-rules.js';
 
 const base = { service: 'svc-campaigns', module: 'campaigns', transport: 'trpc', refusals: {} } as const;
 
@@ -112,41 +111,4 @@ export const CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION = defineProcedure({
     { verdict: 'accept', input: { id: 'USDC', action: 'submit', revision: 1 } },
     { verdict: 'refuse', input: 42 },
   ],
-});
-
-export const CAMPAIGNS_OPS_RULES_TEST = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.rules.test',
-  kind: 'query',
-  path: 'ops.rules.test',
-  access: { caller: 'scope', scope: 'campaigns:ops', module: 'campaigns', plane: 'fiat', check: 'requireOpsMfa' },
-  input: ruleTestInputSchema,
-  output: ruleTestResultSchema,
-  samples: [
-    { verdict: 'accept', input: { tree: { kind: 'group', op: 'and', parts: [] }, fixture: 'test-business-kp' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const CAMPAIGNS_OPS_RULES_LIBRARY_SAVE = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.rules.library.save',
-  kind: 'mutation',
-  path: 'ops.rules.library.save',
-  access: { caller: 'scope', scope: 'campaigns:ops', module: 'campaigns', plane: 'fiat', check: 'requireOpsMfa' },
-  input: ruleLibrarySaveInputSchema,
-  output: ruleLibraryEntrySchema,
-  samples: [
-    { verdict: 'accept', input: { name: 'USDC', tree: { kind: 'group', op: 'and', parts: [] } } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const CAMPAIGNS_OPS_RULES_LIBRARY_LIST = defineProcedure({
-  ...base,
-  name: 'campaigns.ops.rules.library.list',
-  kind: 'query',
-  path: 'ops.rules.library.list',
-  access: { caller: 'scope', scope: 'campaigns:ops', module: 'campaigns', plane: 'fiat', check: 'requireOpsMfa' },
-  output: z.array(ruleLibraryEntrySchema),
 });

@@ -12,7 +12,6 @@ import {
   PARKED_CAMPAIGN_TYPES,
   type Campaign,
   type CampaignAction,
-  type CampaignCalendar,
   type CampaignCatalogue,
   type CampaignDefinitionInput,
   type CampaignEligibility,
@@ -40,13 +39,9 @@ import {
   type ParticipationRules,
   type RewardLock,
   EARNING_TRIGGERS,
-  type EarningEvaluateInput,
-  type EarningEvaluation,
   type EarningRule,
   type EarningTrigger,
   type RuleGroup,
-  type RuleLibraryEntry,
-  type RuleTestResult,
 } from '@intafaced/contracts/campaigns-catalogue';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import { formatAmount, parseAmount as parseAmount18 } from '@intafaced/ledger-client';
@@ -54,8 +49,7 @@ import { CampaignsError, codeHashOf, lastFourOf, maskedCode } from './codes.js';
 import { parseWindowTime } from './drops.js';
 import type { ParticipantSource } from './participants.js';
 import { parseFormula } from './formula.js';
-import { evaluateEarning } from './points.js';
-import { checkRule, evaluateRule, tryRule, type RuleLimits } from './rules.js';
+import { checkRule, evaluateRule, type RuleLimits } from './rules.js';
 
 type Sql = postgres.Sql;
 
@@ -118,15 +112,6 @@ const RuleRow = z.object({
   tree: jsonObject<RuleGroup>(),
   created_by: z.string(),
   created_at: z.date(),
-});
-type RuleRow = z.infer<typeof RuleRow>;
-
-const toRuleEntry = (r: RuleRow): RuleLibraryEntry => ({
-  name: r.name,
-  revision: r.revision,
-  tree: r.tree,
-  createdBy: r.created_by,
-  createdAt: r.created_at.toISOString(),
 });
 
 const REVISABLE: readonly CampaignState[] = ['approved', 'scheduled', 'active', 'paused'];
@@ -1340,39 +1325,6 @@ export class CampaignService {
     });
   }
 
-  testRule(input: { tree: RuleGroup; fixture: string }): RuleTestResult {
-    return tryRule(input.tree, input.fixture, this.ruleLimits());
-  }
-
-  async saveRule(input: { name: string; tree: RuleGroup; actor: string }): Promise<RuleLibraryEntry> {
-    checkRule(input.tree, this.ruleLimits());
-    const name = input.name.trim();
-    return transaction(this.sql, async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext(${`campaigns:rule:${name.toLowerCase()}`}))`;
-      const [latest] = RuleRow.array().parse(
-        await tx`
-        SELECT * FROM campaigns.rule_library WHERE lower(name) = lower(${name}) ORDER BY revision DESC LIMIT 1`,
-      );
-      if (latest && canonical(latest.tree) === canonical(input.tree)) return toRuleEntry(latest);
-      const [made] = RuleRow.array().parse(
-        await tx`
-        INSERT INTO campaigns.rule_library (name, revision, tree, created_by)
-        VALUES (${latest?.name ?? name}, ${(latest?.revision ?? 0) + 1}, ${tx.json(input.tree as postgres.JSONValue)}, ${input.actor})
-        RETURNING *`,
-      );
-      await audit(tx, input.actor, 'campaign.rule.save', made!.name, { revision: made!.revision });
-      return toRuleEntry(made!);
-    });
-  }
-
-  async listRules(): Promise<RuleLibraryEntry[]> {
-    const rows = RuleRow.array().parse(
-      await this.sql`
-      SELECT DISTINCT ON (lower(name)) * FROM campaigns.rule_library ORDER BY lower(name), revision DESC`,
-    );
-    return rows.map(toRuleEntry).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }
-
   private async checkCampaignRule(tx: Queryable, d: Definition): Promise<void> {
     const rule = d.participation?.rule;
     if (!rule) return;
@@ -1479,17 +1431,6 @@ export class CampaignService {
     return rows.map(toVoucher);
   }
 
-  async evaluateEarning(input: EarningEvaluateInput): Promise<EarningEvaluation> {
-    const campaign = await this.getForOps({ id: input.id });
-    const rules = campaign.pendingChange ? parseEarning(campaign.pendingChange.definition.earning ?? []) : campaign.earning;
-    const asset = campaign.pendingChange ? (campaign.pendingChange.definition.reward?.asset ?? null) : (campaign.reward?.asset ?? null);
-    return {
-      campaignId: campaign.id,
-      trigger: input.trigger,
-      results: evaluateEarning(rules, asset, input.trigger, input.values),
-    };
-  }
-
   async getForOps(input: { id: string }): Promise<Campaign> {
     const [row] = CampaignRow.array().parse(await this.sql`SELECT * FROM campaigns.campaign_rows WHERE id = ${input.id}`);
     if (!row) throw new CampaignsError('campaign.unknown', 'No such campaign');
@@ -1506,27 +1447,6 @@ export class CampaignService {
     const byId = new Map(changes.map((c) => [c.campaign_id, c]));
     const now = this.now();
     return rows.map((r) => toCampaign(r, this.timeZone(), now, byId.get(r.id) ?? null));
-  }
-
-  async calendar(): Promise<CampaignCalendar> {
-    const rows = CampaignRow.array().parse(
-      await this.sql`
-      SELECT * FROM campaigns.campaign_rows
-      WHERE state <> 'archived' AND starts_at IS NOT NULL AND ends_at IS NOT NULL
-      ORDER BY starts_at ASC, id ASC LIMIT 500`,
-    );
-    const now = this.now();
-    return {
-      timeZone: this.timeZone(),
-      entries: rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        type: r.type,
-        state: effectiveState(r, now),
-        startsAt: iso(r.starts_at!),
-        endsAt: iso(r.ends_at!),
-      })),
-    };
   }
 
   private customerZone(): string {

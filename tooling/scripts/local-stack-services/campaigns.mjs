@@ -25,8 +25,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, testChain }) => ({
     CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ACCOUNT: '20',
     CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ADDRESS: '500',
     CAMPAIGNS_VOUCHER_ATTEMPT_WINDOW_SECONDS: '3600',
-    ...(process.env.LOCAL_STACK_CAMPAIGNS_CODE_BATCH_MAX === 'off' ? {} : { CAMPAIGNS_CODE_BATCH_MAX: '5' }),
-    CAMPAIGNS_EXPORT_LINK_SECONDS: '20',
     ...(process.env.LOCAL_STACK_CAMPAIGNS_RISK_THRESHOLD === 'off' ? {} : { CAMPAIGNS_RISK_SIGNAL_THRESHOLD: '2' }),
     ...(process.env.LOCAL_STACK_CAMPAIGNS_APPEAL_WINDOW === 'off' ? {} : { CAMPAIGNS_RISK_APPEAL_WINDOW_SECONDS: '900' }),
     ...rewardPayer(testChain?.()),

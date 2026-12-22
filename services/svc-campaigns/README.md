@@ -6,6 +6,7 @@ Not built: reclaiming a bonus with its exact shortfall (J-campaigns-03's Later m
 ## API
 
 `ops.*` need `campaigns:ops` and a second factor; a different operator publishes or approves than created it (`campaigns.second_person_required`).
+The staff calls that watch or export a campaign, make voucher code batches, preview an earning rule, show the calendar and save rules left this service (project-state decision PR #5314). They wait in git at the tag `before-purge-2026-12-22`; their tables and rows stay.
 
 ## Rules
 
