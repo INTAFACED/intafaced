@@ -70,18 +70,6 @@ describe('where a chart says its orders and exits', () => {
   });
 });
 
-describe('an alert near the top of the chart', () => {
-  const guest = (y: number) => ({ id: 'alert', price: '970.0', words: '≥', y, held: false });
-  const spot = (y: number) => sceneOf([], yOf, room(), null, text, new Set(), [guest(y)]);
-
-  // Catches: an alert whose level lies under the chart's keys losing its tag, so a trader sees a line without its rule or no alert at all.
-  it('keeps its tag under the keys while its line stays at its own price', () => {
-    expect(spot(12).guests.get('alert')!.y).toBe(53);
-    expect(spot(12).levels.map(({ y, row }) => [y, row?.y])).toEqual([[12, 53]]);
-    expect(spot(-1).guests.size).toBe(0);
-  });
-});
-
 describe('a crowded chart', () => {
   // Catches: the count of the orders that found no row drawn over the tag of the lowest one that did, because nothing below the view had kept room for it.
   it('the count of the orders without a row stands clear of every tag in view', () => {

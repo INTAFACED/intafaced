@@ -234,18 +234,6 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  // Catches: an order started at a price on the chart that wipes the size the trader already typed; a blank size is a valid string, so no type or schema sees it.
-  it('a price with a blank size keeps the size already typed, in the unit it was typed in', async () => {
-    render();
-    type(ticketField('Size (BTC)'), '0.004');
-    await toTicket('sell', { price: '90010', size: '', review: false });
-    expect(chosenType()).toBe('limit');
-    expect(ticketField('Price').value).toBe('90010');
-    expect(ticketField('Size (BTC)').value).toBe('0.004');
-    expect(preview).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   it('Long and Short with the ladder’s size fill the side and size only: no review, nothing sent', async () => {
     render();
     await toTicket('sell', { size: '0.003' });

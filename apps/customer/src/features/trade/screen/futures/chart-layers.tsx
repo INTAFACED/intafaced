@@ -3,7 +3,6 @@ import type { VenueMarket, VenueUp } from '../../venue-api';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../../charts';
-import { ChartOrders } from './ChartOrders';
 import { ExitLines } from './ExitLines';
 import { withAcceptedMoves } from './accepted-moves';
 import { positionLines, restingLines } from './risk-strip';
@@ -40,40 +39,29 @@ export function chartLayersOf(
     .map((line) => chartLineOf(line, t, position, look.pnlUnit));
   const hasHandles = (line: ChartOrderLine) => !!owner && (line.kind === 'stop' || line.kind === 'target');
   const lines = drawn.filter((line) => !hasHandles(line));
-  const ordersDrawn = ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o)));
   return {
     orders: owner
       ? (host) => (
-          <>
-            <ExitLines
-              host={host}
-              entry={lines.find((line) => line.entry)?.entry}
-              market={shown}
-              owner={owner}
-              position={heldThere}
-              openOrders={ordersNow}
-              basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
-              breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
-              breakevenBusy={breakeven.busy}
-              breakevenNote={breakeven.noteAt('chart', shown.symbol)}
-              onChanged={reloadAccount}
-            />
-            <ChartOrders
-              market={shown}
-              markets={perps}
-              status={status}
-              owner={owner}
-              orders={ordersDrawn}
-              toTicket={toTicketOn(shown)}
-              focusSize={keys.focusSize}
-              onChanged={reloadAccount}
-            />
-          </>
+          <ExitLines
+            host={host}
+            entry={lines.find((line) => line.entry)?.entry}
+            market={shown}
+            owner={owner}
+            position={heldThere}
+            openOrders={ordersNow}
+            basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
+            breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
+            breakevenBusy={breakeven.busy}
+            breakevenNote={breakeven.noteAt('chart', shown.symbol)}
+            onChanged={reloadAccount}
+          />
         )
       : undefined,
     lines: lines.concat(
-      restingLines(shown.symbol, ordersDrawn).map((o) => ({
-        ...(o.order ? { order: o.order } : {}),
+      restingLines(
+        shown.symbol,
+        ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o))),
+      ).map((o) => ({
         price: o.price,
         side: o.side,
         size: o.size,

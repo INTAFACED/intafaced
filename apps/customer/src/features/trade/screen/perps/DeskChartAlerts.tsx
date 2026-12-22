@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Plus } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useSession } from '../../../session';
@@ -66,8 +66,6 @@ interface Listening {
 function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket }) {
   const { t } = deskAlertsCopy.useCopy();
   const key = useRef<HTMLSpanElement>(null);
-  const plus = useRef<HTMLButtonElement>(null);
-  const bell = useRef<HTMLButtonElement>(null);
   const price = useRef<string | null>(null);
   const rail = useTagRail();
   const [isHere] = useState(pointerIn);
@@ -91,14 +89,10 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     const quote = rail?.quoteLeft?.(param.point.y) ?? null;
     const plot = host.chart.timeScale().width?.() ?? 0;
     el.style.insetInlineEnd = `${quote === null ? scale : plot + scale - quote + BELL_GAP_PX}px`;
-    const name = (button: HTMLButtonElement | null, words: string) => {
-      button?.setAttribute('aria-label', words);
-      button?.setAttribute('title', words);
-    };
-    name(bell.current, t('Alert at', { price: displayAmount(at) }));
-    const start = rail?.orders?.start ?? null;
-    if (plus.current) plus.current.hidden = start === null;
-    if (start) name(plus.current, start.words(at));
+    const words = t('Alert at', { price: displayAmount(at) });
+    const button = el.firstElementChild;
+    button?.setAttribute('aria-label', words);
+    button?.setAttribute('title', words);
   };
   const latest = useRef(follow);
   latest.current = follow;
@@ -125,20 +119,6 @@ function PointerBell({ host, market }: { host: ChartHost; market: VenueMarket })
     ? createPortal(
         <span ref={key} hidden className="pda-at-pointer">
           <Button
-            ref={plus}
-            hidden
-            tone="bare"
-            className="pda-at-pointer-key"
-            tabIndex={-1}
-            data-testid="chart-order-at-pointer"
-            onClick={() => {
-              if (price.current) rail?.orders?.start?.at(price.current);
-            }}
-          >
-            <Plus size={14} aria-hidden />
-          </Button>
-          <Button
-            ref={bell}
             tone="bare"
             className="pda-at-pointer-key"
             tabIndex={-1}

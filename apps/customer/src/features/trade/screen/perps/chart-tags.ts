@@ -12,7 +12,6 @@ export type TagKind = 'stop' | 'target' | 'entry' | 'liquidation' | 'buy' | 'sel
 
 export interface ChartTag {
   id: string;
-  order?: string;
   kind: TagKind;
   tone: TagTone;
   rank: Rank;
@@ -71,8 +70,6 @@ function nameOf(line: ChartOrderLine, kind: TagKind, base: string, t: T): string
   return t(kind === 'buy' ? 'Name buy' : 'Name sell', { size, base });
 }
 
-export const orderTagId = (order: string) => `order:${order}`;
-
 export function tagsOf(lines: readonly ChartOrderLine[], foreign: readonly ForeignLine[], base: string, t: T): ChartTag[] {
   const seen = new Map<string, number>();
   const idOf = (kind: string) => {
@@ -84,7 +81,7 @@ export function tagsOf(lines: readonly ChartOrderLine[], foreign: readonly Forei
     const kind: TagKind = line.kind ?? (line.size === undefined ? 'line' : line.side);
     const role = kind === 'line' ? (line.title ?? '') : t(ROLE[kind]);
     return {
-      ...(line.order ? { id: orderTagId(line.order), order: line.order } : { id: idOf(kind) }),
+      id: idOf(kind),
       kind,
       tone: TONE[kind],
       rank: kind === 'buy' || kind === 'sell' ? RANK.order : kind === 'line' ? RANK.line : RANK[kind],

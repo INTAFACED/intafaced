@@ -14,7 +14,6 @@ for (const { width, height } of [
     const chart = page.locator('.pdc-main').first();
     const strip = chart.locator('.order-bar');
     await expect(strip).toBeVisible();
-    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/options-orders-${width}.png` });
     const tag = chart.locator('[data-testid="chart-tag"][aria-label*="61,167.08"]');
     await expect(tag).toBeVisible();
     await expect(tag).toHaveAttribute('data-at', /^(above|more)$/);

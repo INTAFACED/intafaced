@@ -173,11 +173,11 @@ export function sceneOf(
 
   const held = draft && inView.some(({ tag }) => tag.id === draft.id) ? draft.id : null;
   const free = inView.filter(({ tag }) => tag.id !== held);
-  const guestsInView = guests.filter((one): one is GuestLevel & { y: number } => one.y !== null && one.y >= 0 && one.y <= height);
+  const guestsInView = guests.filter((one): one is GuestLevel & { y: number } => one.y !== null && one.y >= top && one.y <= height);
   const byId = new Map(free.map((one) => [one.tag.id, one]));
   const levels: Level[] = [
     ...free.map(({ tag, y }) => ({ id: tag.id, y, rank: tag.rank, like: tag.kind })),
-    ...guestsInView.map((one) => ({ id: one.id, y: Math.max(one.y, top), rank: one.held ? RANK.held : RANK.line, like: one.id })),
+    ...guestsInView.map((one) => ({ id: one.id, y: one.y, rank: one.held ? RANK.held : RANK.line, like: one.id })),
   ];
   const chipRow = TAG_PX + ROW_GAP_PX;
   const beyond = [...above, ...below].filter(({ tag }) => tag.id !== draft?.id);

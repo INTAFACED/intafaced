@@ -55,7 +55,7 @@ describe('Place again in the desk’s Recent orders', () => {
     await act(async () => again('0xfeed')!.click());
     expect(market()).toBe('BTC-PERP');
     expect(box('perps-ticket-size').value).toBe('0.03');
-    expect(ticket().querySelector('[data-testid="venue-order-types"]')?.getAttribute('data-value')).toBe('market');
+    expect(ticket().querySelector('[data-testid="venue-order-types"] [role="combobox"]')?.textContent).toContain('Market');
     expect(box('perps-ticket-price').value).toBe('');
     expect(reviewKey()?.textContent).toBe('Review long');
     expect(mockState.venueCalls).toEqual([]);

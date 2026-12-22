@@ -28,8 +28,6 @@ const widths = (page) =>
     return { family, seen };
   });
 
-const FONT_ENGINE_ROUNDS_PX = 1.5;
-
 // Catches: a chart whose figures differ from the page's, or figures of uneven width, because a canvas cannot turn a font's features on; both draw without an error.
 test('desk at 1440: the page and the chart draw the same even figures, in Inter', async ({ page }) => {
   const asked = facesAsked(page);
@@ -38,9 +36,9 @@ test('desk at 1440: the page and the chart draw the same even figures, in Inter'
   const { family, seen } = await widths(page);
   expect(family).toMatch(/^"?Inter Desk/);
   const [price, ones, eights] = seen;
-  expect(Math.abs(price.page - 53.09), JSON.stringify(seen)).toBeLessThan(FONT_ENGINE_ROUNDS_PX);
+  expect(price.page).toBeCloseTo(53.09, 0);
   expect(ones.page).toBeCloseTo(eights.page, 1);
-  for (const { text, page: onPage, canvas } of seen) expect(Math.abs(canvas - onPage), text).toBeLessThan(FONT_ENGINE_ROUNDS_PX);
+  for (const { text, page: onPage, canvas } of seen) expect(canvas, text).toBeCloseTo(onPage, 1);
   expect(asked.filter((file) => FACE.test(file))).toHaveLength(1);
   const letters = asked.filter((file) => /manrope-latin|inter-latin/.test(file));
   expect(letters, 'no other face is drawn first, so no letter changes shape').toEqual([]);

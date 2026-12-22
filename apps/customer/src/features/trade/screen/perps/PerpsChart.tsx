@@ -1,4 +1,3 @@
-import { useOnDesk } from '../summit/on-desk';
 import { useSummit } from '../summit/summit-context';
 import { Fragment, memo, useContext, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -373,13 +372,12 @@ export function PerpsChart({
   const optionHeld = useSame(useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions));
   const held = layers.position;
   const inSummit = useSummit();
-  const onDesk = useOnDesk();
   const exits = useMemo(
     () =>
-      !onDesk || !layers.exits
+      !inSummit || !layers.exits
         ? NO_LINES
         : layers.exits.map((line) => ({ ...line, dashed: true, title: t(line.kind === 'stop' ? 'Mark stop' : 'Mark target') })),
-    [onDesk, layers.exits, t],
+    [inSummit, layers.exits, t],
   );
   const ownLines = useMemo(
     () =>
@@ -393,17 +391,17 @@ export function PerpsChart({
           ],
     [hideBalances, exits, layers.lines, layers.orderLines, symbol, protections.data, held, look, ft],
   );
-  const entryHandle = onDesk && !replaying && !!layers.orders && !!held && !leftOut.tags;
+  const entryHandle = inSummit && !replaying && !!layers.orders && !!held && !leftOut.tags;
   const chartLines = useMemo(
     () =>
       [...ownLines, ...(hideBalances ? NO_LINES : [...optionLines, ...optionHeld])]
         .map((line) => {
-          if (onDesk || !leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
+          if (inSummit || !leftOut.tags) return entryHandle && line.entry ? { ...line, axisOnly: true } : line;
           const side = t(line.side === 'buy' ? 'Side buy' : 'Side sell');
           return { ...line, title: line.entry?.side ?? (line.kind && line.kind !== 'entry' ? t(MARK_WORDS[line.kind]) : side) };
         })
         .concat(extremeLines),
-    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, onDesk, leftOut.tags, t],
+    [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, inSummit, leftOut.tags, t],
   );
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
@@ -413,7 +411,7 @@ export function PerpsChart({
   const firstRead = chart === null && candles.failure === null;
   const latest = chart?.[chart.length - 1];
   const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
-  useLatestLabel(onDesk ? null : host, {
+  useLatestLabel(inSummit ? null : host, {
     price: latest?.c,
     text: look.mainName ? `${symbol} ${latestText}` : latestText,
     shown: look.mainMarkers && look.mainPriceLabel,
@@ -521,7 +519,7 @@ export function PerpsChart({
               venueName={venueName}
               failure={candles.failure}
               reload={candles.reload}
-              offersRetry={onDesk}
+              offersRetry={inSummit}
             />
             {candles.failure ? null : <StatusBanner status={status} format={statusTime} />}
             {unoffered ? (
@@ -568,7 +566,6 @@ export function PerpsChart({
                     setHost(drawn);
                     onHost?.(drawn);
                   }}
-                  onDesk={onDesk}
                   symbol={symbol}
                   view={tier === 0 ? { ...switches, priceScale: false } : switches}
                   legendAt={readout}
@@ -626,7 +623,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {onDesk ? (
+              {inSummit ? (
                 <ChartTags
                   host={host}
                   rail={rail}
@@ -690,7 +687,7 @@ export function PerpsChart({
             {replayOpen && loaded !== null && loaded.length > 0 ? (
               <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
-            <TagRailContext.Provider value={onDesk ? rail : null}>
+            <TagRailContext.Provider value={inSummit ? rail : null}>
               <ChartTools
                 key={`tools:${symbol}`}
                 idPrefix={menuId}
@@ -706,7 +703,7 @@ export function PerpsChart({
                 small={tier < 2}
               />
               <Fragment key={`orders:${symbol}`}>
-                {layers.orders?.(chart !== null && chart.length > 0 && !replaying && (onDesk ? tier > 1 : !leftOut.tags) ? host : null)}
+                {layers.orders?.(chart !== null && chart.length > 0 && !replaying && (inSummit ? tier > 1 : !leftOut.tags) ? host : null)}
               </Fragment>
               <DeskChartAlerts
                 key={`alerts:${symbol}`}

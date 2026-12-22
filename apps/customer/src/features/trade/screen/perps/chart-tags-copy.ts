@@ -28,15 +28,8 @@ const en = {
   'Name draft': 'Draft, not sent: {price} {quote}',
   'Name drag': '{name}. Drag to move it.',
   'Name drag stop': '{name}. Drag out a stop.',
-  'Name drag order': '{name}. Drag to move it, press to change or cancel it.',
-  'Name press orders': '{name}. Press to change or cancel.',
-  'Name sending': 'Being sent: {price} {quote}',
-  'Tag sending': 'Sending',
-  'Cancel named': 'Cancel {name}',
   'Tags name': 'Orders and exits by price',
   'Drawing more': 'Colour and lock',
-  'Indicator settings': 'Settings for {name}',
-  'Indicators more': { one: '+{count} indicator', other: '+{count} indicators' },
 } as const;
 
 const es = {
@@ -67,15 +60,8 @@ const es = {
   'Name draft': 'Borrador, sin enviar: {price} {quote}',
   'Name drag': '{name}. Arrástralo para moverlo.',
   'Name drag stop': '{name}. Arrástralo para poner un stop.',
-  'Name drag order': '{name}. Arrástrala para moverla, púlsala para cambiarla o cancelarla.',
-  'Name press orders': '{name}. Pulsa para cambiar o cancelar.',
-  'Name sending': 'Enviando: {price} {quote}',
-  'Tag sending': 'Enviando',
-  'Cancel named': 'Cancelar {name}',
   'Tags name': 'Órdenes y salidas por precio',
   'Drawing more': 'Color y bloqueo',
-  'Indicator settings': 'Ajustes de {name}',
-  'Indicators more': { one: '+{count} indicador', other: '+{count} indicadores' },
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
@@ -106,15 +92,8 @@ const fr = {
   'Name draft': 'Brouillon, non envoyé : {price} {quote}',
   'Name drag': '{name}. Faites-le glisser pour le déplacer.',
   'Name drag stop': '{name}. Faites-le glisser pour placer un stop.',
-  'Name drag order': '{name}. Faites-le glisser pour le déplacer, appuyez pour le modifier ou l’annuler.',
-  'Name press orders': '{name}. Appuyez pour modifier ou annuler.',
-  'Name sending': 'Envoi en cours : {price} {quote}',
-  'Tag sending': 'Envoi',
-  'Cancel named': 'Annuler {name}',
   'Tags name': 'Ordres et sorties par prix',
   'Drawing more': 'Couleur et verrou',
-  'Indicator settings': 'Réglages de {name}',
-  'Indicators more': { one: '+{count} indicateur', other: '+{count} indicateurs' },
 } satisfies Record<keyof typeof en, CopyMessage>;
 
 export const chartTagsCopy = defineCopy('trade.perps.chart-tags', en, { es, fr });

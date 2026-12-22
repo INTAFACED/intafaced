@@ -1,6 +1,5 @@
 import { useBalance, useDeskView } from './desk-view';
-import { useCancelOne } from './cancel-one';
-import { restsOnVenue, WorkResting, type RestingWork } from './resting-work';
+import { useOrderDrop } from './order-drop';
 import { useSendReview } from '../../venue/use-send-review';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -41,6 +40,7 @@ import {
   OrdersTable,
   OutcomeLine,
   VENUE_POLL_MS,
+  heldKeys,
   heldTags,
   outcomeText,
   ReadBack,
@@ -54,7 +54,6 @@ import {
   ReadProblem,
   orderTypeWords,
 } from '../../venue/VenueKit';
-import { useDeskStatus } from '../../venue/VenueSession';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../venue/venue-fill-groups';
 import { closedPositionsOf, moneyUnit, type ClosedPosition } from './venue-history-logic';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
@@ -185,10 +184,31 @@ export function Blotter({
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
     () => only ?? (desk.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
+  const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const open = account.openOrders.data?.value ?? [];
   const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
-  const drop = useCancelOne({ owner, markets: perps, status, run, onDone: account.reload });
+  const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
+  const drop = useOrderDrop({
+    owner,
+    markets: perps,
+    send: async (order, terms) => {
+      const id = order.venueClientOrderId;
+      if (!id) return;
+      const key = keysHeld.get(id);
+      if (!key && (status.cancelsPerAction ?? 0) < 1) return;
+      const answer = await (
+        key
+          ? run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: key }, terms)
+          : run(
+              { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
+              { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), ...terms },
+            )
+      ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: id, nonce: null, cancel: true }));
+      setCancelResult({ order, answer });
+      account.reload();
+    },
+  });
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
@@ -321,7 +341,13 @@ export function Blotter({
               onCancel={drop.cancel}
             />
           )}
-          <OutcomeLine result={drop.last?.answer ?? null} owner={owner} onSession={drop.again} />
+          <OutcomeLine
+            result={cancelResult?.answer ?? null}
+            owner={owner}
+            onSession={() => {
+              if (cancelResult) drop.cancel(cancelResult.order);
+            }}
+          />
           <VenueDeadMan status={status} owner={owner} run={run} />
           <VenueCancelMany
             orders={open}
@@ -1232,7 +1258,12 @@ const MOST_NEEDED_FIRST = [
 const mostNeededFirst = <T,>(columns: readonly Column<T>[]): Column<T>[] =>
   columns.toSorted((a, b) => MOST_NEEDED_FIRST.indexOf(a.key) - MOST_NEEDED_FIRST.indexOf(b.key));
 
-export function RecentOrders(props: {
+export function RecentOrders({
+  owner,
+  fills,
+  panel,
+  past,
+}: {
   owner: string;
   fills: readonly VenueFill[] | null;
   panel?: BlotterDesk & {
@@ -1241,17 +1272,6 @@ export function RecentOrders(props: {
   };
   past?: { filter: HistoryFilter; at: HTMLElement | null };
 }) {
-  const status = useDeskStatus();
-  const docked = useAppProduct() === 'desktop';
-  if (!docked || !props.panel || !status) return <RecentOrdersList {...props} work={null} />;
-  return (
-    <WorkResting owner={props.owner} status={status}>
-      {(work) => <RecentOrdersList {...props} work={work} />}
-    </WorkResting>
-  );
-}
-
-function RecentOrdersList({ owner, fills, panel, past, work }: Parameters<typeof RecentOrders>[0] & { work: RestingWork | null }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
@@ -1396,15 +1416,14 @@ function RecentOrdersList({ owner, fills, panel, past, work }: Parameters<typeof
           cellMarks: () => ({ 'data-cell': 'time' }),
         }
       : { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => time(r.placedAt) },
-    ...(panel?.placeAgain || work
+    ...(panel?.placeAgain
       ? [
           {
             key: 'again',
             label: '',
             cell: (r: VenueOrderHistoryEntry) => {
-              if (work && restsOnVenue(r.order)) return work.keysOf(r.order);
               const fill = placeAgainFill(r.order);
-              const press = fill ? (panel?.placeAgain?.(r.order, fill) ?? null) : null;
+              const press = fill ? panel.placeAgain!(r.order, fill) : null;
               if (!press) return null;
               const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
               return (
@@ -1418,7 +1437,7 @@ function RecentOrdersList({ owner, fills, panel, past, work }: Parameters<typeof
                 </Button>
               );
             },
-            cellMarks: (r: VenueOrderHistoryEntry) => ({ 'data-cell': work && restsOnVenue(r.order) ? 'actions' : 'again' }),
+            cellMarks: () => ({ 'data-cell': 'again' }),
           },
         ]
       : []),
@@ -1450,7 +1469,6 @@ function RecentOrdersList({ owner, fills, panel, past, work }: Parameters<typeof
           ) : undefined
         }
       />
-      {work?.foot}
     </div>
   );
 }
