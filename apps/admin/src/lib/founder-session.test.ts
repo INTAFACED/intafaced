@@ -58,9 +58,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-// Catches: a founder console sign-in made for another address or key, changed on the way or carrying an extra field opening
-// here (founder-session.ts loses its bound address, its integrity check or its exact field list); every other console test
-// seals and opens with one address and one key, so it stays green.
 describe('the sealed founder cookie opens only where it was made', () => {
   const open = (sealed: string, overrides: Partial<AdminSessionConfig> = {}) =>
     openFounderSession(`${ADMIN_COOKIE}=${sealed}`, config(overrides), NOW);
@@ -73,16 +70,22 @@ describe('the sealed founder cookie opens only where it was made', () => {
     }
   };
 
+  // Catches: the cookie door refusing its own founder, so the refusals below would pass with nothing ever opening; no other test
+  // opens a sealed cookie by itself.
   it('opens the session it sealed', () => {
     expect(open(sealFounderSession(session(), config(), NOW))).toEqual(session());
   });
 
+  // Catches: the bound address dropped from both the seal and the opening, so a sign-in from another console opens here; every other
+  // console test seals and opens with one address and one key, so it stays green.
   it('refuses it at another address and under another key', () => {
     const sealed = sealFounderSession(session(), config(), NOW);
     expect(refusal(() => open(sealed, { origin: 'https://other.example.test' }))).toEqual(required);
     expect(refusal(() => open(sealed, { key: Buffer.alloc(32, 8) }))).toEqual(required);
   });
 
+  // Catches: the integrity check dropped (`decipher.final()`), so a changed cookie that still parses opens; the other tests send only
+  // strings that are no session at all.
   it('refuses one changed on the way, though it still reads as a session', () => {
     const bytes = Buffer.from(sealFounderSession(session(), config(), NOW), 'base64url');
     const at = 28 + JSON.stringify(session()).indexOf('refresh-token');
@@ -90,6 +93,8 @@ describe('the sealed founder cookie opens only where it was made', () => {
     expect(refusal(() => open(bytes.toString('base64url')))).toEqual(required);
   });
 
+  // Catches: the exact field list dropped, so a cookie may carry fields the console never wrote; the type is gone once the cookie
+  // is parsed, and no other test sends an extra field.
   it('refuses a well sealed session with a field of its own', () => {
     const iv = Buffer.alloc(12, 1);
     const cipher = createCipheriv('aes-256-gcm', config().key, iv);
