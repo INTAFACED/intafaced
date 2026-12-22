@@ -48,6 +48,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           API_BUDGET_WAIT_MIN: 61
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }} # `all` brings every walk back on pull requests (tooling/ci/journey-pick.mjs)
           WORKFLOW_YAML_DIR: ${{ runner.temp }}/workflow-yaml
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node tooling/ci/merge-seal.mjs

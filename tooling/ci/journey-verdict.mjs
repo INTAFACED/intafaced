@@ -28,7 +28,7 @@ export function stepLessLines(runTests) {
   return [
     `### Tests with no step title that failed or were skipped in this run: ${rows.length}`,
     '',
-    "They don't turn this verdict red on their own; the merge seal holds a pull request that changes their file until each passes or fails the same way on main.",
+    "They don't turn this verdict red on their own; the merge seal holds a pull request that waits for their file until each passes or fails the same way on main.",
     '',
     ...(rows.length ? rows : ['None.']),
     '',

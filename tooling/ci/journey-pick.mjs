@@ -1,37 +1,23 @@
 #!/usr/bin/env node
-// Which journeys a pull request runs before it merges: the critical flows its code reaches, the journeys whose tests it
-// changes, and the ones its title says it makes work. Everything else runs on main after the merge, which reverts what
-// breaks (project-state#5091).
+// Which browser walks a pull request runs before it merges: those of the critical flows it touches (critical-flows.mjs),
+// the ones it changes, and those of the steps its title says it makes work. Everything else runs on main after the
+// merge, which reverts what breaks (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back
+// on pull requests, and the mocked browser checks with them.
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { CRITICAL, flowsOf } from './critical-flows.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app/';
 export const JOURNEY_TEST = /^apps\/customer\/tests\/real-app\/(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
+const RECORDING = /^packages\/venue-hyperliquid\/recordings\/(J-[a-z-]+-\d+)-[a-z0-9-]+\.json$/;
+const FILES_MAX = 3000; // GitHub lists no more of a pull request's files
 export const journeyOf = (step) => String(step).split('#')[0];
 const journeyOfFile = (name) => JOURNEY_TEST.exec(JOURNEY_DIR + String(name).split('/').pop())?.[1] ?? null;
+export const everyWalk = () => process.env.PR_JOURNEYS === 'all';
 
-const SIGN_IN = ['J-identity-01', 'J-identity-02'];
-const MONEY = ['J-wallet-01', 'J-wallet-09', 'J-wallet-24', 'J-wallet-26', 'J-portfolio-01'];
-const TRADING = ['J-cex-spot-01', 'J-cex-spot-05', 'J-derivatives-01', 'J-derivatives-04', 'J-derivatives-33'];
-export const CRITICAL = [...SIGN_IN, ...MONEY, ...TRADING];
-
-const customer = (names) => `apps/customer/src/features/(?:${names})/`;
-const code = (names) => `(?:services|crates)/(?:${names})/`;
-const REACHES = [
-  [
-    CRITICAL,
-    `^(?:apps/customer/(?:src/(?:app|shared|data|main)|index\\.html|vite\\.config)|${customer('session|home')}|packages/|crates/service-kit/|${code('svc-edge|svc-identity|svc-ledger|svc-ws')}|pnpm-lock\\.yaml$|docker-compose|tooling/scripts/local-)`,
-  ],
-  [SIGN_IN, `^${customer('account|public')}`],
-  [MONEY, `^(?:${customer('money|pay|trade')}|${code('svc-pay|svc-protocol|svc-indexer|svc-trade|svc-market|trade-signer')})`],
-  [
-    TRADING,
-    `^(?:${customer('trade|charts|coin|watchlists')}|${code('svc-trade|svc-market|svc-execution|svc-matching|svc-protocol|trade-signer')})`,
-  ],
-].map(([journeys, source]) => ({ journeys, reaches: new RegExp(source) }));
-
-const NOT_RUN = /\.(?:md|test\.[cm]?[jt]sx?|spec\.[cm]?[jt]sx?|pw\.mjs)$|\/(?:tests?|__tests__|fixtures|stories|look-baselines)\//;
+// Documents, unit tests and tools: no walk runs them.
+export const NEVER_RUNS =
+  /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|fixtures|stories|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?:bench|beta|ci|codemod|lint|pay-sim|shots|t3|uiproof|vitest)\/)/;
 
 const STEPS =
   /\b(J-[a-z0-9]+(?:-[a-z0-9]+)*-\d+)((?:(?:\s*(?:,|&|\/|\band\b)\s*|\s*)#\d{1,2}(?!\d)(?:\s*(?:[-–—]|\bto\b)\s*#?\d{1,2}(?!\d))?)+)/gi;
@@ -50,24 +36,24 @@ export function claimedSteps({ title, body }) {
   return stepsIn(title).filter((step) => !left.has(step));
 }
 
-export function pickJourneys({ files, title = '', body = '' }) {
-  const out = new Set(claimedSteps({ title, body }).map(journeyOf));
-  for (const f of files) {
-    const own = JOURNEY_TEST.exec(f)?.[1];
-    if (own) out.add(own);
-    else if (!NOT_RUN.test(f)) for (const r of REACHES) if (r.reaches.test(f)) for (const j of r.journeys) out.add(j);
-  }
-  return [...out].sort();
+// The walk files to run, of the ones `here`. A change whose files could not be listed whole touches every critical flow.
+export function pickWalks({ files, title = '', body = '', here, every = everyWalk() }) {
+  const whole = files?.length > 0 && files.length < FILES_MAX;
+  if (every && !(whole && files.every((f) => NEVER_RUNS.test(f)))) return here;
+  const journeys = new Set((whole ? flowsOf(files) : CRITICAL).flatMap((flow) => flow.journeys));
+  for (const step of claimedSteps({ title, body })) journeys.add(journeyOf(step));
+  for (const f of files ?? []) journeys.add((JOURNEY_TEST.exec(f) ?? RECORDING.exec(f))?.[1]);
+  return here.filter((name) => journeys.has(journeyOfFile(name)) || files?.includes(JOURNEY_DIR + name));
 }
 
-export const journeyFiles = (journeys, root = fileURLToPath(new URL('../../', import.meta.url))) =>
-  readdirSync(root + JOURNEY_DIR).filter((f) => journeys.includes(journeyOfFile(f)));
+export const walksIn = (names) => names.filter((name) => name.endsWith('.pw.mjs')).sort();
 
-export const journeysRun = (names) => new Set([...names].map(journeyOfFile));
+// The journeys these walk files belong to; a walk of no journey stands for itself.
+export const journeysRun = (names) => new Set([...names].map((name) => journeyOfFile(name) ?? name));
 
-// `journey-pick.mjs <pull request as JSON> <changed files>`: the journey files to run, on one line.
+// `journey-pick.mjs <pull request as JSON> <changed files>`: the walk files to run, on one line.
 if (isEntry(import.meta.url)) {
   const [pull, files] = process.argv.slice(2, 4).map((f) => readFileSync(f, 'utf8'));
   const { title, body } = JSON.parse(pull);
-  console.log(journeyFiles(pickJourneys({ files: files.split('\n').filter(Boolean), title, body }), `${process.cwd()}/`).join(' '));
+  console.log(pickWalks({ files: files.split('\n').filter(Boolean), title, body, here: walksIn(readdirSync(JOURNEY_DIR)) }).join(' '));
 }

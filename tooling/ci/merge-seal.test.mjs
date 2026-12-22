@@ -3,6 +3,7 @@ import test from 'node:test';
 import { SHARD_COUNT } from './ci-affected.mjs';
 import {
   areas,
+  changedSince,
   editedEntries,
   judgeCi,
   judgeJourneys,
@@ -13,7 +14,9 @@ import {
   post,
   pureRevert,
   redsOnMain,
+  steplessReds,
 } from './merge-seal.mjs';
+import { readReport } from './journey-verdict.mjs';
 import { repairs } from './seal-repair.mjs';
 
 const done = { id: 1, status: 'completed' };
@@ -29,7 +32,7 @@ const BASE = [
   'Money browser checks',
   ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`),
 ].map((name) => job(name));
-const ci = (files, jobs) => judgeCi({ run: done, files, jobs }).state;
+const ci = (files, jobs, every = false) => judgeCi({ run: done, files, jobs, every }).state;
 
 // Catches: a commit whose CI is red, unfinished or never ran a job the change needs merging.
 test('CI: green only when every job the change needs ran and none is red', () => {
@@ -57,7 +60,13 @@ test('CI: green only when every job the change needs ran and none is red', () =>
   const shards = Array.from({ length: SHARD_COUNT }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT})`));
   const everything = [...BASE, ...shards, job('Rust'), job('Look gate / Look (1)'), job('Money rooms (1/4)')];
   assert.equal(ci(null, everything), 'pass', 'files that could not be listed need every job');
-  assert.equal(ci(null, everything.slice(0, -1)), 'fail');
+  // Catches: the mocked browser checks missing on a pull request while the owner's switch asks for every walk.
+  const screen = ['packages/ui/src/theme.ts'];
+  const noRooms = everything.slice(0, -1);
+  assert.equal(ci(screen, noRooms), 'pass', 'they run on main');
+  assert.equal(ci(screen, noRooms, true), 'fail');
+  assert.equal(ci(null, noRooms, true), 'fail');
+  assert.equal(ci(screen, everything, true), 'pass');
   assert.equal(
     ci(
       null,
@@ -96,15 +105,20 @@ test('the review: a FAIL stands, and a change to the checks, the screens or a jo
 });
 
 // Catches: a change that breaks a critical journey, or claims a step that doesn't pass, merging.
-test('the journeys: no step it breaks, none left out, and each step the title claims passes', () => {
-  const picked = ['J-wallet-01'];
-  const report = (states, ran = ['J-wallet-01.pw.mjs']) => ({ states, ran });
+test('the walks: no step it breaks, none left out, and each step the title claims passes', () => {
+  const picked = ['J-wallet-01.pw.mjs'];
+  const report = (states, ran = picked) => ({ states, ran });
   const red = (step, over = {}) => ({ step, why: 'failed', kind: 'failed', money: false, ...over });
   const judged = (over) => judgeJourneys({ picked, claimed: [], run: done, report: report({}), red: [], ...over }).state;
   assert.equal(judged({}), 'pass');
   assert.equal(judged({ run: null }), 'wait');
   assert.equal(judged({ report: null }), 'fail');
-  assert.equal(judged({ report: report({}, ['J-home-ia-01.pw.mjs']) }), 'fail', 'a journey it needs never ran');
+  assert.equal(
+    judged({ report: report({}, ['J-wallet-01-custodial.pw.mjs']) }),
+    'fail',
+    'a walk it needs never ran, though its journey did',
+  );
+  assert.equal(judged({ picked: [], claimed: ['J-wallet-01#2'] }), 'fail', 'it claims a step no walk tests');
   assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'failed' }) }), 'fail');
   assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'passed' }) }), 'pass');
   assert.equal(judged({ red: [red('J-wallet-01#1')] }), 'fail');
@@ -119,7 +133,7 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
   const aside = new Set(['J-wallet-01#1']);
   assert.equal(judged({ red: [red('J-wallet-01#1')], aside }), 'pass');
   assert.equal(judged({ red: [red('J-wallet-01#1', { money: true })], aside }), 'fail', 'a money step is never set aside');
-  assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(picked) }), 'fail', 'it changes that very test');
+  assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(['J-wallet-01']) }), 'fail', 'it changes that very test');
   const entry = { step: 'J-wallet-01#1', state: 'unbuilt', money: false };
   for (const [mine, theirs] of [
     [[entry], []],
@@ -130,6 +144,24 @@ test('the journeys: no step it breaks, none left out, and each step the title cl
     assert.equal(judged({ red: [one], edited, aside, mainRed: main('failed') }), 'fail', 'it edits the entry of that very step');
   }
   assert.equal(editedEntries({ steps: [entry] }, { steps: [{ ...entry }] }).size, 0);
+});
+
+// Catches: a money walk whose tests carry no step number failing unseen, because the verdict on steps never reads them.
+test('a failing test without a step number holds the change, unless main fails it the same way', () => {
+  const file = 'J-wallet-01-custodial.pw.mjs';
+  const read = (status) =>
+    readReport({
+      suites: [{ file, specs: [{ title: 'the pickers match', file, tests: [{ status, results: [{ error: { message: 'no' } }] }] }] }],
+    });
+  const reds = (status) => steplessReds(read(status), [file]);
+  const judged = (mine, mains) =>
+    judgeJourneys({ picked: [file], claimed: [], run: done, report: read(mine), red: reds(mine), mainRed: redsOnMain(reds(mains)) }).state;
+  assert.equal(judged('expected', 'expected'), 'pass');
+  assert.equal(judged('unexpected', 'expected'), 'fail');
+  assert.equal(judged('skipped', 'expected'), 'fail');
+  assert.equal(judged('unexpected', 'unexpected'), 'pass');
+  assert.equal(judged('unexpected', 'skipped'), 'fail');
+  assert.deepEqual(steplessReds(read('unexpected'), ['J-wallet-01.pw.mjs']), [], 'a walk it does not wait for');
 });
 
 // Catches: a pull request that breaks a step merging because a later main broke it too, or because main lost a shard.
@@ -153,7 +185,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
       journeys: new Set(['J-wallet-01']),
       io: {
         get: async () => ({ workflow_runs: ids.sort((a, b) => b - a).map(run) }),
-        compare: async (sha) => ({ status: held.includes(Number(sha.slice(1))) ? 'ahead' : 'diverged' }),
+        holds: async (_, sha) => held.includes(Number(sha.slice(1))),
       },
       download: (_, id, name) => (name === 'report.json' ? reports[id] : null),
     });
@@ -178,11 +210,23 @@ test('main moved: only a move in the code the change touches holds it', async ()
   assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail');
   assert.equal(await judged(mine, main('crates/svc-pay/src/b.rs')), 'fail', 'the same service in Rust');
   assert.equal(await judged(mine, main('services/svc-trade/src/b.ts')), 'pass');
-  assert.equal(
-    await judged(mine, async () => ({ ahead_by: 400, files: Array(300).fill({ filename: 'docs/a.md' }) })),
-    'fail',
-    'a cut-off compare',
-  );
+  // GitHub cuts the list at 300 files. The whole trees then say what moved, or the change is not judged at all.
+  const cut = (moved, truncated = false) => ({
+    repo: 'o/r',
+    base: 'h',
+    head: 'main',
+    get: async (path) => {
+      if (path.includes('/compare/'))
+        return { ahead_by: 2, files: Array(300).fill({ filename: 'docs/a.md' }), merge_base_commit: { sha: 'old' } };
+      const blob = (name, sha) => ({ type: 'blob', mode: '100644', path: name, sha });
+      const same = [{ type: 'tree', path: 'services', sha: path }, blob('services/svc-pay/src/a.ts', '1')];
+      return { truncated, tree: [...same, ...moved.map((name) => blob(name, path.includes('/main?') ? '2' : '1'))] };
+    },
+  });
+  const big = (...args) => judged(mine, () => changedSince(cut(...args)));
+  assert.equal(await big(['services/svc-trade/src/b.ts']), 'pass', 'a big clean-up elsewhere');
+  assert.equal(await big(['services/svc-pay/src/b.ts']), 'fail', 'a big clean-up here too');
+  await assert.rejects(big(['services/svc-trade/src/b.ts'], true), /could not be listed whole/);
   assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
   assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
 });

@@ -1,5 +1,5 @@
 # Runs the owner's journeys in the real app on a local stack with TEST funds: every journey on main after a merge and each
-# night, and on a pull request the critical ones it reaches (tooling/ci/journey-pick.mjs). The verdict judges each step.
+# night, and on a pull request those of the critical flows it touches (tooling/ci/journey-pick.mjs). The verdict judges each step.
 name: Real-app journeys
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Real-app journeys by hand, {0}', github.ref != 'refs/heads/main' && inputs.journeys != '' && inputs.journeys || 'full') || '' }}
 
@@ -93,6 +93,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          PR_JOURNEYS: ${{ vars.PR_JOURNEYS }}
         run: |
           set -euo pipefail
           mode=run target=
@@ -105,7 +106,8 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pull.json"
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt"
             pick=.base/tooling/ci/journey-pick.mjs
-            [ -f "$pick" ] || pick=tooling/ci/journey-pick.mjs # only the pull request that brings the picker to main
+            # Only the pull request that brings the picker to main: its own copy, and an empty list, which is every critical flow.
+            [ -f "$pick" ] || { pick=tooling/ci/journey-pick.mjs; : > "$RUNNER_TEMP/changed.txt"; }
             target=$(node "$pick" "$RUNNER_TEMP/pull.json" "$RUNNER_TEMP/changed.txt")
             [ -n "$target" ] || mode=none
           fi
@@ -666,7 +668,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/journeys"
           echo '{"suites":[],"errors":[],"stats":{"expected":0,"unexpected":0}}' > "$RUNNER_TEMP/journeys/report.json"
-          echo "Nothing to run: this pull request reaches no critical journey (tooling/ci/journey-pick.mjs). Main runs every journey after the merge." >> "$GITHUB_STEP_SUMMARY"
+          echo "Nothing to run: this pull request touches no critical flow (tooling/ci/critical-flows.mjs). Main runs every walk after the merge." >> "$GITHUB_STEP_SUMMARY"
       - name: Install
         if: env.NOTHING != 'true'
         run: pnpm install --frozen-lockfile

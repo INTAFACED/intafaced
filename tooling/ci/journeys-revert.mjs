@@ -11,6 +11,7 @@ import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
 import { BASELINE_PATH, moneyGuardAt } from './journey-verdict.mjs';
 import { nightSteps } from './night-tests.mjs';
+import { NEVER_RUNS } from './journey-pick.mjs';
 import { budgetLine, isBudgetResponse } from './api-budget.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
@@ -117,9 +118,6 @@ export function parseSteps(text) {
   if (bad.length) throw new Error(`not a journey step (J-x-01#2): ${bad.join(', ')}`);
   return steps.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
-
-const NEVER_RUNS =
-  /\.md$|\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:__tests__|fixtures|stories|look-baselines)\/|^(?:(?:docs|garden|\.claude|\.githooks)\/|tooling\/(?:bench|beta|ci|codemod|lint|pay-sim|shots|t3|uiproof|vitest)\/)/;
 
 // Can this commit have broken these journeys? Yes when it changed anything the running app is made of, one of the
 // journeys' own files or the setup they share. No when all it changed is documents, unit tests, tools or other journeys.
