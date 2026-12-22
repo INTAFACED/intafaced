@@ -51,6 +51,7 @@ import { NextStep, NextSteps } from './NextStep';
 import { useRecentActivityLimit } from './recent-activity-limit';
 import {
   ConnectCard,
+  ConnectKeys,
   StandingFigure,
   StandingScope,
   StandingSpendable,
@@ -543,7 +544,9 @@ function HomeFace({
             )}
           </section>
           {shows('work') ? <WorkListView hidden={hideBalances} onShown={setNeedsYou} read={work} /> : null}
-          {started.show && !(desktop && setup) ? <GetStarted steps={started.steps} onHide={started.hide} main /> : null}
+          {started.show && !(desktop && setup) ? (
+            <GetStarted steps={started.steps} onHide={started.hide} connect={next.connect ? <ConnectKeys variant="lime" /> : null} main />
+          ) : null}
           {customise}
         </div>
       );
@@ -694,7 +697,9 @@ function HomeFace({
                   ? {
                       refused,
                       arrival: fresh && arriving ? <Arrival item={arriving} /> : null,
-                      steps: started.show ? <GetStarted steps={started.steps} onHide={started.hide} main moving={busiest} /> : null,
+                      steps: started.show ? (
+                        <GetStarted steps={started.steps} onHide={started.hide} connect={null} main moving={busiest} />
+                      ) : null,
                       positions: fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />,
                     }
                   : null
