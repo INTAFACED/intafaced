@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
-import { GET as warehouseGet, POST as warehousePost } from './analytics/warehouse/route.js';
 import { GET as killSwitchGet, POST as killSwitchPost } from './kill-switch/route.js';
 import { GET as ledgerFreezeGet, POST as ledgerFreezePost } from './ledger-freeze/route.js';
 import { GET as ledgerLookupGet } from './ledger-lookup/route.js';
@@ -11,10 +10,6 @@ import { GET as payOpsTransferGet } from './pay-ops/transfer/route.js';
 import { GET as payOpsPageGet } from './pay-ops/page/route.js';
 import { GET as p2pOpsGet } from './p2p-ops/route.js';
 import { GET as p2pRulingGet, POST as p2pRulingPost } from './p2p-ops/ruling/route.js';
-import { GET as academyOpsGet, POST as academyOpsPost } from './academy-ops/route.js';
-import { GET as moreOpsGet, POST as moreOpsPost } from './more-ops/route.js';
-import { GET as protocolOpsGet, POST as protocolOpsPost } from './protocol-ops/route.js';
-import { POST as protocolOpsReasonCodesPost } from './protocol-ops/reason-codes/route.js';
 import { GET as custodyOpsGet, POST as custodyOpsPost } from './custody-ops/route.js';
 import { GET as identityKeysGet, POST as identityKeysPost } from './identity-ops/keys/route.js';
 import { GET as identityOauthGet, POST as identityOauthPost } from './identity-ops/oauth/route.js';
@@ -37,8 +32,6 @@ const USER_ID = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date(TEST_NOW_MS);
 
 const routes = [
-  ['GET /api/analytics/warehouse', warehouseGet, 'GET'],
-  ['POST /api/analytics/warehouse', warehousePost, 'POST'],
   ['GET /api/kill-switch', killSwitchGet, 'GET'],
   ['POST /api/kill-switch', killSwitchPost, 'POST'],
   ['GET /api/ledger-freeze', ledgerFreezeGet, 'GET'],
@@ -54,13 +47,6 @@ const routes = [
   ['GET /api/p2p-ops', p2pOpsGet, 'GET'],
   ['GET /api/p2p-ops/ruling', p2pRulingGet, 'GET'],
   ['POST /api/p2p-ops/ruling', p2pRulingPost, 'POST'],
-  ['GET /api/academy-ops', academyOpsGet, 'GET'],
-  ['POST /api/academy-ops', academyOpsPost, 'POST'],
-  ['GET /api/more-ops', moreOpsGet, 'GET'],
-  ['POST /api/more-ops', moreOpsPost, 'POST'],
-  ['GET /api/protocol-ops', protocolOpsGet, 'GET'],
-  ['POST /api/protocol-ops', protocolOpsPost, 'POST'],
-  ['POST /api/protocol-ops/reason-codes', protocolOpsReasonCodesPost, 'POST'],
   ['GET /api/custody-ops', custodyOpsGet, 'GET'],
   ['POST /api/custody-ops', custodyOpsPost, 'POST'],
   ['GET /api/identity-ops/keys', identityKeysGet, 'GET'],

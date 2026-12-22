@@ -146,7 +146,7 @@ function setValue(env, key) {
  * @param {Record<string, unknown>} [env]
  * @returns {{ ok: boolean, maxAge: number, includeSubDomains: boolean, issues: { code: string, variable: string }[] }}
  */
-export function hstsSettings(env = process.env) {
+function hstsSettings(env = process.env) {
   /** @type {{ code: string, variable: string }[]} */
   const issues = [];
   let maxAge = HSTS_DEFAULT_MAX_AGE_SECONDS;

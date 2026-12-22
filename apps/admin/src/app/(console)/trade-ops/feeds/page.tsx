@@ -15,7 +15,7 @@ export default async function FeedsPage() {
   return (
     <DeskPage
       title="Market feeds"
-      description="Each market's candle stream: the newest candle tick, its age, and whether it is past the owner's delayed or stale age. Open a market for its candle gaps and feed event journal."
+      description="Each market's candle stream: the newest candle tick, its age, and whether it is past the owner's delayed or stale age."
       asOf={read.asOf}
       state={read.kind === 'ok' ? 'live' : read.kind === 'unknown' ? 'unknown' : 'refused'}
       stateReason={read.kind === 'ok' ? undefined : read.kind === 'unknown' ? read.message : read.code}
