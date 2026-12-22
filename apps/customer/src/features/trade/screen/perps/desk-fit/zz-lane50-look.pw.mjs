@@ -108,13 +108,13 @@ for (const [name, width, height] of [['phone', 390, 844], ['phone-wide', 844, 39
       await routeOwnerSignedReview(page);
     });
     await settled(page);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(5000);
     const snap = (as) => page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/l50-${name}-${as}.png`, fullPage: true });
     await snap('first');
     for (const one of ['Order', 'Positions', 'Markets'])
       await attempt(`part ${one}`, async () => {
         await page.getByRole('button', { name: one, exact: true }).or(page.getByRole('link', { name: one, exact: true })).first().click();
-        await page.waitForTimeout(900);
+        await page.waitForTimeout(5000);
         await snap(`part-${one.toLowerCase()}`);
       });
     const names = await page.getByRole('tab').allInnerTexts();
@@ -122,7 +122,7 @@ for (const [name, width, height] of [['phone', 390, 844], ['phone-wide', 844, 39
     for (const one of [...new Set(names.map((n) => n.trim()).filter(Boolean))].slice(0, 10))
       await attempt(`tab ${one}`, async () => {
         await page.getByRole('tab', { name: one, exact: true }).first().click();
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(5000);
         await snap(one.toLowerCase().replace(/\W+/g, '-'));
       });
   });
