@@ -45,7 +45,7 @@ const market: DeskMarket = {
 const settings = () => deskSettingsValueSchema.parse(kept['trade.desk.settings']!.value);
 const sets = () => chartTemplatesValueSchema.parse(kept['charts.templates']!.value).templates;
 
-function Chart({ id }: { id: string }) {
+function Chart({ id, shown = true }: { id: string; shown?: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
   const own = useRef({ id, claim: () => ({ id }) });
   return (
@@ -57,7 +57,7 @@ function Chart({ id }: { id: string }) {
       market={market}
       markets={[market]}
       interval="1h"
-      open={{ id: 'studies', at: {} }}
+      open={shown ? { id: 'studies', at: {} } : null}
       onClose={() => undefined}
       own={own.current}
     />
@@ -67,6 +67,17 @@ function Desk({ chart }: { chart: string }) {
   return (
     <DeskSettingsProvider value={useDeskSettings()}>
       <Chart key={chart} id={chart} />
+    </DeskSettingsProvider>
+  );
+}
+function Pair({ menuOn }: { menuOn: string }) {
+  return (
+    <DeskSettingsProvider value={useDeskSettings()}>
+      {['first-1', 'second-1'].map((id) => (
+        <div key={id} data-side={id}>
+          <Chart id={id} shown={menuOn === id} />
+        </div>
+      ))}
     </DeskSettingsProvider>
   );
 }
@@ -139,6 +150,27 @@ describe('a named set of indicators', () => {
     await press(button('Undo'));
     expect(names()).toEqual([]);
     expect(settings().chart?.panels?.['first-1']?.studies?.studies.map((study) => study.kind)).toEqual(['rsi']);
+  });
+
+  it('saved on one chart, is in the menu of a chart already open beside it, with no reload', async () => {
+    kept['trade.desk.settings'] = { version: 1, value: { chart: { panels: { 'first-1': { studies: RSI } } } } };
+    const sideBySide = (menuOn: string) =>
+      act(async () =>
+        root.render(
+          <TestSessionProvider value={session}>
+            <Pair menuOn={menuOn} />
+          </TestSessionProvider>,
+        ),
+      );
+    const inMenu = () => document.querySelectorAll('[data-side="second-1"] [data-set="TEST scalp"]').length;
+    await sideBySide('first-1');
+    await press(button('Save these as a set'));
+    await type('Name this set', 'TEST scalp');
+    await press(button('Save'));
+    expect(sets()).toHaveLength(1);
+    expect(inMenu()).toBe(0);
+    await sideBySide('second-1');
+    expect(inMenu()).toBe(1);
   });
 
   it('asks before it saves over a set of the same name', async () => {
