@@ -1178,18 +1178,6 @@
 .lt-table[data-resizable] thead th {
   position: relative;
 }
-.lt-col-grip {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  inline-size: 0.328125rem;
-  cursor: col-resize;
-  touch-action: none;
-}
-.lt-col-grip:hover,
-.lt-col-grip:focus-visible {
-  background: var(--lit-line-strong);
-}
 
 /* ---- charts drawings: a price alert's handle on the chart, on its line, dotted, dragged to a new level ---- */
 /* On its line from the inline start, clear of the line titles the chart draws by its price axis; a room sets `x` past
@@ -1204,24 +1192,7 @@
 }
 
 /* ---- charts widget: a drawn chart's stage (ChartStack, its plot host and the legend over it) ---- */
-/* The stack fills its cell: the stage takes the room its add-ons (a studies bar, a drawings dock) leave below it. */
-.lt-chart-stack {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  inline-size: 100%;
-  block-size: 100%;
-}
-/* Inside a canvas region, the stack keeps the canvas's own floor, so the stage grows to fill it. */
-.lt-canvas > .lt-chart-stack {
-  min-block-size: inherit;
-}
 /* A floor, so add-ons below can never crush the plot to a few pixels. */
-.lt-chart-stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-block-size: 14.21875rem;
-}
 .lt-chart-host {
   position: absolute;
   inset: 0;
@@ -1229,36 +1200,6 @@
 .lt-chart-host:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: -2px;
-}
-/* The hovered bar's values, over the plot's start corner, on the panel's own colour so a candle under it never takes
-   its contrast; the pointer goes through to the chart. */
-.lt-chart-legend {
-  position: absolute;
-  inset-block-start: 0.328125rem;
-  inset-inline-start: 0.4375rem;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4375rem;
-  padding-block: 0.109375rem;
-  padding-inline: 0.328125rem;
-  border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg);
-  pointer-events: none;
-  color: var(--lit-text-2);
-  font-family: var(--lit-font-mono);
-  font-size: var(--lit-type-micro-size);
-}
-.lt-chart-legend b {
-  font-weight: 500;
-  color: var(--lit-text-1);
-}
-/* The chart's attribution: a link on its own line under the plot, outside the plot's image, always shown. */
-.lt-link.lt-chart-attribution {
-  flex: none;
-  align-self: flex-start;
-  margin-block-start: 0.21875rem;
-  font-size: var(--lit-type-micro-size);
 }
 
 /* ---- charts widget: a menu item drawn as a plain button (a list of choices inside a popover, role menuitem) ---- */
@@ -3156,28 +3097,7 @@ button.lt-book-last-price {
     transform: none;
   }
 }
-/* The two panels of an auth page: the form, and the stage beside it (the hero object, the value line, three facts). */
-.lt-auth-panel,
-.lt-auth-stage {
-  padding: clamp(1.09375rem, 2.4vw, 2.1875rem);
-  gap: 0.875rem;
-}
-.lt-auth-panel {
-  max-inline-size: 35rem;
-  inline-size: 100%;
-  justify-self: center;
-}
-.lt-auth-stage {
-  align-content: center;
-  position: sticky;
-  inset-block-start: 1.09375rem;
-}
 /* On a phone the stage's three facts stack, one per line, instead of two and an orphan. */
-@media (max-width: 37.4375rem) {
-  .lt-auth-stage .lt-tile-row[data-min] {
-    grid-template-columns: 1fr;
-  }
-}
 /* An auth page whose stage comes first on a computer; on a phone the form stays first (it is first in the page). */
 @container lt-page (min-width: 56rem) {
   .lt-page-grid[data-stage='start'] {
@@ -3189,32 +3109,6 @@ button.lt-book-last-price {
   .lt-page-grid[data-stage='start'] > .lt-page-col:last-child {
     order: -1;
   }
-  .lt-page-grid[data-stage='start'] .lt-auth-panel {
-    max-inline-size: none;
-  }
-  .lt-page-grid[data-stage='start'] .lt-auth-stage {
-    position: relative;
-    inset-block-start: 0;
-  }
-}
-/* "or" between a form's own button and its other ways in: a hairline each side of the word. */
-.lt-auth-or {
-  display: flex;
-  align-items: center;
-  gap: 0.65625rem;
-  margin: 0;
-  color: var(--lit-text-3);
-  font-size: var(--lit-type-label-size);
-}
-.lt-auth-or::before,
-.lt-auth-or::after {
-  content: '';
-  flex: 1;
-  border-block-start: 1px solid var(--lit-line);
-}
-.lt-auth-foot {
-  margin: 0;
-  text-align: center;
 }
 
 /* Room densities (issue 12064). A room never restyles a kit part from its own CSS (look-drift rule 5): it sets one of

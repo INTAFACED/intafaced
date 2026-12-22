@@ -1,8 +1,10 @@
 # svc-trade
 
-Listings, the order lifecycle and fees (§5.2); no matching, no balances.
+Listings, the order lifecycle and fees; no matching, no balances.
 
-## The one thing that matters
+## Where an order goes
+
+At launch every customer order goes through the user-venue door (below) to the person's own account on an outside venue, with no hold in our ledger. The rest of this section, the matching events and the hold recipes are for our own book, which runs only with `LEDGER_CUSTODY_LAYER=on`.
 
 Every order reaching svc-matching must already be funded: `ledger.post(orderHold)` comes before engine submission. Crash order, do not reorder: intent row before the hold; a submit transport failure keeps the hold and recovery is a cancel; fill row before the `tradeFill` post; release posts before the terminal status.
 
@@ -14,7 +16,7 @@ Amounts are decimal strings.
 - Blank `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` refuses `trade.cancel_all_after_unset`. Batch cancel is per item, never atomic.
 - Futures: `linear` only; blank pre-market params refuse `trade.premarket_params_unset`; `admin.*` writes need `admin:write` and a second operator's `approvalId`.
 - Derivatives access (D-account-07): no agreement, quiz or ADL gate an open or copy (owner decision 2026-10-27, until launch prep).
-- Charts owner values (C-ops-04, LD-14): blank is `null`; `staleAgeSeconds` is the owner's (row d115). Migration `0098_chart_owner_values.down.sql` drops both tables.
+- Charts owner values (C-ops-04, LD-14): blank is `null`; `staleAgeSeconds` is the owner's (row d115).
 - Fee versions (`admin.fees.set`, two-person): an order keeps the version in force when placed.
 
 ### User-venue door (B1)
@@ -37,12 +39,12 @@ Recipes `orderHold`, `tradeFill`, `orderHoldRelease`, keyed `order.hold:<orderId
 
 - Reconcile, candle, mark pump and futures jobs and `TRADE_OPERATOR_SWEEP_ENABLED` are OFF by default; enable on one process. `admin.orders.bust` spends its approval then refuses `trade_bust_recipe_missing`.
 - Blank `admin.fundingParams` refuses `trade.funding_rate_unset`.
-- `TRADE_SPOT_ENABLED=false` refuses new orders only; unset is on only with `LEDGER_CUSTODY_LAYER=on` (OWNER 288). Futures (`TRADE_FUTURES_ENABLED`) is separate; leverage and margin defaults are owner-only (§8 item 8); funding is the owner's (docs/adr/2026-08-05-futures-risk-and-mark-law.md); `TRADE_FUTURES_PROFIT_SOURCE` has no default (docs/adr/2026-10-20-futures-matched-traders.md).
+- `TRADE_SPOT_ENABLED=false` refuses new orders only; unset is on only with `LEDGER_CUSTODY_LAYER=on` (OWNER 288). Futures (`TRADE_FUTURES_ENABLED`) is separate; leverage and margin defaults are owner-only; funding is the owner's (docs/adr/2026-08-05-futures-risk-and-mark-law.md); `TRADE_FUTURES_PROFIT_SOURCE` has no default (docs/adr/2026-10-20-futures-matched-traders.md).
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk; it never confiscates a hold.
 - An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary orders. An algo fee or a default participation rate is the owner's.
-- Stop and take-profit orders refuse `trade.order_type_unsupported` (SOCKET §13).
+- On our own book, stop and take-profit orders refuse `trade.order_type_unsupported`.
 - Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes (D26-P0-15). The list comes from the owner and counsel; never infer one from KYC tier, IP, `INTAFACED_SANCTIONS_REGIONS` or the jurisdiction matrix.
-- Founder restrictions need migration `0048_account_controls.sql`; `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
+- `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
 - Notices from a person's own accounts: the venue balance watch publishes `intafaced.trade.venue_order.filled` once per fill of their own venue order (spot or perpetual; not for fills already there at its first read), and the wallet watch publishes `intafaced.trade.wallet_arrival.confirmed` once per token transfer into the wallet that signs for their venue account. The wallet watch needs all four `TRADE_WALLET_WATCH_*` owner values (RPC URL, chain id, `ASSET:0xtoken:decimals` list, confirmations); all blank logs `trade.wallet_watch_unset` and watches nothing, some blank refuses boot. It starts at the chain head it first reads, so a transfer from before then, or while the service was down, sends no notice. It reads only; it holds no funds and posts nothing.
 - Posting freeze: 400 `posting_frozen` before the engine, 503 `trade.settlement_pending` after (read the order before resending).

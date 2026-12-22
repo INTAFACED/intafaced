@@ -13,24 +13,7 @@ export interface FounderCallContext {
   readonly config: AdminSessionConfig;
 }
 
-export type DeskModule =
-  | 'identity'
-  | 'trade'
-  | 'pay'
-  | 'support'
-  | 'notify'
-  | 'bank'
-  | 'p2p'
-  | 'academy'
-  | 'market'
-  | 'agents'
-  | 'quant'
-  | 'mining'
-  | 'token'
-  | 'protocol'
-  | 'indexer'
-  | 'dex'
-  | 'campaigns';
+export type DeskModule = 'identity' | 'trade' | 'pay' | 'support' | 'notify' | 'bank' | 'p2p' | 'agents';
 
 export type CallModule = DeskModule | 'ops';
 

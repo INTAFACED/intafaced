@@ -1,6 +1,6 @@
 # ADR: our own chain, and what may cross to it
 
-Decision owner: Nitro. Decided 2026-09-03, amended 2026-10-13. None of this is built: there is no `svc-chain`, `svc-bridge` or Predict service. P1 got its GO on 2026-10-13 and was parked on 2026-11-06 until the core journeys pass (OWNER 183, [`../ROADMAP.md`](../ROADMAP.md)).
+Decision owner: Nitro. Decided 2026-09-03, amended 2026-10-13. None of this is built: there is no `svc-chain`, `svc-bridge` or Predict service. P1 got its GO on 2026-10-13 and was parked on 2026-11-06 until the core journeys pass (OWNER 183).
 
 - The house book does not move onto Base, HyperEVM, HIP-3 or a new L1, L2 or L3. Banned until Nitro names them: HIP-3, HyperEVM as our protocol's home, an extra L3.
 - A testnet is labelled not mainnet, and Base is never called our chain.

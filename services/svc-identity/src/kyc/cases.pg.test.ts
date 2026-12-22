@@ -221,6 +221,24 @@ if (!available) {
       expect(bus.emitted('kycSubmitted')).toHaveLength(0);
     });
 
+    // Catches: an identity check is stored as approved or rejected with nobody answerable for it; the refusal is a CHECK only the database holds.
+    it('a decision is stored only with the person who made it and the time they made it', async () => {
+      const refusal = { code: '23514', constraint_name: 'kyc_reviewed_by_ck' };
+      const userId = await person();
+      const [open] = await db.sql<Array<{ id: string }>>`
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status) VALUES (${userId}, 'full', 'DE', 'pending') RETURNING id`;
+      const decide = (status: 'approved' | 'rejected', at: Date | null, by: string | null) =>
+        db.sql`UPDATE kyc_records SET status = ${status}, reviewed_at = ${at}, reviewed_by = ${by} WHERE id = ${open!.id}`;
+      const at = new Date('2026-06-01T00:00:00.000Z');
+      for (const status of ['approved', 'rejected'] as const) {
+        await expect(decide(status, at, null)).rejects.toMatchObject(refusal);
+        await expect(decide(status, at, '   ')).rejects.toMatchObject(refusal);
+        await expect(decide(status, null, 'op-1')).rejects.toMatchObject(refusal);
+      }
+      expect(await db.sql`SELECT status FROM kyc_records WHERE id = ${open!.id}`).toEqual([{ status: 'pending' }]);
+      await decide('approved', at, 'op-1');
+    });
+
     it('a record with no case (made before cases) gets one in its own state when it is decided, never announced late', async () => {
       const userId = await person();
       const [legacy] = await db.sql<Array<{ id: string }>>`

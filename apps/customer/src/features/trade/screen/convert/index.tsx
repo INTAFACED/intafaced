@@ -1,7 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
-import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin } from '@intafaced/ui/app';
+import { Amount, Door, Held, Icon, Key, Seg, SheetFootEnd, StatusWord, TextField, What, Coin, useAppProduct } from '@intafaced/ui/app';
 import type { ScreenProps } from '../../../../app/screen-types';
-import { classifyRefusal, defaultPoller, refusalCopy, useMarkets, useTicker, type MarketRow, num } from '../../../../data';
+import {
+  classifyRefusal,
+  defaultPoller,
+  num,
+  refusalCopy,
+  useMarketCatalogue,
+  useMarkets,
+  useTicker,
+  venueSpotMarkets,
+  type MarketRow,
+} from '../../../../data';
 import { TradingHoldReason } from '../../../account';
 import { useSession } from '../../../session';
 import { createToolApi } from '../../tool-api';
@@ -28,10 +38,11 @@ import {
   SheetLines,
   SheetNotice,
   SheetState,
+  signInHref,
   TradeTabs,
   type SheetLine as Line,
 } from '../sheet-parts';
-import { TradePageHead } from '../sheet-page';
+import { DeskPage, TradePageHead } from '../sheet-page';
 import { canAccept, holdProgress, spreadPercent, validUntilClock } from './breakdown';
 import { acceptQuote, holdMs, newClientConvertId, refOf, useQuote, type AcceptRef, type Fill, type Quote } from './convert-flow';
 import { defaultPair, edgeFor, edges, fromAssets, planConvert, spendCap, toAssets, type Edge } from './convert-model';
@@ -141,6 +152,38 @@ function CardState({ testId = 'cvt-card', busy, children }: { testId?: string; b
   );
 }
 
+/** A visitor's own list has no venue coin, so without this the card would say that nothing converts. */
+function VisitorGate({ from, to, children }: { from?: string; to?: string; children: React.ReactNode }) {
+  const { t } = convertCopy.useCopy();
+  const { session } = useSession();
+  const catalogue = useMarketCatalogue();
+  if (session) return children;
+  if (catalogue.source === 'venue' && catalogue.markets.status === 'loading')
+    return (
+      <CardState testId="cvt-card--skeleton" busy>
+        <SheetState kind="loading" rows={4} label={t('Convert')} />
+      </CardState>
+    );
+  if (catalogue.source === 'venue' && catalogue.markets.status === 'error')
+    return (
+      <CardState>
+        <SheetState kind="error" title={t('Couldn’t load assets')} onRetry={catalogue.markets.retry} retryLabel={t('Retry')} />
+      </CardState>
+    );
+  const venue = venueSpotMarkets(catalogue);
+  if (!(from && to ? edgeFor(edges(venue), from, to) : venue.length > 0)) return children;
+  return (
+    <CardState>
+      <SheetState
+        kind="empty"
+        title={t('Log in to convert')}
+        body={t('Signed out convert body')}
+        action={{ label: t('Sign in'), href: signInHref() }}
+      />
+    </CardState>
+  );
+}
+
 export default function TradeConvertScreen({ search }: ScreenProps) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
@@ -156,6 +199,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
   const venue = useVenueMode();
+  const desktop = useAppProduct() === 'desktop';
 
   if (venue.mode !== 'off')
     return (
@@ -184,66 +228,91 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
         <SheetState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />
       </CardState>
     );
-  } else if (routeAsked) card = <RouteCard key={`${routeAsked.from}>${routeAsked.to}`} from={routeAsked.from} to={routeAsked.to} />;
+  } else if (routeAsked)
+    card = (
+      <VisitorGate {...routeAsked}>
+        <RouteCard key={`${routeAsked.from}>${routeAsked.to}`} from={routeAsked.from} to={routeAsked.to} />
+      </VisitorGate>
+    );
   else if (!shown)
     card = (
-      <CardState>
-        <SheetState
-          kind="empty"
-          title={t('No convert title')}
-          body={t('No convert body')}
-          action={{ label: t('Go to Markets'), href: '/trade' }}
-        />
-      </CardState>
+      <VisitorGate>
+        <CardState>
+          <SheetState
+            kind="empty"
+            title={t('No convert title')}
+            body={t('No convert body')}
+            action={{ label: t('Go to Markets'), href: '/trade' }}
+          />
+        </CardState>
+      </VisitorGate>
     );
   else card = <ConvertCard key={`${shown.from}>${shown.to}`} all={all} from={shown.from} to={shown.to} onPair={setChosen} />;
 
   const pairText = shown ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
 
-  const page = ({ form, side }: { form: React.ReactNode; side: React.ReactNode }) => (
-    <div data-testid="if-convert">
-      <AppScope>
-        <TradePageHead
-          testId="cvt-hero"
-          title={t('Convert')}
-          words={
-            <>
-              {pairText ? (
-                <>
-                  <span data-testid="headline-pair">{pairText}</span> ·{' '}
-                </>
-              ) : (
-                <span data-testid="headline-pair" />
-              )}
-              {t('Convert tagline')}
-            </>
-          }
-          crumbs={
-            <nav className="app-tradepage__crumbs" aria-label={t('Convert')}>
-              <a className="app-link" href="/trade">
-                {bt('Trade')}
-              </a>
-              <span aria-hidden="true">›</span>
-              <span aria-current="page">{t('Convert')}</span>
-            </nav>
-          }
-          action={
-            <a className="app-link" href={ACTIVITY_HREF}>
-              {t('Conversion history')}
-            </a>
-          }
-        />
-        <div className="app-tradepage">
-          <div className="app-tradepage__side">{form}</div>
-          <div className="app-tradepage__side">
+  const words = (
+    <>
+      {pairText ? (
+        <>
+          <span data-testid="headline-pair">{pairText}</span> ·{' '}
+        </>
+      ) : (
+        <span data-testid="headline-pair" />
+      )}
+      {t('Convert tagline')}
+    </>
+  );
+  const crumbs = (
+    <nav className="app-tradepage__crumbs" aria-label={t('Convert')}>
+      <a className="app-link" href="/trade">
+        {bt('Trade')}
+      </a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{t('Convert')}</span>
+    </nav>
+  );
+  const history = (
+    <a className="app-link" href={ACTIVITY_HREF}>
+      {t('Conversion history')}
+    </a>
+  );
+  const page = ({ form, side }: { form: React.ReactNode; side: React.ReactNode }) =>
+    desktop ? (
+      <div data-testid="if-convert">
+        <AppScope>
+          <DeskPage
+            testId="cvt-hero"
+            title={t('Convert')}
+            words={words}
+            crumbs={crumbs}
+            action={history}
+            label={t('Convert')}
+            formLabel={bt('Trade')}
+            headLabel={t('Convert tagline')}
+            form={form}
+          >
             {side}
             <OtcConvert />
             <ConvertFaq />
+          </DeskPage>
+        </AppScope>
+      </div>
+    ) : (
+      <div data-testid="if-convert">
+        <AppScope>
+          <TradePageHead testId="cvt-hero" title={t('Convert')} words={words} crumbs={crumbs} action={history} />
+          <div className="app-tradepage">
+            <div className="app-tradepage__side">{form}</div>
+            <div className="app-tradepage__side">
+              {side}
+              <OtcConvert />
+              <ConvertFaq />
+            </div>
           </div>
-        </div>
-      </AppScope>
-    </div>
-  );
+        </AppScope>
+      </div>
+    );
 
   return page({
     form: card,
@@ -504,7 +573,7 @@ function ConvertCard({
   }
 
   const signedOut = !session;
-  const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
+  const loginHref = signInHref();
   const quoteLoading = state.status === 'loading' || (quote !== null && expired);
   const canReview =
     quote !== null &&
