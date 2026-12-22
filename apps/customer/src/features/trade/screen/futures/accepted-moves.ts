@@ -8,17 +8,17 @@ interface AcceptedMove {
   readonly to: string;
   readonly at: number;
 }
-const accepted = new Map<string, AcceptedMove>();
+export const acceptedMoves = new Map<string, AcceptedMove>();
 
 export function exitMoved(venueClientOrderId: string, from: string, to: string): void {
-  accepted.set(venueClientOrderId.toLowerCase(), { from, to, at: Date.now() });
+  acceptedMoves.set(venueClientOrderId.toLowerCase(), { from, to, at: Date.now() });
 }
 
 export function withAcceptedMoves(orders: readonly VenueOrder[]): readonly VenueOrder[] {
-  if (accepted.size === 0) return orders;
+  if (acceptedMoves.size === 0) return orders;
   return orders.flatMap((order): VenueOrder[] => {
     const { trigger, venueClientOrderId } = order;
-    const move = venueClientOrderId ? accepted.get(venueClientOrderId.toLowerCase()) : undefined;
+    const move = venueClientOrderId ? acceptedMoves.get(venueClientOrderId.toLowerCase()) : undefined;
     if (!trigger || !move || !samePrice(trigger.price, move.from) || Date.now() - move.at > ORDER_LIST_CATCHES_UP_MS) return [order];
     const replacedBy = orders.some(
       (o) => o !== order && o.symbol === order.symbol && o.trigger?.role === trigger.role && samePrice(o.trigger.price, move.to),

@@ -1,8 +1,11 @@
 import { boxOf, openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
-import { shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
+
+const shot = async (page, name) => {
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` });
+};
 test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'Delete'];

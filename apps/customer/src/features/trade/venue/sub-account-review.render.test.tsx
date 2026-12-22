@@ -104,6 +104,7 @@ it('a move with no answer is said to be unknown', async () => {
   await press('Move to sub-account');
   await pass(700);
   await press('Confirm move');
-  expect(page.querySelector('[data-testid="venue-outcome"]')?.textContent).not.toMatch(/refused|nothing/i);
-  expect(page.querySelector('[data-testid="venue-outcome"]')).not.toBeNull();
+  const said = page.querySelector('[data-testid="venue-outcome"]')?.textContent;
+  expect(said).toMatch(/^Not known/);
+  expect(said).not.toMatch(/refused|nothing was/i);
 });

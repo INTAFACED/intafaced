@@ -60,7 +60,7 @@ export function useMoveToSpot(
       const now = leaves(was.amount);
       return now === null ? { why: t('Move not covered') } : now.left === was.left ? 'same' : 'changed';
     },
-    send: ({ amount }) => send(amount).catch(() => setMessage(t('Move unknown'))),
+    send: ({ amount }) => send(amount),
     noAnswer: t('Move unknown'),
   });
   if (free === null) return null;
@@ -85,7 +85,7 @@ export function useMoveToSpot(
       asset: PAY,
       amount: sent.amount,
       moveKey: sent.key,
-    });
+    }).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null }));
     const unknown = result.kind === 'unknown';
     if (!unknown && !(keepsDraft(result) && result.kind === 'waiting')) kept.current = null;
     setPending(unknown ? sent.amount : null);

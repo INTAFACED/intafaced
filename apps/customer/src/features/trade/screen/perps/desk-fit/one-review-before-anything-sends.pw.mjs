@@ -1,9 +1,12 @@
 import { openDesk, publishLiveFigures, routeOwnerSignedReview, useDemoNode, venueAsks } from '../testing/desk-fit.test-util.mjs';
 import { routeBusyAccount } from '../testing/busy-account.test-util.mjs';
-import { shot } from '../testing/link-desk.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
+
+const shot = async (page, name) => {
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}.png` });
+};
 
 const wholeIn = async (page, sheet) => {
   const box = await sheet.boundingBox();
