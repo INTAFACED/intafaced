@@ -30,7 +30,7 @@ html[data-desk-drag] .pd-room .pd-slot {
   border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
-  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+  box-shadow: var(--lit-solid-shadow);
   font-size: var(--lit-type-label-size);
   line-height: 1.35;
   pointer-events: none;

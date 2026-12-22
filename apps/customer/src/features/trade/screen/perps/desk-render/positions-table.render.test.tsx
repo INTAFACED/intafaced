@@ -16,11 +16,11 @@ describe('/trade/perps, the positions table', () => {
       'Mark',
       'Avg price',
       'Last',
-      'P&L',
-      'P&L %',
+      'Open P&L',
+      'Open P&L %',
       'Margin',
       'Leverage',
-      'Liq. price',
+      'Liquidation price',
     ]);
     const market = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Market'))!;
     expect(market.getAttribute('aria-sort')).toBe('ascending');

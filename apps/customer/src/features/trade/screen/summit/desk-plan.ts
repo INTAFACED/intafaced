@@ -10,7 +10,7 @@ import { joinGroup } from '../desk/link-groups';
 import { freePanelId, marketOf, orderColour, type PerpPanelType } from '../perps/layouts';
 import { measureRoom, placeByPanel, placeSomewhere, startingGrid, type Room } from '../perps/layouts-room';
 
-export const PLAN_CHARTS_MAX = 16;
+const PLAN_CHARTS_MAX = 16;
 export type Plan = 'trade' | 'focus' | 'timeframes' | number;
 type Options = {
   market: DeskLinkContext;

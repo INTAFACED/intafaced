@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openTradeDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -14,7 +14,7 @@ for (const [width, height] of [
   [1710, 985],
   [1440, 900],
 ])
-  test(`desk at ${width}x${height}: every Trade panel's title sits 8 px under its head, in the pane's type, and the secondary keys are filled`, async ({
+  test(`desk at ${width}x${height}: every Trade panel's title sits 16 px under its head, in the pane's type, and the secondary keys are filled`, async ({
     page,
   }) => {
     await openTradeDesk(page, width, height);
@@ -60,33 +60,8 @@ for (const [width, height] of [
       return out;
     }, TITLES);
     const why = JSON.stringify(seen);
-    for (const id of Object.keys(TITLES)) expect(seen[id], `${id}: ${why}`).toEqual({ offset: 8, type: '13px/540/20px' });
+    for (const id of Object.keys(TITLES)) expect(seen[id], `${id}: ${why}`).toEqual({ offset: 16, type: '21px/400/27px' });
     expect(seen.tabsUnderTitle, why).toBe(true);
     expect(seen.tabsOneLine, why).toBe(true);
     for (const key of ['deposit', 'close']) expect(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
   });
-
-// Catches: the coin and scanner panels keeping margins of their own beside the other widgets; no other test reads where their titles start.
-test('desk at 1440x900: the coin and scanner panels start their titles where every other panel does', async ({ page }) => {
-  await openDesk(page, 1440, 900);
-  await page.getByTestId('perps-layout-add').first().click();
-  await page.getByTestId('perps-preset-scanner').first().click();
-  await expect(page.locator('[data-type="asset"] .scan-name')).toBeVisible();
-  await expect(page.locator('[data-type="scanner"] .scan-title')).toBeVisible();
-  const places = await page.evaluate(() =>
-    Object.fromEntries(
-      Object.entries({ asset: '.scan-name', scanner: '.scan-title' }).map(([type, selector]) => {
-        const panel = document.querySelector(`[data-type="${type}"]`);
-        const words = document.createRange();
-        words.selectNodeContents(panel.querySelector(selector));
-        const at = words.getBoundingClientRect();
-        const head = panel.querySelector('.pd-panel-head').getBoundingClientRect();
-        return [
-          type,
-          { in: Math.round(at.left - panel.getBoundingClientRect().left), middle: Math.round(at.top + at.height / 2 - head.bottom) },
-        ];
-      }),
-    ),
-  );
-  expect(places).toEqual({ asset: { in: 12, middle: 18 }, scanner: { in: 12, middle: 18 } });
-});

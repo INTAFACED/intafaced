@@ -221,6 +221,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Open result': 'Open P&L after fees',
   'Stops compact': 'At stops',
   'Targets compact': 'At targets',
+  'Net compact': 'Net open P&L',
   'Liq compact': 'Liq. price',
   'Missing stops': { one: '{count} position without a stop', other: '{count} positions without stops' },
   'If every stop hits': 'If every stop hits',
@@ -398,7 +399,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review worst': 'Worst price',
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
-  'Close gone': 'This position is no longer open on this side, so nothing was sent.',
   'Close refused': 'The close was not sent: {detail}',
   'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {

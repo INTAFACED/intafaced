@@ -4,7 +4,6 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { drawsOrderKind, orderKindOf, type ChartLookContext } from '../../../charts';
 import { ExitLines } from './ExitLines';
-import { withAcceptedMoves } from './accepted-moves';
 import { positionLines, restingLines } from './risk-strip';
 import { chartLineOf, openOrderLines } from './chart-lines';
 import type { useBreakeven } from './use-breakeven';
@@ -28,10 +27,9 @@ interface LayersDesk {
 
 export function chartLayersOf(
   shown: VenueMarket,
-  { positions: positionsNow, positionsAnswered, orders: listed, fills: fillsNow }: AccountNow,
+  { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
   { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn }: LayersDesk,
 ): ChartLayers {
-  const ordersNow = withAcceptedMoves(listed);
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
   const drawn = positionLines(position, ordersNow)

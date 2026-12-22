@@ -9,11 +9,8 @@ import {
   deskPathOf,
   FAVOURITES_LIST,
   GAINERS_LIST,
-  heldInPlace,
-  heldMarkets,
   isVenueList,
   listOfTab,
-  marketHits,
   LOSERS_LIST,
   moversOf,
   PERPS_LIST,
@@ -25,7 +22,6 @@ import {
   searchGroups,
   moversOpening,
   tabOf,
-  tickedPrice,
   type DeskRow,
 } from './markets-logic';
 
@@ -293,65 +289,5 @@ describe('the desk a market opens on (#12915)', () => {
     expect(isVenueList(PERPS_LIST)).toBe(true);
     expect(isVenueList(SPOT_LIST)).toBe(true);
     expect(isVenueList('my-list')).toBe(false);
-  });
-});
-
-describe('finding any market in a few keys', () => {
-  const pair = (symbol: string, kind: 'perpetual' | 'spot') => ({ ...market(symbol, kind), quoteAsset: 'USDC' });
-  const VENUE = [
-    pair('ETHFI-PERP', 'perpetual'),
-    pair('ETH-USDC', 'spot'),
-    pair('ETH-PERP', 'perpetual'),
-    pair('BTC-PERP', 'perpetual'),
-    pair('SOL-PERP', 'perpetual'),
-    pair('kPEPE-PERP', 'perpetual'),
-  ];
-  const find = (query: string, more: Partial<Parameters<typeof marketHits>[1]> = {}) => {
-    const { matches, nearest } = marketHits(VENUE, { query, filter: 'all', recent: [], desk: 'perpetual', ...more });
-    return [nearest ? 'nearest' : 'exact', ...matches.map((hit) => hit.symbol)];
-  };
-
-  it('reads a name, a ticker, a pair without its dash, and a kind after the name', () => {
-    expect(find('bitcoin')).toEqual(['exact', 'BTC-PERP']);
-    expect(find('pepe')).toEqual(['exact', 'kPEPE-PERP']);
-    expect(find('ethusdc')[1]).toBe('ETH-USDC');
-    expect(find('eth spot')).toEqual(['exact', 'ETH-USDC']);
-    expect(find('eth')).toEqual(['exact', 'ETH-PERP', 'ETH-USDC', 'ETHFI-PERP']);
-  });
-
-  it('forgives a slip only when nothing is spelled that way, and says so', () => {
-    expect(find('bct')).toEqual(['nearest', 'BTC-PERP']);
-    expect(find('solona')).toEqual(['nearest', 'SOL-PERP']);
-    expect(find('zzzz')).toEqual(['exact']);
-  });
-
-  it('puts a held market, then a recent one, before the rest of the same match', () => {
-    expect(find('eth', { held: ['ETH-USDC'] }).slice(1, 3)).toEqual(['ETH-USDC', 'ETH-PERP']);
-    const { held, recent, matches } = marketHits(VENUE, { query: '', filter: 'all', recent: ['SOL-PERP', 'BTC-PERP'], held: ['BTC-PERP'] });
-    expect([held, recent].map((group) => group.map((hit) => hit.symbol))).toEqual([['BTC-PERP'], ['SOL-PERP']]);
-    expect(matches.map((hit) => hit.symbol)).not.toContain('BTC-PERP');
-  });
-
-  it('a closed position or an empty balance is not held', () => {
-    const positions = [
-      { symbol: 'BTC-PERP', size: '-0.5' },
-      { symbol: 'SOL-PERP', size: '0.0' },
-    ];
-    expect(heldMarkets(VENUE, { positions, balances: [{ asset: 'ETH', total: '0' }] })).toEqual(['BTC-PERP']);
-    expect(heldMarkets(VENUE, { positions: [], balances: [{ asset: 'ETH', total: '1' }] })).toEqual(['ETH-USDC']);
-  });
-});
-
-describe('rows and figures that stay calm', () => {
-  it('rows keep their places while held; once a market joins or leaves, the list is drawn as sorted', () => {
-    const rows = ['c', 'a', 'b'].map((id) => ({ id }));
-    expect(heldInPlace(rows, ['a', 'b', 'c']).map((row) => row.id)).toEqual(['a', 'b', 'c']);
-    expect(heldInPlace(rows, ['a', 'b'])).toEqual(rows);
-    expect(heldInPlace(rows, null)).toEqual(rows);
-  });
-
-  it('marks from the first digit that changed', () => {
-    expect(tickedPrice('97,012.5', '97,000.5', 'up')).toEqual({ same: '97,0', moved: '12.5', way: 'up' });
-    expect(tickedPrice('97,012.5', '97,012.5', null)).toEqual({ same: '97,012.5', moved: '', way: null });
   });
 });

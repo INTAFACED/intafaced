@@ -23,7 +23,6 @@ import {
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { clearOfDayTurn, dayTurnWait, HOUR, MINUTE } from './clock.mjs';
-import { confirmArm, confirmDrop, confirmMove } from './venue-exits.mjs';
 
 // J-derivatives-35, "I set a daily loss limit that warns me or stops new trades, can't be loosened for 24 hours, and never
 // stops an exit", in the running app against the stack's TEST venue simulator. One test per step, titled
@@ -417,7 +416,6 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.3');
   await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('2300');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-  await confirmArm(page);
   await continueInWallet(page);
   await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
   const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
@@ -441,7 +439,6 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   const beforeMove = { signed: signatures(wallet), sent: sent.length };
   await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2400');
   await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
-  await confirmMove(page);
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2400')).length, { timeout: 20_000 }).toBe(1);
@@ -460,7 +457,6 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.3');
   await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('3000');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-  await confirmArm(page);
   await continueInWallet(page);
   await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
   const targetAt = async () => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, '3000'));
@@ -469,7 +465,6 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await expect(target).toHaveCount(1, { timeout: 15_000 });
   const beforeCancel = { signed: signatures(wallet), sent: sent.length };
   await target.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await targetAt()).length, { timeout: 20_000 }).toBe(0);
   expect(signatures(wallet) - beforeCancel.signed).toBe(1);
@@ -681,7 +676,6 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
       await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.2');
       await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill(trigger);
       await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-      await confirmArm(page);
       await continueInWallet(page);
       await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
     });
@@ -695,7 +689,6 @@ test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop n
   await expect(target).toHaveCount(1, { timeout: 15_000 });
   await once(async () => {
     await target.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await confirmDrop(page);
     await continueInWallet(page);
     await expect.poll(async () => (await triggerAt('2700')).length, { timeout: 20_000 }).toBe(0);
   });

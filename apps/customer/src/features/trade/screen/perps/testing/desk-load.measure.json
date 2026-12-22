@@ -1,1 +1,43 @@
-{"before":{},"counts":[8,16],"parts":["layouts"],"switches":30,"repeats":1,"size":[2560,1440]}
+{
+ "before": {
+  "src/data/paint-pace.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/charts/index.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/chart/PriceChart.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/futures/ExitLines.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/futures/chart-layers.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/futures/chart-lines.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/futures/desk-parts.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/futures/exit-lines-copy.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/futures/label-rows.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/AxisMarks.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/DeskChartTools.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/OffRangeLines.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/PerpsChart.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/PerpsChartFoot.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/PerpsChartHead.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/PerpsChartLive.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/ViewExtremes.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/axis-marks.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/chart-copy.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/perps-chart-steady.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/small-chart.css": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/small-chart.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/screen/perps/view-extremes.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/features/trade/venue/shared-read.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/shared/chart-overlay.ts": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1",
+  "src/shared/i18n.tsx": "7a2a9fa4702f7c0276c600a93b6d20f770dedad1"
+ },
+ "counts": [
+  1,
+  4,
+  8,
+  16
+ ],
+ "repeats": 3,
+ "switches": 10,
+ "size": [
+  2560,
+  1440
+ ],
+ "profile": false
+}

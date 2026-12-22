@@ -54,6 +54,8 @@ const messages = {
   'Open Help': 'Open Help',
   'Searching Help': 'Searching Help',
   'Help articles did not load.': 'Help articles did not load.',
+  'Help articles are hidden: no limit for the number of results is set.':
+    'Help articles are hidden: no limit for the number of results is set.',
   'Finding markets': 'Finding markets',
   '24 h volume': '24 h volume',
   'Activity, filtered to {coin}': 'Activity, filtered to {coin}',
@@ -67,6 +69,7 @@ const messages = {
   Kind: 'Kind',
   'Markets can’t be searched right now. Screens and Help still are.': 'Markets can’t be searched right now. Screens and Help still are.',
   'Money > Activity': 'Money > Activity',
+  Move: 'Move',
   'Next kind': 'Next kind',
   'No match.': 'No match.',
   'Nothing chosen': 'Nothing chosen',
@@ -154,6 +157,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     Kind: 'Tipo',
     'Markets can’t be searched right now. Screens and Help still are.': 'Ahora no se pueden buscar mercados. Pantallas y Ayuda sí.',
     'Money > Activity': 'Dinero > Actividad',
+    Move: 'Mover',
     'Next kind': 'Siguiente tipo',
     'No match.': 'Sin coincidencias.',
     'Nothing chosen': 'Nada elegido',
@@ -223,6 +227,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'Markets can’t be searched right now. Screens and Help still are.':
       'Les marchés ne peuvent pas être recherchés pour le moment. Les écrans et l’aide, si.',
     'Money > Activity': 'Argent > Activité',
+    Move: 'Déplacer',
     'Next kind': 'Type suivant',
     'No match.': 'Aucun résultat.',
     'Nothing chosen': 'Rien de choisi',

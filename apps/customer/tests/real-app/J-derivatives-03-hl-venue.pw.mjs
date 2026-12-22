@@ -16,7 +16,6 @@ import {
   venuePace,
   venueRecord,
 } from './venue.mjs';
-import { confirmArm, confirmDrop } from './venue-exits.mjs';
 
 // J-derivatives-03 #1 on Hyperliquid's own test network: what a first tester does after funding. They start a
 // trading session, set a leverage, open a small long on ETH-PERP, and set a stop loss and a take profit for the whole
@@ -117,7 +116,6 @@ async function flatten(page, owner, exits) {
       await expect(item(dialog, id)).toBeVisible({ timeout: 20_000 });
       const before = await resting();
       await item(dialog, id).getByRole('button', { name: 'Cancel', exact: true }).click();
-      await confirmDrop(page);
       await signed(page);
       await expect.poll(resting, { timeout: pace.within(20_000), message: `exit order ${id} cancelled on the venue` }).toBe(before - 1);
     }
@@ -134,7 +132,6 @@ async function flatten(page, owner, exits) {
       expect(o.venueClientOrderId, `the exit order ${o.venueOrderId} an earlier run left carries the venue's client id`).toBeTruthy();
       const before = await resting();
       await open.locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`).getByRole('button', { name: 'Cancel', exact: true }).click();
-      await confirmDrop(page);
       await signed(page);
       await expect
         .poll(resting, {
@@ -272,7 +269,6 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
     await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill(price);
     const sent = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-    await confirmArm(page);
     const answer = await sent;
     expect(answer.status(), await answer.text()).toBe(200);
     expect((await answer.json()).restsOn).toBe('venue');

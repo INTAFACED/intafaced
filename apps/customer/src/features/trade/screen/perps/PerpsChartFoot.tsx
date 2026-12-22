@@ -1,5 +1,5 @@
 import { memo, useId, useState, type RefObject } from 'react';
-import { Button, Menu, moveFocusByArrow } from '@intafaced/ui/lit';
+import { Button, Menu, Tooltip, TooltipContent, TooltipTrigger, moveFocusByArrow } from '@intafaced/ui/lit';
 import { chartsHref, type ChartHost } from '../../../charts';
 import type { VenueMarket } from '../../venue-api';
 import type { ChartInterval } from '../chart/candles';
@@ -100,15 +100,16 @@ export const ChartFoot = memo(function ChartFoot({
           }))}
         />
       </div>
-      <a
-        className="position-pill"
-        href={chartsHref(symbol)}
-        aria-label={t('Full chart')}
-        title={t('Full chart')}
-        data-testid="perps-chart-workbench"
-      >
-        <RdIcon name="expand" size={12} />
-      </a>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <a className="position-pill" href={chartsHref(symbol)} aria-label={t('Full chart')} data-testid="perps-chart-workbench">
+              <RdIcon name="expand" size={12} />
+            </a>
+          }
+        />
+        <TooltipContent>{t('Full chart')}</TooltipContent>
+      </Tooltip>
       <div className="interval">
         <span className="interval-label">{t('Interval')}</span>
         <span className="interval-now" aria-hidden>
@@ -170,7 +171,7 @@ export const ChartFoot = memo(function ChartFoot({
           className="interval-btn"
           look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
           container={menus}
-          note={favouriteRefused ? t('Favourites not saved') : t('Favourites note')}
+          note={favouriteRefused ? t('Favourites not saved', { code: favouriteRefused }) : t('Favourites note')}
           items={served.map((id) => ({
             key: id,
             label: t(`Interval ${id}`),

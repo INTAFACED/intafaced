@@ -21,7 +21,6 @@ import {
   type TableView,
 } from '../../components/table-logic.js';
 import { clampWidth, TableViewMenu, withFilter, type ColumnFilterKind, type TableViewWords } from './table-view-menu.js';
-import { useWholeColumns } from './whole-columns.js';
 
 export { decodeSort, encodeSort, filterRows, nextSort, pressSort, sortRows, sortRowsBy, sortsOf, withFilter };
 export type { ColumnFilter, ColumnFilterKind, SortableColumn, SortState, SortType, TableView, TableViewWords };
@@ -89,7 +88,6 @@ export type TableProps<Row> = TableBase<Row> &
   );
 
 const LINK = '[data-row-link], .lt-row-link';
-const ROW_KEEPS = 'a, button, input, select, textarea, label, dialog, [role="dialog"], [role="menu"]';
 
 export function rowStep(key: string, index: number, count: number): number | null {
   const next = key === 'ArrowDown' ? index + 1 : key === 'ArrowUp' ? index - 1 : key === 'Home' ? 0 : key === 'End' ? count - 1 : null;
@@ -208,7 +206,6 @@ export function Table<Row>({
   const windowed = virtual !== undefined && rows.length > (virtual.after ?? 50);
   const body = React.useRef<HTMLTableSectionElement>(null);
   const tableRef = React.useRef<HTMLTableElement>(null);
-  const wholeColumns = useWholeColumns(cols.map((c) => c.key).join('\n'));
   const keys = rows.map(rowKey);
   const stop = Math.max(0, selected === undefined ? 0 : keys.indexOf(selected));
   const focusRow = (index: number) => body.current?.querySelectorAll<HTMLElement>('tr[data-row]')[index]?.focus();
@@ -368,7 +365,7 @@ export function Table<Row>({
         onClick={
           onSelect
             ? (event) => {
-                if (event.target instanceof Element && event.target.closest(ROW_KEEPS)) return;
+                if (event.target instanceof Element && event.target.closest('a, button, input, select, textarea')) return;
                 onSelect(key);
               }
             : undefined
@@ -470,7 +467,7 @@ export function Table<Row>({
   const awayKey =
     view?.keyAt != null ? createPortal(<TableKey columns={inMode} view={view} measure={measure} caption={caption} />, view.keyAt) : null;
   const drawn = scroll ? (
-    <div ref={view ? wholeColumns : undefined} className="lt-table-scroll" tabIndex={0} role="region" aria-label={caption}>
+    <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={caption}>
       {corner ? tools : null}
       {table}
     </div>

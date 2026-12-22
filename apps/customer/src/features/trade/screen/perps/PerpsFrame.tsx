@@ -22,10 +22,8 @@ import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
-import { DeskAlerts } from './DeskAlerts';
-import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
+import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
-import { DeskAsks } from './DeskAsks';
 import { accountSheetAsked } from './account-sheet-address';
 import { drawsContract, useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
@@ -94,7 +92,7 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
-  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(alertAskedInAddress);
+  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
   const deskMarket = useMemo<DeskLinkContext>(
     () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
     [parts.market.symbol, parts.status.venue.id, parts.kind],
@@ -518,7 +516,6 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
             setDialog={setAlertDialog}
             bell={bell}
           />
-          {parts.kind === 'perpetual' ? <DeskAsks parts={parts} /> : null}
           <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
           <AccountSheet status={parts.status} owner={parts.owner} />
           {!order && !template && ticket.spot
@@ -559,17 +556,17 @@ export function PerpsFrame(parts: DeskParts & { starter?: 'summit' | 'trade' }) 
               {t('Layout not found')}
             </p>
           ) : null}
-          {unkept && !wide ? (
+          {unkept ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
               {t('Layouts not kept')}
             </p>
           ) : null}
-          {hidden > 0 && !wide ? (
+          {hidden > 0 ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
               {t('Layouts hidden', { count: String(hidden) })}
             </p>
           ) : null}
-          {problem && !wide ? (
+          {problem ? (
             <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
               {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
               <Button tone="quiet" size="sm" onClick={book.retry}>
