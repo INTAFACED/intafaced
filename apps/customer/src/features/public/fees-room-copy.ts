@@ -150,7 +150,7 @@ export const feesRoomCopy = defineCopy('fees-room', {
   calcRebate: 'Rebate {amount} {asset}',
   calcEnter: 'Enter an order size above zero to see what it costs.',
   calcOn: 'Rates for {symbol}.',
-  calcTrades: '{count} orders of this size reach {tier}.',
+  calcTrades: { one: '{orders} order of this size reaches {tier}.', other: '{orders} orders of this size reach {tier}.' },
   calcNoRates: 'No rates are read yet, so nothing is worked out.',
   rateNotSet: 'not set',
 });

@@ -378,7 +378,7 @@ function Calculator({ fees, tier, product, t }: { fees: VenuePublicFees; tier: T
         {product === 'spot' ? `${t('youPaySell')} ` : null}
         {market ? t('calcOn', { symbol: marketName(market.symbol) }) : t('noMarket')}{' '}
         {trades !== null && place?.next
-          ? t('calcTrades', { count: num.asSent(trades), tier: place.next.name })
+          ? t('calcTrades', { count: BigInt(trades), orders: num.asSent(trades), tier: place.next.name })
           : place && !place.next
             ? t('topTier')
             : null}
