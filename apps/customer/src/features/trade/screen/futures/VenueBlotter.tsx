@@ -113,7 +113,7 @@ function VenueCalculatorWithFees({
   test: boolean;
 }) {
   const venue = useVenueApi();
-  const cross = useCrossAvailable(market, { owner });
+  const cross = useCrossAvailable(market, { owner, venueId });
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -182,8 +182,8 @@ export function Blotter({
   const held = saidBy(account.positions);
   const resting = saidBy(account.openOrders);
   const fills = saidBy(account.fills).data;
-  const open = resting.data?.value ?? null;
-  const tagOf = (clientOrderId: string) => open?.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
+  const open = resting.data?.value ?? [];
+  const tagOf = (clientOrderId: string) => open.find((o) => o.venueClientOrderId === clientOrderId)?.label ?? tags.get(clientOrderId);
   const [cancelResult, setCancelResult] = useState<{ order: VenueOrder; answer: ActionResult } | null>(null);
   const drop = useOrderDrop({
     owner,
@@ -337,23 +337,21 @@ export function Blotter({
             }}
           />
           <VenueDeadMan status={status} owner={owner} run={run} />
-          {open ? (
-            <VenueCancelMany
-              orders={open}
-              market={market}
-              markets={[market]}
-              status={status}
-              owner={owner}
-              run={run}
-              spotOnly={false}
-              labelOf={tagOf}
-              selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
-              onDone={() => {
-                setSelected(new Set());
-                account.reload();
-              }}
-            />
-          ) : null}
+          <VenueCancelMany
+            orders={open}
+            market={market}
+            markets={[market]}
+            status={status}
+            owner={owner}
+            run={run}
+            spotOnly={false}
+            labelOf={tagOf}
+            selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+            onDone={() => {
+              setSelected(new Set());
+              account.reload();
+            }}
+          />
           {editing ? (
             <VenueEditOrder
               key={editing.venueClientOrderId ?? ''}

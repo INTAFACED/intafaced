@@ -11,7 +11,6 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.25rem 0;
-  position: relative;
   font-size: var(--lit-type-micro-size);
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
@@ -56,11 +55,6 @@
   margin: 0;
   min-block-size: 1rem;
   color: var(--ds-summit-secondary);
-  white-space: nowrap;
-}
-.dp-own > :first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .dp-view {
   flex: 1 1 0;

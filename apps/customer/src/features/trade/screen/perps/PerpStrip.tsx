@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Menu } from '@intafaced/ui/lit';
 import {
@@ -78,7 +78,6 @@ interface StripFigure {
 
 function FiguresStrip(props: StripProps) {
   const { market } = props;
-  const [had, setHad] = useState(false);
   const { timeZone } = usePreferences();
   const { t } = perpStripCopy.useCopy();
   const read = useVenueTickers();
@@ -113,8 +112,7 @@ function FiguresStrip(props: StripProps) {
       <time dateTime={at}>{left === null ? clockTime(at, timeZone) : t('Remaining', { time: left })}</time>
     ));
   }
-  if (figures.length > 0 && !had) setHad(true);
-  if (figures.length === 0 && (read.status === 'ready' || (read.status !== 'loading' && !had))) return null;
+  if (figures.length === 0 && read.status !== 'loading') return null;
   return (
     <section className="pd-figures-strip" aria-label={t('Strip', { symbol: market.symbol })} data-testid="perps-strip">
       <MarketMenu {...props} />

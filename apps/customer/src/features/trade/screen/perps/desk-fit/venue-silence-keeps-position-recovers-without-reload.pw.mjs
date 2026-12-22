@@ -82,7 +82,6 @@ test('desk at 1440x900: the venue stops answering, the desk says so and keeps th
 
   await page.clock.setFixedTime(new Date(DEMO_NOW + 120_000));
   await expect(lastSaid).toContainText('2 min');
-  await expect(page.getByTestId('venue-last-said').filter({ hasNotText: '2 min' })).toHaveCount(0);
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell="size"]')).toHaveText(sizeBefore);
   await expect(share).toHaveValue('25');

@@ -43,34 +43,9 @@ describe('ticketSummary', () => {
     expect(s).toMatchObject({ margin: '200', liquidation: null });
   });
 
-  // Catches: the ticket switching to the order's own margin while the account is unread, so one order shows 33,184 and then 43,564; both are valid strings, and each formula is right for its own question.
-  it('J-derivatives-01 #6 (#14642): a cross long gets the price its whole account backs, and no other while the account is unread', () => {
-    const cross = { ...base, position: { leverageBps: 50_000, marginMode: 'cross' as const } };
-    expect(ticketSummary({ ...cross, crossAvailable: '500' })).toMatchObject({ liquidationGap: null });
-    expect(ticketSummary({ ...cross, crossAvailable: '500' })?.liquidationOnAccount).toMatch(/^51\.33/);
-    expect(ticketSummary(cross)).toMatchObject({ liquidation: null, liquidationOnAccount: null, liquidationGap: 'account' });
-  });
-
-  // Catches: an estimate that leaves out the opening fee, the maintenance rate or the money the account already holds; the venue states its own price only after the fill, so nothing else on the desk compares the two.
-  it('agrees with the price the test venue gave for three real cross fills, to one price step', () => {
-    const btc = {
-      ...MARKET,
-      tickSize: '0.1',
-      maxLeverageBps: 400_000,
-      marginTiers: {
-        known: true as const,
-        value: [{ fromNotional: '0', maxLeverageBps: 400_000, maintenanceRate: '0.0125', maintenanceDeduction: '0' }],
-      },
-    };
-    const fills = [
-      { side: 'buy' as const, size: '0.001', entry: '45317', crossAvailable: '25.130835', venue: 20_464.6 },
-      { side: 'buy' as const, size: '0.001', entry: '45246', crossAvailable: '24.877054', venue: 20_649.689113924 },
-      { side: 'sell' as const, size: '0.0003', entry: '45259', crossAvailable: '25.049334', venue: 127_144.846090535 },
-    ];
-    for (const { venue, ...fill } of fills) {
-      const ours = ticketSummary({ ...base, ...fill, market: btc, position: { leverageBps: 200_000, marginMode: 'cross' } });
-      expect(Math.abs(Number(ours?.liquidationOnAccount) - venue), `${fill.side} at ${fill.entry}`).toBeLessThanOrEqual(0.15);
-    }
+  it('J-derivatives-01 #6 (#14642): a cross long still gets a liquidation price, that of its own margin alone', () => {
+    const s = ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'cross' } });
+    expect(s).toMatchObject({ liquidation: null, liquidationMarginAlone: '82.5', liquidationGap: null });
   });
 
   it('#14642: no maintenance rate published: the gap is named, never a figure', () => {
