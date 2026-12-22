@@ -287,6 +287,8 @@
    and Order do, the head's "+" is the only one, and what the list says takes its own room under the rows. */
 .pd-head-title-at {
   display: flex;
+  align-items: center;
+  align-self: stretch;
   flex: 1 1 0;
   min-inline-size: 0;
 }
@@ -306,8 +308,12 @@
   margin: 0;
   padding: 0;
 }
-.pd-head-title-at .watchlist-title > span {
+.pd-panel-head .pd-head-title-at .watchlist-title > span {
   overflow: hidden;
+  font-size: var(--lit-type-body-size);
+  font-weight: 550;
+  line-height: 1.25rem;
+  letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -334,7 +340,7 @@
 .pdm[data-short]:has(> .pdm-notice) {
   --pdm-said: 2.5rem;
 }
-:is(.summit, .pd-room.summit-room) [data-type='watchlist'] .pd-panel-body .pdm[data-short] > .pdm-table {
+:root[data-product] .pd[data-summit-surface] .pd-room [data-type='watchlist'] .pd-panel-body .pdm[data-short] > .pdm-table {
   max-block-size: max(3.625rem, 1.875rem + round(down, 100% - 1.875rem - var(--pdm-said, 0rem) + 1px, var(--sm-watch-row, 1.75rem)));
 }
 
