@@ -217,7 +217,7 @@ export function HistoryTrades({
     () => ({ range: choice.range, side: choice.side, market: held?.symbol ?? choice.market }),
     [choice.range, choice.side, choice.market, held?.symbol],
   );
-  const { near, older, payments, settledIn, fills, minute } = useHistoryReads({ owner, recent, perps, range: filter.range });
+  const { near, older, payments, fundingFailed, settledIn, fills, minute } = useHistoryReads({ owner, recent, perps, range: filter.range });
   const tickOf = useMemo(() => {
     const ticks = new Map(perps.map((m) => [m.symbol, m.tickSize]));
     return (symbol: string) => ticks.get(symbol) ?? null;
@@ -284,7 +284,7 @@ export function HistoryTrades({
         <AsOfLine of={recent} />
         {seen && seen.trades.length > 0 ? (
           <p className="lt-quiet">
-            {t('Net rule')} {payments === null ? t('Funding unread') : null}
+            {t('Net rule')} {fundingFailed ? t('Funding unread') : null}
           </p>
         ) : null}
         <p className="lt-quiet">

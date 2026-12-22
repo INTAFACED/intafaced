@@ -200,7 +200,8 @@ function Divider({
           if (delta < 0) return;
           e.preventDefault();
           e.stopPropagation();
-          commit(resize(split.at + (delta ? 1 : -1) * cells(KEY_PX)));
+          const right = col && getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1;
+          commit(resize(split.at + (delta ? right : -right) * cells(KEY_PX)));
         }}
       />
     </div>
