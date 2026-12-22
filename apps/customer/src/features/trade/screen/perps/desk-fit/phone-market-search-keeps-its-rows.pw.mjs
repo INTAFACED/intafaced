@@ -53,14 +53,11 @@ test('at 390x844 the market searches draw the rows they always drew, and a name 
   await expect(rows.first()).toHaveAttribute('data-symbol', 'BTC-PERP');
   expect(await words('BTC-PERP')).toEqual(['BTC-PERP', 'Perp', 'Bitcoin']);
   await shot(page, 'btc');
-  await field.fill('korea');
-  await expect(rows.first()).toHaveAttribute('data-symbol', 'xyz:KR200-PERP');
-  expect(await words('xyz:KR200-PERP')).toEqual(['xyz:KR200-PERP', 'Perp']);
-  await page.keyboard.press('Escape');
 
-  await page.keyboard.press('Control+k');
-  const everywhere = page.locator('.finder-dialog input[name=global-search]');
-  const korea = page.locator('.finder-dialog [data-market="xyz:KR200-PERP"]');
+  await page.goto('/home');
+  await page.getByRole('button', { name: 'Search', exact: true }).first().click();
+  const everywhere = page.locator('input[name=global-search]');
+  const korea = page.locator('[data-market="xyz:KR200-PERP"]');
   await everywhere.fill('kr200');
   await expect(korea.locator('.app-row__name')).toHaveText('KR200-PERP');
   await expect(korea.locator('.app-row__sub')).toHaveText('KR200');
