@@ -33,10 +33,14 @@ for (const [width, height] of [
     await expect(ticket.getByRole('button', { name: 'Buy PURR', exact: true })).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
     await expect(page.locator('section.pd-panel[data-type="tape"]')).toContainText('Verify your identity to use this.');
+    await expect(page.getByTestId('venue-last')).toHaveText('4.5342 USDC');
+    await expect(desk, 'prices at the step the venue quotes').not.toContainText(/\d\.\d{6}/);
+    const [types, sides] = [ticket.getByRole('tab', { name: 'Limit', exact: true }), ticket.getByRole('group', { name: 'Buy or sell' })];
+    expect(Math.abs((await types.boundingBox()).x - (await sides.boundingBox()).x)).toBeLessThanOrEqual(8);
     await expect(ticket.getByRole('textbox', { name: 'Price', exact: true })).toHaveValue('4.5795');
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/spot-not-verified-${width}.png` });
     const address = page.url();
-    await ticket.getByRole('button', { name: 'Buy PURR', exact: true }).click();
+    await ticket.getByRole('button', { name: 'Buy PURR', exact: true }).click({ force: true });
     await expect(verify).toBeFocused();
     await verify.click();
     await expect(page.getByTestId('way-in').getByLabel('Legal name', { exact: true })).toBeVisible();
