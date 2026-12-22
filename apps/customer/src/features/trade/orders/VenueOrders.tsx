@@ -273,7 +273,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                           </a>
                         ) : null}
                         {canCancel ? (
-                          <Button variant="secondary" disabled={drop.busy !== null} onClick={() => drop.cancel(o)}>
+                          <Button variant="secondary" onClick={() => drop.cancel(o)}>
                             {v('Cancel')}
                           </Button>
                         ) : null}

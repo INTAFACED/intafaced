@@ -43,7 +43,7 @@ const found = (files, env) => countOf(lint(files, env), RULE).files;
 const CANCEL = "export const drop = (run, order) => run({ kind: 'cancel_order', symbol: order.symbol, clientOrderKey: order.key }, {});\n";
 const STOP = 'export const protect = (venue, body) => venue.createProtection(body);\n';
 
-// Catches: a trading screen whose Cancel, Close or stop key sends on the first press while the desk asks first; both type-check, and only a test of that one screen would see it.
+// Catches: a trading screen whose Close, stop or stop-cancelling key sends on the first press while the desk asks first; both type-check, and only a test of that one screen would see it.
 test('a send to the venue from a trading file that opens no review is a finding, and the message names the review to use', { skip }, () => {
   const files = { [`${TRADE}orders/Room.tsx`]: CANCEL, [`${TRADE}positions/Stop.tsx`]: STOP + CANCEL };
   const diagnostics = lint(files);
