@@ -48,7 +48,7 @@ for (const [width, height] of [
     await expect(review).toHaveCount(0);
     expect(world.intents).toEqual([]);
 
-    await page.locator('.sm-cell[data-kind="order-entry"]').getByRole('button', { name: 'Start trading session', exact: true }).click();
+    await page.getByTestId('venue-session-offer').getByRole('button', { name: 'Start trading session', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Check before you sign', exact: true })
       .getByRole('button', { name: 'Continue in wallet', exact: true })

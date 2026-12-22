@@ -1,10 +1,9 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { draftId, type VenueApi, type VenueMarket, type VenueOrder, type VenuePosition } from '../../venue-api';
 import type { ActionResult, RunAction } from '../../venue/VenueKit';
-import { SETTLED_STATUSES } from '../../venue/venue-words';
+import { sendClose, sendCloseAgain, type CloseHeard } from './close-answer';
 import { bestPricesNow, closeOrder, closePrice } from './close-order';
 import { closeAnswered, closeStillAsked, closeUnanswered, type ClosePlace } from './closes-asked';
-import { readOrderBack } from './exit-read-back';
 import { closeIdOf, closeLeg } from './flatten-logic';
 import { underSmallestOrder } from './smallest-order';
 import { samePosition } from './stop-cover';
@@ -72,10 +71,8 @@ export function dismissHeld(held: HeldClose): void {
   changed();
 }
 
-const unknown = (): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null });
 const orNull = <T>(answer: Promise<T>): Promise<T | null> =>
   Promise.race([answer.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), POSITION_MAX_MS))]);
-const settled = (order: VenueOrder | null | undefined): order is VenueOrder => !!order && SETTLED_STATUSES.includes(order.status);
 
 export async function closeByHold(ask: HoldAsk): Promise<void> {
   const { owner, position, market, part, venue, run } = ask;
@@ -111,38 +108,22 @@ export async function closeByHold(ask: HoldAsk): Promise<void> {
     say(said);
     ask.onDone();
   };
+  const send = { venue, run, place, leg, intent, onChecking: () => say({ kind: 'checking' }) };
   const closed = ({ filled }: VenueOrder) =>
     done({ kind: 'closed', filled, asked: intent.amount, left: formatAmount(parseAmount(held.size) - parseAmount(filled)) });
-  const look = async (id: string | null): Promise<VenueOrder | 'none' | 'unread'> => {
-    say({ kind: 'checking' });
-    const settledNow = await closeUnanswered(venue, place, leg, id);
-    if (settledNow || id === null) return settledNow ?? 'unread';
-    return readOrderBack(() => venue.orderByClientId(owner, id));
-  };
   const stillWaits = () => heldCloseOf(all, owner, position.symbol)?.said.kind === 'unanswered';
-  const wait = (id: string | null) => {
+  const tell = (answer: CloseHeard) => {
+    if (answer.kind === 'settled') return closed(answer.order);
+    if (answer.kind === 'refused') return done({ kind: 'refused', answer: answer.answer });
     const readAgain = async () => {
-      const settledNow = await closeUnanswered(venue, place, leg, id);
+      const settledNow = await closeUnanswered(venue, place, leg, answer.id);
       if (settledNow && stillWaits()) closed(settledNow);
     };
-    say({ kind: 'unanswered', asked: intent.amount, readAgain, askAgain: () => askAgain(id) });
+    const askAgain = async () => {
+      if (stillWaits()) tell(await sendCloseAgain(send, answer.id));
+    };
+    say({ kind: 'unanswered', asked: intent.amount, readAgain, askAgain });
     ask.onDone();
   };
-  const hear = async (answer: ActionResult, earlier: { readonly id: string | null } | null): Promise<void> => {
-    const outcome = answer.kind === 'outcome' ? answer.outcome : null;
-    if (outcome?.accepted && settled(outcome.order)) return closed(outcome.order);
-    const open = outcome?.accepted || answer.kind === 'unknown' || answer.kind === 'waiting';
-    if (!open && !earlier) return done({ kind: 'refused', answer });
-    const id = ('clientOrderId' in answer ? answer.clientOrderId : null) ?? earlier?.id ?? null;
-    const back = await look(id);
-    if (typeof back === 'object' && settled(back)) return closed(back);
-    return outcome && !outcome.accepted && back === 'none' ? done({ kind: 'refused', answer }) : wait(id);
-  };
-  const askAgain = async (id: string | null): Promise<void> => {
-    if (!stillWaits()) return;
-    const back = await look(id);
-    if (typeof back === 'object') return settled(back) ? closed(back) : wait(id);
-    await hear(await run(intent, { resendLostWithSameSignature: true }).catch(unknown), { id });
-  };
-  await hear(await run(intent).catch(unknown), null);
+  tell(await sendClose(send));
 }

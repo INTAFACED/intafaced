@@ -252,7 +252,7 @@ describe('holding Close or Half closes without the review', () => {
   ] as const)('when %s the key says so first, and holding it opens the review and sends nothing', async (_why, desk, reason) => {
     draw(desk);
     const note = document.getElementById(key('Half').getAttribute('aria-describedby')!)!;
-    expect(note.textContent).toBe(`Review only. ${reason}`);
+    expect(note.textContent).toBe(`BTC-PERP long. Review only. ${reason}`);
     await down(key('Half'));
     await pass(2_000);
     expect(review()).toBeNull();

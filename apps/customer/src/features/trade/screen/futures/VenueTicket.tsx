@@ -1,7 +1,8 @@
 import { useSummit } from '../summit/summit-context';
 import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
 import { leverageFieldId } from './leverage-field';
-import { MarginStep, leverageDraftOf, type LeverageDraft } from './MarginStep';
+import { leverageDraftOf, type LeverageDraft } from './leverage-draft';
+import { MarginStep } from './MarginStep';
 import { stopPastLiquidation } from './stop-past-liquidation';
 import { useCrossAvailable } from './use-cross-available';
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -89,7 +90,7 @@ import {
 } from './exits-with-entry';
 import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
-import { openingFeeBps, ticketSummary } from './ticket-summary';
+import { fillEstimate, freeFor, openingCost, ticketFigures, type Quotes } from './ticket-figures';
 import { feeRows } from './ticket-fee-rows';
 import { useTicketFundingRow } from './TicketFunding';
 import { TicketExit } from './TicketExit';
@@ -109,11 +110,11 @@ import {
 } from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { exitPriceOf, exitResultAt, exitShownIn, type ExitBasis, type ExitKind } from './ticket-exits';
-import { largestSize, nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
-import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
+import { nearestStep, shareOfSize, sizeOfShare, toCents, type ShareSize } from './ticket-size';
+import { sizeBelowMinimum, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, openingSize, type OpeningOrder } from './margin-short';
 import type { FeeWait } from './own-rates';
-import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { lossInCents, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -180,7 +181,7 @@ export interface TicketFill {
   size: string;
   price?: string;
   review?: boolean;
-  whole?: { value?: string };
+  whole?: { value?: string; risk?: string; stop?: string; target?: string; leverage?: number };
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
@@ -192,15 +193,6 @@ export interface TicketHandle {
 }
 
 type TicketPart = 'size' | 'price' | 'trigger' | ExitKind;
-interface Quotes {
-  readonly bid: string | null;
-  readonly ask: string | null;
-}
-
-function fillEstimate(side: 'buy' | 'sell', price: string | null, book: Quotes | null): string | null {
-  if (price === null) return null;
-  return side === 'buy' ? valuedAt('buy', price, book?.ask ?? null) : sizingPrice('market', 'sell', price, book?.bid ?? null);
-}
 
 function marketDeadline(limit: number | null, asOf: string | null) {
   if (limit === null || asOf === null) return limit;
@@ -411,32 +403,16 @@ export function Ticket({
   const bookNow: Quotes | null = best.data?.value ?? null;
   const quotes = waiting ? bookAtTrigger(waiting.price) : bookNow;
   const builderFeeBps = status.builder?.feeBps ?? null;
-  const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes) => {
-    const stop = exitPriceOf('stop_loss', draft.stopLoss, exitBasis(on, fillEstimate(on, at, book), ''));
-    return sizeFromRisk({
-      risk,
-      entry: at,
-      stop: stop.ok ? stop.price : '',
-      mark: market.mark.known ? market.mark.value : null,
-      lot: market.lotSize,
-      side: on,
-      fees: { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null },
-      minNotional: market.minOrderNotional ?? null,
-    });
-  };
-  const sized = fromRisk && !ladder ? riskSized(side, entry) : null;
   const riskRefusal = (refused: Extract<RiskSize, { ok: false }>, on: 'buy' | 'sell') =>
     refused.reason !== 'fee_unread'
       ? riskSizeText(t, refused, market, on)
       : feeWait?.detail
         ? t('risk_size_fee_held', { venue: status.venue.displayName, detail: feeWait.detail })
         : t('risk_size_fee_unread', { venue: status.venue.displayName });
-  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
-  const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
+  const sizeOf = (from: RiskSize | null) => (from ? (from.ok ? from.size : '') : typedSize);
   const value = typedIn === 'quote' && !fromRisk && !ladder ? draft.value : null;
   const share = typedIn === 'share' && !fromRisk && !ladder ? draft.share : null;
   const sizeAt = entry === null ? null : sizingPrice(type, side, entry, quotes?.bid ?? null);
-  const bought = value === null ? null : sizeOfValue(value, sizeAt, quotes?.ask ?? null, side);
   const sizeId = useId();
   const shortId = useId();
   const exitPosition = heldPosition && parseAmount(heldPosition.size) > 0n ? heldPosition : null;
@@ -450,21 +426,6 @@ export function Ticket({
     heldNow: account.positions.data?.value,
   });
   const inUse = chosenLeverage ?? inForce;
-  const figuresOf = (on: 'buy' | 'sell', kind: 'limit' | 'market', amount: string, at: string | null, book: Quotes | null) =>
-    ticketSummary({
-      crossAvailable,
-      market,
-      side: on,
-      type: kind,
-      book: book && { bestBid: book.bid, bestAsk: book.ask },
-      size: amount,
-      entry: at,
-      fillAt: fillEstimate(on, at, book),
-      position: inUse,
-      held: heldPosition,
-      reduceOnly,
-      builderFeeBps,
-    });
   const ladderPlan = ladder ? planLadder(ladderDraft, typedSize, market, reduceOnly) : null;
   const ladderSums = ladderPlan?.ok
     ? ladderTotals(ladderPlan.rungs, {
@@ -478,30 +439,28 @@ export function Ticket({
       })
     : null;
   const balances = account.balances.data?.value ?? null;
-  const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
-  const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
   const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
-  const free =
-    !marginAssetTaken || balances === null || backing === null
-      ? null
-      : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
-  const totalOf = (figures: { margin: string | null; fee: string | null } | null) =>
-    figures?.margin != null && figures.fee !== null ? sumDecimals([figures.margin, figures.fee]) : null;
-  const largestFor = (on: 'buy' | 'sell', kind: 'limit' | 'market', at: string | null, book: Quotes | null) =>
-    largestSize({
-      free,
-      price: at,
-      leverage: inUse ? String(inUse.leverageBps / 10_000) : null,
-      feeBps: at === null ? null : openingFeeBps(market, kind, on, at, book && { bestBid: book.bid, bestAsk: book.ask }, builderFeeBps),
-      lot: market.lotSize,
-      reduceOnly,
-      against: heldPosition && (heldPosition.side === 'long') !== (on === 'buy') ? heldPosition.size : null,
-      costOf: (amount) => totalOf(figuresOf(on, kind, amount, at, book)),
-    });
-  const largest = ladder ? null : largestFor(side, type, sizeAt, quotes);
+  const free = freeFor(market, balances, marginAsset);
+  const figures = ticketFigures({
+    market,
+    quotes,
+    builderFeeBps,
+    feeUnread: feeWait !== null,
+    held: heldPosition,
+    inUse,
+    crossAvailable,
+    free,
+    reduceOnly,
+  });
+  const riskSized = (on: 'buy' | 'sell', at: string | null, book: Quotes | null = quotes) =>
+    figures.riskSized({ on, type, at, price, book, risk, stop: draft.stopLoss });
+  const sized = fromRisk && !ladder ? riskSized(side, entry) : null;
+  const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
+  const bought = value === null ? null : figures.sizeOfValue({ on: side, at: sizeAt, value, ask: quotes?.ask ?? null });
+  const largest = ladder ? null : figures.largest({ on: side, type, at: sizeAt });
   const shared = share === null ? null : sizeOfShare(share, largest, market.lotSize);
   const size = bought ? (bought.ok ? bought.size : '') : shared ? (shared.ok ? shared.size : '') : sizeOf(sized);
-  const summary = ladder ? null : figuresOf(side, type, size, sizeAt, quotes);
+  const summary = ladder ? null : figures.summary({ on: side, type, at: sizeAt, amount: size });
   const fillAt = fillEstimate(side, entry, quotes);
   const exits = { basis: exitBasis(side, fillAt, size), take_profit: draft.takeProfit, stop_loss: draft.stopLoss } as const;
   const exitNow = (kind: ExitKind) => exitPriceOf(kind, exits[kind], exits.basis);
@@ -527,7 +486,7 @@ export function Ticket({
   const balance = useBalance();
   const ownWallet = useEmbeddedWalletAddress();
   const costs = ladder ? ladderSums : summary;
-  const marginPlusOpeningFee = totalOf(costs);
+  const marginPlusOpeningFee = openingCost(costs);
   const lacks = marginShortfall({
     cost: marginPlusOpeningFee,
     free,
@@ -559,6 +518,7 @@ export function Ticket({
     clearChecks();
   }
 
+  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
   function clearTicketKeepingSideAndType() {
     edit(NOTHING_ASKED);
     noExitTyped();
@@ -655,28 +615,8 @@ export function Ticket({
   }
   const offer = splitOffer && splitOffer.request === request.current ? splitOffer : null;
 
-  function exitBasis(on: 'buy' | 'sell', at: string | null, amount: string, asked = { type, price }): ExitBasis {
-    const opens = openingSize({ reduceOnly: false, side: on, size: amount, position: heldPosition });
-    const known = feeWait === null;
-    const withOurs = (bps: string | null) => (bps === null || !known ? null : sumDecimals([bps, builderFeeBps ?? '0']));
-    return {
-      side: on,
-      entry: at,
-      size: opens === null ? '' : formatAmount(opens),
-      entryFeeBps:
-        at === null || !known
-          ? null
-          : openingFeeBps(
-              market,
-              asked.type,
-              on,
-              asked.type === 'limit' ? asked.price : at,
-              quotes && { bestBid: quotes.bid, bestAsk: quotes.ask },
-              builderFeeBps,
-            ),
-      exitFeeBps: withOurs(market.takerFeeBps.known ? market.takerFeeBps.value : null),
-      stepAt: (near) => priceStepOf(market, near),
-    };
+  function exitBasis(on: 'buy' | 'sell', at: string | null, amount: string): ExitBasis {
+    return figures.exitBasis({ on, type, at, price, amount });
   }
 
   function offStepText(at: string, key: 'Price off step' | 'exit_off_step') {
@@ -697,17 +637,6 @@ export function Ticket({
     }
   }
 
-  function sizeOfValue(typed: string, at: string | null, ask: string | null, on: 'buy' | 'sell'): ValueSize {
-    const openingOrderMinimum = market.minOrderNotional ?? null;
-    return sizeFromValue({
-      value: typed,
-      price: at,
-      lot: market.lotSize,
-      minNotional: reduceOnly ? null : openingOrderMinimum,
-      worthAt: valuedAt(on, at, ask),
-    });
-  }
-
   function clearChecks() {
     setProblem(null);
     setProblemAt(null);
@@ -717,24 +646,33 @@ export function Ticket({
     setSplitOffer(null);
     setSplitPlaced(null);
     setTierAccepted(false);
+    setWholeOrder(null);
   }
 
-  const [wholeOrder, setWholeOrder] = useState<object | null>(null);
-  useWhenSet(wholeOrder, () => void openReview());
+  const leverageAsked = leverageDraft.times !== null && (leverageSet.data === null || chosenLeverage !== null);
+  const wholeOrderWaits = leverageAsked || (fromRisk && feeWait !== null);
+  useWhenSet(wholeOrderWaits ? null : wholeOrder, () => void openReview());
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at, review: opens = true, whole }) {
       if (whole) {
         clearTicketKeepingSideAndType();
-        edit({ reduceOnly: false });
+        edit({
+          reduceOnly: false,
+          risk: whole.risk ?? '',
+          stopLoss: { unit: 'price', text: whole.stop ?? '' },
+          takeProfit: { unit: 'price', text: whole.target ?? '' },
+          ...(whole.risk && exitUnit === 'money' ? { exitUnit: 'price' } : {}),
+          ...(whole.leverage ? { leverage: { times: String(whole.leverage), mode: null } } : {}),
+        });
       }
-      const reviewWhole = whole && (given || whole.value) ? {} : null;
+      const reviewWhole = whole && (given || whole.value || whole.risk) ? {} : null;
       const typedIn = whole?.value ? 'quote' : 'base';
       setSide(on);
       const keepsSize = given === '' && !whole;
       edit({
         ladder: false,
         entersOn: null,
-        fromRisk: false,
+        fromRisk: Boolean(whole?.risk),
         ...(keepsSize ? {} : { unit: typedIn, typedIn, value: whole?.value ?? '', size: given }),
       });
       clearChecks();
@@ -942,13 +880,14 @@ export function Ticket({
     const bookThen: Quotes | null = now?.ok ? now.data.value : waits ? bookAtTrigger(waits.price) : bookNow;
     const sizedAt = sizingPrice(type, side, effectivePrice, bookThen?.bid ?? null);
     const askNow = bookThen?.ask ?? null;
-    const boughtNow = value === null ? null : sizeOfValue(value, sizedAt, askNow, side);
+    const boughtNow = value === null ? null : figures.sizeOfValue({ on: side, at: sizedAt, value, ask: askNow });
     if (boughtNow && !boughtNow.ok) {
       if (boughtNow.reason !== 'below_minimum')
         return boughtNow.reason === 'no_value' ? refuseAt('size', v('Enter amount')) : refuseAt('price', v('Enter price'));
       return refuseAt('size', `${belowMinimumText(t, boughtNow, market)} ${t('Nothing sent')}`, 'trade.below_min_notional');
     }
-    const sharedNow = share === null ? null : sizeOfShare(share, largestFor(side, type, sizedAt, bookThen), market.lotSize);
+    const sharedNow =
+      share === null ? null : sizeOfShare(share, figures.largest({ on: side, type, at: sizedAt, book: bookThen }), market.lotSize);
     if (sharedNow && !sharedNow.ok) return refuseAt('size', shareText(sharedNow), `trade.share_size.${sharedNow.reason}`);
     const askedSize = boughtNow ? boughtNow.size : sharedNow ? sharedNow.size : canonicalDecimal(size);
     const smallNow =
@@ -964,7 +903,8 @@ export function Ticket({
     if (smallNow) {
       return refuseAt('size', `${belowMinimumText(t, smallNow, market)} ${t('Nothing sent')}`, 'trade.below_min_notional');
     }
-    const exitBasisNow = exitBasis(side, fillEstimate(side, effectivePrice, bookThen), askedSize, { type, price: effectivePrice });
+    const fillThen = fillEstimate(side, effectivePrice, bookThen);
+    const exitBasisNow = figures.exitBasis({ on: side, type, at: fillThen, price: effectivePrice, amount: askedSize });
     const exitLegs: ExitLeg[] = [];
     for (const kind of typedExits) {
       const at = exitPriceOf(kind, exits[kind], exitBasisNow);
@@ -1760,6 +1700,7 @@ export function Ticket({
       draft={leverageDraft}
       onDraft={setLeverageDraft}
       round={reviews}
+      asked={chosenLeverage ? wholeOrder : null}
     />
   );
   return (
@@ -2571,13 +2512,6 @@ export function Ticket({
   );
 }
 
-function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
-  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
-  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
-  return { venueInBps: higher, venueOutBps: taker, builderBps };
-}
-
 function OrderRows({
   intent,
   exits,
@@ -2688,6 +2622,7 @@ function hangsOnEntry(refused: Extract<RiskSize, { ok: false }>): boolean {
   return (
     refused.reason === 'below_minimum' ||
     refused.reason === 'no_entry' ||
+    refused.reason === 'stop_too_close' ||
     (refused.reason === 'stop_wrong_side' && refused.against === 'entry')
   );
 }
@@ -2703,6 +2638,12 @@ function riskSizeText(
   switch (sized.reason) {
     case 'stop_wrong_side':
       return t(`risk_size_stop_${side}_${sized.against}`, { price: priceAtTick(sized.price, market.tickSize), asset });
+    case 'stop_too_close':
+      return t(`risk_size_too_close_${side}`, {
+        price: priceAtTick(sized.nearest, market.tickSize),
+        distance: priceAtTick(sized.distance, market.tickSize),
+        asset,
+      });
     case 'below_minimum':
       return sized.minNotional === null
         ? t('risk_size_below_lot', { size: sized.size, base, minSize: sized.minSize, minLoss: displayCents(centsUp(sized.minLoss)), asset })

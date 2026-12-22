@@ -497,6 +497,7 @@ function PositionsTable({
         <Button
           tone="quiet"
           size="sm"
+          className="pd-row-key"
           disabled={breakevenBusy}
           aria-label={k('Stop to entry on', words)}
           title={k('Stop to entry hint', words)}
@@ -507,6 +508,7 @@ function PositionsTable({
         <Button
           tone="quiet"
           size="sm"
+          className="pd-row-key"
           disabled={market === null}
           aria-label={k('Exits on', words)}
           title={k('Exits hint', words)}
@@ -517,7 +519,7 @@ function PositionsTable({
         <Button
           tone="quiet"
           size="sm"
-          className="pd-flip-key"
+          className="pd-row-key pd-flip-key"
           disabled={market === null}
           aria-label={k('Flip on', words)}
           title={k('Flip hint', words)}
