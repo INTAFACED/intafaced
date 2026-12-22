@@ -1,6 +1,6 @@
 import '@intafaced/ui/app/rooms/security.css';
 import { useRef, useState, type ReactNode } from 'react';
-import { Icon, Key, PaneRow, PaneStack, Stats, StatusWord, Tag, Workspace, type IconName, type Stat } from '@intafaced/ui/app';
+import { Icon, Key, PaneRow, PaneStack, Press, Stats, StatusWord, Tag, Workspace, type IconName, type Stat } from '@intafaced/ui/app';
 import { IDENTITY_ACCOUNT_COMPROMISED_MINE } from '@intafaced/contracts/identity-account-procedures';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
@@ -19,6 +19,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiKeyList, ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 import { num } from '../../data';
+import { NO_FIGURE } from '../../shared/money';
 import { betaDropsLink } from '../../app/beta-links';
 import { navigate } from '../../app/location';
 import type { ApiResult } from '../../shared/api';
@@ -81,17 +82,9 @@ function DeskPane({
   );
 }
 
-function Lines({ head, children, tight = false }: { head?: readonly string[]; children: ReactNode; tight?: boolean }) {
+function Lines({ children, tight = false }: { children: ReactNode; tight?: boolean }) {
   return (
     <div className="sd-lines" data-tight={tight || undefined}>
-      {head && (
-        <div className="sd-lines__head" aria-hidden="true">
-          <span />
-          {head.map((words, index) => (
-            <span key={index}>{words}</span>
-          ))}
-        </div>
-      )}
       <ul>{children}</ul>
     </div>
   );
@@ -140,9 +133,9 @@ function Line({
           {name}
         </a>
       ) : onPress ? (
-        <button type="button" className="sd-line__name" onClick={onPress} data-testid={nameTestId}>
+        <Press className="sd-line__name" onClick={onPress} data-testid={nameTestId}>
           {name}
-        </button>
+        </Press>
       ) : (
         <span className="sd-line__name">{name}</span>
       )}
@@ -276,7 +269,7 @@ export function SecurityDesk({
           {...{ p, d, at, checkedAt, timeZone, factors, phishing, methods, devices, trusted, keys, staff, log, open, frozenSince }}
           {...{ blocked, onSetup, onAddPasskey, openSheet }}
         />
-        <Checklist {...{ p, d, factors, phishing, openSheet }} />
+        <Checklist {...{ p, factors, phishing, openSheet }} />
       </PaneRow>
       <PaneRow cols="minmax(0, 1.08fr) minmax(0, 1fr)" fill>
         <PaneStack>
@@ -350,7 +343,12 @@ function Standing({
   const failed = factors.failure ? factors : phishing.failure ? phishing : null;
   const done = ready ? ready.filter(([, ok]) => ok).length : 0;
   const next = ready?.find(([, ok]) => !ok)?.[0];
-  const unknown = <span className="app-t3">{d('unknown')}</span>;
+  const unknown = (
+    <span className="app-t3">
+      {NO_FIGURE}
+      <span className="app-sr"> {d('unknown')}</span>
+    </span>
+  );
   const ways = methods.data
     ? methods.data.passkeys +
       (methods.data.password ? 1 : 0) +
@@ -397,7 +395,10 @@ function Standing({
       <div className="ws-body sd-body">
         {failed?.failure ? (
           <div className="sd-score" data-testid="security-desk__score">
-            <p className="sd-score__figure app-num">{d('unknown')}</p>
+            <p className="sd-score__figure app-num">
+              {NO_FIGURE}
+              <span className="app-sr"> {d('unknown')}</span>
+            </p>
             <p className="app-t2">{d('protectionsUnread')}</p>
             <Failure result={failed.failure} retry={failed.reload} />
           </div>
@@ -475,13 +476,11 @@ function Standing({
 
 function Checklist({
   p,
-  d,
   factors,
   phishing,
   openSheet,
 }: {
   p: P;
-  d: D;
   factors: Read<Factors>;
   phishing: Read<Phishing>;
   openSheet: (sheet: SecuritySheet) => void;
@@ -497,7 +496,7 @@ function Checklist({
   const done = items.filter(([, ok]) => ok).length;
   return (
     <DeskPane title={p('checklist')} tools={<span className="app-label app-t2">{p('doneOf', { done, total: items.length })}</span>}>
-      <Lines head={[d('colItem'), d('colWhy'), '', d('colState')]}>
+      <Lines>
         {items.map(([key, ok]) => (
           <Line
             key={key}
@@ -564,7 +563,7 @@ function MethodsPane({
     const keyUsed = latest(keys.map((key) => key.lastUsedAt));
     const usedWord = (time: string | null) => (time ? d('used', { time: at(time) }) : d('notUsed'));
     return (
-      <Lines head={[d('colMethod'), d('colNow'), d('colUsed'), '']}>
+      <Lines>
         <Line
           icon="finger"
           name={p('passkeys')}
@@ -908,7 +907,7 @@ function DevicesPane({
         ) : undefined
       }
     >
-      <Lines head={[d('colDevice'), d('colWhere'), d('colUsed'), '']}>
+      <Lines>
         {shown.map((device) => {
           const name = deviceName(device) ?? p('unknownDevice');
           return (
@@ -1056,7 +1055,7 @@ function KeysPane({ d, keys, at }: { d: D; keys: Read<ApiKeyList>; at: (iso: str
       ) : shown.length === 0 ? (
         <p className="sd-sub">{d('keysNone')}</p>
       ) : (
-        <Lines head={[d('colKey'), d('colRights'), d('colUsed'), '']}>
+        <Lines>
           {shown.map((key) => {
             const state = stateOf(key, now);
             return (
@@ -1172,7 +1171,16 @@ function Wrong({
                 : p('staffNone')
               : p(staff.failure ? 'unread' : 'staffUnread')
           }
-          act={staff.data ? <span className="app-num">{staff.data.rows.length}</span> : <span className="app-t3">{d('unknown')}</span>}
+          act={
+            staff.data ? (
+              <span className="app-num">{staff.data.rows.length}</span>
+            ) : (
+              <span className="app-t3">
+                {NO_FIGURE}
+                <span className="app-sr"> {d('unknown')}</span>
+              </span>
+            )
+          }
         />
       </Lines>
     </DeskPane>
@@ -1261,9 +1269,12 @@ function PostQuantumPane({ p, d, pq, revision }: { p: P; d: D; pq: Read<{ accoun
           }
           act={
             usdc ? (
-              <span className="app-num">{d('pqHolds', { amount: num.cents(usdc) })}</span>
+              <span className="app-num">{d('pqHolds', { amount: num.exact(usdc) })}</span>
             ) : address && (balance.failure || pq.failure) ? (
-              <span className="app-t3">{d('unknown')}</span>
+              <span className="app-t3">
+                {NO_FIGURE}
+                <span className="app-sr"> {d('unknown')}</span>
+              </span>
             ) : undefined
           }
         />

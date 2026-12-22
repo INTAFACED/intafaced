@@ -119,14 +119,7 @@ async function render(element: React.ReactElement) {
   await act(async () => mounted.render(<TestSessionProvider value={{ userId: USER, api }}>{element}</TestSessionProvider>));
   await settle();
 }
-const onPhone = () => {
-  const wide = window.matchMedia.bind(window);
-  return vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
-    const list = wide(query);
-    Object.defineProperty(list, 'matches', { value: false });
-    return list;
-  });
-};
+const onPhone = () => vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
 const buttons = (pattern: RegExp, within: ParentNode = host) =>
   [...within.querySelectorAll('button')].filter((b) => pattern.test(b.textContent ?? ''));
 
@@ -145,7 +138,7 @@ beforeEach(() => {
   world.usage = null;
 });
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   act(() => root?.unmount());
   root = null;
   host.remove();
@@ -161,19 +154,21 @@ describe('the key list', () => {
 });
 
 describe('the key list on the app system (#15109)', () => {
-  // Catches: /uc/safe/api-keys falling back to the old kit's settings template, or the port losing a column, the one
-  // Create a key link, or the revoke sheet's Reason field that the journeys read.
-  it('draws its panels in the app scope on the phone, keeps every column, and opens the revoke sheet inside the scope', async () => {
-    onPhone();
+  // Catches: /uc/safe/api-keys falling back to the old kit's settings template, or the desktop room losing its one
+  // workspace, a column, the drawn address and mode, the chosen key beside the table, the one Create a key link, or the
+  // revoke sheet's Reason field that the journeys read.
+  it('draws its panels in the app scope, keeps every column, and opens the revoke sheet inside the scope', async () => {
     world.queries['developerKeys.list'] = [list([live])];
     await render(<ApiKeys />);
     await settleUntil(shows('reader-1'));
     expect(host.querySelector('[data-system="app"]'), 'the page is drawn in the app scope').not.toBeNull();
     const scope = host.querySelector('[data-system="app"]')!;
+    expect(scope.querySelector('[data-testid="api-keys-desk"]'), 'the room is one workspace').not.toBeNull();
     expect(scope.querySelector('h1')?.textContent).toBe('API keys');
+    expect(scope.querySelector('#api-keys-cap')?.textContent).toBe('Keys on this account');
     expect(
       [...scope.querySelectorAll('section.app-ledger-list:not(.app-panel) > .app-panel__head > h2')].map((h) => h.textContent),
-    ).toEqual(['Keys on this account', 'Usage', 'Call log', 'Keeping a key safe', 'Connected apps', 'Limits', 'API version']);
+    ).toEqual(['Usage', 'Call log', 'Keeping a key safe', 'Limits', 'Connected apps', 'API version']);
     await settleUntil(shows('Left this minute'));
     expect(
       [...scope.querySelectorAll('[data-testid="api-keys__usage"] dl div')].map((d) => [
@@ -218,8 +213,13 @@ describe('the key list on the app system (#15109)', () => {
     ]);
     expect(
       [...row.querySelectorAll('[data-cell="ips"], [data-cell="mode"]')].map((cell) => cell.className),
-      'the address and mode are spoken, not drawn: the key page shows them',
-    ).toEqual(['app-sr', 'app-sr']);
+      'on desktop the address and mode are drawn in the table',
+    ).toEqual(['ak-sub', 'ak-sub']);
+    expect(row.hasAttribute('data-current'), 'the one live key is the chosen one').toBe(true);
+    const chosen = scope.querySelector('[data-testid="api-keys__chosen"]')!;
+    expect(chosen.textContent).toContain('Only 203.0.113.7');
+    expect(chosen.textContent).toContain('trade:read');
+    expect(chosen.textContent).toContain('Calls on record');
     expect([...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => a.textContent)).toEqual(['Create a key']);
     act(() => buttons(/^Revoke$/, row)[0]!.click());
     const dialog = scope.querySelector('[role="dialog"]')!;
@@ -279,64 +279,6 @@ describe('the key list on the app system (#15109)', () => {
     const apps = scope.querySelector('section[aria-labelledby="api-keys-apps"]')!;
     expect(apps.textContent).toContain('No connected apps.');
     expect(apps.querySelectorAll('button, li')).toHaveLength(0);
-  });
-
-  // Catches: the desktop key room losing a column, the one Create a key link, the drawn address and mode, the chosen
-  // key beside the table, or the revoke sheet's Reason field that the journeys read (project-state decision PR #5070).
-  it('on desktop: one workspace, every column, the address and mode drawn, the chosen key beside the table, and the revoke sheet', async () => {
-    world.queries['developerKeys.list'] = [list([live])];
-    await render(<ApiKeys />);
-    await settleUntil(shows('reader-1'));
-    const scope = host.querySelector('[data-system="app"]')!;
-    expect(scope.querySelector('[data-testid="api-keys-desk"]'), 'the room is one workspace').not.toBeNull();
-    expect(scope.querySelector('h1')?.textContent).toBe('API keys');
-    const heads = [...scope.querySelectorAll('h2')].map((h) => h.textContent);
-    for (const head of [
-      'Keys on this account',
-      'Usage',
-      'Call log',
-      'reader-1',
-      'Keeping a key safe',
-      'Limits',
-      'Connected apps',
-      'API version',
-    ])
-      expect(heads, head).toContain(head);
-    const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
-    expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
-      'Name',
-      'Can do',
-      'Key',
-      'Last used',
-      'Ends',
-      'State',
-      'Actions',
-    ]);
-    const row = table.querySelector(`tbody tr[data-key-id="${KEY}"]`)!;
-    expect(row.querySelector('th[scope="row"]')?.textContent).toBe('reader-1');
-    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
-      'Read onlytrade:read203.0.113.7',
-      'ifc_ab12cdLive',
-      'Not used',
-      'No end date',
-      'Active',
-      'RotateRevoke',
-    ]);
-    expect(
-      [...row.querySelectorAll('[data-cell="ips"], [data-cell="mode"]')].map((cell) => cell.className),
-      'on desktop the address and mode are drawn in the table',
-    ).toEqual(['ak-sub', 'ak-sub']);
-    expect(row.hasAttribute('data-current'), 'the one live key is the chosen one').toBe(true);
-    const chosen = scope.querySelector('[data-testid="api-keys__chosen"]')!;
-    expect(chosen.textContent).toContain('Only 203.0.113.7');
-    expect(chosen.textContent).toContain('trade:read');
-    expect(chosen.textContent).toContain('Calls on record');
-    expect([...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')].map((a) => a.textContent)).toEqual(['Create a key']);
-    act(() => buttons(/^Revoke$/, row)[0]!.click());
-    const dialog = scope.querySelector('[role="dialog"]')!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Revoke this key');
-    const reason = [...dialog.querySelectorAll('label')].find((l) => l.textContent?.startsWith('Reason (optional)'));
-    expect(dialog.querySelector(`#${CSS.escape(reason!.htmlFor)}`)?.getAttribute('name')).toBe('reason');
   });
 
   // Catches: the empty desktop room losing "You have no API keys.", its one lime Create a key, or the panes that say what a key can do.

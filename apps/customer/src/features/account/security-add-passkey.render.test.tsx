@@ -216,12 +216,7 @@ describe('Security is the drawn page (#15403, #15626)', () => {
   });
   // Catches: the phone losing a panel its drawing has, or "If something is wrong" leaving the top.
   it('keeps the phone page as drawn, each panel with its own heading', async () => {
-    const wide = window.matchMedia.bind(window);
-    const phone = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
-      const list = wide(query);
-      Object.defineProperty(list, 'matches', { value: false });
-      return list;
-    });
+    vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }));
     try {
       act(() => root?.unmount());
       root = createRoot(host);
@@ -241,7 +236,7 @@ describe('Security is the drawn page (#15403, #15626)', () => {
       ]);
       expect(host.querySelector('form, input')).toBeNull();
     } finally {
-      phone.mockRestore();
+      vi.unstubAllGlobals();
     }
   });
 });

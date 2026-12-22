@@ -29,6 +29,8 @@ const messages = {
   ticked: { one: '{count} permission', other: '{count} permissions' },
   reaches: 'Reaches',
   detailSide: 'What this key is and what it may do',
+  rotateTitle: 'Rotate this key',
+  rotateLine: 'A new key with the same rights. The old one keeps working for the overlap you choose.',
 } as const;
 
 export const apiKeysDeskCopy = defineCopy('account.api-keys-desk', messages);

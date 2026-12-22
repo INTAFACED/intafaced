@@ -1,14 +1,14 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList, ApiKeyScopeEntry } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
-import { AppScope, Pairs, PaneRow, Workspace, useAppProduct } from '@intafaced/ui/app';
 import { FlowTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
 import { apiKeysCopy as copy, scopeWords, type ApiKeysPlainKey } from './api-keys-copy';
-import { apiKeysDeskCopy } from './api-keys-desk-copy';
+import { ApiKeyCreateFrame, CreateDeskForm, CreateDeskPane, CreateWill } from './ApiKeyCreateDesk';
+import { useProduct } from '../../shared/product';
 import { KeySafety } from './ApiKeys';
 import type { Subaccount } from './subaccount-guards';
 import {
@@ -137,39 +137,6 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
   );
 }
 
-function CreateFrame({ back, side, children }: { back: ReactNode; side: ReactNode; children: ReactNode }) {
-  const { t, languageFor } = copy.useCopy();
-  const k = apiKeysDeskCopy.useCopy().t;
-  return (
-    <div lang={languageFor('formTitle')}>
-      <AppScope label={t('formTitle')}>
-        <div data-room="api-keys" className="ak-room">
-          <Workspace testId="api-key-create-desk" side={side} sideLabel={k('formSide')}>
-            <section className="ws-pane ak-head" aria-labelledby="api-key-create-title">
-              <header className="ws-head">
-                <h1 className="app-title" id="api-key-create-title">
-                  {t('formTitle')}
-                </h1>
-                <span className="ws-sub">{t('formIntro')}</span>
-                <div className="ws-tools">{back}</div>
-              </header>
-            </section>
-            {children}
-          </Workspace>
-        </div>
-      </AppScope>
-    </div>
-  );
-}
-
-const DeskSafety = () => (
-  <div className="ws-pane ak-safety">
-    <div className="ws-body">
-      <KeySafety />
-    </div>
-  </div>
-);
-
 export function ApiKeyCreate() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -183,8 +150,7 @@ export function ApiKeyCreate() {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [made, setMade] = useState<(ApiKeyCreateOutput & { key: string }) | null>(null);
   const mounted = useMounted();
-  const desktop = useAppProduct() === 'desktop';
-  const k = apiKeysDeskCopy.useCopy().t;
+  const desktop = useProduct() !== 'phone';
 
   const back = (
     <a className="lt-link lt-link-alone" href="/uc/safe/api-keys">
@@ -195,19 +161,15 @@ export function ApiKeyCreate() {
 
   if (desktop && (resource.status !== 'ready' || made))
     return (
-      <CreateFrame back={back} side={<DeskSafety />}>
-        <div className="ws-pane ak-once">
-          <div className="ws-body">
-            {resource.status === 'loading' ? (
-              <Loading label={t('scopesLoading')} />
-            ) : resource.status === 'failed' ? (
-              <Failure result={resource.failure} retry={reload} />
-            ) : (
-              made && <ShownOnce made={made} onDone={() => leaveTo('/uc/safe/api-keys')} />
-            )}
-          </div>
-        </div>
-      </CreateFrame>
+      <ApiKeyCreateFrame>
+        <CreateDeskPane
+          waiting={resource.status === 'loading' ? t('scopesLoading') : null}
+          failure={resource.status === 'failed' ? resource.failure : null}
+          retry={reload}
+        >
+          {made && <ShownOnce made={made} onDone={() => leaveTo('/uc/safe/api-keys')} />}
+        </CreateDeskPane>
+      </ApiKeyCreateFrame>
     );
   if (resource.status === 'loading')
     return (
@@ -452,114 +414,44 @@ export function ApiKeyCreate() {
     void submit(event.currentTarget, 'code');
   };
   if (desktop) {
-    const chosenIps = ipLines(ipsText);
     const reachRow = (subaccounts ?? []).find((row) => row.id === accountId);
-    const reaches = accountId === '' ? t('accountOwn') : (reachRow?.nickname ?? reachRow?.label ?? accountId);
-    const notTicked = offered.filter((entry) => !ticked.includes(entry.scope));
-    const side = (
-      <>
-        <section className="ws-pane ak-will" aria-labelledby="api-key-will" data-testid="api-keys__will">
-          <header className="ws-head">
-            <h2 className="app-head" id="api-key-will">
-              {k('willTitle')}
-            </h2>
-            <span className="ws-sub">{k('ticked', { count: ticked.length })}</span>
-          </header>
-          <div className="ws-body">
-            <h3 className="ak-chosen__sub">{k('willCan')}</h3>
-            {ticked.length === 0 ? (
-              <p className="ak-none">{t('noScopes')}</p>
-            ) : (
-              <ul className="ak-rights">
-                {offered
-                  .filter((entry) => ticked.includes(entry.scope))
-                  .map((entry) => (
-                    <li key={entry.scope} data-on="">
-                      <span aria-hidden="true">✓</span>
-                      <span>{scopeWords(t, entry.scope)}</span>
-                      <code lang="und">{entry.scope}</code>
-                    </li>
-                  ))}
-              </ul>
-            )}
-            {notTicked.length > 0 && (
-              <>
-                <h3 className="ak-chosen__sub">{k('willCannot')}</h3>
-                <ul className="ak-rights">
-                  {notTicked.map((entry) => (
-                    <li key={entry.scope}>
-                      <span aria-hidden="true">○</span>
-                      <span>{scopeWords(t, entry.scope)}</span>
-                      <code lang="und">{entry.scope}</code>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <h3 className="ak-chosen__sub">{t('blockedTitle')}</h3>
-            <ul className="ak-rights">
-              {blocked.map((entry) => (
-                <li key={entry.scope} data-never="">
-                  <span aria-hidden="true">×</span>
-                  <span>
-                    {scopeWords(t, entry.scope)} <span className="app-t3">{t(`blocked_${entry.blockedBy ?? 'interactive_only'}`)}</span>
-                  </span>
-                </li>
-              ))}
-              <li data-never="">
-                <span aria-hidden="true">×</span>
-                <span>{t('safetyWithdraw')}</span>
-              </li>
-            </ul>
-            <Pairs
-              items={[
-                {
-                  key: 'from',
-                  label: t('colIps'),
-                  value: chosenIps.length === 0 ? t('anyIp') : <bdi lang="und">{chosenIps.join(', ')}</bdi>,
-                },
-                { key: 'reaches', label: k('reaches'), value: <bdi lang="und">{reaches}</bdi> },
-              ]}
-            />
-          </div>
-        </section>
-        <DeskSafety />
-      </>
-    );
     return (
-      <CreateFrame back={back} side={side}>
-        <form className="ak-form" data-testid="security__card" noValidate onSubmit={onSubmit}>
-          {(capped !== null || passkey === false) && <div className="sd-notes ak-notes">{notices}</div>}
-          <PaneRow cols="minmax(0, 0.8fr) minmax(0, 1.2fr)">
-            <section className="ws-pane ak-step" aria-labelledby="api-key-step-key">
-              <header className="ws-head">
-                <h2 className="app-head" id="api-key-step-key">
-                  {k('stepKey')}
-                </h2>
-              </header>
-              <div className="ws-body ak-fields">
-                {nameField}
-                {accountField}
-                {agentField}
-                {ipsField}
-                {endsField}
-              </div>
-            </section>
-            <div className="ws-pane ak-step ak-perms">
-              <div className="ws-body">{perms}</div>
-            </div>
-          </PaneRow>
-          <div className="ws-pane ak-step ak-confirm">
-            <div className="ws-body">
+      <ApiKeyCreateFrame
+        side={
+          <CreateWill
+            offered={offered}
+            ticked={ticked}
+            blocked={blocked}
+            ips={ipLines(ipsText)}
+            reaches={accountId === '' ? null : (reachRow?.nickname ?? reachRow?.label ?? accountId)}
+          />
+        }
+      >
+        <CreateDeskForm
+          onSubmit={onSubmit}
+          notices={capped !== null || passkey === false ? notices : null}
+          fields={
+            <>
+              {nameField}
+              {accountField}
+              {agentField}
+              {ipsField}
+              {endsField}
+            </>
+          }
+          perms={perms}
+          confirm={
+            <>
               {confirm}
               {outcome}
               {actions}
-            </div>
-          </div>
-        </form>
-      </CreateFrame>
+            </>
+          }
+        />
+      </ApiKeyCreateFrame>
     );
   }
+
   return (
     <div lang={languageFor('formTitle')}>
       <FlowTemplate

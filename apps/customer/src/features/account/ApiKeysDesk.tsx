@@ -4,6 +4,7 @@ import type { ApiKeyList, ApiKeyRecord } from '@intafaced/contracts/api-keys';
 import { IDENTITY_DEVELOPER_KEYS_CALLS } from '@intafaced/contracts/identity-developer-keys-procedures';
 import { Icon, Key, Pairs, PaneEmpty, PaneRow, Skel, Stats, Tag, Workspace, type Pair, type Stat } from '@intafaced/ui/app';
 import { num } from '../../data';
+import { NO_FIGURE } from '../../shared/money';
 import { useResource, type Resource } from '../../shared/resource';
 import { Failure } from '../../shared/app-feedback';
 import { useSession } from '../session';
@@ -28,7 +29,13 @@ function CallsOnRecord({ keyId }: { keyId: string }) {
     `api-key-calls-total:${userId}:${keyId}`,
   );
   if (resource.status === 'loading') return <Skel rows={1} label={k('calls')} />;
-  if (resource.status === 'failed') return <span className="app-t3">{k('callsUnread')}</span>;
+  if (resource.status === 'failed' || !Number.isInteger(resource.data.total))
+    return (
+      <span className="app-t3">
+        {NO_FIGURE}
+        <span className="app-sr"> {k('callsUnread')}</span>
+      </span>
+    );
   return <>{num.count(resource.data.total)}</>;
 }
 
@@ -150,7 +157,12 @@ export function ApiKeysDesk({
   const capped = ready ? capRefusal(ready.cap) : null;
   const live = keys.filter((key) => stateOf(key, now) === 'stateActive');
   const chosen = keys.find((key) => key.id === chosenId) ?? live[0] ?? keys[0] ?? null;
-  const unknown = <span className="app-t3">{k('unknown')}</span>;
+  const unknown = (
+    <span className="app-t3">
+      {NO_FIGURE}
+      <span className="app-sr"> {k('unknown')}</span>
+    </span>
+  );
   const stats: Stat[] = [
     {
       key: 'live',
@@ -272,7 +284,9 @@ export function ApiKeysDesk({
       )}
       {ready && keys.length === 0 && (
         <section className="ws-pane" aria-label={k('pick')}>
-          <PaneEmpty>{k('noKeys')}</PaneEmpty>
+          <div className="ws-body">
+            <PaneEmpty>{k('noKeys')}</PaneEmpty>
+          </div>
         </section>
       )}
       <KeySafetyPanel />
@@ -307,11 +321,14 @@ export function ApiKeysDesk({
           </header>
           <div className="ws-body">
             {ready && (
-              <p id="api-keys-cap-reason" role="status" className="ak-cap">
-                {ready.cap.limit !== null && t('capUsed', { live: ready.cap.live, limit: ready.cap.limit })}
-                {capped === 'capFull' && ' '}
-                {capped && <b>{t(capped)}</b>}
-              </p>
+              <div id="api-keys-cap-reason" role="status" className="ak-cap">
+                {ready.cap.limit !== null && <p>{t('capUsed', { live: ready.cap.live, limit: ready.cap.limit })}</p>}
+                {capped && (
+                  <p>
+                    <b>{t(capped)}</b>
+                  </p>
+                )}
+              </div>
             )}
             {notice && (
               <p className="ak-notice">
