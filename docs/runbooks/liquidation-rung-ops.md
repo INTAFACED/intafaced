@@ -48,7 +48,7 @@ The pot shrank after planning so the fund paid `amount` more. Funding is ordinar
 Old claim-based rungs are invisible to the new code except closing claims in `trade.liquidation_attempts`; a partial rung that posted its loss under the old key (`futures.loss:liq:<pid>:loss:partial:<closed>:<size>`) and crashed before reducing the row has no marker and would be booked again. So:
 
 1. Set `TRADE_FUTURES_JOBS_ENABLED=false` on svc-trade, roll out, confirm `futures.liquidation` stopped.
-2. Deploy (migration `0050_liquidation_rungs`).
+2. Deploy.
 3. Run the section 5 reconciliation on a staging snapshot of production first: a healthy book has ordinary mismatches and step 4 would park each. Decide the hand-fix per mismatch class, then run it on production.
 4. Park each mismatching open position (`INSERT INTO trade.liquidation_attempts (liquidation_id, position_id) VALUES ('liq:'||:'pid', :'pid'::uuid) ON CONFLICT (liquidation_id) DO NOTHING`), fix by hand as in section 2, release with 2.4.
 5. Set `TRADE_FUTURES_JOBS_ENABLED=true`; watch the first ticks for section 1 lines.

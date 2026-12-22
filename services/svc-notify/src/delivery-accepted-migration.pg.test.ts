@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,22 +18,23 @@ const FAILED = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3';
 const STAMP = new Date('2024-06-15T12:30:00.000Z');
 const ATTEMPTED = new Date('2024-06-15T12:00:00.000Z');
 
-const prior = ['0000_notify_init.sql', '0001_notify_channels.sql'].map(
-  (file) => (schema: string) => rewriteSchemaSql(read(file), 'notify', schema),
-);
+const migrations = readdirSync(drizzleDir)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => (schema: string) => rewriteSchemaSql(read(f), 'notify', schema));
 
-describe('0002 notify delivery accepted — existing delivered rows', () => {
+describe("a delivery's accepted_at", () => {
   let db: TestDb;
 
   beforeAll(async () => {
-    db = await createTestDb({ service: 'notify', url: URL, migrations: prior });
+    db = await createTestDb({ service: 'notify', url: URL, migrations });
   }, 60_000);
 
   afterAll(async () => {
     await db?.drop();
   }, 30_000);
 
-  it('rewrites a delivered row to accepted and keeps accepted_at iff status is accepted', async () => {
+  it('is set exactly when the status is accepted', async () => {
     await db.sql`
       INSERT INTO notifications (
         id, user_id, kind, title_key, body_key, severity, source_subject, source_idempotency_key
@@ -44,32 +45,12 @@ describe('0002 notify delivery accepted — existing delivered rows', () => {
       )
     `;
     await db.sql`
-      INSERT INTO deliveries (id, notification_id, channel, status, attempts, attempted_at, delivered_at)
+      INSERT INTO deliveries (id, notification_id, channel, status, attempts, attempted_at, accepted_at)
       VALUES
-        (${DELIVERED}, ${NOTIFICATION}, 'email', 'delivered', 1, ${ATTEMPTED}, ${STAMP}),
+        (${DELIVERED}, ${NOTIFICATION}, 'email', 'accepted', 1, ${ATTEMPTED}, ${STAMP}),
         (${PENDING}, ${NOTIFICATION}, 'push', 'pending', 0, NULL, NULL),
         (${FAILED}, ${NOTIFICATION}, 'sms', 'failed', 2, ${ATTEMPTED}, NULL)
     `;
-
-    await db.sql.unsafe(rewriteSchemaSql(read('0002_notify_delivery_accepted.sql'), 'notify', db.schema));
-
-    const [delivered] = await db.sql<{ status: string; accepted_at: Date | null }[]>`
-      SELECT status, accepted_at FROM deliveries WHERE id = ${DELIVERED}
-    `;
-    expect(delivered?.status).toBe('accepted');
-    expect(delivered?.accepted_at?.toISOString()).toBe(STAMP.toISOString());
-
-    const [pending] = await db.sql<{ status: string; accepted_at: Date | null }[]>`
-      SELECT status, accepted_at FROM deliveries WHERE id = ${PENDING}
-    `;
-    expect(pending?.status).toBe('pending');
-    expect(pending?.accepted_at).toBeNull();
-
-    const [failed] = await db.sql<{ status: string; accepted_at: Date | null }[]>`
-      SELECT status, accepted_at FROM deliveries WHERE id = ${FAILED}
-    `;
-    expect(failed?.status).toBe('failed');
-    expect(failed?.accepted_at).toBeNull();
 
     await expect(db.sql`UPDATE deliveries SET accepted_at = NULL WHERE id = ${DELIVERED}`).rejects.toMatchObject({
       code: CHECK_VIOLATION,

@@ -7,21 +7,23 @@ import { fileURLToPath } from 'node:url';
  * new support database holds (its own migration), never a second copy of the words.
  */
 const SQL = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../../../../services/svc-support/drizzle/20261213020000_help_topics.sql'),
+  join(dirname(fileURLToPath(import.meta.url)), '../../../../services/svc-support/drizzle/20261213060000_contact_reply_time.sql'),
   'utf8',
 );
 const TEXT = "'((?:[^']|'')*)'";
 const words = (value) => value.replaceAll("''", "'");
-const part = (from, to) => SQL.slice(SQL.indexOf(from), SQL.indexOf(to, SQL.indexOf(from)));
-const all = (text, pattern) => [...text.matchAll(new RegExp(pattern, 'g'))];
+const rowsOf = (table, pattern) => {
+  const from = SQL.indexOf(`INSERT INTO support.${table} `);
+  return [...SQL.slice(from, SQL.indexOf(';\n\n', from)).matchAll(new RegExp(pattern, 'g'))];
+};
 
-const categories = all(part('INSERT INTO "support"."kb_categories"', 'ON CONFLICT'), `\\(${TEXT}, ${TEXT}, (\\d+),`);
-const sections = all(part('INSERT INTO "support"."kb_sections"', 'ON CONFLICT'), `\\(${TEXT}, ${TEXT}, ${TEXT}, (\\d+),`);
-const written = all(
-  part('INSERT INTO "support"."kb_article_versions"', 'ON CONFLICT'),
-  `\\(${TEXT}, 1, ${TEXT}, ${TEXT}, ${TEXT}, ${TEXT}, 'en', ${TEXT}, ${TEXT}\\)`,
-);
-const filed = all(part('WITH "shelf"', 'INSERT INTO'), `\\(${TEXT}, ${TEXT}\\)`);
+const categories = rowsOf('kb_categories', `\\(${TEXT}, ${TEXT}, (\\d+),`);
+const sections = rowsOf('kb_sections', `\\(${TEXT}, ${TEXT}, ${TEXT}, (\\d+),`);
+const version = (n, text, language) =>
+  `\\(${TEXT}, ${n}, ${TEXT}, ${TEXT}, (?:NULL|${TEXT}), (?:NULL|${TEXT}), 'public', ${text}, ${text}, ${language}, ${TEXT}, false`;
+const written = rowsOf('kb_article_versions', version(1, TEXT, "'en'"));
+export const drawn = new Map(rowsOf('kb_article_versions', version(2, TEXT, "'en'")).map(([, id, , , , , , body]) => [id, words(body)]));
+const filed = new Map(rowsOf('kb_article_versions', version(2, 'NULL', 'NULL')).map((row) => [row[1], row.at(-1)]));
 
 const PLATFORM_KEYS = {
   'kb-account-access': 'account_access',
@@ -44,7 +46,7 @@ const MOST_OPENED = [
 ];
 
 const articles = [
-  ...written.map(([, id, titleKey, bodyKey, , sectionId, title, body]) => ({
+  ...written.map(([, id, titleKey, bodyKey, , , title, body, sectionId]) => ({
     id,
     titleKey,
     bodyKey,
@@ -55,13 +57,13 @@ const articles = [
     language: 'en',
     sectionId,
   })),
-  ...filed.map(([, id, sectionId]) => ({
+  ...Object.entries(PLATFORM_KEYS).map(([id, key]) => ({
     id,
-    titleKey: `support.kb.${PLATFORM_KEYS[id]}.title`,
-    bodyKey: `support.kb.${PLATFORM_KEYS[id]}.body`,
+    titleKey: `support.kb.${key}.title`,
+    bodyKey: `support.kb.${key}.body`,
     revision: 2,
     published: true,
-    sectionId,
+    sectionId: filed.get(id),
   })),
 ];
 const place = (id) => (MOST_OPENED.includes(id) ? MOST_OPENED.indexOf(id) : MOST_OPENED.length);

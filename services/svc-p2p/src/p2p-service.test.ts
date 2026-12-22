@@ -2477,43 +2477,6 @@ describe('svc-p2p escrow', () => {
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 1, releaseSamples: 0, avgReleaseSecs: 0 });
     });
 
-    it('the recount migration drops buyer samples written before #10041 and keeps the seller its own (#11896)', async () => {
-      const trade = await escrowedTrade('100');
-      await p2p.confirmFiatReceived(trade.id, MAKER);
-      const seller = await p2p.reputationOf(MAKER);
-      expect(seller.releaseSamples).toBe(1);
-
-      await sql`
-        UPDATE p2p.p2p_reputation
-           SET release_samples = 10, total_release_secs = 100, avg_release_secs = 10,
-               badges = ARRAY['first-trade', 'fast-release']::text[]
-         WHERE user_id = ${TAKER}
-      `;
-      await sql`
-        UPDATE p2p.p2p_reputation SET release_samples = 3, total_release_secs = 999999, avg_release_secs = 333333
-         WHERE user_id = ${MAKER}
-      `;
-
-      const recount =
-        readdirSync(drizzle)
-          .filter((f) => f.endsWith('_p2p_reputation_seller_release_samples.sql'))
-          .map((f) => readFileSync(join(drizzle, f), 'utf8'))
-          .join('\n') || 'SELECT 1';
-      await sql.unsafe(recount);
-
-      expect(await p2p.reputationOf(TAKER)).toMatchObject({
-        completed: 1,
-        releaseSamples: 0,
-        totalReleaseSecs: 0,
-        avgReleaseSecs: 0,
-        badges: ['first-trade'],
-      });
-      expect(await p2p.reputationOf(MAKER)).toEqual(seller);
-
-      await sql.unsafe(recount);
-      expect(await p2p.reputationOf(MAKER)).toEqual(seller);
-    });
-
     it('drops the completion rate on a cancel', async () => {
       await fund(MAKER, '10000');
       const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });

@@ -256,70 +256,15 @@ describe('svc-token money PG-hard', () => {
     token = new TokenService(sql, tokenLedgerOver(ledger), bus, options);
   });
 
-  it('0009 preserves existing token parameters while relaxing old column constraints', async () => {
-    const rollback = new Error('rollback migration fixture');
-    let observed: Array<{ column_name: string; is_nullable: string; column_default: string | null }> = [];
-    let saved:
-      | { total_supply: string; buyback_bps: string; burn_split_bps: string; emission_curve: unknown; fee_discount_schedule: unknown }
-      | undefined;
-
-    await expect(
-      sql.begin(async (tx) => {
-        await tx`
-          UPDATE token.token_params
-             SET total_supply = '987654321.125'::numeric,
-                 emission_curve = ${tx.json({ initialEpochReward: '321.5' } as never)},
-                 halving_interval = 77,
-                 fee_discount_schedule = ${tx.json({ basis: 'staked', tiers: [] } as never)},
-                 buyback_bps = 123,
-                 burn_split_bps = 456
-           WHERE id = true
-        `;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN total_supply SET NOT NULL`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN emission_curve SET NOT NULL`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN emission_curve SET DEFAULT '{}'::jsonb`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN halving_interval SET NOT NULL`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN fee_discount_schedule SET NOT NULL`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN fee_discount_schedule SET DEFAULT '{}'::jsonb`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN buyback_bps SET NOT NULL`;
-        await tx`ALTER TABLE token.token_params ALTER COLUMN burn_split_bps SET NOT NULL`;
-
-        await tx.unsafe(readFileSync(join(drizzle, '0009_token_params_blank_preserving.sql'), 'utf8'));
-        const rows = await tx<
-          Array<{
-            total_supply: string;
-            buyback_bps: string;
-            burn_split_bps: string;
-            emission_curve: unknown;
-            fee_discount_schedule: unknown;
-          }>
-        >`
-          SELECT total_supply::text, buyback_bps::text, burn_split_bps::text, emission_curve, fee_discount_schedule
-            FROM token.token_params WHERE id = true
-        `;
-        saved = rows[0];
-        observed = await tx<Array<{ column_name: string; is_nullable: string; column_default: string | null }>>`
-          SELECT column_name, is_nullable, column_default
-            FROM information_schema.columns
-           WHERE table_schema = 'token' AND table_name = 'token_params'
-             AND column_name IN ('total_supply', 'emission_curve', 'halving_interval', 'fee_discount_schedule', 'buyback_bps', 'burn_split_bps')
-           ORDER BY column_name
-        `;
-        throw rollback;
-      }),
-    ).rejects.toBe(rollback);
-
-    expect(saved).toEqual({
-      total_supply: '987654321.125000000000000000',
-      buyback_bps: '123',
-      burn_split_bps: '456',
-      emission_curve: { initialEpochReward: '321.5' },
-      fee_discount_schedule: { basis: 'staked', tiers: [] },
-    });
-    expect(observed).toHaveLength(6);
-    expect(observed.every((row) => row.is_nullable === 'YES')).toBe(true);
-    expect(observed.find((row) => row.column_name === 'emission_curve')?.column_default).toBeNull();
-    expect(observed.find((row) => row.column_name === 'fee_discount_schedule')?.column_default).toBeNull();
+  it('every published token parameter may be blank, and none starts with a made-up value', async () => {
+    const columns = await sql<Array<{ is_nullable: string; column_default: string | null }>>`
+      SELECT is_nullable, column_default
+        FROM information_schema.columns
+       WHERE table_schema = 'token' AND table_name = 'token_params'
+         AND column_name IN ('total_supply', 'emission_curve', 'halving_interval', 'fee_discount_schedule', 'buyback_bps', 'burn_split_bps')
+    `;
+    expect(columns).toHaveLength(6);
+    expect(columns.every((column) => column.is_nullable === 'YES' && column.column_default === null)).toBe(true);
   });
 
   describe('staking', () => {

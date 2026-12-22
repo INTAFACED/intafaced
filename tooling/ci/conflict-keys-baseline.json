@@ -40,7 +40,7 @@
       "target": "(code_hash)",
       "constraint": "vouchers_code_uq",
       "verdict": "safe",
-      "why": "Batch rows set code to NULL (watch.ts:578) and vouchers_code_uq is a plain UNIQUE (20261029140018_vouchers.sql:19), so NULLs never clash."
+      "why": "Batch rows set code to NULL (watch.ts:578) and vouchers_code_uq is a plain UNIQUE (20261124020000_drop_value.sql), so NULLs never clash."
     },
     {
       "file": "services/svc-campaigns/src/watch.ts",
@@ -104,7 +104,7 @@
       "target": "(incident_id)",
       "constraint": "status_postmortems_approval_id_key",
       "verdict": "safe",
-      "why": "This insert writes no approval_id (postmortems.pg.ts:43-45), so it is NULL; the column is a plain UNIQUE (drizzle/0031_notify_status_postmortems.sql:14), which allows many NULLs."
+      "why": "This insert writes no approval_id (postmortems.pg.ts:43-45), so it is NULL; the column is a plain UNIQUE (drizzle/20261213060000_notify_inbox_by_category.sql), which allows many NULLs."
     },
     {
       "file": "services/svc-ops/src/outreach/crm.ts",
@@ -160,7 +160,7 @@
       "target": "(vault_id, network_id, asset_code)",
       "constraint": "custody_wallets_address_uq",
       "verdict": "safe",
-      "why": "address is not written (custody/service.ts:266-267), so it is NULL and custody_wallets_address_uq (WHERE address IS NOT NULL, 0104_pay_custody_accounts.sql:63) never applies."
+      "why": "address is not written (custody/service.ts:266-267), so it is NULL and custody_wallets_address_uq (WHERE address IS NOT NULL, 20261220140000_pay_provider_terms.sql) never applies."
     },
     {
       "file": "services/svc-pay/src/fraud/review-queue-store.ts",
@@ -184,7 +184,7 @@
       "target": "(merchant_id, rail_id)",
       "constraint": "merchant_payout_destinations_one_default_idx",
       "verdict": "safe",
-      "why": "is_default is not in the insert (defaults false, 0088_pay_destination_default_invoice_lines.sql:19) and the DO UPDATE does not set it (merchant-payout-destination.ts:359-370), so the partial index WHERE is_default never applies."
+      "why": "is_default is not in the insert (defaults false, 20261220140000_pay_provider_terms.sql) and the DO UPDATE does not set it (merchant-payout-destination.ts:359-370), so the partial index WHERE is_default never applies."
     },
     {
       "file": "services/svc-pay/src/merchant-payout-destination.ts",
@@ -288,7 +288,7 @@
       "target": "(client_key)",
       "constraint": "chat_sessions_ticket_uq",
       "verdict": "safe",
-      "why": "This insert writes no ticket_id (chat.ts:513-517), so it is NULL; chat_sessions_ticket_uq is a plain UNIQUE (drizzle/20261107080000_support_chat.sql:38) that allows many NULLs."
+      "why": "This insert writes no ticket_id (chat.ts:513-517), so it is NULL; chat_sessions_ticket_uq is a plain UNIQUE (drizzle/20261213060000_contact_reply_time.sql) that allows many NULLs."
     },
     {
       "file": "services/svc-support/src/survey-settings.ts",
@@ -360,7 +360,7 @@
       "target": "(evidence_id)",
       "constraint": "market_lifecycle_evidence_genesis_unique",
       "verdict": "safe",
-      "why": "evidence_kind is 'TRANSITION' (market-lifecycle.ts:797), and the partial index covers only evidence_kind = 'AUTHORITY_DOSSIER' (drizzle/0035_market_lifecycle_publications.sql:26-28)."
+      "why": "evidence_kind is 'TRANSITION' (market-lifecycle.ts:797), and the partial index covers only evidence_kind = 'AUTHORITY_DOSSIER' (drizzle/20261218060000_trade_affiliate_accruals.sql)."
     },
     {
       "file": "services/svc-trade/src/market-lifecycle.ts",
@@ -424,7 +424,7 @@
       "target": "(id)",
       "constraint": "orders_client_id_idx",
       "verdict": "safe",
-      "why": "The house MM stub row writes no client_order_id (fills.ts:524-532), so it is NULL, and NULLs never clash in the plain index (0000_trade_init.sql:145)."
+      "why": "The house MM stub row writes no client_order_id (fills.ts:524-532), so it is NULL, and NULLs never clash in the plain index (20261218060000_trade_affiliate_accruals.sql)."
     },
     {
       "file": "services/svc-trade/src/venue/agent-desk-store.ts",
