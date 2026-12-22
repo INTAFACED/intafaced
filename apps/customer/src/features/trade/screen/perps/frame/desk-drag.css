@@ -1,0 +1,47 @@
+html[data-desk-drag='pointer'],
+html[data-desk-drag='pointer'] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+html[data-desk-drag] .pd-room .pd-slot {
+  pointer-events: none;
+}
+.pd .pd-landing {
+  z-index: 40;
+  border: 2px solid var(--lit-text-1);
+  border-radius: var(--lit-radius-control);
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+  opacity: 1;
+}
+.pd .pd-landing[data-back] {
+  border-style: dashed;
+  border-color: var(--lit-text-3);
+  background: transparent;
+}
+.pd .pd-held {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 60;
+  display: grid;
+  gap: 0.125rem;
+  max-inline-size: 18rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-control);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 45%);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.35;
+  pointer-events: none;
+}
+.pd .pd-held > strong {
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
+}
+.pd .pd-held > span {
+  color: var(--lit-text-2);
+}
+.pd .pd-held[data-refused] > span {
+  color: var(--lit-down-text);
+}
