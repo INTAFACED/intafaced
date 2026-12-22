@@ -319,6 +319,7 @@ describe('Arena V2 Raycast ⌘K Command + Glanceable Widgets OS (project-state d
 
     await typeInFinder('AVAX');
     await vi.waitFor(() => expect(dialog()?.querySelector('.finder-card .app-row__sub')?.textContent).toBe('AVAX-USDC'));
+    expect(dialog()?.querySelector('.finder-card__title .app-coin')?.getAttribute('data-asset')).toBe('AVAX');
     const spot = dialog()?.querySelector('details')?.textContent;
     expect(spot).toContain('KindSpot');
     expect(spot).not.toMatch(/Funding|Open interest/);
