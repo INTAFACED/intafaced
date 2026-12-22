@@ -59,6 +59,14 @@
       background-color: transparent;
       color: var(--lit-text-2);
     }
+    /* A fold's mark points down while its part is open and to the right while it is closed. */
+    & .volume-line > .volume-fold .icon {
+      fill: none;
+      transform: rotate(180deg);
+    }
+    & .volume-line > .volume-fold[aria-expanded='false'] .icon {
+      transform: rotate(90deg);
+    }
     & .order-bar > .position-pill {
       margin-inline: -0.375rem;
     }
