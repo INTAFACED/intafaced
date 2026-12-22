@@ -13,7 +13,6 @@ import { alertHandleHeight, alertHandleStarts, alertsOnMarket, ALERTS_PAGE } fro
 import { boxColours } from '../../../../shared/box-colours';
 import { clearTopOf, useChartOverlay } from '../../../../shared/chart-overlay';
 import { useChartPart } from '../../../../shared/chart-part';
-import { displayAmount } from '../../../../shared/money';
 import { observeResize, useEventListener } from '../../../../shared/outside';
 import { ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 
@@ -108,6 +107,7 @@ export function AlertLevels({
   levels,
   listed,
   legendsOf,
+  priceWords = (price) => price,
   onOpen,
   onHold,
 }: {
@@ -119,6 +119,7 @@ export function AlertLevels({
   levels: boolean;
   listed: boolean;
   legendsOf?: (plot: HTMLElement) => readonly Element[];
+  priceWords?: (price: string) => string;
   onOpen?: (alert: PriceAlert) => void;
   onHold?: () => void;
 }) {
@@ -164,11 +165,10 @@ export function AlertLevels({
   };
   const heldAt = (alert: PriceAlert) => (moved?.id === alert.id && moved.from === alert.targetPrice ? moved.to : alert.targetPrice);
   const priceOf = (alert: PriceAlert) => (drag?.alert.id === alert.id ? (priceUnder(drag.y) ?? heldAt(alert)) : heldAt(alert));
-  const shownPrice = (price: string) => (listed ? price : displayAmount(price));
   const words = (alert: PriceAlert, price = heldAt(alert)) => {
     const level = t('Chart alert level', {
       condition: t(CONDITION_KEY[alert.condition ?? 'greater_than']),
-      price: shownPrice(price),
+      price: priceWords(price),
       quote: market.quote,
     });
     return alert.status === 'stopped' && !listed ? `${level} · ${t('Chart alert paused')}` : level;
@@ -214,7 +214,7 @@ export function AlertLevels({
     try {
       const result = await updatePriceAlert(api, alert.id, { targetPrice: to }, userId);
       if (result.ok) {
-        const price = shownPrice(result.data.alert.targetPrice);
+        const price = priceWords(result.data.alert.targetPrice);
         setNote({ tone: 'good', text: t('Chart alert moved', { price, quote: market.quote }) });
       } else {
         setMoved(null);

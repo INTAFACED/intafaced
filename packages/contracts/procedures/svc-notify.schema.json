@@ -1025,7 +1025,6 @@
                 "condition",
                 "targetPrice",
                 "markPrice",
-                "source",
                 "firedAt",
                 "notificationId",
                 "deliveries",

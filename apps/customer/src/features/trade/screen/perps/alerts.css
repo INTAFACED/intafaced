@@ -187,7 +187,7 @@
   border-radius: 0.4375rem;
   background: var(--lit-text-1);
   color: var(--lit-solid-bg-raised);
-  font-size: 0.625rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 700;
   line-height: 0.875rem;
   text-align: center;
@@ -487,8 +487,7 @@
     min-inline-size: var(--pd-touch);
     min-block-size: var(--pd-touch);
   }
-  .pda-form .lt-field > select,
-  .pda-form .lit-field-control > :is(input, [data-part='box']) {
+  .pda-form :is(.lt-field, .lit-field-control) > :is(select, input, [data-part='box']) {
     min-block-size: var(--pd-touch);
     block-size: var(--pd-touch);
   }
@@ -498,7 +497,9 @@
   .pda-form :is(.pda-market-key, .pda-mark) {
     min-block-size: var(--pd-touch);
   }
+  /* The price's edge is 2px all round, so its box is that much taller and what is inside keeps the finger's size. */
   .pda-form .pda-price > [data-part='box'] {
+    block-size: calc(var(--pd-touch) + 0.25rem);
     padding-inline-end: 0;
   }
   .pda-steps {

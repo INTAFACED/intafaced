@@ -1,4 +1,4 @@
-import { displayAmount } from '../../../shared/money';
+import { num } from '../../../data/figures';
 import type { Notification } from './notify-api';
 
 export const ALERT_POPUP_INTERVAL_MS = 4_000;
@@ -23,7 +23,7 @@ export function withThousands(words: string, params: Notification['params']): st
     const at = prices.indexOf(said);
     if (at < 0) return said;
     prices.splice(at, 1);
-    return displayAmount(said);
+    return num.asSent(said);
   });
 }
 

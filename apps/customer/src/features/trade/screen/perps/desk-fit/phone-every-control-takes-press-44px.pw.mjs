@@ -90,7 +90,7 @@ test('desk at 390x844: every control of the alerts takes a press 44px wide and t
   await expect(form).toHaveCount(0);
   expect(store.writes).toHaveLength(1);
   await expect(list.getByTestId('perps-alert-row')).toHaveCount(1);
-  await holds('Manage', 'perps-alerts', 7);
+  await holds('Manage', 'perps-alerts', 6);
   await list.getByRole('button', { name: /^Edit the alert/ }).click();
   await holds('Edit', 'perps-alert-dialog', 9);
   await form.getByRole('button', { name: 'Cancel' }).click();

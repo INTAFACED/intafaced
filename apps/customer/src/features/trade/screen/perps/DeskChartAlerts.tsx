@@ -49,6 +49,7 @@ function SignedIn({ host, market, levels, api, userId }: Props & { api: ApiClien
       levels={levels}
       listed={false}
       legendsOf={legendsOf}
+      priceWords={displayAmount}
       onOpen={editDeskAlert}
       onHold={closeSavedNotice}
     />
