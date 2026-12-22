@@ -82,7 +82,7 @@ function swappedIn(line: string, coins: CoinWords): Swapped | null {
 
 export function changesIn(line: string, coins: CoinWords): readonly Span[] {
   const parts = swappedIn(line, coins);
-  return parts ? [...parts.markets, ...(parts.amount ? [parts.amount] : [])].sort((a, b) => a.from - b.from) : [];
+  return parts ? [...(parts.priced ? [] : parts.markets), ...(parts.amount ? [parts.amount] : [])].sort((a, b) => a.from - b.from) : [];
 }
 
 const fits = (piece: Piece) => saysWord(piece, FILLER.trade) || saysWord(piece, DOLLARS);

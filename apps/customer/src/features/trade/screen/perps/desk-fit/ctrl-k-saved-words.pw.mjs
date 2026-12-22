@@ -33,14 +33,16 @@ test('a line is saved under a word, used with another market and amount, renamed
   await expect(said(page)).toHaveText('Saved. Type “scalp btc 200” to use it.');
   await expect(input).toHaveValue(LINE);
 
-  await input.fill('scalp eth 100');
-  await expect(page.getByTestId('finder-means')).toHaveText('“scalp” means long eth risk $100 stop 2% target 2r');
-  await expect(row(page, /^Long [\d.]+ ETH$/)).toBeVisible();
+  await input.fill('scalp eth');
+  await expect(said(page)).toContainText('This only shrinks the short you hold');
+  await input.fill('scalp btc 100');
+  await expect(page.getByTestId('finder-means')).toHaveText('“scalp” means long btc risk $100 stop 2% target 2r');
+  await expect(row(page, /^Long [\d.]+ BTC$/)).toBeVisible();
   await picture(page, 'word-used-1440');
   await input.press('Enter');
   const review = page.getByTestId('venue-review');
   await expect(review).toBeVisible();
-  await expect(page.locator('dialog:modal')).toContainText('ETH-PERP');
+  await expect(page.locator('dialog:modal')).toContainText('no more than your 100 USDC');
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
 
