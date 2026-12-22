@@ -606,6 +606,7 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
         expect(standing.reduce((sum, o) => sum + o.remaining, 0n)).toBe(held);
       }
       sim.setMark(ETH, a('2840'));
+      console.log('DBG', JSON.stringify({ parts, bids: (await sim.book(ETH, 9)).value.bids.map((b) => [Number(b.price / 10n ** 18n), Number(b.amount / 10n ** 17n)]), stop: encodeVenueWire(await t.orderOf(`${t.base}:stop_loss`)) }));
       const failure = (await t.orderOf(`${t.base}:stop_loss`))?.trigger?.failure ?? null;
       expect({ parts, failure, position: await t.position() }).toEqual({ parts, failure: null, position: null });
       sim.setMark(ETH, a('3000'));
