@@ -53,12 +53,21 @@ test('Summit at 1280: account history recovers in place and a compact position k
   await risk.locator('summary').click();
   const selected = page.getByTestId('perps-watchlist').locator('tbody tr[data-selected]').first();
   await selected.hover();
-  const gap = await selected.evaluate((tr) => {
-    const value = document.createRange();
-    value.selectNodeContents(tr.querySelector('td:nth-child(4)'));
-    return tr.querySelector('.pdm-row-keys').getBoundingClientRect().left - value.getBoundingClientRect().right;
+  const menu = selected.locator('.pdm-row-keys');
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const read = await selected.evaluate((tr) => {
+    const key = tr.querySelector('.pdm-row-keys').getBoundingClientRect();
+    const scroll = tr.closest('.lt-table-scroll');
+    const under = [...tr.querySelectorAll('td:not(:first-child)')].flatMap((cell) => {
+      const words = document.createRange();
+      words.selectNodeContents(cell.querySelector('.lt-market-full') ?? cell);
+      const box = words.getBoundingClientRect();
+      return cell.contains(tr.querySelector('.pdm-row-keys')) || box.left >= key.right || box.right <= key.left ? [] : [cell.textContent];
+    });
+    return { under, over: scroll.scrollWidth - scroll.clientWidth };
   });
-  expect(gap, 'The watchlist menu must leave the entire daily change visible').toBeGreaterThanOrEqual(0);
+  expect(read.under, 'the row menu leaves the name and every figure visible').toEqual([]);
+  expect(read.over, 'the list’s columns fit its panel').toBeLessThanOrEqual(0);
   const book = page.getByTestId('perps-depth');
   const short = book.getByTestId('perps-book-short');
   await expect(short).toBeVisible();
