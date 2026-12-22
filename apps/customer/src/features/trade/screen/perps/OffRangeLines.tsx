@@ -8,7 +8,9 @@ import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
 import { pricePane, type PricePaneHost } from '../../../charts';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { chartOwnLabel } from '../futures/label-rows';
 import { perpsChartCopy } from './chart-copy';
+import { openBarOver } from './drawing-bar-room';
 import './off-range-lines.css';
 
 export interface OffRangeHost {
@@ -81,20 +83,11 @@ export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => vo
   return () => watch.disconnect();
 }
 
-export function OffRangeLines({
-  host,
-  lines: accountLines,
-  handled = [],
-}: {
-  host: OffRangeHost | null;
-  lines: readonly ChartOrderLine[];
-  handled?: readonly ChartOrderLine[];
-}) {
+export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; lines: readonly ChartOrderLine[] }) {
   const { t } = perpsChartCopy.useCopy();
   const summit = useSummit();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const hidden = useRef(new WeakMap<SameObjectForOneLineAtEachCall, { lineVisible: boolean; axisLabelVisible: boolean }>());
-  const lines = [...accountLines, ...handled];
   const rowsOverThePlot = (paneTop: number, scaleWidth: number): number[] => {
     const plot = host?.element.getBoundingClientRect();
     const body = host?.element.closest('.chart-body');
@@ -114,13 +107,13 @@ export function OffRangeLines({
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
     const chartBox = host.element.getBoundingClientRect();
-    const clearTop = clearTopOf(host.element);
-    const edges = lines.map((line, n) =>
-      width > 0 && (n < accountLines.length || clearTop > 0)
-        ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop)
-        : null,
+    const bar = openBarOver(host.element);
+    const barReachesTags = bar !== null && bar.end > chartOwnLabel(0, host.element.clientWidth - width).start;
+    const clearTop = Math.max(clearTopOf(host.element), barReachesTags ? bar.bottom - pane.top : 0);
+    const edges = lines.map((line) =>
+      width > 0 ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop) : null,
     );
-    const tagged = new Set<number>(accountLines.map((line) => chartValue(line.price)));
+    const tagged = new Set<number>(lines.map((line) => chartValue(line.price)));
     const taken: number[] = [];
     for (const priceLine of host.main.priceLines()) {
       const options = priceLine.options();

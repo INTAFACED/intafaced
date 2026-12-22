@@ -433,9 +433,9 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
     const { text, name } = await countdown.evaluate((el) => ({ text: el.textContent.trim(), name: el.getAttribute('aria-label') }));
     const now = Date.now() / 1000;
     expect(name).toBe(`Candle closes in ${text}`);
-    const parts = /^(?:(\d+):)?(\d{2}):(\d{2})$/.exec(text);
+    const parts = /^(?:(\d+)h )?(\d+)m(?: (\d+)s)?$/.exec(text);
     expect(parts, `the countdown reads ${text}`).toBeTruthy();
-    const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3]);
+    const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3] ?? 0);
     // Never more than one candle's length nor nothing, so a countdown off by a whole candle fails the gap below.
     expect(shown, `the countdown reads ${text}`).toBeGreaterThan(0);
     expect(shown, `the countdown reads ${text}`).toBeLessThanOrEqual(stepSeconds);
