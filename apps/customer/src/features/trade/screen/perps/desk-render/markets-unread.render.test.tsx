@@ -91,7 +91,6 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
     said('the chart’s Long');
     press(host.querySelector('[data-testid="perps-chart-short"]'));
     said('the chart’s Short');
-    press(host.querySelector('[data-testid="venue-book-tape-toggle"]'));
     press(host.querySelector('[data-testid="perps-book-long"]'));
     said('the book’s Long');
     key({ key: 'b', code: 'KeyB' });

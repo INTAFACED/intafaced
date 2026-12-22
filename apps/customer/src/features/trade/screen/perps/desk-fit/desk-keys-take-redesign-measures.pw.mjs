@@ -20,22 +20,22 @@ const measure = (locator) =>
 
 test('desk at 1710x985: the chart and account keys take the redesign size, type, corners and motion (issue 13769)', async ({ page }) => {
   await openTradeDesk(page, 1710, 985);
-  await checkControls(page);
+  await checkControls(page, 43);
 });
 
 // Catches: the taller Trade symbol field spilling out of Summit's header while the rest of the controls still fit.
 test('Summit at 1710x985: the symbol field fits the compact header and the desk controls keep their targets', async ({ page }) => {
   await openDesk(page, 1710, 985);
-  await checkControls(page);
+  await checkControls(page, 32);
 });
 
-async function checkControls(page) {
+async function checkControls(page, symbolHeight) {
   const chart = page.getByTestId('perps-chart');
   const key24 = { height: 24, font: '13px 700', padding: '8px 8px', corners: '4px' };
 
   expect(await measure(page.locator('.account-head .deposit'))).toMatchObject({ ...key24, motion: 'still' });
   expect(await measure(chart.locator('.chart-header .chart-symbol'))).toMatchObject({
-    height: 32,
+    height: symbolHeight,
     padding: '8px 12px',
     corners: '4px',
   });

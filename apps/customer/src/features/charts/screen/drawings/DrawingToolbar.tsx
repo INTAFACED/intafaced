@@ -8,7 +8,7 @@ import { TEXT_SIZES, TONES, type Tone } from './model';
 
 type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, string>) => string;
 
-export function DrawingToolbar({ api, picked = false, barred = false }: { api: DrawingsApi; picked?: boolean; barred?: boolean }) {
+export function DrawingToolbar({ api, picked = false }: { api: DrawingsApi; picked?: boolean }) {
   const { t: copyT } = drawingsCopy.useCopy();
   const t = copyT as unknown as Translate;
   const [confirmClear, setConfirmClear] = useState(false);
@@ -67,38 +67,32 @@ export function DrawingToolbar({ api, picked = false, barred = false }: { api: D
         </Button>
       </div>
 
-      {barred && api.tool !== 'text' ? null : (
-        <>
-          <Field
-            className="dw-text-field"
-            label={t('Text label')}
-            value={api.textValue}
-            onChange={(event) => api.setTextValue(event.target.value)}
-            maxLength={120}
-          />
-          <Select
-            className="dw-text-field"
-            label={t('Text size label')}
-            value={String(api.textSize)}
-            onChange={(value) => api.setTextSize(Number(value))}
-            options={TEXT_SIZES.map((size) => ({ value: String(size), label: t('Text size option', { size: String(size) }) }))}
-          />
-          <Select
-            className="dw-text-field"
-            label={t('Text colour label')}
-            value={api.textTone}
-            onChange={(value) => api.setTextTone(value as Tone)}
-            options={TONES.map((tone) => ({ value: tone, label: t(`Colour ${tone}` as keyof typeof drawingsMessages) }))}
-          />
-        </>
-      )}
+      <Field
+        className="dw-text-field"
+        label={t('Text label')}
+        value={api.textValue}
+        onChange={(event) => api.setTextValue(event.target.value)}
+        maxLength={120}
+      />
+      <Select
+        className="dw-text-field"
+        label={t('Text size label')}
+        value={String(api.textSize)}
+        onChange={(value) => api.setTextSize(Number(value))}
+        options={TEXT_SIZES.map((size) => ({ value: String(size), label: t('Text size option', { size: String(size) }) }))}
+      />
+      <Select
+        className="dw-text-field"
+        label={t('Text colour label')}
+        value={api.textTone}
+        onChange={(value) => api.setTextTone(value as Tone)}
+        options={TONES.map((tone) => ({ value: tone, label: t(`Colour ${tone}` as keyof typeof drawingsMessages) }))}
+      />
 
       {!api.magnetAvailable ? <p className="dw-note">{t('Magnet blank')}</p> : null}
-      {barred ? null : (
-        <p className="dw-hint" role="status">
-          {api.hint}
-        </p>
-      )}
+      <p className="dw-hint" role="status">
+        {api.hint}
+      </p>
       {api.notice ? (
         <p className="dw-notice" role="alert" data-code={api.noticeCode ?? undefined}>
           {api.notice}

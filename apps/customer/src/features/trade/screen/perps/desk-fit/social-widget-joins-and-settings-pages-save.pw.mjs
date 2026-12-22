@@ -34,9 +34,7 @@ test('desk at 1440x900: Social is added from the gallery, joins, and the setting
   const widget = page.getByTestId('social-widget');
   await expect(widget.getByRole('heading', { name: 'Social' })).toBeVisible();
   await expect(widget.getByRole('button', { name: 'About Social' })).toBeVisible();
-  await expect(widget.getByTestId('social-empty-state')).toHaveText(
-    'Join Social to read and write posts with people on INTAFACED. You can leave at any time.',
-  );
+  await expect(widget.getByTestId('social-empty-state')).toHaveText('To use Social on INTAFACED, first join it with your account.');
   await shot('social-gate');
 
   await widget.getByRole('button', { name: 'Join Social' }).click();
@@ -58,7 +56,7 @@ test('desk at 1440x900: Social is added from the gallery, joins, and the setting
   await expect(privateProfile).toHaveAttribute('aria-checked', 'false');
   await privateProfile.click();
   await expect(privateProfile).toHaveAttribute('aria-checked', 'true');
-  await expect(settings.getByTestId('perps-settings-social-blocked')).toHaveText('You haven’t blocked anyone.');
+  await expect(settings.getByTestId('perps-settings-social-blocked')).toHaveText('You have blocked nobody.');
   await shot('social-privacy');
 
   await settings.getByRole('button', { name: 'Account', exact: true }).click();

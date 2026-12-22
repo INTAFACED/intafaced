@@ -1,5 +1,7 @@
 node_modules/
 dist/
+apps/*/dist-next/
+apps/*/dist-old/
 build/
 .next/
 out/

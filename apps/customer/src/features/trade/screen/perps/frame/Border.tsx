@@ -5,7 +5,7 @@ import { perpsCopy } from '../copy';
 import { leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
 import { usePanelName } from './panel-names';
 
-export function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
+function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
   const { t } = perpsCopy.useCopy();
   const first = (tree: Tree, end: boolean): DeskPanel => (tree.kind === 'panel' ? tree.panel : first(end ? tree.b : tree.a, end));
   const before = first(split.a, true);

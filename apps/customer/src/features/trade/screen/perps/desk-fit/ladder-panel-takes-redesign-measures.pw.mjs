@@ -65,7 +65,7 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
       hideTop: box(hide).top - box(pnl).top,
       ordersBesideFigures: box(orders).top < box(pnl.querySelector('dl')).bottom && box(orders).left > box(openRow).left,
       ordersLines,
-      position: !/No position|Position didn’t load/.test(orders.textContent),
+      position: !/No position|Position not read/.test(orders.textContent),
       keys: [long, size, short].map((el) => ({
         left: box(el).left,
         right: box(el).right,
@@ -97,26 +97,25 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     };
   });
   const at = JSON.stringify(m);
-  for (const inset of m.bodyInset) expect(inset, at).toBeCloseTo(10, 1);
-  expect(m.pnlFromRule, at).toBeCloseTo(4, 0);
-  expect(m.pnlType[0], at).toBeCloseTo(11, 1);
-  expect(m.pnlType[1], at).toBeCloseTo(16, 1);
-  expect(m.figureBeforeName, at).toBe(false);
+  for (const inset of m.bodyInset) expect(inset, at).toBeCloseTo(16, 1);
+  expect(m.pnlFromRule, at).toBeCloseTo(8, 0);
+  expect(m.pnlType[0], at).toBeCloseTo(13, 1);
+  expect(m.pnlType[1], at).toBeCloseTo(18, 1);
+  expect(m.figureBeforeName, at).toBe(true);
   expect(m.hideAtEnd, at).toBeLessThanOrEqual(1);
-  expect(m.ordersBeforeHide, at).toBeCloseTo(4, 0);
-  expect(m.hideTop, at).toBeCloseTo(32, 0);
-  expect(m.ordersBesideFigures, at).toBe(false);
+  expect(m.ordersBeforeHide, at).toBeCloseTo(8, 0);
+  expect(m.hideTop, at).toBeCloseTo(0, 0);
+  expect(m.ordersBesideFigures, at).toBe(true);
   expect(m.ordersLines.length, at).toBe(m.position ? 1 : 2);
   for (let i = 1; i < m.ordersLines.length; i++) expect(m.ordersLines[i] - m.ordersLines[i - 1], at).toBeCloseTo(18, 0);
 
   const [long, size, short] = m.keys;
   for (const key of m.keys) {
     expect(key.height, at).toBeCloseTo(32, 0);
+    expect(Math.abs(key.width - long.width), at).toBeLessThanOrEqual(1);
   }
-  expect(Math.abs(short.width - long.width), at).toBeLessThanOrEqual(1);
-  expect(Math.abs(size.width - 2 * long.width), at).toBeLessThanOrEqual(1);
-  expect(size.left - long.right, at).toBeCloseTo(4, 0);
-  expect(short.left - size.right, at).toBeCloseTo(4, 0);
+  expect(size.left - long.right, at).toBeCloseTo(8, 0);
+  expect(short.left - size.right, at).toBeCloseTo(8, 0);
   expect(m.track.bg, at).toBe(m.trackBg);
   for (const [i, key] of m.sideKeys.entries()) {
     expect(key.weight, at).toBe('700');
@@ -128,14 +127,14 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
     expect(w, at).toBeCloseTo(24, 0);
     expect(h, at).toBeCloseTo(24, 0);
   }
-  expect(m.input.size, at).toBeCloseTo(11, 1);
+  expect(m.input.size, at).toBeCloseTo(13, 1);
   expect(m.input.align, at).toBe('center');
   expect(m.limit.height, at).toBeCloseTo(32, 0);
-  expect(m.limit.top - long.bottom, at).toBeCloseTo(4, 0);
+  expect(m.limit.top - long.bottom, at).toBeCloseTo(8, 0);
   expect(Math.abs(m.limit.left - long.left), at).toBeLessThanOrEqual(1);
   expect(Math.abs(m.limit.right - short.right), at).toBeLessThanOrEqual(1);
-  expect(m.rule, at).toEqual({ width: '0px', gap: expect.any(Number) });
-  expect(m.rule.gap, at).toBeCloseTo(0, 0);
+  expect(m.rule, at).toEqual({ width: '1px', gap: expect.any(Number) });
+  expect(m.rule.gap, at).toBeCloseTo(12, 0);
 
   expect(m.rowHeight, at).toBeCloseTo(28, 0);
   expect(m.price.size, at).toBeCloseTo(13, 1);
@@ -146,10 +145,10 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
   expect(m.pill.pad, at).toBeCloseTo(16, 1);
 
   const [out, into] = m.zoom;
-  expect(out.width, at).toBeCloseTo(28, 0);
-  expect(into.width, at).toBeCloseTo(27, 0);
+  expect(out.width, at).toBeCloseTo(34, 0);
+  expect(into.width, at).toBeCloseTo(33, 0);
   for (const key of m.zoom) {
-    expect(key.height, at).toBeCloseTo(28, 0);
+    expect(key.height, at).toBeCloseTo(34, 0);
     expect(key.border, at).toBe('1px');
   }
   expect(Math.abs(into.left - out.right), at).toBeLessThanOrEqual(0.5);

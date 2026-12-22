@@ -141,7 +141,7 @@
 :where(.rd) .scan-body {
   flex: 1;
   min-height: 0;
-  padding: 0 var(--scan-inset, 1.0625rem);
+  padding: 0 1.0625rem;
   overflow: hidden;
 }
 :where(.rd) .scan-name {
@@ -191,7 +191,7 @@
   display: flex;
   align-items: stretch;
   height: 2.625rem;
-  margin: 1.25rem calc(-1 * var(--scan-inset, 1.0625rem)) 0;
+  margin: 1.25rem -1.0625rem 0;
   border-block-start: 1px solid var(--border);
   border-block-end: 1px solid var(--border);
   /* Five tabs on a narrow panel: each keeps its words whole and the row scrolls, never a word cut. */

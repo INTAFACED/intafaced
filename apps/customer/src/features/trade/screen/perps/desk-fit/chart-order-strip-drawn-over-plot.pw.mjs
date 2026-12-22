@@ -5,7 +5,7 @@ useDemoNode();
 
 test('desk at 1710x985: the chart order strip is drawn over the plot as the redesign workspace picture measures it', async ({ page }) => {
   await openTradeDesk(page, 1710, 985);
-  await checkStrip(page, { gap: 8, size: 12 });
+  await checkStrip(page, { gap: 16.5, size: 13 });
 });
 
 // Catches: the Trade preset's wider spacing crowding Summit's candle figures. Both strips must pass clicks through to the plot.
@@ -55,7 +55,6 @@ async function checkStrip(page, { gap, size }) {
       readoutLetsPointerThrough: Boolean(under) && q('pc-host').contains(under),
       wordUnderStrip: box(word).top - box(long).bottom,
       fold: [box(fold).width, box(fold).height],
-      foldBesideWord: Math.abs(box(fold).top + box(fold).height / 2 - (box(word).top + box(word).height / 2)),
     };
   });
   const at = JSON.stringify(m);
@@ -63,8 +62,7 @@ async function checkStrip(page, { gap, size }) {
   for (const key of m.keys) {
     expect(key.top, at).toBeCloseTo(8, 0);
     expect(key.height, at).toBeCloseTo(24, 0);
-    expect(key.width, at).toBeGreaterThanOrEqual(50);
-    expect(key.width, at).toBeLessThanOrEqual(58);
+    expect(key.width, at).toBeCloseTo(66, 0);
     expect(key.size, at).toBeCloseTo(13, 1);
     expect(key.weight, at).toBe('700');
   }
@@ -81,7 +79,6 @@ async function checkStrip(page, { gap, size }) {
   expect(m.wordUnderStrip, at).toBeGreaterThanOrEqual(8);
   expect(m.fold[0], at).toBeCloseTo(24, 0);
   expect(m.fold[1], at).toBeCloseTo(24, 0);
-  expect(m.foldBesideWord, at).toBeLessThanOrEqual(2);
 }
 
 test('desk at 390x844: the chart order strip stands above the plot, its readout clear of the Volume word', async ({ page }) => {
