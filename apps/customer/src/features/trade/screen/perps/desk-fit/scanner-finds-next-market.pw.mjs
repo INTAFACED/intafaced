@@ -244,12 +244,20 @@ test('desk at 1440x900: an empty scan and a refused read each say why and offer 
   await expect.poll(async () => (await order(scan)).length).toBe(all);
 });
 
-test('desk at 1440x900: with every column on, the figures scroll sideways under their market’s name', async ({ page }) => {
+test('desk at 1440x900: a column widens by its edge, and wider figures scroll sideways under their market’s name', async ({ page }) => {
   await openDesk(page, 1440, 900, () => publishManyMarkets(page));
   const scan = await openScanner(page);
   await scan.getByTestId('perps-scan-columns').click();
-  for (const name of ['High 24h', 'Low 24h', 'Open interest']) await page.getByRole('checkbox', { name, exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Open interest', exact: true }).check();
   await page.keyboard.press('Escape');
+  const mark = scan.locator('thead th').filter({ hasText: 'Mark' });
+  const narrow = (await mark.boundingBox()).width;
+  const edge = await mark.locator('.lt-col-edge').boundingBox();
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 160, edge.y + edge.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await mark.boundingBox()).width, 'its edge widens the column').toBeGreaterThan(narrow + 100);
   const scroller = scan.locator('.lt-table-scroll');
   await scroller.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
   expect(await scroller.evaluate((el) => el.scrollLeft), 'the columns are wider than the panel').toBeGreaterThan(20);
