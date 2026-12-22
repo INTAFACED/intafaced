@@ -64,6 +64,7 @@ interface FakeSeries {
   data: Array<{ time: number; value?: number }>;
   removed: boolean;
   setData(data: Array<{ time: number; value?: number }>): void;
+  update(point: { time: number; value?: number }): void;
   seriesType(): string;
   options(): Record<string, unknown>;
 }
@@ -90,6 +91,9 @@ function fakeHost(): {
         removed: false,
         setData(data) {
           this.data = data;
+        },
+        update(point) {
+          this.data = [...this.data.filter(({ time }) => time < point.time), point];
         },
         seriesType: () => (def === 'HistogramSeries' ? 'Histogram' : 'Line'),
         options: () => opts,

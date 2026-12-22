@@ -6,6 +6,8 @@ import { usePolled } from '../../protocol';
 import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeRead, type VenueBalance } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { keepsDraft, useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { useSendReview, type SendReview } from '../venue/use-send-review';
+import { SendReviewSheet } from '../screen/desk/SendReviewSheet';
 import { accountModeCopy } from './account-mode-copy';
 import { useBalance, useDeskView } from '../screen/futures/desk-view';
 import { accountSheetHref } from '../screen/perps/account-sheet-address';
@@ -561,6 +563,13 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
   );
 }
 
+interface SpotMoveFacts {
+  readonly amount: string;
+  readonly before: { readonly spot: string; readonly perps: string };
+  readonly left: string;
+  readonly asOf: string;
+}
+
 export function SpotShortOffer({
   owner,
   venueName,
@@ -607,87 +616,149 @@ export function SpotShortOffer({
         onLanded();
       }),
   );
-  const readSinceLanded =
-    landed !== null &&
-    mode.state !== 'loading' &&
-    mode.asOf !== null &&
-    Date.parse(mode.asOf) >= Date.parse(sent?.after?.asOf ?? landed.asOf);
-  if (sent && landed && !(lock !== null && readSinceLanded)) {
-    const send = async () => {
-      setBusy(true);
-      const again = await run(moveIntent({ key: sent.key, amount: sent.amount, direction: 'perps_to_spot' }));
-      setBusy(false);
-      setSent({ ...sent, again });
-      onLanded();
-    };
-    return (
-      <div role="status" data-testid="spot-short" data-state="landed" data-needed={hideBalances ? undefined : sent.amount}>
-        <p data-testid="spot-short-landed">
-          {sent.after
-            ? t('moveDone', {
-                from: t('perpsTitle').toLowerCase(),
-                to: t('spotTitle').toLowerCase(),
-                fromBefore: balance(sent.before.perps),
-                fromAfter: balance(sent.after.perps),
-                toBefore: balance(sent.before.spot),
-                toAfter: balance(sent.after.spot),
-                venue: venueName,
-              })
-            : null}
-        </p>
-        {sent.again ? (
-          <p data-testid="spot-short-again">
-            {sent.again.kind === 'outcome' && sent.again.reused ? t('moveAgainSame') : resultLine(t, sent.again, venueName)}
-          </p>
-        ) : null}
-        <Button tone="secondary" data-testid="spot-short-again-send" disabled={busy} onClick={() => void send()}>
-          {t('moveAgain')}
-        </Button>
-      </div>
-    );
-  }
-  if (lock === null) return null;
-  if (mode.state === 'unknown')
-    return (
-      <p role="alert" className="lt-refusal" data-testid="spot-short" data-state="mode-unknown">
-        {t('spotShortUnknown', { venue: venueName })}
-      </p>
-    );
-  if (mode.state !== 'known' || mode.read.mode !== 'standard') return null;
-  const spotFree = freeOf(mode.read.spot, USDC);
-  const perpsFree = freeOf(mode.read.perps, USDC);
-  const neededUnits = units(lock) - units(spotFree);
-  if (neededUnits <= 0n) return null;
-  const needed = formatAmount(neededUnits);
-  if (neededUnits > units(perpsFree))
-    return (
-      <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
-        <p>{t('spotShortNoPerps', { free: balance(spotFree), lock, perps: balance(perpsFree) })}</p>
-        <ButtonLink tone="primary" href={accountSheetHref('/trade/futures', true)} data-testid="spot-short-fund">
-          {t('spotShortFund')}
-        </ButtonLink>
-      </div>
-    );
+  const factsOf = async (amount: string): Promise<SpotMoveFacts | { why: string }> => {
+    const now = await figures();
+    if (!now) return { why: t('spotMoveUnread', { venue: venueName }) };
+    const left = units(now.perps) - units(amount);
+    if (left < 0n)
+      return {
+        why: t('moveTooMuch', { venue: venueName, free: balance(now.perps), from: t('perpsTitle').toLowerCase(), amount: balance(amount) }),
+      };
+    return { amount, before: { spot: now.spot, perps: now.perps }, left: formatAmount(left), asOf: now.asOf };
+  };
+  const review = useSendReview<string, SpotMoveFacts>({
+    scope: `spot-short-move:${owner}`,
+    read: async (amount) => {
+      const facts = await factsOf(amount);
+      return 'why' in facts ? { ok: false, why: facts.why } : { ok: true, value: facts };
+    },
+    check: async (was) => {
+      const now = await factsOf(was.amount);
+      return 'why' in now ? now : now.left === was.left ? 'same' : 'changed';
+    },
+    send: ({ amount, before }) => sendMove(amount, before),
+    noAnswer: t('spotMoveUnread', { venue: venueName }),
+  });
   const same = sent && !landed && keepsDraft(sent.result) ? sent : null;
-  const move = async () => {
+  const sendMove = async (amount: string, before: SpotMoveFacts['before']) => {
     setBusy(true);
-    const before = same ? same.before : { spot: spotFree, perps: perpsFree };
-    const amount = same ? same.amount : needed;
-    const key = same ? same.key : nextKey;
-    const result = await (same ? resend : run)(moveIntent({ key, amount, direction: 'perps_to_spot' }));
+    const key = same?.amount === amount ? same.key : nextKey;
+    const move = same?.amount === amount ? resend : run;
+    const result = await move(moveIntent({ key, amount, direction: 'perps_to_spot' }));
     const after = result.kind === 'outcome' && result.outcome.accepted ? await figures() : null;
     setBusy(false);
     if (!keepsDraft(result)) setNextKey(newKey());
     setSent({ key, amount, result, before, after, again: null });
     onLanded();
   };
+  const readSinceLanded =
+    landed !== null &&
+    mode.state !== 'loading' &&
+    mode.asOf !== null &&
+    Date.parse(mode.asOf) >= Date.parse(sent?.after?.asOf ?? landed.asOf);
+  const offered = () => {
+    if (sent && landed && !(lock !== null && readSinceLanded)) {
+      const send = async () => {
+        setBusy(true);
+        const again = await run(moveIntent({ key: sent.key, amount: sent.amount, direction: 'perps_to_spot' }));
+        setBusy(false);
+        setSent({ ...sent, again });
+        onLanded();
+      };
+      return (
+        <div role="status" data-testid="spot-short" data-state="landed" data-needed={hideBalances ? undefined : sent.amount}>
+          <p data-testid="spot-short-landed">
+            {sent.after
+              ? t('moveDone', {
+                  from: t('perpsTitle').toLowerCase(),
+                  to: t('spotTitle').toLowerCase(),
+                  fromBefore: balance(sent.before.perps),
+                  fromAfter: balance(sent.after.perps),
+                  toBefore: balance(sent.before.spot),
+                  toAfter: balance(sent.after.spot),
+                  venue: venueName,
+                })
+              : null}
+          </p>
+          {sent.again ? (
+            <p data-testid="spot-short-again">
+              {sent.again.kind === 'outcome' && sent.again.reused ? t('moveAgainSame') : resultLine(t, sent.again, venueName)}
+            </p>
+          ) : null}
+          <Button tone="secondary" data-testid="spot-short-again-send" disabled={busy} onClick={() => void send()}>
+            {t('moveAgain')}
+          </Button>
+        </div>
+      );
+    }
+    if (lock === null) return null;
+    if (mode.state === 'unknown')
+      return (
+        <p role="alert" className="lt-refusal" data-testid="spot-short" data-state="mode-unknown">
+          {t('spotShortUnknown', { venue: venueName })}
+        </p>
+      );
+    if (mode.state !== 'known' || mode.read.mode !== 'standard') return null;
+    const spotFree = freeOf(mode.read.spot, USDC);
+    const perpsFree = freeOf(mode.read.perps, USDC);
+    const neededUnits = units(lock) - units(spotFree);
+    if (neededUnits <= 0n) return null;
+    const needed = formatAmount(neededUnits);
+    if (neededUnits > units(perpsFree))
+      return (
+        <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
+          <p>{t('spotShortNoPerps', { free: balance(spotFree), lock, perps: balance(perpsFree) })}</p>
+          <ButtonLink tone="primary" href={accountSheetHref('/trade/futures', true)} data-testid="spot-short-fund">
+            {t('spotShortFund')}
+          </ButtonLink>
+        </div>
+      );
+    const ask = () => (unknownMove ? sendMove(unknownMove.amount, unknownMove.before) : review.open(same ? same.amount : needed));
+    return (
+      <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={hideBalances ? undefined : needed}>
+        <p>{t('spotShort', { free: balance(spotFree), lock, needed: balance(needed) })}</p>
+        <Button tone="primary" data-testid="spot-short-move" disabled={busy || review.stage !== 'idle'} onClick={() => void ask()}>
+          {unknownMove ? t('moveFollow', { venue: venueName }) : t('spotShortSign', { needed: balance(same ? same.amount : needed) })}
+        </Button>
+        {review.problem && !review.shown ? <p data-testid="spot-short-unread">{review.problem}</p> : null}
+        {sent && !landed ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
+      </div>
+    );
+  };
   return (
-    <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={hideBalances ? undefined : needed}>
-      <p>{t('spotShort', { free: balance(spotFree), lock, needed: balance(needed) })}</p>
-      <Button tone="primary" data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
-        {unknownMove ? t('moveFollow', { venue: venueName }) : t('spotShortSign', { needed: balance(same ? same.amount : needed) })}
-      </Button>
-      {sent && !landed ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}
-    </div>
+    <>
+      {offered()}
+      {review.shown ? <SpotMoveReview review={review} facts={review.shown} t={t} /> : null}
+    </>
+  );
+}
+
+function SpotMoveReview({ review, facts, t }: { review: SendReview<string, SpotMoveFacts>; facts: SpotMoveFacts; t: T }) {
+  const balance = useBalance();
+  const rows = [
+    ['amount', t('spotMoveAmount'), facts.amount],
+    ['perps', t('spotMoveLeft'), facts.left],
+    ['spot', t('spotMoveSpot'), formatAmount(units(facts.before.spot) + units(facts.amount))],
+  ] as const;
+  return (
+    <SendReviewSheet
+      review={review}
+      testId="spot-move-review"
+      title={t('spotMoveTitle')}
+      confirmLabel={t('spotMoveConfirm')}
+      asOf={facts.asOf}
+    >
+      <p>{t('spotMoveMeans')}</p>
+      <dl className="lt-kv">
+        {rows.map(([line, label, value]) => (
+          <div key={line}>
+            <dt>{label}</dt>
+            <dd className="lt-num" data-line={line}>
+              {balance(value)} {USDC}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </SendReviewSheet>
   );
 }

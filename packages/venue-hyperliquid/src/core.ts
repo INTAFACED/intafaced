@@ -9,6 +9,7 @@ import {
   type UserVenueDescriptor,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
+import { AccountFeed, type AccountMove } from './account-feed.js';
 import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
@@ -168,6 +169,7 @@ export interface HyperliquidTestnetOptions {
         readonly after?: (ms: number, run: () => void) => () => void;
         readonly reconnectMs?: number;
       };
+  readonly onAccountMoved?: (move: AccountMove) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
   readonly onStreamed?: (body: Record<string, Json>, text: string) => void;
   readonly budget?: VenueWeightBudget;
@@ -324,6 +326,8 @@ export abstract class HyperliquidCore {
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
+      exitsWithEntry: true,
+      entersOnTrigger: true,
       replacesCarryBuilderFee: false,
       // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
       replacedOrdersPostOnly: true,
@@ -347,12 +351,21 @@ export abstract class HyperliquidCore {
     this.keepMs = options.keepMs ?? {};
     this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
+    const { onAccountMoved } = options;
+    const account =
+      onAccountMoved === undefined
+        ? null
+        : new AccountFeed((move) => {
+            this.forgetOutdated(move);
+            onAccountMoved(move);
+          });
     this.marketStream =
       this.shareReads && stream !== undefined
         ? new HyperliquidMarketStream({
             url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
             clock: this.clock,
             warn: (message) => this.warn(message),
+            ...(account === null ? {} : { account }),
             ...(stream === true
               ? {}
               : {
@@ -375,13 +388,14 @@ export abstract class HyperliquidCore {
   protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
     if (this.ownRead()) return parseJson(await this.readOnce(body, { retry429: true }));
+    const key = JSON.stringify(body);
+    const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
+      if (user !== null) this.kept.delete(key);
       this.streamed(body, streamed);
       return parseJson(streamed);
     }
-    const key = JSON.stringify(body);
-    const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
     const type = String(body.type);
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
@@ -440,6 +454,14 @@ export abstract class HyperliquidCore {
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
+  }
+
+  private forgetOutdated({ user, outdated }: AccountMove): void {
+    if (outdated.length === 0) return;
+    const epoch = this.readsEpoch.get(user) ?? { orders: 0, named: new Map<string, number>() };
+    this.readsEpoch.set(user, { ...epoch, orders: epoch.orders + 1 });
+    for (const reads of [this.kept, this.reading])
+      for (const [k, v] of reads) if (v.user === user && outdated.includes(v.type)) reads.delete(k);
   }
 
   private epochOf(user: string | null, type: string): number {
