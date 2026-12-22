@@ -1,0 +1,158 @@
+.finder-line {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+}
+
+.finder-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.finder-marks > span {
+  display: inline-block;
+  min-inline-size: 100%;
+  line-height: var(--app-hit);
+  font-size: var(--app-cmd-t-search);
+  white-space: pre;
+  color: transparent;
+}
+.finder-marks u {
+  text-decoration: underline calc(2 * var(--app-hairline)) var(--app-warn);
+  text-decoration-skip-ink: none;
+  text-underline-offset: calc(3 * var(--app-hairline));
+}
+
+.finder-say__more {
+  display: block;
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+
+.finder-dialog .finder-trade {
+  flex-wrap: wrap;
+}
+.finder-trade__more {
+  flex: 0 0 100%;
+  display: grid;
+  gap: var(--app-sp-2);
+  padding-block: var(--app-sp-2);
+}
+.finder-trade__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: var(--app-hairline) solid var(--app-line);
+}
+.finder-trade__facts > span {
+  display: grid;
+  align-content: center;
+  min-block-size: calc(15 * var(--app-sp-1));
+  padding-inline: var(--app-sp-3);
+}
+.finder-trade__facts > span:first-child {
+  padding-inline-start: 0;
+}
+.finder-trade__facts > span + span {
+  border-inline-start: var(--app-hairline) solid var(--app-line);
+}
+.finder-trade__label,
+.finder-trade__line,
+.finder-trade__ends {
+  color: var(--app-text-2);
+  font-size: var(--app-cmd-t-small);
+  line-height: var(--app-lh-label);
+}
+.finder-trade__value {
+  font-size: var(--app-cmd-t-figure);
+  font-weight: var(--app-w-head);
+  white-space: nowrap;
+}
+.finder-trade__rule {
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.finder-trade__track {
+  position: relative;
+  block-size: calc(10 * var(--app-hairline));
+}
+.finder-trade__track > span {
+  position: absolute;
+  inset-block: calc(3.5 * var(--app-hairline));
+  opacity: 0.65;
+}
+.finder-trade__risked {
+  background: var(--app-down);
+}
+.finder-trade__gained {
+  background: var(--app-gain);
+}
+.finder-trade__track > .finder-trade__tick {
+  inset-block: 0;
+  inline-size: calc(2 * var(--app-hairline));
+  translate: calc(-1 * var(--app-hairline)) 0;
+  background: var(--app-text-1);
+  opacity: 1;
+}
+.finder-trade__ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--app-text-1);
+}
+.finder-trade__ends[data-side='end'] {
+  justify-content: flex-end;
+}
+@container (max-width: 520px) {
+  .finder-trade__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.finder-means b {
+  color: var(--app-text-1);
+  font-weight: var(--app-w-head);
+}
+.finder-results:has(> .finder-word) > :not(.finder-word) {
+  display: none;
+}
+.finder-word {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-4);
+  max-inline-size: calc(110 * var(--app-sp-1));
+}
+.finder-word p {
+  margin: 0;
+}
+.finder-word__line {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  overflow-wrap: anywhere;
+}
+.finder-word__line u {
+  text-underline-offset: calc(3 * var(--app-hairline));
+}
+.finder-word__note,
+.finder-word__problem {
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.finder-word__problem {
+  color: var(--app-down);
+}
+.finder-word__keys {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.finder-word__keys .finder-kbd {
+  color: inherit;
+  background: transparent;
+  border-color: currentColor;
+}
+.finder-word__problem:empty {
+  display: none;
+}

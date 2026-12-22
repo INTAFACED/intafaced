@@ -1,15 +1,28 @@
 export type StudyKind =
   | 'sma'
   | 'ema'
+  | 'wma'
+  | 'hull'
+  | 'supertrend'
+  | 'adx'
+  | 'parabolic'
   | 'ichimoku'
   | 'vwap'
   | 'volume'
   | 'volume-delta'
   | 'volume-profile'
+  | 'candle-profile'
+  | 'obv'
+  | 'mfi'
   | 'rsi'
+  | 'stochastic-rsi'
   | 'macd'
   | 'stochastic'
+  | 'cci'
   | 'bollinger'
+  | 'atr'
+  | 'keltner'
+  | 'donchian'
   | 'pivots'
   | 'auto-levels'
   | 'rating'
@@ -46,6 +59,7 @@ export interface StudyDef {
   aliases: readonly string[];
   inputs: readonly InputDef[];
   needs: 'bars' | 'tape' | 'higher' | 'funding' | 'served';
+  about?: string;
 }
 
 export const RATING_SIGNALS = [
@@ -63,7 +77,10 @@ export const RATING_SIGNALS = [
 export const weightKey = (id: string): string => `w${id.charAt(0).toUpperCase()}${id.slice(1)}`;
 
 const period = (key: string, label: string, value: string): InputDef => ({ key, label, kind: 'period', default: value });
+const value = (key: string, label: string, usual: string): InputDef => ({ key, label, kind: 'number', default: usual });
 const source: InputDef = { key: 'source', label: 'Source', kind: 'source', default: 'close' };
+
+const PROFILE_COUNT = "An estimate: each visible candle's volume is spread evenly from its low to its high.";
 
 export const STUDIES: readonly StudyDef[] = [
   {
@@ -82,6 +99,51 @@ export const STUDIES: readonly StudyDef[] = [
     category: 'trend',
     aliases: ['ema', 'moving average'],
     inputs: [period('period', 'Period', '20'), source],
+    needs: 'bars',
+  },
+  {
+    kind: 'wma',
+    name: 'Weighted moving average',
+    short: 'WMA',
+    category: 'trend',
+    aliases: ['wma', 'moving average', 'weighted'],
+    inputs: [period('period', 'Period', '20'), source],
+    needs: 'bars',
+  },
+  {
+    kind: 'hull',
+    name: 'Hull moving average',
+    short: 'Hull',
+    category: 'trend',
+    aliases: ['hma', 'hull', 'moving average'],
+    inputs: [period('period', 'Period', '9'), source],
+    needs: 'bars',
+  },
+  {
+    kind: 'supertrend',
+    name: 'Supertrend',
+    short: 'Supertrend',
+    category: 'trend',
+    aliases: ['supertrend', 'super trend', 'atr stop', 'trailing stop'],
+    inputs: [period('period', 'ATR period', '10'), value('multiplier', 'ATR multiplier', '3')],
+    needs: 'bars',
+  },
+  {
+    kind: 'adx',
+    name: 'Average Directional Index',
+    short: 'ADX',
+    category: 'trend',
+    aliases: ['adx', 'dmi', 'directional movement', 'di+', 'di-', '+di', '-di', 'trend strength'],
+    inputs: [period('period', 'DI period', '14'), period('smoothing', 'ADX smoothing', '14')],
+    needs: 'bars',
+  },
+  {
+    kind: 'parabolic',
+    name: 'Parabolic SAR',
+    short: 'SAR',
+    category: 'trend',
+    aliases: ['parabolic', 'sar', 'psar', 'stop and reverse'],
+    inputs: [value('step', 'Step', '0.02'), value('most', 'Maximum', '0.2')],
     needs: 'bars',
   },
   {
@@ -130,12 +192,54 @@ export const STUDIES: readonly StudyDef[] = [
     needs: 'tape',
   },
   {
+    kind: 'candle-profile',
+    name: 'Volume profile from candles',
+    short: 'Profile (estimate)',
+    category: 'volume',
+    aliases: ['profile', 'volume by price', 'poc', 'visible range', 'vpvr', 'value area'],
+    inputs: [period('rows', 'Price rows', '48')],
+    needs: 'bars',
+    about: PROFILE_COUNT,
+  },
+  {
+    kind: 'obv',
+    name: 'On-balance volume',
+    short: 'OBV',
+    category: 'volume',
+    aliases: ['obv', 'on balance volume', 'on-balance volume'],
+    inputs: [],
+    needs: 'bars',
+  },
+  {
+    kind: 'mfi',
+    name: 'Money Flow Index',
+    short: 'MFI',
+    category: 'volume',
+    aliases: ['mfi', 'money flow'],
+    inputs: [period('period', 'Period', '14')],
+    needs: 'bars',
+  },
+  {
     kind: 'rsi',
     name: 'Relative Strength Index',
     short: 'RSI',
     category: 'oscillators',
     aliases: ['rsi', 'relative strength', 'wilder'],
     inputs: [period('period', 'Period', '14')],
+    needs: 'bars',
+  },
+  {
+    kind: 'stochastic-rsi',
+    name: 'Stochastic RSI',
+    short: 'Stoch RSI',
+    category: 'oscillators',
+    aliases: ['stochastic rsi', 'stoch rsi', 'stochrsi', 'srsi'],
+    inputs: [
+      period('rsi', 'RSI period', '14'),
+      period('stoch', 'Stochastic period', '14'),
+      period('k', '%K smoothing', '3'),
+      period('d', '%D period', '3'),
+    ],
     needs: 'bars',
   },
   {
@@ -157,12 +261,48 @@ export const STUDIES: readonly StudyDef[] = [
     needs: 'bars',
   },
   {
+    kind: 'cci',
+    name: 'Commodity Channel Index',
+    short: 'CCI',
+    category: 'oscillators',
+    aliases: ['cci', 'commodity channel'],
+    inputs: [period('period', 'Period', '20')],
+    needs: 'bars',
+  },
+  {
     kind: 'bollinger',
     name: 'Bollinger Bands',
     short: 'BB',
     category: 'volatility',
     aliases: ['bollinger', 'bands', 'bb'],
     inputs: [period('period', 'Period', '20'), { key: 'multiplier', label: 'Deviations', kind: 'number', default: '2' }],
+    needs: 'bars',
+  },
+  {
+    kind: 'atr',
+    name: 'Average True Range',
+    short: 'ATR',
+    category: 'volatility',
+    aliases: ['atr', 'average true range', 'range'],
+    inputs: [period('period', 'Period', '14')],
+    needs: 'bars',
+  },
+  {
+    kind: 'keltner',
+    name: 'Keltner Channels',
+    short: 'Keltner',
+    category: 'volatility',
+    aliases: ['keltner', 'channel', 'bands'],
+    inputs: [period('period', 'Period', '20'), period('range', 'ATR period', '10'), value('multiplier', 'ATR multiplier', '2')],
+    needs: 'bars',
+  },
+  {
+    kind: 'donchian',
+    name: 'Donchian Channels',
+    short: 'Donchian',
+    category: 'volatility',
+    aliases: ['donchian', 'channel', 'breakout', 'highest high', 'turtle'],
+    inputs: [period('period', 'Period', '20')],
     needs: 'bars',
   },
   {
