@@ -96,7 +96,7 @@ describe('address risk store (Postgres)', () => {
     const ask = { chainId: CHAIN_ID, reason: 'TEST', requesterId: ASKER };
 
     const [report] = await sql<{ id: string }[]>`SELECT id FROM protocol.address_reports WHERE address = ${SUSPECT}`;
-    const asked = await compliance.ask({ ...ask, reportId: report!.id, kind: 'scam' });
+    const asked = await compliance.ask({ ...ask, reportId: report!.id, kind: 'risk' });
     if (asked.kind !== 'asked') throw new Error(asked.kind);
     const review = { chainId: CHAIN_ID, reviewId: asked.review.id };
     expect(await compliance.approve({ ...review, approverId: ASKER })).toEqual({ kind: 'same_reviewer' });
