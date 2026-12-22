@@ -5,7 +5,7 @@ import { Button, Checkbox, HIDDEN_MASK } from '@intafaced/ui/lit';
 import { Table, type Column } from '@intafaced/ui/lit/templates';
 import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
-import { displayAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
@@ -753,6 +753,11 @@ export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: 
     : word(t, 'type', o.type);
 }
 
+export function orderLockWords(o: Pick<VenueOrder, 'locked' | 'lockedAsset'>, amount: (text: string) => string): string {
+  const coin = o.lockedAsset.replace(/-PERP$/, '');
+  return coin !== o.lockedAsset && parseAmount(o.locked) === 0n ? '—' : `${amount(o.locked)} ${coin}`;
+}
+
 export function OrdersTable({
   orders,
   onCancel,
@@ -876,7 +881,7 @@ export function OrdersTable({
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
+              cell: (o) => orderLockWords(o, amount),
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {
