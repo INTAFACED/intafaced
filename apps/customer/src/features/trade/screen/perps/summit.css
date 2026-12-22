@@ -749,6 +749,20 @@
     & .pdt-keys > button:last-child {
       min-height: 2.25rem;
     }
+    @container pdt-column (height < 46rem) {
+      padding-block: 0.125rem 0.25rem;
+      gap: 0.25rem;
+      & .sm-switch {
+        height: 1.75rem;
+      }
+      & .xd-ticket-go {
+        gap: 0.25rem;
+        padding-block: 0.25rem;
+      }
+      & .pdt-keys > button:last-child {
+        min-height: 2rem;
+      }
+    }
   }
   & .pd-slot .pdc-book[data-only='book'] {
     gap: 0.25rem;
@@ -1067,7 +1081,7 @@
   & .pd-blotter [data-testid='venue-positions'] .lt-table tbody tr[data-selected] {
     background: color-mix(in srgb, var(--pd-pick, var(--ds-summit-text)) 10%, transparent);
     & > td {
-      background: transparent;
+      background-color: transparent;
     }
   }
   & > .pd-panel-body {
