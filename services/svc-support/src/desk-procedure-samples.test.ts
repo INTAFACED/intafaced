@@ -110,7 +110,6 @@ const supportRouter = createSupportRouter(
   undefined,
   undefined,
   undefined,
-  undefined,
   service<DeskMacros>(),
   undefined,
   undefined,

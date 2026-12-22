@@ -17,7 +17,7 @@
       // tooling/infra scripts and T3's worktree setup (t3.json).
       "entry": [
         "tooling/**/*.test.{mjs,js}",
-        "tooling/ci/{app-values,ceilings,ci-time,killswitch-reachability,phone-cold,rust-p99,screening-content-scan,suites-wired,wire-bytes}.mjs",
+        "tooling/ci/{app-values,ceilings,killswitch-reachability,screening-content-scan,suites-wired}.mjs",
         "tooling/ci/look-gate/look-gate.mjs",
         // Started by path from the Customer app's render-record compare, in a Node child process.
         "tooling/ci/look-gate/rooms.mjs",
@@ -27,7 +27,7 @@
         "tooling/scripts/verify-look.{pw,config}.mjs",
         // Started by hand: the Rust crates' recorders, which write their recorded files from the TypeScript.
         "crates/*/scripts/*.mjs",
-        // Started by path from tooling/ci/rust-p99.mjs: the svc-dex bench's request mix (project-state#4572).
+        // Started by hand: the svc-dex bench's request mix.
         "tooling/bench/shadow/dex-requests.mjs",
         // Started by path: the codemods' oxlint plugins (jsPlugins) and the setup script runtime-safety.test.mjs runs.
         "tooling/lint/*-codemod-plugin.js",

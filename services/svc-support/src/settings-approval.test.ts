@@ -83,7 +83,6 @@ async function desk(customIdentity?: ActionApprovalConsumer) {
   const router = createSupportRouter(
     support,
     undefined,
-    undefined,
     support,
     contact,
     attachments,
