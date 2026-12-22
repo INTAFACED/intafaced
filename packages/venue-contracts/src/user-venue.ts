@@ -568,6 +568,11 @@ export interface UserVenueOrder {
   readonly reduceOnly: boolean;
   readonly trigger?: UserVenueOrderTrigger | null;
   readonly parentClientOrderId?: string | null;
+  /**
+   * External: An exit the venue holds behind an entry that still rests: it reads as open and closes nothing until that entry has
+   * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
+   */
+  readonly waitsForEntry?: boolean;
   readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   readonly origin?: VenueOrderOrigin;
   readonly originRef?: string | null;
@@ -1308,6 +1313,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly namedAgentsOnMain?: number;
   readonly agentPermissionReach?: AgentPermissionReach;
   readonly ordersPerAction?: number;
+  /**
+   * External: The venue takes an entry and its take profit and stop loss as one signed action and holds the exits itself
+   * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
+   */
+  readonly exitsWithEntry?: boolean;
   readonly amendsInPlace?: boolean;
   readonly replacesCarryBuilderFee?: boolean;
   readonly movesTriggersInPlace?: boolean;
