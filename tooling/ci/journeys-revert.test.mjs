@@ -1,8 +1,127 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isAutoRevert, redRunOf, revertSteps, spentWhy } from './journeys-revert.mjs';
+import {
+  commitReaches,
+  culpritOf,
+  failingSteps,
+  isAutoRevert,
+  narrow,
+  REAL_APP,
+  redRunOf,
+  REFRESH_MAX,
+  refreshWhy,
+  refuseRevert,
+  revertBody,
+  revertMergePull,
+  revertSteps,
+  revertTitle,
+  settleNotes,
+  spentWhy,
+} from './journeys-revert.mjs';
 import * as revert from './journeys-revert.mjs';
+
+const spec = (title, ...statuses) => ({ title, file: 'J-a-01.pw.mjs', tests: statuses.map((status) => ({ status })) });
+const report = (...specs) => ({ suites: [{ title: 'J-a-01.pw.mjs', file: 'J-a-01.pw.mjs', specs }] });
+const A = 'a'.repeat(40);
+
+test('a step that passed and now fails on every try starts a revert; a pass on the retry, or a step already red, starts none', () => {
+  const pass = report(spec('J-a-01 #1 x', 'expected'), spec('J-a-01 #2 y', 'expected'));
+  const red = report(spec('J-a-01 #1 x', 'expected'), spec('J-a-01 #2 y', 'unexpected'));
+  const flaky = report(spec('J-a-01 #1 x', 'expected'), spec('J-a-01 #2 y', 'flaky'));
+  assert.deepEqual(revertSteps(pass, red), ['J-a-01#2']);
+  for (const [before, now] of [
+    [pass, flaky],
+    [pass, pass],
+    [red, red],
+  ])
+    assert.deepEqual(revertSteps(before, now), []);
+  const older = report(spec('J-a-01 #1 x', 'expected'));
+  assert.deepEqual(revertSteps(older, red, new Set(['J-a-01.pw.mjs'])), ['J-a-01#2'], 'a new step that fails on its first run on main');
+  assert.deepEqual(revertSteps(older, red, new Set(['J-a-01.pw.mjs']), new Set(['J-a-01#2'])), [], 'the run before left it out as red');
+  assert.deepEqual(revertSteps(older, red, null), [], 'the compare was not read');
+});
+
+test('a commit is a candidate when it changed the running app or a failing journey, and never for documents, tests or tools', () => {
+  const reaches = (path) => commitReaches([path], ['J-a-01.pw.mjs']).reaches;
+  for (const path of [
+    'services/svc-x/src/a.ts',
+    'crates/svc-x/src/lib.rs',
+    'apps/customer/src/app/routes.ts',
+    'packages/ui/src/index.ts',
+    'pnpm-lock.yaml',
+    'docker-compose.yml',
+    'tooling/scripts/local-test-stack.mjs',
+    `${REAL_APP}harness/session.mjs`,
+    `${REAL_APP}J-a-01.pw.mjs`,
+  ])
+    assert.equal(reaches(path), true, path);
+  for (const path of ['docs/a.md', 'services/svc-x/README.md', 'services/svc-x/src/a.test.ts', 'tooling/ci/gates.mjs', `${REAL_APP}J-b-02.pw.mjs`])
+    assert.equal(reaches(path), false, path);
+  assert.deepEqual(narrow(['x', 'y'], (sha) => ({ reaches: sha === 'y', why: '' })).probe, ['y']);
+  assert.match(narrow(['x'], () => ({ reaches: false, why: '' })).none, /^no commit in the range/);
+});
+
+test('never reverted by itself: a revert, a merge commit, a workflow change', () => {
+  const ok = { subject: 'feat: x (#1)', parents: 1, files: ['apps/x.ts'], pr: { number: 1, head: { ref: 'feat/x' } } };
+  assert.equal(refuseRevert(ok), null);
+  for (const bad of [
+    { subject: 'Revert "feat: x" (#2)' },
+    { pr: { number: 2, head: { ref: 'revert/auto-abc' } } },
+    { parents: 2 },
+    { files: ['.github/workflows/ci.yml'] },
+  ])
+    assert.notEqual(refuseRevert({ ...ok, ...bad }), null, JSON.stringify(bad));
+});
+
+test("the revert's own words are read back: its steps, its red run and its culprit", () => {
+  const body = revertBody({ repo: 'o/r', sha: A, subject: 's (#7)', prNumber: 7, redRun: 9, steps: ['J-a-01#2'], base: 'main' });
+  assert.deepEqual(failingSteps(body), ['J-a-01#2']);
+  assert.equal(String(redRunOf(body)), '9');
+  assert.ok(A.startsWith(culpritOf(body)));
+  const title = revertTitle({ prNumber: 7, sha: A, files: ['apps/x.ts'], redRun: 9 });
+  assert.equal(revertMergePull(`${title} (#8)`), 8);
+  assert.equal(revertMergePull('Revert "x" (#5)'), null);
+});
+
+test('only the factory App opens an automatic revert, and only a red older than main rebases it', () => {
+  const pr = {
+    draft: false,
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: 'revert/auto-2481c93533', repo: { full_name: 'o/r' } },
+  };
+  const run = { event: 'pull_request', status: 'completed', conclusion: 'failure', run_started_at: '2026-11-12T16:00:00Z', run_number: 1 };
+  const why = (over = {}, more = {}) =>
+    refreshWhy({ ...pr, ...over }, { repo: 'o/r', mainAt: Date.parse('2026-11-13'), rebased: 0, runs: { 'ci.yml': [run] }, ...more }).refresh;
+  assert.equal(why(), true);
+  assert.equal(why({ user: { login: 'someone', type: 'User' } }), false);
+  assert.equal(why({ head: { ...pr.head, repo: { full_name: 'x/y' } } }), false);
+  assert.equal(why({}, { mainAt: Date.parse('2026-11-12') }), false);
+  assert.equal(why({}, { rebased: REFRESH_MAX }), false);
+});
+
+test('a step that passes alone opens one flaky issue and says when it is money; one that fails again is a regression', () => {
+  const settle = (back) =>
+    settleNotes({
+      steps: ['J-a-01#2', 'J-b-01#1', 'J-c-01#1'],
+      back,
+      sha: A,
+      runUrl: 'u',
+      redRunUrl: 'https://x/actions/runs/42',
+      at: 't',
+      money: { 'J-a-01#2': true, 'J-b-01#1': false },
+    });
+  assert.deepEqual(
+    settle(true).map((n) => [n.labels, /<!-- money-flaky: (\S+) -->/.exec(n.body)?.[1] ?? null]),
+    [
+      [['flaky'], 'J-a-01#2'],
+      [['flaky'], null],
+      [['flaky'], 'J-c-01#1'],
+    ],
+  );
+  assert.ok(settle(false).every((n) => n.labels[0] === 'regression' && n.opens));
+  assert.ok(settle(null).every((n) => n.labels[0] === 'main-unknown-red' && n.opens), 'a run that broke is never silent');
+});
 
 test('spent: an open automatic revert closes once main passes its failing steps outright with the culprit still in', () => {
   const body = [

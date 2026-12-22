@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { SHARD_COUNT } from './ci-affected.mjs';
+import { areas, judgeCi, judgeJourneys, judgeReview, judgeStaleMain, needsReviewPass, post, pureRevert } from './merge-seal.mjs';
+
+const done = { id: 1, status: 'completed' };
+const job = (name, conclusion = 'success', id = 1) => ({ id, name, conclusion });
+const BASE = [
+  ...['Affected tests', 'Doctrine gates', 'Rules from main', 'Typecheck & build', 'Gitleaks', 'Dependency audit'],
+  ...['Model check', 'Money browser checks', ...[1, 2, 3, 4].map((n) => `Tooling tests (${n}/4)`)],
+].map((name) => job(name));
+const ci = (files, jobs) => judgeCi({ run: done, files, jobs }).state;
+
+// Catches: a commit whose CI is red, unfinished or never ran a job the change needs merging.
+test('CI: green only when every job the change needs ran and none is red', () => {
+  assert.equal(ci(['docs/a.md'], BASE), 'pass');
+  assert.equal(judgeCi({ run: null, files: [], jobs: [] }).state, 'wait');
+  assert.equal(judgeCi({ run: { status: 'in_progress' }, files: [], jobs: [] }).state, 'wait');
+  for (const { name } of BASE) {
+    assert.equal(
+      ci(
+        ['docs/a.md'],
+        BASE.filter((j) => j.name !== name),
+      ),
+      'fail',
+      `${name} never ran`,
+    );
+    for (const end of ['failure', 'cancelled', 'timed_out', null])
+      assert.equal(ci(['docs/a.md'], [...BASE, job(name, end, 2)]), 'fail', `${name} ended ${end}`);
+    assert.equal(ci(['docs/a.md'], [...BASE, job(name, 'skipped', 2)]), 'fail', `${name} was skipped`);
+  }
+  assert.equal(ci(['docs/a.md'], [...BASE, job('A job nobody listed', 'failure')]), 'fail');
+  const service = ['services/svc-pay/src/a.ts'];
+  assert.equal(ci(service, BASE), 'fail', 'its unit tests never ran');
+  assert.equal(ci(service, [...BASE, job('Tests (1/2)'), job('Tests (2/2)')]), 'pass');
+  assert.equal(ci(['crates/svc-tax/src/lib.rs'], BASE), 'fail', 'its Rust never ran');
+  const shards = Array.from({ length: SHARD_COUNT }, (_, i) => job(`Tests (${i + 1}/${SHARD_COUNT})`));
+  const everything = [...BASE, ...shards, job('Rust'), job('Look gate / Look (1)'), job('Money rooms (1/4)')];
+  assert.equal(ci(null, everything), 'pass', 'files that could not be listed need every job');
+  assert.equal(ci(null, everything.slice(0, -1)), 'fail');
+  assert.equal(
+    ci(
+      null,
+      everything.filter((j) => j !== shards[3]),
+    ),
+    'fail',
+  );
+});
+
+// Catches: a review's FAIL waved through by a re-run, or a change to a check merging with no PASS.
+test('the review: a FAIL stands, and a change to the checks, the screens or a journey test needs a PASS', () => {
+  const review = (verdict, over = {}) => ({ name: 'CI review', status: 'completed', steps: [{ name: 'Verdict', conclusion: verdict }], ...over });
+  const judged = (attempts, files = ['services/svc-pay/src/a.ts']) => judgeReview({ attempts, files }).state;
+  assert.equal(judged([]), 'wait');
+  assert.equal(judged([[review('success')]]), 'pass');
+  assert.equal(judged([[review('failure')], [review('success')]]), 'fail');
+  assert.equal(judged([[review(null, { status: 'in_progress' })]]), 'wait');
+  const silent = [[review('skipped', { conclusion: 'failure' })]];
+  assert.equal(judged(silent), 'pass', 'the reviewer was down, and this change does not need its PASS');
+  for (const f of [
+    'tooling/ci/merge-seal.mjs',
+    '.github/workflows/ci.yml',
+    'AGENTS.md',
+    'apps/customer/tests/real-app/J-wallet-01.pw.mjs',
+    'apps/customer/src/features/pay/screen/Pay.tsx',
+  ]) {
+    assert.ok(needsReviewPass([f]), f);
+    assert.equal(judged(silent, [f]), 'wait', f);
+  }
+  assert.equal(judged(silent, null), 'wait', 'files that could not be listed');
+});
+
+// Catches: a change that breaks a critical journey, or claims a step that doesn't pass, merging.
+test('the journeys: no step it breaks, none left out, and each step the title claims passes', () => {
+  const picked = ['J-wallet-01'];
+  const report = (states, ran = ['J-wallet-01.pw.mjs']) => ({ states, ran });
+  const red = (step, over = {}) => ({ step, why: 'failed', kind: 'failed', money: false, ...over });
+  const judged = (over) => judgeJourneys({ picked, claimed: [], run: done, report: report({}), red: [], ...over }).state;
+  assert.equal(judged({}), 'pass');
+  assert.equal(judged({ run: null }), 'wait');
+  assert.equal(judged({ report: null }), 'fail');
+  assert.equal(judged({ report: report({}, ['J-home-ia-01.pw.mjs']) }), 'fail', 'a journey it needs never ran');
+  assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'failed' }) }), 'fail');
+  assert.equal(judged({ claimed: ['J-wallet-01#2'], report: report({ 'J-wallet-01#2': 'passed' }) }), 'pass');
+  assert.equal(judged({ red: [red('J-wallet-01#1')] }), 'fail');
+  const main = (state) => [{ states: { 'J-wallet-01#1': state } }];
+  assert.equal(judged({ red: [red('J-wallet-01#1')], mains: main('failed') }), 'pass', 'main has it red the same way');
+  assert.equal(judged({ red: [red('J-wallet-01#1')], mains: main('passed') }), 'fail');
+  assert.equal(judged({ red: [{ ...red('(input)'), money: true }], mains: main('failed') }), 'fail', 'an unreadable list');
+  const aside = new Set(['J-wallet-01#1']);
+  assert.equal(judged({ red: [red('J-wallet-01#1')], aside }), 'pass');
+  assert.equal(judged({ red: [red('J-wallet-01#1', { money: true })], aside }), 'fail', 'a money step is never set aside');
+  assert.equal(judged({ red: [red('J-wallet-01#1')], aside, changed: new Set(picked) }), 'fail', 'it changes that very test');
+});
+
+// Catches: two changes to one service, each green alone, merging untested together.
+test('main moved: only a move in the code the change touches holds it', async () => {
+  const main = (filename, ahead_by = 1) => async () => ({ ahead_by, files: filename ? [{ filename }] : [] });
+  const judged = async (files, compare) => (await judgeStaleMain({ head: 'h', files, compare })).state;
+  const mine = ['services/svc-pay/src/a.ts'];
+  assert.equal(await judged(mine, main(null, 0)), 'pass');
+  assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail');
+  assert.equal(await judged(mine, main('crates/svc-pay/src/b.rs')), 'fail', 'the same service in Rust');
+  assert.equal(await judged(mine, main('services/svc-trade/src/b.ts')), 'pass');
+  assert.equal(await judged(mine, async () => ({ ahead_by: 400, files: Array(300).fill({ filename: 'docs/a.md' }) })), 'fail', 'a cut-off compare');
+  assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
+  assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
+});
+
+// Catches: a hand-made branch passing as the automatic revert, which skips the journeys.
+test('an automatic revert skips the journeys only when it undoes one whole commit and main left its files alone', async () => {
+  const sha = 'a'.repeat(40);
+  const pull = { number: 9, user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' }, head: { ref: `revert/auto-${sha.slice(0, 10)}`, sha: 'head' } };
+  const files = ['services/svc-pay/src/a.ts'];
+  const io = (moved = [], message = `Revert\n\nThis reverts commit ${sha}.`) => ({
+    repo: 'o/r',
+    files,
+    get: async (path) =>
+      path.includes('/pulls/') ? [{ commit: { message } }] : { parents: [{ sha: 'before' }], files: files.map((filename) => ({ filename })) },
+    compare: async () => ({ files: moved.map((filename) => ({ filename })) }),
+  });
+  assert.equal((await pureRevert({ pull, ...io() }))?.state, 'pass');
+  assert.equal(await pureRevert({ pull, ...io(files) }), null);
+  assert.equal(await pureRevert({ pull, ...io([], 'something else') }), null);
+  assert.equal(await pureRevert({ pull, ...io(), files: [...files, 'services/svc-pay/src/b.ts'] }), null);
+  assert.equal(await pureRevert({ pull: { ...pull, user: { login: 'someone', type: 'User' } }, ...io() }), null);
+});
+
+test('the verdict is written on the commit, and a waiting one is finished rather than doubled', async () => {
+  const calls = [];
+  const call = (open) => async (method, path, body) => {
+    calls.push([method, path, body?.conclusion ?? body?.status]);
+    return { check_runs: open };
+  };
+  const say = (state, open) => post({ repo: 'o/r', sha: 's', verdict: { state, parts: [] }, runUrl: 'u', call: call(open) });
+  await say('wait', []);
+  await say('pass', [{ id: 7, status: 'in_progress' }]);
+  await say('fail', []);
+  assert.deepEqual(
+    calls.filter(([m]) => m !== 'GET'),
+    [
+      ['POST', '/repos/o/r/check-runs', 'in_progress'],
+      ['PATCH', '/repos/o/r/check-runs/7', 'success'],
+      ['POST', '/repos/o/r/check-runs', 'failure'],
+    ],
+  );
+});
