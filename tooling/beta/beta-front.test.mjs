@@ -236,10 +236,8 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
       urlOf: () => 'http://127.0.0.1:1',
       PORTS: { edge: 1 },
       P: { data: '/x' },
-      UNUSED: 'x',
       PUBLIC_ORIGIN: origin,
       EDGE_UPSTREAMS: {},
-      EDGE_ABSENT: {},
     }).env();
   assert.equal(edgeEnv(null).EDGE_TRUST_PROXY, undefined, 'a stack reached directly trusts no forwarded header');
   const edge = Fastify({ trustProxy: edgeEnv('https://beta.intafaced.com').EDGE_TRUST_PROXY });

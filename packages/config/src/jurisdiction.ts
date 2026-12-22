@@ -64,7 +64,6 @@ export const DEFAULT_MODULE_RULES: Readonly<Record<ModuleId, JurisdictionRule>> 
   token: OPEN_BASIC,
   matching: { status: 'open', minTier: 'none' },
   trade: OPEN_BASIC,
-  execution: { status: 'open', minTier: 'none' },
   ws: { status: 'open', minTier: 'none' },
   pay: OPEN_FULL,
   p2p: OPEN_BASIC,

@@ -63,19 +63,18 @@ const script = resolve(here, 'local-test-stack.mjs');
     waitsOf('edge').sort(),
     defs
       .map((d) => d.name)
-      .filter((n) => n !== 'edge')
+      .filter((n) => n !== 'edge' && n !== 'ws')
       .sort(),
+    'the edge waits for every service it calls; browsers reach svc-ws directly',
   );
   const wsPort = `:${defs.find((d) => d.name === 'ws').env.HTTP_PORT}`;
   assert.deepEqual(
     Object.entries(defs.find((d) => d.name === 'edge').env)
       .filter(([, value]) => String(value).includes(wsPort))
       .map(([key]) => key),
-    ['WS_STATUS_URL'],
-    'the edge names the svc-ws port only for the signed SBE consumer read',
+    [],
+    'the edge never names the svc-ws port',
   );
-  const edgeEnv = defs.find((d) => d.name === 'edge').env;
-  assert.equal(defs.find((d) => d.name === 'ws').env.WS_STATUS_READ_SECRET, edgeEnv.WS_STATUS_READ_SECRET);
   assert.ok(
     !defs.some((d) => d.name === 'fix'),
     'svc-fix left the plan: the owner swapped it out (project-state decision PR #4409; its step words in #4387)',
@@ -941,13 +940,10 @@ try {
       );
     }
     if (u.service) return names.includes(u.service) && u.url === plan.services.find((x) => x.name === u.service).url ? 'started' : 'broken';
-    return u.absentReason && u.absentReason.length > 20 ? 'absent' : 'broken';
+    return 'broken';
   };
   for (const { prefix, envVar } of upstreams) {
-    assert.ok(
-      reachable(envVar) && reachable(envVar) !== 'broken',
-      `Edge ${envVar} (/api/${prefix}) is neither a started service nor listed absent with a reason`,
-    );
+    assert.ok(reachable(envVar) && reachable(envVar) !== 'broken', `Edge ${envVar} (/api/${prefix}) is not a started service`);
   }
 
   const walk = (dir) =>

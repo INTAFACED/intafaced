@@ -8,8 +8,6 @@ import { join } from 'node:path';
 import { readFileWeights } from '../vitest/timed-shard.mjs';
 import {
   EVM_PACKAGES,
-  JAVA_MIN_SECONDS,
-  JAVA_PACKAGES,
   NO_SERVICES,
   PIECE_SECONDS,
   SERVICE_PIECE_SECONDS,
@@ -17,7 +15,6 @@ import {
   WHOLE_SHARD_SECONDS,
   coverage,
   needsEvm,
-  needsJava,
   plan,
   readSeconds,
   shardCount,
@@ -107,21 +104,9 @@ test('the real workspace: shards are disjoint and together equal the set `pnpm t
       realShards.some((s) => s.names.includes(name) && needsEvm(s)),
       `${name} gets EVM`,
     );
-  for (const name of JAVA_PACKAGES) {
-    assert.ok(
-      realShards.some((s) => s.names.includes(name) && needsJava(s)),
-      `${name} gets Java`,
-    );
-    const pkg = real.find((p) => p.name === name);
-    assert.ok(pkg && pkg.weight >= JAVA_MIN_SECONDS, `${name} carries its Java/Maven weight floor (${JAVA_MIN_SECONDS} s)`);
-  }
   assert.ok(
     realShards.some((s) => !needsEvm(s)),
     'non-EVM shards skip Anvil',
-  );
-  assert.ok(
-    realShards.some((s) => !needsJava(s)),
-    'non-Java shards skip Maven',
   );
 });
 

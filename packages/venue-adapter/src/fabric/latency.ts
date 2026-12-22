@@ -1,4 +1,3 @@
-import type { VenueHealth } from '../source.js';
 import {
   isGraded,
   type LatencyGrade,
@@ -162,65 +161,11 @@ export class VenueLatencyGrader {
   }
 }
 
-export const UNMEASURED_LATENCY_MS = Number.MAX_SAFE_INTEGER;
-
 export function routingWeightFromGrade(grade: VenueLatencyGrade): 0 | 1 {
   if (!isGraded(grade)) return 0;
   if (grade.samples === 0) return 0;
   if (grade.p95Ms === null) return 0;
   return 1;
-}
-
-export function measuredLatencyMs(grade: VenueLatencyGrade): number | null {
-  if (routingWeightFromGrade(grade) === 0) return null;
-  return grade.p95Ms;
-}
-
-export function healthFromGrade(grade: VenueLatencyGrade, lastUpdate: Date): VenueHealth {
-  const liveMs = measuredLatencyMs(grade);
-  if (routingWeightFromGrade(grade) === 0 || liveMs === null || !isGraded(grade)) {
-    const why = isGraded(grade) ? 'no live latency score' : 'ungraded';
-    return {
-      healthy: false,
-      latencyMs: UNMEASURED_LATENCY_MS,
-      lastUpdate,
-      reason: `${why}: ${grade.reasons.join('; ')}`,
-    };
-  }
-
-  const failing = grade.grade === 'F';
-  const trusted = !grade.provisional;
-  const stale = grade.staleMs !== null && grade.staleMs > DEFAULT_THRESHOLDS.maxStalenessMs;
-
-  return {
-    healthy: !(failing && (trusted || stale)),
-    latencyMs: liveMs,
-    lastUpdate,
-    reason: grade.reasons.length > 0 ? `grade ${grade.grade}: ${grade.reasons.join('; ')}` : undefined,
-  };
-}
-
-export class LatencyGradeRegistry {
-  readonly #graders = new Map<string, VenueLatencyGrader>();
-  readonly #options: { thresholds?: LatencyThresholds; maxSamples?: number; maxAgeMs?: number };
-
-  constructor(options: { thresholds?: LatencyThresholds; maxSamples?: number; maxAgeMs?: number } = {}) {
-    this.#options = options;
-  }
-
-  for(venueId: string, measurement: LatencyMeasurement = REST_MEASUREMENT): VenueLatencyGrader {
-    const key = `${venueId}\0${measurement}`;
-    let grader = this.#graders.get(key);
-    if (!grader) {
-      grader = new VenueLatencyGrader(venueId, { ...this.#options, measurement });
-      this.#graders.set(key, grader);
-    }
-    return grader;
-  }
-
-  gradeAll(now: Date = new Date()): VenueLatencyGrade[] {
-    return [...this.#graders.values()].map((grader) => grader.grade(now));
-  }
 }
 
 export function observeStreamRoundTrip(port: StreamPort, grader: VenueLatencyGrader, clock: () => number = Date.now): StreamPort {

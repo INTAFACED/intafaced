@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "blank POST /surveillance/adjudicate valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /surveillance/adjudicate valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -53,11 +48,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "blank POST /surveillance/adjudicate no-reason svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /surveillance/adjudicate no-reason svc-ledger": {
     "status": 403,
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "blank POST /surveillance/adjudicate absent svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /surveillance/adjudicate absent svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -143,11 +128,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "blank POST /surveillance/adjudicate null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /surveillance/adjudicate null svc-ledger": {
     "status": 403,
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "blank POST /surveillance/adjudicate wrong-type svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /surveillance/adjudicate wrong-type svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -233,11 +208,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "blank POST /surveillance/adjudicate empty svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /surveillance/adjudicate empty svc-ledger": {
     "status": 403,
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "blank POST /surveillance/adjudicate extra-key svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /surveillance/adjudicate extra-key svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -323,11 +288,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "blank POST /surveillance/adjudicate all-null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /surveillance/adjudicate all-null svc-ledger": {
     "status": 403,
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "set POST /surveillance/adjudicate valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /surveillance/adjudicate valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -413,11 +368,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "set POST /surveillance/adjudicate no-reason svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /surveillance/adjudicate no-reason svc-ledger": {
     "status": 403,
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "set POST /surveillance/adjudicate absent svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /surveillance/adjudicate absent svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -503,11 +448,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "set POST /surveillance/adjudicate null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /surveillance/adjudicate null svc-ledger": {
     "status": 403,
@@ -549,11 +489,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "set POST /surveillance/adjudicate wrong-type svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /surveillance/adjudicate wrong-type svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -593,11 +528,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "set POST /surveillance/adjudicate empty svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /surveillance/adjudicate empty svc-ledger": {
     "status": 403,
@@ -639,11 +569,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
   },
-  "set POST /surveillance/adjudicate extra-key svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /surveillance/adjudicate extra-key svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -683,11 +608,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"ok\":false,\"code\":\"auto_adjudicate_forbidden\",\"message\":\"auto-adjudicate is forbidden; named reasons stay open as evidence\",\"cases\":[]}"
-  },
-  "set POST /surveillance/adjudicate all-null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /surveillance/adjudicate all-null svc-ledger": {
     "status": 403,

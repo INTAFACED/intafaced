@@ -126,32 +126,3 @@ export class RateLimitGovernor {
     this.#lastRefillAt = now;
   }
 }
-
-export class RateLimitRegistry {
-  readonly #governors = new Map<string, RateLimitGovernor>();
-
-  register(policy: RateLimitPolicy, now: number = Date.now()): RateLimitGovernor {
-    const governor = new RateLimitGovernor(policy, now);
-    this.#governors.set(policy.venueId, governor);
-    return governor;
-  }
-
-  get(venueId: string): RateLimitGovernor | null {
-    return this.#governors.get(venueId) ?? null;
-  }
-
-  requireGovernor(venueId: string): RateLimitGovernor {
-    const governor = this.get(venueId);
-    if (!governor) {
-      throw new Error(
-        `${venueId} has no rate-limit policy registered. Every venue the fabric talks to needs one — ` +
-          'an ungoverned venue is the one that bans us mid-execution (§27).',
-      );
-    }
-    return governor;
-  }
-
-  venueIds(): string[] {
-    return [...this.#governors.keys()];
-  }
-}

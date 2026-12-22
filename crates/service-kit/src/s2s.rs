@@ -25,13 +25,12 @@ const MIN_SECRET_LENGTH: usize = 32;
 const V2_DOMAIN: &str = "intafaced-s2s-v2";
 const V3_DOMAIN: &str = "intafaced-s2s-v3\n";
 
-pub const SERVICE_NAMES: [&str; 22] = [
+pub const SERVICE_NAMES: [&str; 21] = [
     "svc-academy",
     "svc-agents",
     "svc-bank",
     "svc-campaigns",
     "svc-edge",
-    "svc-execution",
     "svc-identity",
     "svc-ledger",
     "svc-market",

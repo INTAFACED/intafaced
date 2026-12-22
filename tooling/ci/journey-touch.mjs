@@ -140,7 +140,6 @@ export const FACTORY_SCRIPTS = [
   'tooling/scripts/local-founder-seed.test.mjs',
   'tooling/scripts/local-jobs.test.mjs',
   'tooling/scripts/local-tester-seed.test.mjs',
-  'tooling/scripts/mvn-run.test.mjs',
   'tooling/scripts/order-path-cx8-boot.test.mjs',
   'tooling/scripts/owner-settings.test.mjs',
   'tooling/scripts/pre-push-bug-imports.mjs',

@@ -155,7 +155,7 @@ fn caller(name: &str, payload: &str) -> Vec<(String, String)> {
         |svc: &str, secret: &str| s2s::legacy_headers(svc, secret, payload, NOW_SECONDS).unwrap();
     match name {
         "anon" => Vec::new(),
-        "svc-trade" | "svc-execution" | "svc-ledger" => bound(name, SECRET),
+        "svc-trade" | "svc-ledger" => bound(name, SECRET),
         "svc-trade-unbound" => unbound("svc-trade", SECRET),
         "svc-trade-wrong-secret" => bound("svc-trade", WRONG_SECRET),
         "founder" => edge_principal(&["admin:read", "admin:write"], true, EDGE_SECRET),

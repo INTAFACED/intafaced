@@ -104,10 +104,6 @@ const schema = baseEnvSchema
 
       WS_TRADES_DURABLE: z.string().min(1).max(128).default('ws-trade-tape'),
 
-      INTAFACED_SBE_JAVA: z.string().min(1).optional(),
-
-      WS_STATUS_READ_SECRET: z.string().min(32).optional(),
-
       JWT_ACCESS_SECRET: z.string().min(32).optional(),
       JWT_ISSUER: z.string().default('intafaced'),
       JWT_AUDIENCE: z.string().default('intafaced.api'),

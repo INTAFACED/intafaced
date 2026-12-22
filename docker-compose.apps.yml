@@ -398,14 +398,10 @@ services:
       ACADEMY_URL: http://svc-academy:4016
       SUPPORT_URL: http://svc-support:4017
       MARKET_URL: http://svc-market:4018
-      EXECUTION_URL: http://svc-execution:4019
       TAX_URL: http://svc-tax:4020
       QUANT_URL: http://svc-quant:4021
       OPS_URL: http://svc-ops:4022
       CAMPAIGNS_URL: http://svc-campaigns:4024
-      # connect.data-lake TSDB + retention owner env — blank retention refuses persist.
-      CONNECT_DATA_LAKE_TSDB_URL: postgres://svc_connect_lake:${SVC_CONNECT_LAKE_DB_PASSWORD:-svc_connect_lake}@postgres:5432/intafaced
-      CONNECT_DATA_LAKE_RETENTION_DAYS: ${CONNECT_DATA_LAKE_RETENTION_DAYS:-}
     ports: ['127.0.0.1:4000:4000']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
@@ -934,19 +930,11 @@ services:
   # directly (`NEXT_PUBLIC_WS_URL` on the web container below).
   svc-ws:
     <<: *app
-    image: intafaced/svc-ws:dev
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: sbe-runtime
     container_name: intafaced-svc-ws
     command: ['node', 'services/svc-ws/dist/index.js']
     environment:
       <<: *service-env
       SERVICE_NAME: svc-ws
-      # Real Logic SBE 1.39.0 shaded jar in the sbe-runtime image. Blank/missing
-      # path → public L2 SBE refuses depth.sbe_unavailable (never utf8-as-SBE).
-      INTAFACED_SBE_JAVA: ${INTAFACED_SBE_JAVA:-/app/sbe-codec.jar}
       # 4014: 4013 is svc-indexer, and everything below it is taken.
       HTTP_PORT: '4014'
       # Same customer origins as svc-edge. Blank → dev default, or closed in staging/prod.
@@ -1753,47 +1741,6 @@ services:
       svc-ledger:
         condition: service_healthy
 
-  # House-desk tenancy mechanism (D26-P0-01 Stage-1). In-memory sealed registry.
-  # No Postgres, no ledger, no SOR/OMS. Internal venue stays refused in the package.
-  svc-execution:
-    <<: *app
-    container_name: intafaced-svc-execution
-    command: ['node', 'services/svc-execution/dist/index.js']
-    environment:
-      <<: [*service-env, *edge-verify]
-      SERVICE_NAME: svc-execution
-      HTTP_PORT: '4019'
-      # OMS book snapshot on venue intafaced-spot via trade public orderbook REST.
-      TRADE_URL: http://svc-trade:4004
-      # Durable EMS ack journal — survives container replace (refuse-closed when path blank).
-      EXECUTION_EMS_STORE_PATH: ${EXECUTION_EMS_STORE_PATH:-/data/execution/ems-journal.jsonl}
-      # venue.aggregation OMS wire — host `.env` venue ids; blank unpublished (no invented binance/bybit/okx).
-      EXECUTION_VENUE_IDS: ${EXECUTION_VENUE_IDS:-}
-      # venue.aggregation operator keys — pass-through from host `.env`; blank per venue = refuse-closed.
-      VENUE_AGGREGATION_BINANCE_SPOT_API_KEY: ${VENUE_AGGREGATION_BINANCE_SPOT_API_KEY:-}
-      VENUE_AGGREGATION_BINANCE_SPOT_API_SECRET: ${VENUE_AGGREGATION_BINANCE_SPOT_API_SECRET:-}
-      VENUE_AGGREGATION_BYBIT_SPOT_API_KEY: ${VENUE_AGGREGATION_BYBIT_SPOT_API_KEY:-}
-      VENUE_AGGREGATION_BYBIT_SPOT_API_SECRET: ${VENUE_AGGREGATION_BYBIT_SPOT_API_SECRET:-}
-      VENUE_AGGREGATION_OKX_SPOT_API_KEY: ${VENUE_AGGREGATION_OKX_SPOT_API_KEY:-}
-      VENUE_AGGREGATION_OKX_SPOT_API_SECRET: ${VENUE_AGGREGATION_OKX_SPOT_API_SECRET:-}
-      VENUE_AGGREGATION_OKX_SPOT_PASSPHRASE: ${VENUE_AGGREGATION_OKX_SPOT_PASSPHRASE:-}
-      # execution.sor letter→bps owner schedule — JSON map A/B/C/D/F; blank = refuse-closed (no invented defaults).
-      EXECUTION_SOR_LETTER_BPS_SCHEDULE: ${EXECUTION_SOR_LETTER_BPS_SCHEDULE:-}
-      # execution.market-making spread/skew owner bands — JSON bounds; blank = refuse-closed.
-      EXECUTION_MM_SPREAD_SKEW_BANDS: ${EXECUTION_MM_SPREAD_SKEW_BANDS:-}
-      # execution.arbitrage owner freshness window — blank = refuse-closed (no invented maxQuoteAgeMs).
-      EXECUTION_ARB_MAX_QUOTE_AGE_MS: ${EXECUTION_ARB_MAX_QUOTE_AGE_MS:-}
-      # Founder halt consume. Blank → action_approval.identity_unwired.
-      # Do not add INTERNAL_SERVICE_SECRET here: that would open HMAC writes.
-      IDENTITY_URL: ${IDENTITY_URL:-}
-    expose: ['4019']
-    volumes:
-      - execution-ems-journal:/data/execution
-    healthcheck: *healthcheck
-    # OMS snapshot reads trade public orderbook — start after trade is healthy.
-    depends_on:
-      svc-trade: { condition: service_healthy }
-
   # svc-tax's own `tax` schema migrations, applied once by its Rust binary as its own role (svc_tax), the way
   # `migrate` applies every Node service's: before the service starts, never by the service at start-up.
   svc-tax-migrate:
@@ -2526,5 +2473,4 @@ services:
 volumes:
   edgestate:
   matchingjournal:
-  execution-ems-journal:
   academy-miniodata:

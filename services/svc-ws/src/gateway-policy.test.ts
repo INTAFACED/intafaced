@@ -3,11 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEPTH_L3_UNAVAILABLE,
   DEPTH_BINARY_UNAVAILABLE,
-  DEPTH_ENTITLEMENT_UNAUTHORIZED,
   DEPTH_PUSH_UNAVAILABLE,
   marketDataFeedRefuse,
   writeMarketDataFeedRefuse,
-  sbeL2EntitlementRefuse,
 } from './gateway-policy.js';
 
 describe('marketDataFeedRefuse', () => {
@@ -15,14 +13,12 @@ describe('marketDataFeedRefuse', () => {
     return new URLSearchParams(search);
   }
 
-  it('sees a later alias and a repeated key as the binary, L3, push, or L4 ask', () => {
+  it('sees a later alias and a repeated key as the binary, L3, or push ask', () => {
     expect(marketDataFeedRefuse(q('format=json&encoding=sbe'))).toBe(DEPTH_BINARY_UNAVAILABLE);
     expect(marketDataFeedRefuse(q('level=2&book=mbo'))).toBe(DEPTH_L3_UNAVAILABLE);
     expect(marketDataFeedRefuse(q('level=1&level=3'))).toBe(DEPTH_L3_UNAVAILABLE);
     expect(marketDataFeedRefuse(q('transport=poll&mode=push'))).toBe(DEPTH_PUSH_UNAVAILABLE);
-    expect(sbeL2EntitlementRefuse(q('level=20&data_level=4'))).toBe(DEPTH_ENTITLEMENT_UNAUTHORIZED);
     expect(marketDataFeedRefuse(q('format=json&level=2&transport=poll'))).toBeNull();
-    expect(sbeL2EntitlementRefuse(q('format=json&level=2'))).toBeNull();
   });
 
   it('delivers the named 409 refuse when the write is still buffered', async () => {

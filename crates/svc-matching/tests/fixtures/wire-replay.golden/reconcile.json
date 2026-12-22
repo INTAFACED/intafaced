@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":1,\"agreed\":0,\"findings\":[{\"orderId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"case\":\"counterpart_open_engine_missing\",\"verdict\":\"refuse\",\"engine\":\"engine: NOT LIVE — no resting order with this id in any book\",\"counterpart\":\"counterpart: OPEN remaining=2 market=BTC-USDT funded=true\",\"reason\":\"value is held for an order the engine is not working — funds are stranded until this is resolved. Cannot auto-release: a lost fill event is indistinguishable from an order that was never live, and releasing a filled order pays the user money it owes the taker. Check fills for this order id before acting.\"}],\"refusals\":1,\"ok\":false}"
   },
-  "blank POST /reconcile valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /reconcile valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -53,11 +48,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":1,\"agreed\":0,\"findings\":[{\"orderId\":\"ghost\",\"case\":\"counterpart_unfunded_engine_missing\",\"verdict\":\"auto\",\"engine\":\"engine: NOT LIVE — no resting order with this id in any book\",\"counterpart\":\"counterpart: OPEN remaining=1 market=BTC-USDT funded=false\",\"reason\":\"intent row the ledger never funded and the engine never accepted — deleting it moves no value\"}],\"refusals\":0,\"ok\":true}"
-  },
-  "blank POST /reconcile unknown-order svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /reconcile unknown-order svc-ledger": {
     "status": 403,
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":0,\"agreed\":0,\"findings\":[],\"refusals\":0,\"ok\":true}"
   },
-  "blank POST /reconcile none svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /reconcile none svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -143,11 +128,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
-  },
-  "blank POST /reconcile absent svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /reconcile absent svc-ledger": {
     "status": 403,
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
   },
-  "blank POST /reconcile null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /reconcile null svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -233,11 +208,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
-  },
-  "blank POST /reconcile wrong-type svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /reconcile wrong-type svc-ledger": {
     "status": 403,
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orders: Invalid input: expected array, received undefined\"]}"
   },
-  "blank POST /reconcile empty svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /reconcile empty svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -323,11 +288,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":1,\"agreed\":0,\"findings\":[{\"orderId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"case\":\"counterpart_open_engine_missing\",\"verdict\":\"refuse\",\"engine\":\"engine: NOT LIVE — no resting order with this id in any book\",\"counterpart\":\"counterpart: OPEN remaining=2 market=BTC-USDT funded=true\",\"reason\":\"value is held for an order the engine is not working — funds are stranded until this is resolved. Cannot auto-release: a lost fill event is indistinguishable from an order that was never live, and releasing a filled order pays the user money it owes the taker. Check fills for this order id before acting.\"}],\"refusals\":1,\"ok\":false}"
-  },
-  "blank POST /reconcile extra-key svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank POST /reconcile extra-key svc-ledger": {
     "status": 403,
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orders: Invalid input: expected array, received null\"]}"
   },
-  "blank POST /reconcile all-null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank POST /reconcile all-null svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -413,11 +368,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":1,\"agreed\":0,\"findings\":[{\"orderId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"case\":\"counterpart_open_engine_missing\",\"verdict\":\"refuse\",\"engine\":\"engine: NOT LIVE — no resting order with this id in any book\",\"counterpart\":\"counterpart: OPEN remaining=2 market=BTC-USDT funded=true\",\"reason\":\"value is held for an order the engine is not working — funds are stranded until this is resolved. Cannot auto-release: a lost fill event is indistinguishable from an order that was never live, and releasing a filled order pays the user money it owes the taker. Check fills for this order id before acting.\"}],\"refusals\":1,\"ok\":false}"
-  },
-  "set POST /reconcile valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /reconcile valid svc-ledger": {
     "status": 403,
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":1,\"agreed\":0,\"findings\":[{\"orderId\":\"ghost\",\"case\":\"counterpart_unfunded_engine_missing\",\"verdict\":\"auto\",\"engine\":\"engine: NOT LIVE — no resting order with this id in any book\",\"counterpart\":\"counterpart: OPEN remaining=1 market=BTC-USDT funded=false\",\"reason\":\"intent row the ledger never funded and the engine never accepted — deleting it moves no value\"}],\"refusals\":0,\"ok\":true}"
   },
-  "set POST /reconcile unknown-order svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /reconcile unknown-order svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -503,11 +448,6 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":0,\"agreed\":0,\"findings\":[],\"refusals\":0,\"ok\":true}"
-  },
-  "set POST /reconcile none svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /reconcile none svc-ledger": {
     "status": 403,
@@ -549,11 +489,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
   },
-  "set POST /reconcile absent svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /reconcile absent svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -593,11 +528,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
-  },
-  "set POST /reconcile null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /reconcile null svc-ledger": {
     "status": 403,
@@ -639,11 +569,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
   },
-  "set POST /reconcile wrong-type svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /reconcile wrong-type svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -683,11 +608,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orders: Invalid input: expected array, received undefined\"]}"
-  },
-  "set POST /reconcile empty svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /reconcile empty svc-ledger": {
     "status": 403,
@@ -729,11 +649,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"checked\":1,\"agreed\":0,\"findings\":[{\"orderId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"case\":\"counterpart_open_engine_missing\",\"verdict\":\"refuse\",\"engine\":\"engine: NOT LIVE — no resting order with this id in any book\",\"counterpart\":\"counterpart: OPEN remaining=2 market=BTC-USDT funded=true\",\"reason\":\"value is held for an order the engine is not working — funds are stranded until this is resolved. Cannot auto-release: a lost fill event is indistinguishable from an order that was never live, and releasing a filled order pays the user money it owes the taker. Check fills for this order id before acting.\"}],\"refusals\":1,\"ok\":false}"
   },
-  "set POST /reconcile extra-key svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set POST /reconcile extra-key svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -773,11 +688,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orders: Invalid input: expected array, received null\"]}"
-  },
-  "set POST /reconcile all-null svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set POST /reconcile all-null svc-ledger": {
     "status": 403,

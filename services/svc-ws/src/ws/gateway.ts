@@ -1,28 +1,17 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { sbeCodec, type SbeCodec } from '@intafaced/sbe-codec';
 import { PUBLIC_WS_DEFLATE_OPTIONS } from '../compression.js';
 import { resolveWsCopy, WS_COPY } from '../copy.js';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, CLOSE_TRY_LATER, type DepthHub, type DepthSink, type HubLogger } from '../depth/hub.js';
 import type { NativeL3Hub, NativeL3Probe } from '../depth/l3-hub.js';
 import { DROP_COPY_STREAM_PATH } from '../drop-copy/gateway.js';
-import {
-  DEPTH_L3_UNAVAILABLE,
-  DEPTH_SBE_UNAVAILABLE,
-  isNativeL3Ask,
-  isPublicSbeL2Ask,
-  marketDataFeedRefuse,
-  sbeL2EntitlementRefuse,
-  writeMarketDataFeedRefuse,
-} from '../gateway-policy.js';
+import { DEPTH_L3_UNAVAILABLE, isNativeL3Ask, marketDataFeedRefuse, writeMarketDataFeedRefuse } from '../gateway-policy.js';
 import { isPublishedConnectionCeiling } from '../max-connections.js';
 import type { MuxGateway } from '../mux/gateway.js';
 import { PER_IP_CAP_UNSET, type PerIpAdmission } from '../per-ip.js';
 import { publicCallerIp } from '../private/caller-ip.js';
 import { PRIVATE_STREAM_PATH } from '../private/gateway.js';
-import { encodeL2JsonFrame } from '../sbe-l2-tape.js';
-import type { SbeConsumerHandle, SbeConsumers } from '../sbe-consumers.js';
 import type { TradeHub } from '../trade/hub.js';
 
 const MARKET_ID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -59,14 +48,12 @@ export interface WebSocketGatewayOptions {
   readonly heartbeatMs: number;
   readonly log: HubLogger;
   readonly enabled: () => boolean;
-  readonly sbe?: SbeCodec;
   readonly l3Hub?: NativeL3Hub;
   readonly l3ProbeBoundMs?: number;
   readonly mux?: MuxGateway;
   readonly admitNewConnection?: () => boolean;
   readonly admitAddress?: (address: string | null) => PerIpAdmission;
   readonly trustedProxies?: readonly string[];
-  readonly sbeConsumers?: SbeConsumers;
   readonly compression?: boolean;
 }
 
@@ -88,33 +75,6 @@ function sinkFor(socket: WebSocket): DepthSink {
     },
     send(frame: string) {
       socket.send(frame);
-    },
-    close(code: number, reason: string) {
-      socket.close(code, closeReason(reason));
-    },
-  };
-}
-
-function sbeSink(socket: WebSocket, codec: SbeCodec, consumer?: SbeConsumerHandle): DepthSink {
-  return {
-    get bufferedBytes() {
-      return socket.bufferedAmount;
-    },
-    send(frame: string) {
-      const encoded = encodeL2JsonFrame(codec, frame);
-      if (!encoded.ok) {
-        try {
-          socket.close(CLOSE_POLICY, closeReason(encoded.reason));
-        } catch {
-          socket.terminate();
-        }
-        return;
-      }
-      if (encoded.skip) return;
-      for (const payload of encoded.payloads) {
-        socket.send(Buffer.from(payload), { compress: false });
-      }
-      consumer?.sent(encoded.sequence);
     },
     close(code: number, reason: string) {
       socket.close(code, closeReason(reason));
@@ -147,14 +107,12 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     heartbeatMs,
     log,
     enabled,
-    sbe = sbeCodec,
     l3Hub,
     l3ProbeBoundMs,
     mux,
     admitNewConnection,
     admitAddress,
     trustedProxies = [],
-    sbeConsumers,
     compression = true,
   } = options;
 
@@ -228,7 +186,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     const marketId = url.searchParams.get('market');
     if (!marketId || !MARKET_ID.test(marketId)) return reject(socket, 400, 'Bad Request');
 
-    const feedRefuse = marketDataFeedRefuse(url.searchParams, { allowPublicSbeL2: true, allowNativeL3: true });
+    const feedRefuse = marketDataFeedRefuse(url.searchParams, { allowNativeL3: true });
     if (feedRefuse) return writeMarketDataFeedRefuse(socket, feedRefuse);
 
     if (admitNewConnection && !admitNewConnection()) return reject(socket, 429, 'Too Many Requests');
@@ -284,33 +242,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
         } catch {
           socket.destroy();
         }
-      });
-      return;
-    }
-
-    if (isPublicSbeL2Ask(url.searchParams)) {
-      const entitlement = sbeL2EntitlementRefuse(url.searchParams);
-      if (entitlement) return writeMarketDataFeedRefuse(socket, entitlement);
-      if (!sbe.linked) return writeMarketDataFeedRefuse(socket, DEPTH_SBE_UNAVAILABLE);
-
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        const consumer = sbeConsumers?.add(marketId);
-        const detach = hub.attach(marketId, sbeSink(ws, sbe, consumer));
-        if (!detach) {
-          consumer?.remove();
-          try {
-            ws.terminate();
-          } catch {}
-          return;
-        }
-        alive.add(ws);
-        ws.on('pong', () => alive.add(ws));
-        ws.on('message', () => undefined);
-        ws.on('error', () => ws.terminate());
-        ws.on('close', () => {
-          consumer?.remove();
-          detach();
-        });
       });
       return;
     }

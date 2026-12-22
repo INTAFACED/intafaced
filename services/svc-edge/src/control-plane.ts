@@ -15,13 +15,6 @@ import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.j
 import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
 import { resolvedPathname, type KillSwitchState } from './kill-switch.js';
 import { isS2sPath, resolve } from './routes.js';
-import { describeQuantHonestyDoorStatus } from './quant-honesty-status.js';
-import { registerQuantCompositeHonestyRoutes } from './quant-composite-honesty-door.js';
-import { registerQuantHonestyRoutes } from './quant-honesty-door.js';
-import { registerQuantSurfaceRenderRoutes } from './quant-surface-render-door.js';
-import { registerExecutionArbScanConsumerRoutes } from './execution-arb-scan-consumer-door.js';
-import { registerExecutionOmsConsumerRoutes } from './execution-oms-consumer-door.js';
-import { registerConnectDataLakePersistConsumerRoutes } from './connect-data-lake-persist-consumer-door.js';
 import { userCopy } from './user-copy.js';
 import { ComplianceQueueUnreadableError } from './compliance-honesty.js';
 
@@ -185,12 +178,6 @@ export function registerNetworkAccessGuard(app: FastifyInstance): void {
 }
 
 export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, matching: MatchingOperatorCall | null = null): void {
-  registerQuantHonestyRoutes(app);
-  registerQuantSurfaceRenderRoutes(app);
-  registerQuantCompositeHonestyRoutes(app);
-  registerExecutionArbScanConsumerRoutes(app, (header) => admin.authenticate(header));
-  registerExecutionOmsConsumerRoutes(app, (header) => admin.authenticate(header));
-  registerConnectDataLakePersistConsumerRoutes(app, (header) => admin.authenticate(header));
   const operator = async (
     header: string | undefined,
     reply: { code: (n: number) => { send: (b: unknown) => unknown } },
@@ -281,7 +268,6 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
         etlWatermarkAt: ops.analytics.etlWatermarkAt,
         etlNote: ops.analytics.etlNote,
       },
-      quantHonesty: describeQuantHonestyDoorStatus(),
     };
   });
 

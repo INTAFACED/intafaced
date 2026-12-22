@@ -20,7 +20,7 @@
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-matching · svc-trade · svc-pay · svc-bank · the services behind the Customer's
  *   More door, Notifications and P2P (svc-token, -p2p, -academy, -support, -market,
- *   -notify, -agents, -blueprint, -quant, -execution, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
+ *   -notify, -agents, -blueprint, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
  *   svc-edge · a small Customer static server + reverse proxy on http://127.0.0.1:3210 · the same
@@ -139,7 +139,6 @@ import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb 
 import bank from './local-stack-services/bank.mjs';
 import blueprint from './local-stack-services/blueprint.mjs';
 import edge from './local-stack-services/edge.mjs';
-import execution from './local-stack-services/execution.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
@@ -379,7 +378,6 @@ const SECRET_NAMES = [
   'identityApiKeySigning',
   'identityKycDoc',
   'identityPayQr',
-  'wsStatusRead',
   'tradeVipProofKey',
   'tradeAgentKeySeed',
 ];
@@ -447,7 +445,6 @@ export const S2S_SERVICES = [
   'svc-bank',
   'svc-campaigns',
   'svc-edge',
-  'svc-execution',
   'svc-identity',
   'svc-ledger',
   'svc-market',
@@ -788,7 +785,6 @@ const BACKEND_PKGS = [
   'svc-market',
   'svc-blueprint',
   'svc-quant',
-  'svc-execution',
   'svc-mining-pool',
   'svc-ops',
   'svc-protocol',
@@ -1451,7 +1447,6 @@ const EDGE_UPSTREAMS = {
   ACADEMY_URL: 'academy',
   SUPPORT_URL: 'support',
   MARKET_URL: 'market',
-  EXECUTION_URL: 'execution',
   QUANT_URL: 'quant',
   TAX_URL: 'tax',
   MINING_POOL_URL: 'mining-pool',
@@ -1460,10 +1455,6 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
   DEX_URL: 'dex',
   CAMPAIGNS_URL: 'campaigns',
-};
-
-const EDGE_ABSENT = {
-  CONNECT_URL: 'Operator data-lake door; not a customer door.',
 };
 
 const SERVICES = [
@@ -1483,7 +1474,6 @@ const SERVICES = [
   agents,
   blueprint,
   quant,
-  execution,
   tax,
   miningPool,
   protocol,
@@ -1550,7 +1540,6 @@ function serviceDefs(secrets) {
     PLACEHOLDER_OPERATOR_IDS,
     TEST_FUTURES_LADDER_POLICY,
     EDGE_UPSTREAMS,
-    EDGE_ABSENT,
     testChain,
   };
   return SERVICES.map((service) => service(ctx));
@@ -1824,7 +1813,7 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
       : 'no record';
     portTaken(port, def.name, seen);
   }
-  for (const d of ['matching', 'execution']) fs.mkdirSync(path.join(P.data, d), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(path.join(P.data, 'matching'), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
   const node = !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
@@ -2969,10 +2958,7 @@ function cmdPlan(flags) {
     onCurrentBuild: onCurrentBuild(procs[d.name], currentBuild('backendBuild')),
   }));
   const edgeEnv = defs.find((d) => d.name === 'edge').env();
-  const edgeUpstreams = Object.fromEntries([
-    ...Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]),
-    ...Object.entries(EDGE_ABSENT).map(([k, reason]) => [k, { url: edgeEnv[k], service: null, absentReason: reason }]),
-  ]);
+  const edgeUpstreams = Object.fromEntries(Object.entries(EDGE_UPSTREAMS).map(([k, service]) => [k, { url: edgeEnv[k], service }]));
   const act = activeCustomerDist();
   const bp = buildPlan(flags.includes('--rebuild'), act);
   const customer = { source: act.source, dir: act.dir ?? null, error: act.error ?? null, wouldBuild: bp.customer };
@@ -2993,7 +2979,7 @@ function cmdPlan(flags) {
   say(`  ${describeCustomerDist()}`);
   say(`  Customer build on next start: ${bp.customer ? 'yes' : 'no'}`);
   say('  Edge upstreams:');
-  for (const [k, v] of Object.entries(edgeUpstreams)) say(`    ${k.padEnd(16)}${v.service ?? `ABSENT (${v.absentReason})`}`);
+  for (const [k, v] of Object.entries(edgeUpstreams)) say(`    ${k.padEnd(16)}${v.service}`);
 }
 
 function restartNames() {

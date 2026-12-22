@@ -65,8 +65,8 @@ runs:
         node tooling/scripts/local-test-market.mjs stop || true
         node tooling/scripts/local-test-stack.mjs stop
     # The stopped stack's state folder (its database, NATS store, TEST chain, TEST secrets and founders) less this run's
-    # build stamp, which a later run lays its own over. Not the logs, the process records (another runner's PIDs), the
-    # JDK archives (each job's own cache) or cargo's target folder. Real-app journeys' `Pack the seeded stack` packs the
+    # build stamp, which a later run lays its own over. Not the logs, the process records (another runner's PIDs)
+    # or cargo's target folder. Real-app journeys' `Pack the seeded stack` packs the
     # shards' copy with the same exclusions and the stamp.
     - name: Pack the snapshot
       shell: bash

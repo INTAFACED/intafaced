@@ -29,12 +29,11 @@ A builder may run its own stack before pushing; the proof is CI's Real-app journ
 | Notifications      | Email, push, SMS          | No gateway; the in-app inbox works.                                                                                                                                         |
 | Market             | House commission          | Owner-unpublished, unset.                                                                                                                                                   |
 | Quant              | Data lake, venue vault    | Not connected.                                                                                                                                                              |
-| Execution          | Outside venues            | `EXECUTION_VENUE_IDS` empty.                                                                                                                                                |
 | Token              | Emissions, yield, buyback | Background jobs off.                                                                                                                                                        |
 | Mining             | Pool fee, window, payouts | Fee and window owner-unpublished, unset; no epoch job pays. Rest is LOCAL TEST from `tooling/profiles/test-owner-values/mining-pool.json`.                                  |
 | Protocol           | Chain node                | `PROTOCOL_RPC_URL` closed port; reads refuse (`rail.crypto`).                                                                                                               |
 
-Not started: DEX and the data-lake door. A start with a new TEST chain empties the Indexer's rows first (a new chain begins at block 0; old rows halt it, `indexer.halted`).
+Not started: DEX. A start with a new TEST chain empties the Indexer's rows first (a new chain begins at block 0; old rows halt it, `indexer.halted`).
 
 ## A fresh stack, or a cloud container (root)
 

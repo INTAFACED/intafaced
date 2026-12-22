@@ -132,24 +132,22 @@ test('every candidate that is a bug, in order; one that cannot be read is a bug 
 
 test("--which names each bug in its own judging step's slot, and refuses more bugs than ci.yml has steps", () => {
   assert.deepEqual(whichOutputs(['14294', '12', '7']).lines, ['issue=14294', 'issue_2=12', 'issue_3=7', 'issue_4=', 'issue_5=']);
-  assert.deepEqual(whichOutputs(['14294'], { evm: false, java: false }).lines, [
+  assert.deepEqual(whichOutputs(['14294'], { evm: false }).lines, [
     'issue=14294',
     'issue_2=',
     'issue_3=',
     'issue_4=',
     'issue_5=',
     'evm=false',
-    'java=false',
   ]);
   assert.deepEqual(whichOutputs([]).lines, ['issue=', 'issue_2=', 'issue_3=', 'issue_4=', 'issue_5=']);
   assert.equal(whichOutputs(['1', '2', '3', '4', '5']).refusal, undefined);
   const six = whichOutputs(['1', '2', '3', '4', '5', '6']);
   assert.equal(six.lines, undefined);
   assert.match(six.refusal, /fixes 6 bugs \(#1, #2, #3, #4, #5, #6\).*at most 5.*split it/);
-  assert.deepEqual(script.infraNeeds(['apps/customer/src/a.tsx', 'packages/ui/src/b.ts', 'docs/x.md']), { evm: false, java: false });
-  assert.deepEqual(script.infraNeeds(['services/svc-trade/src/a.ts']), { evm: true, java: true });
-  assert.deepEqual(script.infraNeeds(['packages/sbe-codec/src/a.ts']), { evm: true, java: true });
-  assert.deepEqual(script.infraNeeds([]), { evm: true, java: true });
+  assert.deepEqual(script.infraNeeds(['apps/customer/src/a.tsx', 'packages/ui/src/b.ts', 'docs/x.md']), { evm: false });
+  assert.deepEqual(script.infraNeeds(['services/svc-trade/src/a.ts']), { evm: true });
+  assert.deepEqual(script.infraNeeds([]), { evm: true });
 });
 
 test("GitHub's closing links: the pull request's own, then those of a pull request it names (#12479's shape)", async () => {
@@ -199,7 +197,6 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'apps/customer/tests/real-app/J-bank-01.pw.mjs',
     'crates/svc-tax/tests/it.rs',
     'services/svc-protocol/test/forge/X.t.sol',
-    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
@@ -233,11 +230,6 @@ test('how each test runs here, and the kinds named as a gap', () => {
   assert.match(kindOf('crates/a/tests/it.rs', '', {}).gap, /Rust/);
   assert.match(kindOf('services/svc-protocol/test/forge/X.t.sol', '', {}).gap, /forge test.*CI's forge job runs it on the head/);
   assert.equal(kindOf('services/svc-protocol/contracts/X.sol', '', {}), null);
-  assert.match(
-    kindOf('services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', '', {}).gap,
-    /Java test.*Maven on the head/,
-  );
-  assert.equal(kindOf('packages/sbe-codec/src/main/java/io/intafaced/sbe/SbeCodec.java', '', {}), null);
   assert.match(kindOf('apps/invitation/a.test.js', '', { scripts: { test: 'node a.golden.js' } }).gap, /neither vitest nor node:test/);
   assert.equal(kindOf('tooling/ci/fixtures/case.json', '', {}), null);
   assert.deepEqual(vitestConfigs('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), [
@@ -751,21 +743,6 @@ test('a fix whose every changed file is a test passes without a base run; one th
     assert.doesNotMatch(only.stdout, /passes on the code before this fix/);
     assert.match(only.stdout, /Not run on the base: the fix is in the tests\./);
     assert.doesNotMatch(only.stdout, /[Ss]hown failing/);
-    const java = 'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java';
-    r.commit({ [java]: 'class FixAcceptorSessionTest {}\n' }, 'fix the java test');
-    const javaOnly = r.run();
-    assert.equal(javaOnly.status, 0, javaOnly.stdout);
-    assert.match(javaOnly.stdout, /::notice::every file this fix for #9 changes is a test \(`services\/svc-fix\/src\/test\/java\//);
-    r.commit(
-      { [java]: 'class FixAcceptorSessionTest { int a; }\n', 'lib/sum.mjs': 'export const sum = (a, b) => b + a + 1;\n' },
-      'java test and code',
-    );
-    const javaMixed = r.run();
-    assert.equal(javaMixed.status, 0, javaMixed.stdout);
-    assert.match(
-      javaMixed.stdout,
-      /::warning::`services\/svc-fix\/src\/test\/java\/io\/intafaced\/fix\/FixAcceptorSessionTest\.java` is not run on the base here: a Java test/,
-    );
     r.commit({ ...FIX, 'lib/sum.test.mjs': `${header}test('two', () => assert.equal(2 + 0, 2));\n` }, 'fix the code too');
     const mixed = r.run();
     assert.equal(mixed.status, 1, mixed.stdout);

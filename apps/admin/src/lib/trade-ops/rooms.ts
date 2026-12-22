@@ -115,12 +115,6 @@ export const DESK_ROOMS: readonly DeskRoom[] = [
     label: 'Builder account',
     job: 'Our builder address’s account mode at each venue beside the mode required for builder fees; its alerts.',
   },
-  {
-    id: 'adapters',
-    href: '/trade-ops/adapters',
-    label: 'SBE',
-    job: 'SBE consumers, from the adapter’s own status.',
-  },
   { id: 'orders', href: '/trade-ops/orders', label: 'Orders', job: 'Open orders across accounts; open one; seeded or customer.' },
   { id: 'positions', href: '/trade-ops/positions', label: 'Positions', job: 'Look up positions and their margin state.' },
   {

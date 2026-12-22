@@ -276,11 +276,8 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   for (const path of [
     'services/svc-edge/src/api-key-revoked.test.ts',
     'services/svc-edge/src/geo-block.test.ts',
-    'services/svc-edge/src/execution-kill-p07.e2e.test.ts',
-    'services/svc-execution/src/router.test.ts',
     'services/svc-dex/src/quote.test.ts',
     'packages/venue-hyperliquid/src/client.test.ts',
-    'packages/execution-mm/src/quote.test.ts',
     'apps/admin/src/lib/api-key-list.test.ts',
     'apps/admin/src/lib/dual-control.test.ts',
     'apps/customer/src/features/live-authority.test.ts',

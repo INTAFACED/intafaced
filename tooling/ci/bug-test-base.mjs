@@ -26,7 +26,6 @@ const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.me
 
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
-const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 const TEST_HELPER = /\.(?:test-util|testkit)\.[cm]?[jt]sx?$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test', 'render-record']);
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
@@ -100,8 +99,6 @@ export function kindOf(path, text, pkg) {
     return { gap: 'a real-app journey test: it needs the whole stack, and the Real-app journeys run proves it on the head' };
   if (path.endsWith('.rs')) return { gap: 'a Rust test, not run on the base here' };
   if (path.endsWith('.t.sol')) return { gap: "a forge test, not run on the base here: CI's forge job runs it on the head" };
-  if (JAVA_TEST.test(path))
-    return { gap: "a Java test, not run on the base here: its package's test script runs it with Maven on the head" };
   if (!TEST_NAME.test(path)) return null;
   if (/from\s+['"]node:test['"]|require\(\s*['"]node:test['"]\s*\)/.test(text)) return 'node';
   const script = String(pkg?.scripts?.test ?? '');
@@ -448,13 +445,13 @@ export async function bugOf(candidates, read, warn) {
   return (await bugsOf(candidates, read, warn))[0] ?? '';
 }
 
-const NO_EVM_OR_JAVA = /^(?:apps\/|packages\/(?:ui|i18n|design-tokens|contracts|types|utils|shared)\/|docs\/)/;
+const NO_EVM = /^(?:apps\/|packages\/(?:ui|i18n|design-tokens|contracts|types|utils|shared)\/|docs\/)/;
 
 export function infraNeeds(changedFiles) {
   const files = (changedFiles ?? []).filter(Boolean);
-  if (!files.length) return { evm: true, java: true };
-  if (files.every((f) => NO_EVM_OR_JAVA.test(f))) return { evm: false, java: false };
-  return { evm: true, java: true };
+  if (!files.length) return { evm: true };
+  if (files.every((f) => NO_EVM.test(f))) return { evm: false };
+  return { evm: true };
 }
 
 export const BUG_SLOTS = 5;
@@ -466,10 +463,7 @@ export function whichOutputs(bugs, infra = null) {
     };
   const lines = [`issue=${bugs[0] ?? ''}`];
   for (let k = 2; k <= BUG_SLOTS; k++) lines.push(`issue_${k}=${bugs[k - 1] ?? ''}`);
-  if (infra) {
-    lines.push(`evm=${Boolean(infra.evm)}`);
-    lines.push(`java=${Boolean(infra.java)}`);
-  }
+  if (infra) lines.push(`evm=${Boolean(infra.evm)}`);
   return { lines };
 }
 
@@ -494,13 +488,13 @@ async function which() {
     console.log(`::warning::could not read the issues GitHub links to this pull request (${e.message}); its body and branch decide`);
   }
   const bugs = await bugsOf([...new Set([...named, ...linked])], (n) => githubFetch(`/repos/${repo}/issues/${n}`, { headers }));
-  let infra = { evm: true, java: true };
+  let infra = { evm: true };
   if (bugs.length) {
     try {
       const files = git(['diff', '--name-only', '--no-renames', 'HEAD^1', 'HEAD']).split('\n').filter(Boolean);
       infra = infraNeeds(files);
     } catch {
-      infra = { evm: true, java: true };
+      infra = { evm: true };
     }
   }
   const out = whichOutputs(bugs, infra);

@@ -9,7 +9,7 @@ import { mainRuns, pickBase } from './main-base.mjs';
 import { EXCUSE_STEP, JOB, mergedPull, testedIn } from './main-reuse.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { runJobs } from './run-jobs.mjs';
-import { EVM_PACKAGES, JAVA_PACKAGES } from './test-shards.mjs';
+import { EVM_PACKAGES } from './test-shards.mjs';
 import { readerFilesOf, readersOf } from './tooling-reach.mjs';
 import {
   affectedPackagesForTask,
@@ -1012,7 +1012,6 @@ export function targetedInfra(tests, root = ROOT) {
   });
   return {
     evm: names.some((n) => n === null || EVM_PACKAGES.has(n)),
-    java: names.some((n) => n === null || JAVA_PACKAGES.has(n)),
   };
 }
 
@@ -1070,7 +1069,6 @@ async function main() {
           `targeted_split=${shards.length > 1 ? 'true' : 'false'}`,
           `targeted_bare=${bare ? 'true' : 'false'}`,
           `targeted_evm=${infra.evm ? 'true' : 'false'}`,
-          `targeted_java=${infra.java ? 'true' : 'false'}`,
         ].join('\n') + '\n',
       );
     }

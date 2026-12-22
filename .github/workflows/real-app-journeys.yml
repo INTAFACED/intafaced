@@ -818,7 +818,7 @@ jobs:
           key: ${{ steps.snap-key.outputs.find }}
           restore-keys: ${{ steps.snap-key.outputs.prefix }}
       # Its data under this run's own build: the copy's state folder (database, NATS store, TEST chain, TEST secrets and
-      # founders) with this run's stamp and JDK archives laid over it, then the founder console built for this commit.
+      # founders) with this run's stamp laid over it, then the founder console built for this commit.
       # Any failure puts this run's own build back, so `Seed the stack` below starts from it as before.
       - name: Take the seeded stack snapshot
         id: snap-take
@@ -856,7 +856,7 @@ jobs:
           sanctions-regions: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
           sanctions-list-source: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       # The stopped stack's state folder (its database, NATS store, TEST secrets, founders and stamp) and the console's
-      # build. Not the logs, the process records (another runner's PIDs), the JDK archives (the shards' own cache) or
+      # build. Not the logs, the process records (another runner's PIDs) or
       # cargo's target folder (the Rust binaries the shards start travel in the build artifact, beside their crates).
       - name: Pack the seeded stack
         id: seed-pack

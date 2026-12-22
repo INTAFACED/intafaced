@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"instruments\":[]}"
   },
-  "blank GET /spreads valid svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"instruments\":[]}"
-  },
   "blank GET /spreads valid svc-ledger": {
     "status": 200,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"instruments\":[]}"
   },
   "set GET /spreads valid svc-trade": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"instruments\":[]}"
-  },
-  "set GET /spreads valid svc-execution": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"instruments\":[]}"

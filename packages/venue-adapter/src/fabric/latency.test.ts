@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type MarketDataAdapter } from '@intafaced/venue-contracts';
-import { healthFromGrade, VenueLatencyGrader } from './latency.js';
-import { isRoutable } from '../source.js';
+import { VenueLatencyGrader } from './latency.js';
 import { type HttpPort, type HttpResponse } from './transport.js';
 import { BinanceSpotMarketData } from './venues/binance-spot.js';
 import { BybitSpotMarketData } from './venues/bybit-spot.js';
@@ -19,8 +18,8 @@ function feed(
   for (let i = 0; i < count; i += 1) grader.observe({ roundTripMs, outcome, at: at(startAt + i) });
 }
 
-describe('healthFromGrade — the whole wiring into routing', () => {
-  it('a provisional F from silence is not routable — staleness needs no sample count', () => {
+describe('latency grading', () => {
+  it('silence grades a provisional F — staleness needs no sample count', () => {
     const grader = new VenueLatencyGrader('v');
     feed(grader, 2, 10);
     const when = at(30_000);
@@ -31,22 +30,6 @@ describe('healthFromGrade — the whole wiring into routing', () => {
     expect(grade.samples).toBe(2);
     expect(grade.p95Ms).toBe(10);
     expect(grade.staleMs).toBe(29_999);
-
-    const health = healthFromGrade(grade, when);
-    expect(health.healthy).toBe(false);
-    expect(health.latencyMs).toBe(10);
-
-    const source = {
-      id: 'v',
-      kind: 'external-cex' as const,
-      capabilities: ['quote'] as const,
-      health: () => health,
-      markets: async () => [],
-      quote: async () => null,
-      orderBook: async () => ({}) as never,
-      submit: async () => ({}) as never,
-    };
-    expect(isRoutable(source, when)).toBe(false);
   });
 });
 

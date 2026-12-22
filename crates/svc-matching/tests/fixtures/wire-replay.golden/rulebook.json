@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"published\":false,\"version\":null,\"rejected\":{\"code\":\"matching.rulebook_unpublished\",\"message\":\"matching.rulebook_unpublished\"},\"upcoming\":[]}"
   },
-  "blank GET /rulebook valid svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"published\":false,\"version\":null,\"rejected\":{\"code\":\"matching.rulebook_unpublished\",\"message\":\"matching.rulebook_unpublished\"},\"upcoming\":[]}"
-  },
   "blank GET /rulebook valid svc-ledger": {
     "status": 200,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"published\":false,\"version\":null,\"rejected\":{\"code\":\"matching.rulebook_unpublished\",\"message\":\"matching.rulebook_unpublished\"},\"upcoming\":[]}"
   },
   "set GET /rulebook valid svc-trade": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"published\":false,\"version\":null,\"rejected\":{\"code\":\"matching.rulebook_unpublished\",\"message\":\"matching.rulebook_unpublished\"},\"upcoming\":[]}"
-  },
-  "set GET /rulebook valid svc-execution": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"published\":false,\"version\":null,\"rejected\":{\"code\":\"matching.rulebook_unpublished\",\"message\":\"matching.rulebook_unpublished\"},\"upcoming\":[]}"

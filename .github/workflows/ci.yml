@@ -561,7 +561,6 @@ jobs:
       targeted_split: ${{ steps.reuse.outputs.targeted_split }}
       targeted_bare: ${{ steps.reuse.outputs.targeted_bare }}
       targeted_evm: ${{ steps.reuse.outputs.targeted_evm }}
-      targeted_java: ${{ steps.reuse.outputs.targeted_java }}
       targeted_inline: ${{ steps.inline.outputs.vitest }}
       inline: ${{ (steps.reuse.outputs.reused != '' || steps.reuse.outputs.build_mode == 'reuse' || steps.reuse.outputs.build_mode == 'none') && (steps.reuse.outputs.tests_mode != 'targeted' || (steps.reuse.outputs.targeted_bare == 'true' && steps.reuse.outputs.targeted_split != 'true')) && steps.reuse.outputs.tooling_mode != 'full' }}
       tooling_inline: ${{ steps.inline.outputs.tooling }}
@@ -575,7 +574,6 @@ jobs:
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
-      java: ${{ steps.cls.outputs.java }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -708,7 +706,7 @@ jobs:
             fi
           fi
           node tooling/ci/ci-affected.mjs --github-output
-      # The targeted tests that need no service (Postgres, Redis, Anvil, Java) and the targeted tooling tests run here, at
+      # The targeted tests that need no service (Postgres, Redis, Anvil) and the targeted tooling tests run here, at
       # once, on the checkout and install below: a job of their own each cost a checkout and an install after this job.
       # Only when no other job waits on this one (the `inline` output: no Typecheck & build, no service-needing targeted
       # tests, no full tooling tests): a job's outputs reach the jobs after it only when it ends, so tests here would hold them back (main runs
@@ -847,7 +845,6 @@ jobs:
         uses: ./.github/actions/test-infra
         with:
           evm: ${{ steps.bug.outputs.evm != 'false' }}
-          java: ${{ steps.bug.outputs.java != 'false' }}
       - name: Restore main's turbo cache
         if: steps.bug.outputs.issue != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1399,13 +1396,11 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Anvil and the Java caches start only for a targeted package that needs them (closure-reuse.mjs targetedInfra); an
-      # empty output starts both.
+      # Anvil starts only for a targeted package that needs it (closure-reuse.mjs targetedInfra); an empty output starts it.
       - uses: ./.github/actions/test-infra
         if: needs.changes.outputs.targeted_bare != 'true'
         with:
           evm: ${{ needs.changes.outputs.targeted_evm != 'false' && 'true' || 'false' }}
-          java: ${{ needs.changes.outputs.targeted_java != 'false' && 'true' || 'false' }}
       - name: Test environment, no services
         if: needs.changes.outputs.targeted_bare == 'true'
         run: bash tooling/ci/test-env.sh >> "$GITHUB_ENV"
@@ -1496,7 +1491,6 @@ jobs:
         if: ${{ !contains(fromJSON(needs.changes.outputs.bare || '[]'), matrix.shard) }}
         with:
           evm: ${{ contains(fromJSON(needs.changes.outputs.evm || '["changed"]'), matrix.shard) && 'true' || 'false' }}
-          java: ${{ contains(fromJSON(needs.changes.outputs.java || '["changed"]'), matrix.shard) && 'true' || 'false' }}
       # The same test environment without the services: turbo's hashes match main's cache, and REQUIRE_POSTGRES and
       # REQUIRE_EVM_CHAIN make a test that starts to probe either fail on the missing server instead of skipping.
       - name: Test environment, no services (this shard's tests use none)
@@ -1754,19 +1748,6 @@ jobs:
       - name: Every infrastructure-backed suite actually ran
         if: always()
         run: node tooling/ci/infra-verdict.mjs
-
-      # Save each package's Maven repository that test-infra restored (#9531), only from a job whose tests all passed (not
-      # one green on excused failures) and that ran that package's Maven tests (its surefire reports exist), so the saved
-      # repository holds every plugin its tests need.
-      - name: Save sbe-codec's Maven repository
-        if: success() && steps.test.outcome == 'success' && hashFiles('packages/sbe-codec/target/surefire-reports/TEST-*.xml') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            packages/sbe-codec/.tools/m2
-            !packages/sbe-codec/.tools/m2/**/*.lastUpdated
-            !packages/sbe-codec/.tools/m2/**/resolver-status.properties
-          key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
 
   # The change beside main as it is now (tooling/ci/merged-tests.mjs; project-state#4687). Two changes that each pass alone
   # can fail together, and that is how main's CI broke about 30 times in the 30 days to 12 Dec 2026. The run's first

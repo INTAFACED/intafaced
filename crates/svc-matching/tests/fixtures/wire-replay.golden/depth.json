@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
   },
-  "blank GET /markets/BTC-USDT/depth?limit=10 limit-10 svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
   "blank GET /markets/BTC-USDT/depth?limit=10 limit-10 svc-ledger": {
     "status": 404,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "blank GET /markets/BTC-USDT/depth no-limit svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth no-limit svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "blank GET /markets/BTC-USDT/depth?limit=0 limit-0 svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "blank GET /markets/BTC-USDT/depth?limit=0 limit-0 svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -140,11 +125,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "blank GET /markets/BTC-USDT/depth?limit=501 limit-501 svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=501 limit-501 svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "blank GET /markets/BTC-USDT/depth?limit=ten limit-word svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "blank GET /markets/BTC-USDT/depth?limit=ten limit-word svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -224,62 +199,12 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe anon": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-ledger": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-trade-unbound": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-trade-wrong-secret": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe founder": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe reader": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe founder-wrong-secret": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
   "blank GET /markets/BTC-USDT/depth?limit=10&format=l3 format-l3 anon": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
   },
   "blank GET /markets/BTC-USDT/depth?limit=10&format=l3 format-l3 svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/BTC-USDT/depth?limit=10&format=l3 format-l3 svc-execution": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
@@ -324,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
   },
-  "blank GET /markets/NOPE-USD/depth?limit=10 unknown-market svc-execution": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
   "blank GET /markets/NOPE-USD/depth?limit=10 unknown-market svc-ledger": {
     "status": 404,
     "type": "application/json; charset=utf-8",
@@ -365,11 +285,6 @@
     "body": "{\"marketId\":\"BTC-USDT\",\"bids\":[],\"asks\":[[\"30100\",\"2\"]],\"sequence\":1,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
   },
   "set GET /markets/BTC-USDT/depth?limit=10 limit-10 svc-trade": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"marketId\":\"BTC-USDT\",\"bids\":[],\"asks\":[[\"30100\",\"2\"]],\"sequence\":1,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10 limit-10 svc-execution": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"bids\":[],\"asks\":[[\"30100\",\"2\"]],\"sequence\":1,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
@@ -414,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "set GET /markets/BTC-USDT/depth no-limit svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "set GET /markets/BTC-USDT/depth no-limit svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -455,11 +365,6 @@
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
   "set GET /markets/BTC-USDT/depth?limit=0 limit-0 svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=0 limit-0 svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
@@ -504,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "set GET /markets/BTC-USDT/depth?limit=501 limit-501 svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "set GET /markets/BTC-USDT/depth?limit=501 limit-501 svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -549,11 +449,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "set GET /markets/BTC-USDT/depth?limit=ten limit-word svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
-  },
   "set GET /markets/BTC-USDT/depth?limit=ten limit-word svc-ledger": {
     "status": 400,
     "type": "application/json; charset=utf-8",
@@ -584,62 +479,12 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.l2_limit_unset\",\"message\":\"matching.l2_limit_unset\"}"
   },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe anon": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-trade": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-execution": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-ledger": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-trade-unbound": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe svc-trade-wrong-secret": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe founder": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe reader": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=sbe format-sbe founder-wrong-secret": {
-    "status": 409,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"matching.sbe_unavailable\",\"reason\":\"sbe_unavailable\",\"message\":\"matching.sbe_unavailable\"}"
-  },
   "set GET /markets/BTC-USDT/depth?limit=10&format=l3 format-l3 anon": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"bids\":[],\"asks\":[[\"30100\",\"2\"]],\"sequence\":1,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
   },
   "set GET /markets/BTC-USDT/depth?limit=10&format=l3 format-l3 svc-trade": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"marketId\":\"BTC-USDT\",\"bids\":[],\"asks\":[[\"30100\",\"2\"]],\"sequence\":1,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
-  },
-  "set GET /markets/BTC-USDT/depth?limit=10&format=l3 format-l3 svc-execution": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"bids\":[],\"asks\":[[\"30100\",\"2\"]],\"sequence\":1,\"venueHalted\":false,\"halted\":false,\"prelaunch\":false,\"expired\":false,\"delisted\":false,\"reduceOnly\":false,\"postOnly\":false}"
@@ -680,11 +525,6 @@
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
   },
   "set GET /markets/NOPE-USD/depth?limit=10 unknown-market svc-trade": {
-    "status": 404,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "set GET /markets/NOPE-USD/depth?limit=10 unknown-market svc-execution": {
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"

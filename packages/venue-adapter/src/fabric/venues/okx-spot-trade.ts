@@ -50,7 +50,7 @@ const OKX_ORDER_STATE: Record<string, VenueOrder['status']> = {
   canceled: 'canceled',
 };
 
-export function signOkxRequest(secret: string, timestamp: string, method: string, requestPath: string, body: string): string {
+function signOkxRequest(secret: string, timestamp: string, method: string, requestPath: string, body: string): string {
   return createHmac('sha256', secret).update(`${timestamp}${method}${requestPath}${body}`).digest('base64');
 }
 

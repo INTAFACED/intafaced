@@ -185,7 +185,6 @@ import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
 import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
 import * as m_campaigns_tge_procedures from './campaigns-tge-procedures.js';
 import * as m_dex_procedures from './dex-procedures.js';
-import * as m_execution_procedures from './execution-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
 import * as m_identity_account_closure_procedures from './identity-account-closure-procedures.js';
@@ -420,7 +419,6 @@ import * as m_trade_staff_access_procedures from './trade-staff-access-procedure
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
-import * as m_ws_procedures from './ws-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
 
@@ -1797,8 +1795,6 @@ const part_dex_procedures: readonly ProcedureRecord[] = [
   m_dex_procedures.DEX_AUTH_LOGOUT_ALL,
   m_dex_procedures.DEX_ORDERS_COUNT,
 ];
-
-const part_execution_procedures: readonly ProcedureRecord[] = [m_execution_procedures.EXECUTION_SPINE];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
@@ -3888,8 +3884,6 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
 ];
 
-const part_ws_procedures: readonly ProcedureRecord[] = [m_ws_procedures.WS_SBE_CONSUMERS];
-
 /** Every call recorded in this package. */
 export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_academy_abandon_course_purchase_procedures,
@@ -4078,7 +4072,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_tasks_procedures,
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
-  ...part_execution_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -4313,5 +4306,4 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
-  ...part_ws_procedures,
 ];

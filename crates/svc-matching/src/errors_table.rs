@@ -4,7 +4,7 @@
 //! itself.
 
 /// `(code, user copy)`.
-pub const USER_COPY: [(&str, &str); 50] = [
+pub const USER_COPY: [(&str, &str); 49] = [
     ("error.forbidden", "You do not have access to this."),
     ("error.unauthorized", "Sign in to continue."),
     ("matching.amend", "matching.amend"),
@@ -86,7 +86,6 @@ pub const USER_COPY: [(&str, &str); 50] = [
         "matching.rulebook_version_unset",
         "matching.rulebook_version_unset",
     ),
-    ("matching.sbe_unavailable", "matching.sbe_unavailable"),
     ("matching.session_dead", "matching.session_dead"),
     ("matching.spread_list", "matching.spread_list"),
     ("matching.spread_unlisted", "matching.spread_unlisted"),

@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":true,\"sequence\":1,\"fills\":[],\"resting\":{\"kind\":\"book\",\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"side\":\"buy\",\"price\":\"30000\",\"remaining\":\"1.5\",\"sequence\":1,\"version\":1},\"rejected\":null,\"cancellations\":[],\"triggered\":[]}"
   },
-  "blank POST /markets/BTC-USDT/orders valid svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
-  },
   "blank POST /markets/BTC-USDT/orders valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -50,11 +45,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank POST /markets/NOPE-USD/orders market-mismatch svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.snapshot.marketId: must match the route marketId\"]}"
-  },
-  "blank POST /markets/NOPE-USD/orders market-mismatch svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.snapshot.marketId: must match the route marketId\"]}"
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"postOnly cannot rest an immediate time-in-force; the engine does not invent a price\"]}"
   },
-  "blank POST /markets/BTC-USDT/orders post-only-ioc svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"postOnly cannot rest an immediate time-in-force; the engine does not invent a price\"]}"
-  },
   "blank POST /markets/BTC-USDT/orders post-only-ioc svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -140,11 +125,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank POST /markets/BTC-USDT/orders post-only-wrong-proof svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.action: must be PLACE_POST_ONLY for this order\"]}"
-  },
-  "blank POST /markets/BTC-USDT/orders post-only-wrong-proof svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.action: must be PLACE_POST_ONLY for this order\"]}"
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: Invalid input: expected string, received number\"]}"
   },
-  "blank POST /markets/BTC-USDT/orders number-qty svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: Invalid input: expected string, received number\"]}"
-  },
   "blank POST /markets/BTC-USDT/orders number-qty svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -230,11 +205,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank POST /markets/BTC-USDT/orders too-precise svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: amounts are positive decimal strings with at most 18 decimal places\"]}"
-  },
-  "blank POST /markets/BTC-USDT/orders too-precise svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: amounts are positive decimal strings with at most 18 decimal places\"]}"
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "blank POST /markets/BTC-USDT/orders market-buy svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
-  },
   "blank POST /markets/BTC-USDT/orders market-buy svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -320,11 +285,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank POST /markets/BTC-USDT/orders absent svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
-  },
-  "blank POST /markets/BTC-USDT/orders absent svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
   },
-  "blank POST /markets/BTC-USDT/orders null svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
-  },
   "blank POST /markets/BTC-USDT/orders null svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -410,11 +365,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank POST /markets/BTC-USDT/orders wrong-type svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
-  },
-  "blank POST /markets/BTC-USDT/orders wrong-type svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received undefined\",\"accountId: Invalid input: expected string, received undefined\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received undefined\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received undefined\"]}"
   },
-  "blank POST /markets/BTC-USDT/orders empty svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received undefined\",\"accountId: Invalid input: expected string, received undefined\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received undefined\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received undefined\"]}"
-  },
   "blank POST /markets/BTC-USDT/orders empty svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -500,11 +445,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "blank POST /markets/BTC-USDT/orders extra-key svc-trade": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
-  },
-  "blank POST /markets/BTC-USDT/orders extra-key svc-execution": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
@@ -549,11 +489,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received null\",\"accountId: Invalid input: expected string, received null\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received null\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received null\"]}"
   },
-  "blank POST /markets/BTC-USDT/orders all-null svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received null\",\"accountId: Invalid input: expected string, received null\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received null\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received null\"]}"
-  },
   "blank POST /markets/BTC-USDT/orders all-null svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -594,11 +529,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":true,\"sequence\":2,\"fills\":[],\"resting\":{\"kind\":\"book\",\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"side\":\"buy\",\"price\":\"30000\",\"remaining\":\"1.5\",\"sequence\":2,\"version\":1},\"rejected\":null,\"cancellations\":[],\"triggered\":[]}"
   },
-  "set POST /markets/BTC-USDT/orders valid svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
-  },
   "set POST /markets/BTC-USDT/orders valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -635,11 +565,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set POST /markets/NOPE-USD/orders market-mismatch svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.snapshot.marketId: must match the route marketId\"]}"
-  },
-  "set POST /markets/NOPE-USD/orders market-mismatch svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.snapshot.marketId: must match the route marketId\"]}"
@@ -684,11 +609,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"postOnly cannot rest an immediate time-in-force; the engine does not invent a price\"]}"
   },
-  "set POST /markets/BTC-USDT/orders post-only-ioc svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"postOnly cannot rest an immediate time-in-force; the engine does not invent a price\"]}"
-  },
   "set POST /markets/BTC-USDT/orders post-only-ioc svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -725,11 +645,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set POST /markets/BTC-USDT/orders post-only-wrong-proof svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.action: must be PLACE_POST_ONLY for this order\"]}"
-  },
-  "set POST /markets/BTC-USDT/orders post-only-wrong-proof svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"lifecycleProof.action: must be PLACE_POST_ONLY for this order\"]}"
@@ -774,11 +689,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: Invalid input: expected string, received number\"]}"
   },
-  "set POST /markets/BTC-USDT/orders number-qty svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: Invalid input: expected string, received number\"]}"
-  },
   "set POST /markets/BTC-USDT/orders number-qty svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -815,11 +725,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set POST /markets/BTC-USDT/orders too-precise svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: amounts are positive decimal strings with at most 18 decimal places\"]}"
-  },
-  "set POST /markets/BTC-USDT/orders too-precise svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"qty: amounts are positive decimal strings with at most 18 decimal places\"]}"
@@ -864,11 +769,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "set POST /markets/BTC-USDT/orders market-buy svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
-  },
   "set POST /markets/BTC-USDT/orders market-buy svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -905,11 +805,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set POST /markets/BTC-USDT/orders absent svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
-  },
-  "set POST /markets/BTC-USDT/orders absent svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received undefined\"]}"
@@ -954,11 +849,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
   },
-  "set POST /markets/BTC-USDT/orders null svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received null\"]}"
-  },
   "set POST /markets/BTC-USDT/orders null svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -995,11 +885,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set POST /markets/BTC-USDT/orders wrong-type svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
-  },
-  "set POST /markets/BTC-USDT/orders wrong-type svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\": Invalid input: expected object, received number\"]}"
@@ -1044,11 +929,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received undefined\",\"accountId: Invalid input: expected string, received undefined\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received undefined\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received undefined\"]}"
   },
-  "set POST /markets/BTC-USDT/orders empty svc-execution": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received undefined\",\"accountId: Invalid input: expected string, received undefined\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received undefined\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received undefined\"]}"
-  },
   "set POST /markets/BTC-USDT/orders empty svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -1089,11 +969,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
   },
-  "set POST /markets/BTC-USDT/orders extra-key svc-execution": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"accepted\":false,\"sequence\":null,\"fills\":[],\"resting\":null,\"rejected\":{\"code\":\"duplicate_order_id\",\"message\":\"order bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb was already accepted in BTC-USDT\"},\"cancellations\":[],\"triggered\":[]}"
-  },
   "set POST /markets/BTC-USDT/orders extra-key svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -1130,11 +1005,6 @@
     "body": "{\"code\":\"Unauthenticated\",\"message\":\"Sign in to continue.\",\"rejected\":\"unauthenticated\"}"
   },
   "set POST /markets/BTC-USDT/orders all-null svc-trade": {
-    "status": 400,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received null\",\"accountId: Invalid input: expected string, received null\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received null\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received null\"]}"
-  },
-  "set POST /markets/BTC-USDT/orders all-null svc-execution": {
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"BadRequest\",\"issues\":[\"orderId: Invalid input: expected string, received null\",\"accountId: Invalid input: expected string, received null\",\"type: Invalid option: expected one of \\\"market\\\"|\\\"limit\\\"|\\\"stop\\\"|\\\"stop_limit\\\"\",\"side: Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\",\"qty: Invalid input: expected string, received null\",\"tif: Invalid option: expected one of \\\"GTC\\\"|\\\"IOC\\\"|\\\"FOK\\\"|\\\"PO\\\"|\\\"MOC\\\"|\\\"GTD\\\"|\\\"GTT\\\"\",\"lifecycleProof: Invalid input: expected object, received null\"]}"

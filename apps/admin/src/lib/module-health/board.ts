@@ -109,7 +109,6 @@ export const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('token', 'Token', { href: '/more-ops', label: 'More modules' }),
   unwired('matching', 'Matching engine', { href: '/trade-ops', label: 'Trade desk' }),
   unwired('trade', 'Trade', { href: '/trade-ops', label: 'Trade desk' }),
-  unwired('execution', 'Execution', null),
   unwired('ws', 'Live feeds', null),
   unwired('pay', 'Merchant pay', { href: '/merchants', label: 'Merchants' }),
   {

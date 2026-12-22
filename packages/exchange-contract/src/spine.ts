@@ -1,8 +1,6 @@
 import { z } from 'zod';
 
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
-const UNSIGNED_INTEGER = /^(0|[1-9]\d*)$/;
-const CANONICAL_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d{0,17}[1-9])?$/;
 
 export const spineIdSchema = z
   .string()
@@ -16,25 +14,6 @@ export type SpineId = z.infer<typeof spineIdSchema>;
 
 export const spineVersionSchema = spineIdSchema;
 export type SpineVersion = z.infer<typeof spineVersionSchema>;
-
-export const canonicalDecimalStringSchema = z
-  .string()
-  .refine((value) => CANONICAL_DECIMAL.test(value) && value !== '-0', 'value must be a canonical decimal string with at most 18 places');
-export type CanonicalDecimalString = z.infer<typeof canonicalDecimalStringSchema>;
-
-export const spineSequenceSchema = z.object({
-  domain: spineIdSchema,
-  value: z.string().regex(UNSIGNED_INTEGER, 'sequence must be a canonical unsigned integer string'),
-});
-export type SpineSequence = z.infer<typeof spineSequenceSchema>;
-
-export const spineClockSchema = z.object({
-  sourceAt: z.string().datetime({ offset: true }).nullable(),
-  receivedAt: z.string().datetime({ offset: true }),
-  clockSource: spineIdSchema,
-  precision: z.enum(['seconds', 'milliseconds', 'microseconds', 'nanoseconds']),
-});
-export type SpineClock = z.infer<typeof spineClockSchema>;
 
 export const authorityOriginSchema = z.enum(['HUMAN_SESSION', 'API_CREDENTIAL', 'SERVICE', 'OPERATOR']);
 
@@ -75,102 +54,6 @@ export const authorityEvidenceSchema = z
     }
   });
 export type AuthorityEvidence = z.infer<typeof authorityEvidenceSchema>;
-
-export const executionProvenanceSchema = z.enum(['NATIVE', 'VENUE_NATIVE', 'PLATFORM_SYNTHETIC', 'CLIENT_SYNTHETIC']);
-
-export const executionCommandStateSchema = z.enum([
-  'RECEIVED',
-  'AUTHORIZED',
-  'RISK_APPROVED',
-  'INTENT_DURABLE',
-  'HOLD_CONFIRMED',
-  'ENGINE_SUBMITTING',
-  'ENGINE_ACCEPTED',
-  'ENGINE_REJECTED',
-  'SUBMIT_UNKNOWN',
-  'COMMAND_ACCEPTED',
-  'APPLIED',
-  'REFUSED',
-  'OUTCOME_UNKNOWN',
-  'RECONCILING',
-]);
-export type ExecutionCommandState = z.infer<typeof executionCommandStateSchema>;
-
-export const orderLifecycleStateSchema = z.enum([
-  'DRAFT',
-  'PENDING_AUTHORITY',
-  'PENDING_RISK',
-  'PENDING_HOLD',
-  'SUBMITTING',
-  'OPEN',
-  'PARTIALLY_FILLED',
-  'AMEND_PENDING',
-  'CANCEL_PENDING',
-  'CANCELLED',
-  'EXPIRED',
-  'REJECTED',
-  'FILLED_PENDING_SETTLEMENT',
-  'FILLED_FINAL',
-  'SUSPENDED',
-  'RECOVERY_REQUIRED',
-  'CORRECTION_PENDING',
-  'CORRECTED',
-  'BUSTED',
-  'REINSTATED',
-]);
-export type OrderLifecycleState = z.infer<typeof orderLifecycleStateSchema>;
-
-export const executionCommandEnvelopeSchema = z.object({
-  commandId: spineIdSchema,
-  idempotencyKey: spineIdSchema,
-  idempotencyScope: spineIdSchema,
-  orderId: spineIdSchema,
-  clientOrderId: spineIdSchema,
-  instructionVersion: spineVersionSchema,
-  expectedInstructionVersion: spineVersionSchema,
-  parentOrderId: spineIdSchema.nullable(),
-  childOrderId: spineIdSchema.nullable(),
-  ruleVersion: spineVersionSchema,
-  instrumentId: spineIdSchema,
-  instrumentVersion: spineVersionSchema,
-  marketId: spineIdSchema,
-  environment: spineIdSchema,
-  plane: z.enum(['FIAT', 'PROTOCOL']),
-  provenance: executionProvenanceSchema,
-  causalPredecessorId: spineIdSchema.nullable(),
-  authority: authorityEvidenceSchema,
-  clock: spineClockSchema,
-  sequence: spineSequenceSchema.nullable(),
-});
-export type ExecutionCommandEnvelope = z.infer<typeof executionCommandEnvelopeSchema>;
-
-const outcomeBaseSchema = z.object({
-  commandId: spineIdSchema,
-  state: executionCommandStateSchema,
-  observedAt: z.string().datetime({ offset: true }),
-});
-
-export const executionCommandOutcomeSchema = z.discriminatedUnion('outcome', [
-  outcomeBaseSchema.extend({
-    outcome: z.literal('APPLIED'),
-    state: z.literal('APPLIED'),
-    reasonCode: z.null(),
-    reconciliationKey: z.null(),
-  }),
-  outcomeBaseSchema.extend({
-    outcome: z.literal('REFUSED'),
-    state: z.union([z.literal('ENGINE_REJECTED'), z.literal('REFUSED')]),
-    reasonCode: spineIdSchema,
-    reconciliationKey: z.null(),
-  }),
-  outcomeBaseSchema.extend({
-    outcome: z.literal('OUTCOME_UNKNOWN'),
-    state: z.union([z.literal('SUBMIT_UNKNOWN'), z.literal('OUTCOME_UNKNOWN'), z.literal('RECONCILING')]),
-    reasonCode: spineIdSchema,
-    reconciliationKey: spineIdSchema,
-  }),
-]);
-export type ExecutionCommandOutcome = z.infer<typeof executionCommandOutcomeSchema>;
 
 export const correctionLinkSchema = z.discriminatedUnion('valueImpact', [
   z.object({

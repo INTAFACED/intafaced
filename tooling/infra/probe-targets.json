@@ -52,10 +52,6 @@
     "labels": { "service": "svc-edge", "__param_module": "http_2xx" }
   },
   {
-    "targets": ["http://svc-execution:4019/health"],
-    "labels": { "service": "svc-execution", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-identity:4002/health"],
     "labels": { "service": "svc-identity", "__param_module": "http_2xx" }
   },

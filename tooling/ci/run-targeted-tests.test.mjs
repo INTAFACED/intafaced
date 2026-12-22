@@ -45,9 +45,4 @@ test("a targeted run builds what turbo.json's test task for that package builds 
   const build = customer.findIndex((c) => c.includes('turbo run build') && c.includes('--filter=@intafaced/db...'));
   assert.ok(build >= 0, customer.join('\n'));
   assert.ok(customer.findIndex((c) => c.includes('vitest run')) > build, customer.join('\n'));
-
-  const ws = commandsFor('services/svc-ws', '@intafaced/svc-ws', 'src/a.test.ts');
-  const jar = ws.findIndex((c) => c.includes('turbo run @intafaced/sbe-codec#build:jar'));
-  assert.ok(jar >= 0, ws.join('\n'));
-  assert.ok(ws.findIndex((c) => c.includes('vitest run')) > jar, ws.join('\n'));
 });

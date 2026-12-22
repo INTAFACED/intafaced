@@ -19,7 +19,6 @@ import { observeStreamRoundTrip, REST_MEASUREMENT, VenueLatencyGrader, WS_MEASUR
 import { assertPayoutGradeBook } from '../payout-grade.js';
 import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contracts';
 export { BinanceSpotTrade, mapBinanceSpotOrder, signBinanceQuery } from './binance-spot-trade.js';
-export { BinanceSpotAccount, mapBinanceSpotBalances } from './binance-spot-account.js';
 
 const VENUE: VenueDescriptor = {
   id: 'binance-spot',

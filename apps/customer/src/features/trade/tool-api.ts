@@ -9,7 +9,6 @@ import {
   copyActionSchema,
   adlDisclosureSchema,
 } from '@intafaced/contracts/trade-tools';
-import { EXECUTION_SPINE } from '@intafaced/contracts/execution-procedures';
 import type { ApiClient } from '../../shared/api';
 import {
   TRADE_CONVERT_PAIRS,
@@ -97,7 +96,6 @@ export function createToolApi(api: ApiClient) {
       }),
     positionHistory: (signal?: AbortSignal) => api.rest('/positions/closed', z.array(positionSchema), { query: { limit: 100 }, signal }),
     disclosure: (signal?: AbortSignal) => api.rest('/futures/adl-disclosure', adlDisclosureSchema, { signal }),
-    executionSpine: (signal?: AbortSignal) => api.call(EXECUTION_SPINE, undefined, { signal }),
   };
 }
 export type ToolApi = ReturnType<typeof createToolApi>;

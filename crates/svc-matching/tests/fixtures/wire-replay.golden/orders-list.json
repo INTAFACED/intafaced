@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"orders\":[{\"marketId\":\"BTC-USDT\",\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"kind\":\"book\",\"side\":\"buy\",\"price\":\"30000\",\"remaining\":\"1.5\",\"sequence\":1,\"version\":1}]}"
   },
-  "blank GET /markets/BTC-USDT/orders?limit=10 limit-10 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /markets/BTC-USDT/orders?limit=10 limit-10 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -53,11 +48,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
-  },
-  "blank GET /markets/BTC-USDT/orders no-limit svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank GET /markets/BTC-USDT/orders no-limit svc-ledger": {
     "status": 403,
@@ -99,11 +89,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
   },
-  "blank GET /markets/BTC-USDT/orders?limit=0 limit-0 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /markets/BTC-USDT/orders?limit=0 limit-0 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -143,11 +128,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
-  },
-  "blank GET /markets/BTC-USDT/orders?limit=501 limit-501 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank GET /markets/BTC-USDT/orders?limit=501 limit-501 svc-ledger": {
     "status": 403,
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
   },
-  "blank GET /markets/BTC-USDT/orders?limit=ten limit-word svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /markets/BTC-USDT/orders?limit=ten limit-word svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -233,11 +208,6 @@
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "blank GET /markets/NOPE-USD/orders?limit=10 unknown-market svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "blank GET /markets/NOPE-USD/orders?limit=10 unknown-market svc-ledger": {
     "status": 403,
@@ -279,11 +249,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"orders\":[{\"marketId\":\"BTC-USDT\",\"orderId\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"accountId\":\"mm\",\"kind\":\"book\",\"side\":\"sell\",\"price\":\"30100\",\"remaining\":\"2\",\"sequence\":1,\"version\":1},{\"marketId\":\"BTC-USDT\",\"orderId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"accountId\":\"acct-1\",\"kind\":\"book\",\"side\":\"buy\",\"price\":\"30000\",\"remaining\":\"1.5\",\"sequence\":2,\"version\":1}]}"
   },
-  "set GET /markets/BTC-USDT/orders?limit=10 limit-10 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /markets/BTC-USDT/orders?limit=10 limit-10 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -323,11 +288,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
-  },
-  "set GET /markets/BTC-USDT/orders no-limit svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set GET /markets/BTC-USDT/orders no-limit svc-ledger": {
     "status": 403,
@@ -369,11 +329,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
   },
-  "set GET /markets/BTC-USDT/orders?limit=0 limit-0 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /markets/BTC-USDT/orders?limit=0 limit-0 svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -413,11 +368,6 @@
     "status": 400,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
-  },
-  "set GET /markets/BTC-USDT/orders?limit=501 limit-501 svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set GET /markets/BTC-USDT/orders?limit=501 limit-501 svc-ledger": {
     "status": 403,
@@ -459,11 +409,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"matching.resting_orders_limit_unset\",\"message\":\"matching.resting_orders_limit_unset\"}"
   },
-  "set GET /markets/BTC-USDT/orders?limit=ten limit-word svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /markets/BTC-USDT/orders?limit=ten limit-word svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -503,11 +448,6 @@
     "status": 404,
     "type": "application/json; charset=utf-8",
     "body": "{\"code\":\"MarketNotFound\",\"message\":\"We could not find that.\"}"
-  },
-  "set GET /markets/NOPE-USD/orders?limit=10 unknown-market svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
   },
   "set GET /markets/NOPE-USD/orders?limit=10 unknown-market svc-ledger": {
     "status": 403,

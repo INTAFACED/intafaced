@@ -9,11 +9,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"accountId\":\"acct-1\",\"qty\":\"0\"}"
   },
-  "blank GET /markets/BTC-USDT/positions/acct-1 valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /markets/BTC-USDT/positions/acct-1 valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -54,11 +49,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"NOPE-USD\",\"accountId\":\"acct-1\",\"qty\":\"0\"}"
   },
-  "blank GET /markets/NOPE-USD/positions/acct-1 unknown-market svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "blank GET /markets/NOPE-USD/positions/acct-1 unknown-market svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -95,11 +85,6 @@
     "body": "{\"error\":\"Bad Request\",\"code\":\"FST_ERR_MAX_PARAM_LENGTH\",\"message\":\"'/markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is exceeding the max param length\",\"statusCode\":414}"
   },
   "blank GET /markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa long-account svc-trade": {
-    "status": 414,
-    "type": "application/json",
-    "body": "{\"error\":\"Bad Request\",\"code\":\"FST_ERR_MAX_PARAM_LENGTH\",\"message\":\"'/markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is exceeding the max param length\",\"statusCode\":414}"
-  },
-  "blank GET /markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa long-account svc-execution": {
     "status": 414,
     "type": "application/json",
     "body": "{\"error\":\"Bad Request\",\"code\":\"FST_ERR_MAX_PARAM_LENGTH\",\"message\":\"'/markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is exceeding the max param length\",\"statusCode\":414}"
@@ -144,11 +129,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"BTC-USDT\",\"accountId\":\"acct-1\",\"qty\":\"0\"}"
   },
-  "set GET /markets/BTC-USDT/positions/acct-1 valid svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /markets/BTC-USDT/positions/acct-1 valid svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -189,11 +169,6 @@
     "type": "application/json; charset=utf-8",
     "body": "{\"marketId\":\"NOPE-USD\",\"accountId\":\"acct-1\",\"qty\":\"0\"}"
   },
-  "set GET /markets/NOPE-USD/positions/acct-1 unknown-market svc-execution": {
-    "status": 403,
-    "type": "application/json; charset=utf-8",
-    "body": "{\"code\":\"Forbidden\",\"message\":\"You do not have access to this.\"}"
-  },
   "set GET /markets/NOPE-USD/positions/acct-1 unknown-market svc-ledger": {
     "status": 403,
     "type": "application/json; charset=utf-8",
@@ -230,11 +205,6 @@
     "body": "{\"error\":\"Bad Request\",\"code\":\"FST_ERR_MAX_PARAM_LENGTH\",\"message\":\"'/markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is exceeding the max param length\",\"statusCode\":414}"
   },
   "set GET /markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa long-account svc-trade": {
-    "status": 414,
-    "type": "application/json",
-    "body": "{\"error\":\"Bad Request\",\"code\":\"FST_ERR_MAX_PARAM_LENGTH\",\"message\":\"'/markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is exceeding the max param length\",\"statusCode\":414}"
-  },
-  "set GET /markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa long-account svc-execution": {
     "status": 414,
     "type": "application/json",
     "body": "{\"error\":\"Bad Request\",\"code\":\"FST_ERR_MAX_PARAM_LENGTH\",\"message\":\"'/markets/BTC-USDT/positions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is exceeding the max param length\",\"statusCode\":414}"

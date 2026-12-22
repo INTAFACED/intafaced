@@ -71,7 +71,7 @@ fn close_returns_a_stable_403_for_an_authenticated_non_trade_close() {
         "POST",
         CLOSE,
         &payload,
-        &ported_c_common::signed("svc-execution", &payload),
+        &ported_c_common::signed("svc-pay", &payload),
     );
     assert_eq!(res.status, 403, "{}", res.body.compact());
     assert_eq!(
@@ -145,7 +145,7 @@ fn positions_refuse_an_unauthenticated_or_non_trade_read() {
     let door = mount();
     let anon = send(&door, "GET", DESK, "", &[]);
     assert_eq!(anon.status, 401, "{}", anon.body.compact());
-    let other = get(&door, DESK, "svc-execution");
+    let other = get(&door, DESK, "svc-pay");
     assert_eq!(other.status, 403, "{}", other.body.compact());
     untouched(&door);
 }

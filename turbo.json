@@ -46,11 +46,6 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
-    "@intafaced/sbe-codec#build:jar": {
-      "dependsOn": [],
-      "cache": false,
-      "outputs": []
-    },
     "@intafaced/admin#test": {
       "dependsOn": [
         "^build",
@@ -70,12 +65,6 @@
       "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"],
       "passThroughEnv": ["GITHUB_BASE_REF"]
     },
-    "@intafaced/svc-ws#test": {
-      "dependsOn": ["^build", "@intafaced/sbe-codec#build:jar"],
-      "outputs": ["coverage/**"],
-      "cache": false,
-      "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"]
-    },
     "@intafaced/sdk-ts#test": {
       "dependsOn": ["^build", "@intafaced/svc-pay#build"],
       "outputs": ["coverage/**"],
@@ -84,12 +73,6 @@
     },
     "@intafaced/svc-indexer#test": {
       "dependsOn": ["^build"],
-      "outputs": ["coverage/**"],
-      "cache": false,
-      "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"]
-    },
-    "@intafaced/sbe-codec#test": {
-      "dependsOn": ["^build", "@intafaced/sbe-codec#build:jar"],
       "outputs": ["coverage/**"],
       "cache": false,
       "env": ["INTAFACED_RUN_ID", "INTAFACED_INFRA_JOURNAL", "REQUIRE_PAY_EVM"]
@@ -147,12 +130,10 @@
       "outputs": [],
       "dependsOn": [
         "^build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/ledger-client#build",
         "@intafaced/market-data#build",
-        "@intafaced/quant-honesty#build",
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/venue-adapter#build",
@@ -162,12 +143,10 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/venue-adapter/**",
@@ -190,12 +169,10 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
       "dependsOn": [
         "^build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/ledger-client#build",
         "@intafaced/market-data#build",
-        "@intafaced/quant-honesty#build",
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/venue-adapter#build",
@@ -205,12 +182,10 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/venue-adapter/**",
@@ -231,24 +206,12 @@
     },
     "@intafaced/config#typecheck": {
       "outputs": [],
-      "dependsOn": [
-        "^build",
-        "@intafaced/auth#build",
-        "@intafaced/connect-data-lake#build",
-        "@intafaced/contracts#build",
-        "@intafaced/i18n#build",
-        "@intafaced/ledger-client#build",
-        "@intafaced/quant-honesty#build",
-        "@intafaced/telemetry#build"
-      ],
+      "dependsOn": ["^build", "@intafaced/auth#build", "@intafaced/contracts#build", "@intafaced/i18n#build", "@intafaced/telemetry#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/auth/**",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/contracts/**",
         "$TURBO_ROOT$/packages/i18n/**",
-        "$TURBO_ROOT$/packages/ledger-client/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
@@ -269,26 +232,20 @@
       "outputs": [],
       "dependsOn": [
         "^build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/db#build",
         "@intafaced/events#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/market-data#build",
-        "@intafaced/quant-honesty#build",
-        "@intafaced/sbe-codec#build",
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/venue-adapter#build"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/db/**",
         "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
-        "$TURBO_ROOT$/packages/sbe-codec/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/venue-adapter/**",
@@ -324,26 +281,20 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
       "dependsOn": [
         "^build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/db#build",
         "@intafaced/events#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/market-data#build",
-        "@intafaced/quant-honesty#build",
-        "@intafaced/sbe-codec#build",
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/venue-adapter#build"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/db/**",
         "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
-        "$TURBO_ROOT$/packages/sbe-codec/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/venue-adapter/**",
@@ -380,16 +331,12 @@
       "dependsOn": [
         "^build",
         "@intafaced/auth#build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/contracts#build",
         "@intafaced/db#build",
         "@intafaced/events#build",
-        "@intafaced/exchange-contract#build",
         "@intafaced/ledger-client#build",
         "@intafaced/market-data#build",
-        "@intafaced/quant-honesty#build",
         "@intafaced/safe-regex#build",
-        "@intafaced/sbe-codec#build",
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/ui#build",
@@ -400,16 +347,12 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/admin/**",
         "$TURBO_ROOT$/packages/auth/**",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/contracts/**",
         "$TURBO_ROOT$/packages/db/**",
         "$TURBO_ROOT$/packages/events/**",
-        "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
         "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/safe-regex/**",
-        "$TURBO_ROOT$/packages/sbe-codec/**",
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/ui/**",
@@ -442,7 +385,6 @@
       "outputs": [],
       "dependsOn": [
         "^build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/db#build",
         "@intafaced/events#build",
         "@intafaced/exchange-contract#build",
@@ -459,7 +401,6 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/db/**",
         "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
@@ -486,22 +427,16 @@
         "^build",
         "@intafaced/auth#build",
         "@intafaced/config#build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/contracts#build",
         "@intafaced/i18n#build",
-        "@intafaced/ledger-client#build",
-        "@intafaced/quant-honesty#build",
         "@intafaced/telemetry#build"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/auth/**",
         "$TURBO_ROOT$/packages/config/**",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/contracts/**",
         "$TURBO_ROOT$/packages/i18n/**",
-        "$TURBO_ROOT$/packages/ledger-client/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
@@ -512,11 +447,9 @@
       "outputs": [],
       "dependsOn": [
         "^build",
-        "@intafaced/connect-data-lake#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/market-data#build",
-        "@intafaced/quant-honesty#build",
         "@intafaced/venue-adapter#build",
         "@intafaced/venue-contracts#build",
         "@intafaced/venue-hyperliquid#build",
@@ -524,11 +457,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/market-data/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/packages/venue-adapter/**",
         "$TURBO_ROOT$/packages/venue-contracts/**",
         "$TURBO_ROOT$/packages/venue-hyperliquid/**",
@@ -551,12 +482,9 @@
     },
     "@intafaced/svc-support#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/connect-data-lake#build", "@intafaced/ledger-client#build", "@intafaced/quant-honesty#build"],
+      "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
-        "$TURBO_ROOT$/packages/ledger-client/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"
@@ -564,12 +492,9 @@
     },
     "@intafaced/svc-support#build": {
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "dependsOn": ["^build", "@intafaced/connect-data-lake#build", "@intafaced/ledger-client#build", "@intafaced/quant-honesty#build"],
+      "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/connect-data-lake/**",
-        "$TURBO_ROOT$/packages/ledger-client/**",
-        "$TURBO_ROOT$/packages/quant-honesty/**",
         "$TURBO_ROOT$/services/svc-edge/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"

@@ -18,7 +18,6 @@ export const MODULE_IDS = [
   'token',
   'matching',
   'trade',
-  'execution',
   'ws',
   'pay',
   'p2p',
@@ -54,7 +53,6 @@ export const MODULES: Readonly<Record<ModuleId, ModuleDef>> = {
 
   matching: { id: 'matching', service: 'svc-matching', planes: ['fiat'], phase: '2', custodial: false },
   trade: { id: 'trade', service: 'svc-trade', planes: ['fiat'], phase: '2', custodial: true },
-  execution: { id: 'execution', service: 'svc-execution', planes: ['fiat'], phase: '2', custodial: false },
   ws: { id: 'ws', service: 'svc-ws', planes: ['fiat'], phase: '2', custodial: false },
 
   pay: { id: 'pay', service: 'svc-pay', planes: ['fiat'], phase: '3', custodial: true },

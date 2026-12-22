@@ -268,8 +268,6 @@ test('main is read only when it can change the verdict', () => {
 
 test('the test script reader counts vitest runs and refuses what it cannot read', () => {
   assert.deepEqual(vitestRuns('vitest run'), { runs: 1 });
-  assert.deepEqual(vitestRuns('pnpm --filter @intafaced/sbe-codec run build:jar && vitest run'), { runs: 1 });
-  assert.deepEqual(vitestRuns('node scripts/run-mvn.mjs test && vitest run'), { runs: 1 });
   assert.deepEqual(vitestRuns('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), { runs: 2 });
   assert.deepEqual(vitestRuns('vitest run && vitest run --config vitest.render.config.ts'), { runs: 2 });
   for (const s of [

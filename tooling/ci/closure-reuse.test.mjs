@@ -436,11 +436,9 @@ test('compositional closure reuse: disjoint PRs reuse, colliding PRs run exact i
 
   assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'apps/admin/src/lib/admin-bff-gate.test.ts']), {
     evm: false,
-    java: false,
   });
-  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'services/svc-pay/src/a.test.ts']), { evm: true, java: false });
-  assert.deepEqual(targetedInfra(['packages/sbe-codec/src/a.test.ts']), { evm: false, java: true });
-  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts'], '/nonexistent/'), { evm: true, java: true });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts', 'services/svc-pay/src/a.test.ts']), { evm: true });
+  assert.deepEqual(targetedInfra(['packages/i18n/src/display.test.ts'], '/nonexistent/'), { evm: true });
 
   const buildStep = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs.build.steps.find(
     (s) => s.name === 'Build & typecheck',

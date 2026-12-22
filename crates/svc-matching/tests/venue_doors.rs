@@ -2024,7 +2024,7 @@ fn session_missing_session_is_400_the_engine_does_not_invent_one() {
 }
 
 #[test]
-fn session_svc_execution_may_tag_cod_session_id_on_submit_and_fire_session_dead() {
+fn session_svc_trade_may_tag_cod_session_id_on_submit_and_fire_session_dead() {
     let door = mount_plain();
     let rest = post_as(
         &door,
@@ -2037,7 +2037,7 @@ fn session_svc_execution_may_tag_cod_session_id_on_submit_and_fire_session_dead(
                 ("price", s("100.50")),
             ],
         ),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
@@ -2048,7 +2048,7 @@ fn session_svc_execution_may_tag_cod_session_id_on_submit_and_fire_session_dead(
         &door,
         "/session/dead",
         &session("sess-exec"),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
@@ -2065,7 +2065,7 @@ fn post_named_unsigned(door: &MatchingDoor, url: &str, body: &Json, service: &st
 }
 
 #[test]
-fn session_svc_execution_unsigned_session_dead_is_401_and_the_signed_one_cancels_the_tagged_rest() {
+fn session_svc_trade_unsigned_session_dead_is_401_and_the_signed_one_cancels_the_tagged_rest() {
     let door = mount_plain();
     let rest = post_as(
         &door,
@@ -2078,7 +2078,7 @@ fn session_svc_execution_unsigned_session_dead_is_401_and_the_signed_one_cancels
                 ("price", s("100.50")),
             ],
         ),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
@@ -2086,14 +2086,14 @@ fn session_svc_execution_unsigned_session_dead_is_401_and_the_signed_one_cancels
         &door,
         "/session/dead",
         &session("sess-fix"),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(unsigned.status, 401);
     let dead = post_as(
         &door,
         "/session/dead",
         &session("sess-fix"),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
@@ -2126,7 +2126,7 @@ fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit
         &door,
         &url,
         &cod_body(vec![("sessionId", s("sess-cod"))]),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
@@ -2135,7 +2135,7 @@ fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit
         &door,
         "/session/dead",
         &session("sess-cod"),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
@@ -2149,7 +2149,7 @@ fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit
             ("sessionId", s("sess-cod")),
             ("side", s("buy")),
         ]),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(later.status, 200);
     assert!(!later.flag("accepted"));
@@ -2164,13 +2164,13 @@ fn cod_fence_unsigned_cod_session_dead_is_401_unmapped_svc_pay_is_403() {
         &door,
         &format!("/markets/{MARKET}/orders"),
         &cod_body(vec![("sessionId", s("sess-cod"))]),
-        "svc-execution",
+        "svc-trade",
     );
     let unsigned = post_named_unsigned(
         &door,
         "/session/dead",
         &session("sess-cod"),
-        "svc-execution",
+        "svc-trade",
     );
     assert_eq!(unsigned.status, 401);
     let unmapped = post_as(&door, "/session/dead", &session("sess-cod"), "svc-pay");

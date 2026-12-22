@@ -455,7 +455,6 @@ export class BybitSpotMarketData implements MarketDataAdapter {
 }
 
 export { BybitSpotTrade, mapBybitSpotOrder, signBybitV5 } from './bybit-spot-trade.js';
-export { BybitSpotAccount, mapBybitSpotCoins } from './bybit-spot-account.js';
 
 export function bybitSymbolOf(unified: string): string {
   return unified.replace(/[/:]/g, '').toUpperCase();

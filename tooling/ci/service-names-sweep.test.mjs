@@ -8,7 +8,6 @@ const ROOT = join(import.meta.dirname, '..', '..');
 const FOUND = [
   ['tooling/ci/gates.mjs', 'svc-fix'],
   ['tooling/ci/bug-test-base.mjs', 'svc-fix'],
-  ['tooling/scripts/mvn-run.mjs', 'svc-fix'],
   ['tooling/ci/journey-seal.mjs', 'svc-wallet'],
   ['tooling/ci/cross-package-reads.mjs', 'svc-bar'],
   ['apps/admin/src/lib/ops-desk/catalog.ts', 'svc-predict'],

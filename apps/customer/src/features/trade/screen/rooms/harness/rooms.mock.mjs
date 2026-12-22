@@ -8,7 +8,6 @@ import {
   TEST_PARENTS,
   TEST_BATCH,
   TEST_ORDERS,
-  TEST_SPINE,
 } from '../../execution/fixtures.ts';
 import { TEST_NOW as OTC_NOW, TEST_QUOTES, TEST_FILL } from '../../otc/fixtures.ts';
 
@@ -186,11 +185,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     }
     const result = exchange.handle({ method, path, query: Object.fromEntries(target.searchParams), body, headers: request.headers() });
     return send(route, result);
-  });
-
-  await page.route('**/api/execution/trpc/execution.spine', async (route) => {
-    calls.push({ kind: 'trpc', method: route.request().method(), name: 'execution.spine' });
-    return send(route, trpcOk(TEST_SPINE));
   });
 
   const quoteWith = (id, over) => {

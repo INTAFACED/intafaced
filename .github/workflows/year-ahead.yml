@@ -204,24 +204,6 @@ jobs:
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
           echo "only=$only" >> "$GITHUB_OUTPUT"
 
-      # Maven Central's TLS certificate reads as expired on a clock a year ahead, so what sbe-codec fetches from it is
-      # fetched here on today's clock: its jar when this job tests svc-ws or sbe-codec, and its test phase's plugins
-      # when it tests sbe-codec, so the run below fetches nothing.
-      - name: Fetch sbe-codec's Maven needs on today's clock
-        run: |
-          set -o pipefail
-          filters=()
-          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
-          names=$(pnpm ls -r --depth -1 --json "${filters[@]}" | jq -r '.[].name')
-          if grep -xE '@intafaced/(sbe-codec|svc-ws)' <<< "$names" > /dev/null; then
-            pnpm --filter @intafaced/sbe-codec run build:jar
-          else
-            echo "no sbe-codec or svc-ws tests in this job"
-          fi
-          if grep -x '@intafaced/sbe-codec' <<< "$names" > /dev/null; then
-            node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
-          fi
-
       # INTAFACED_CLOCK_AHEAD: a package that lists which of its test files read the real clock runs only those here
       # (apps/customer/scripts/clock-readers.mjs; every other run of its tests fails a reader it does not list). A file that
       # never reads the clock gives the same result on any date. Every other package runs whole.
