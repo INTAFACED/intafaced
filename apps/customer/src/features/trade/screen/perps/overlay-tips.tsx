@@ -91,9 +91,9 @@ export function DeskTips() {
   const own = useRef<HTMLSpanElement | null>(null);
   const titles = useRef(heldTitles());
   const pointer = useRef<Point | null>(null);
-  const lastShown = useRef(0);
+  const lastShown = useRef(-Infinity);
   const watching = useRef<MutationObserver | null>(null);
-  const [asked, setAsked] = useState<{ control: Element; byPointer: boolean } | null>(null);
+  const [asked, setAsked] = useState<{ control: Element; byPointer: boolean; rest: number } | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
 
   const wordsOf = useCallback(
@@ -117,17 +117,17 @@ export function DeskTips() {
       return words.words === now.words && words.keys.join() === now.keys.join() ? now : { ...now, ...words };
     });
   };
-  const hide = () => {
+  const hide = (e: Event) => {
     watching.current?.disconnect();
-    if (tip) lastShown.current = Date.now();
+    if (tip) lastShown.current = e.timeStamp;
     setAsked(null);
     setTip(null);
   };
-  const ask = (control: Element | null, byPointer: boolean) => {
+  const ask = (control: Element | null, byPointer: boolean, e: Event) => {
     if (control === (tip?.control ?? asked?.control ?? null)) return;
-    hide();
+    hide(e);
     if (!control) return;
-    setAsked({ control, byPointer });
+    setAsked({ control, byPointer, rest: e.timeStamp - lastShown.current < STILL_WARM_MS ? NEXT_MS : REST_MS });
     watching.current = new MutationObserver(() => keepCurrent(control));
     watching.current.observe(control, { attributes: true, attributeFilter: ['title', 'aria-expanded'] });
   };
@@ -143,29 +143,29 @@ export function DeskTips() {
     for (let el = target?.closest(TIPPED); el && inDesk(el); el = el.parentElement?.closest(TIPPED)) path.push(el);
     titles.current.keepOnly(path);
     pointer.current = { x: e.clientX, y: e.clientY };
-    ask(path[0] ?? null, true);
+    ask(path[0] ?? null, true, e);
   });
   useEventListener<PointerEvent>(page, 'pointermove', (e) => {
     if (asked) pointer.current = { x: e.clientX, y: e.clientY };
   });
   useEventListener<FocusEvent>(page, 'focusin', (e) => {
     const target = inDesk(e.target)?.closest(TIPPED) ?? null;
-    if (target && target === e.target && target.matches(':focus-visible') && !target.matches('input, textarea, select')) ask(target, false);
-    else if (!asked?.byPointer) hide();
+    if (target && target === e.target && target.matches(':focus-visible') && !target.matches('input, textarea, select'))
+      ask(target, false, e);
+    else if (!asked?.byPointer) hide(e);
   });
   useEventListener(page, 'pointerdown', hide, true);
   useEventListener(page, 'keydown', hide, true);
   useEventListener(page, 'scroll', hide, { capture: true, passive: true });
   useEventListener(typeof window === 'undefined' ? null : window, 'blur', hide);
 
-  const rest = asked && !tip ? (Date.now() - lastShown.current < STILL_WARM_MS ? NEXT_MS : REST_MS) : null;
   useTimeout(
     () => {
       if (!asked?.control.isConnected) return setAsked(null);
       const words = wordsOf(asked.control);
       if (words) setTip({ control: asked.control, ...words, pointer: asked.byPointer ? pointer.current : null });
     },
-    rest,
+    asked && !tip ? asked.rest : null,
     asked,
   );
 
