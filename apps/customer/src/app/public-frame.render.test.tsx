@@ -110,7 +110,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 
-  // Catches: a stranger's first page being the desk again, or Home answering them with only "Sign in to continue" (Nino, 16 Dec 2026)
+  // Catches: a stranger's first page being the desk again, or Home answering them with only "Sign in to continue"
   it('opens Home for a signed-out visitor at /, with the ways to Markets, a coin and the desk', async () => {
     state.signedIn = false;
     await open('/');

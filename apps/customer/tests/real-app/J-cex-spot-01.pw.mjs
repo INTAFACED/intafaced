@@ -105,7 +105,7 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
   // TEST setup: the TEST venue charts what traded on it, so it is given one past trade.
   const entry = { tradedAt: new Date(Date.now() - 60_000).toISOString(), price: '60000', amount: '0.1', takerSide: 'buy' };
   expect((await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries: [entry] })).status).toBe(200);
-  // The first page is Home: real prices to look at, and the ways to Markets, a coin and the desk (Nino, 16 Dec 2026).
+  // The first page is Home: real prices to look at, and the ways to Markets, a coin and the desk.
   await page.goto('/');
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByTestId('live-markets').getByRole('row').nth(1)).toBeVisible({ timeout: 30_000 });
