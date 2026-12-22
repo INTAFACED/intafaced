@@ -17,6 +17,7 @@ import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../
 import { SessionFirst, SessionStartHere, useSessionFirst, useSessionWanted } from '../../venue/VenueSession';
 import { useSendReview, type ReviewCheck } from '../../venue/use-send-review';
 import { venueCopy } from '../../venue/venue-copy';
+import { entryKindOf } from '../../venue/waiting-entry';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
@@ -140,6 +141,7 @@ type EditProps = {
 
 export function VenueEditOrder(props: EditProps) {
   const { order } = props;
+  if (entryKindOf(order)) return null;
   return order.trigger ? <TriggerEdit {...props} order={{ ...order, trigger: order.trigger }} /> : <LimitEdit {...props} />;
 }
 
