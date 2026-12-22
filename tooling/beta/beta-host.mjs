@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -1305,6 +1305,53 @@ async function backupIfDue(paths, now = Date.now()) {
 
 const ASK_POLL_MS = 15_000;
 
+const RUNS_LOOK_MS = 60_000;
+
+function ghConditional(p, tag) {
+  return new Promise((resolve) => {
+    const args = ['api', '-i', ...(tag ? ['-H', `If-None-Match: ${tag}`] : []), p];
+    execFile('gh', args, { encoding: 'utf8', timeout: 30_000, maxBuffer: 1 << 24 }, (_err, stdout) => {
+      const [, head = '', body = ''] = /^([\s\S]*?)\r?\n\r?\n([\s\S]*)$/.exec(stdout ?? '') ?? [];
+      resolve({
+        status: Number(/^HTTP\/\S+ (\d{3})/.exec(head || (stdout ?? ''))?.[1] ?? 0),
+        tag: /^etag: (.+?)\r?$/im.exec(head)?.[1] ?? null,
+        body,
+      });
+    });
+  });
+}
+
+// External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
+export function journeysLook(ask = ghConditional) {
+  const list = actionsAt('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=5');
+  let tag = null;
+  let newest = null;
+  let marked = null;
+  let refused = false;
+  const look = async () => {
+    if (refused) return;
+    const r = await ask(list, tag);
+    refused = r.status === 403 || r.status === 429;
+    if (r.status !== 200) return;
+    try {
+      const run = JSON.parse(r.body).workflow_runs.find((w) => ['success', 'failure'].includes(w.conclusion));
+      if (run) newest = `${run.id}/${run.run_attempt}`;
+      tag = r.tag;
+    } catch {}
+  };
+  return {
+    mark: async () => {
+      refused = false;
+      await look();
+      marked = newest;
+    },
+    finished: async () => {
+      await look();
+      return newest !== marked;
+    },
+  };
+}
+
 function askWaiting(paths, since) {
   if (fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo)) return true;
   try {
@@ -1314,8 +1361,19 @@ function askWaiting(paths, since) {
   }
 }
 
-export async function waitForRound(paths, { ms, since, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) }) {
-  for (const until = clock() + ms; clock() < until && !askWaiting(paths, since);) await sleep(ASK_POLL_MS);
+export async function waitForRound(
+  paths,
+  { ms, since, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
+) {
+  const until = clock() + ms;
+  let lookAt = clock();
+  while (clock() < until && !askWaiting(paths, since)) {
+    if (clock() >= lookAt) {
+      if (await finished()) return;
+      lookAt = clock() + RUNS_LOOK_MS;
+    }
+    await sleep(ASK_POLL_MS);
+  }
 }
 
 async function serve(paths) {
@@ -1326,8 +1384,10 @@ async function serve(paths) {
   invitedLoop(paths);
   reportsLoop(paths);
   downLoop(paths);
+  const journeys = journeysLook();
   for (;;) {
     const roundStart = Date.now();
+    await journeys.mark();
     try {
       await round(paths);
     } catch (err) {
@@ -1371,7 +1431,7 @@ async function serve(paths) {
       } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
-    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart });
+    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart, finished: journeys.finished });
   }
 }
 
