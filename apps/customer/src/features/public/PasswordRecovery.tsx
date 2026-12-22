@@ -4,19 +4,7 @@ import {
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
 } from '@intafaced/contracts/identity-auth-procedures';
-import {
-  CardNote,
-  CodeField,
-  Door,
-  Fields,
-  Icon,
-  Key,
-  Lines,
-  Row,
-  Rows,
-  StatusWord,
-  TextField,
-} from '@intafaced/ui/app';
+import { CardNote, CodeField, Door, Fields, Icon, Key, Lines, Row, Rows, StatusWord, TextField } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';

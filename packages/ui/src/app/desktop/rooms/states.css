@@ -1,0 +1,260 @@
+/*
+ * What every desktop room inherits from the way-in lane (project-state decision PR #5070): a room on its way drawn in
+ * the panes of the room that follows, a room that could not open and an address with nothing at it, the notices under
+ * the bar, and one quiet look for dialogs, sheets, menus and popovers. Loaded by the one desktop frame
+ * (apps/customer/src/app/products/desktop/desktop-frame.tsx). Portalled overlays sit outside the app's scope, so they
+ * draw with the page-wide roles (--app-portfolio-*, --lit-*).
+ */
+@media (min-width: 1024px) {
+  /* ── a room on its way: still blocks where the room's panes, figures and rows will be ── */
+  :root .ws.room-loading {
+    gap: 0;
+  }
+  .wy-load :is(.ws-main, .ws-side) {
+    overflow: hidden;
+  }
+  .wy-load i {
+    display: block;
+    border-radius: var(--app-r-mark);
+    background: var(--app-portfolio-mark);
+  }
+  .wy-load__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--app-portfolio-statement);
+    flex: none;
+  }
+  .wy-load__row > * + * {
+    border-inline-start: var(--app-hairline) solid var(--app-line);
+  }
+  .wy-load__pane {
+    display: grid;
+    align-content: start;
+    gap: var(--app-sp-3);
+    padding: 0 var(--app-portfolio-pad) var(--app-sp-4);
+  }
+  .wy-load__head {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-3);
+    min-block-size: var(--app-row-head);
+  }
+  .wy-load__head i {
+    inline-size: 7em;
+    block-size: var(--app-skel-bar-2);
+  }
+  .wy-load__words {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .wy-load i.wy-load__figure {
+    inline-size: 38%;
+    block-size: var(--app-portfolio-value);
+  }
+  .wy-load i.wy-load__chart {
+    block-size: var(--app-portfolio-spark);
+    background: var(--app-portfolio-chart), linear-gradient(var(--app-portfolio-mark), transparent);
+  }
+  .wy-load i.wy-load__pair {
+    block-size: var(--app-skel-bar-2);
+    margin-block: var(--app-sp-2);
+  }
+  .wy-load__strip {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--app-sp-6);
+    min-block-size: var(--app-portfolio-allocation);
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .wy-load__strip i {
+    inline-size: 9em;
+    block-size: var(--app-skel-bar-2);
+  }
+  .wy-load__table {
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .wy-load i.wy-load__line {
+    block-size: var(--app-skel-bar-2);
+    margin-block: calc((var(--app-portfolio-data) - var(--app-skel-bar-2)) / 2);
+  }
+  .wy-load i.wy-load__line:nth-child(3n + 2) {
+    inline-size: 92%;
+  }
+
+  /* ── a room that could not open, an address with nothing at it: what happened, then every way on ── */
+  .wy-state {
+    display: grid;
+    gap: var(--app-sp-3);
+    justify-items: start;
+  }
+  .wy-state p {
+    margin: 0;
+    max-inline-size: 60ch;
+    color: var(--app-text-2);
+  }
+  .wy-state p.app-head {
+    color: var(--app-text-1);
+  }
+  .wy-state .app-statecard__mono {
+    padding: var(--app-sp-1) var(--app-sp-2);
+    border-radius: var(--app-r-chip);
+    background: var(--app-portfolio-mark);
+    color: var(--app-text-1);
+    font-family: var(--app-font-mono);
+    font-size: var(--app-t-label);
+    overflow-wrap: anywhere;
+  }
+  .wy-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-sp-2);
+  }
+  .wy-keys kbd {
+    margin-inline-start: var(--app-sp-1);
+    color: var(--app-text-3);
+    font: inherit;
+    font-size: var(--app-t-label);
+  }
+  .wy-closest {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .wy-closest li {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 0.7fr);
+    align-items: baseline;
+    gap: var(--app-sp-3);
+    min-block-size: var(--app-portfolio-data);
+    padding-inline: var(--app-portfolio-pad);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .wy-closest :is(a, span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wy-closest a,
+  .wy-dir a {
+    color: var(--app-text-1);
+    text-decoration: none;
+  }
+  .wy-closest a:hover,
+  .wy-dir a:hover {
+    color: var(--app-key);
+    text-decoration: underline;
+  }
+  .wy-closest span {
+    color: var(--app-text-2);
+    font-size: var(--app-t-label);
+  }
+  .wy-closest .app-statecard__mono {
+    color: var(--app-text-3);
+    font-family: var(--app-font-mono);
+    font-size: var(--app-t-label);
+    text-align: end;
+  }
+  .wy-dir {
+    column-width: 15em;
+    column-gap: var(--app-sp-6);
+    column-rule: var(--app-hairline) solid var(--app-line);
+    padding: 0 var(--app-portfolio-pad) var(--app-sp-4);
+  }
+  .wy-dir section {
+    break-inside: avoid-column;
+    padding-block-end: var(--app-sp-3);
+  }
+  .wy-dir h3 {
+    display: flex;
+    align-items: baseline;
+    gap: var(--app-sp-2);
+    margin: 0;
+    padding-block: var(--app-sp-2) var(--app-sp-1);
+    color: var(--app-text-1);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    font-weight: var(--app-w-strong);
+    break-after: avoid;
+  }
+  .wy-dir h3 small {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-label);
+  }
+  .wy-dir ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .wy-dir li {
+    display: grid;
+    padding-block: var(--app-sp-1);
+    break-inside: avoid;
+    border-block-start: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .wy-dir li span {
+    overflow: hidden;
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── what the session says, under the bar: one strip across the window ── */
+  .app-room > :is(.tb-note, p.tb-note) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-sp-2);
+    margin: 0;
+    min-block-size: var(--app-row-1);
+    padding: var(--app-sp-1) var(--app-portfolio-pad);
+    border-block-end: var(--app-hairline) solid var(--app-portfolio-line);
+    background: var(--app-portfolio-mark);
+    color: var(--app-portfolio-text);
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .app-room > .tb-note > p {
+    margin: 0;
+  }
+
+  /* ── dialogs, sheets, menus and popovers: one quiet look, a panel with a hairline rim, no glass ── */
+  html:root[data-product='desktop']
+    :is(dialog.app-sheet, .app-sheet[role='dialog'], [data-slot='dialog-content'], [data-slot='popover-content'], .tb-popover) {
+    border: 0;
+    border-radius: var(--lit-radius-tile);
+    background: var(--app-portfolio-panel);
+    box-shadow:
+      0 0 0 1px var(--lit-line-strong),
+      var(--lit-solid-lip);
+    color: var(--app-portfolio-text);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  html:root[data-product='desktop'] :is(dialog.app-sheet, .app-sheet[role='dialog']) > .app-sheet__head {
+    border-block-end: 1px solid var(--app-portfolio-line);
+    margin-block-end: var(--app-sp-3);
+  }
+  html:root[data-product='desktop'] :is(dialog.app-sheet, .app-sheet[role='dialog']) .app-sheet__head .app-head {
+    font-size: var(--app-t-head);
+    line-height: var(--app-lh-head);
+  }
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi > .app-sheet__head {
+    margin-block-end: 0;
+  }
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-wi__cards {
+    padding-block-start: 0;
+    gap: 0;
+  }
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi .app-wi__cards > i {
+    border-radius: 0;
+  }
+  html:root[data-product='desktop'] dialog.app-sheet::backdrop {
+    background: var(--app-veil);
+  }
+  html:root[data-product='desktop'] dialog.app-sheet.app-wi::backdrop {
+    background: var(--app-veil-light);
+  }
+}

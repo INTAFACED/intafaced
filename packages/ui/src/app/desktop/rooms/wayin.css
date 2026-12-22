@@ -1,0 +1,209 @@
+/*
+ * The way in on desktop: sign-in, getting back in and confirming an email (project-state decision PR #5070). The task
+ * sits in the rail, where every desktop room keeps its action; the live markets fill the rest. Loaded by
+ * apps/customer/src/features/public/way-in-desk/WayInDesk.tsx.
+ */
+@media (min-width: 1024px) {
+  /* ── the task in the rail: the old sheet loses its own box and takes the rail's edges ── */
+  .wy-task {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100%;
+  }
+  .wy-task > .ws-pane {
+    flex: 1 0 auto;
+  }
+  .wy-task [data-system='app'].auth-focus {
+    display: block;
+    max-inline-size: none;
+    margin: 0;
+    padding: 0;
+  }
+  .wy-task :is(.auth-focus__sheet, .app-gbi__card, .app-gbi__dead, .app-panel, .app-box) {
+    position: static;
+    inset: auto;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    animation: none;
+  }
+  .wy-task .auth-focus__sheet {
+    gap: var(--app-sp-3);
+    padding: var(--app-sp-3) var(--app-pad) var(--app-sp-5);
+  }
+  .wy-task .auth-focus__head {
+    padding-block-end: var(--app-sp-3);
+  }
+  .wy-task .auth-focus__title {
+    font-size: var(--app-t-title);
+    line-height: var(--app-lh-title);
+  }
+  .wy-task .auth-focus__section {
+    padding-block-start: var(--app-sp-3);
+  }
+  .wy-task .app-wi__form {
+    gap: var(--app-sp-3);
+  }
+  .wy-task .auth-focus__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wy-task .app-sheet__head {
+    padding-inline: 0;
+    min-block-size: var(--app-row-head);
+  }
+  .wy-task .app-sheet__body {
+    padding: 0;
+    overflow: visible;
+  }
+  .wy-task .app-sheet__foot {
+    padding: var(--app-sp-3) 0 0;
+  }
+  .wy-task .ws-body > :is(section, div) + :is(section, div) {
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    padding-block-start: var(--app-sp-3);
+  }
+  .wy-task .app-gbi-track {
+    padding: 0;
+  }
+
+  /* ── room facts beside the markets: rows and statements on the pane's edges ── */
+  .ws-main .ws-pane[data-flush] :is(.app-lines, .ws-pairs) {
+    padding-inline: var(--app-portfolio-pad);
+  }
+  .ws-main .ws-pane .app-rows {
+    margin: 0;
+  }
+
+  /* ── the markets at a glance: one strip of figures ── */
+  .wy-tape {
+    flex: none;
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+  }
+  .wy-tape .ws-stats dd.app-num {
+    font-size: var(--app-t-body);
+    line-height: var(--app-lh-body);
+    white-space: nowrap;
+  }
+  .wy-tape .ws-stats dd.ws-sub {
+    color: var(--app-warn);
+  }
+
+  /* ── the live markets: a dense table, one row each ── */
+  .wy-asof {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .wy-test {
+    padding: 0 var(--app-sp-1);
+    border-radius: var(--app-r-chip);
+    box-shadow: var(--app-hair-ring-warn);
+    color: var(--app-warn);
+    font-weight: var(--app-w-strong);
+  }
+  .wy-quiet {
+    margin: 0;
+    padding: var(--app-sp-3) var(--app-portfolio-pad);
+    color: var(--app-text-3);
+  }
+  .wy-markets {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--app-t-label);
+    line-height: var(--app-lh-label);
+  }
+  .wy-markets :is(th, td) {
+    block-size: var(--app-portfolio-data);
+    padding: 0 var(--app-sp-3);
+    text-align: end;
+    white-space: nowrap;
+    border-block-end: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .wy-markets thead th {
+    color: var(--app-text-3);
+    font-weight: var(--app-w-label);
+  }
+  .wy-markets :is(th, td):first-child {
+    text-align: start;
+    padding-inline-start: var(--app-portfolio-pad);
+  }
+  .wy-markets :is(th, td):last-child {
+    padding-inline-end: var(--app-portfolio-pad);
+  }
+  .wy-markets tbody th {
+    font-weight: var(--app-w-body);
+  }
+  .wy-markets tbody th a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    color: var(--app-text-1);
+    text-decoration: none;
+  }
+  .wy-markets tbody th a:hover b {
+    color: var(--app-key);
+    text-decoration: underline;
+  }
+  .wy-markets tbody th small {
+    color: var(--app-text-3);
+    font-size: var(--app-t-label);
+  }
+  .wy-markets .app-coin {
+    inline-size: var(--app-mark-s);
+    block-size: var(--app-mark-s);
+    margin: 0;
+  }
+  .wy-markets tbody tr:hover {
+    background: var(--app-row-hover);
+  }
+  .wy-markets td.app-num {
+    color: var(--app-text-1);
+  }
+  .wy-markets td.app-num[data-trend='gain'] {
+    color: var(--app-portfolio-up);
+  }
+  .wy-markets td.app-num[data-trend='loss'] {
+    color: var(--app-down);
+  }
+  .wy-markets td.wy-spark {
+    inline-size: 6.5em;
+  }
+  .wy-markets td.wy-spark svg {
+    display: block;
+    inline-size: 100%;
+    block-size: calc(var(--app-portfolio-data) - var(--app-sp-3));
+    margin-inline-start: auto;
+  }
+  .wy-markets td[data-mode] {
+    color: var(--app-text-2);
+  }
+  .wy-markets td[data-mode='OPEN'] {
+    color: var(--app-text-1);
+  }
+  .wy-markets td[data-mode]:not([data-mode='OPEN']) {
+    color: var(--app-warn);
+  }
+  .wy-tape [data-trend='gain'] {
+    color: var(--app-portfolio-up);
+  }
+  .wy-tape [data-trend='loss'] {
+    color: var(--app-down);
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .wy-markets [data-wide] {
+    display: none;
+  }
+  .wy-tape .ws-stats > div:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (min-width: 1920px) {
+  .wy-markets :is(th, td) {
+    padding-inline: var(--app-sp-4);
+  }
+}

@@ -49,9 +49,7 @@ export function useLiveMarkets() {
   const lines = useMemo<Line[]>(() => {
     if (states.status !== 'ready') return [];
     const map = tickers.status === 'ready' ? tickers.data.value : {};
-    return states.data.value.markets
-      .map((market) => ({ market, ticker: map[market.symbol], mode: venueModeOf(market) }))
-      .sort(byVolume);
+    return states.data.value.markets.map((market) => ({ market, ticker: map[market.symbol], mode: venueModeOf(market) })).sort(byVolume);
   }, [states, tickers]);
   return { states, tickers, lines };
 }
@@ -70,8 +68,14 @@ export function MarketsTape({ live }: { live: LiveMarkets }) {
   const venue = states.data.value.venue.displayName;
   const open = lines.filter((line) => line.mode === 'OPEN').length;
   const moved = lines.filter((line) => dec(line.ticker?.changePct) !== null);
-  const rise = moved.reduce<Line | null>((best, line) => (best && (compareDecimal(line.ticker?.changePct, best.ticker?.changePct) ?? 0) <= 0 ? best : line), null);
-  const fall = moved.reduce<Line | null>((best, line) => (best && (compareDecimal(line.ticker?.changePct, best.ticker?.changePct) ?? 0) >= 0 ? best : line), null);
+  const rise = moved.reduce<Line | null>(
+    (best, line) => (best && (compareDecimal(line.ticker?.changePct, best.ticker?.changePct) ?? 0) <= 0 ? best : line),
+    null,
+  );
+  const fall = moved.reduce<Line | null>(
+    (best, line) => (best && (compareDecimal(line.ticker?.changePct, best.ticker?.changePct) ?? 0) >= 0 ? best : line),
+    null,
+  );
   const volumes = lines.flatMap((line) => {
     const value = dec(line.ticker?.quoteVolume);
     return value !== null && DOLLARS.has(line.market.quoteAsset) ? [value] : [];
@@ -221,13 +225,7 @@ export function MarketsTable({ live, rows }: { live: LiveMarkets; rows?: number 
       </table>
     );
   return (
-    <Pane
-      title={t('liveMarkets')}
-      sub={venue ? t('marketsSub', { venue }) : t('marketsSubUnnamed')}
-      fill
-      flush
-      testId="live-markets"
-    >
+    <Pane title={t('liveMarkets')} sub={venue ? t('marketsSub', { venue }) : t('marketsSubUnnamed')} fill flush testId="live-markets">
       {tabs}
       {body}
     </Pane>
