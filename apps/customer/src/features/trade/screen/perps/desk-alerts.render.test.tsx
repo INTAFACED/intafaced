@@ -281,9 +281,9 @@ describe('the perp desk alerts panel', () => {
       one.querySelector('[data-testid="perps-alert-unpriced"]')?.textContent ?? null,
     ]);
     expect(rules).toEqual([
-      ['BTC/USDC on INTAFACED', 'At or above 6,500', null],
-      ['ETH/USDC on INTAFACED', 'At or above 90', 'Its price can’t be read, so this can’t fire now.'],
-      ['Market no longer listed', 'At or above 7', null],
+      ['BTC/USDC on INTAFACED', 'At or above 6,500, by the mark price', null],
+      ['ETH/USDC on INTAFACED', 'At or above 90, by the mark price', 'Its price can’t be read, so this can’t fire now.'],
+      ['Market no longer listed', 'At or above 7, by the mark price', null],
     ]);
     act(() => byLabel('Edit the alert on BTC/USDC on INTAFACED at 6,500')!.click());
     await settle();

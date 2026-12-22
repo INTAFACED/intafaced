@@ -30,6 +30,10 @@
 .pd .pd-pick-row {
   cursor: pointer;
 }
+/* One market's facts read as one group however wide the panel is. */
+.pd .sm-figures {
+  max-inline-size: 26.25rem;
+}
 .pd .pd-pick-row button {
   font: inherit;
   color: inherit;

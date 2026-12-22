@@ -55,6 +55,7 @@ const TYPE: Readonly<Record<Letters | 'last' | 'smallLast' | 'tick' | 'quote', s
 
 export interface LayerLast {
   price: string | undefined;
+  text: string;
   behind: boolean;
   shownPrice: boolean;
   shownLine: boolean;
@@ -204,7 +205,7 @@ export function createTagLayer(onShape: () => void) {
     if (last.price === undefined) return null;
     const at = host.main.priceToCoordinate(chartValue(last.price));
     if (at === null) return null;
-    const text = host.main.priceFormatter().format(chartValue(last.price));
+    const { text } = last;
     const small = tier < CLOCK_FROM_TIER;
     const wide = Math.ceil(measure(host)(text, small ? 'smallLast' : 'last')) + (small ? SMALL_LAST_SIDES_PX : LAST_SIDES_PX);
     const across = small ? wide : Math.max(LAST_LEAST_PX, wide);
@@ -329,8 +330,8 @@ export function createTagLayer(onShape: () => void) {
   };
 
   const fontOf = (letters: keyof typeof TYPE, host: ChartHost) => {
-    const [weight, size = ''] = TYPE[letters].split(' ');
-    const px = Number.parseFloat(size);
+    const [weight, tall = ''] = TYPE[letters].split(' ');
+    const px = Number.parseFloat(tall);
     return (scale: number) => `${weight} ${px * scale}px ${familyOf(host)}`;
   };
   const beneath = (target: BitmapTarget) => {

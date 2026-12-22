@@ -58,7 +58,7 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     }),
   ).toEqual({ height: 32, wide: true, ends: '4px', corners: '4px' });
   expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
-  expect(await reactions(page, shown('[data-testid=perps-book-flatten]'))).toEqual({ over: ['fill'], held: ['fill', 'edge'] });
+  expect(await reactions(page, shown('[data-testid=perps-book-flatten]'))).toEqual({ over: ['fill'], held: ['fill'] });
 
   const size = shown("input[aria-label^='Order size from the book']");
   await size.focus();

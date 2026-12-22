@@ -291,15 +291,25 @@ export function LayoutPanel({
               testId: `${testId}-figures`,
             },
           ]
-        : panel.type === 'scanner'
-          ? (['columns', 'export'] as const).map((part) => ({
-              key: part,
-              label: t(`Scan ${part}`),
-              onSelect: () =>
-                layer.current?.querySelector<HTMLElement>(`[data-testid="${testId}"] [data-testid="perps-scan-${part}"]`)?.click(),
-              testId: `${testId}-${part}`,
-            }))
-          : [];
+        : panel.type === 'positions' && parts.kind === 'perpetual'
+          ? [
+              {
+                key: 'venues',
+                label: t('Every venue key'),
+                onSelect: () =>
+                  layer.current?.querySelector<HTMLElement>(`[data-testid="${testId}"] [data-testid="perps-blotter-venues"]`)?.click(),
+                testId: `${testId}-venues`,
+              },
+            ]
+          : panel.type === 'scanner'
+            ? (['columns', 'export'] as const).map((part) => ({
+                key: part,
+                label: t(`Scan ${part}`),
+                onSelect: () =>
+                  layer.current?.querySelector<HTMLElement>(`[data-testid="${testId}"] [data-testid="perps-scan-${part}"]`)?.click(),
+                testId: `${testId}-${part}`,
+              }))
+            : [];
   const removable = canRemove(desk, panel.id);
   const removeItem = {
     key: 'remove',
@@ -423,6 +433,7 @@ export function LayoutPanel({
       type={panel.type}
       views={views}
       account={onAccount(panel)}
+      everyMarket={figures}
       title={figures || TITLED.includes(panel.type) ? name : undefined}
       mark={panel.type === 'social' ? <SocialInfo /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}

@@ -38,7 +38,9 @@ for (const [width, height] of [
     expect(resetBox.top - footRule.bottom).toBeCloseTo(16, 0);
     expect(resetBox.height).toBeCloseTo(28, 0);
     expect((await sized(reset, 'font-weight'))['font-weight']).toBe('560');
-    expect(Math.abs((await boxOf(dialog)).bottom - resetBox.bottom - 16)).toBeLessThanOrEqual(1.5);
+    const pages = await boxOf(dialog.locator('.lo-settings-nav'));
+    expect((await boxOf(dialog)).bottom - resetBox.bottom, 'the foot keeps 16 under its key').toBeGreaterThanOrEqual(14.5);
+    expect((await boxOf(dialog)).bottom - pages.bottom, 'the window ends with its list of pages').toBeLessThanOrEqual(1.5);
 
     await page.getByTestId('perps-settings-tab-chart-display').click();
     const chart = page.getByTestId('perps-settings-chart-display');

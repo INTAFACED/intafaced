@@ -146,6 +146,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Panel menu': 'Panel menu',
   'Customise view': 'Customise view',
   'Withdraw key': 'Withdraw',
+  'Every venue key': 'All venues',
   'Scan columns': 'Columns',
   'Scan export': 'Export CSV',
   'Reset layout': 'Reset layout',

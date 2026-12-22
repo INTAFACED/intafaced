@@ -206,7 +206,8 @@ export function SpotTicketExits({
           <Fragment key={kind}>
             <TicketExit
               kind={kind}
-              label={p(kind === 'take_profit' ? 'Take profit optional' : 'Stop loss optional')}
+              label={s(kind === 'take_profit' ? 'Take profit' : 'Stop loss')}
+              name={p(kind === 'take_profit' ? 'Take profit optional' : 'Stop loss optional')}
               market={market}
               unit={unit}
               entry={entries[kind]}
@@ -250,32 +251,34 @@ export function SpotTicketTotals({
   const s = spotTicketCopy.useCopy().t;
   const balance = useBalance();
   const quote = market.quoteAsset;
-  const cents = value === null ? UNKNOWN : `${displayCents(value)} ${quote}`;
+  const cents = value === null ? '' : `${displayCents(value)} ${quote}`;
   return (
     <>
-      <div data-testid={preview ? 'venue-ticket-summary' : 'venue-ticket-summary-blank'}>
-        <KeyValue
-          rows={[
-            { label: perp('Order value'), value: cents },
-            {
-              label: perp('Venue fee'),
-              value: preview?.venueFee.known ? (
-                <>
-                  <Known value={{ known: true, value: preview.venueFee.value.amount }} /> {preview.venueFee.value.asset}
-                </>
-              ) : (
-                UNKNOWN
-              ),
-            },
-            { label: perp('Builder fee unset'), value: preview ? <BuilderFeeAmount preview={preview} /> : UNKNOWN },
-          ]}
-        />
-      </div>
+      {value === null ? null : (
+        <div data-testid={preview ? 'venue-ticket-summary' : 'venue-ticket-summary-blank'}>
+          <KeyValue
+            rows={[
+              { label: perp('Order value'), value: cents },
+              {
+                label: perp('Venue fee'),
+                value: preview?.venueFee.known ? (
+                  <>
+                    <Known value={{ known: true, value: preview.venueFee.value.amount }} /> {preview.venueFee.value.asset}
+                  </>
+                ) : (
+                  UNKNOWN
+                ),
+              },
+              { label: perp('Builder fee unset'), value: preview ? <BuilderFeeAmount preview={preview} /> : UNKNOWN },
+            ]}
+          />
+        </div>
+      )}
       <div className="pdt-estimate" data-testid="perps-ticket-estimate">
         <div className="lt-row lt-row-between">
           <span className="lt-strong">{side === 'buy' ? perp('Estimated cost') : s('Receive')}</span>
           <span className="lt-num lt-strong" data-testid="spot-ticket-worth" data-value={value ?? undefined}>
-            {value === null ? UNKNOWN : balance(cents)}
+            {value === null ? s('Cost blank') : balance(cents)}
           </span>
         </div>
         <SpotAvailable asset={side === 'buy' ? quote : market.baseAsset} free={free} />
@@ -287,10 +290,16 @@ export function SpotTicketTotals({
 export function SpotAvailable({ asset, free }: { asset: string; free: string | null }) {
   const s = spotTicketCopy.useCopy().t;
   const balance = useBalance();
+  if (free === null)
+    return (
+      <p className="lt-note" data-testid="perps-ticket-available">
+        {s('Available unread')}
+      </p>
+    );
   return (
-    <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
-      {free === null ? s('Available unread') : s('Available', { amount: balance(`${displayAmount(free)} ${asset}`) })}
-    </p>
+    <div className="lt-row lt-row-between" data-testid="perps-ticket-available" data-value={free}>
+      <span>{s('Available name')}</span> <span className="lt-num">{balance(`${displayAmount(free)} ${asset}`)}</span>
+    </div>
   );
 }
 

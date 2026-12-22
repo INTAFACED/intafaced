@@ -2,6 +2,7 @@ import {
   memo,
   useContext,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type FocusEvent,
@@ -10,7 +11,9 @@ import {
   type WheelEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { Button, moveFocusByArrow } from '@intafaced/ui/lit';
+import { useChartPart } from '../../../../shared/chart-part';
 import { useSeriesPrimitive } from '../../../../shared/chart-drawing';
 import { displayAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
@@ -23,6 +26,7 @@ import {
   showsCountdown,
   useClockSecond,
   type ChartHost,
+  type GripHandlers,
   type GripKind,
   type TagRail,
 } from '../../../charts';
@@ -30,7 +34,7 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import { priceFormat } from '../chart/chart-data';
 import { chartValue } from '../../../../shared/chart-value';
 import type { ChartTier } from './chart-air';
-import { countOf, tagsOf, type ChartTag } from './chart-tags';
+import { countOf, orderTagId, tagsOf, type ChartTag } from './chart-tags';
 import { chartTagsCopy } from './chart-tags-copy';
 import { CrosshairQuote } from './CrosshairQuote';
 import { createTagLayer, type LayerPart, type TagLayer } from './tag-layer';
@@ -58,10 +62,29 @@ interface Props {
 
 const NONE: readonly ChartOrderLine[] = [];
 const HANDS = ['onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel', 'onLostPointerCapture'] as const;
-const reach = (rail: TagRail, kind: GripKind) =>
-  Object.fromEntries(HANDS.map((hand) => [hand, (event: PointerEvent<HTMLElement>) => rail.exits?.grips[kind]?.hands[hand](event)]));
+const reach = (handsNow: () => GripHandlers | undefined) =>
+  Object.fromEntries(HANDS.map((hand) => [hand, (event: PointerEvent<HTMLElement>) => handsNow()?.[hand](event)]));
+const reachExit = (rail: TagRail, kind: GripKind) => reach(() => rail.exits?.grips[kind]?.hands);
+const reachOrders = (rail: TagRail) => {
+  const known = new Map<string, object>();
+  return (id: string) => {
+    const hands = known.get(id) ?? reach(() => rail.orders?.hands(id));
+    known.set(id, hands);
+    return hands;
+  };
+};
+const heldInPlace = (items: readonly SceneItem[]): readonly SceneItem[] => {
+  const held = items.find((item) => item.at === 'draft');
+  const from = held?.tags[0]?.at;
+  if (!held || from === undefined) return items;
+  const others = items.filter((item) => item !== held);
+  const after = others.findIndex((item) => item.at !== 'view' || item.tags[0]!.at < from);
+  return others.toSpliced(after === -1 ? others.length : after, 0, held);
+};
+const ordersIn = (item: SceneItem | undefined): string[] => item?.tags.flatMap((tag) => tag.order ?? []) ?? [];
 const GRIPS = ['stop', 'target', 'entry'] as const satisfies readonly GripKind[];
 const DRAFT_ID = 'draft';
+type GripWords = 'Name drag' | 'Name drag stop' | 'Name drag order';
 
 export function ChartTags(props: Props) {
   return props.host ? <Tags key={props.host.symbol} {...props} host={props.host} /> : null;
@@ -75,7 +98,22 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
   const [, setShape] = useState(0);
   const [layer] = useState(() => createTagLayer(() => setShape((n) => n + 1)));
   const [open, setOpen] = useState<string | null>(null);
-  const [hands] = useState(() => ({ stop: reach(rail, 'stop'), target: reach(rail, 'target'), entry: reach(rail, 'entry') }));
+  const [hands] = useState(() => ({
+    stop: reachExit(rail, 'stop'),
+    target: reachExit(rail, 'target'),
+    entry: reachExit(rail, 'entry'),
+    order: reachOrders(rail),
+  }));
+  const lastNow = useRef(lastPrice);
+  lastNow.current = lastPrice;
+  const live = clock !== null;
+  useChartPart<ChartHost, () => void>(live ? host : null, live, {
+    draw: (now, before) => {
+      before?.();
+      return now && rail.holdPlace({ host: now, last: () => lastNow.current });
+    },
+    erase: (leave) => leave(),
+  });
   const format = useMemo(() => priceFormat(host.tickSize, language).formatter, [host.tickSize, language]);
   const tags = useMemo(() => tagsOf(lines, [], base, t), [lines, base, t]);
   const full = (tag: Pick<ChartTag, 'price'>) => {
@@ -83,18 +121,29 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     const onTick = format(chartValue(tag.price));
     return decimals(tag.price) > decimals(host.tickSize) ? displayAmount(tag.price) : onTick;
   };
-  const held = rail.exits?.draft ?? null;
-  const gripOf = (tag: ChartTag | undefined) => {
+  const { draft: exitDraft = null } = rail.exits ?? {};
+  const { draft: orderDraft = null } = rail.orders ?? {};
+  const held = exitDraft
+    ? { ...exitDraft, id: exitDraft.kind === 'entry' ? DRAFT_ID : exitDraft.kind }
+    : orderDraft && { ...orderDraft, id: orderTagId(orderDraft.id) };
+  const gripOf = (tag: ChartTag | undefined): { words: GripWords; hands: object } | null => {
+    if (tag?.order) {
+      const at = rail.orders?.grips.get(tag.order);
+      return at !== undefined && chartValue(at) === tag.at ? { words: 'Name drag order', hands: hands.order(tag.order) } : null;
+    }
     const kind = GRIPS.find((one) => one === tag?.id);
     const grip = kind && rail.exits?.grips[kind];
-    return grip && tag && chartValue(grip.price) === tag.at ? { kind, hands: hands[kind] } : null;
+    if (!grip || !tag || chartValue(grip.price) !== tag.at) return null;
+    return { words: kind === 'entry' ? 'Name drag stop' : 'Name drag', hands: hands[kind] };
   };
+  const lastText = lastPrice === undefined ? '' : format(chartValue(lastPrice));
   layer.take({
     host,
     tags,
     foreign: (found) => tagsOf(NONE, found, base, t),
     last: {
       price: lastPrice,
+      text: lastText,
       behind,
       shownPrice: look.mainMarkers && look.mainPriceLabel,
       shownLine: look.mainMarkers && look.mainPriceLine,
@@ -104,7 +153,7 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     showsRange,
     draft:
       held && held.price !== ''
-        ? { id: held.kind === 'entry' ? DRAFT_ID : held.kind, words: t('Tag draft'), price: held.price, y: held.y }
+        ? { id: held.id, words: t(held.sending ? 'Tag sending' : 'Tag draft'), price: held.price, y: held.y }
         : null,
     guests: [...rail.guests].map(([id, one]) => ({ id, ...one })),
     text: {
@@ -124,10 +173,15 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
 
   const stage = host.element.parentElement;
   if (!stage) return null;
-  const items = layer.now()?.scene.items ?? [];
+  const items = heldInPlace(layer.now()?.scene.items ?? []);
   const shown = items.find((item) => item.id === open);
+  const single = rail.orders && !held && shown && ordersIn(shown).length === 1 && shown.tags.length === 1 ? shown : null;
   const close = () => setOpen(null);
   const onKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if (single && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault();
+      return rail.orders?.drop(ordersIn(single)[0]!);
+    }
     if (event.key === 'Escape' && open !== null) {
       event.stopPropagation();
       return close();
@@ -140,16 +194,18 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
     );
   const said_ = (tag: ChartTag) => t('Name at', { name: tag.name, price: full(tag), quote });
   const labelOf = (item: SceneItem): string => {
-    if (item.at === 'draft') return t('Name draft', { price: item.price, quote });
+    if (item.at === 'draft') return t(held?.sending ? 'Name sending' : 'Name draft', { price: item.price, quote });
     const [first] = item.tags;
     const name = item.tags.map(said_).join('; ');
     if (item.at === 'above') return t('Name above', { name });
     if (item.at === 'below') return t('Name below', { name });
     const grip = item.tags.length === 1 ? gripOf(first) : null;
-    return grip ? t(grip.kind === 'entry' ? 'Name drag stop' : 'Name drag', { name }) : name;
+    if (grip) return t(grip.words, { name });
+    return rail.orders && ordersIn(item).length > 0 ? t('Name press orders', { name }) : name;
   };
   return createPortal(
     <>
+      <span className="chart-tags-first-rows" data-toasts-below="" aria-hidden="true" />
       {items.length === 0 ? null : (
         <div
           className="chart-tags"
@@ -170,18 +226,18 @@ function Tags({ host, rail, lines, lastPrice, behind, clock, base, quote, tier, 
               layer={layer}
               first={n === 0}
               label={labelOf(item)}
-              hands={gripOf(item.tags[0])?.hands}
+              rail={rail}
+              hands={item.tags.length > 1 && item.tags[0]?.order ? undefined : gripOf(item.tags[0])?.hands}
               show={setOpen}
             />
           ))}
+          {single ? <Drop item={single} layer={layer} rail={rail} label={t('Cancel named', { name: said_(single.tags[0]!) })} /> : null}
         </div>
       )}
-      {shown && shown.at !== 'draft' ? <Detail item={shown} scene={layer} words={(tag) => [tag.name, `${full(tag)} ${quote}`]} /> : null}
-      <Last
-        layer={layer}
-        text={lastPrice === undefined ? '' : format(chartValue(lastPrice))}
-        name={look.mainMarkers && look.mainName ? host.symbol : null}
-      />
+      {shown && shown.at !== 'draft' ? (
+        <Detail item={shown} scene={layer} beside={single !== null} words={(tag) => [tag.name, `${full(tag)} ${quote}`]} />
+      ) : null}
+      <Last layer={layer} text={lastText} name={look.mainMarkers && look.mainName ? host.symbol : null} />
       {clock ? <Clock layer={layer} clock={clock} /> : null}
       <CrosshairQuote host={host} layer={layer} rail={rail} clock={(seconds) => stamp(seconds * 1000, timeZone)} />
     </>,
@@ -196,6 +252,7 @@ const Tag = memo(function Tag({
   layer,
   first,
   label,
+  rail,
   hands,
   show,
 }: {
@@ -203,10 +260,12 @@ const Tag = memo(function Tag({
   layer: TagLayer;
   first: boolean;
   label: string;
+  rail: TagRail;
   hands: object | undefined;
   show: (id: string) => void;
 }) {
   const hold = useHeld(layer, `tag:${item.id}`);
+  const orders = ordersIn(item);
   return (
     <Button
       ref={hold}
@@ -218,10 +277,14 @@ const Tag = memo(function Tag({
       data-kind={item.tags[0]?.kind ?? 'draft'}
       data-price={item.tags.length === 1 ? item.tags[0]!.price : undefined}
       data-count={item.tags.length}
+      data-orders={orders.join(' ') || undefined}
       data-grip={hands ? 'true' : undefined}
       tabIndex={first ? 0 : -1}
       aria-label={label}
-      onClick={() => show(item.id)}
+      onClick={(event) => {
+        if (orders.length > 0 && rail.orders) rail.orders.press(orders, event);
+        else show(item.id);
+      }}
       onFocus={() => show(item.id)}
       onPointerEnter={() => show(item.id)}
       {...hands}
@@ -235,7 +298,36 @@ const Tag = memo(function Tag({
   );
 });
 
-function Detail({ item, scene, words }: { item: SceneItem; scene: TagLayer; words: (tag: ChartTag) => [string, string] }) {
+function Drop({ item, layer, rail, label }: { item: SceneItem; layer: TagLayer; rail: TagRail; label: string }) {
+  const now = layer.now();
+  if (!now) return null;
+  return (
+    <Button
+      tone="bare"
+      className="chart-tag-drop"
+      data-testid="chart-tag-cancel"
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      style={{ insetInlineEnd: `${now.wide - item.left}px`, insetBlockStart: `${now.pane.top + item.y}px` }}
+      onClick={() => rail.orders?.drop(ordersIn(item)[0]!)}
+    >
+      <X size={12} aria-hidden />
+    </Button>
+  );
+}
+
+function Detail({
+  item,
+  scene,
+  beside,
+  words,
+}: {
+  item: SceneItem;
+  scene: TagLayer;
+  beside: boolean;
+  words: (tag: ChartTag) => [string, string];
+}) {
   const now = scene.now();
   if (!now) return null;
   const low = item.y > now.pane.height / 2;
@@ -247,7 +339,7 @@ function Detail({ item, scene, words }: { item: SceneItem; scene: TagLayer; word
       : { insetBlockStart: `${y + (item.at === 'view' ? -9 : 13)}px` }),
   };
   return (
-    <div className="chart-tag-detail" aria-hidden="true" data-testid="chart-tag-detail" style={style}>
+    <div className="chart-tag-detail" data-beside={beside || undefined} aria-hidden="true" data-testid="chart-tag-detail" style={style}>
       {item.tags.map((tag) => {
         const [name, price] = words(tag);
         return (

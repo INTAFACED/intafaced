@@ -44,7 +44,7 @@ for (const { width, height, wallet } of [
           bottom: r.bottom,
           left: r.left,
           right: r.right,
-          hits: el === at || el.contains(at) || (i === 0 && at?.matches('.pd-panel-head') && at.contains(el)),
+          hits: el === at || el.contains(at) || (i === 0 && at?.closest('.pd-panel-head')?.contains(el) === true),
         };
       });
     });

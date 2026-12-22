@@ -15,7 +15,7 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
     const panel = page.getByTestId(id);
     const title =
       id === 'perps-blotter'
-        ? panel.locator('.pd-head-tabs :is([aria-selected="true"], [aria-pressed="true"])').first()
+        ? panel.locator(':is(.pd-head-tabs, .pd-blotter > .lit-segmented) :is([aria-selected="true"], [aria-pressed="true"])').first()
         : panel.locator('[data-panel-title]').locator('visible=true').first();
     await expect(panel.getByTestId('venue-test')).toHaveCount(0);
     await expect(title).toBeInViewport({ ratio: 1 });

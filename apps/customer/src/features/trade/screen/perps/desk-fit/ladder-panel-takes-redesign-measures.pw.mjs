@@ -82,9 +82,9 @@ test('desk at 1710x985: the ladder panel takes the Summit book measures, from it
 
   const [size, long, short, flatten] = m.keys;
   for (const key of m.keys) expect(key.bottom - key.top, at).toBeCloseTo(28, 0);
-  expect(long.top - size.bottom, at).toBeCloseTo(4, 0);
-  expect([Math.round(size.left - long.left), Math.round(size.right - flatten.right)], at).toEqual([0, 0]);
-  expect(short.left - long.right, at).toBeCloseTo(4, 0);
+  expect(new Set(m.keys.map((key) => Math.round(key.top))).size, `the size and its keys on one line: ${at}`).toBe(1);
+  expect(size.left - long.right, at).toBeCloseTo(4, 0);
+  expect(short.left - size.right, at).toBeCloseTo(4, 0);
   expect(flatten.left - short.right, at).toBeCloseTo(4, 0);
   expect(short.right - short.left, at).toBeCloseTo(long.right - long.left, 0);
   expect(m.steppers, at).toEqual([

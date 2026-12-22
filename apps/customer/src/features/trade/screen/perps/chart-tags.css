@@ -8,6 +8,14 @@
   z-index: 3;
   pointer-events: none;
 }
+/* The first two rows of tags, marked so a notice opens under them and never lies on the alert it is about. */
+.chart-tags-first-rows {
+  position: absolute;
+  inset-block-start: var(--pc-clear-top, 0rem);
+  inset-inline: 0;
+  block-size: 2.75rem;
+  pointer-events: none;
+}
 .chart-tags > .chart-tag,
 .chart-last,
 .chart-last-clock,
@@ -98,6 +106,50 @@
   cursor: ns-resize;
   touch-action: none;
 }
+[data-order-line],
+[data-order-line] * {
+  cursor: ns-resize;
+}
+/* The one key a resting order's tag brings while it is pointed at or has the focus: cancel, 24 square against its start. */
+.chart-tags > .chart-tag-drop {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  min-block-size: 0;
+  padding: 0.1875rem;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 0.3125rem;
+  background: var(--lit-solid-bg-raised) content-box;
+  color: var(--lit-text-2);
+  pointer-events: auto;
+}
+.chart-tags > .chart-tag-drop:is(:hover, :focus-visible) {
+  color: var(--lit-text-1);
+}
+.chart-orders {
+  display: grid;
+  gap: 0.4375rem;
+  padding-inline: 0.65625rem;
+}
+.chart-orders:empty {
+  display: none;
+}
+.chart-order-menu {
+  font-variant-numeric: tabular-nums;
+}
+.chart-order-menu .lt-menu-title {
+  padding: 0.4375rem 0.75rem 0.1875rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.chart-order-menu > [role='group'] + [role='group'] {
+  margin-block-start: 0.3125rem;
+  border-block-start: 1px solid var(--lit-line);
+}
 .chart-tags > .chart-tag:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--lit-text-1) 9%, var(--lit-solid-bg-raised));
 }
@@ -161,6 +213,10 @@
   line-height: 1rem;
   white-space: nowrap;
   pointer-events: none;
+}
+/* Beside the cancel key, never over it. */
+.chart-tag-detail[data-beside] {
+  margin-inline-end: 1.75rem;
 }
 .chart-tag-detail > div {
   display: flex;
@@ -316,7 +372,13 @@
   .pd[data-summit-surface] .chart-body {
     --pc-crosshair: color-mix(in srgb, var(--lit-text-2) 55%, transparent);
   }
-  .pd[data-summit-surface] .chart-body :is(.pda-at-pointer-key, .price-bell-key) {
+  .pd[data-summit-surface] .chart-body .pda-at-pointer:not([hidden]) {
+    display: flex;
+  }
+  .pd[data-summit-surface] .chart-body .pda-at-pointer-key[hidden] {
+    display: none;
+  }
+  .pd[data-summit-surface] .chart-body :is(.pda-at-pointer-key:not([hidden]), .price-bell-key) {
     display: grid;
     place-items: center;
     inline-size: 1.5rem;
