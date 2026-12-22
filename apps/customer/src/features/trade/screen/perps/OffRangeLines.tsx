@@ -2,7 +2,7 @@ import { useSummit } from '../summit/summit-context';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
-import { clearTopOf } from '../../../../shared/chart-overlay';
+import { clearTopOf, scaleWidthOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { displayAmount } from '../../../../shared/money';
 import type { ChartSeries } from '../../../charts';
@@ -114,7 +114,7 @@ export function OffRangeLines({
   };
   const place = () => {
     if (!host) return;
-    const width = host.main.priceScale().width();
+    const width = scaleWidthOf(host.main);
     const pane = pricePane(host);
     const chartBox = host.element.getBoundingClientRect();
     const bar = openBarOver(host.element);

@@ -9,6 +9,7 @@ import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
 import { PRICE_AXIS_TYPE, stackedPriceRows } from './tick-clearance';
 import { LABEL_PX, latestPlace } from './latest-label';
+import { scaleWidthOf } from '../../../shared/chart-overlay';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './price-bell.css';
 
@@ -38,7 +39,7 @@ function Bell_({ host, bars, onAlert }: { host: PriceBellHost; bars: readonly Ca
   const place = () => {
     const el = element.current;
     if (!el) return;
-    const width = host.main.priceScale().width();
+    const width = scaleWidthOf(host.main);
     const pane = pricePane(host);
     const at = newest ? latestPlace(host, newest.c) : null;
     const hidden = width === 0 || at === null;
