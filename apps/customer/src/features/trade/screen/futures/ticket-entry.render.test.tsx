@@ -8,6 +8,7 @@ import { TestSessionProvider } from '../../../session';
 import { TestVenueProvider } from '../../venue/venue.testkit';
 import { DeskViewProvider } from './desk-view';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+import { TicketDefaultsProvider, withTicketDefaults } from '../perps/ticket-defaults';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,6 +52,7 @@ const MARKETS = [perp('BTC', '90000', '0.001'), perp('ETH', '3000', '0.01'), { .
 
 const books: Record<string, { bid: string; ask: string }> = {};
 let held: unknown[] = [];
+let defaults = {};
 const preview = vi.fn();
 const bestPrices = vi.fn();
 const run = vi.fn();
@@ -76,6 +78,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   held = [];
+  defaults = {};
   books['BTC-PERP'] = { bid: '89990', ask: '90000' };
   books['ETH-PERP'] = { bid: '2999', ask: '3000' };
   books['SOL-PERP'] = { bid: '99', ask: '100' };
@@ -152,11 +155,13 @@ function show(symbol = 'BTC-PERP') {
       >
         <TestSessionProvider value={{ api: {}, userId: null }}>
           <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
-            <VenueFuturesDesk
-              mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
-              symbol={symbol}
-              frame={(parts: DeskParts) => parts.ticket}
-            />
+            <TicketDefaultsProvider value={{ record: { status: 'signed-out', value: defaults }, change: vi.fn() }}>
+              <VenueFuturesDesk
+                mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+                symbol={symbol}
+                frame={(parts: DeskParts) => parts.ticket}
+              />
+            </TicketDefaultsProvider>
           </DeskViewProvider>
         </TestSessionProvider>
       </TestVenueProvider>,
@@ -301,6 +306,26 @@ describe('the draft', () => {
     leave();
     show();
     expect(typed()).toEqual(afterReload);
+  });
+
+  // Catches: a default that a trader's own size falls behind, that is lost after an order, or that sends one; all three type-check.
+  it('a default size stands in a blank ticket, gives way to a typed one, and is back once that order is accepted', async () => {
+    const dollars = withTicketDefaults({}, 'perpetual', { on: '', size: { unit: 'quote', amount: '900' } });
+    defaults = withTicketDefaults(dollars, 'perpetual', { on: 'ETH-PERP', size: { unit: 'base', amount: '2' } });
+    const stands = () => [size().value, sizedAs(), host.querySelector('.pdt-size-says')!.textContent!.startsWith('Your default')];
+    run.mockResolvedValue({ kind: 'outcome', clientOrderId: '0x1', nonce: 1, outcome: { definite: true, accepted: true, order: null } });
+    show();
+    expect(stands()).toEqual(['900', '0.01', true]);
+    await type(size(), '1800');
+    expect(stands()).toEqual(['1800', '0.02', false]);
+    expect([preview.mock.calls.length, run.mock.calls.length]).toEqual([0, 0]);
+    await press('Review long');
+    expect(line('order-size').dataset.size).toBe('0.02');
+    await press('Open long', review()!);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(stands()).toEqual(['900', '0.01', true]);
+    show('ETH-PERP');
+    expect(stands()).toEqual(['2', '2', true]);
   });
 
   // Catches: Tab through the price freezing it at the book of that moment, so the order goes at a price nobody chose.

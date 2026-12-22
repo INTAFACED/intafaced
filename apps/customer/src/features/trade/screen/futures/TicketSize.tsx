@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { DecimalInput } from '@intafaced/ui/lit/templates';
 import { Select, ToggleChips } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../venue-api';
+import { displayAmount } from '../../../../shared/money';
+import type { TicketSizeKeys } from '../perps/ticket-defaults';
 import type { SizeUnit } from './ticket-draft';
 import { ticketEntryCopy } from './ticket-entry-copy';
 import { futuresVenueCopy } from './venue-copy';
 
 const PRECISION = 18;
-const SHARES = ['10', '25', '50', '75', '100'] as const;
 
 export function TicketSize({
   id,
@@ -17,10 +18,13 @@ export function TicketSize({
   typed,
   shown,
   share,
+  keys,
+  standing,
   sharesReady,
   reduceOnly,
   readOnly,
   errorId,
+  saysId,
   labels,
   places,
   onUnit,
@@ -34,10 +38,13 @@ export function TicketSize({
   typed: string;
   shown: Readonly<Record<SizeUnit, string>>;
   share: string | null;
+  keys: TicketSizeKeys;
+  standing: boolean;
   sharesReady: boolean;
   reduceOnly: boolean;
   readOnly: boolean;
   errorId: string | undefined;
+  saysId: string;
   labels?: { size: string; share: string };
   places?: Readonly<Record<SizeUnit, number>>;
   onUnit: (unit: SizeUnit) => void;
@@ -53,9 +60,17 @@ export function TicketSize({
     unit === 'share'
       ? (labels?.share ?? e(reduceOnly ? 'Size share reduce' : 'Size share'))
       : (labels?.size ?? t('Size', { asset: unit === 'quote' ? market.quoteAsset : market.baseAsset }));
+  const pressed = keys.unit === 'share' ? share : typedIn === keys.unit ? typed : null;
+  const keysIn = keys.unit === 'quote' ? market.quoteAsset : market.baseAsset;
+  const keyName = (one: string) =>
+    keys.unit === 'share'
+      ? one === '100'
+        ? e('Share all')
+        : e('Share key', { share: one })
+      : `${keys.unit === 'quote' ? '$' : ''}${displayAmount(one)}`;
   return (
     <>
-      <div className="pdt-size" data-unit={unit}>
+      <div className="pdt-size" data-unit={unit} data-default={standing ? '' : undefined}>
         <DecimalInput
           id={id}
           label={labels ? label : t('Size column')}
@@ -69,8 +84,12 @@ export function TicketSize({
           steppers={false}
           data-testid="perps-ticket-size"
           aria-invalid={errorId ? true : undefined}
-          aria-describedby={errorId}
-          onFocus={() => {
+          aria-describedby={errorId ?? (standing ? saysId : undefined)}
+          onMouseUp={({ currentTarget: box }) => {
+            if (standing && box.selectionStart === box.selectionEnd) box.select();
+          }}
+          onFocus={({ currentTarget: box }) => {
+            if (standing) box.select();
             onFocusChange(true);
             if (typedIn !== unit) setHeld({ unit, text: shown[unit] });
           }}
@@ -102,11 +121,11 @@ export function TicketSize({
         <ToggleChips
           className="pdt-shares"
           oneTabStop
-          disabled={!sharesReady}
-          label={e(reduceOnly ? 'Share keys reduce' : 'Share keys')}
-          options={SHARES.map((one) => ({ value: one, label: one === '100' ? e('Share all') : e('Share key', { share: one }) }))}
-          value={SHARES.find((one) => one === share) ?? null}
-          onChange={(next) => (next === null ? undefined : onType('share', next))}
+          disabled={keys.unit === 'share' && !sharesReady}
+          label={keys.unit === 'share' ? e(reduceOnly ? 'Share keys reduce' : 'Share keys') : e('Size keys', { unit: keysIn })}
+          options={keys.amounts.map((one) => ({ value: one, label: keyName(one) }))}
+          value={standing ? null : (keys.amounts.find((one) => one === pressed) ?? null)}
+          onChange={(next) => (next === null ? undefined : onType(keys.unit, next))}
         />
       )}
     </>

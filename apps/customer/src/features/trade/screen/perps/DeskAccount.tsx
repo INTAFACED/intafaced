@@ -7,6 +7,8 @@ import { navigate, useLocation } from '../../../../app/location';
 import { useUnverified } from '../../venue/public-reads';
 import { useAccountHistoryOf } from '../../venue/account-history';
 import { useVenueRead } from '../../venue/shared-read';
+import { saidBy } from '../../venue/last-said';
+import { LastSaidLine } from '../../venue/LastSaidLine';
 import type { VenueUp } from '../../venue-api';
 import { ReadProblem, VENUE_POLL_MS, useVenueApi } from '../../venue/VenueKit';
 import { amountAtStep, moneyAtStep } from '../../venue/own-step';
@@ -127,6 +129,7 @@ export function useAccountHistory(owner: string | null, range: Range) {
 function useSummary(owner: string) {
   const [range, setRange] = useState<AccountRange>('1D');
   const summary = useAccountSummary(owner);
+  const said = saidBy(summary);
   const day = useAccountHistory(owner, 'day');
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
@@ -135,7 +138,7 @@ function useSummary(owner: string) {
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  return { range, setRange, summary, day, ranged, history, ranges, points, today: dayPnl(day.data?.value.pnl ?? null) };
+  return { range, setRange, summary, said, day, ranged, history, ranges, points, today: dayPnl(day.data?.value.pnl ?? null) };
 }
 
 function Summary(props: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
@@ -147,8 +150,8 @@ const missed = (failure: { code?: string } | null) => failure !== null && failur
 function DeskSummary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
   const shown = useBalance();
-  const { range, setRange, summary, day, ranged, history, ranges, points, today } = useSummary(owner);
-  const equity = summary.data?.value ?? null;
+  const { range, setRange, summary, said, day, ranged, history, ranges, points, today } = useSummary(owner);
+  const equity = said.data?.value ?? null;
   const unit = perpUnit(equity?.asset ?? history?.asset ?? '');
   const ratio = dayChangeRatio(day.data?.value ?? null);
   const again = (retry: () => void) => (
@@ -156,10 +159,11 @@ function DeskSummary({ status, owner, figures }: { status: VenueUp; owner: strin
       {t('Try again')}
     </Button>
   );
-  const problem = (read: { failure: typeof summary.failure; reload: () => void }, words: string) => (
+  const problem = (read: { failure: typeof summary.failure; reload: () => void }, words: string, kept = false) => (
     <ReadProblem
       failure={read.failure}
       venueName={status.venue.displayName}
+      kept={kept}
       fallback={
         <p className="ac-note" role="status">
           {words} {again(read.reload)}
@@ -182,7 +186,8 @@ function DeskSummary({ status, owner, figures }: { status: VenueUp; owner: strin
           )}
         </span>
       </p>
-      {problem(summary, t('Summary unavailable'))}
+      {problem(summary, t('Summary unavailable'), said.data !== null)}
+      {said.quiet ? <LastSaidLine of={said.data} /> : null}
       <dl className="ac-rows">
         <div className="ac-row">
           <dt>{t('Today result')}</dt>
@@ -265,8 +270,8 @@ function DeskSummary({ status, owner, figures }: { status: VenueUp; owner: strin
 function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
   const shown = useBalance();
-  const { range, setRange, summary, day, ranged, history, ranges, points } = useSummary(owner);
-  const equity = summary.data?.value ?? null;
+  const { range, setRange, summary, said, day, ranged, history, ranges, points } = useSummary(owner);
+  const equity = said.data?.value ?? null;
   const today = todayChange(day.data?.value.pnl ?? null);
   const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
@@ -309,7 +314,8 @@ function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: stri
         </p>
       )}
       <div className="account-risk">{figures}</div>
-      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
+      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} kept={said.data !== null} />
+      {said.quiet ? <LastSaidLine of={said.data} /> : null}
       <ReadProblem failure={missed(ranged.failure) ? ranged.failure : null} venueName={status.venue.displayName} />
       <div className="account-line">
         <TimeLine
@@ -317,9 +323,7 @@ function PhoneSummary({ status, owner, figures }: { status: VenueUp; owner: stri
           points={points}
           keys={t('Value keys')}
           empty={t('Value empty')}
-          readout={(p) =>
-            t('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) })
-          }
+          readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(moneyAtStep(p.value)), asset, time: timeText(p.at) })}
           marks={{ 'data-testid': 'perps-account-chart' }}
         />
       </div>

@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { intervalMs } from '../../../../shared/chart-intervals';
 import { useChartMoves } from '../../../../shared/chart-moves';
 import { useWhenSet } from '../../../../shared/outside';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { createPortal } from 'react-dom';
-import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import type { Candle, Loadable } from '../../../../data/types';
 import { useSession } from '../../../session';
 import { useDeviceSetting } from '../../../trade';
@@ -43,6 +43,12 @@ import { useStudyDraw } from './useStudyDraw';
 import { chipText, studyValues } from './study-names';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
+import { barsWanted, readPeriod } from './plans';
+import { formatAt } from './math';
+import { CandleProfileDrawn } from './CandleProfile';
+import { CloudShade } from './CloudShade';
+import type { CandleProfile } from './candle-profile';
+import { fractionDigits } from '../../../../data/decimal';
 import { PaneLabels, type PaneLabel } from './PaneLabels';
 import './studies.css';
 
@@ -59,6 +65,7 @@ export interface StudiesBarProps {
   account?: AccountStudies;
   read?: (store: StudyStore) => StudyStore;
   leftOut?: readonly StudyKind[];
+  needsFrom?: (time: number) => void;
   menu?: {
     managing: boolean;
     rows: (studies: readonly StudyMenuRow[], add: () => void) => ReactNode;
@@ -287,6 +294,7 @@ function StudyRow({
       )}
       {controls}
       {body}
+      {def.about ? <span className="st-fact">{word(def.about)}</span> : null}
     </div>
   );
 }
@@ -307,6 +315,7 @@ export function StudiesBar({
   read = asKept,
   menu,
   leftOut,
+  needsFrom,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
@@ -331,6 +340,7 @@ export function StudiesBar({
   const [editing, setEditing] = useState<string | null>(null);
   const [showWindow, setShowWindow] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
+  const [profileRead, setProfileRead] = useState<Record<string, { poc: string; area: string }>>({});
   const feedKey = `${market.symbol}|${interval}`;
   const [feedState, setFeedState] = useState<FeedState>({ key: feedKey, higher: NO_HIGHER });
   const feeds: FeedState | null = feedState.key === feedKey ? feedState : null;
@@ -345,7 +355,7 @@ export function StudiesBar({
       shown.flatMap((s) => {
         if (s.kind !== 'htf-sma') return [];
         const wanted = (ALL_INTERVALS as readonly string[]).includes(s.inputs.interval ?? '') ? (s.inputs.interval as ChartInterval) : null;
-        return wanted !== null && TIMEFRAME_MS[wanted] > TIMEFRAME_MS[interval] ? [{ id: s.id, interval: wanted }] : [];
+        return wanted !== null && intervalMs(wanted) > intervalMs(interval) ? [{ id: s.id, interval: wanted }] : [];
       }),
     [shown, interval],
   );
@@ -369,6 +379,15 @@ export function StudiesBar({
     });
   }, []);
 
+  const step = intervalMs(interval);
+  const wanted = useMemo(() => Math.max(0, ...shown.map((study) => barsWanted(study, step))), [shown, step]);
+  const [first, short] = [bars?.[0]?.t, (bars?.length ?? wanted) < wanted];
+  const missing = useMemo(() => (first !== undefined && short ? { first, wanted } : null), [first, short, wanted]);
+  useWhenSet(missing, () => {
+    const last = bars?.at(-1)?.t;
+    if (last !== undefined) needsFrom?.(last - (wanted - 1) * step);
+  });
+
   const [held] = useState(holdStudies);
   const results = useMemo<Array<{ study: StudyInstance; result: StudyResult }> | null>(() => {
     if (bars === null) return null;
@@ -382,7 +401,7 @@ export function StudiesBar({
       tape: needsTape ? feeds?.tape : undefined,
       funding: needsFunding ? feeds?.funding : undefined,
       percent,
-      replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + TIMEFRAME_MS[interval] : undefined,
+      replayEnd: replaying && bars.length > 0 ? bars[bars.length - 1]!.t + intervalMs(interval) : undefined,
       held,
     };
     return shown.map((study) => ({ study, result: computeStudy(study, ctx) }));
@@ -446,6 +465,15 @@ export function StudiesBar({
   const legend = menu?.legend;
   const keyed = (s: StudyInstance) =>
     legend ? { name: word(studyDef(s.kind).short), params: studyValues(s), keys: legend.keys(menuRow(s)) } : { name: chipText(s, word) };
+  const profiles = shown.filter((s) => s.kind === 'candle-profile' && resultFor(s.id)?.status === 'ready');
+  const keepProfile = (id: string, profile: CandleProfile | null) => {
+    const digits = fractionDigits(market.tickSize);
+    if (profile === null || digits === null) return;
+    const at = (row: number) => formatAt(profile.low + row * profile.step, digits);
+    const [from, to] = profile.area;
+    const next = { poc: at(profile.control + 0.5), area: `${at(from)} to ${at(to + 1)}` };
+    setProfileRead((now) => (now[id]?.poc === next.poc && now[id].area === next.area ? now : { ...now, [id]: next }));
+  };
 
   const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
     const study = store.studies.find((x) => x.id === id);
@@ -453,6 +481,16 @@ export function StudiesBar({
     if (study && legend && pane === 'price' && offered(study) && !shownOn(study, interval))
       return [{ id, ...keyed(study), color: `var(${colourVar(study.color)})`, values: [], off: true }];
     if (!study || result?.status !== 'ready') return [];
+    if (study.kind === 'candle-profile') {
+      const read = pane === 'price' ? profileRead[id] : undefined;
+      const values = read
+        ? [
+            { name: word('POC'), text: read.poc },
+            { name: word('Value area'), text: read.area },
+          ]
+        : [];
+      return read ? [{ id, name: chipText(study, word), color: `var(${colourVar(study.color)})`, values }] : [];
+    }
     const at = cursor ?? lastTime;
     const lines = result.series
       .filter((x) => (x.pane === 'sub' && !layout.onMain.includes(id) ? 'own' : 'price') === pane)
@@ -702,6 +740,24 @@ export function StudiesBar({
           onData={onFeed}
         />
       ))}
+      {host &&
+        profiles.map((s) => (
+          <CandleProfileDrawn
+            key={`${s.id}:${feedKey}`}
+            host={host}
+            bars={held.bars(bars ?? [])}
+            rows={readPeriod(s.inputs.rows) ?? 1}
+            color={s.color}
+            onRead={(profile) => keepProfile(s.id, profile)}
+          />
+        ))}
+      {host &&
+        shown.map((s) => {
+          const result = s.kind === 'ichimoku' ? resultFor(s.id) : null;
+          if (result?.status !== 'ready') return null;
+          const [a, b] = ['a', 'b'].map((line) => result.series.find((one) => one.key === `${s.id}:${line}`)?.points);
+          return a && b ? <CloudShade key={s.id} host={host} a={a} b={b} /> : null;
+        })}
       {needsTape && <TapeFeed key={feedKey} feedKey={feedKey} symbol={market.symbol} onData={onTape} />}
       {needsFunding && <FundingFeedReader key={feedKey} feedKey={feedKey} base={market.base} onData={onFunding} />}
     </section>

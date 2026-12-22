@@ -2,6 +2,8 @@ import { planDrawing, hitTest, type Hit, type Op, type Plan, type View } from '.
 import { chartValue } from '../../../../shared/chart-value';
 import { barIndexAt, barPlaceAt, placeToX, type Drawing } from './model';
 import type { Decimal } from './decimal';
+import { anchoredAverage } from './anchored-vwap';
+import type { Candle } from '../../../../data/types';
 import { boxColours } from '../../../../shared/box-colours';
 
 export interface PrimitiveState {
@@ -10,6 +12,7 @@ export interface PrimitiveState {
   preview: Drawing | null;
   tick: Decimal;
   barTimes: readonly number[];
+  bars: readonly Candle[];
   t(key: string, vars?: Record<string, string>): string;
 }
 
@@ -114,11 +117,12 @@ export class DrawingsPrimitive {
     const state = this.state;
     const series = this.series;
     if (!state || !series) return [];
-    const colours = readTones(this.chart?.chartElement?.());
-    const page = boxColours(this.chart?.chartElement?.())('--lit-page') || 'currentColor';
     const levels = [...state.drawings, ...(state.preview ? [state.preview] : [])].filter(
       (d) => (d.kind === 'horizontal' || d.kind === 'cross') && d.points.length > 0,
     );
+    if (levels.length === 0) return [];
+    const colours = readTones(this.chart?.chartElement?.());
+    const page = boxColours(this.chart?.chartElement?.())('--lit-page') || 'currentColor';
     return levels.flatMap((d) => {
       const price = d.points[0]!.price;
       const value = chartValue(price);
@@ -155,6 +159,8 @@ export class DrawingsPrimitive {
       },
       indexOf: (time) => barIndexAt(state.barTimes, time),
       placeOf: (time) => barPlaceAt(state.barTimes, time),
+      averageFrom: (time) => anchoredAverage(state.bars, state.barTimes, time),
+      yOf: (value) => series.priceToCoordinate(value),
       tick: state.tick,
       t: state.t,
     };
@@ -166,7 +172,7 @@ export class DrawingsPrimitive {
       const state = this.state;
       this.plans = [];
       this.texts = [];
-      if (!state) return;
+      if (!state || (state.drawings.length === 0 && !state.preview)) return;
       const view = this.viewFor(mediaSize.width, mediaSize.height, state);
       if (!view) return;
       const colours = readTones(this.chart?.chartElement?.());
