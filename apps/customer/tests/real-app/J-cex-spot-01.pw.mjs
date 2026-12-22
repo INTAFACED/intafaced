@@ -766,10 +766,7 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
       : `Trading mode: Your own account on ${status.venue.displayName}. Your wallet signs every order, cancel and withdrawal; INTAFACED holds none of your funds.`,
   );
   // The positions tab reads that cash spot holds balances, not positions.
-  await page
-    .getByTestId('venue-bottom')
-    .locator('[role=tab]', { hasText: /^Positions$/ })
-    .click();
+  await page.getByRole('tablist', { name: 'Open orders', exact: true }).getByRole('tab', { name: 'Positions', exact: true }).click();
   await expect(page.getByTestId('venue-positions-na')).toHaveText('Not applicable: cash spot holds balances, not positions');
 });
 
