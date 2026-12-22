@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom';
 import { chartValue } from '../../../../shared/chart-value';
 import { usePreferences } from '../../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../../shared/chart-stage';
-import { clearingTop } from '../../../../shared/chart-overlay';
+import { clearingTop, clearTopOf } from '../../../../shared/chart-overlay';
 import { useChartBinding, useRestart, useSeriesPriceLines } from '../../../../shared/chart-binding';
 import { useChartPart } from '../../../../shared/chart-part';
 import { useSeriesMarkers } from '../../../../shared/series-markers';
 import type { Candle } from '../../../../data/types';
+import { deskFace } from '../../desk-face';
+import { airFor, FULL_CHART } from '../perps/chart-air';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../../charts';
 import {
@@ -16,21 +18,14 @@ import {
   candleColoursIn,
   chartLookOptions,
   mainSeriesLook,
+  showsCountdown,
   type DeskChartMode,
 } from '../../../charts';
 import { SERIES_KIND, mainPoints, seriesOptions } from '../../../charts';
-import {
-  fillMarkers,
-  legendValues,
-  movingAverage,
-  planUpdate,
-  priceFormat,
-  stepOf,
-  toVolumeBar,
-  type FillMark,
-  type Marker,
-} from './chart-data';
+import { fillMarkers, legendValues, movingAverage, planUpdate, priceFormat, toVolumeBar, type FillMark, type Marker } from './chart-data';
+import { onceEveryLineHasItsCandles, showKeptView, viewIntoThePast } from './kept-view';
 import { boxColours } from '../../../../shared/box-colours';
+import { openOf } from '../../../../shared/chart-intervals';
 import { PRICE_AXIS_TYPE, tickClearance } from '../../../charts';
 import { viewKeys } from '../../../charts';
 import { clockTime, dayDate, monthShort, stamp, yearOf, type Zone as ShownZone } from '../../../../shared/time';
@@ -98,12 +93,17 @@ function seriesColours(mode: DeskChartMode, c: Colors, own: string | null): Reco
 }
 
 export interface ChartOrderLine {
+  order?: string;
   price: string;
   side: 'buy' | 'sell';
   title?: string;
   tone?: 'up' | 'down' | 'neutral';
   dashed?: boolean;
-  entry?: { side: string; size: string; result: string };
+  entry?: { side: string; size: string; result: string; words?: string };
+  kind?: 'entry' | 'stop' | 'target' | 'liquidation';
+  size?: string;
+  of?: string;
+  full?: string;
   axisOnly?: boolean;
 }
 
@@ -135,6 +135,7 @@ export interface PriceChartProps {
   volumeAt?: HTMLElement | null;
   showVolume?: boolean;
   bare?: boolean;
+  onDesk?: boolean;
   opensAt?: number;
   behind?: boolean;
   stopsAtFirst?: boolean;
@@ -158,13 +159,10 @@ const MA_PERIODS = [5, 10, 20] as const;
 const VOLUME_OVER = { priceScaleId: 'volume' };
 const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
 const RIGHT_OFFSET = 6;
-
-function clearTopOf(el: HTMLElement | null): number {
-  if (!el) return 0;
-  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
-  if (!value.endsWith('rem')) return 0;
-  return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
-}
+const RIGHT_ROOM_PX = 44;
+const SCALE_TYPE = 11.5;
+const SCALE_TICKS = 3;
+const SCALE_ROOM_PX = 80;
 
 interface Zone {
   language: string;
@@ -202,6 +200,7 @@ export function PriceChart({
   volumeAt,
   showVolume = true,
   bare = false,
+  onDesk = false,
   opensAt,
   behind = false,
   stopsAtFirst = false,
@@ -217,6 +216,8 @@ export function PriceChart({
   const lines = useRef<unknown[]>([]);
   const shown = useRef<readonly Candle[] | null>(null);
   const fittedFor = useRef<string | null>(null);
+  const spacedByTrader = useRef(false);
+  const scaledFor = useRef(symbol);
   const latest = useRef(candles);
   latest.current = candles;
   const handHost = useRef(onHost);
@@ -228,8 +229,9 @@ export function PriceChart({
   const formatTime = (seconds: number) => stamp(seconds * 1000, shownZoneOf(timeZone));
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
-  const opening = useRef({ bare, opensAt });
-  opening.current = { bare, opensAt };
+  const opening = useRef({ bare, opensAt, onDesk });
+  opening.current = { bare, opensAt, onDesk };
+  const drawsOwnTags = () => opening.current.bare && opening.current.onDesk;
 
   const [follow] = useState(() => ({
     move: (param: CrosshairParam) => setHover(param.time ?? null),
@@ -247,25 +249,30 @@ export function PriceChart({
   const buildChart = (lib: Engine, element: HTMLElement) => {
     const c = readColors(element);
     if (hasEmptyColour(c)) return;
+    const tagged = drawsOwnTags();
     const api = lib.createChart(element, {
       autoSize: true,
       layout: {
         background: { type: 'solid', color: c.bg },
-        textColor: c.text,
+        textColor: tagged ? boxColours(element)('--lit-text-3') : c.text,
         fontFamily: getComputedStyle(element).fontFamily,
-        fontSize: PRICE_AXIS_TYPE,
+        fontSize: tagged ? SCALE_TYPE : PRICE_AXIS_TYPE,
         attributionLogo: true,
         panes: { separatorColor: c.line, separatorHoverColor: c.line, enableResize: false },
       },
       grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-      rightPriceScale: { borderVisible: false, entireTextOnly: true },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, ...(tagged ? { tickMarkDensity: SCALE_TICKS } : {}) },
       localization: { timeFormatter: (seconds: number) => axisTime(seconds, zone.current) },
       timeScale: {
         borderVisible: false,
         timeVisible: true,
+        ...(tagged ? { allowBoldLabels: false } : {}),
         secondsVisible: false,
         ensureEdgeTickMarksVisible: true,
         rightOffset: RIGHT_OFFSET,
+        ...(opening.current.onDesk
+          ? { rightOffsetPixels: tagged ? airFor(element.clientWidth - SCALE_ROOM_PX, FULL_CHART) : RIGHT_ROOM_PX }
+          : {}),
         tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
       },
       crosshair: { mode: 0 },
@@ -312,11 +319,17 @@ export function PriceChart({
     averages.current = [];
     lines.current = [];
     shown.current = null;
+    fittedFor.current = null;
+    spacedByTrader.current = false;
   };
-  const loadChart = () => import('../../vendor/lightweight-charts.standalone.production.js');
+  const loadChart = () =>
+    Promise.all([import('../../vendor/lightweight-charts.standalone.production.js'), opening.current.onDesk ? deskFace() : null]);
   const binding = { load: loadChart, engine: engineOf, ready: () => true, admit: () => true, restyle: () => {} };
   useChartBinding<Engine, ChartApiLike>(host, { ...binding, build: buildChart, teardown: dropChart }, 0, 0);
 
+  const look = useContext(ChartLookContext);
+  const countsDown = useRef(false);
+  countsDown.current = showsCountdown(look);
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
   const seriesScene = useRestart([mode, tickSize, language, symbol, upColor, accessibleColours]);
@@ -327,6 +340,11 @@ export function PriceChart({
       const c = readColors(host.current);
       main.current = null;
       if (replaced) api.removeSeries(replaced);
+      if (scaledFor.current !== symbol) {
+        api.applyOptions({ rightPriceScale: { autoScale: true } });
+        for (const drawnForTheLastMarket of [volume.current, ...averages.current]) drawnForTheLastMarket?.setData([]);
+      }
+      scaledFor.current = symbol;
       lines.current = [];
       shown.current = null;
       const format = priceFormat(tickSize, language);
@@ -336,6 +354,7 @@ export function PriceChart({
         PRICE_AXIS_TYPE,
         (price) => own?.priceFormatter().format(price) ?? format.formatter(price),
         (tickmarksFormatter) => own?.applyOptions({ priceFormat: { tickmarksFormatter } }),
+        () => countsDown.current,
       );
       const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
@@ -343,7 +362,7 @@ export function PriceChart({
         priceFormat: clearOfTags,
         autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
       });
-      own.attachPrimitive(clearance.primitive);
+      if (!drawsOwnTags()) own.attachPrimitive(clearance.primitive);
       averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
       if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
       setReady((n) => n + 1);
@@ -352,7 +371,6 @@ export function PriceChart({
     erase: () => {},
   });
 
-  const look = useContext(ChartLookContext);
   const { up: otherUp, down: otherDown } = look.candleColours.other;
   const columnPair = mode === 'columns' ? `${otherUp}:${otherDown}:${accessibleColours}` : '';
   const fedPair = useRef(columnPair);
@@ -373,16 +391,22 @@ export function PriceChart({
       };
       const pair = mode === 'columns' ? candleColoursIn(columnLook, boxColours(host.current), accessibleColours).other : c;
       if (plan.kind === 'reset') {
+        const past = fittedFor.current === resetKey ? null : viewIntoThePast(chart.current?.timeScale(), shown.current);
         series.setData(mainPoints(mode, candles, 0, pair));
         vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
         averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
         if (fittedFor.current !== resetKey) {
           const time = chart.current?.timeScale();
           const { opensAt } = opening.current;
-          if (opensAt !== undefined) {
-            time?.applyOptions({ barSpacing: opensAt });
-            time?.scrollToRealTime();
+          if (time && opensAt !== undefined) {
+            const spacing = spacedByTrader.current ? undefined : opensAt;
+            if (spacing !== undefined) time.applyOptions({ barSpacing: spacing });
+            const on = chart.current;
+            onceEveryLineHasItsCandles(() => {
+              if (chart.current === on) showKeptView(time, past, candles, spacing);
+            });
           } else time?.fitContent();
+          spacedByTrader.current = opensAt !== undefined;
           fittedFor.current = resetKey;
         }
       } else {
@@ -405,17 +429,20 @@ export function PriceChart({
     lines,
     () => {
       const c = readColors(host.current);
+      const ink = onDesk ? boxColours(host.current)('--lit-on-accent') : '';
       return orderLines.map((order) => ({
         price: chartValue(order.price),
         color: order.tone === 'neutral' ? c.text : (order.tone ?? (order.side === 'buy' ? 'up' : 'down')) === 'up' ? c.up : c.down,
         lineWidth: 1,
         lineStyle: order.dashed === false ? 0 : 2,
-        axisLabelVisible: true,
+        axisLabelVisible: !drawsOwnTags(),
+        lineVisible: !drawsOwnTags(),
+        ...(ink && order.tone !== 'neutral' ? { axisLabelTextColor: ink } : {}),
         ...(order.axisOnly ? { axisLabelColor: boxColours(host.current)('--lit-solid-bg-raised'), axisLabelTextColor: c.accent } : {}),
         title: order.axisOnly ? '' : (order.title ?? (order.side === 'buy' ? labels.buy : labels.sell)),
       }));
     },
-    useRestart([orderLines, ready, labels.buy, labels.sell]),
+    useRestart([orderLines, ready, labels.buy, labels.sell, onDesk]),
   );
 
   useSeriesMarkers(
@@ -426,7 +453,7 @@ export function PriceChart({
       return fillMarkers(
         fills,
         candles,
-        stepOf(interval),
+        (at) => openOf(interval, at),
         { up: c.up, down: c.down },
         { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
       );
@@ -438,6 +465,17 @@ export function PriceChart({
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
   const lookOptions = chartLookOptions(look, gridLines);
   useChartOptionsInPlace(chart, ready > 0, { timeScale: { fixLeftEdge: stopsAtFirst } }, String(stopsAtFirst));
+  useChartOptionsInPlace(
+    chart,
+    ready > 0 && onDesk,
+    () => {
+      const colour = boxColours(host.current);
+      const labelBackgroundColor = colour('--lit-solid-bg-raised');
+      const line = drawsOwnTags() ? { labelVisible: false, style: 2, color: colour('--pc-crosshair') } : {};
+      return { crosshair: { vertLine: { labelBackgroundColor, ...line }, horzLine: { labelBackgroundColor, ...line } } };
+    },
+    String(ready > 0),
+  );
   useChartOptionsInPlace(
     chart,
     ready > 0,
@@ -461,6 +499,7 @@ export function PriceChart({
           : seriesColours(mode, (mode === 'bars' && !own) || mode === 'columns' ? { ...c, ...parts.other } : c, own)),
         ...mainSeriesLook(look, symbol, candleShaped(mode) ? { up: c.up, down: c.down, parts } : null),
         ...(behind ? { lastValueVisible: false, title: '' } : {}),
+        ...(drawsOwnTags() ? { lastValueVisible: false, priceLineVisible: false, title: '' } : {}),
       };
     },
     JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours, behind]),

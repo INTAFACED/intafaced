@@ -389,6 +389,7 @@ test(`${J} #5 sends the same client id with a different price: refused with a ty
   };
   // The person names the order themselves, in the ticket's client order id field (cex-spot-order-entry-023).
   const ownId = `js2-${randomBytes(4).toString('hex')}`;
+  await form.getByRole('button', { name: /^More order options/ }).click();
   const ownField = form.getByRole('textbox', { name: 'Your client order id (optional)', exact: true });
   await ownField.fill(ownId);
   // The first order under that id: placed, signed once, open on the venue.
@@ -410,7 +411,9 @@ test(`${J} #5 sends the same client id with a different price: refused with a ty
   const open = await venueOpen(owner);
   // The same client id with a different price.
   const other = '9';
-  await expect(ownField).toHaveValue(ownId);
+  // The ticket empties once the venue has taken the order, so the person types the same id again.
+  await expect(ownField).toHaveValue('');
+  await ownField.fill(ownId);
   const refusedAnswer = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST',
   );

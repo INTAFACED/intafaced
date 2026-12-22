@@ -1,0 +1,184 @@
+/* A position's own keys on the desk: Stop to entry, Exit orders and Flip, then the percent, Close and Half. */
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier] .lt-table td {
+  --pd-key-h: 1.5rem;
+  & .pd-row-key {
+    box-sizing: border-box;
+    block-size: var(--pd-key-h);
+    min-block-size: 0;
+    min-inline-size: 5.25rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background-color: transparent;
+    box-shadow: none;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-label-size);
+    font-weight: 520;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      color 80ms linear,
+      background-color 80ms linear;
+  }
+  & .pd-entry-key {
+    min-inline-size: 6.25rem;
+  }
+  & .pd-flip-key {
+    min-inline-size: 2.75rem;
+    margin-inline-start: 0.5rem;
+  }
+  & .pd-row-key:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
+    background-color: var(--ds-summit-highlight);
+    color: var(--ds-summit-text);
+  }
+  & [data-testid='venue-close'] {
+    display: grid;
+    grid-template-columns: 3.375rem minmax(6.625rem, max-content) minmax(3.875rem, max-content);
+    align-items: center;
+    justify-content: end;
+    gap: 0 0.375rem;
+  }
+  & .pd-hold {
+    display: grid;
+  }
+  & .pd-hold-key {
+    --pd-hold-track: color-mix(in srgb, var(--ds-summit-secondary) 45%, transparent);
+    --pd-hold-ink: var(--lit-error-text);
+    min-inline-size: 0;
+    background-color: var(--ds-summit-field);
+    background-image: none;
+    color: var(--ds-summit-text);
+  }
+  & .pd-hold-key:is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
+    background-color: color-mix(in srgb, var(--ds-summit-highlight), var(--ds-summit-field));
+  }
+  & .pd-hold-key[data-hold='can'] {
+    background-image:
+      linear-gradient(var(--pd-hold-ink), var(--pd-hold-ink)),
+      linear-gradient(color-mix(in srgb, var(--pd-hold-ink) 18%, transparent), color-mix(in srgb, var(--pd-hold-ink) 18%, transparent)),
+      linear-gradient(var(--pd-hold-track), var(--pd-hold-track));
+    background-repeat: no-repeat;
+    background-position:
+      left bottom,
+      left top,
+      left bottom;
+    background-size:
+      0% 0.125rem,
+      0% 100%,
+      100% 0.125rem;
+  }
+  & .pd-hold-key[data-holding] {
+    background-size:
+      100% 0.125rem,
+      100% 100%,
+      100% 0.125rem;
+    transition: background-size 650ms linear;
+  }
+  & .pd-hold-key[data-hold='review']:not(:disabled) .pd-hold-words::after {
+    content: '…';
+    content: '…' / '';
+  }
+  & .pd-percent {
+    position: relative;
+    display: block;
+    inline-size: 3.375rem;
+  }
+  & .pd-percent > span {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0.5rem;
+    display: grid;
+    align-items: center;
+    color: var(--ds-summit-secondary);
+    font-size: var(--lit-type-label-size);
+    pointer-events: none;
+  }
+  & .pd-percent input {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    block-size: var(--pd-key-h);
+    min-block-size: 0;
+    padding: 0 1.25rem 0 0.4375rem;
+    border-radius: 0.25rem;
+    font-size: var(--lit-type-label-size);
+    font-weight: 520;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  & .pd-percent .lt-field > :not(input) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & .pd-hold-key[data-holding] {
+      transition: none;
+      background-size:
+        0% 0.125rem,
+        100% 100%,
+        100% 0.125rem;
+    }
+  }
+}
+/* One line for all of it: taller keys, and room between the three that change the position and the pair that closes it. */
+:root[data-product] .pd[data-summit-surface] .pd-room .pd-slot .pd-blotter [data-tier='one'] .lt-table td {
+  --pd-key-h: 1.75rem;
+  &[data-cell='keys'] {
+    padding-inline-end: 1.125rem;
+    & > bdi {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+  }
+}
+
+/* What a key says over itself: what a press and a hold do, how the hold goes, and what came of it. */
+.pd-held-said {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0.75rem;
+}
+.pd-key-hint {
+  position: fixed;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  max-inline-size: min(20rem, 100vw - 1rem);
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--ds-summit-rim);
+  border-radius: 0.375rem;
+  background: var(--ds-summit-glass);
+  color: var(--ds-summit-text);
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
+  line-height: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  white-space: normal;
+  &:popover-open {
+    display: grid;
+    gap: 0.25rem;
+  }
+  &:not(:has(button)) {
+    pointer-events: none;
+  }
+  & p {
+    margin: 0;
+  }
+  & .pd-key-hint-quiet {
+    color: var(--ds-summit-secondary);
+  }
+  & button {
+    justify-self: start;
+    min-block-size: 1.5rem;
+    margin-block-start: 0.125rem;
+  }
+  &[data-tone='warn'] {
+    border-color: color-mix(in srgb, var(--ds-summit-link-amber) 55%, var(--ds-summit-rim));
+  }
+}

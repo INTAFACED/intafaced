@@ -568,6 +568,11 @@ export interface UserVenueOrder {
   readonly reduceOnly: boolean;
   readonly trigger?: UserVenueOrderTrigger | null;
   readonly parentClientOrderId?: string | null;
+  /**
+   * External: An exit the venue holds behind an entry that still rests: it reads as open and closes nothing until that entry has
+   * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
+   */
+  readonly waitsForEntry?: boolean;
   readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   readonly origin?: VenueOrderOrigin;
   readonly originRef?: string | null;
@@ -965,6 +970,12 @@ export interface UserVenueListing {
   readonly name: string;
 }
 
+/** The words the venue itself publishes for a market: the name it shows, and what people also call it. */
+export interface UserVenueMarketNames {
+  readonly display: string | null;
+  readonly words: readonly string[];
+}
+
 export interface UserVenueFeed {
   readonly state: 'live' | 'stale';
   readonly lastOracleUpdateAt: Date;
@@ -1135,6 +1146,7 @@ export interface UserVenueMarket {
   readonly zone?: 'higher_risk' | null;
   readonly zoneOrderCap?: Amount | null;
   readonly assetClass?: 'crypto' | 'equity' | null;
+  readonly names?: UserVenueMarketNames;
 }
 
 export interface VenueFundingRow {
@@ -1182,6 +1194,16 @@ export interface VenueBookListener {
 
 export interface VenueTradesListener {
   readonly onTrades: (prints: readonly VenuePrint[]) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
+export interface VenueMarksUpdate {
+  readonly whole: boolean;
+  readonly marks: readonly { readonly symbol: string; readonly mark: Amount }[];
+}
+
+export interface VenueMarksListener {
+  readonly onMarks: (update: AsOf<VenueMarksUpdate>) => void;
   readonly onRefusal: (refusal: VenueRefusal) => void;
 }
 
@@ -1288,6 +1310,11 @@ export interface VenueOrderPreview {
   readonly rates?: VenueFeeRates;
   readonly fill: MaybeKnown<VenuePreviewFill>;
   readonly refusal?: VenueRefusal | null;
+  /**
+   * External: Set for an entry that waits for its trigger: every other figure here is what the order would cost and lock at its own
+   * price when it fires, and `holds` is what the venue sets aside for it until then, not known where the venue doesn't say.
+   */
+  readonly atTrigger?: { readonly holds: MaybeKnown<Amount> };
   readonly perpetual: {
     readonly leverageBps: number;
     readonly marginMode: VenueMarginMode;
@@ -1310,6 +1337,16 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly namedAgentsOnMain?: number;
   readonly agentPermissionReach?: AgentPermissionReach;
   readonly ordersPerAction?: number;
+  /**
+   * External: The venue takes an entry and its take profit and stop loss as one signed action and holds the exits itself
+   * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
+   */
+  readonly exitsWithEntry?: boolean;
+  /**
+   * External: The venue holds an order that opens or grows a perpetual position once its mark price reaches a trigger (Hyperliquid:
+   * "Stop Market", "Stop Limit", "Take Market" and "Take Limit" orders, `t.trigger` with `r: false`). Read through `takesTriggerEntry`.
+   */
+  readonly entersOnTrigger?: boolean;
   readonly amendsInPlace?: boolean;
   readonly replacesCarryBuilderFee?: boolean;
   readonly movesTriggersInPlace?: boolean;
@@ -1453,6 +1490,8 @@ export interface UserVenue {
   trades?(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>>;
 
   watchTrades?(symbol: string, listener: VenueTradesListener): () => void;
+
+  watchMarks?(listener: VenueMarksListener): () => void;
 
   candles?(
     symbol: string,
