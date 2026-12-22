@@ -76,6 +76,14 @@ export const accountModeCopy = defineCopy('trade.account-mode', {
     'Spot holds {free} USDC, too little for this buy’s {lock} USDC, and perps holds {perps} USDC free, so there isn’t enough to move. Nothing is bought.',
   spotShortFund: 'Move to your trading account',
   spotShortSign: 'Sign the move of {needed} USDC',
+  spotMoveTitle: 'Move USDC from perps to spot',
+  spotMoveMeans:
+    'Your own USDC changes sides and nothing is bought. What leaves perps no longer counts as margin for the positions you hold there.',
+  spotMoveAmount: 'You move',
+  spotMoveLeft: 'Left free in perps',
+  spotMoveSpot: 'Free in spot after',
+  spotMoveConfirm: 'Confirm move',
+  spotMoveUnread: '{venue} didn’t give your spot and perps balances, so there is nothing to confirm. Nothing was signed.',
   spotShortLanded: 'The move landed: spot now holds {free} USDC. Review the buy.',
   spotShortUnknown: 'Account mode not known at {venue}, so this buy can’t be paid from perps money. Nothing is signed or sent.',
 });

@@ -29,10 +29,17 @@ for (const [who, saved, chart] of [
 
     let answer;
     const answered = new Promise((done) => (answer = done));
+    let drawChart;
+    const chartMayDraw = new Promise((done) => (drawChart = done));
     await page.route(/\/api\/v1\/venue\/(status|markets)(\?|$)/, async (route) => {
       await answered;
       await route.fallback();
     });
+    await page.route(/\/api\/v1\/venue\/candles(\?|$)/, async (route) => {
+      await chartMayDraw;
+      await route.fallback();
+    });
+    await page.goto('about:blank');
     const asked = [];
     page.on('request', (r) => asked.push(new URL(r.url())));
     const named = (name) => asked.filter((u) => u.pathname.endsWith(`/venue/${name}`)).map((u) => u.search);
@@ -50,8 +57,10 @@ for (const [who, saved, chart] of [
     answer();
     await expect(page.getByTestId('perps-ticket')).toBeVisible();
     expect(beforeAnswers, 'one status read serves everyone who waits for it').toBe(1);
+    await expect(page.getByTestId('perps-chart').getByTestId('perps-chart-interval').first()).toBeVisible();
+    expect(named('candles'), 'the chart on the page waits for the candles asked for early').toEqual([chart]);
+    drawChart();
     await expect(canvas(page)).toBeVisible();
-    expect(named('candles'), 'the candles asked for early are the ones drawn').toHaveLength(1);
   });
 
 test('desk at 1440x900: reached from another screen, it asks for its status, markets and last chart together', async ({ page }) => {
