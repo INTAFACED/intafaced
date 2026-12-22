@@ -20,9 +20,9 @@
   color: transparent;
 }
 .finder-marks u {
-  text-decoration: underline 2px var(--ds-summit-link-amber, var(--app-warn));
+  text-decoration: underline calc(2 * var(--app-hairline)) var(--app-warn);
   text-decoration-skip-ink: none;
-  text-underline-offset: 3px;
+  text-underline-offset: calc(3 * var(--app-hairline));
 }
 
 .finder-say__more {
@@ -49,7 +49,7 @@
 .finder-trade__facts > span {
   display: grid;
   align-content: center;
-  min-block-size: 60px;
+  min-block-size: calc(15 * var(--app-sp-1));
   padding-inline: var(--app-sp-3);
 }
 .finder-trade__facts > span:first-child {
@@ -76,11 +76,11 @@
 }
 .finder-trade__track {
   position: relative;
-  block-size: 10px;
+  block-size: calc(10 * var(--app-hairline));
 }
 .finder-trade__track > span {
   position: absolute;
-  inset-block: 3.5px;
+  inset-block: calc(3.5 * var(--app-hairline));
   opacity: 0.65;
 }
 .finder-trade__risked {
@@ -91,8 +91,8 @@
 }
 .finder-trade__track > .finder-trade__tick {
   inset-block: 0;
-  inline-size: 2px;
-  translate: -1px 0;
+  inline-size: calc(2 * var(--app-hairline));
+  translate: calc(-1 * var(--app-hairline)) 0;
   background: var(--app-text-1);
   opacity: 1;
 }
@@ -108,4 +108,41 @@
   .finder-trade__facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.finder-means b {
+  color: var(--app-text-1);
+  font-weight: var(--app-w-head);
+}
+.finder-results:has(> .finder-word) > :not(.finder-word) {
+  display: none;
+}
+.finder-word {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-4);
+  max-inline-size: calc(110 * var(--app-sp-1));
+}
+.finder-word p {
+  margin: 0;
+}
+.finder-word__line {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  overflow-wrap: anywhere;
+}
+.finder-word__line u {
+  text-underline-offset: calc(3 * var(--app-hairline));
+}
+.finder-word__note,
+.finder-word__problem {
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.finder-word__problem {
+  color: var(--app-down);
+}
+.finder-word__problem:empty {
+  display: none;
 }

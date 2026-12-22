@@ -10,7 +10,7 @@ const READ_GAP_MS = 1_500;
 
 export type StepState = 'none' | 'waiting' | 'doing' | 'checking' | 'done' | 'unknown' | Exclude<Placed, string>;
 export type StepName = 'close' | 'stop' | 'old' | 'target';
-export const STEP_ORDER: readonly StepName[] = ['close', 'stop', 'old', 'target'];
+const STEP_ORDER: readonly StepName[] = ['close', 'stop', 'old', 'target'];
 
 export interface Stands {
   readonly size: string;

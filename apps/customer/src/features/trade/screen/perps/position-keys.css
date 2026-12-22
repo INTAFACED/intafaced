@@ -158,10 +158,20 @@
   }
 }
 @container blotter (50rem <= width < 81.375rem) {
-  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] {
+  .pd[data-summit-surface]
+    .pd-blotter
+    [data-testid='venue-positions']
+    .lt-table-scroll
+    .lt-table
+    tbody
+    td:is([data-cell='keys'], [data-cell='actions']) {
+    justify-self: stretch;
+  }
+  .pd[data-summit-surface] .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='actions'] > bdi {
     position: sticky;
     inset-inline-end: 0.75rem;
-    justify-self: end;
+    inline-size: max-content;
+    margin-inline-start: auto;
   }
   .pd[data-summit-surface]
     .pd-blotter
