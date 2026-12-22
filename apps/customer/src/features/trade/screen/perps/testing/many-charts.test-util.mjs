@@ -105,10 +105,13 @@ const PARTS = {
   readout: '[data-testid="pc-legend"] > span',
   'volume label': '.volume-line .volume-head',
   'volume key': '.volume-fold',
-  'edge tag': '.off-range-line',
-  'order tag': '.lt-chart-mark',
+  'edge tag': '.chart-tag:is([data-at="above"], [data-at="below"], [data-at="more"])',
+  'order tag': '.chart-tag:is([data-at="view"], [data-at="draft"]), .chart-guest',
+  'order ticks': '.chart-tag[data-at="edge"]',
+  'left label': '.lt-chart-mark:not(.chart-guest)',
+  'last tag': '.chart-last',
   'price bell': '.price-bell',
-  countdown: '.candle-countdown',
+  countdown: '.chart-last-clock',
   'library mark': '#tv-attr-logo',
   'older note': '.older-note',
   'range row': '.chart-footer > .chart-timeframes',
@@ -116,13 +119,12 @@ const PARTS = {
   'price axis': '[data-testid="pc-host"] tr:first-child > td:last-child',
   'time axis': '[data-testid="pc-host"] tr:last-child > td:nth-child(2)',
 };
-const ALWAYS = ['name', 'last price', 'price axis', 'time axis'];
-const ON_THE_PRICE_AXIS = ['countdown'];
-const LABEL_PX = 18;
+const ALWAYS = ['name', 'last price', 'time axis'];
+const ON_THE_PRICE_AXIS = ['countdown', 'last tag', 'order tag'];
 
 export function readCharts(page) {
   return page.getByTestId('venue-chart').evaluateAll(
-    (mains, { PARTS, ALWAYS, ON_THE_PRICE_AXIS, LABEL_PX }) =>
+    (mains, { PARTS, ALWAYS, ON_THE_PRICE_AXIS }) =>
       mains.map((main) => {
         const panel = main.closest('.chart-panel');
         const shownBox = (el) => {
@@ -174,17 +176,7 @@ export function readCharts(page) {
           const { price, title, axisLabelVisible, lineVisible } = line.options();
           return { price, title, labelled: axisLabelVisible, drawn: lineVisible, y: series.priceToCoordinate(price) };
         });
-        const small = !seen.some((one) => one.part === 'Long or Short key');
-        const last = series?.lastValueData(true);
-        const rows = [
-          ...(last && !last.noData ? [{ title: 'last price', y: series.priceToCoordinate(last.price) }] : []),
-          ...marks.filter((mark) => mark.labelled),
-        ].sort((a, b) => a.y - b.y);
-        if (small)
-          for (const [i, row] of rows.slice(1).entries())
-            if (row.y - rows[i].y < LABEL_PX - 0.5)
-              faults.push(`axis mark ${rows[i].title} at ${rows[i].y} covers ${row.title} at ${row.y}`);
-        for (const mark of small ? marks : [])
+        for (const mark of marks)
           if (mark.drawn && (mark.y < 0 || mark.y > height))
             faults.push(`${mark.title} is drawn beyond the view at ${mark.y} of ${height}`);
         return {
@@ -193,9 +185,10 @@ export function readCharts(page) {
           parts: [...new Set(seen.map((one) => one.part))],
           candles: Math.round(height),
           marks: marks.map(({ title, labelled, drawn }) => `${title}:${labelled ? 'label' : drawn ? 'line' : 'out'}`),
+          named: [...panel.querySelectorAll('.chart-tag')].map((el) => el.innerText.replace(/\s+/g, ' ').trim()),
           faults,
         };
       }),
-    { PARTS, ALWAYS, ON_THE_PRICE_AXIS, LABEL_PX },
+    { PARTS, ALWAYS, ON_THE_PRICE_AXIS },
   );
 }
