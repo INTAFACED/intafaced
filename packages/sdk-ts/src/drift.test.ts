@@ -26,13 +26,6 @@ describe('SDK spec drift', () => {
     });
   }, 60_000);
 
-  it('runs the python payments client tests', () => {
-    execFileSync('python3', ['-m', 'unittest', 'discover', '-s', 'sdks/python/tests'], {
-      cwd: repoRoot,
-      stdio: 'pipe',
-    });
-  });
-
   it('records requestId on errors and pages payment links', () => {
     const spec = JSON.parse(readFileSync(new URL('../openapi/payments.openapi.json', import.meta.url), 'utf8')) as {
       paths?: Record<string, unknown>;

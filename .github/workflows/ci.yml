@@ -27,9 +27,7 @@ on:
       - '**'
       - '**/AGENTS.md'
       - '**/CLAUDE.md'
-      - '**/AGENT_PROTOCOL.md'
       - '**/SKILL.md'
-      - 'tooling/agent-protocol/**'
       - '.agents/**'
       - '.cursor/rules/**'
   workflow_dispatch:
@@ -107,7 +105,7 @@ jobs:
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       # fetch-depth: 0 — full history with `origin/main`: the gates compare against main and the merge base (dead-code,
-      # truth-check, lint-ratchet). Every commit and tree, but only the files the checkout needs: an older file a gate
+      # lint-ratchet). Every commit and tree, but only the files the checkout needs: an older file a gate
       # reads (`git show <base>:<path>`, a rename's other side) is fetched when read. Main's whole history is a 464 MiB
       # pack, 20 of this job's 21 s of checkout on main run 48201293167 (project-state#4566).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
