@@ -2,7 +2,7 @@
  * A journey file's `// World:` line: which parts of the one shared test world the file changes. The journeys read it to
  * put the world back between files (world-restore.mjs), and the CI scan (tooling/scripts/journey-world.mjs) reads it from
  * here to hold each file to what it does. The harness owns the line's meaning and the scan depends on it, never the
- * reverse, so a change to the scan reaches no journey (docs/runbooks/harness-rewrite-plan.md, piece 2). Failure it
+ * reverse, so a change to the scan reaches no journey. Failure it
  * prevents: world-restore.mjs imported the scan, so every journey step rested on it, and one small scan change
  * (#7272) kept 508 steps from counting until it was read.
  */

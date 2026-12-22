@@ -24,7 +24,6 @@ const ROOM = {
   agents: 'Navigator',
   notify: 'Notifications',
   market: 'Markets',
-  execution: 'Trade tools',
   quant: 'Trade tools',
   support: 'Support',
   tax: 'Tax',

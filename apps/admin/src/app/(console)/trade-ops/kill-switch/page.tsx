@@ -14,15 +14,22 @@ import { readConsoleStatus } from '@/lib/console-status';
 import { moduleKillBlockedReason } from '@/lib/desk/module-kill-model';
 import { isModuleEnabled } from '@/lib/modules';
 import { readPauseDesk } from '@/lib/trade-ops/copy-bots-pauses-calls';
+import { readHaltDesk } from '@/lib/trade-ops/quant-halts-calls';
 import { CopyBotsPauseDesk } from '@/components/trade-ops/copy-bots-pause-desk';
-import { KillSwitchTabs } from '@/components/trade-ops/kill-switch-tabs';
+import { QuantHaltDesk } from '@/components/trade-ops/quant-halt-desk';
+import { KillSwitchTabs, type KillSwitchTab } from '@/components/trade-ops/kill-switch-tabs';
 
 export const dynamic = 'force-dynamic';
 
 export default async function KillSwitchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { session, config } = await requireFounderPage();
-  const tab = (await searchParams).tab === 'copy-bots' ? 'copy-bots' : 'trade';
-  const [plane, pauses] = await Promise.all([readKillSwitches(), readPauseDesk({ session, config })]);
+  const asked = (await searchParams).tab;
+  const tab: KillSwitchTab = asked === 'copy-bots' || asked === 'strategies' ? asked : 'trade';
+  const [plane, pauses, halts] = await Promise.all([
+    readKillSwitches(),
+    readPauseDesk({ session, config }),
+    readHaltDesk({ session, config }),
+  ]);
   const snapshot = killStateOutcome(plane);
   const writesBlocked = isModuleEnabled('killswitches')
     ? moduleKillBlockedReason(readConsoleStatus())
@@ -32,7 +39,7 @@ export default async function KillSwitchPage({ searchParams }: { searchParams: P
   return (
     <DeskPage
       title="Kill switch"
-      description="Stop new trade orders for the whole module, or pause copy and bots by lead, bot type or symbol, and bring them back. Two people are needed for every change."
+      description="Stop new trade orders for the whole module, pause copy and bots by lead, bot type or symbol, or halt live strategies, and bring them back. Two people are needed for every change, except to halt one strategy."
       asOf={snapshot.asOf}
       state={snapshot.kind === 'ok' ? 'live' : snapshot.kind === 'unknown' ? 'unknown' : 'refused'}
       stateReason={snapshot.kind === 'ok' ? undefined : snapshot.kind === 'unknown' ? snapshot.message : snapshot.code}
@@ -40,6 +47,7 @@ export default async function KillSwitchPage({ searchParams }: { searchParams: P
       <KillSwitchTabs
         initialTab={tab}
         copyBots={<CopyBotsPauseDesk initial={pauses} userId={session.userId} />}
+        strategies={<QuantHaltDesk initial={halts} userId={session.userId} />}
         trade={
           <div className="flex flex-col gap-6">
             <PageSection title="Trade module">

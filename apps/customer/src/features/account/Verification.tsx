@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   ChooseField,
   Col,
@@ -18,7 +18,9 @@ import {
   Skel,
   StatusWord,
   TextField,
+  useAppProduct,
 } from '@intafaced/ui/app';
+import { VerificationDesk } from './desk/VerificationDesk';
 import '@intafaced/ui/app/parts-account.css';
 import { AppScope } from '../../shared/app-system';
 import { useSession } from '../session';
@@ -81,6 +83,7 @@ const emptyJournal: VerificationJournal = { records: [], failed: false };
 
 export function Verification() {
   const { api, userId, session, subAccountWaiting } = useSession();
+  const product = useAppProduct();
   const actor = userId ? `${userId}:${session?.subAccountId ?? ''}` : null;
   const waiting = subAccountWaiting === true;
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
@@ -491,7 +494,8 @@ export function Verification() {
           : nextLevel
             ? page.t('heldLine', { level: t(nextLevel) })
             : page.t('topLine');
-  const bank = (
+  const heldNext = Boolean(ready && !pending && !rejected && ready.tier !== 'none' && nextLevel);
+  const bankPanel = (line: ReactNode) => (
     <Panel surface="ledger" title={trading.t('bankTitle')} headingId="verification-bank-title" testId="verification__bank">
       <div data-testid="verification__list" aria-label={t('records')}>
         {resource.status === 'loading' ? (
@@ -520,7 +524,7 @@ export function Verification() {
                 {levelState}
               </div>
             </div>
-            <PLine>{bankLine}</PLine>
+            <PLine>{line}</PLine>
           </div>
         )}
       </div>
@@ -535,6 +539,7 @@ export function Verification() {
       )}
     </Panel>
   );
+  const bank = bankPanel(bankLine);
   const tradingRow = (
     <li data-testid="verification__trading-row" data-state={tradingRead.status === 'ready' ? tradingRead.data.state : tradingRead.status}>
       <Row
@@ -746,6 +751,115 @@ export function Verification() {
       {records}
     </Sheet>
   );
+  const capabilities =
+    casesKey === null ? (
+      <Panel title={capabilitiesWords.t('title')} headingId="verification-capabilities-title">
+        <Skel rows={3} />
+      </Panel>
+    ) : (
+      <VerificationCapabilities recordsKey={casesKey} lead={tradingRow} tail={restrictionsRow} />
+    );
+  const verify = (level: string) => {
+    const parsed = requestedTier.safeParse(level);
+    if (!parsed.success) return;
+    setTier(parsed.data);
+    setRequestOpen(true);
+  };
+  const guided = (
+    <VerificationGuided
+      tier={chosenTier}
+      disabled={blocked || offeredTiers.length === 0}
+      onSent={reload}
+      sheet={guidedSheet}
+      onSheet={setGuidedSheet}
+      selfie={selfieRow}
+      forLevel={product === 'desktop' && heldLevel !== 'none' && offeredTiers.length > 0 ? t(chosenTier) : undefined}
+    />
+  );
+  const sheetsShown = (
+    <>
+      {requestSheet}
+      {tradingOpen && (
+        <Sheet title={page.t('trading')} onClose={() => setTradingOpen(false)} test={false}>
+          <VerificationTradingChecks
+            disabled={!userId || !api.canWrite()}
+            onDone={() => {
+              reload();
+              reloadTrading();
+            }}
+            levelHeld={resource.status === 'loading' ? null : heldLevel !== 'none'}
+          />
+        </Sheet>
+      )}
+      {restrictionsOpen && casesKey !== null && (
+        <Sheet title={page.t('restrictions')} onClose={() => setRestrictionsOpen(false)} test={false}>
+          <VerificationRestrictions recordsKey={casesKey} />
+        </Sheet>
+      )}
+      {poaOpen && casesKey !== null && (
+        <Sheet title={page.t('proofOfAddress')} onClose={() => setPoaOpen(false)} test={false}>
+          <VerificationProofOfAddress recordsKey={casesKey} disabled={!userId || !api.canWrite()} inSheet />
+        </Sheet>
+      )}
+      {selfieOpen && casesKey !== null && (
+        <Sheet title={page.t('selfie')} onClose={() => setSelfieOpen(false)} test={false}>
+          <VerificationSelfie recordsKey={casesKey} disabled={!userId || !api.canWrite()} inSheet />
+        </Sheet>
+      )}
+      {privateVisible && review && same(review) && (
+        <Sheet
+          title={t('reviewTitle')}
+          onClose={close}
+          test={false}
+          foot={
+            <>
+              <Key variant="lime" disabled={busy} onPress={() => void dispatch(review)}>
+                <Copy k="submit" />
+              </Key>
+              <Key variant="grey" disabled={busy} onPress={close}>
+                <Copy k="cancel" />
+              </Key>
+            </>
+          }
+        >
+          <PLine>
+            <Copy k="owner" /> <ShortReference id={review.owner} />
+          </PLine>
+          <h3 className="app-head">
+            <Copy k={review.tier} /> · <span lang="zxx">{review.country}</span>
+          </h3>
+          <PLine>
+            <Copy k="consequence" />
+          </PLine>
+          <PLine>
+            <Copy k="permissionBoundary" />
+          </PLine>
+        </Sheet>
+      )}
+    </>
+  );
+  if (product === 'desktop')
+    return (
+      <div data-testid="verification" lang={languageFor('title')}>
+        <AppScope label={t('title')}>
+          <VerificationDesk
+            status={{ resource, reload }}
+            offered={offeredTiers}
+            verifyDisabled={!userId}
+            onVerify={verify}
+            onRequests={() => setRequestOpen(true)}
+            title={t('title')}
+            words={page.t('line')}
+            aside={page.t('aside')}
+            bank={(line) => (heldNext && line ? bankPanel(line) : bank)}
+            capabilities={capabilities}
+            documents={documents}
+            guided={guided}
+          />
+          {sheetsShown}
+        </AppScope>
+      </div>
+    );
   return (
     <div data-testid="verification" lang={languageFor('title')}>
       <AppScope label={t('title')}>
@@ -754,13 +868,7 @@ export function Verification() {
             <PageHead title={t('title')} words={page.t('line')} aside={page.t('aside')} />
             <Col span={5} stack="col">
               {bank}
-              {casesKey === null ? (
-                <Panel title={capabilitiesWords.t('title')} headingId="verification-capabilities-title">
-                  <Skel rows={3} />
-                </Panel>
-              ) : (
-                <VerificationCapabilities recordsKey={casesKey} lead={tradingRow} tail={restrictionsRow} />
-              )}
+              {capabilities}
               {documents}
             </Col>
             <Col span={7} stack="col">
@@ -768,82 +876,13 @@ export function Verification() {
                 statusTier={ready ? ready.tier : null}
                 offered={offeredTiers}
                 verifyDisabled={!userId}
-                onVerify={(level) => {
-                  const parsed = requestedTier.safeParse(level);
-                  if (!parsed.success) return;
-                  setTier(parsed.data);
-                  setRequestOpen(true);
-                }}
+                onVerify={verify}
               />
-              <VerificationGuided
-                tier={chosenTier}
-                disabled={blocked || offeredTiers.length === 0}
-                onSent={reload}
-                sheet={guidedSheet}
-                onSheet={setGuidedSheet}
-                selfie={selfieRow}
-              />
+              {guided}
             </Col>
           </Grid>
         </div>
-        {requestSheet}
-        {tradingOpen && (
-          <Sheet title={page.t('trading')} onClose={() => setTradingOpen(false)} test={false}>
-            <VerificationTradingChecks
-              disabled={!userId || !api.canWrite()}
-              onDone={() => {
-                reload();
-                reloadTrading();
-              }}
-              levelHeld={resource.status === 'loading' ? null : heldLevel !== 'none'}
-            />
-          </Sheet>
-        )}
-        {restrictionsOpen && casesKey !== null && (
-          <Sheet title={page.t('restrictions')} onClose={() => setRestrictionsOpen(false)} test={false}>
-            <VerificationRestrictions recordsKey={casesKey} />
-          </Sheet>
-        )}
-        {poaOpen && casesKey !== null && (
-          <Sheet title={page.t('proofOfAddress')} onClose={() => setPoaOpen(false)} test={false}>
-            <VerificationProofOfAddress recordsKey={casesKey} disabled={!userId || !api.canWrite()} inSheet />
-          </Sheet>
-        )}
-        {selfieOpen && casesKey !== null && (
-          <Sheet title={page.t('selfie')} onClose={() => setSelfieOpen(false)} test={false}>
-            <VerificationSelfie recordsKey={casesKey} disabled={!userId || !api.canWrite()} inSheet />
-          </Sheet>
-        )}
-        {privateVisible && review && same(review) && (
-          <Sheet
-            title={t('reviewTitle')}
-            onClose={close}
-            test={false}
-            foot={
-              <>
-                <Key variant="lime" disabled={busy} onPress={() => void dispatch(review)}>
-                  <Copy k="submit" />
-                </Key>
-                <Key variant="grey" disabled={busy} onPress={close}>
-                  <Copy k="cancel" />
-                </Key>
-              </>
-            }
-          >
-            <PLine>
-              <Copy k="owner" /> <ShortReference id={review.owner} />
-            </PLine>
-            <h3 className="app-head">
-              <Copy k={review.tier} /> · <span lang="zxx">{review.country}</span>
-            </h3>
-            <PLine>
-              <Copy k="consequence" />
-            </PLine>
-            <PLine>
-              <Copy k="permissionBoundary" />
-            </PLine>
-          </Sheet>
-        )}
+        {sheetsShown}
       </AppScope>
     </div>
   );

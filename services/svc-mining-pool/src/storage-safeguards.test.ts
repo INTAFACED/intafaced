@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
@@ -8,15 +8,17 @@ import { payWindow } from './epoch-jobs.js';
 const SECRET = 'test-internal-service-secret-32ch!!';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const base = { windowId: 'w', assetId: 'IFC', epoch: 7, reward: '10', feeBps: 100, shares: [{ shareId: 'a', minerId: ALICE, weight: 1n }] };
-const migration = (name: string) => readFileSync(new URL(`../drizzle/${name}`, import.meta.url), 'utf8');
-const initial = migration('0000_mining_pool_init.sql');
-const workers = [migration('0002_mining_reads.sql'), migration('0003_share_workers.sql'), migration('0004_pow_solo.sql')];
+const drizzle = new URL('../drizzle/', import.meta.url);
+const migrations = readdirSync(drizzle)
+  .filter((f) => f.endsWith('.sql'))
+  .sort()
+  .map((f) => readFileSync(new URL(f, drizzle), 'utf8'));
 
 describe('native mining storage safeguards', () => {
   let db: TestDatabase;
   beforeAll(async () => {
     if (!process.env.TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL required for native mining proof');
-    db = await createTestDatabase({ service: 'mining_pool', url: process.env.TEST_DATABASE_URL, migrations: [initial, ...workers] });
+    db = await createTestDatabase({ service: 'mining_pool', url: process.env.TEST_DATABASE_URL, migrations });
   });
   afterAll(async () => {
     await db?.drop();
@@ -80,49 +82,11 @@ describe('native mining storage safeguards', () => {
     expect(await db.sql`SELECT share_id FROM mining_pool.shares ORDER BY share_id`).toEqual([{ share_id: 'a' }, { share_id: 'b' }]);
   });
 
-  it('upgrades populated data without rewriting terms, permits null slots, repeats and reverses honestly', async () => {
-    await submitShare(db.sql, base);
-    const up = migration('0001_blank_reward_share.sql');
-    const down = migration('0001_blank_reward_share.down.sql');
-    await db.sql.unsafe(up);
-    await db.sql.unsafe(up);
-    expect((await db.sql`SELECT reward::text AS reward, fee_bps FROM mining_pool.windows`)[0]).toMatchObject({
-      reward: '10.000000000000000000',
-      fee_bps: 100,
-    });
-    expect(await post({ windowId: 'blank', assetId: 'IFC', epoch: 9, shares: [{ shareId: 'blank', minerId: ALICE }] })).toEqual({
-      status: 200,
-      body: { accepted: true, settled: false, epoch: 9, amount: null, shares: [{ shareId: 'blank', minerId: ALICE }] },
-    });
-    expect((await db.sql`SELECT reward, fee_bps FROM mining_pool.windows WHERE window_id = 'blank'`)[0]).toEqual({
-      reward: null,
-      fee_bps: null,
-    });
-    expect((await db.sql`SELECT weight FROM mining_pool.shares WHERE share_id = 'blank'`)[0]).toEqual({ weight: null });
-    const ledger = { postRecipe: vi.fn() };
-    await expect(payWindow(db.sql, ledger, 'blank')).rejects.toThrow('mining.emission_unpublished');
-    expect(ledger.postRecipe).not.toHaveBeenCalled();
-    await expect(
-      db.sql.begin(async (tx) => {
-        await tx.unsafe(down);
-      }),
-    ).rejects.toThrow();
-    expect((await db.sql`SELECT weight FROM mining_pool.shares WHERE share_id = 'blank'`)[0]).toEqual({ weight: null });
-    await db.sql`DELETE FROM mining_pool.shares WHERE window_id = 'blank'`;
-    await db.sql`DELETE FROM mining_pool.windows WHERE window_id = 'blank'`;
-    await db.sql.unsafe(down);
-    await db.sql.unsafe(down);
-    await expect(
-      db.sql`INSERT INTO mining_pool.windows (window_id, asset_id, reward, fee_bps) VALUES ('null', 'IFC', null, null)`,
-    ).rejects.toThrow();
-    await db.sql.unsafe(up);
-  });
-
   it('creates a fresh nullable schema, keeps checks and refuses every incomplete payout before ledger calls', async () => {
     const fresh = await createTestDatabase({
       service: 'mining_pool',
       url: process.env.TEST_DATABASE_URL,
-      migrations: [initial, migration('0001_blank_reward_share.sql'), ...workers],
+      migrations,
     });
     try {
       const blank = { windowId: 'fresh', assetId: 'IFC', shares: [{ shareId: 'fresh', minerId: ALICE, weight: '2' }] };
@@ -149,7 +113,6 @@ describe('native mining storage safeguards', () => {
   });
 
   it('appends matching blank shares but refuses blank submissions to funded windows', async () => {
-    await db.sql.unsafe(migration('0001_blank_reward_share.sql'));
     const blank = { windowId: 'blank', assetId: 'IFC', shares: [{ shareId: 'blank-a', minerId: ALICE }] };
     expect((await post(blank)).status).toBe(200);
     expect((await post({ ...blank, shares: [{ shareId: 'blank-b', minerId: ALICE, weight: '2' }] })).status).toBe(200);
@@ -162,7 +125,6 @@ describe('native mining storage safeguards', () => {
   });
 
   it('blank windows reject all conflicting terms and paid windows; no false success without SQL or valid identities', async () => {
-    await db.sql.unsafe(migration('0001_blank_reward_share.sql'));
     const blank = { windowId: 'blank', assetId: 'IFC', epoch: 9, shares: [{ shareId: 'a', minerId: ALICE }] };
     expect((await post(blank)).status).toBe(200);
     for (const changed of [

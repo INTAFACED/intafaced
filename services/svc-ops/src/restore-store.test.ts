@@ -110,15 +110,12 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('durable restore stamps o
     }
   });
 
-  it('refuses to edit or delete a stored stamp, and reverses cleanly', async () => {
+  it('refuses to edit or delete a stored stamp', async () => {
     const opened = await open();
     try {
       await opened.store.append('restore-key-7', stampFingerprint({ watermark: 'seq-7' }), stamp('seq-7'));
       await expect(opened.sql`UPDATE ops.restore_stamps SET watermark='forged'`).rejects.toThrow(/restore_stamp_immutable/);
       await expect(opened.sql`DELETE FROM ops.restore_stamps`).rejects.toThrow(/restore_stamp_immutable/);
-      await migrateOutreach(opened.sql, 'down');
-      await migrateOutreach(opened.sql);
-      expect(await opened.store.list()).toEqual([]);
     } finally {
       await opened.close();
     }

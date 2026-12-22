@@ -32,10 +32,8 @@ import { MODULE_ROUTES, type ModuleId } from './modules';
 
 type Page = (props: { searchParams: Promise<Record<string, string>>; params: Promise<Record<string, string>> }) => unknown;
 const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
-  crm: () => import('@/app/(console)/crm/page'),
   accounts: () => import('@/app/(console)/accounts/page'),
   killswitches: () => import('@/app/(console)/page'),
-  launch: () => import('@/app/(console)/launch/page'),
   jurisdiction: () => import('@/app/(console)/jurisdiction/page'),
   ledger: () => import('@/app/(console)/ledger/page'),
   tools: () => import('@/app/(console)/tools/page'),
@@ -45,9 +43,7 @@ const PAGES: Record<ModuleId, () => Promise<{ default: Page }>> = {
   'bank-ops': () => import('@/app/(console)/bank-ops/page'),
   'pay-ops': () => import('@/app/(console)/pay-ops/page'),
   'p2p-ops': () => import('@/app/(console)/p2p-ops/page'),
-  'academy-ops': () => import('@/app/(console)/academy-ops/page'),
-  'more-ops': () => import('@/app/(console)/more-ops/page'),
-  'protocol-ops': () => import('@/app/(console)/protocol-ops/page'),
+  'more-ops': () => import('@/app/(console)/more-ops/agents/page'),
   tradeops: () => import('@/app/(console)/trade-ops/page'),
   'identity-ops': () => import('@/app/(console)/identity-ops/page'),
   'custody-ops': () => import('@/app/(console)/custody-ops/page'),
@@ -63,17 +59,17 @@ afterEach(() => {
 
 describe('page-level module guard', () => {
   it('lets an enabled module render, and everything when no gate is set', () => {
-    expect(() => requireModulePage('crm', { ADMIN_MODULES: 'crm' })).not.toThrow();
+    expect(() => requireModulePage('accounts', { ADMIN_MODULES: 'accounts' })).not.toThrow();
     expect(() => requireModulePage('tools', {})).not.toThrow();
   });
 
   it('sends a disabled module to the first enabled one, like the middleware does', () => {
-    for (const id of ['accounts', 'jurisdiction', 'launch', 'ledger', 'tools', 'killswitches'] as const)
-      expect(() => requireModulePage(id, { ADMIN_MODULES: 'crm' }), id).toThrow('REDIRECT:/crm');
+    for (const id of ['jurisdiction', 'ledger', 'tools', 'killswitches'] as const)
+      expect(() => requireModulePage(id, { ADMIN_MODULES: 'accounts' }), id).toThrow('REDIRECT:/accounts');
   });
 
   it('404s when no module is enabled', () => {
-    expect(() => requireModulePage('crm', { ADMIN_MODULES: 'bogus' })).toThrow('NOT_FOUND');
+    expect(() => requireModulePage('accounts', { ADMIN_MODULES: 'bogus' })).toThrow('NOT_FOUND');
   });
 
   it.each(MODULE_ROUTES.map((route) => [route.href, route] as const))(
@@ -91,11 +87,11 @@ describe('page-level module guard', () => {
 
   it('guards every trade desk room through its layout', async () => {
     const { default: TradeOpsLayout } = await import('@/app/(console)/trade-ops/layout');
-    vi.stubEnv('ADMIN_MODULES', 'crm');
-    expect(() => TradeOpsLayout({ children: null })).toThrow('REDIRECT:/crm');
+    vi.stubEnv('ADMIN_MODULES', 'accounts');
+    expect(() => TradeOpsLayout({ children: null })).toThrow('REDIRECT:/accounts');
     expect(guarded.ids).toEqual(['tradeops']);
     vi.stubEnv('ADMIN_MODULES', 'tradeops');
     expect(TradeOpsLayout({ children: 'room' })).toMatchObject({ props: { children: 'room' } });
-    expect(() => requireModulePage('tradeops', { ADMIN_MODULES: 'crm' })).toThrow('REDIRECT:/crm');
+    expect(() => requireModulePage('tradeops', { ADMIN_MODULES: 'accounts' })).toThrow('REDIRECT:/accounts');
   });
 });

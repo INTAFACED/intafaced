@@ -1,18 +1,15 @@
-import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { getAddress } from 'viem';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
 import { PostgresBridgeTransferStore } from './transfers.pg.js';
 import { bridgeIntentId } from './transfers.js';
 
 const URL = process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
-const migrations = ['20261121120000_protocol_bridge_transfers.sql', '20261212120000_protocol_bridge_transfers_left.sql'].map((file) =>
-  join(here, '..', '..', 'drizzle', file),
-);
+const drizzle = join(here, '..', '..', 'drizzle');
 const available = URL ? await postgresAvailable(URL) : false;
 const db = URL && available ? createDb({ url: URL, schema: 'protocol', max: 4 }, {}) : null;
 const sql: Sql | null = db?.sql ?? null;
@@ -48,8 +45,7 @@ if (!sql) {
     };
     beforeAll(async () => {
       await assertTestDatabase(sql!, 'svc-protocol transfers.pg.test');
-      await sql!`CREATE SCHEMA IF NOT EXISTS protocol`;
-      for (const migration of migrations) await sql!.unsafe(readFileSync(migration, 'utf8'));
+      await applyMigrations(sql!, { schema: 'protocol', dir: drizzle, log: () => undefined });
       await cleanup();
     });
     afterAll(async () => {

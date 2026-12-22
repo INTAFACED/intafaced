@@ -87,6 +87,7 @@ describe('the futures desk: a market’s published rules (J-derivatives-21)', ()
         venue: 'TEST venue',
         rule: '',
         home: 'TEST home',
+        by: 'TEST operator',
         times: '2',
         size: '3',
         cap: '500',

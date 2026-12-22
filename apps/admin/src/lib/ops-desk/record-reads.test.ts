@@ -15,8 +15,8 @@ const ctx: FounderCallContext = {
   },
   config: { origin: 'https://admin.example', edgeUrl: 'http://edge:4000', key: Buffer.alloc(32, 1) },
 };
-const read = (id: string) => allReads(DESKS.academy).find((r) => r.id === id)!;
-const UNREADABLE = { kind: 'failed', message: 'svc-academy answered in a shape this console does not understand.' };
+const loanBook = allReads(DESKS.bank).find((r) => r.id === 'bank.loan-book')!;
+const UNREADABLE = { kind: 'failed', message: 'svc-bank answered in a shape this console does not understand.' };
 const answer = (data: unknown) =>
   vi.stubGlobal(
     'fetch',
@@ -24,19 +24,25 @@ const answer = (data: unknown) =>
   );
 afterEach(() => vi.unstubAllGlobals());
 
-const COUNTS = { draft: 1, published: 2, concluded: 0, archived: 0, deleted: 0 };
+const BOOK = {
+  asOf: '2026-10-17T03:00:00.000Z',
+  openCount: 3,
+  outstandingPrincipal: [{ assetId: 'USDC', amount: '10' }],
+  bands: { healthy: 3, marginCall: 0, liquidation: 0, unpriced: 0 },
+  unpriced: [],
+  oldestPending: null,
+};
 
 describe('a desk read of a call with a record parses by that record', () => {
-  it("academy courses: the record's answer reads; one without the course list the record requires does not", async () => {
-    answer({ courses: [], counts: COUNTS });
-    expect((await loadRead(ctx, read('academy.courses'))).part.kind).toBe('ok');
-    answer({ counts: COUNTS });
-    expect((await loadRead(ctx, read('academy.courses'))).part).toMatchObject(UNREADABLE);
+  it("loan book: the record's answer reads; one without the unpriced list the record requires does not", async () => {
+    answer(BOOK);
+    expect((await loadRead(ctx, loanBook)).part.kind).toBe('ok');
+    const { unpriced: _unpriced, ...without } = BOOK;
+    answer(without);
+    expect((await loadRead(ctx, loanBook)).part).toMatchObject(UNREADABLE);
   });
-  it('certificate definitions: a blank required item, which the record refuses, is unreadable', async () => {
-    answer([{ id: 'cert-1', title: 'Basics', requiredItemSlugs: ['a'] }]);
-    expect((await loadRead(ctx, read('academy.cert-defs'))).part.kind).toBe('ok');
-    answer([{ id: 'cert-1', title: 'Basics', requiredItemSlugs: [''] }]);
-    expect((await loadRead(ctx, read('academy.cert-defs'))).part).toMatchObject(UNREADABLE);
+  it('loan book: a reason the record does not know is unreadable, never shown as a figure', async () => {
+    answer({ ...BOOK, unpriced: [{ loanId: 'loan-1', reason: 'something else' }] });
+    expect((await loadRead(ctx, loanBook)).part).toMatchObject(UNREADABLE);
   });
 });

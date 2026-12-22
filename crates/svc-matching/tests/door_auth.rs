@@ -331,17 +331,15 @@ fn writes_answer_a_stable_403_for_an_authenticated_unmapped_submit_and_cancel() 
 }
 
 #[test]
-fn writes_accept_signed_submits_and_cancels_from_svc_execution_and_svc_trade() {
-    for caller in ["svc-execution", "svc-trade"] {
-        let door = mount(BodyBind::Require);
-        let p = valid_submit();
-        let a = submit(&door, &v2(caller, &p), &p);
-        assert_eq!(a.status, 200, "{caller}: {}", a.body.compact());
-        assert_eq!(resting(&door), 1, "{caller}");
-        let a = cancel(&door, &v2(caller, ""));
-        assert_eq!(a.status, 200, "{caller}: {}", a.body.compact());
-        assert_eq!(resting(&door), 0, "{caller}");
-    }
+fn writes_accept_signed_submits_and_cancels_from_svc_trade() {
+    let door = mount(BodyBind::Require);
+    let p = valid_submit();
+    let a = submit(&door, &v2("svc-trade", &p), &p);
+    assert_eq!(a.status, 200, "{}", a.body.compact());
+    assert_eq!(resting(&door), 1);
+    let a = cancel(&door, &v2("svc-trade", ""));
+    assert_eq!(a.status, 200, "{}", a.body.compact());
+    assert_eq!(resting(&door), 0);
 }
 
 #[test]
@@ -358,9 +356,9 @@ fn writes_refuse_a_signed_svc_fix_submit_and_cancel_now_svc_fix_is_gone() {
 }
 
 #[test]
-fn writes_refuse_an_unsigned_svc_execution_submit_as_401_the_hmac_is_not_dropped() {
+fn writes_refuse_an_unsigned_svc_trade_submit_as_401_the_hmac_is_not_dropped() {
     let door = mount(BodyBind::Require);
-    let only_name = vec![("x-intafaced-service".to_owned(), "svc-execution".to_owned())];
+    let only_name = vec![("x-intafaced-service".to_owned(), "svc-trade".to_owned())];
     unauthenticated(&submit(&door, &only_name, &valid_submit()), None);
     untouched(&door);
 }
@@ -464,7 +462,7 @@ fn writes_leave_market_data_readable_without_credentials() {
 fn reconcile_the_liveness_read_refuses_an_unauthenticated_and_a_non_trade_caller() {
     let door = with_resting(BodyBind::Require);
     unauthenticated(&send(&door, "GET", ORDERS, "", &[]), None);
-    forbidden(&send(&door, "GET", ORDERS, "", &v2("svc-execution", "")));
+    forbidden(&send(&door, "GET", ORDERS, "", &v2("svc-pay", "")));
     let read = send(
         &door,
         "GET",
@@ -491,7 +489,7 @@ fn reconcile_refuses_an_unauthenticated_and_a_non_trade_caller_and_moves_nothing
         "POST",
         "/reconcile",
         empty,
-        &v2("svc-execution", empty),
+        &v2("svc-pay", empty),
     ));
     let body = Json::obj([(
         "orders",

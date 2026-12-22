@@ -1,14 +1,29 @@
 import type { VenueFill } from '@intafaced/contracts/trade-venue-door';
+import type { Order } from '@intafaced/exchange-contract/customer-reads';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { Fail, Icon, Note, Row, Rows, Skel, OnlyOn } from '@intafaced/ui/app';
 import { CoinLink } from './parts';
 import { coinCopy } from './copy';
 import type { CoinAccount } from './coin-account';
-import { add, Amount, dec, FILLS_PAGE, isClosingPerpFill, marketName, Money, num, PAR_ASSETS, str, useFills, usePreferences } from './deps';
+import {
+  add,
+  Amount,
+  dec,
+  FILLS_PAGE,
+  isClosingPerpFill,
+  marketName,
+  Money,
+  num,
+  PAR_ASSETS,
+  str,
+  useFills,
+  useOpenOrders,
+  usePreferences,
+} from './deps';
 import { dayAndTime } from './time';
 import type { Resource } from '../../../shared/resource';
 
-const SHOWN = 5;
+export const SHOWN = 5;
 
 type Activity = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; fills: VenueFill[]; full: boolean };
 
@@ -20,14 +35,14 @@ const deskFill = (trade: Trade): VenueFill => ({
   price: trade.price,
   amount: trade.amount,
   role: trade.takerOrMaker ?? 'taker',
-  venueFee: trade.fee?.cost ?? '0',
+  venueFee: trade.fee?.cost ?? '',
   builderFee: '0',
   feeAsset: trade.fee?.currency ?? marketName(trade.symbol).split('/')[1] ?? '',
   realisedPnl: null,
   filledAt: trade.datetime,
 });
 
-function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean): Activity {
+export function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean): Activity {
   const onDesk = own && account.status === 'ready' && account.data.wallets === 0;
   const desk = useFills(false, onDesk);
   if (!onDesk) {
@@ -42,6 +57,59 @@ function useActivity(asset: string, account: Resource<CoinAccount>, own: boolean
     .sort((a, b) => b.timestamp - a.timestamp)
     .map(deskFill);
   return { status: 'ready', fills, full: desk.data.length >= FILLS_PAGE };
+}
+
+export type OpenOrder = {
+  id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  price: string | null;
+  amount: string;
+  filled: string;
+  reduceOnly: boolean;
+};
+export type CoinOrders = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; orders: OpenOrder[] };
+
+export const OPEN_ORDERS_PAGE = 100;
+
+export function deskOrders(rows: readonly Order[], asset: string): CoinOrders {
+  const orders = rows
+    .filter((order) => marketName(order.symbol).split('/')[0] === asset)
+    .map((order) => ({
+      id: order.id,
+      symbol: order.symbol,
+      side: order.side,
+      price: order.price ?? order.stopPrice,
+      amount: order.amount,
+      filled: order.filled,
+      reduceOnly: order.reduceOnly,
+    }));
+  return orders.length === 0 && rows.length >= OPEN_ORDERS_PAGE ? { status: 'failed' } : { status: 'ready', orders };
+}
+
+export function useCoinOrders(asset: string, account: Resource<CoinAccount>): CoinOrders {
+  const onDesk = account.status === 'ready' && account.data.wallets === 0;
+  const desk = useOpenOrders(onDesk);
+  if (account.status === 'loading') return { status: 'loading' };
+  if (account.status === 'failed') return { status: 'failed' };
+  if (onDesk) {
+    if (desk.status === 'loading') return { status: 'loading' };
+    if (desk.status === 'empty') return { status: 'ready', orders: [] };
+    return desk.status === 'ready' ? deskOrders(desk.data, asset) : { status: 'failed' };
+  }
+  if (account.data.orders === null) return { status: 'failed' };
+  return {
+    status: 'ready',
+    orders: account.data.orders.map((order) => ({
+      id: order.venueOrderId ?? order.venueClientOrderId ?? `${order.symbol}:${order.side}:${order.price}`,
+      symbol: order.symbol,
+      side: order.side,
+      price: order.price,
+      amount: order.amount,
+      filled: order.filled,
+      reduceOnly: order.reduceOnly,
+    })),
+  };
 }
 
 export function CoinActivity({ asset, name, account, own }: { asset: string; name: string; account: Resource<CoinAccount>; own: boolean }) {
@@ -91,15 +159,18 @@ export function CoinActivity({ asset, name, account, own }: { asset: string; nam
 function FillRow({ fill, asset }: { fill: VenueFill; asset: string }) {
   const { t } = coinCopy.useCopy();
   const { timeZone, hideBalances } = usePreferences();
-  const fee = add(dec(fill.venueFee) ?? 0n, dec(fill.builderFee) ?? 0n);
+  const charged = dec(fill.venueFee);
+  const fee = charged === null ? null : add(charged, dec(fill.builderFee) ?? 0n);
   const result = dec(fill.realisedPnl);
   const closed = isClosingPerpFill(fill) || (result !== null && result !== 0n);
-  const paid = PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
+  const paid = fee === null ? null : PAR_ASSETS.has(fill.feeAsset) ? num.cents(str(-fee)) : num.coin(str(-fee));
   const value = closed
     ? result === null
       ? t('Not reported')
       : `${num.exactPrice(fill.realisedPnl)} ${fill.feeAsset}`
-    : `${paid} ${fill.feeAsset}`;
+    : paid === null
+      ? t('Not reported')
+      : `${paid} ${fill.feeAsset}`;
   return (
     <Row
       lead={<Icon name="trade" small />}

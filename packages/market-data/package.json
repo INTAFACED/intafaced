@@ -19,7 +19,6 @@
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "@intafaced/connect-data-lake": "workspace:*",
     "@intafaced/ledger-client": "workspace:*"
   },
   "devDependencies": {

@@ -25,8 +25,7 @@ coverage
 .env.local
 .env.*.local
 
-# Isolated JDK/Maven + Maven output — image stages fetch/build their own.
-**/.tools
+# Build output — image stages build their own.
 **/target
 
 # Host-side state

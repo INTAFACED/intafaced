@@ -1,6 +1,6 @@
 // The tester profile's compose wiring as J-home-ia-11's files read it: the compose files, the seed service's block and
-// the steps its command names, and a seed script run as the seed service runs it. Shared by J-home-ia-11.pw.mjs,
-// J-home-ia-11-refused.pw.mjs and J-home-ia-11-compose.pw.mjs (split out so no one file holds the journey's whole time).
+// the steps its command names, and a seed script run as the seed service runs it. Shared by J-home-ia-11.pw.mjs and
+// J-home-ia-11-compose.pw.mjs (the fresh compose up, split out so no one file holds the journey's whole time).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
