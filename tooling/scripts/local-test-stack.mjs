@@ -2479,6 +2479,8 @@ async function cmdBuild(flags) {
     .map(([name]) => name);
   if (running.length && !flags.includes('--beside'))
     fail(`the stack is running (${running.join(', ')}): use \`start\`, which builds and restarts what moved, or build --beside it`, 2);
+  // `start` would refuse after the beta closed for it.
+  if (flags.includes('--beside')) refuseFullDisk();
   for (const d of [P.logs, path.join(STATE, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   adoptEnvCustomerDist();
   const rebuild = flags.includes('--rebuild');
@@ -2729,6 +2731,11 @@ async function claimShared(leave) {
   return false;
 }
 
+function refuseFullDisk() {
+  const free = freeGb();
+  if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
+}
+
 async function cmdStart(flags) {
   await takeSlot();
   await refuseOtherStack();
@@ -2736,8 +2743,7 @@ async function cmdStart(flags) {
   say('INTAFACED local test stack');
   say(`  repo ${REPO}`);
   say(`  state ${STATE}`);
-  const free = freeGb();
-  if (free < MIN_FREE_GB) fail(`only ${free.toFixed(1)} GB free on / (need >= ${MIN_FREE_GB} GB so free space stays above 12 GB)`);
+  refuseFullDisk();
   for (const b of [`${PG_BIN}/pg_ctl`, `${PG_BIN}/initdb`, `${PG_BIN}/psql`, `${PG_BIN}/pg_controldata`])
     if (!fs.existsSync(b)) fail(`missing ${b} (install PostgreSQL 16 via Homebrew)`);
   const only = onlyFlag(flags);

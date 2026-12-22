@@ -338,10 +338,10 @@ test('a round that finds the old version not answering, or its TEST chain replac
 
 // Catches: the beta down after a version that doesn't build (the exam of project-state#5207, 23 December: it started half of it).
 test('a version that does not build never closes the beta: the old one serves until its own files are built again, then restarts', async () => {
-  for (const builds of [0, 1, 2]) {
+  for (const builds of [0, 2]) {
     const paths = home();
     fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-    // The version it goes back to builds, doesn't, or is from before `build --beside` and refuses it.
+    // The version it goes back to builds, or is from before `build --beside` and refuses it.
     const { io, seen } = fakes(paths, { buildExit: (sha) => (sha === NEW ? 1 : builds) });
     const end = await round(paths, io);
     assert.deepEqual(
@@ -351,6 +351,62 @@ test('a version that does not build never closes the beta: the old one serves un
     assert.deepEqual([end.state, end.sha, end.refused.sha], ['up', OLD, NEW]);
     assert.match(end.refused.reason, /the build exited 1/);
   }
+});
+
+// Catches: the beta called down, and its page closed, while the version nobody stopped still serves (a full disk, no registry).
+test('when neither the new version nor the good one can be built, the old one, never stopped, goes on serving', async () => {
+  for (const fault of [
+    { buildExit: () => 1 },
+    { buildExit: (sha) => (sha === NEW ? 1 : 0), installFails: OLD },
+    { buildExit: () => 1, checkoutFails: OLD },
+  ]) {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+    const { io, seen } = fakes(paths, fault);
+    const end = await round(paths, io);
+    assert.deepEqual([end.state, end.sha, end.refused.sha], ['up', OLD, NEW], JSON.stringify(fault));
+    assert.deepEqual([...new Set(seen.map((s) => s.shown))], ['app'], 'the page never closes');
+    assert.ok(!steps(seen).includes('launch') && !steps(seen).includes('stop'), 'nothing that serves is touched');
+    assert.match(end.why, /still serves/);
+  }
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const died = fakes(paths, { buildExit: () => 1, readyAfter: Infinity });
+  assert.equal((await round(paths, died.io)).state, 'down', 'an old version that died meanwhile is never called up');
+});
+
+// Catches: the beta down for good after the updater died during the switch: the next copy launched the unproven version with no way back.
+test('an update cut off halfway still goes back to the last good version when the new one does not come up', async () => {
+  const cut = [
+    { state: 'updating', phase: 'going-live', sha: OLD, target: NEW },
+    { state: 'down', reason: 'x', sha: NEW },
+    { state: 'up', sha: OLD },
+  ];
+  for (const status of cut)
+    for (const target of [NEW, THIRD]) {
+      const paths = home();
+      fs.writeFileSync(paths.status, JSON.stringify({ ...status, updatedAt: '2026-11-23T08:30:00Z' }));
+      fs.writeFileSync(paths.served, JSON.stringify({ good: OLD, refused: null }));
+      invite(paths, '2026-11-23T08:58:00Z');
+      const { io } = fakes(paths, { head: NEW, target, checkFor: (sha) => (sha === NEW ? { ok: false, lines: ['FAIL x'] } : PASS) });
+      const end = await round(paths, io);
+      assert.deepEqual([end.state, end.sha], ['up', OLD], `${status.state}, main ${target.slice(0, 1)}`);
+      assert.equal(end.refused.sha, NEW);
+    }
+});
+
+// Catches: services restarting under an open page, because the round after a cut-off way back took its half-built files for built.
+test('files left half built are built beside the version that serves, and the page closes for the restart', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(path.join(paths.state, 'build-stamp.json'), JSON.stringify({ head: null }));
+  const { io, seen } = fakes(paths, { target: OLD });
+  const end = await round(paths, io);
+  assert.deepEqual(
+    seen.slice(0, 2).map((s) => `${s.step}: ${s.shown}`),
+    ['build: app', 'launch: updating'],
+  );
+  assert.deepEqual([end.state, end.sha], ['up', OLD]);
 });
 
 test('a version kept from before `build --beside` is built in its launch', async () => {
@@ -991,9 +1047,9 @@ test('a move to a main that changes the supervisor is launched by the new copy, 
   fs.writeFileSync(paths3.served, JSON.stringify({ good: OLD, refused: null, handover: NEW }));
   const moved = fakes(paths3, { head: NEW, target: THIRD, checkFor: (sha) => (sha === NEW ? bad : PASS) });
   const stays = await round(paths3, { ...moved.io, newer: () => false });
-  assert.notEqual(stays.refused?.sha, THIRD, 'the newer main is not refused');
-  assert.equal(stays.sha, NEW, 'the plain relaunch of the handed-over commit ran, no move');
-  assert.ok(!steps(moved.seen).includes('checkout'), 'the checkout never moved, so this is not the update path');
+  assert.deepEqual([stays.state, stays.sha], ['up', OLD], 'back on the last good commit, not left stopped because main moved on');
+  assert.equal(stays.refused.sha, NEW, 'the version that failed is refused, never the newer main');
+  assert.equal(steps(moved.seen).filter((s) => s === 'checkout').length, 1, 'only the way back moved the checkout');
 });
 
 test('a moved commit that fails its check goes back to the last good commit, which it refuses until main moves past it', async () => {

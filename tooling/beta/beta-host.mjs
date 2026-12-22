@@ -1031,7 +1031,13 @@ export async function round(paths = betaPaths(), io = {}) {
       `${JSON.stringify({ good, refused, ...(held ? { held } : {}), ...(handover ? { handover } : {}) }, null, 2)}\n`,
     );
   let underway = null;
-  const end = (status) => {
+  const end = async (ended) => {
+    let status = ended;
+    // Whatever failed, the old version was never stopped: the beta stays open on it, and the next round builds its files again.
+    if (ended.state !== 'up' && serving() && (await stillServes())) {
+      status = { state: 'up', sha: prev.sha, updatedAt: prev.updatedAt, mainAt, upSince: prev.upSince, check: prev.check };
+      why = `${why}; ${prev.sha.slice(0, 9)} still serves (${ended.reason})`;
+    }
     if (status.state === 'up') good = status.sha;
     record();
     const started = underway ? Date.parse(underway.since) : NaN;
@@ -1052,12 +1058,16 @@ export async function round(paths = betaPaths(), io = {}) {
   const otherCustody = bookOnOtherCustody(paths);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
   const whole = chain.fresh || settingsNew || Boolean(otherCustody);
-  const moves = step === 'update' || resumed || (prev.state === 'up' && prev.sha !== head);
+  const halfBuilt = readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === null;
+  const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
   // While the next version is installed and built, the one that serves goes on serving: the beta closes only for the switch.
   // It closes at once when testers were hurt by the version it leaves (held), or when its TEST chain was just replaced.
   const mayServe = prev.state === 'up' && (moves ? !held && !chain.fresh : !whole);
-  const before = mayServe ? await readiedWith(BETA_LINK) : null;
-  const serves = Boolean(before && (before.ok || before.answered));
+  const stillServes = async () => {
+    const seen = await readiedWith(BETA_LINK);
+    return Boolean(seen.ok || seen.answered);
+  };
+  const serves = mayServe && (await stillServes());
   const warm = serves && !moves;
   const beside = serves && moves;
   const updating = (reason, from, to, phase = 'building') => {
@@ -1094,13 +1104,12 @@ export async function round(paths = betaPaths(), io = {}) {
     writeStatus(paths, { ...prev, at: new Date(now()).toISOString(), mainAt, waits: undefined, why }, provider);
   } else if (!warm) updating(moving, head, next);
 
-  const bring = async (sha, { move, updatedAt, back = false }) => {
+  const bring = async (sha, { move, updatedAt }) => {
     const base = { sha, updatedAt, mainAt };
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
     if (move) {
       const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
-      if (co.status !== 0)
-        return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, sha: target, updatedAt, mainAt };
+      if (co.status !== 0) return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, ...base };
       if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
         return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
@@ -1108,7 +1117,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (serving()) {
       // Exit 2: a version from before `--beside` refuses to build next to a running stack, so it builds in its launch.
       const built = await run(paths, 'node', [stackCli, 'build', '--beside'], { cwd: paths.checkout, env: buildEnv });
-      if (built !== 0 && built !== 2 && !back) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
+      if (built !== 0 && built !== 2) return { state: 'down', reason: `the build exited ${built} (round.log)`, ...base };
     }
     goingLive(sha);
     await settle();
@@ -1172,29 +1181,32 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     return end(await goBack(await bring(target, { move: false, updatedAt }), updatedAt));
   }
-  if (moves && head === target) {
+  // An update that was cut off left a version here that never proved itself: it gets the same way back.
+  if (head !== good) {
     const updatedAt = new Date(now()).toISOString();
-    return end(await goBack(await bring(head, { move: false, updatedAt }), updatedAt));
+    const known = !held && good && refused?.sha === head;
+    const tried = known ? { state: 'down', reason: refused.reason } : await bring(head, { move: false, updatedAt });
+    return end(await goBack(tried, updatedAt));
   }
   return end(await bring(head, { move: false, updatedAt: prev.updatedAt }));
 
   async function goBack(failed, updatedAt) {
-    if (failed.state === 'up' || held || !good || good === target) return failed;
+    if (failed.state === 'up' || held || !good || good === next) return failed;
     const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
-    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
+    refused = { sha: next, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
-    log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
-    moving = `main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`;
+    log(paths, `back: main ${next.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
+    moving = `main ${next.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`;
     // Never launched: the version before it still serves, while its own files are built again.
     if (!serving()) {
-      updating(moving, target, good);
+      updating(moving, next, good);
       await stopStack(paths, run, reapAnvil);
     }
-    const back = await bring(good, { move: true, updatedAt, back: true });
+    const back = await bring(good, { move: true, updatedAt });
     why =
       back.state === 'up'
-        ? `back on the last good commit ${good.slice(0, 9)}: main ${target.slice(0, 9)} failed its check (${failed.reason}) and is refused until main moves past it`
-        : `main ${target.slice(0, 9)} failed its check (${failed.reason}), and going back to ${good.slice(0, 9)} failed too`;
+        ? `back on the last good commit ${good.slice(0, 9)}: main ${next.slice(0, 9)} failed its check (${failed.reason}) and is refused until main moves past it`
+        : `main ${next.slice(0, 9)} failed its check (${failed.reason}), and going back to ${good.slice(0, 9)} failed too`;
     return back;
   }
 }
