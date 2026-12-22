@@ -1,6 +1,21 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
-import { BentoGrid, BentoTile, ChipGroup, DeadEnd, HelpSearch, Icon, Key, Panel, PhoneHead, Row, Rows, OnlyOn } from '@intafaced/ui/app';
+import {
+  BentoGrid,
+  BentoTile,
+  ChipGroup,
+  DeadEnd,
+  HelpSearch,
+  Icon,
+  Key,
+  Pane,
+  Panel,
+  PhoneHead,
+  Row,
+  Rows,
+  OnlyOn,
+  useAppProduct,
+} from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -12,7 +27,7 @@ import { useSession } from '../../session';
 import { FailureNote, LearnPart, Waiting } from '../../more';
 import { helpCentreSwitchedOff, useHelpCentre } from '../help-centre';
 import { helpHref } from '../help-guards';
-import { helpCategoryHref } from '../help-library';
+import { helpCategoryHref, type HelpLibraryPath } from '../help-library';
 import { HostDispatch } from '../HostDispatch';
 import { AskAPerson, AskUs, MyRequests, OfficialCheck, TalkToAPerson, useMyRequests, useServiceStatus } from './HelpPanels';
 import { GetAppPart } from './GetAppPart';
@@ -34,6 +49,8 @@ import {
 } from './help-answers';
 import { helpHomeCopy as copy } from './help-home-copy';
 import type { HelpPart } from './help-part';
+import { AnswerIndex, AnswerTable, HelpDeskFrame, HelpFigures, HelpRail, LibraryRail, railRead, type HelpPlace } from './HelpDesk';
+import { helpDeskCopy } from './help-desk-copy';
 
 const POPULAR_SHOWN = 6;
 const CLOSE_SHOWN = 3;
@@ -234,6 +251,37 @@ function BrowseByTopic({ topics, answers }: { topics: ReturnType<typeof useTopic
 }
 
 const PARTS = { 'mule-policy': MulePolicyPart, learn: LearnPart, 'official-channels': OfficialChannelsPart, app: GetAppPart } as const;
+const PART_HREF = {
+  'mule-policy': '/help/mule-policy',
+  learn: '/learn',
+  'official-channels': '/help/official-channels',
+  app: '/app',
+} as const;
+
+function HelpSide({
+  requests,
+  status,
+  query = '',
+  found = true,
+  official = true,
+  figures,
+}: {
+  requests: ReturnType<typeof useMyRequests>;
+  status: ReturnType<typeof useServiceStatus>;
+  query?: string;
+  found?: boolean;
+  official?: boolean;
+  figures?: ReactNode;
+}) {
+  return (
+    <>
+      {figures}
+      <MyRequests requests={requests} />
+      <TalkToAPerson status={status} query={query} found={found} />
+      {official && <OfficialCheck />}
+    </>
+  );
+}
 
 function HelpPartPage({ at }: { at: HelpPart }) {
   const { t } = copy.useCopy();
@@ -241,7 +289,34 @@ function HelpPartPage({ at }: { at: HelpPart }) {
   useFocusStep([at], () => heading.current);
   const requests = useMyRequests();
   const status = useServiceStatus();
+  const desktop = useAppProduct() === 'desktop';
   const Part = PARTS[at];
+  if (desktop)
+    return (
+      <HelpDeskFrame
+        rail={<LibraryRail place={{ kind: 'part', href: PART_HREF[at] }} />}
+        side={<HelpSide requests={requests} status={status} official={at !== 'official-channels'} />}
+      >
+        <Pane flush testId="help-part">
+          <h1 className="app-helptitle help-sr" data-sr-only>
+            {t('title')}
+          </h1>
+          <nav className="help-crumbs" aria-label={t('crumbs')}>
+            <a href="/help" className="app-link" data-testid="help-link">
+              {t('backToHelp')}
+            </a>
+          </nav>
+          <div className="help-read">
+            <Part headingRef={heading} />
+          </div>
+        </Pane>
+        {at === 'official-channels' && (
+          <div className="help-hosts">
+            <HostDispatch />
+          </div>
+        )}
+      </HelpDeskFrame>
+    );
   return (
     <HelpFrame>
       <header className="app-c12">
@@ -274,8 +349,9 @@ export function HelpHome({ at }: { at?: HelpPart | undefined }) {
 
 export type HelpReads = { topics: ReturnType<typeof useTopics>; published: ReturnType<typeof usePublishedAnswers> };
 
-export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode }) {
+export function HelpBrowse({ topic, place }: { topic?: (reads: HelpReads) => ReactNode; place?: Exclude<HelpLibraryPath, null> }) {
   const { t } = copy.useCopy();
+  const copyDesk = helpDeskCopy.useCopy();
   const { api } = useSession();
   const helpCentre = useHelpCentre();
   const published = usePublishedAnswers();
@@ -283,6 +359,7 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
   const requests = useMyRequests();
   const status = useServiceStatus();
   const person = usePerson();
+  const desktop = useAppProduct() === 'desktop';
   const [typed, setTyped] = useState('');
   const [asked, setAsked] = useState('');
   const query = typed.trim();
@@ -345,6 +422,44 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
       )}
     </section>
   );
+  const shelfRead = railRead(topics.resource.status, off);
+  const deskPlace: HelpPlace = place ? (place.kind === 'category' ? { kind: 'topic', id: place.id } : place) : { kind: 'home' };
+  const rail = <HelpRail topics={shelf} answers={off ? [] : answers} place={deskPlace} read={shelfRead} />;
+  const deskSide = (
+    <HelpSide
+      requests={requests}
+      status={status}
+      query={query}
+      found={!missed}
+      official={!missed && !topic}
+      figures={
+        <HelpFigures
+          answers={!off && read.status === 'ready' ? answers.length : null}
+          topics={topics.resource.status === 'ready' ? shelf.length : null}
+          open={requests.openCount}
+          status={status}
+        />
+      }
+    />
+  );
+  if (desktop && helpCentre.status === 'loading' && !off)
+    return (
+      <HelpDeskFrame rail={rail} side={deskSide} busy>
+        <Pane title={t('title')} level={1}>
+          <Waiting />
+        </Pane>
+      </HelpDeskFrame>
+    );
+  if (desktop && off)
+    return (
+      <HelpDeskFrame rail={rail} side={deskSide} testId="help-centre-off">
+        <Pane title={t('title')} level={1}>
+          <DeadEnd title={t('offTitle')} icon="book">
+            <p>{t('offBody')}</p>
+          </DeadEnd>
+        </Pane>
+      </HelpDeskFrame>
+    );
   if (helpCentre.status === 'loading' && !off)
     return (
       <HelpFrame busy>
@@ -444,6 +559,79 @@ export function HelpBrowse({ topic }: { topic?: (reads: HelpReads) => ReactNode 
       )}
     </>
   );
+  if (desktop) {
+    const searchPane = (
+      <section className="help-find" aria-label={t('searchHelp')}>
+        {topic ? null : <h1 className="app-title">{t('title')}</h1>}
+        <HelpSearch
+          label={t('searchLabel')}
+          words={typed}
+          onType={setTyped}
+          onSearch={() => setAsked(query)}
+          maxLength={QUERY_MAX}
+          note={missed ? t('noMatches') : undefined}
+          testId="help-search"
+        />
+        <AskAPerson query={query} found={!missed} />
+        <div className="help-find__row">
+          <ChipGroup
+            quick
+            label={t('askedOften')}
+            chosen={null}
+            options={chips.map(([key, words]) => ({ id: words, label: t(key) }))}
+            onChoose={(words) => {
+              setTyped(words);
+              setAsked(words);
+            }}
+          />
+        </div>
+      </section>
+    );
+    const deskPopular =
+      unread ||
+      (read.status === 'loading' ? (
+        <Pane title={t('popular')}>
+          <Waiting label={t('loadingAnswers')} />
+        </Pane>
+      ) : answers.length === 0 ? (
+        <Pane title={t('popular')}>
+          <div role="status" data-testid="help-empty">
+            <p className="app-label app-t2">{t('noAnswers')}</p>
+          </div>
+        </Pane>
+      ) : (
+        <>
+          <Pane title={popularHead} count={answerCount(t, Math.min(POPULAR_SHOWN, forPerson.length))} flush testId="help-popular">
+            <AnswerTable answers={forPerson.slice(0, POPULAR_SHOWN)} topics={shelf} label={popularHead} ranked />
+          </Pane>
+          {shelf.length > 0 && (
+            <Pane title={copyDesk.t('everyAnswer')} count={answerCount(t, answers.length)}>
+              <AnswerIndex topics={shelf} answers={answers} />
+            </Pane>
+          )}
+        </>
+      ));
+    const deskResults = (
+      <Pane title={t('matching')} count={found.length > 0 ? answerCount(t, found.length) : undefined} flush testId="help-matches">
+        {found.length === 0 && <Waiting label={t('loadingAnswers')} />}
+        {settled && ranked.status === 'failed' && (
+          <p className="app-label app-t2 help-pad" role="status" data-testid="help-search-unranked">
+            {t('searchUnread')}
+          </p>
+        )}
+        {found.length > 0 && <AnswerTable answers={found} topics={shelf} label={t('matching')} onOpen={opened} />}
+      </Pane>
+    );
+    return (
+      <HelpDeskFrame rail={rail} side={deskSide}>
+        {searchPane}
+        {missed ? noMatch : query && read.status === 'ready' ? deskResults : null}
+        {topic && !query ? topic({ topics, published }) : null}
+        {!query && !topic && deskPopular}
+        {query !== '' && unread}
+      </HelpDeskFrame>
+    );
+  }
   return (
     <HelpFrame>
       {head}

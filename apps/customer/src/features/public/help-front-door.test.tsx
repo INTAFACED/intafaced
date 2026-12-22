@@ -109,7 +109,7 @@ const failedAnswers = () => {
 // when what it protected is carried over). Both cases still hold here, as strong: the panel of answers says it is loading,
 // and the count the line gave is the head's "Published answers".
 describe("the published answers' state (#13277)", () => {
-  const published = () => host.querySelector('.app-helphead__figs')?.textContent;
+  const published = () => host.querySelector(':is(.app-helphead__figs, .help-figures)')?.textContent;
   it('a failed read leaves the loading line out, so no "Loading" sits beside the failure', async () => {
     failedAnswers();
     await mount();
@@ -163,7 +163,7 @@ describe('the help centre on the app system (#13332, #15110)', () => {
 });
 
 describe('Ask a person, under the search', () => {
-  const ask = () => host.querySelector<HTMLElement>('.app-helphead [data-testid="help-ask"]');
+  const ask = () => host.querySelector<HTMLElement>(':is(.app-helphead, .help-find) [data-testid="help-ask"]');
   const card = () => host.querySelector<HTMLElement>('[data-testid="contact-card"]')!;
 
   // Catches: Ask a person drifting below the topics or into Talk to a person, or a made-up reply time shown before the owner sets one; the journeys accept the row anywhere on the page and types allow any string.
@@ -194,7 +194,7 @@ describe('Ask a person, under the search', () => {
     world.signedIn = false;
     await mount();
     await act(async () => ask()!.click());
-    expect(host.querySelector('.app-helphead [data-testid="request-sign-in"]')).not.toBeNull();
+    expect(host.querySelector(':is(.app-helphead, .help-find) [data-testid="request-sign-in"]')).not.toBeNull();
   });
 
   // Catches: the "not set" rows or a placeholder address coming back while the owner has set neither; a blank setting renders as valid markup.
