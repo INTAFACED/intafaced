@@ -8,6 +8,14 @@
   z-index: 3;
   pointer-events: none;
 }
+/* The first two rows of tags, marked so a notice opens under them and never lies on the alert it is about. */
+.chart-tags-first-rows {
+  position: absolute;
+  inset-block-start: var(--pc-clear-top, 0rem);
+  inset-inline: 0;
+  block-size: 2.75rem;
+  pointer-events: none;
+}
 .chart-tags > .chart-tag,
 .chart-last,
 .chart-last-clock,
