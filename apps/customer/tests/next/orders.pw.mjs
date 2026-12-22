@@ -134,7 +134,7 @@ test.beforeAll(async ({ browser }) => {
   context = await browser.newContext();
   // Chromium drops every open request whenever the machine's own network changes, as other work on it makes it do all the
   // time. Node carries them instead, so that the only cut connection here is the one a test cuts.
-  await context.route('**/api/**', async (route) => {
+  await context.route('**/*', async (route) => {
     try {
       await route.fulfill({ response: await route.fetch({ timeout: 60_000, maxRedirects: 0 }) });
     } catch {
@@ -147,7 +147,15 @@ test.beforeAll(async ({ browser }) => {
   const wallet = await installTestWallet(page, { chainId, privateKey: key });
   owner = wallet.address.toLowerCase();
   await fund(owner);
-  await signUp(page, 'nxt', { landing: PAGE });
+  // Signing up is not what is proven here, and a crowded machine can be too slow for one try of it.
+  for (let tries = 1; ; tries++) {
+    try {
+      await signUp(page, 'nxt', { landing: PAGE });
+      break;
+    } catch (error) {
+      if (tries === 5 || !/upstream_unavailable/.test(error.message)) throw error;
+    }
+  }
   await ready(page);
   await allow(page);
 });
