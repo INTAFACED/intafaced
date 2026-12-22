@@ -20,7 +20,7 @@ Routes: `src/router.ts`. Every procedure is self-only via `principal.userId`; `n
 
 - `notify.setMute` silences out-of-app `info` and `action` only; critical never respects mute, and its row says `accepted` or a real refusal, never `channel.muted`.
 - Register and verify are rate-limited per `userId` and channel (default 3 and 10 per 15 minutes) in `notify.target_rate_windows`, so replicas share one budget.
-- Refusal codes: `allRefusalCodes()` in `channels/channel.ts`.
+- Refusal codes: the `RefusalCode` type in `channels/channel.ts`.
 - Status page: a component's state comes from an open incident or maintenance notice naming it, else its newest reading inside the staleness window, else `no_data`; no uptime percentage. Owner values (component cap, staleness window, uptime window, notice categories, `challengeBits`, `subscribeRatePerHour`) stay blank until a founder sets them via `statusPage.configure`, and blank refuses.
 - Publishing a notice spends an identity four-eyes approval and the approver cannot also publish; a resolved incident is final, a published postmortem is never edited, maintenance state is derived and a completed or cancelled window is final.
 - A members' notice (audience `p2p-merchants`) is on no public read and is never mailed to status subscribers; with `P2P_URL` unset or svc-p2p silent the read refuses `notify.notice_audience_unavailable`.
