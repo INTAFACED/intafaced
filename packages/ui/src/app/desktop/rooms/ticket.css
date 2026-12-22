@@ -65,7 +65,7 @@
     gap: 0;
     padding: 0;
   }
-  .tk--dock > * {
+  .tk--dock > :not(dialog) {
     padding-inline: var(--app-pad);
   }
   .tk--dock > .tk-head {
@@ -445,7 +445,7 @@
   .tk.tk--own {
     padding: 0;
   }
-  .tk--own > * {
+  .tk--own > :not(dialog) {
     max-inline-size: none;
     inline-size: 100%;
     margin: 0;

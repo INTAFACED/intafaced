@@ -57,7 +57,7 @@
 .ws-side[hidden] {
   display: none;
 }
-.ws[data-scroll] .ws-side > * {
+.ws[data-scroll] .ws-side > :not(dialog) {
   position: sticky;
   inset-block-start: var(--app-topbar-laptop);
 }
