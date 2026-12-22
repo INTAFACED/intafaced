@@ -13,7 +13,11 @@
     & .chart-header > .chart-figures {
       flex-direction: row-reverse;
       justify-content: flex-end;
-      margin-inline: 0 -0.625rem;
+      gap: 0;
+    }
+    /* Each figure brings its own room, so the first one stands clear of the price and one that is left out takes none. */
+    & .chart-figures > * {
+      margin-inline-start: 0.5rem;
     }
     & .chart-figures > .chart-head-interval {
       order: 0;

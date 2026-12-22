@@ -10,9 +10,11 @@ const readoutOf = (chart) =>
       position: getComputedStyle(root.querySelector('.order-bar')).position,
       figures: [...root.querySelectorAll('[data-testid="pc-legend"] > *')].map((el) => {
         const box = el.getBoundingClientRect();
+        const { left } = box;
         const shown = Math.min(box.bottom, line.bottom) - Math.max(box.top, line.top) > 0.5;
         return {
           text: el.textContent,
+          left,
           shown,
           whole:
             box.top >= line.top - 0.5 && box.bottom <= line.bottom + 0.5 && box.left >= line.left - 0.5 && box.right <= line.right + 0.5,
@@ -51,6 +53,12 @@ for (const [width, height, keepsChange] of [
         shown.some((text) => text.startsWith('Chg ')),
         at,
       ).toBe(true);
+    const read = figures.filter((figure) => figure.shown).sort((a, b) => a.left - b.left);
+    const wanted = ['O ', 'H ', 'L ', 'C ', 'Chg ', 'V ', ''].slice(0, read.length);
+    expect(
+      read.every(({ text }, i) => text.startsWith(wanted[i])),
+      `open, high, low, close, change, volume, time: ${JSON.stringify(read)}`,
+    ).toBe(true);
   });
 }
 
