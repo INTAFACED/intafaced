@@ -21,7 +21,6 @@ const ink = {
   topGlow: '#12233A',
 } as const;
 
-/** External: The desktop app has one look, Trace, in every room (project-state decision PR #5070). */
 const roles = {
   page: ink.page,
   'page-2': ink.page,
@@ -341,6 +340,9 @@ export const desktop: ProductSet = {
     ['e2', appRef('raised'), 'depth 2: keys, chips, the chosen tab'],
     ['e3', appRef('raised'), 'depth 3: sheets, menus, the tab bar'],
     ['e1-depth', 'none', 'a panel'],
+    ['chosen-row', `inset 2px 0 ${appRef('key')}`, 'the chosen row, marked at its start'],
+    ['chosen-tab', `inset 0 -2px ${appRef('key')}`, 'the chosen tab, underlined'],
+    ['warned', `inset 2px 0 ${appRef('warn')}`, 'a pane that carries a warning'],
     ['e2-depth', `inset 0 1px 0 ${appRef('rim-hi')}, 0 1px 2px ${appRef('shade')}`, 'a key or disc: its top edge only'],
     [
       'e3-depth',

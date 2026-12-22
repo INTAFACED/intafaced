@@ -77,7 +77,7 @@ dialog.app-plane--glass,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--app-sp-2);
   min-block-size: var(--app-key-h);
   padding: 0 var(--app-sp-3);
   border: 0;

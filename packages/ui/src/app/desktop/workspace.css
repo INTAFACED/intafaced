@@ -101,7 +101,7 @@
   background: var(--app-portfolio-mark);
 }
 .ws-pane[data-tone='warn'] {
-  box-shadow: inset 2px 0 var(--app-warn);
+  box-shadow: var(--app-warned);
 }
 .ws-head {
   display: flex;
@@ -182,7 +182,7 @@
 .ws-tabs > :is(nav, [role='group']) > * {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--app-sp-2);
   padding: 0;
   border: 0;
   background: none;
@@ -198,7 +198,7 @@
   color: var(--app-text-1);
 }
 .ws-tabs > :is(nav, [role='group']) > :is([aria-pressed='true'], [aria-current]) {
-  box-shadow: inset 0 -2px var(--app-key);
+  box-shadow: var(--app-chosen-tab);
 }
 .ws-tabs :focus-visible {
   outline-offset: -2px;
@@ -214,7 +214,7 @@
 .ws-stats > div {
   display: grid;
   align-content: start;
-  gap: 2px;
+  gap: var(--app-sp-1);
   flex: 1 1 0;
   min-inline-size: max-content;
   padding-inline: var(--app-sp-4);
@@ -343,7 +343,7 @@
 }
 .ws-sharebar {
   display: flex;
-  gap: 2px;
+  gap: var(--app-sp-1);
   block-size: var(--app-bar-thin);
 }
 .ws-sharebar i {
@@ -405,7 +405,7 @@
 .ws :is(.app-table, .app-gridtable) tbody tr[aria-selected='true'],
 .ws :is(.app-table, .app-gridtable) tbody tr[data-current] {
   background: var(--app-portfolio-mark);
-  box-shadow: inset 2px 0 var(--app-key);
+  box-shadow: var(--app-chosen-row);
 }
 @media (max-width: 1250px) {
   .ws-stats > div {
