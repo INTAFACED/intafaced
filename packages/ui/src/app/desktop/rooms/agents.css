@@ -229,12 +229,11 @@
   .ag-two .ag-bar {
     margin-block-start: var(--app-sp-1);
   }
-  .ag-clip {
-    display: inline-block;
-    max-inline-size: 28ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    vertical-align: bottom;
+  .ag-wrap {
+    display: block;
+    max-inline-size: 26ch;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .ag-ask {
     color: var(--app-warn);
@@ -817,8 +816,8 @@
     }
   }
   @media (max-width: 1439px) {
-    .ag-clip {
-      max-inline-size: 18ch;
+    .ag-wrap {
+      max-inline-size: 20ch;
     }
   }
   @media (max-width: 1399px) {

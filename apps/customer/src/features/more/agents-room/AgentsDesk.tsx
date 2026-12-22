@@ -269,7 +269,7 @@ export function FleetDesk({
                   </th>
                   <td data-col="may">
                     <span className="ag-two">
-                      <span className="ag-clip">{mayDo(t, agent)}</span>
+                      <span className="ag-wrap">{mayDo(t, agent)}</span>
                       <small>{account}</small>
                     </span>
                   </td>
@@ -298,7 +298,7 @@ export function FleetDesk({
                   <td data-col="last">
                     {last ? (
                       <span className="ag-two">
-                        <span className="ag-clip">{last.name}</span>
+                        <span className="ag-wrap">{last.name}</span>
                         <small>
                           <When at={last.at} />
                         </small>
@@ -308,7 +308,7 @@ export function FleetDesk({
                     )}
                   </td>
                   <td>
-                    <span className={`ag-clip ${asks.tone}`}>{asks.text}</span>
+                    <span className={`ag-wrap ${asks.tone}`}>{asks.text}</span>
                   </td>
                   <td data-num="">
                     <span className="ag-controls">
