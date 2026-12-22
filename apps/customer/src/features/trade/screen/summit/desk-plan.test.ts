@@ -3,14 +3,14 @@ import { addIndependent, summitDesk, type Plan } from './desk-plan';
 import { chooseIn, drawable, marketOf, readLayouts, withChartView } from '../perps/layouts';
 
 const market = { symbol: 'A-PERP', kind: 'perpetual', venue: 'test' } as const;
-const others = [...'BCDEFGHIJKLMNOPQ'].map((symbol) => symbol + '-PERP');
+const others = ['B', 'C', 'D', 'E', 'F', 'G', 'H'].map((symbol) => symbol + '-PERP');
 const planAt = (width: number, plan: Plan) => summitDesk({ market, others, width, plan });
 describe('Summit workspaces', () => {
   // Catches: a gap, overlap or lost widget after restoring a preset at a width boundary. Valid individual grids can still leave holes.
   it.each([1024, 1239, 1240, 1440, 1649, 1650, 1700, 1900, 2350, 2560, 2999, 3000, 5120])(
     'keeps every cell covered once and the saved layout intact at %i',
     (width) => {
-      for (const plan of ['trade', 'focus', 'timeframes', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const) {
+      for (const plan of ['trade', 'focus', 'timeframes', 1, 2, 3, 4, 5, 6, 7, 8] as const) {
         const desk = planAt(width, plan);
         expect(drawable(desk)).toBe(true);
         const charts = desk.panels.filter((p) => p.type === 'chart');
@@ -20,11 +20,13 @@ describe('Summit workspaces', () => {
         if (plan === 'trade') expect(charts[0]?.settings.interval).toBeUndefined();
         expect(desk.panels.filter((p) => p.type === 'order-entry')).toHaveLength(1);
         expect(desk.panels.filter((p) => p.id === 'equity' && p.type === 'account')).toHaveLength(1);
-        let wrong = 0;
-        for (let i = 0.1; i < 24; i += 0.5)
-          for (let j = 0.1; j < 24; j += 0.5)
-            if (desk.panels.filter(({ grid: g }) => i >= g.x && i < g.x + g.w && j >= g.y && j < g.y + g.h).length !== 1) wrong += 1;
-        expect(wrong, String(plan)).toBe(0);
+        const cells = new Uint8Array(24 * 24);
+        for (const {
+          grid: { x, y, w, h },
+        } of desk.panels) {
+          for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) cells[24 * j + i]!++;
+        }
+        expect(cells.every((count) => count === 1)).toBe(true);
         const saved = { active: 'summit', layouts: [{ name: 'Summit', id: 'summit', desk }] };
         expect(readLayouts(JSON.stringify(saved), () => null)).toEqual(saved);
       }

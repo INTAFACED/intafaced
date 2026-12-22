@@ -83,7 +83,6 @@ let host: HTMLDivElement;
 let root: Root | null = null;
 
 beforeEach(() => {
-  sessionStorage.clear();
   vi.setSystemTime(new Date(ASOF));
   host = document.createElement('div');
   document.body.append(host);
@@ -360,7 +359,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     mockState.bookRead = false;
     render();
     expect(limitKey().disabled).toBe(true);
-    expect(limitKey().title).toBe('No limit price until the order book loads');
+    expect(limitKey().title).toBe('No limit price: the book is not read from the venue');
     await act(async () => limitKey().click());
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
@@ -460,36 +459,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
-
-  const put = (html: string) => {
-    const box = document.createElement('div');
-    box.innerHTML = html;
-    host.append(box);
-    return box.querySelector<HTMLElement>('[data-at]')!;
-  };
-
-  it.each([
-    '<div role="menu"><button role="menuitem" data-at>Buy</button></div>',
-    '<ul role="listbox"><li role="option" tabindex="0" data-at>BTC</li></ul>',
-    '<button role="combobox" aria-expanded="true" data-at>Market</button>',
-  ])('a letter that picks from an open menu or list trades nothing: %s', async (html) => {
-    render();
-    await type('0.002');
-    await key('KeyB', { on: put(html) });
-    expect(preview).not.toHaveBeenCalled();
-    expect(review()).toBeNull();
-  });
-
-  it.each(['<input type="checkbox" data-at />', '<input type="range" data-at />'])(
-    'a tick box or a slider takes no letters, so B still opens the review from it: %s',
-    async (html) => {
-      render();
-      await type('0.002');
-      await key('KeyB', { on: put(html) });
-      expect(review()).not.toBeNull();
-      expect(run).not.toHaveBeenCalled();
-    },
-  );
 
   it('a key does nothing while a dialog is open', async () => {
     render();

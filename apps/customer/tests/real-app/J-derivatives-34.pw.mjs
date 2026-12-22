@@ -15,7 +15,7 @@ import {
   venueRunState,
   venueWrites,
 } from './venue.mjs';
-import { confirmArm, confirmDrop, confirmMove, displayedAmount, openExitOrders } from './venue-exits.mjs';
+import { displayedAmount, openExitOrders } from './venue-exits.mjs';
 import { venueStatus } from './venue-reads.mjs';
 import { ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -527,7 +527,6 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   mark = { signed: signatures(wallet), sent: sent.length };
   await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2950');
   await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
-  await confirmMove(page);
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2950')).length, { timeout: 20_000 }).toBe(1);
@@ -547,7 +546,6 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill(TP_SIZE);
   await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('3300');
   await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-  await confirmArm(page);
   await continueInWallet(page);
   await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
   const targetAt = async () => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, '3300'));
@@ -556,7 +554,6 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   await expect(target).toHaveCount(1, { timeout: 15_000 });
   mark = { signed: signatures(wallet), sent: sent.length };
   await target.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await confirmDrop(page);
   await continueInWallet(page);
   await expect.poll(async () => (await targetAt()).length, { timeout: 20_000 }).toBe(0);
   await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);

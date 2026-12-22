@@ -88,4 +88,4 @@ export { useNow } from './screen/desk/hooks';
 export { zoneName } from './screen/desk/time';
 export { useVenueTape } from './venue/live-reads';
 export { TAPE_ROWS } from './screen/desk/VenueMarketData';
-export { PortfolioTicket, CommandBuy } from './PortfolioTicket';
+export { PortfolioTicket } from './PortfolioTicket';

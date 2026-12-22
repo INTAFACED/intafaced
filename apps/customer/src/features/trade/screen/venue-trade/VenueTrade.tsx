@@ -1,15 +1,12 @@
 import type { TicketView } from '../../../../shared/trace';
 import { PriceMove } from './PriceMove';
-import '@intafaced/ui/app/parts-money.css';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Col, Grid, Key, Panel, Seg } from '@intafaced/ui/app';
 import { isHiddenPath } from '../../../../app/feature-registry';
 import { EmailProofNotice } from '../../../account';
 import { usePolled } from '../../../protocol';
 import type { VenueUp } from '../../venue-api';
-import { usePreferences } from '../../../../shared/preferences';
-import { useWhenSet } from '../../../../shared/outside';
-import { useVenueMode, type VenueMode } from '../../use-venue-mode';
+import type { VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
 import { useOwnMadeWalletConnectedOnEveryDevice, useTradingAddress, VenueFrame, WalletBar } from '../../venue/VenueKit';
 import { DeskSessionScope, useDeskSession, VenueSessionPanel, type DeskSession } from '../../venue/VenueSession';
@@ -175,69 +172,6 @@ function NotReady({ tab, onTab, onClose, owner, pairs }: Shared & { owner: strin
   );
 }
 
-type CommandProps = {
-  asset: string;
-  symbol: string;
-  side?: 'buy' | 'sell';
-  start?: { amount: string; inCoin: boolean };
-  onClose: () => void;
-};
-
-export function CommandBuy(props: CommandProps) {
-  const mode = useVenueMode();
-  const { t } = venueTradeCopy.useCopy();
-  const vt = venueConvertCopy.useCopy().t;
-  const { hideBalances } = usePreferences();
-  useWhenSet(hideBalances || null, props.onClose);
-  if (hideBalances) return null;
-  if (mode.mode !== 'on' || !mode.status.available)
-    return (
-      <TradeSheet testId="cvt-card" wallet={null} title={t('Trade')} step="loading" onClose={props.onClose}>
-        {mode.mode === 'checking' ? (
-          <SheetState kind="loading" rows={4} label={t('Trade')} />
-        ) : (
-          <SheetState kind="empty" title={vt('Venue unavailable')} />
-        )}
-      </TradeSheet>
-    );
-  return (
-    <VenueFrame mode={mode}>
-      <CommandOrder {...props} status={mode.status} />
-    </VenueFrame>
-  );
-}
-
-function CommandOrder({ asset, symbol, side = 'buy', start, onClose, status }: CommandProps & { status: VenueUp }) {
-  const owner = useTradingAddress();
-  const session = useDeskSession(owner, status);
-  const pairs = usePairs();
-  const { t } = venueTradeCopy.useCopy();
-  const shared = { status, tab: side, onTab: () => {}, open: true, onOpen: () => {}, onClose };
-  const pair = pairs.data?.pairs.find((p) => p.base === asset && p.quote === PAY);
-  return (
-    <DeskSessionScope session={session} owner={owner} status={status}>
-      {!owner || !pairs.data ? (
-        <NotReady {...shared} owner={owner} pairs={pairs} />
-      ) : pair?.symbol !== symbol ? (
-        <TradeSheet testId="cvt-card" wallet={null} title={t('Trade')} step="route" onClose={onClose}>
-          <SheetState kind="empty" title={t('Pair unavailable')} />
-        </TradeSheet>
-      ) : (
-        <Trading
-          {...shared}
-          command
-          start={start}
-          key={owner + ':' + symbol + ':' + side}
-          owner={owner}
-          session={session}
-          pairs={pairs.data}
-          asked={{ asset, from: null, to: null }}
-        />
-      )}
-    </DeskSessionScope>
-  );
-}
-
 export function PortfolioTicket({
   asset,
   owner,
@@ -285,8 +219,6 @@ export function PortfolioTicket({
 function Trading({
   inline = false,
   view,
-  command = false,
-  start,
   status,
   tab,
   onTab,
@@ -300,8 +232,6 @@ function Trading({
 }: Shared & {
   inline?: boolean;
   view?: TicketView;
-  command?: boolean;
-  start?: CommandProps['start'];
   owner: string;
   session: DeskSession;
   pairs: NonNullable<PairsRead['data']>;
@@ -322,9 +252,7 @@ function Trading({
             },
           },
         }
-      : start
-        ? { draft: { saved: start, write: () => {} } }
-        : {}),
+      : {}),
     owner,
     status,
     pairs: pairs.pairs,
@@ -352,7 +280,7 @@ function Trading({
     void connectMade().finally(() => setDepositing(true));
   };
   const onStep = (step: PickKind | 'desk') => setAside(step === 'desk' ? { at: 'desk' } : { at: 'pick', kind: step });
-  const buySell = useBuySellForm(trade, onStep, onDeposit, inline || command);
+  const buySell = useBuySellForm(trade, onStep, onDeposit, inline);
   const convert = useConvertForm(trade, onStep, onDeposit);
   const review = useReviewStep(trade, () => setAside({ at: 'wallet' }));
   const receipt = useReceiptStep(trade, owner, close);
@@ -480,13 +408,6 @@ function Trading({
         foot: null,
         body: <NoRoute from={trade.from} to={trade.to} onOther={trade.clearPair} />,
       };
-    if (command && trade.pair)
-      return {
-        step: 'form',
-        title: t(tab === 'sell' ? 'Sell on {market}' : 'Buy on {market}', { market: trade.pair.symbol }),
-        back: { label: t('Back'), onPress: close },
-        ...buySell,
-      };
     return { step: 'form', title: t('Trade'), tabs, ...(tab === 'convert' ? convert : buySell) };
   })();
   if (inline && shown.step === 'form') {
@@ -517,9 +438,6 @@ function Trading({
   return (
     <TradeSheet
       testId="cvt-card"
-      onReview={
-        command && shown.step === 'form' && trade.ready && conversion.quote.state !== 'asking' ? () => void trade.review() : undefined
-      }
       wallet={owner}
       title={shown.title}
       step={shown.step}

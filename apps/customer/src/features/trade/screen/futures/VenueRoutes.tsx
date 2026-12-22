@@ -34,7 +34,6 @@ import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
 import { useOpeningHolds } from './OpeningHolds';
 import type { ProjectedVenueTier } from './venue-risk-logic';
-import { useLeverageReview, type LeverageAsk } from './leverage-review';
 import { DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
 import { CooldownRefused } from '../../risk/CooldownParts';
 import {
@@ -228,13 +227,13 @@ function VenueLeverage({
   const [result, setResult] = useState<ActionResult | null>(null);
   const now = set.data?.value ?? null;
   const same = now && leverage && now.leverageBps === leverage.leverageBps && now.marginMode === leverage.marginMode;
-  const review = useLeverageReview({ owner, symbol, venueId, mayHold: true, sign });
-  async function sign({ leverageBps, marginMode }: LeverageAsk) {
+  async function sign() {
+    if (!leverage) return;
     setResult(
       await run(
-        { kind: 'update_leverage', symbol, leverageBps, marginMode },
-        { actionKey: keys.leverage(owner, symbol, marginMode, leverageBps, `route-${venueId}`), venueId },
-      ).catch((): ActionResult => ({ kind: 'unknown', clientOrderId: null, nonce: null })),
+        { kind: 'update_leverage', symbol, leverageBps: leverage.leverageBps, marginMode: leverage.marginMode },
+        { actionKey: keys.leverage(owner, symbol, leverage.marginMode, leverage.leverageBps, `route-${venueId}`), venueId },
+      ),
     );
     set.reload();
   }
@@ -249,13 +248,11 @@ function VenueLeverage({
       {!same && leverage ? (
         <>
           {' '}
-          <Button tone="secondary" disabled={review.busy} onClick={() => review.ask(leverage)}>
+          <Button tone="secondary" onClick={() => void sign()}>
             {t('Set leverage here', { times: String(leverageTimes(leverage.leverageBps)), mode: leverage.marginMode })}
           </Button>
         </>
       ) : null}
-      {review.sheet}
-      {review.problem ? <span role="alert">{review.problem}</span> : null}
       <OutcomeLine result={result} owner={owner} venueId={venueId} />
     </span>
   );

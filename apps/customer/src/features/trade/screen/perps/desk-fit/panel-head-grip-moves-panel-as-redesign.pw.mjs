@@ -22,7 +22,7 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
     await expect(grip).toHaveAccessibleName(/^Move the .+ panel$/);
     await expect(grip).toHaveAccessibleDescription(/arrow key/);
     const [head, box] = [await boxOf(grip.locator('xpath=..')), await boxOf(grip)];
-    expect(Math.round(box.height)).toBe(33);
+    expect(Math.round(box.height)).toBe(44);
     expect([Math.round(box.left), Math.round(box.width)]).toEqual([Math.round(head.left), Math.round(head.width)]);
     for (const key of await grip.locator('xpath=..').locator('button:visible').all()) {
       const k = await boxOf(key);

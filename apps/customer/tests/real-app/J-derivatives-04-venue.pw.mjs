@@ -19,7 +19,6 @@ import {
 import { venueBook } from './venue-reads.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
-import { confirmArm } from './venue-exits.mjs';
 
 // J-derivatives-04's venue steps on the person's own venue account (the launch money model: the venue holds the margin
 // and the orders, the ledger posts nothing), in the running app against the stack's TEST venue simulator
@@ -342,7 +341,6 @@ test(`${J} #2 opens an order that came from a stop, and one made by a liquidatio
     await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill('2900');
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-    await confirmArm(page);
     const createdRes = await created;
     expect(createdRes.status(), await createdRes.text()).toBe(200);
     stopId = (await createdRes.json()).prepared.venueClientOrderId;
@@ -490,9 +488,6 @@ test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or
   expect(await venueOrder(s.owner, a)).toEqual(before);
   let asked = signatures(wallet);
   await dialog.getByRole('button', { name: 'Change amount', exact: true }).click();
-  await expect(dialog.getByTestId('venue-amend-review')).toBeVisible({ timeout: 20_000 });
-  expect(door.of('prepare')).toHaveLength(0);
-  await dialog.getByRole('button', { name: 'Confirm new amount', exact: true }).click();
   await continueInWallet(page);
   await expect(note).toContainText('Your place in the queue was kept', { timeout: 20_000 });
   await stepPicture(page);
@@ -820,7 +815,6 @@ test(`${J} #6 with a take-profit and a stop-loss for the whole position resting,
     await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill(price);
     const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/venue/protections') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
-    await confirmArm(page);
     return answer;
   }
   async function armOnVenue(kind, size, price) {

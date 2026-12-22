@@ -42,7 +42,7 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     mockState.contractCandles = { [CONTRACT]: [] };
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
     expect(chart()?.querySelector('svg:not(.icon)')).toBeNull();
-    expect(chart()?.textContent).toContain('Nobody has traded this contract, so there is no chart.');
+    expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
     expect(quoteLine()).toBe('Bid 1,830 DEMO · Ask 1,890 DEMO');
   });
 

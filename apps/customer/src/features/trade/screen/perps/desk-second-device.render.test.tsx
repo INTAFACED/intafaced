@@ -138,7 +138,7 @@ describe('what the desk keeps with the account, on a second device', () => {
     door.refuse = 'identity.preferences_value_too_large';
     await removeIndicator();
     expect(indicators()).toHaveLength(1);
-    expect(q('[data-testid="perps-studies-not-saved"]').textContent).toContain('Not saved, so your indicators are as they were.');
+    expect(q('[data-testid="perps-studies-not-saved"]').textContent).toContain('identity.preferences_value_too_large');
   });
 
   it('the drawing tools’ snap to data', async () => {

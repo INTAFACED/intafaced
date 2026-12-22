@@ -461,12 +461,12 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
       [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] .lt-kv-row, [data-testid="venue-ticket-summary"] div')].find(
         (row) => row.textContent?.startsWith('Margin at 10x'),
       );
-    expect(marginRow()?.textContent).toBe('Margin at 10x600.00 USDC');
+    expect(marginRow()?.textContent).toBe('Margin at 10x600 USDC');
     act(() => savePreferences({ hideBalances: true }));
     expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
     expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
     expect(cost().textContent).toBe(HIDDEN_MASK);
-    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000.00 USDC');
+    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000 USDC');
     act(() => root!.unmount());
     mockState.positions = [];
     render(perps());
@@ -502,7 +502,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
-    sessionStorage.clear();
     render(perps());
     chooseType('Limit');
     press('Short');
@@ -511,7 +510,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(button('Review short')!.disabled).toBe(false);
     act(() => root!.unmount());
-    sessionStorage.clear();
     mockState.balances = null;
     render(perps());
     chooseType('Limit');
@@ -520,7 +518,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
-    sessionStorage.clear();
     mockState.balances = [{ asset: 'USDC', free: '5000', locked: '0', total: '5000' }];
     render(perps());
     chooseType('Limit');
@@ -530,7 +527,6 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.getAttribute('data-value')).toBeNull();
     expect(review().disabled).toBe(false);
     act(() => root!.unmount());
-    sessionStorage.clear();
     mockState.balances = [];
     render(perps());
     chooseType('Limit');
@@ -554,7 +550,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(cost.getAttribute('data-value')).toBe('118.059');
     expect(cost.textContent).toBe('118.06 USDC');
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
-    expect(summary).toContain('Margin at 5x118.00 USDC');
+    expect(summary).toContain('Margin at 5x118 USDC');
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
   });
 
