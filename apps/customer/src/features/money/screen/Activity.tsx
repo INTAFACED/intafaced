@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { BANK_ACTIVITY_NOTES } from '@intafaced/contracts/bank-activity-procedures';
-import { Grid, PageHead, Skel, useAppProduct } from '@intafaced/ui/app';
+import { Grid, PageHead, Pane, Skel, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
@@ -41,6 +41,21 @@ export default function Activity({ search }: { search: string }) {
     ) : (
       children
     );
+  const desktop = useAppProduct() === 'desktop';
+  if (desktop && !view)
+    return (
+      <AppFrame>
+        {inWallet(
+          venue.mode === 'checking' ? (
+            <DeskReading mode={venue} />
+          ) : status ? (
+            <VenueList key={scope} search={search} status={status} />
+          ) : (
+            <ActivityList key={scope} search={search} status={null} />
+          ),
+        )}
+      </AppFrame>
+    );
   return (
     <AppFrame>
       <div data-testid="if-money">
@@ -75,6 +90,18 @@ function Reading({ mode }: { mode: VenueMode }) {
         <Skel rows={8} label={t('Reading')} />
       </section>
     </>
+  );
+}
+
+function DeskReading({ mode }: { mode: VenueMode }) {
+  const { t } = activityPageCopy.useCopy();
+  return (
+    <Workspace label={t('Activity')} testId="if-money">
+      <Pane title={t('Activity')} level={1} sub={t('Lede')} label={t('All activity')}>
+        <VenueReconnecting mode={mode} />
+        <Skel rows={12} label={t('Reading')} />
+      </Pane>
+    </Workspace>
   );
 }
 

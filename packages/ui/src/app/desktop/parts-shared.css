@@ -364,7 +364,6 @@ button.app-door:hover {
   color: var(--app-text-1);
   transition: box-shadow var(--app-m-quick) var(--app-ease);
 }
-.app-field__in::placeholder,
 .app-field__in:hover {
   box-shadow: var(--app-e-field-hover);
 }

@@ -1,5 +1,24 @@
-import { useState } from 'react';
-import { ArrivalCard, Col, Door, EmptyPreview, Figures, Icon, Key, Note, PLine, Panel, PanelKeys, Row, Rows, Tag } from '@intafaced/ui/app';
+import { useState, type ReactNode } from 'react';
+import {
+  ArrivalCard,
+  Col,
+  Door,
+  EmptyPreview,
+  Figures,
+  Icon,
+  Key,
+  Note,
+  Pane,
+  PLine,
+  Panel,
+  PanelKeys,
+  Row,
+  Rows,
+  Tag,
+  Workspace,
+  Press,
+} from '@intafaced/ui/app';
+import { activityDeskCopy } from './activity-desk-copy';
 import { BANK_DEPOSITS_PENDING, type BankDepositPending } from '@intafaced/contracts/bank-deposit-procedures';
 import { authoredRefusal } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
@@ -249,5 +268,191 @@ function FirstEntry({ arriving, hidden }: { arriving: Arriving; hidden: boolean 
         </PanelKeys>
       </Panel>
     </Col>
+  );
+}
+
+export function DeskEmpty({
+  bySource,
+  connect,
+  unit,
+  arriving,
+  hidden,
+  notice,
+  summary,
+}: {
+  bySource: boolean;
+  connect: boolean;
+  unit: string;
+  arriving: Arriving | null;
+  hidden: boolean;
+  notice: ReactNode;
+  summary: ReactNode;
+}) {
+  const { t } = activityPageCopy.useCopy();
+  const { t: d } = activityDeskCopy.useCopy();
+  const [moving, setMoving] = useState(false);
+  const deposit = () => setMoving(true);
+  const place = (shown: Place) => placeWord(bySource ? shown : 'main', t);
+  const desk = isHiddenPath(DESK) ? null : DESK;
+  const shows: readonly (readonly ['money' | 'trade' | 'pay', string, string])[] = bySource
+    ? [
+        ['money', t('Your wallet'), t('Wallet shows')],
+        ['trade', t('Trading account'), t('Trading shows')],
+        ['pay', t('Spending account'), t('Spending shows')],
+      ]
+    : [['money', t('Main account'), t('Main shows')]];
+  const side = (
+    <>
+      <Pane title={t('Next')} count={t('{count} steps', { count: '3' })}>
+        <ol className="act-steps">
+          <li>
+            <Press onClick={deposit}>
+              <Icon name="deposit" small />
+              <span>
+                <b>{t('Add to trade', { unit })}</b>
+                <small>{t('Add to trade words')}</small>
+              </span>
+              <span className="act-door">{t('Deposit')}</span>
+            </Press>
+          </li>
+          <li>
+            {desk ? (
+              <a href={desk}>
+                <Icon name="trade" small />
+                <span>
+                  <b>{t('Your first trade')}</b>
+                  <small>{t('Your first trade words', { unit })}</small>
+                </span>
+                <span className="act-door">{t('Open the desk')}</span>
+              </a>
+            ) : (
+              <div>
+                <Icon name="trade" small />
+                <span>
+                  <b>{t('Your first trade')}</b>
+                  <small>{t('Your first trade words', { unit })}</small>
+                </span>
+              </div>
+            )}
+          </li>
+          <li>
+            <div>
+              <Icon name="receipt" small />
+              <span>
+                <b>{t('Statements and exports')}</b>
+                <small>{t('Exports later')}</small>
+              </span>
+            </div>
+          </li>
+        </ol>
+      </Pane>
+      <Pane title={t('What shows here')}>
+        <dl className="ws-pairs act-shows">
+          {shows.map(([icon, name, words]) => (
+            <div key={icon}>
+              <dt>
+                {bySource ? (
+                  <a href={viewHref('sources')}>
+                    <Icon name={icon} small />
+                    {name}
+                  </a>
+                ) : (
+                  <>
+                    <Icon name={icon} small />
+                    {name}
+                  </>
+                )}
+              </dt>
+              <dd>{words}</dd>
+            </div>
+          ))}
+        </dl>
+      </Pane>
+    </>
+  );
+  return (
+    <>
+      <Workspace label={t('Activity')} side={side} sideLabel={t('Next')} testId="money-desk">
+        {summary}
+        {notice}
+        {arriving ? (
+          <div className="act-arrival" data-testid="money-arriving" aria-live="polite">
+            <ArrivalCard
+              label={t('On its way', { what: t('Deposit') })}
+              title={<Big amount={hidden ? '••••' : moneyText(arriving.amount)} asset={arriving.assetId} />}
+              sub={t('Arriving words', { network: arriving.networkId })}
+              stages={[
+                { label: t('Sent'), state: 'done' },
+                { label: t('Confirming'), state: 'now' },
+                { label: t('In your account'), state: 'next' },
+              ]}
+            />
+          </div>
+        ) : null}
+        {connect ? (
+          <Pane label={t('Connect to list')}>
+            <ConnectNote />
+          </Pane>
+        ) : null}
+        <section className="ws-pane act-ledger" data-fill="" data-flush="" aria-label={t('All activity')}>
+          <div className="ws-body">
+            <table className="act-table" aria-label={t('All activity')}>
+              <thead>
+                <tr>
+                  <th scope="col">{d('Time')}</th>
+                  <th scope="col">{t('What')}</th>
+                  <th scope="col">{t('Account')}</th>
+                  <th scope="col" data-num="">
+                    {t('Amount, {unit}', { unit })}
+                  </th>
+                  <th scope="col" data-num="">
+                    {d('Fee')}
+                  </th>
+                  <th scope="col">{t('Status')}</th>
+                  <th scope="col">{d('Ref')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {arriving || connect ? null : (
+                  <tr className="act-firstrow">
+                    <td colSpan={7}>
+                      <div data-testid="money-state" data-slot="state-block" data-kind="empty" className="act-empty">
+                        <Icon name="clock" />
+                        <span>
+                          <b>{t('No activity yet')}</b>
+                          <small>{t('No activity yet body')}</small>
+                        </span>
+                        <Key variant="lime" onClick={deposit}>
+                          <Icon name="deposit" small />
+                          {t('Deposit')}
+                        </Key>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {GHOST.map((row) => (
+                  <tr key={row.icon} className="act-ghost" aria-hidden="true">
+                    <td className="act-time">{row.time}</td>
+                    <td className="act-what">
+                      <span className="app-row__lead">
+                        <Icon name={row.icon} small />
+                      </span>
+                      <span>{row.title === 'buy resting' ? t(row.title, { what: row.asset }) : t(row.title, { asset: row.asset })}</span>
+                    </td>
+                    <td className="act-place">{place(row.place)}</td>
+                    <td data-num="">{d('Sample')}</td>
+                    <td data-num="" />
+                    <td className="act-status">{t(row.status)}</td>
+                    <td />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="act-note act-emptynote">{d('Empty table')}</p>
+          </div>
+        </section>
+      </Workspace>
+      {moving ? <MoveMoneySheet start="deposit" onClose={() => setMoving(false)} /> : null}
+    </>
   );
 }

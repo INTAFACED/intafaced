@@ -11,12 +11,15 @@ import {
   Key,
   Lines,
   OnlyOn,
+  PaneRow,
+  PaneStack,
   Row,
   Rows,
   Skel,
   Switch,
   Tag,
   CoinGhost,
+  useAppProduct,
 } from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { moneyCopy } from '../copy';
@@ -69,7 +72,10 @@ import { PnlBreakdownCard, PnlTimePart, usePnlTime } from './PnlOverTime';
 import { firstActivity } from '../pnl-time-model';
 import { ChangeInValueCard, ValueOverTimeCard, useValueTime } from './ValueOverTime';
 import { PERP_WINDOW_DAYS, plusKnown, plusPerps, type PerpBook, type PerpClosed, type PerpOpen } from '../pnl-perps';
-import { useVenuePerps } from '../pnl-perps-source';
+import { useVenueFunding, useVenuePerps } from '../pnl-perps-source';
+import { NONE, UNKNOWN, coinResults, fundingTotal, partOf, plus, type Part } from '../pnl-desk-model';
+import { ByCoin, PaneNote, PnlDeskFrame, ResultStatement, type StatementParts } from './PnlDesk';
+import { pnlDeskCopy } from './pnl-desk-copy';
 import { useMoneyPortfolio } from '../portfolio-source';
 import { stamp, utcDay } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
@@ -741,99 +747,118 @@ function GhostRows({ rows }: { rows: number }) {
   );
 }
 
-function EmptyPage({ copy, side }: { copy: Copy; side: ReactNode }) {
+type EmptyParts = { state: ReactNode; open: ReactNode; closed: ReactNode; measured: ReactNode; method: ReactNode; next: ReactNode };
+
+function EmptyPage({ copy, side, desk }: { copy: Copy; side: ReactNode; desk?: (parts: EmptyParts) => ReactNode }) {
   const { t } = copy;
+  const state = (
+    <section className="app-panel" aria-label={t('Profit and loss')}>
+      <div data-testid="money-state" data-kind="empty">
+        <EmptyPreview
+          preview={
+            <div className="app-pnl-ghost">
+              <PnlChart points={[]} label="" />
+            </div>
+          }
+          words={
+            <>
+              <span className="app-head">{t('No trades to measure yet')}</span>
+              <br />
+              <span className="app-label app-t2">{t('No trades to measure body')}</span>
+            </>
+          }
+          action={
+            <Key variant="lime" href="/trade">
+              <Icon name="trade" small />
+              {t('Place a trade')}
+            </Key>
+          }
+        />
+      </div>
+    </section>
+  );
+  const open = (
+    <Card label={t('Open')}>
+      <EmptyPreview preview={<GhostRows rows={3} />} words={t('Open ghost')} />
+    </Card>
+  );
+  const closed = (
+    <Card label={t('Closed')}>
+      <EmptyPreview preview={<GhostRows rows={3} />} words={t('Closed ghost')} />
+    </Card>
+  );
+  const measured = (
+    <Card label={t('How it is measured')}>
+      <Lines
+        lines={[
+          { label: t('Measured fees'), value: t('Measured fees how') },
+          { label: t('Measured unknown'), value: t('Measured unknown how') },
+          { label: t('Measured result'), value: <span data-indicator="true">{t('Pnl indicator tag')}</span> },
+        ]}
+      />
+    </Card>
+  );
+  const method = (
+    <Card label={t('Method')} count={t('Method until changed')}>
+      <Rows label={t('Matching method')}>
+        {LOT_METHODS.map((m) => (
+          <li key={m}>
+            <Row name={t(METHOD_WORD[m])} sub={t(METHOD_SUB[m])} />
+          </li>
+        ))}
+      </Rows>
+    </Card>
+  );
+  const next = (
+    <Card label={t('Next')} count={t('Next count')}>
+      <Rows label={t('Next')}>
+        <li>
+          <Row
+            size="card"
+            href="/wallet/venue"
+            lead={<Icon name="deposit" />}
+            name={t('Next deposit')}
+            sub={t('Next deposit sub')}
+            trailing={
+              <span className="app-door">
+                {t('Deposit')}
+                <Icon name="chev" small />
+              </span>
+            }
+          />
+        </li>
+        <li>
+          <Row
+            size="card"
+            href="/trade"
+            lead={<Icon name="trade" />}
+            name={t('Next trade')}
+            sub={t('Next trade sub')}
+            trailing={
+              <span className="app-door">
+                {t('Open the desk')}
+                <Icon name="chev" small />
+              </span>
+            }
+          />
+        </li>
+      </Rows>
+    </Card>
+  );
+  if (desk) return desk({ state, open, closed, measured, method, next });
   return (
     <>
       <Col span={8} stack="col">
-        <section className="app-panel" aria-label={t('Profit and loss')}>
-          <div data-testid="money-state" data-kind="empty">
-            <EmptyPreview
-              preview={
-                <div className="app-pnl-ghost">
-                  <PnlChart points={[]} label="" />
-                </div>
-              }
-              words={
-                <>
-                  <span className="app-head">{t('No trades to measure yet')}</span>
-                  <br />
-                  <span className="app-label app-t2">{t('No trades to measure body')}</span>
-                </>
-              }
-              action={
-                <Key variant="lime" href="/trade">
-                  <Icon name="trade" small />
-                  {t('Place a trade')}
-                </Key>
-              }
-            />
-          </div>
-        </section>
-        <Card label={t('Open')}>
-          <EmptyPreview preview={<GhostRows rows={3} />} words={t('Open ghost')} />
-        </Card>
+        {state}
+        {open}
         <OnlyOn on="desktop">
-          <div>
-            <Card label={t('Closed')}>
-              <EmptyPreview preview={<GhostRows rows={3} />} words={t('Closed ghost')} />
-            </Card>
-          </div>
+          <div>{closed}</div>
         </OnlyOn>
       </Col>
       <Col span={4} stack="col">
-        <Card label={t('How it is measured')}>
-          <Lines
-            lines={[
-              { label: t('Measured fees'), value: t('Measured fees how') },
-              { label: t('Measured unknown'), value: t('Measured unknown how') },
-              { label: t('Measured result'), value: <span data-indicator="true">{t('Pnl indicator tag')}</span> },
-            ]}
-          />
-        </Card>
-        <Card label={t('Method')} count={t('Method until changed')}>
-          <Rows label={t('Matching method')}>
-            {LOT_METHODS.map((m) => (
-              <li key={m}>
-                <Row name={t(METHOD_WORD[m])} sub={t(METHOD_SUB[m])} />
-              </li>
-            ))}
-          </Rows>
-        </Card>
-        <Card label={t('Next')} count={t('Next count')}>
-          <Rows label={t('Next')}>
-            <li>
-              <Row
-                size="card"
-                href="/wallet/venue"
-                lead={<Icon name="deposit" />}
-                name={t('Next deposit')}
-                sub={t('Next deposit sub')}
-                trailing={
-                  <span className="app-door">
-                    {t('Deposit')}
-                    <Icon name="chev" small />
-                  </span>
-                }
-              />
-            </li>
-            <li>
-              <Row
-                size="card"
-                href="/trade"
-                lead={<Icon name="trade" />}
-                name={t('Next trade')}
-                sub={t('Next trade sub')}
-                trailing={
-                  <span className="app-door">
-                    {t('Open the desk')}
-                    <Icon name="chev" small />
-                  </span>
-                }
-              />
-            </li>
-          </Rows>
-        </Card>
+        {measured}
+        {method}
+        {next}
         {side}
       </Col>
     </>
@@ -1433,6 +1458,9 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const first = book.status === 'ready' ? firstActivity(book.data) : null;
   const time = usePnlTime(first, search);
   const value = useValueTime(search, first);
+  const desk = useAppProduct() === 'desktop';
+  const funding = useVenueFunding();
+  const { t: d } = pnlDeskCopy.useCopy();
 
   const [tip, setTip] = useState<Tip>(null);
   const panel = (inside: ReactNode) => <section className="app-panel">{inside}</section>;
@@ -1469,17 +1497,62 @@ export default function Pnl({ search = '' }: { search?: string }) {
       {notice ?? ''}
     </p>
   );
-  const back = (
-    <p className="app-c12 app-pline">
-      <a
-        className="app-link"
-        href="/money"
-        onClick={(event) => {
-          event.preventDefault();
-          navigate('/money');
-        }}
-      >
-        {t('Back to Money')}
+  const backLink = (
+    <a
+      className="app-link"
+      href="/money"
+      onClick={(event) => {
+        event.preventDefault();
+        navigate('/money');
+      }}
+    >
+      {t('Back to Money')}
+    </a>
+  );
+  const back = <p className="app-c12 app-pline">{backLink}</p>;
+  const deskFrame = (main: ReactNode, side: ReactNode) => (
+    <PnlDeskFrame label={t('Profit and loss')} title={t('Profit and loss')} aside={backLink} side={side}>
+      {main}
+    </PnlDeskFrame>
+  );
+  const perpsUnread = perpRead.status === 'failed';
+  const perpsState: StatementParts['perps'] = perpsUnread
+    ? 'unread'
+    : perpRead.status === 'none'
+      ? 'absent'
+      : perpRead.status === 'loading'
+        ? 'reading'
+        : 'read';
+  const perpPart = (usd: string | null, any: boolean): Part => (perpsUnread ? UNKNOWN : partOf(usd, any));
+  const fundingPart: StatementParts['funding'] =
+    funding.status === 'loading'
+      ? 'reading'
+      : funding.status === 'failed'
+        ? UNKNOWN
+        : funding.status === 'ready'
+          ? fundingTotal(funding.payments)
+          : NONE;
+  const perpsOpen = (perps?.open ?? []).length > 0;
+  const perpsClosed = (perps?.closed ?? []).length > 0;
+  const perpsOnly = (spot: Part, result: ReactNode, spotUnread: boolean): StatementParts => {
+    const unrealised = perpPart(perps?.unrealisedUsd ?? null, perpsOpen);
+    const realised = perpPart(perps?.realisedUsd ?? null, perpsClosed);
+    const fees = perpPart(perps?.feesUsd ?? null, perpsOpen || perpsClosed);
+    return {
+      unrealised: { spot, perps: unrealised, total: plus(spot, unrealised) },
+      realised: { spot, perps: realised, total: plus(spot, realised) },
+      result,
+      fees: { spot, perps: fees, total: plus(spot, fees) },
+      funding: fundingPart,
+      spotUnread,
+      perps: perpsState,
+    };
+  };
+  const tie = (
+    <p className="app-pline pnl-tie">
+      {d('Same as Home')}{' '}
+      <a className="app-link" href="/home">
+        {d('Open Home')}
       </a>
     </p>
   );
@@ -1505,6 +1578,54 @@ export default function Pnl({ search = '' }: { search?: string }) {
   } else if (book.status === 'refused') {
     state = panel(<RefusedNote words={refusalCopy(book.code)} />);
   }
+  if (state !== null && desk) {
+    const loading = book.status === 'loading';
+    const perpCoins = coinResults({
+      assets: [],
+      sales: [],
+      perpsOpen: (perps?.open ?? []).map((p) => ({ coin: marketCoin(p.symbol), unrealisedUsd: p.unrealisedUsd })),
+      perpsClosed: (perps?.closed ?? []).map((c) => ({ coin: marketCoin(c.symbol), realisedUsd: c.realisedUsd })),
+    });
+    return deskFrame(
+      <>
+        <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
+          <section className="ws-pane pnl-state" aria-label={t('Profit and loss')}>
+            <div className="ws-body">{state}</div>
+          </section>
+          {loading ? null : <ResultStatement parts={perpsOnly(UNKNOWN, d('Unknown'), true)} hidden={hideBalances} />}
+        </PaneRow>
+        {loading ? null : (
+          <>
+            <PaneNote label={d('Statement')}>{d('Book unread words')}</PaneNote>
+            <ValueOverTimeCard value={value} search={search} picker hidden={hideBalances} />
+            {hasPerps ? (
+              <>
+                <ByCoin coins={perpCoins} hidden={hideBalances} />
+                <OpenCard
+                  assets={[]}
+                  perps={perps?.open ?? []}
+                  unrealised={perps?.unrealisedUsd ?? null}
+                  hidden={hideBalances}
+                  copy={copy}
+                />
+                <ClosedCard
+                  sales={[]}
+                  perps={perps?.closed ?? []}
+                  realised={perps?.realisedUsd ?? null}
+                  hidden={hideBalances}
+                  copy={copy}
+                />
+              </>
+            ) : null}
+          </>
+        )}
+      </>,
+      <>
+        {methodCard}
+        {loading ? null : <ChangeInValueCard value={value} hidden={hideBalances} tie={tie} />}
+      </>,
+    );
+  }
   if (state !== null) {
     return frame(
       <>
@@ -1526,6 +1647,36 @@ export default function Pnl({ search = '' }: { search?: string }) {
       ready.sales.length === 0 &&
       ready.venue?.status !== 'unavailable');
 
+  if (bookEmpty && !hasPerps && desk) {
+    return (
+      <EmptyPage
+        copy={copy}
+        side={null}
+        desk={(parts) =>
+          deskFrame(
+            <>
+              <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
+                {parts.state}
+                <ResultStatement parts={perpsOnly(NONE, d('None'), false)} hidden={hideBalances} />
+              </PaneRow>
+              <ByCoin coins={[]} hidden={hideBalances} />
+              <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
+                {parts.open}
+                {parts.closed}
+              </PaneRow>
+            </>,
+            <>
+              {parts.next}
+              <ChangeInValueCard value={value} hidden={hideBalances} tie={tie} />
+              <ValueOverTimeCard value={value} search={search} picker hidden={hideBalances} />
+              {parts.measured}
+              {parts.method}
+            </>,
+          )
+        }
+      />
+    );
+  }
   if (bookEmpty && !hasPerps) {
     return frame(
       <EmptyPage
@@ -1686,6 +1837,112 @@ export default function Pnl({ search = '' }: { search?: string }) {
       />
     </>
   );
+
+  if (desk) {
+    const spotUnrealised =
+      data === null || shownView === null
+        ? NONE
+        : partOf(
+            shownView.unrealisedUsd,
+            shownView.assets.some((a) => a.reason !== 'not_counted'),
+          );
+    const spotRealised =
+      data === null || shownView === null
+        ? NONE
+        : partOf(
+            shownView.realisedUsd,
+            data.sales.some((sale) => sale.counted !== 'none'),
+          );
+    const spotFees = data === null ? NONE : partOf(data.feesUsd, true);
+    const perpUnrealised = perpPart(perpUnreal, perpsOpen);
+    const perpRealised = perpPart(perpReal, perpsClosed);
+    const perpFees = perpPart(perps?.feesUsd ?? null, perpsOpen || perpsClosed);
+    const totalOf = (shown: string | null, a: Part, b: Part) => partOf(shown, a.kind !== 'none' || b.kind !== 'none');
+    const parts: StatementParts = {
+      unrealised: { spot: spotUnrealised, perps: perpUnrealised, total: totalOf(unrealisedShown, spotUnrealised, perpUnrealised) },
+      realised: { spot: spotRealised, perps: perpRealised, total: totalOf(realisedShown, spotRealised, perpRealised) },
+      result: <FigureText figure={figures.all} hidden={hideBalances} copy={copy} />,
+      fees: { spot: spotFees, perps: perpFees, total: totalOf(feesShown, spotFees, perpFees) },
+      funding: fundingPart,
+      spotUnread: false,
+      perps: perpsState,
+    };
+    const coins = coinResults({
+      assets: shownView?.assets ?? [],
+      sales: data?.sales ?? [],
+      perpsOpen: (perps?.open ?? []).map((p) => ({ coin: marketCoin(p.symbol), unrealisedUsd: p.unrealisedUsd })),
+      perpsClosed: (perps?.closed ?? []).map((c) => ({ coin: marketCoin(c.symbol), realisedUsd: c.realisedUsd })),
+    });
+    return deskFrame(
+      <>
+        <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
+          <PaneStack>{hero}</PaneStack>
+          <PaneStack>
+            <ResultStatement parts={parts} hidden={hideBalances} />
+            <ByCoin coins={coins} hidden={hideBalances} />
+          </PaneStack>
+        </PaneRow>
+        <OpenCard
+          assets={shownView?.assets ?? []}
+          perps={perps?.open ?? []}
+          unrealised={unrealisedShown}
+          hidden={hideBalances}
+          copy={copy}
+        />
+        {reasons.length > 0 ? (
+          <section className="app-panel">
+            <ul data-testid="money-note" className="app-pnl-list app-pline--top" aria-label={t('Why some figures are not known')}>
+              {[...new Set(reasons)].map((key) => (
+                <li key={key}>{t(key)}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
+          <PnlBreakdownCard time={time} search={search} hidden={hideBalances} />
+          <ClosedCard sales={data?.sales ?? []} perps={perps?.closed ?? []} realised={realisedShown} hidden={hideBalances} copy={copy} />
+        </PaneRow>
+        {data !== null ? (
+          <>
+            <SaleRows book={data} missing={missingData} hidden={hideBalances} copy={copy} save={save} busy={saver.busy} />
+            <div id="lots">
+              <LotRows book={data} search={search} hidden={hideBalances} copy={copy} onRemove={removePrice} save={save} busy={saver.busy} />
+            </div>
+          </>
+        ) : (
+          <PaneNote label={d('Statement')}>{d('Spot none')}</PaneNote>
+        )}
+      </>,
+      <>
+        {methodCard}
+        <ChangeInValueCard value={value} hidden={hideBalances} tie={tie} />
+        {notices}
+        {data !== null ? (
+          <>
+            {missingData ? (
+              <MissingCost book={data} missing={missingData} hidden={hideBalances} copy={copy} onSave={setPrice} />
+            ) : missing.status === 'refused' || missing.status === 'error' ? (
+              <Card label={t('Missing cost')}>
+                <p data-testid="money-note" className="app-pline">
+                  {t('Missing cost unreadable')}
+                  {missing.status === 'refused' ? ` ${refusalCopy(missing.code).reference ?? ''}` : ''}
+                </p>
+              </Card>
+            ) : null}
+            <TransfersCard
+              book={data}
+              save={canChoose ? transfers.save : null}
+              busy={transfers.busy}
+              message={transfers.message}
+              copy={copy}
+            />
+            {data.preview ? null : <ChoicesCard book={data} save={saver.save} busy={saver.busy} message={saver.message} copy={copy} />}
+          </>
+        ) : null}
+        <ValueOverTimeCard value={value} search={search} picker={false} hidden={hideBalances} />
+      </>,
+    );
+  }
 
   return frame(
     <>
