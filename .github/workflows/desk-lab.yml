@@ -108,7 +108,7 @@
     {
      "name": "Run",
      "env": {},
-     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts src/venue/user-venue-door.whole-close.test.ts > ../../lab/unit-0.log 2>&1"
+     "run": "while IFS= read -r line; do export \"$line\"; done < <(bash tooling/ci/test-env.sh)\nmkdir -p \"$GITHUB_WORKSPACE/lab/shots\"\ncd services/svc-trade && pnpm exec vitest run src/venue/entry-with-exits.test.ts src/venue/user-venue-door.whole-close.test.ts src/venue/server-agent-freeze-revoke.test.ts src/venue/user-venue-door.wallet-connection.test.ts > ../../lab/unit-0.log 2>&1"
     },
     {
      "if": "always()",

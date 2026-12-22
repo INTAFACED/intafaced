@@ -6,6 +6,7 @@ import { useWhenSet } from '../../../../shared/outside';
 import { VerifyFirstNote } from '../../../../shared/verify-first';
 import { venueMarketNamed } from '../desk/market';
 import { usePublicStep } from '../../venue/public-reads';
+import { usePublicState, useWithPublicTiers } from '../../venue/public-figures';
 import { useVenueRead } from '../../venue/shared-read';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
@@ -61,11 +62,15 @@ const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPosit
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
 const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
 const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
+const PublicRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.PublicRules })));
 
 const preloadAccountParts = () => Promise.all([preloadBlotter(), VenueAccountPanel.preload(), ContractStrip.preload()]);
 
 export const preloadDeskParts = () =>
-  Promise.all([...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules].map((part) => part.preload()), preloadBlotter()]);
+  Promise.all([
+    ...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules, PublicRules].map((part) => part.preload()),
+    preloadBlotter(),
+  ]);
 
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
   if (events && (intent.kind === 'place_order' || intent.kind === 'place_orders')) void answer.then(events.answered, () => undefined);
@@ -129,7 +134,8 @@ export function Contracts({
   const connected = useOwner();
   const owner = unverified ? null : connected;
   const { perps, feeWait } = useOwnRates(listedPerps, owner, status.venue.id);
-  const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
+  const market = useWithPublicTiers(perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!);
+  const publicOnly = usePublicState(market.symbol) !== null;
   const { hideBalances, events, orders: orderDefaults } = useDeskView();
   const [tifChoice, chooseTifOn] = useState<{ symbol: string; tif: VenueTimeInForce } | null>(null);
   const chosenTif = tifChoice?.symbol === market.symbol ? tifChoice.tif : null;
@@ -270,18 +276,27 @@ export function Contracts({
       ) : null}
     </div>
   );
-  const specs = (
-    <div className="lt-stack">
-      <OwnWait>
-        <ContractStrip market={market} />
-      </OwnWait>
-      <GatedList status={status} />
-      <OwnWait>
-        <MarketRules market={market} venueName={status.venue.displayName} />
-      </OwnWait>
-      <VenueTiers market={market} venueName={status.venue.displayName} />
-    </div>
-  );
+  const specs =
+    desktop && publicOnly ? (
+      <div className="lt-stack">
+        <OwnWait>
+          <PublicRules market={market} venueName={status.venue.displayName} />
+        </OwnWait>
+        {market.marginTiers ? <VenueTiers market={market} venueName={status.venue.displayName} /> : null}
+        <GatedList status={status} />
+      </div>
+    ) : (
+      <div className="lt-stack">
+        <OwnWait>
+          <ContractStrip market={market} />
+        </OwnWait>
+        <GatedList status={status} />
+        <OwnWait>
+          <MarketRules market={market} venueName={status.venue.displayName} />
+        </OwnWait>
+        <VenueTiers market={market} venueName={status.venue.displayName} />
+      </div>
+    );
   return (
     <DeskSessionScope session={session} owner={owner} status={status}>
       <FrameHost

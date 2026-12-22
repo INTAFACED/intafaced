@@ -169,6 +169,33 @@ const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: 
       order: { type: 'order-entry', grid: { x: 18, y: 0, w: 6, h: 18 } },
       orders: { type: 'orders', grid: { x: 18, y: 18, w: 6, h: 6 } },
     },
+    {
+      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
+      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
+      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 24 } },
+      orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 12 } },
+      positions: { type: 'positions', grid: { x: 18, y: 12, w: 6, h: 12 } },
+      order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
+    },
+  ],
+  scanner: [
+    {
+      asset: { type: 'asset', grid: { x: 0, y: 0, w: 6, h: 24 } },
+      scanner: { type: 'scanner', grid: { x: 6, y: 0, w: 8, h: 24 } },
+      chart: { type: 'chart', grid: { x: 14, y: 0, w: 10, h: 24 } },
+      order: { type: 'order-entry', grid: { x: 14, y: 24, w: 10, h: 24 } },
+    },
+  ],
+  options: [
+    {
+      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 12 } },
+      markets: { type: 'watchlist', grid: { x: 0, y: 12, w: 6, h: 12 } },
+      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 12 } },
+      chain: { type: 'option-chain', grid: { x: 6, y: 12, w: 12, h: 12 } },
+      orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 12 } },
+      positions: { type: 'positions', grid: { x: 18, y: 12, w: 6, h: 12 } },
+      order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
+    },
   ],
 };
 
