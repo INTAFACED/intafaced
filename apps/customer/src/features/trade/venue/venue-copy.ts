@@ -5,6 +5,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Not known': 'not known',
   'Liquidation none': 'none at this size: your account’s money covers it',
   'As of': 'As of {time}',
+  'Last said': 'Not current: the venue last answered {time}, {age}.',
   Venue: 'Venue',
   'Trading mode': 'Trading mode',
   'Trading mode line':
@@ -39,7 +40,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Data unavailable': 'Data unavailable',
   'Read failed': 'Couldn’t read the venue: {detail}',
   'Read held': 'Reading the venue again in a moment…',
-  'Read stale': 'The venue hasn’t answered for a while, so its figures are hidden until it does.',
+  'Read stale': 'The venue hasn’t answered for a while. Prices are hidden until it does; positions and orders show its last answer.',
   'Reading markets': 'Reading the venue’s markets…',
 
   Balances: 'Venue balances',
@@ -230,6 +231,14 @@ export const venueCopy = defineCopy('trade.venue', {
     'On {venue}, your wallet cannot sign orders on its network. A trading session key made on this device signs your orders, cancels and closes, with no wallet prompt. Your wallet signs one approval for it; the key can trade and can never withdraw or approve.',
   'Session start': 'Start trading session',
   'Session starting': 'Approve in your wallet…',
+  'Session offer': {
+    one: 'One wallet approval signs your orders for {count} hour. This page holds it: with the desk open in a second tab, it survives a reload.',
+    other:
+      'One wallet approval signs your orders for {count} hours. This page holds it: with the desk open in a second tab, it survives a reload.',
+  },
+  'Session ends at': 'Your trading session ends at {time}. It keeps running until you approve a new one.',
+  'Session start new': 'Start a new one',
+  'Session not now': 'Not now',
   'Session end': 'End trading session',
   'Session ending': 'Ending…',
   'Session line none': 'No trading session is on, so no order can be sent.',

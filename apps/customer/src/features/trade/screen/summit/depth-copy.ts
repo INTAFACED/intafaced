@@ -72,6 +72,7 @@ export const depthCopy = defineCopy('trade.summit.depth', {
   Position: '{side} {size} at {price}',
   'No position': 'No position',
   'Position unread': 'Position didn’t load',
+  'Last known': 'Last known, not current',
   'Open pnl name': 'Open P&L before fees',
   'Orders here': { one: '{count} order', other: '{count} orders' },
   'Orders outside': '{count} outside this view',
