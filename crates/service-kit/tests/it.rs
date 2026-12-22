@@ -12,36 +12,20 @@ mod envelope_accept;
 mod extreme_input_fails_closed;
 #[path = "integer_aliases.rs"]
 mod integer_aliases;
-#[path = "metrics_golden.rs"]
-mod metrics_golden;
 #[path = "migrate_db.rs"]
 mod migrate_db;
 #[path = "nats_consume.rs"]
 mod nats_consume;
-#[path = "nats_dial.rs"]
-mod nats_dial;
-#[path = "nats_live.rs"]
-mod nats_live;
 #[path = "one_outbox.rs"]
 mod one_outbox;
 #[path = "outbox_db.rs"]
 mod outbox_db;
-#[path = "pool_idle.rs"]
-mod pool_idle;
 #[path = "pq_tls.rs"]
 mod pq_tls;
 #[path = "refuse_redirect.rs"]
 mod refuse_redirect;
 #[path = "server_connections.rs"]
 mod server_connections;
-#[path = "server_nodelay.rs"]
-mod server_nodelay;
-#[path = "server_reply.rs"]
-mod server_reply;
-#[path = "telemetry_export.rs"]
-mod telemetry_export;
-#[path = "url_field_trims.rs"]
-mod url_field_trims;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
 #[test]

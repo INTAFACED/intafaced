@@ -80,8 +80,7 @@ scrape_configs:
   # default of 4004, and never a published host port. `/metrics` is
   # `METRICS_PATH` in `crates/service-kit/src/metrics.rs`.
   #
-  # All three are asserted by `crates/svc-matching/tests/boot.rs`
-  # against THIS FILE and the real compose block. A scrape config pointing at
+  # A scrape config pointing at
   # the code default (4004) would miss the container entirely.
   #
   # ── No `labels:` block, on purpose ─────────────────────────────────────────
@@ -111,8 +110,7 @@ scrape_configs:
   # host port. `/metrics` is `METRICS_PATH` in
   # `crates/svc-ledger/src/metrics.rs`.
   #
-  # All three are asserted by `crates/svc-ledger/tests/metrics.rs`
-  # against THIS FILE and the real compose block. A scrape config pointing at
+  # A scrape config pointing at
   # localhost would miss the container entirely.
   #
   # ── No `labels:` block, on purpose ─────────────────────────────────────────

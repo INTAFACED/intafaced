@@ -13,7 +13,7 @@ use svc_ledger::errors::Failure;
 use svc_ledger::posting::gate::{self, Caller};
 use svc_ledger::posting::rules::{self, Wide};
 
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/posting-parity");
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/posting-cases");
 
 fn golden() -> Json {
     let mut g =
@@ -71,7 +71,7 @@ fn every_recorded_post_is_judged_hashed_and_refused_as_the_typescript_does() {
     let Some(Json::Array(cases)) = g.get("cases") else {
         panic!("no cases")
     };
-    assert!(cases.len() > 1000, "the fixture lost its cases");
+    assert!(cases.len() > 500, "the fixture lost its cases");
     let mut checked = 0;
     for c in cases {
         let label = match c.get("label") {

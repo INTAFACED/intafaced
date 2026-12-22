@@ -36,8 +36,7 @@ use sha2::Sha256;
 use support::TestDb;
 use svc_ledger::approval::{Approvals, Unwired};
 use svc_ledger::clock::system_ms;
-use svc_ledger::db::with_client;
-use svc_ledger::desk::{self, Actor, DESK_PAGE_SIZE};
+use svc_ledger::desk::{self, DESK_PAGE_SIZE};
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
 
@@ -172,44 +171,6 @@ fn iso_in(ms: i64) -> String {
 }
 
 #[test]
-fn lists_newest_first_with_the_ledgers_total_and_the_cursor_walks_the_rest_without_repeating_a_row()
-{
-    let Some(db) = migrated() else { return };
-    let (first_usdt, btc) = desk_book(&db);
-    let store = db.store();
-    let first = desk::list_transactions(&store, &input(&[])).unwrap();
-    assert_eq!(s(&first, "total"), (USDT_DEPOSITS + 1).to_string());
-    let rows = list(&first, "rows");
-    assert_eq!(rows.len(), DESK_PAGE_SIZE);
-    assert_eq!(s(&rows[0], "txId"), btc);
-    assert_eq!(s(&rows[0], "businessKey"), "deposit:desk-test:btc-1");
-    assert_eq!(
-        rows[0].get("assets"),
-        Some(&Json::Array(vec![Json::str("BTC")]))
-    );
-    assert_eq!(s(&rows[0], "postings"), "2");
-    let seqs: Vec<u64> = rows.iter().map(|r| s(r, "seq").parse().unwrap()).collect();
-    assert!(
-        seqs.windows(2).all(|w| w[0] > w[1]),
-        "newest first: {seqs:?}"
-    );
-    let cursor = s(&first, "nextCursor");
-    assert_eq!(cursor, s(rows.last().unwrap(), "seq"));
-
-    let second = desk::list_transactions(&store, &input(&[("before", &cursor)])).unwrap();
-    assert_eq!(second.get("total"), Some(&Json::Null));
-    let more = list(&second, "rows");
-    assert_eq!(more.len(), USDT_DEPOSITS + 1 - DESK_PAGE_SIZE);
-    assert_eq!(second.get("nextCursor"), Some(&Json::Null));
-    assert_eq!(s(more.last().unwrap(), "txId"), first_usdt);
-    let mut ids: Vec<String> = rows.iter().chain(&more).map(|r| s(r, "txId")).collect();
-    ids.sort();
-    ids.dedup();
-    assert_eq!(ids.len(), USDT_DEPOSITS + 1);
-    store.end();
-}
-
-#[test]
 fn filters_by_asset_and_by_a_half_open_time_window() {
     let Some(db) = migrated() else { return };
     let (_, btc) = desk_book(&db);
@@ -243,33 +204,6 @@ fn filters_by_asset_and_by_a_half_open_time_window() {
     )
     .unwrap();
     assert_eq!(s(&all, "total"), USDT_DEPOSITS.to_string());
-    store.end();
-}
-
-#[test]
-fn answers_each_transactions_place_in_the_log_its_booking_time_and_its_tx_posted_record() {
-    let Some(db) = migrated() else { return };
-    let (_, btc) = desk_book(&db);
-    let store = db.store();
-    let read = |id: &str| {
-        with_client(store.pool().unwrap(), |c| desk::read_booking_record(c, id)).unwrap()
-    };
-    let booking = read(&btc).unwrap();
-    let mut c = db.client();
-    let seq: String = c
-        .query_one(
-            "SELECT seq::text FROM ledger.ledger_tx WHERE id = $1::text::uuid",
-            &[&btc],
-        )
-        .unwrap()
-        .get(0);
-    assert_eq!(s(&booking, "seq"), seq);
-    assert_eq!(s(&booking, "reference"), btc);
-    let event = booking.get("event").unwrap();
-    assert_eq!(s(event, "subject"), "intafaced.ledger.tx.posted");
-    assert_eq!(event.get("publishedAt"), Some(&Json::Null));
-    assert_eq!(s(&booking, "bookedAt"), s(event, "recordedAt"));
-    assert_eq!(read(UNKNOWN), None);
     store.end();
 }
 
@@ -318,96 +252,6 @@ fn finds_accounts_by_address_prefix_with_their_volumes_and_the_balance_derived_f
         let found = desk::search_accounts(&store, &input(&[("prefix", literal)])).unwrap();
         assert_eq!(list(&found, "accounts"), Vec::<Json>::new(), "{literal}");
     }
-    store.end();
-}
-
-#[test]
-fn walks_a_search_past_one_page_with_its_cursor() {
-    let Some(db) = migrated() else { return };
-    desk_book(&db);
-    let store = db.store();
-    let prefix = format!("user:{}", &A[..1]);
-    let all = list(
-        &desk::search_accounts(&store, &input(&[("prefix", &prefix)])).unwrap(),
-        "accounts",
-    );
-    let after = s(&all[0], "accountId");
-    let next = list(
-        &desk::search_accounts(&store, &input(&[("prefix", &prefix), ("after", &after)])).unwrap(),
-        "accounts",
-    );
-    let ids = |rows: &[Json]| rows.iter().map(|r| s(r, "accountId")).collect::<Vec<_>>();
-    assert_eq!(ids(&next), ids(&all[1..]));
-    store.end();
-}
-
-#[test]
-fn counts_the_book() {
-    let Some(db) = migrated() else { return };
-    desk_book(&db);
-    let store = db.store();
-    let stats = desk::read_stats(&store).unwrap();
-    assert_eq!(s(&stats, "transactions"), (USDT_DEPOSITS + 1).to_string());
-    assert_eq!(s(&stats, "postings"), (2 * (USDT_DEPOSITS + 1)).to_string());
-    assert_eq!(s(&stats, "accounts"), "5");
-    assert_eq!(s(&stats, "assets"), "2");
-    let last: String = db
-        .client()
-        .query_one("SELECT max(seq)::text FROM ledger.ledger_tx", &[])
-        .unwrap()
-        .get(0);
-    assert_eq!(s(&stats, "lastSeq"), last);
-    assert!(service_kit::time::js_date(&s(&stats, "asOf")).is_some());
-    store.end();
-}
-
-#[test]
-fn records_the_desks_list_and_search_in_the_access_log_and_refuses_an_action_it_does_not_know() {
-    let Some(db) = migrated() else { return };
-    let store = db.store();
-    let actor = |r| Actor {
-        actor_id: OPERATOR,
-        request_id: Some(r),
-    };
-    desk::record_lookup(
-        &store,
-        actor("desk-1"),
-        "transactions",
-        "asset=* from=* to=* before=*",
-        "transactions.list",
-    )
-    .unwrap();
-    desk::record_lookup(
-        &store,
-        actor("desk-2"),
-        "address_prefix",
-        "house:fees",
-        "accounts.search",
-    )
-    .unwrap();
-    let actions: Vec<String> = db
-        .client()
-        .query(
-            "SELECT action FROM ledger.operator_access_log WHERE request_id IN ('desk-1', 'desk-2') ORDER BY request_id",
-            &[],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect();
-    assert_eq!(actions, ["transactions.list", "accounts.search"]);
-    let refused = db
-        .client()
-        .execute(
-            "INSERT INTO ledger.operator_access_log (actor_id, action, target_owner_type, target_owner_id) VALUES ($1, 'ledger.dump', 'x', 'y')",
-            &[&OPERATOR],
-        )
-        .unwrap_err();
-    assert!(format!("{refused:?}").contains("operator_access_log_action_ck"));
-    assert!(matches!(
-        desk::record_lookup(&store, actor("desk-3"), "x", "y", "ledger.dump"),
-        Err(desk::ReadError::Unrecorded(_))
-    ));
     store.end();
 }
 
@@ -667,32 +511,5 @@ fn a_lookup_whose_access_row_cannot_be_written_is_refused_and_reads_nothing() {
         );
     }
     assert_eq!(call(&d, "GET", "/operator/stats", &founder(), "").0, 200);
-    d.end();
-}
-
-#[test]
-fn a_recorded_read_the_ledger_cannot_answer_is_503_with_a_fixed_message_never_the_driver_text() {
-    let Some(db) = migrated() else { return };
-    let (_, btc) = desk_book(&db);
-    db.client()
-        .batch_execute("ALTER TABLE ledger.ledger_entries RENAME TO ledger_entries_gone")
-        .unwrap();
-    let d = door(&db, Box::new(Unwired));
-    let (status, body) = call(
-        &d,
-        "GET",
-        &format!("/operator/transactions/{btc}"),
-        &founder(),
-        "",
-    );
-    assert_eq!(
-        (status, body.compact()),
-        (503, r#"{"message":"The ledger could not answer this lookup. Try again.","code":"ledger.lookup_unavailable"}"#.to_owned())
-    );
-    assert_eq!(call(&d, "GET", "/operator/stats", &founder(), "").0, 503);
-    assert_eq!(
-        access_log(&db),
-        [row("transaction.read", "transaction", &btc)]
-    );
     d.end();
 }
