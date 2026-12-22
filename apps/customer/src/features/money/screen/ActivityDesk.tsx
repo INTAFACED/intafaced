@@ -748,7 +748,7 @@ export function DeskExports({ month, onExport, onStatement }: { month: string; o
 export function DeskFrame({ children, side, label }: { children: ReactNode; side: ReactNode; label: string }) {
   const { t: d } = activityDeskCopy.useCopy();
   return (
-    <Workspace label={label} side={side} sideLabel={d('Record')} testId="money-desk">
+    <Workspace label={label} side={side} sideLabel={d('Record')} testId="if-money">
       {children}
     </Workspace>
   );
