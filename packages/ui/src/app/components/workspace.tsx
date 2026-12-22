@@ -2,10 +2,6 @@ import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from 'r
 import { stepFocus } from '../../components/step-focus.js';
 import { Icon } from './icon.js';
 
-/**
- * External: The desktop app's one room layout (project-state decision PR #5070): panes that touch, parted by hairlines,
- * filling the window under the bar, with a side pane the person can close. The phone never draws these.
- */
 export function Workspace({
   children,
   side,
@@ -19,7 +15,6 @@ export function Workspace({
   side?: ReactNode;
   sideLabel?: string;
   closed?: boolean;
-  /** The whole room scrolls as one page, for reading and long forms. Without it each pane scrolls by itself. */
   scroll?: boolean;
   label?: string;
   testId?: string;
@@ -37,16 +32,15 @@ export function Workspace({
   );
 }
 
-/** External: Panes beside each other, parted by a hairline. `cols` is a grid template, such as "2fr 1fr". */
 export function PaneRow({ cols, fill = false, children }: { cols: string; fill?: boolean; children: ReactNode }) {
+  const style: CSSProperties & { '--ws-cols': string } = { '--ws-cols': cols };
   return (
-    <div className="ws-row" data-fill={fill || undefined} style={{ '--ws-cols': cols } as CSSProperties}>
+    <div className="ws-row" data-fill={fill || undefined} style={style}>
       {children}
     </div>
   );
 }
 
-/** External: Panes under each other in one column of a PaneRow. */
 export function PaneStack({ children }: { children: ReactNode }) {
   return <div className="ws-stack">{children}</div>;
 }
@@ -73,9 +67,7 @@ export function Pane({
   tools?: ReactNode;
   foot?: ReactNode;
   children?: ReactNode;
-  /** Takes the height that is left and scrolls inside. */
   fill?: boolean;
-  /** Content touches the pane's edges: a table or a list. */
   flush?: boolean;
   tone?: 'mark' | 'warn';
   label?: string;
@@ -115,7 +107,6 @@ export function Pane({
 
 export type PaneTab<Id extends string> = { id: Id; label: ReactNode; count?: ReactNode; href?: string; testId?: string };
 
-/** External: The views of one pane, or the rooms of one area when each tab has an address. */
 export function PaneTabs<Id extends string>({
   tabs,
   value,
@@ -163,7 +154,6 @@ export function PaneTabs<Id extends string>({
 export type Trend = 'gain' | 'loss' | undefined;
 export type Stat = { key?: string; label: ReactNode; value: ReactNode; sub?: ReactNode; trend?: Trend; testId?: string };
 
-/** External: Figures side by side. The first can be the room's one big figure. */
 export function Stats({ items, lead = false, label }: { items: readonly Stat[]; lead?: boolean; label?: string }) {
   return (
     <dl className="ws-stats" data-lead={lead || undefined} aria-label={label}>
@@ -185,13 +175,11 @@ export type Pair = {
   label: ReactNode;
   value: ReactNode;
   trend?: Trend;
-  /** `total` closes a sum, `part` belongs to the line above it. */
   kind?: 'total' | 'part';
   href?: string;
   testId?: string;
 };
 
-/** External: A statement: what each figure is, and the figure. */
 export function Pairs({ items, label }: { items: readonly Pair[]; label?: string }) {
   return (
     <dl className="ws-pairs" aria-label={label}>
@@ -218,7 +206,6 @@ export function Pairs({ items, label }: { items: readonly Pair[]; label?: string
 
 export type SharePart = { key: string; label: ReactNode; value: ReactNode; note?: ReactNode; share: number; href?: string };
 
-/** External: How one total is divided, as words, figures and one bar. `share` is each part's fraction, for drawing only. */
 export function Shares({ parts, label }: { parts: readonly SharePart[]; label: string }) {
   const shown = parts.filter((part) => part.share > 0);
   return (
@@ -247,7 +234,6 @@ export function Shares({ parts, label }: { parts: readonly SharePart[]; label: s
   );
 }
 
-/** External: Nothing here yet: one plain line, and the one thing to do about it. */
 export function PaneEmpty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="ws-empty">
