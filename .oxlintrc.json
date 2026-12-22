@@ -72,7 +72,7 @@
     },
     {
       "files": ["tooling/ci/**/*.mjs"],
-      "excludeFiles": ["**/*.test.mjs", "tooling/ci/github-fetch.mjs", "tooling/ci/dependency-audit.mjs", "tooling/ci/rust-p99.mjs"],
+      "excludeFiles": ["**/*.test.mjs", "tooling/ci/github-fetch.mjs", "tooling/ci/dependency-audit.mjs"],
       "rules": {
         "no-restricted-globals": [
           "error",
