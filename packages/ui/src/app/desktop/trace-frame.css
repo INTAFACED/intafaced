@@ -398,3 +398,40 @@
     margin-inline-start: var(--app-sp-2);
   }
 }
+
+/* Before the first holding, the same workspace shows the account's ordered panels in place of history. */
+.portfolio-main[data-start] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: max-content;
+  align-content: start;
+  overflow: auto;
+}
+.portfolio-main[data-start] > * {
+  min-inline-size: 0;
+  padding: var(--app-portfolio-pad);
+  border-block-end: var(--app-hairline) solid var(--app-line);
+}
+.portfolio-main[data-start] [data-portfolio-panel]:empty {
+  display: none;
+}
+.portfolio-main[data-start] .trace-allocation {
+  padding: 0;
+  border: none;
+}
+.portfolio-main[data-start] .trace-allocation [data-testid='home-actions'] {
+  margin-inline-start: 0;
+}
+.portfolio-main[data-start] :is(.app-panel, .hm-steps) {
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  border: 0;
+}
+.portfolio-main[data-start] > [data-portfolio-panel] > :is(.app-panel, .hm-steps) {
+  padding: 0;
+}
+.portfolio-main[data-start] .app-row {
+  min-block-size: var(--app-portfolio-data);
+  padding-block: var(--app-sp-1);
+}

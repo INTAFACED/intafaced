@@ -497,7 +497,8 @@ function HomeFace({
       ? start.state === 'new'
       : portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0));
   const refused = launch === null && portfolio.status === 'refused';
-  const portfolioRoom = desktop && !fresh && !refused;
+  const setup = fresh || refused;
+  const historyRoom = desktop && !setup;
   const actionMode: ActionMode = refused ? (verifyFirst(portfolio.code) ? 'verify' : 'refused') : fresh ? 'new' : 'normal';
   const arriving = useArriving(fresh);
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
@@ -509,7 +510,7 @@ function HomeFace({
     notice,
     steps: started.show ? started.steps : [],
     onAll: () => setWhere(true),
-    connect: start.connect && !portfolioRoom ? <ConnectCard /> : null,
+    connect: start.connect && !historyRoom ? <ConnectCard /> : null,
   };
 
   const drawn: DrawnFace = {
@@ -560,7 +561,7 @@ function HomeFace({
     work: fresh ? (
       <NextSteps {...next} busiest={busiest} desk={isHiddenPath(DESK_PATH) ? null : DESK_PATH} />
     ) : (
-      <NextStep {...next} part={portfolioRoom ? 'start' : 'all'} />
+      <NextStep {...next} part={historyRoom ? 'start' : 'all'} />
     ),
     markets:
       showMarkets && shows('markets') ? (
@@ -587,7 +588,7 @@ function HomeFace({
           hidden={hideBalances}
           drawn={drawn}
           change={
-            portfolioRoom && !hideBalances ? (
+            historyRoom && !hideBalances ? (
               <PeriodCaption range={range} fallback={<StandingChange hidden={false} />} />
             ) : (
               <StandingChange hidden={hideBalances} />
@@ -630,15 +631,24 @@ function HomeFace({
     >
       <AppScope>
         <h1 data-sr-only="">{t('Home')}</h1>
-        {portfolioRoom ? (
+        {desktop ? (
           <>
             <HomeNotices />
-            <NextStep {...next} part="waiting" />
-            <BalanceHistory range={range}>
+            {!setup && <NextStep {...next} part="waiting" />}
+            <BalanceHistory range={range} enabled={!setup}>
               <PortfolioWorkspace
                 view={view}
                 setView={setView}
-                figure={launch && profit && !hideBalances ? null : figure}
+                figure={!setup && launch && profit && !hideBalances ? null : figure}
+                start={
+                  setup
+                    ? {
+                        refused,
+                        arrival: fresh && arriving ? <Arrival item={arriving} /> : null,
+                        positions: fresh ? <PositionsPreview /> : <OpenPositions hidden={hideBalances} />,
+                      }
+                    : undefined
+                }
                 hidden={hideBalances}
                 portfolio={portfolio}
                 launch={launch}
@@ -682,7 +692,7 @@ function HomeFace({
                     }}
                   />
                 }
-                connect={start.connect ? <ConnectCard /> : null}
+                connect={start.connect && !setup ? <ConnectCard /> : null}
                 panels={order.map((id) => (
                   <div key={id} data-portfolio-panel={id}>
                     {panels[id]}
