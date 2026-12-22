@@ -54,6 +54,11 @@ const ALONE: readonly string[] = [];
 type Applied =
   { name: string; count: number; placed: number; keptFor: string | null; kept: number } | { refused: TemplateRefusal | 'Not saved' };
 
+export function revealPhonePlot(host: ChartHost | null) {
+  const plot = host?.element;
+  if (plot?.closest('.pd-phone-part')) plot.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 export function DeskChartTools({
   idPrefix,
   root,
@@ -360,7 +365,7 @@ export function DeskChartTools({
                   keep: (on) => void change((value) => withDrawingSnap(value, on)),
                 }}
               >
-                {(api) => <DrawingRows api={api} />}
+                {(api) => <DrawingRows api={api} host={host} />}
               </DrawingsLayer>
             </div>
           ) : null}
@@ -456,7 +461,7 @@ const DRAW_ROWS = [
   { id: 'Annotations', mark: 'annotations', groups: ['annotation'] },
 ] as const;
 
-function DrawingRows({ api }: { api: DrawingsApi }) {
+function DrawingRows({ api, host }: { api: DrawingsApi; host: ChartHost | null }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: copyD } = drawingsCopy.useCopy();
   const d = copyD as (key: keyof typeof drawingsMessages | `Tool ${ToolId}`) => string;
@@ -506,7 +511,10 @@ function DrawingRows({ api }: { api: DrawingsApi }) {
                       tone="bare"
                       className="lo-draw-row pdc-draw-tool"
                       aria-pressed={api.tool === tool}
-                      onClick={() => api.setTool(tool)}
+                      onClick={() => {
+                        api.setTool(tool);
+                        revealPhonePlot(host);
+                      }}
                     >
                       <span className="lo-draw-label">{d(`Tool ${tool}`)}</span>
                     </Button>
