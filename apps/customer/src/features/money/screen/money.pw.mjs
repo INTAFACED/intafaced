@@ -1014,7 +1014,7 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     'Received',
     'Moved between your accounts',
     'Deposit',
-    'Welcome test funds',
+    'Welcome funds',
     'Payment sent',
     'Withdrawal',
     'Other activity',
@@ -1097,7 +1097,7 @@ test('activity chips filter the rows, keep the address in step, and look further
   await chip(page, 'Deposits').click();
   await expect(page).toHaveURL(/\/money\/activity\?tab=deposits$/);
   await expect(page.getByTestId('money-act')).toHaveCount(4);
-  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Deposit', 'Welcome test funds', 'Withdrawal', 'Deposit']);
+  expect(await texts(page.getByTestId('money-act__title'))).toEqual(['Deposit', 'Welcome funds', 'Withdrawal', 'Deposit']);
   expect(api.calls('activity.list').filter((call) => call.input?.cursor)).toHaveLength(1);
 
   await chip(page, 'Transfers').click();

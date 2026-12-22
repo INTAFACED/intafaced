@@ -237,7 +237,7 @@ test(`${J} #4 opens Receive: the address, a code and a warning naming the networ
   const receive = page.getByRole('region', { name: 'Receive' });
   await expect(receive.getByText(wallet.address)).toBeVisible();
   await expect(receive.getByRole('img', { name: 'Address code' })).toBeVisible();
-  await expect(receive.getByRole('note')).toContainText('Only send on Base Sepolia test network. Tokens sent on another network are lost.');
+  await expect(receive.getByRole('note')).toContainText('Only send on Base Sepolia. Tokens sent on another network are lost.');
 });
 
 test(`${J} #5 scans a code on a phone: an address opens Send pre-filled, a token address opens its page, a connection code opens the confirm, unknown reads "Not recognised"`, async ({

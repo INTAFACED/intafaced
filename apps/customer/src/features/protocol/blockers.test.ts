@@ -110,9 +110,9 @@ describe('Protocol blocker mapping', () => {
 });
 
 describe('Network label and copy honesty', () => {
-  it('labels 84532 as the Base Sepolia test network, not INTACHAIN', () => {
+  it('labels 84532 as the Base Sepolia, not INTACHAIN', () => {
     const label = networkLabel(84532);
-    expect(label.name).toBe('Base Sepolia test network');
+    expect(label.name).toBe('Base Sepolia');
     expect(label.note).toContain('Testnet');
     expect(en.t('bannerPill')).toContain('Not INTACHAIN');
     expect(en.t('bannerPill')).toContain('not audited');

@@ -227,7 +227,7 @@ export function MarketsTable({ live, rows, fill = true }: { live: LiveMarkets; r
   return (
     <Pane
       title={t('liveMarkets')}
-      sub={venue ? t('marketsSub', { venue }) : t('marketsSubUnnamed')}
+      sub={venue ? t(test ? 'marketsSubBeta' : 'marketsSub', { venue }) : t('marketsSubUnnamed')}
       fill={fill}
       flush
       testId="live-markets"
