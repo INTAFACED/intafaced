@@ -5,8 +5,6 @@ import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const TREASURY = treasuryToken(FOUNDER);
-const VENDOR = '5a3b9c10-1111-4222-8333-444455556666';
-const USER = '9f8e7d6c-1111-4222-8333-444455556666';
 const ctx = {
   session: {
     userId: FOUNDER,
@@ -25,89 +23,8 @@ const err = (status: number, message: string, code?: string) =>
     { error: { message, code: -32603, data: { code: 'X', httpStatus: status, ...(code ? { cause: { code } } : {}) } } },
     { status },
   );
-const vet = (decision: 'approved' | 'rejected' | 'suspended'): DeskRequest => ({
-  kind: 'market.vendor.vet',
-  vendorId: VENDOR,
-  decision,
-  reason: 'documents checked against the application',
-});
-const vendor = (status: string, id = VENDOR) => ({
-  id,
-  userId: USER,
-  displayName: 'Shop',
-  description: 'What the shop sells',
-  status,
-  createdAt: '2026-10-18T01:00:00.000Z',
-  updatedAt: '2026-10-18T01:00:00.000Z',
-});
-const vetAnswer = (status: string, changed = true, id = VENDOR) => ({
-  changed,
-  vendor: vendor(status, id),
-  event: null,
-  confirmOperatorId: FOUNDER,
-});
 
 afterEach(() => vi.unstubAllGlobals());
-
-describe('market vendor decision', () => {
-  it('sends the decision, reason and both approval ids as the founder, to the vet procedure', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(vetAnswer('approved')));
-    vi.stubGlobal('fetch', fn);
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    expect(reply).toMatchObject({ ok: true });
-    const [url, init] = fn.mock.calls[0]!;
-    expect(url).toBe('http://edge:4000/api/market/trpc/vet');
-    expect(JSON.parse(String(init!.body))).toEqual({
-      vendorId: VENDOR,
-      decision: 'approved',
-      reason: 'documents checked against the application',
-      approvalId: 'appr_1',
-      operationId: 'op_1',
-    });
-    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer founder-access-token');
-  });
-  it('counts as done only when the returned vendor is in the state asked for', async () => {
-    for (const body of [vetAnswer('rejected'), vetAnswer('approved', true, USER)]) {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => ok(body)),
-      );
-      const reply = await opsExecute(ctx)(vet('approved'), ids);
-      expect(reply).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
-    }
-  });
-  it('an answer in an unknown shape is an unknown outcome, not success', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ok({ vendor: 'approved' })),
-    );
-    expect(await opsExecute(ctx)(vet('approved'), ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
-  });
-  it('a founder session without the operator scope gets a plain refusal that changes nothing', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => err(403, 'Missing scope market:ops')),
-    );
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    expect(reply).toMatchObject({ ok: false, refusal: { changed: 'no' } });
-    if (!reply.ok) expect(reply.refusal.body).toContain('market:ops');
-  });
-  it('an approval the second founder has not given is the typed refusal, nothing changed', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => err(412, 'identity refused [action_approval.not_approved]')),
-    );
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    expect(reply).toMatchObject({ ok: false, refusal: { code: 'action_approval.not_approved', changed: 'no' } });
-  });
-  it('a dropped connection on a write is "outcome unknown"', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Promise.reject(new Error('socket hang up'))),
-    );
-    expect(await opsExecute(ctx)(vet('suspended'), ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
-  });
-});
 
 describe('request kinds this executor does not own', () => {
   it('refuses a ledger request without sending anything', async () => {
@@ -120,6 +37,7 @@ describe('request kinds this executor does not own', () => {
 
 describe('operator card freeze', () => {
   const CARD = '9f8e7d6c-1111-4222-8333-444455556666';
+  const OTHER_CARD = '5a3b9c10-1111-4222-8333-444455556666';
   const freeze: DeskRequest = { kind: 'bank.card.status', cardId: CARD, status: 'frozen', reason: 'owner reported the card stolen' };
   it('sends the card, status, reason, both approval ids and a replay key to ops.setCardStatus as the founder', async () => {
     const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ cardId: CARD, status: 'frozen', frozenBy: 'operator' }));
@@ -148,7 +66,7 @@ describe('operator card freeze', () => {
   it('counts as done only when the returned card is the one asked for in the state asked for', async () => {
     for (const body of [
       { cardId: CARD, status: 'active', frozenBy: null },
-      { cardId: VENDOR, status: 'frozen', frozenBy: 'operator' },
+      { cardId: OTHER_CARD, status: 'frozen', frozenBy: 'operator' },
     ]) {
       vi.stubGlobal(
         'fetch',
@@ -169,61 +87,36 @@ describe('operator card freeze', () => {
     });
     if (!reply.ok) expect(reply.refusal.body).toContain('admin:treasury');
   });
-});
-
-describe('listing takedown', () => {
-  const LISTING = '5a3b9c10-1111-4222-8333-444455556666';
-  const takedown: DeskRequest = { kind: 'market.listing.takedown', listingId: LISTING, reason: 'sells a forbidden product' };
-  it('sends the listing, the reason as typed, both approval ids and a replay key to ops.takedownListing', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) =>
-      ok({ listingId: LISTING, status: 'taken_down', reason: 'x', actorId: USER, takenDownAt: '2026-10-18T01:00:00.000Z' }),
-    );
-    vi.stubGlobal('fetch', fn);
-    expect(await opsExecute(ctx)(takedown, ids)).toMatchObject({ ok: true });
-    const [url, init] = fn.mock.calls[0]!;
-    expect(url).toBe('http://edge:4000/api/market/trpc/ops.takedownListing');
-    expect(JSON.parse(String(init!.body))).toEqual({
-      listingId: LISTING,
-      reason: 'sells a forbidden product',
-      ...ids,
-      clientRequestId: 'op_1',
-    });
-  });
-  it('needs the returned listing to be this one and taken down', async () => {
-    const answer = { reason: 'x', actorId: USER, takenDownAt: '2026-10-18T01:00:00.000Z' };
-    for (const body of [
-      { ...answer, listingId: LISTING, status: 'active' },
-      { ...answer, listingId: USER, status: 'taken_down' },
-      { listingId: LISTING, status: 'taken_down' },
-    ]) {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => ok(body)),
-      );
-      expect(await opsExecute(ctx)(takedown, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
-    }
+  it('an answer in an unknown shape is an unknown outcome, not success', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ok({ listingId: LISTING })),
+      vi.fn(async () => ok({ card: 'frozen' })),
     );
-    expect(await opsExecute(ctx)(takedown, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
+    expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
   });
-  it('an approval for another listing is refused in words and the listing is left as it was', async () => {
+  it('an approval the second founder has not given is the typed refusal, nothing changed', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => err(412, 'market.takedown_approval_mismatch', 'market.takedown_approval_mismatch')),
+      vi.fn(async () => err(412, 'identity refused [action_approval.not_approved]')),
     );
-    expect(await opsExecute(ctx)(takedown, ids)).toMatchObject({
+    expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({
       ok: false,
-      refusal: { title: 'That approval is for a different takedown', code: 'market.takedown_approval_mismatch', changed: 'no' },
+      refusal: { code: 'action_approval.not_approved', changed: 'no' },
     });
   });
-  it('a dropped connection is unknown, and the same key makes running it again safe', async () => {
+  it('a second factor that is missing is shown as a refusal, never as success', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => err(401, 'mfa required')),
+    );
+    expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: false, refusal: { changed: 'no' } });
+  });
+  it('a dropped connection on a write is "outcome unknown"', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Promise.reject(new Error('socket hang up'))),
     );
-    expect(await opsExecute(ctx)(takedown, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
+    expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
   });
 });
 

@@ -175,10 +175,12 @@ export interface Card {
   entries: Entry[];
 }
 
+/** The simple Buy, Sell and Convert forms trade a venue coin against USDC only, with market orders. */
+export const hasSimpleForm = (market: MarketData): boolean => !market.venue || (market.quote === 'USDC' && !market.limitOnly);
+
 function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {
   const desk = `/trade/spot/${normalizePair(market.symbol)}`;
-  const simpleBuys = !market.venue || (market.quote === 'USDC' && !market.limitOnly);
-  if (!simpleBuys) return isHidden(desk) ? null : desk;
+  if (!hasSimpleForm(market)) return isHidden(desk) ? null : desk;
   const coin = `/coin/${encodeURIComponent(market.base)}${market.venue ? `?quote=${encodeURIComponent(market.quote)}` : ''}`;
   if (mode === 'simple' && signedIn && !isHidden('/coin/:asset')) return coin;
   if (mode === 'simple' && !isHidden('/trade/buy')) return `/trade/buy?asset=${encodeURIComponent(market.base)}`;

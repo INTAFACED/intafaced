@@ -2177,14 +2177,6 @@
       "why": "RC-more-catalogue-08 is not built: no internal action charges IFC gas, and svc-token holds no feeCharge grant"
     },
     {
-      "step": "J-ops-console-01#4",
-      "file": "apps/customer/tests/real-app/J-ops-console-01-service-page.pw.mjs",
-      "state": "regression",
-      "money": false,
-      "issue": 6750,
-      "why": "service page panel shows its content: who is on call: no on-call source exists (the on-call desk, its rota and who holds the pager, is not built), so the panel cannot show anyone, and with no source t"
-    },
-    {
       "step": "J-ops-console-08#1",
       "file": "apps/customer/tests/real-app/J-ops-console-08.pw.mjs",
       "state": "unbuilt",

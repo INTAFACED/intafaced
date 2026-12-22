@@ -1,6 +1,6 @@
 import 'server-only';
 import { actionApprovalSchema, type ActionApproval } from '@intafaced/contracts';
-import { confirmPhrase, encodePacket, isApprovalId, needsStepUp, readDeskRequest, type DeskRequest } from './approval-packet';
+import { confirmPhrase, encodePacket, isApprovalId, readDeskRequest, type DeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 import { IDENTITY_ACTION_APPROVAL_LIST } from '@intafaced/contracts/identity-action-approval-procedures';
 import { founderRecordCall, parseWith, type FounderCallContext, type FounderCallFailure, founderRecordRead } from './founder-call';
@@ -16,10 +16,7 @@ import {
 
 export type { ApprovalView, ExecuteReply, StepName, StepReply } from '../approval-types';
 
-export type ExecuteFn = (
-  request: DeskRequest,
-  ids: { approvalId: string; operationId: string; stepUpCode?: string },
-) => Promise<ExecuteReply>;
+export type ExecuteFn = (request: DeskRequest, ids: { approvalId: string; operationId: string }) => Promise<ExecuteReply>;
 
 const STEPS: readonly StepName[] = ['propose', 'approve', 'reject', 'revoke', 'execute'];
 
@@ -29,7 +26,6 @@ export interface StepBody {
   readonly confirm: string;
   readonly approvalId: string | null;
   readonly operationId: string | null;
-  readonly stepUpCode?: string;
 }
 
 export type ParsedStep = { readonly ok: true; readonly body: StepBody } | { readonly ok: false; readonly error: string };
@@ -52,13 +48,6 @@ export function parseStepBody(raw: unknown): ParsedStep {
   const operationId = raw.operationId === undefined ? null : raw.operationId;
   if (step !== 'propose' && !isApprovalId(approvalId)) return { ok: false, error: 'approvalId is required' };
   if (step === 'execute' && !isApprovalId(operationId)) return { ok: false, error: 'operationId is required' };
-  const stepUpCode = raw.stepUpCode === undefined ? undefined : raw.stepUpCode;
-  if (
-    stepUpCode !== undefined &&
-    (step !== 'execute' || request === null || !needsStepUp(request) || typeof stepUpCode !== 'string' || !/^\d{6}$/.test(stepUpCode))
-  ) {
-    return { ok: false, error: 'stepUpCode is six digits, sent only to run a request that needs a step-up' };
-  }
   const confirm = typeof raw.confirm === 'string' ? raw.confirm : '';
   if (needsRequest && request !== null && confirm !== confirmPhrase(request)) {
     return { ok: false, error: `type ${confirmPhrase(request)} exactly to confirm` };
@@ -71,7 +60,6 @@ export function parseStepBody(raw: unknown): ParsedStep {
       confirm,
       approvalId: typeof approvalId === 'string' ? approvalId : null,
       operationId: typeof operationId === 'string' ? operationId : null,
-      ...(stepUpCode !== undefined ? { stepUpCode } : {}),
     },
   };
 }
@@ -232,7 +220,6 @@ export async function runStep(ctx: FounderCallContext, body: StepBody, execute: 
     const result = await execute(request, {
       approvalId: body.approvalId,
       operationId: body.operationId,
-      ...(body.stepUpCode && needsStepUp(request) ? { stepUpCode: body.stepUpCode } : {}),
     });
     if (!result.ok) return { ok: false, step, refusal: result.refusal };
     return result.document

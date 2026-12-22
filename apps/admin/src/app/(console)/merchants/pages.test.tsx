@@ -131,10 +131,10 @@ describe('G6: every Merchants page is founder-gated before it reads anything', (
 
   it.each(PAGES)('%s with the merchants module switched off redirects away without touching a service', async (_n, run) => {
     signIn();
-    configure({ ADMIN_MODULES: 'crm' });
+    configure({ ADMIN_MODULES: 'accounts' });
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect(await outcome(run)).toBe('redirect:/crm');
+    expect(await outcome(run)).toBe('redirect:/accounts');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

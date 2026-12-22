@@ -1,6 +1,6 @@
 import type { RestrictionHistoryRow } from './restrictions';
 import type { ApprovalLogEntry } from './approvals';
-import type { KillAuditLike } from './csv';
+import type { KillAuditLike } from './kill-audit';
 
 export interface AuditRow {
   readonly id: string;

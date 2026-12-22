@@ -11,13 +11,11 @@ export default async function Page() {
   const founder = await requireFounderPage();
   return (
     <>
+      <p className="dk-muted">
+        <a href="/more-ops/agents/alerts">Agent alerts and action policy</a>
+      </p>
       <AgentsFleetDesk csrf={founder.session.csrf} />
       <AgentsOutsideDesk csrf={founder.session.csrf} />
-      <p className="dk-muted">
-        <a href="/more-ops/agents/log">Agent action log</a>
-        {' · '}
-        <a href="/more-ops/agents/alerts">Agent alerts</a>
-      </p>
     </>
   );
 }
