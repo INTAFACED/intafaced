@@ -1,0 +1,129 @@
+import type { Payload } from '@intafaced/events';
+import { abs, add, compare, div, formatAmount, isNegative, isZero, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  isTestVenue,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenueMarket,
+  type UserVenueOrderRecord,
+} from '@intafaced/venue-contracts';
+import { isRateLimitError } from './venue-capabilities.js';
+
+export type VenueFillNotice = Omit<Payload<'venueOrderFilled'>, 'userId'>;
+type Exit = NonNullable<VenueFillNotice['exit']>;
+type Fired = { readonly key: string; readonly exit: Exit };
+
+const SAME_MOMENT_MS = 5_000;
+
+export const accountTag = (a: UserVenueAccount) => `${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}`;
+
+function reduces(fill: UserVenueFill): boolean {
+  const before = fill.positionBefore;
+  if (before === undefined) return fill.realisedPnl !== null && !isZero(fill.realisedPnl);
+  return !isZero(before) && isNegative(before) === (fill.side === 'buy');
+}
+
+function exitOf({ order }: UserVenueOrderRecord): Exit | null {
+  if (order.origin === 'liquidation') return { as: 'liquidation', trigger: null };
+  if (order.trigger?.state !== 'triggered') return null;
+  return { as: order.trigger.role, trigger: formatAmount(order.trigger.price) };
+}
+
+function madeBy(record: UserVenueOrderRecord, fill: UserVenueFill): boolean {
+  const { order } = record;
+  if (order.symbol !== fill.symbol || order.side !== fill.side) return false;
+  if (order.venueClientOrderId !== null || fill.venueClientOrderId !== null) return order.venueClientOrderId === fill.venueClientOrderId;
+  const at = order.trigger?.triggeredAt ?? record.placedAt;
+  return Math.abs(fill.filledAt.getTime() - at.getTime()) <= SAME_MOMENT_MS;
+}
+
+async function ordersOf(venue: UserVenue, account: UserVenueAccount): Promise<readonly UserVenueOrderRecord[]> {
+  if (!venue.orderHistory) return [];
+  try {
+    return (await venue.orderHistory(account)).value;
+  } catch (err) {
+    if (isRateLimitError(err)) throw err;
+    return [];
+  }
+}
+
+function firedBy(orders: readonly UserVenueOrderRecord[], fill: UserVenueFill): Fired | null {
+  const found = orders.findIndex((record) => exitOf(record) !== null && madeBy(record, fill));
+  const exit = found < 0 ? null : exitOf(orders[found]!);
+  return exit && { key: String(found), exit };
+}
+
+const totalOf = (fills: readonly UserVenueFill[], of: (fill: UserVenueFill) => Amount) =>
+  fills.reduce((total, fill) => add(total, of(fill)), ZERO);
+
+function outcomeOf(fills: readonly UserVenueFill[]): Pick<VenueFillNotice, 'result' | 'fee' | 'asset' | 'stillOpen'> {
+  const first = fills[0]!;
+  if (!fills.every(reduces) || fills.some((fill) => fill.feeAsset !== first.feeAsset)) return {};
+  const before = first.positionBefore;
+  const left =
+    before === undefined
+      ? null
+      : sub(
+          abs(before),
+          totalOf(fills, (fill) => fill.amount),
+        );
+  return {
+    ...(fills.every((fill) => fill.realisedPnl !== null)
+      ? { result: formatAmount(totalOf(fills, (fill) => fill.realisedPnl ?? ZERO)) }
+      : {}),
+    fee: formatAmount(totalOf(fills, (fill) => add(fill.venueFee, fill.builderFee))),
+    asset: first.feeAsset,
+    ...(left !== null && !isNegative(left) ? { stillOpen: formatAmount(left) } : {}),
+  };
+}
+
+function averagePrice(fills: readonly UserVenueFill[]): Amount {
+  const first = fills[0]!;
+  if (fills.every((fill) => compare(fill.price, first.price) === 0)) return first.price;
+  return div(
+    totalOf(fills, (fill) => mul(fill.price, fill.amount)),
+    totalOf(fills, (fill) => fill.amount),
+  );
+}
+
+export async function fillNotices(input: {
+  venue: UserVenue;
+  account: UserVenueAccount;
+  seen: ReadonlySet<string>;
+  fills: readonly UserVenueFill[];
+  markets: readonly UserVenueMarket[];
+}): Promise<VenueFillNotice[]> {
+  const { venue, account, seen } = input;
+  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
+  const fresh = input.fills
+    .filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol))
+    .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId));
+  const orders = fresh.some((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f)) ? await ordersOf(venue, account) : [];
+  const groups = new Map<string, { exit: Exit | null; fills: UserVenueFill[] }>();
+  for (const fill of fresh) {
+    const fired = reduces(fill) ? firedBy(orders, fill) : null;
+    const key = fired ? `fired:${fired.key}` : `fill:${fill.fillId}`;
+    const group = groups.get(key) ?? { exit: fired?.exit ?? null, fills: [] };
+    group.fills.push(fill);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ exit, fills }) => {
+    const first = fills[0]!;
+    return {
+      fillKey: `venue-fill:${accountTag(account)}:${first.fillId}`,
+      venueId: account.venueId,
+      owner: account.owner.toLowerCase(),
+      subAccount: account.subAccount,
+      symbol: first.symbol,
+      market: kinds.get(first.symbol)!,
+      side: first.side,
+      price: formatAmount(averagePrice(fills)),
+      amount: formatAmount(totalOf(fills, (fill) => fill.amount)),
+      test: isTestVenue(venue.venue),
+      filledAt: fills.at(-1)!.filledAt.toISOString(),
+      ...(exit ? { exit } : {}),
+      ...(kinds.get(first.symbol) === 'perpetual' ? outcomeOf(fills) : {}),
+    };
+  });
+}
