@@ -315,6 +315,7 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   });
 
   for (const layout of DESK_SPOT_PRESET_IDS)
+    // Catches: a spot layout that drops a widget's part, draws it twice or opens both order sides, which no type can say and only a spot journey on that layout would meet.
     it(`draws each test id the spot journeys read exactly once on the ${layout} preset, the ticket's form for one side at a time`, async () => {
       await renderSpot(layout);
       expect(document.querySelector(`[data-testid="perps-layout-${layout}"] [aria-current="true"]`)).not.toBeNull();
