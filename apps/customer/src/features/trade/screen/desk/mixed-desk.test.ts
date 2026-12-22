@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
-import type { DeskParts } from '../futures/desk-parts';
+import type { ChartLayers, DeskParts } from '../futures/desk-parts';
 import { withBothKinds } from './both-kinds';
 import { mixedMarketNamed } from './mixed-markets';
 import { openDeskOn, ticketAnswered, ticketWantedOn } from './ticket-handoff';
 
-const market = (symbol: string, kind: 'spot' | 'perpetual') => ({ symbol, kind, timeInForce: ['GTC'] }) as unknown as VenueMarket;
+const partial = <T>(x: Partial<T>): T => x as T;
+
+const market = (symbol: string, kind: 'spot' | 'perpetual') => partial<VenueMarket>({ symbol, kind, timeInForce: ['GTC'] });
 const PURR = market('PURR-USDC', 'spot');
 const HYPE = market('HYPE-USDC', 'spot');
 const BTC = market('BTC-PERP', 'perpetual');
@@ -16,17 +18,17 @@ const listing = [PURR, HYPE, BTC, ETH];
 function deskOn(shown: VenueMarket) {
   const kind = shown.kind === 'spot' ? 'spot' : 'perpetual';
   const own = { trade: vi.fn(), holdFlatten: vi.fn(), choose: vi.fn(), toTicket: vi.fn() };
-  const given = {
+  const given = partial<DeskParts>({
     kind,
     market: shown,
     perps: listing.filter((one) => one.kind === kind),
     listing,
     owner: '0xTEST',
     choose: own.choose,
-    layersFor: vi.fn(() => ({ toTicket: own.toTicket })),
+    layersFor: vi.fn(() => partial<ChartLayers>({ toTicket: own.toTicket })),
     toTicketOn: () => own.toTicket,
     keys: { trade: own.trade, focusSize: vi.fn(), holdFlatten: own.holdFlatten, letGoFlatten: vi.fn() },
-  } as unknown as DeskParts;
+  });
   return { own, parts: withBothKinds(given) };
 }
 const address = () => location.pathname + location.search;
