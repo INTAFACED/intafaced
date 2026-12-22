@@ -318,8 +318,24 @@ describe('the perp chart panel', () => {
     dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
     expect(byId('perps-chart-last').textContent).toBe('60,030');
-    expect(byId('perps-chart-change').textContent).toBe('−3,813 (−6.08%) 24h');
+    expect(byId('perps-chart-change').textContent).toBe('Mark 24h −3,813 (−6.08%)');
     expect(byId('perps-chart-change').dataset.direction).toBe('down');
+    asPhone();
+    draw(layers());
+    expect(byId('perps-chart-change').textContent).toBe('−3,813 (−6.08%) 24h');
+  });
+
+  // Catches: a trade read that failed told as a market with no trades, and a last trade taken for the mark, which has another price; the bare number is right either way.
+  it('names the price it heads the chart with, and tells a failed read of the trades from a market with none', () => {
+    const head = () => host.querySelector('.chart-header .chart-price')!.textContent;
+    draw(layers());
+    expect(head()).toBe('Last 60,030');
+    reads['venue-tape:BTC-PERP'] = [];
+    draw(layers());
+    expect(head()).toBe('No trades');
+    failing.add('venue-tape:BTC-PERP');
+    draw(layers());
+    expect(head()).toBe('Last unavailable');
   });
 
   it('shows no change in the head while the venue publishes no 24h move', () => {

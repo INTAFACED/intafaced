@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useToastIfAny } from '@intafaced/ui/lit';
+import { UNKNOWN } from '../../../../data';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useWhenSet } from '../../../../shared/outside';
 import { useVenueAccount, useVenueApi } from '../../venue/VenueKit';
@@ -9,6 +10,7 @@ import { useBalance } from './desk-view';
 import { closingsSince, firedExit, newestFillAt, type FiredExit } from './fired-exits';
 import { signedText } from './signed';
 import { futuresVenueCopy } from './venue-copy';
+import { moneyUnit } from './venue-history-logic';
 
 const TOLD_KEY = 'intafaced.desk.exits-told:';
 const HISTORY = '100';
@@ -52,26 +54,33 @@ export function FiredExits({ owner }: { owner: string }) {
 
   function tell(exit: FiredExit) {
     const { as, symbol, side, amount, price, trigger, at, result, fee, asset, stillOpen } = exit;
+    const base = moneyUnit(symbol);
     const written = result === null ? null : signedText(displayAmount(result));
     const said = written === null ? null : shown(written);
-    const done = { time: time(at), size: shown(displayAmount(amount)), price: shown(displayAmount(price)) };
-    const words = [
-      side === 'sell' ? t('Exit fired sold', done) : t('Exit fired bought', done),
-      trigger === null ? null : t('Exit fired trigger', { price: shown(displayAmount(trigger)) }),
-      said === null || fee === null || asset === null
-        ? null
-        : t('Exit fired result', { result: said, fee: shown(displayAmount(fee)), asset }),
-      stillOpen === null
-        ? t('Exit fired unsaid')
-        : parseAmount(stillOpen) === 0n
-          ? t('Exit fired closed')
-          : t('Exit fired open', { size: shown(displayAmount(stillOpen)) }),
-    ];
+    const done = { size: shown(displayAmount(amount)), base, price: shown(displayAmount(price)) };
+    const money = (words: string | null) => (words === null || asset === null ? UNKNOWN : `${words} ${asset}`);
     toasts?.add({
-      title: t(`Exit fired ${as}`, { symbol }),
-      description: words.filter((one) => one !== null).join(' '),
+      subject: symbol,
+      title: t(`Exit fired ${as}`),
+      time: time(at),
+      lead:
+        stillOpen === null
+          ? t('Exit fired unsaid')
+          : parseAmount(stillOpen) === 0n
+            ? t('Exit fired closed')
+            : t('Exit fired left', { size: shown(displayAmount(stillOpen)), base }),
+      lines: [
+        [{ text: t(side === 'sell' ? 'Exit fired sold' : 'Exit fired bought', done) }],
+        ...(trigger === null ? [] : [[{ text: t('Exit fired trigger', { price: shown(displayAmount(trigger)) }) }]]),
+        [
+          {
+            text: t('Exit fired result', { result: money(said) }),
+            ...(said !== null && said === written ? { signed: { words: said, direction: turnOf(result!) } } : {}),
+          },
+          { text: t('Exit fired fees', { fee: money(fee === null ? null : shown(displayAmount(fee))) }) },
+        ],
+      ],
       timeout: 0,
-      ...(said !== null && said === written ? { signed: { words: said, direction: turnOf(result!) } } : {}),
     });
   }
 

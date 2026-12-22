@@ -219,7 +219,7 @@ function TapeOf({ id, market, venueName, layers, kept, keep, inChart = false }: 
         <span className="dp-last">
           <span className="dp-name">{t('Last')}</span>
           <strong data-testid="perps-tape-last">
-            {lastTrade ? displayAmount(lastTrade.price, pricePlaces) : t(trades || tape.failure ? 'No last' : 'Not known')}
+            {lastTrade ? displayAmount(lastTrade.price, pricePlaces) : t(tape.failure ? 'Last unread' : trades ? 'No trades' : 'Not known')}
           </strong>
         </span>
         {listed.length > 0 ? (

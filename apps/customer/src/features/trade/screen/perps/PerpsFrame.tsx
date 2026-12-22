@@ -90,6 +90,11 @@ import { widgetAdder } from './frame/widget-adder';
 import { measureRoom } from './layouts-room';
 import { TopBar } from './frame/TopBar';
 
+const NOTICES_CORNER = {
+  under: '[data-notices-under] > *',
+  beside: '.tv-lightweight-charts td:last-child, [data-testid="perps-ticket"]',
+};
+
 function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const layout of state.layouts)
@@ -464,7 +469,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
       }
       state={{ kind: 'ready' }}
     >
-      <ToastProvider stack clearOfKeys={wide} closeLabel={t('Dismiss notice')}>
+      <ToastProvider stack={!wide} corner={wide ? NOTICES_CORNER : undefined} closeLabel={t('Dismiss notice')}>
         <div className={summit ? 'pd-room rd summit-room' : 'pd-room rd'} data-desk={parts.kind} ref={fit}>
           <div className="pd-aura" aria-hidden="true">
             <div className="pd-aura-in">
@@ -602,7 +607,7 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
             </p>
           ) : null}
           {summit && (
-            <div className="sm-market">
+            <div className="sm-market" data-toasts-below={wide ? '' : undefined}>
               {parts.strip?.({ layer, choose: chooseMarket }) ?? (
                 <PerpStrip market={parts.market} perps={parts.perps} choose={chooseMarket} layer={layer} />
               )}

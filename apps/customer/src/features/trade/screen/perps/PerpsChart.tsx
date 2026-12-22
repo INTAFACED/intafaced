@@ -473,6 +473,7 @@ export function PerpsChart({
         interval={interval}
         dayDiff={ticker?.change24h ?? null}
         dayPct={ticker?.changePct24h ?? null}
+        dayOnMark={spot === undefined}
         lastOtherwise={unverified ? latest?.c : undefined}
         onNewestTrade={setNewestTrade}
         status={status}

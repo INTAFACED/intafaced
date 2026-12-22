@@ -79,7 +79,7 @@ export function TopBar({
           {gallery}
           <DeskAlertsBell bell={bell} open={alertsOpen} toggle={toggleAlerts} />
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
-          <span className="topbar-place" ref={barSlot.notices} />
+          <span className="topbar-place" ref={barSlot.notices} data-notices-under="" />
           <DeskSettingsKey
             container={layer}
             owner={parts.owner}

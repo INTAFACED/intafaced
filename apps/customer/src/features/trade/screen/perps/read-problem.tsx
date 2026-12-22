@@ -6,6 +6,8 @@ import { useWhenSet } from '../../../../shared/outside';
 import { READ_STALE, READS_HELD } from '../../venue/poll';
 import { readProblemCopy } from './read-problem-copy';
 import { OutageSlotContext, useVenueOutageLine } from '../../venue/venue-outage';
+import { StripStatus, usePricesStopped } from './strip-status';
+import { perpStripCopy } from './strip-copy';
 import { venueCopy } from '../../venue/venue-copy';
 import './read-problem.css';
 
@@ -54,6 +56,8 @@ export function ReadProblem({
   const { t } = venueCopy.useCopy();
   const slot = useContext(OutageSlotContext);
   const p = readProblemCopy.useCopy().t;
+  const s = perpStripCopy.useCopy().t;
+  const pricesStopped = usePricesStopped();
   const offline = useOffline();
   const kind = failure === null ? null : readProblemKind(failure, offline);
   const outage = useVenueOutageLine(SAID_ONCE.has(kind));
@@ -83,29 +87,32 @@ export function ReadProblem({
       offline: () => p('Offline'),
       silent: () => p('Silent'),
     };
-    const notice = (
-      <div
-        className="vr-problem lt-note lt-note-warn"
-        role="alert"
-        data-testid="venue-read-problem"
-        data-kind={kind}
-        ref={slot ? undefined : outage.place}
-      >
-        <p>{said[kind]()}</p>
-        {kind === 'offline' || kind === 'stale' ? null : (
-          <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
-            {t('Try again')}
-          </Button>
-        )}
-      </div>
+    const again = (
+      <Button tone="secondary" size="sm" onClick={outage.retry} data-testid="venue-read-retry">
+        {t('Try again')}
+      </Button>
     );
-    return slot ? (
-      <>
-        {here}
-        {createPortal(notice, slot)}
-      </>
-    ) : (
-      notice
+    if (slot) {
+      const short = kind === 'offline' ? s('Offline') : s('Not answering', { who: kind === 'silent' ? 'INTAFACED' : venueName });
+      return (
+        <>
+          {here}
+          {createPortal(
+            <div className="vr-problem sm-status" role="alert" data-testid="venue-read-problem" data-kind={kind}>
+              <StripStatus said={kind === 'offline' ? short : (pricesStopped ?? short)} detail={said[kind]()}>
+                {kind === 'offline' ? null : again}
+              </StripStatus>
+            </div>,
+            slot,
+          )}
+        </>
+      );
+    }
+    return (
+      <div className="vr-problem lt-note lt-note-warn" role="alert" data-testid="venue-read-problem" data-kind={kind} ref={outage.place}>
+        <p>{said[kind]()}</p>
+        {kind === 'offline' || kind === 'stale' ? null : again}
+      </div>
     );
   }
   if (fallback) return <>{fallback}</>;

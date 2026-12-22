@@ -89,22 +89,23 @@ const STOPPED = sold('0x02', { price: '45109', amount: '0.001', positionBefore: 
 it('says at once that a stop filled: size, price, trigger, result and what is still open', async () => {
   await answer([OPENED]);
   await answer([STOPPED, OPENED], [order('0x02', 'stop_loss')]);
-  expect(said()).toContain('Stop loss filled, BTC-PERP');
-  expect(said()).toContain('sold 0.001 at 45,109. Set to fire at 45,115. Result −0.41 USDC, fees 0.03 USDC. 0.002 is still open.');
+  expect(said()).toContain('BTC-PERP Stop filled');
+  expect(said()).toMatch(/0\.002 BTC left after fill\s*Sold 0\.001 BTC at 45,109\s*Trigger 45,115\s*Result −0\.41 USDC\s*Fees 0\.03 USDC/);
 });
 
 // Catches: a stop that fired while the page was closed never told, or told again at every visit.
 it('tells it once on return when the page was closed, and the first visit tells nothing old', async () => {
   await answer([STOPPED, OPENED], [order('0x02', 'stop_loss')]);
-  expect(said()).not.toContain('Stop loss');
+  expect(said()).not.toContain('Stop filled');
   act(() => root.unmount());
   open();
   const target = sold('0x03', { amount: '0.002', positionBefore: '0.002', realisedPnl: '3', filledAt: '2026-12-22T02:56:59.000Z' });
   const history = [order('0x03', 'take_profit'), order('0x02', 'stop_loss')];
   await answer([target, STOPPED, OPENED], history);
-  expect(said()).toContain('Take profit filled, BTC-PERP');
-  expect(said()).toContain('Result +3 USDC, fees 0.03 USDC. The position is closed.');
-  expect(said()).not.toContain('Stop loss');
+  expect(said()).toContain('BTC-PERP Take profit filled');
+  expect(said()).toContain('Position closed by this fill');
+  expect(said()).toMatch(/Result \+3 USDC\s*Fees 0\.03 USDC/);
+  expect(said()).not.toContain('Stop filled');
   act(() => root.unmount());
   open();
   await answer([target, STOPPED, OPENED], history);
@@ -121,7 +122,7 @@ it('stays quiet about the person’s own close, and waits for an order the venue
   await answer([later, STOPPED, OPENED], [order('0x02', null)]);
   expect(said()).not.toContain('filled');
   await answer([later, STOPPED, OPENED], [order('0x04', 'stop_loss'), order('0x02', null)]);
-  expect(said()).toContain('Stop loss filled, BTC-PERP');
+  expect(said()).toContain('BTC-PERP Stop filled');
 });
 
 // Catches: the person's own breakout entry told as a stop because it sold into a long they held; the venue gives both the same trigger role, so only the order's own origin and reduce-only mark tell them apart.

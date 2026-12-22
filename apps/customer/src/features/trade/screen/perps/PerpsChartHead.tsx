@@ -7,6 +7,7 @@ import { withInterval, type ChartInterval, type ListedInterval } from '../../../
 import { intervalName } from './OwnInterval';
 import { intervalLabel } from '../desk/VenueMarketData';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
+import { useOnDesk } from '../summit/on-desk';
 import { perpsChartCopy } from './chart-copy';
 import { ChartSearch } from './ChartSearch';
 import { perpsCopy } from './copy';
@@ -30,6 +31,7 @@ export const ChartHead = memo(function ChartHead({
   interval,
   dayDiff,
   dayPct,
+  dayOnMark,
   lastOtherwise,
   onNewestTrade,
   status,
@@ -60,6 +62,7 @@ export const ChartHead = memo(function ChartHead({
   interval: ChartInterval;
   dayDiff: string | null;
   dayPct: string | null;
+  dayOnMark: boolean;
   lastOtherwise: string | undefined;
   onNewestTrade: (newest: NewestTrade) => void;
   status: ReturnType<typeof useDeskDataStatus>['status'];
@@ -87,6 +90,7 @@ export const ChartHead = memo(function ChartHead({
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const panelItems = usePanelItems(head);
+  const onDesk = useOnDesk();
   const onMark = basis === 'mark';
   const change =
     dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
@@ -137,23 +141,29 @@ export const ChartHead = memo(function ChartHead({
       <span className="pd-head-cell pd-head-search">
         <ChartSearch head={head} />
       </span>
-      <LastPrice symbol={symbol} otherwise={lastOtherwise} onNewest={onNewestTrade} />
+      <LastPrice symbol={symbol} otherwise={lastOtherwise} named={onDesk} onNewest={onNewestTrade} />
       <span className="chart-figures">
         <span className="chart-head-interval" data-testid="perps-chart-head-interval">
           {intervalLabel(interval)}
         </span>
+        {onDesk && basis !== 'last' ? (
+          <span className="chart-basis" data-testid="perps-chart-head-basis">
+            {t(`Basis ${basis}`)}
+          </span>
+        ) : null}
         {change ? (
           <Tooltip>
             <TooltipTrigger render={<span className="chart-change" data-direction={change.direction} data-testid="perps-chart-change" />}>
-              {change.direction === 'flat' ? null : <RdTriangle />}
+              {onDesk ? <span className="chart-since">{t(dayOnMark ? 'Day window on mark' : 'Day window')} </span> : null}
+              {onDesk || change.direction === 'flat' ? null : <RdTriangle />}
               <span>
                 {change.diff === null || (leftOut.amount && change.pct !== null)
                   ? fmtPct(change.pct)
                   : change.pct === null
                     ? t('Change no pct', { diff: signed(change.diff) })
                     : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
-              </span>{' '}
-              <span className="chart-since">{t('Day window')}</span>
+              </span>
+              {onDesk ? null : <span className="chart-since"> {t('Day window')}</span>}
             </TooltipTrigger>
             <TooltipContent>{t('Change name')}</TooltipContent>
           </Tooltip>

@@ -265,21 +265,25 @@
     border-radius: var(--lit-radius-control);
     position: relative;
   }
-  & .sm-outage {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    z-index: 1;
+  /* What the desk says of a failed read is a part of the market's row: the figures give up their room from the end, whole. */
+  & .sm-market:has(> .sm-outage) {
+    container: market-row / inline-size;
     display: flex;
     align-items: center;
-    max-inline-size: 60%;
-    background: var(--ds-summit-panel);
-    border-radius: var(--lit-radius-control);
+    & > section {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+  }
+  & .sm-outage {
+    flex: none;
+    padding-inline: 0.625rem;
   }
   & .sm-market:not(:has(> section)) {
     margin-block-end: 0;
   }
   & .sm-market:not(:has(> section)) > .sm-outage {
+    position: absolute;
     inset-block: 6.25rem auto;
     inset-inline: 50% auto;
     inline-size: max-content;
@@ -287,27 +291,51 @@
     translate: -72%;
     z-index: 3;
     border: 1px solid var(--ds-summit-border-strong);
+    border-radius: var(--lit-radius-control);
     background: var(--ds-summit-raised);
   }
-  & .sm-outage:empty {
+  & .sm-outage:empty,
+  & .sm-outage:has(> .vr-problem) > :not(.vr-problem) {
     display: none;
   }
-  & .sm-outage:has(> .vr-problem) > .lt-row {
-    display: none;
-  }
-  & .sm-outage > .lt-row {
+  & .sm-status {
+    display: flex;
     flex-wrap: nowrap;
-    padding-inline: var(--lit-pad-panel);
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0;
+    white-space: nowrap;
+    & > .sm-status-said {
+      color: var(--ds-summit-link-amber);
+      font-size: var(--lit-type-label-size);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    & .sm-status-short {
+      display: none;
+    }
+    & > .lit-button {
+      block-size: 1.625rem;
+      min-block-size: 0;
+      padding-inline: 0.625rem;
+      font-size: var(--lit-type-label-size);
+    }
   }
-  & .sm-outage p {
-    margin: 0;
-  }
-  & .sm-outage > .vr-problem {
-    flex-wrap: nowrap;
-    margin: 0;
-    padding-block: 0;
-    border: 0;
-    background: none;
+  & .sm-status-detail {
+    inset: auto;
+    position-area: block-end span-inline-start;
+    inline-size: max-content;
+    max-inline-size: 22.25rem;
+    margin: 0.5rem 0 0;
+    padding: 0.75rem;
+    border: 1px solid var(--ds-summit-rim);
+    border-radius: 0.5rem;
+    background: var(--ds-summit-glass);
+    backdrop-filter: blur(1rem);
+    color: var(--ds-summit-text);
+    font-size: var(--lit-type-label-size);
+    line-height: 1rem;
+    white-space: normal;
   }
   & .sm-market > section {
     display: flex;
@@ -885,4 +913,19 @@
   display: contents;
   --lit-control-h: 1.75rem;
   --lit-row-h: 1.75rem;
+}
+/* A market's row with no room for the words of what stopped keeps the market, its mark and the key; the words wait behind Status. */
+@container market-row (max-width: 38rem) {
+  .pd[data-summit-surface] .pd-room .sm-status {
+    & .sm-status-words {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    & .sm-status-short {
+      display: inline;
+    }
+  }
 }

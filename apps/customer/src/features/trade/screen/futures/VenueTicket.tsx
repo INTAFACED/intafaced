@@ -362,6 +362,8 @@ export function Ticket({
   const [last, setLast] = useState<ActionResult | null>(null);
   const [ring, setRing] = useState<'buy' | 'sell' | null>(null);
   const notices = useToastIfAny();
+  const receiptOpen = useRef(false);
+  receiptOpen.current = review !== null || routed !== null;
   const answered = (answer: ActionResult, partlySent = false) => {
     const accepted = answer.kind === 'outcome' && answer.outcome.accepted;
     if (accepted && !partlySent) {
@@ -370,7 +372,7 @@ export function Ticket({
       noExitTyped();
     } else if (partlySent || answer.kind === 'unknown') sent(false);
     setLast(answer);
-    if (!restingOrder(answer)) notices?.add({ title: outcomeText(v, answer) });
+    if (!restingOrder(answer) && !(accepted && receiptOpen.current)) notices?.add({ title: outcomeText(v, answer) });
   };
   const noExitTyped = () => {
     exitTyped.current = { take_profit: '', stop_loss: '' };

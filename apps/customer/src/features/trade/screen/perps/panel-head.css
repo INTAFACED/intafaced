@@ -273,17 +273,7 @@
       font-weight: 550;
       letter-spacing: 0;
     }
-    & > .chart-price {
-      padding-inline-start: 0.5rem;
-      border-inline-start: 1px solid var(--sm-line);
-      line-height: 1rem;
-    }
-    & > .chart-figures {
-      margin-inline-start: -0.5rem;
-    }
-    & .chart-head-interval {
-      padding-inline-start: 0.5rem;
-      border-inline-start: 1px solid var(--sm-line);
+    & :is(.chart-price, .chart-head-interval) {
       line-height: 1rem;
     }
     & > .chart-tools {

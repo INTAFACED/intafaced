@@ -5,10 +5,15 @@
  */
 @container room (min-width: 1024px) {
   .pd[data-summit-surface] .pd-room .chart-panel {
+    /* The price and its name are one part: Last for a trade, Close for a candle, and neither is ever shown without the other. */
     & .chart-header > .chart-price {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.3125rem;
       color: var(--lit-text-1);
       /* A venue without trades says so in the size of a note, never as loud as a price. */
       &[data-none] {
+        display: block;
         flex: 0 1 auto;
         min-inline-size: 0;
         overflow: hidden;
@@ -18,16 +23,26 @@
         text-overflow: ellipsis;
       }
     }
-    /* The price's change stands beside it and the interval ends the row, but the interval keeps its place the longest:
-       the figures are laid from the end, and one with no room for all of it goes on to a second line, which is not shown. */
+    & .chart-price > .chart-price-name,
+    & .chart-figures > .chart-basis,
+    & .chart-change > .chart-since {
+      color: var(--ds-summit-secondary);
+      font-size: var(--lit-type-micro-size);
+      font-weight: 470;
+    }
+    & .chart-figures > .chart-basis {
+      flex: none;
+      order: 0;
+      margin-inline-start: 0.3125rem;
+    }
+    /* The interval stands beside the price and keeps its place the longest; the change repeats the market row's, so it ends
+       the row and is the first to go on to the second line, which is not shown. */
     & .chart-header > .chart-figures {
-      flex-direction: row-reverse;
-      justify-content: flex-end;
       gap: 0;
     }
     /* Each figure brings its own room, so the first one stands clear of the price and one that is left out takes none. */
     & .chart-figures > * {
-      margin-inline-start: 0.5rem;
+      margin-inline-start: 0.625rem;
     }
     & .chart-figures > .chart-head-interval {
       order: 0;
