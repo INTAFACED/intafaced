@@ -43,7 +43,7 @@ const opened = [
 ] as VenueFill[];
 
 describe('what a position still needs', () => {
-  // Catches: a position whose stop covers only part of it, or rests on our engine, reading as unprotected or as fully protected.
+  // Catches: a position whose stop covers only part of it, or rests on our engine, reading as unprotected or as fully protected; both answers have a valid shape, and the table's own test holds one stop per position.
   it('names the nearest stop, how many more there are, and the part they cover', () => {
     const read = (resting: VenueOrder[], protections: ProtectionView[] = []) => stopOf(long(), { resting, protections, fills: opened });
     expect(read([stopOrder('80', '1'), stopOrder('95', '0.5')])).toEqual({
@@ -58,13 +58,13 @@ describe('what a position still needs', () => {
     expect(read([], [protection({ status: 'cancelled', cancelReason: 'venue_cancelled' })])).toMatchObject({ kind: 'lost' });
   });
 
-  // Catches: "No stop" shown while the venue's orders are still being read.
+  // Catches: "No stop" shown while the venue's orders are still being read; an unread list and an empty one differ only in null, which every type here allows.
   it('says nothing about the stop until both reads are in', () => {
     expect(stopOf(long(), { resting: null, protections: [], fills: opened })).toEqual({ kind: 'unread' });
     expect(stopOf(long(), { resting: [], protections: null, fills: opened })).toEqual({ kind: 'unread' });
   });
 
-  // Catches: a row near liquidation jumping in and out of first place while its price ticks around the limit.
+  // Catches: a row near liquidation jumping in and out of first place while its price ticks around the limit; the two limits are plain numbers, and no test that draws once sees the second reading.
   it('calls a position near liquidation under 3% and lets go only past 3.5%', () => {
     const at = (value: string) => long({ liquidationPrice: { known: true, value } });
     expect(liquidationDistance(at('97'))).toBe('0.03');
@@ -76,6 +76,7 @@ describe('what a position still needs', () => {
     expect(liquidationDistance(long({ liquidationPrice: { known: false } }))).toBeNull();
   });
 
+  // Catches: two needs swapped or given the same place, so a lost stop sits under a part stop; the places are sort strings no type orders, and the table's test holds no lost stop.
   it('puts a near liquidation before a lost stop, no stop, a part stop and the rest', () => {
     const none = { kind: 'none' } as const;
     const set = { kind: 'set', price: '90', others: 0, part: null } as const;
@@ -92,13 +93,13 @@ describe('what a position still needs', () => {
   });
 });
 
-// Catches: cancelled orders listed above orders that can still fill.
+// Catches: cancelled orders listed above orders that can still fill; a status is any string to the sort, and the venue's own order of answers hides it in a list of one kind.
 it('lists part-filled orders, then open ones, then ended ones, each in the order given', () => {
   const rows = ['canceled', 'open', 'filled', 'partially_filled', 'open'].map((status, i) => ({ status, i }));
   expect(liveFirst(rows, (r) => r.status).map((r) => r.i)).toEqual([3, 1, 4, 0, 2]);
 });
 
-// Catches: a row moving under the pointer as prices change, so a press lands on another position.
+// Catches: a row moving under the pointer as prices change, so a press lands on another position, or a new row landing between held ones; any order of the same rows types the same.
 it('keeps the held order, with new rows after it', () => {
   expect(inHeldOrder(['a', 'c', 'b', 'd'], (r) => r, ['b', 'a', 'c'])).toEqual(['b', 'a', 'c', 'd']);
 });
