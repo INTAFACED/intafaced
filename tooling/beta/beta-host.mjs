@@ -875,6 +875,43 @@ function ensureCheckout(paths) {
   return add.status === 0 ? null : `could not make the checkout: ${add.stderr.trim()}`;
 }
 
+const walksNow = (sha) => JSON.parse(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`))).workflow_runs;
+const BUILT_PARTS = ['packages', 'services', 'crates'];
+
+// The walks passed on this very build, so the beta runs those files instead of compiling them again.
+export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = walksNow } = {}) {
+  const short = sha.slice(0, 9);
+  if (readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === sha) return false;
+  const from = path.join(paths.root, 'tested-build');
+  const step = async (what, cmd, ...args) => {
+    if ((await runWith(paths, cmd, args, { cwd: paths.root, env: process.env })) !== 0) throw new Error(`${what} failed (round.log)`);
+  };
+  try {
+    fs.rmSync(from, { recursive: true, force: true });
+    const passed = newestFirst(walksOf(sha)).find((r) => r.event === 'push' && r.conclusion === 'success');
+    if (!passed) throw new Error('no passed walks of main hold one');
+    const get = ['run', 'download', String(passed.id), '-n', 'real-app-journeys-build', '-R', REPORT_REPO, '-D', from];
+    await step('its download', 'timeout', '300', 'gh', ...get);
+    if (readJson(path.join(from, 'build-stamp.json'), {})?.head !== sha) throw new Error('it is of another version');
+    const inside = BUILT_PARTS.map((part) => `${part}/*/dist`);
+    await step('unpacking it', 'tar', '-xf', path.join(from, 'outputs.tar'), '-C', from, '--wildcards', ...inside);
+    const distsIn = (root) =>
+      BUILT_PARTS.flatMap((part) => fs.readdirSync(path.join(root, part)).map((name) => path.join(part, name, 'dist'))).filter((dist) =>
+        fs.existsSync(path.join(root, dist)),
+      );
+    const tested = distsIn(from);
+    for (const old of distsIn(paths.checkout)) fs.rmSync(path.join(paths.checkout, old), { recursive: true });
+    for (const dist of tested) fs.renameSync(path.join(from, dist), path.join(paths.checkout, dist));
+    log(paths, `build: ${short} runs the build its walks passed on (run ${passed.run_number}, ${tested.length} parts)`);
+    return true;
+  } catch (err) {
+    log(paths, `build: ${short} is built here, because the tested build can't be taken: ${err.message}`);
+    return false;
+  } finally {
+    fs.rmSync(from, { recursive: true, force: true });
+  }
+}
+
 const roundIo = {
   git,
   run,
@@ -884,6 +921,7 @@ const roundIo = {
   gate: passedNow,
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
+  takeBuild: takeTestedBuild,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
@@ -900,6 +938,7 @@ export async function round(paths = betaPaths(), io = {}) {
     gate: gateWith,
     anvil,
     reapAnvil,
+    takeBuild,
     sleep,
     now,
     newer,
@@ -1047,8 +1086,12 @@ export async function round(paths = betaPaths(), io = {}) {
     const reaped = reapAnvil(paths);
     if (reaped?.line) log(paths, reaped.line);
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
+    const prebuilt = (await takeBuild(paths, sha)) ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {};
     goingLive();
-    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
+    const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], {
+      cwd: paths.checkout,
+      env: { ...env, ...prebuilt },
+    });
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
