@@ -9,10 +9,11 @@ import { riskOf } from './risk-strip';
 import { stopsLost } from './stop-cover';
 
 const market = { symbol: 'BTC-PERP', kind: 'perpetual', tickSize: '1', triggerSources: ['mark'] } as VenueMarket;
+const VENUE = 'hyperliquid';
 const status = {
   exitsWithEntry: true,
   closeSlippageBps: 1000,
-  venue: { id: 'hyperliquid', displayName: 'TEST Venue', proofLevel: 'simulator' },
+  venue: { id: VENUE, displayName: 'TEST Venue', proofLevel: 'simulator' },
 } as const;
 const offer = { status, market };
 const KEY = 'order:0x1111:BTC-PERP:d1';
@@ -33,7 +34,7 @@ const BOTH: ExitLeg[] = [
   ['stop_loss', '85000'],
   ['take_profit', '95000'],
 ];
-const idOf = (leg: string) => venueClientOrderId('hyperliquid', `${KEY}:${leg}`);
+const idOf = (leg: string) => venueClientOrderId(VENUE, `${KEY}:${leg}`);
 
 // The service pins the same figures: services/svc-trade/src/venue/entry-with-exits.test.ts.
 const WORST = [
