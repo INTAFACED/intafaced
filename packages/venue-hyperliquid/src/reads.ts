@@ -823,15 +823,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         }
       } else {
         lockedAsset = PERP_COLLATERAL_ASSET;
-        const lev = raw.reduceOnly === true ? null : await leverageOf(coin);
+        // External: an entry waiting for its trigger holds no margin; the venue checks it when the order is opened ("Margin checks happen on the opening of a new order", its order-book page).
+        const holdsNone = raw.reduceOnly === true || (raw.isTrigger === true && venueStatus !== 'triggered');
+        const lev = holdsNone ? null : await leverageOf(coin);
         if (lev !== null) locked = div(mul(price, remaining, 'ceil'), parseAmount(String(lev)), 'ceil');
       }
     }
     const origin =
       raw.isLiquidation === true || /liquidat/i.test(orderType)
         ? ('liquidation' as const)
-        : raw.isTrigger === true
-          ? /take\s*profit/i.test(orderType)
+        : raw.isTrigger === true && (raw.reduceOnly === true || m?.kind === 'spot')
+          ? TAKES.test(orderType)
             ? ('take_profit' as const)
             : ('stop' as const)
           : ('user' as const);
@@ -1685,8 +1687,19 @@ function compareTid(x: string, y: string): number {
 }
 
 export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
-  return venueStatus === 'selfTradeCanceled' ? { ...order, cancelReason: 'self_trade' } : order;
+  if (venueStatus === 'selfTradeCanceled') return { ...order, cancelReason: 'self_trade' };
+  return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
 }
+
+/** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
+const TAKES = /^take\b/i;
+
+/** External: Hyperliquid's order statuses that say why a triggered order found no fill, in plain words (its order-status table, read 22 Dec 2026). */
+const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
+  ['perpMarginRejected', 'the account did not have enough free margin when the trigger was reached'],
+  ['marketOrderNoLiquidityRejected', 'the book held no order within the worst price when the trigger was reached'],
+  ['iocCancelRejected', 'the book held no order within the worst price when the trigger was reached'],
+]);
 
 function triggerOf(
   raw: { readonly [key: string]: Json },
@@ -1701,10 +1714,10 @@ function triggerOf(
     trigger: {
       price: amt(raw.triggerPx, 'triggerPx'),
       source: 'mark',
-      role: /take\s*profit/i.test(orderType) ? 'take_profit' : 'stop_loss',
+      role: TAKES.test(orderType) ? 'take_profit' : 'stop_loss',
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
       triggeredAt: null,
-      failure: status === 'rejected' ? 'the venue rejected the order its trigger sent' : null,
+      failure: status === 'rejected' ? (TRIGGER_FAILURES.get(venueStatus ?? '') ?? 'the venue rejected the order its trigger sent') : null,
     },
   };
 }

@@ -76,6 +76,7 @@ import { DeskChartAlerts } from './DeskChartAlerts';
 import { DeskGoToDate } from './DeskGoToDate';
 import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, useDeskPriceSource } from './desk-price-source';
+import { useChartPriceStep } from './chart-price-step';
 import { useSame, useSteady } from './perps-chart-steady';
 import { useLeftOut } from './small-chart';
 import { ChartFoot } from './PerpsChartFoot';
@@ -406,7 +407,8 @@ export function PerpsChart({
   else if (candles.failure) drawnBefore.current = false;
   const firstRead = chart === null && candles.failure === null;
   const latest = chart?.[chart.length - 1];
-  const latestText = latest ? priceFormat(market.tickSize, language).formatter(chartValue(latest.c)) : '';
+  const priceStep = useChartPriceStep(market, latest?.c ?? null, spot !== undefined && inSummit);
+  const latestText = latest ? priceFormat(priceStep, language).formatter(chartValue(latest.c)) : '';
   useLatestLabel(host, {
     price: latest?.c,
     text: look.mainName ? `${symbol} ${latestText}` : latestText,
@@ -548,7 +550,7 @@ export function PerpsChart({
                   colourToken={chartColourToken(look, accessibleColours)}
                   interval={chartInterval}
                   resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
-                  tickSize={market.tickSize}
+                  tickSize={priceStep}
                   orderLines={chartLines}
                   fills={NO_FILLS}
                   timeZone={zoneName(timeZone)}
@@ -614,7 +616,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
-              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} tick={market.tickSize} countsDown={!replaying} />}
+              {leftOut.tags ? null : <OffRangeLines host={host} lines={ownLines} tick={priceStep} countsDown={!replaying} />}
               <AxisMarks host={host} on={leftOut.tags} last={latest?.c} countsDown={!replaying} />
               {inSummit ? <TagRoom host={host} lines={ownLines} showsRange={range !== null} /> : null}
               {replaying ? null : (
@@ -631,7 +633,7 @@ export function PerpsChart({
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
                   {ownLines.map((line, n) => (
                     <li key={n} data-testid="chart-account-line" data-price={line.price} data-tone={line.tone ?? line.side}>
-                      {t('Account line', { title: line.title ?? '', price: priceAtTick(line.price, market.tickSize) })}
+                      {t('Account line', { title: line.title ?? '', price: priceAtTick(line.price, priceStep) })}
                     </li>
                   ))}
                 </ul>
