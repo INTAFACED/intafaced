@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAppProduct } from '@intafaced/ui/product';
-import { useSummit } from '../summit/summit-context';
 import { Button, DateOrInput, PortalContainer } from '@intafaced/ui/lit';
 import { useEventListener } from '../../../../shared/outside';
 import type { Candle } from '../../../../data/types';
@@ -116,7 +115,6 @@ export function DeskChartTools({
   const [applied, setApplied] = useState<Applied | null>(null);
   const [compareNote, setCompareNote] = useState<string | null>(null);
   const desktop = useAppProduct() === 'desktop';
-  const inSummit = useSummit();
   const { t: tags } = chartTagsCopy.useCopy();
   const boundKeys = useBoundKeys();
   const [percent, setPercent] = useState(false);
@@ -263,13 +261,12 @@ export function DeskChartTools({
                 leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
-                  legend:
-                    desktop && inSummit
-                      ? {
-                          keys: (study) => <LegendKeys study={study} interval={interval} />,
-                          more: (count) => tags('Indicators more', { count }),
-                        }
-                      : undefined,
+                  legend: desktop
+                    ? {
+                        keys: (study) => <LegendKeys study={study} interval={interval} />,
+                        more: (count) => tags('Indicators more', { count }),
+                      }
+                    : undefined,
                   rows: (studies, add) => (
                     <>
                       {studies.map((study) => {

@@ -1,4 +1,4 @@
-import { useSummit } from '../summit/summit-context';
+import { useOnDesk } from '../summit/on-desk';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { useContext, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -102,9 +102,9 @@ export function ExitLines({
   const { t } = exitLinesCopy.useCopy();
   const openOrders = withAcceptedMoves(listed);
   const { hideBalances } = useDeskView();
-  const summit = useSummit();
-  const tag = summit ? entry : undefined;
-  const bar = useOpenBar(summit ? host : null);
+  const onDesk = useOnDesk();
+  const tag = onDesk ? entry : undefined;
+  const bar = useOpenBar(onDesk ? host : null);
   const roomWidth = useContainerQueryWidth(host?.element.parentElement ?? null, 'room');
   const pressBoxes = roomWidth === null || roomWidth <= TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX;
   const facts = useExitFacts(owner, market.tickSize);
@@ -295,7 +295,7 @@ export function ExitLines({
     const words =
       brief && !pull
         ? t(kind === 'stop' ? 'Stop line brief' : 'Target line brief', said)
-        : summit && f.r === null
+        : onDesk && f.r === null
           ? t(kind === 'stop' ? 'Stop line no r' : 'Target line no r', said)
           : t(kind === 'stop' ? 'Stop line' : 'Target line', { ...said, r: rWords(t, f.r) });
     const quiet =
@@ -368,7 +368,7 @@ export function ExitLines({
   const chartLabelledRows = [
     position.markPrice,
     liquidation,
-    ...(summit ? [shownStop?.trigger?.price, shownTarget?.trigger?.price] : []),
+    ...(onDesk ? [shownStop?.trigger?.price, shownTarget?.trigger?.price] : []),
     ...openOrders.filter((o) => o.symbol === market.symbol && !o.trigger).map((o) => o.price),
   ]
     .map(yOf)
