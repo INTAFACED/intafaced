@@ -14,6 +14,7 @@ export {
   useVenueMarketStates,
   useVenueSparklines,
   useVenueTickers,
+  useVenueTickersIf,
   venueDoorOff,
   venueListingStatuses,
   venueMarketRow,

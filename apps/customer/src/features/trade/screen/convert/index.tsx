@@ -44,7 +44,7 @@ import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
 import { VenueTradeChecking } from '../venue-trade/VenueTrade';
 import { venueTradeCopy } from '../venue-trade/copy';
-import { VisitorDesk } from '../venue-trade/VisitorDesk';
+import { useBusiestCoin, VisitorDesk } from '../venue-trade/VisitorDesk';
 import { VenueConvertRoom } from './VenueConvert';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
@@ -158,17 +158,20 @@ function FormPage({ asked }: { asked: ReturnType<typeof readSearch> }) {
   const { t } = convertCopy.useCopy();
   const bt = buyCopy.useCopy().t;
   const vt = venueTradeCopy.useCopy().t;
-  const { markets, venue: visiting } = useFormMarkets();
+  const form = useFormMarkets();
+  const { markets, venue: visiting } = form;
   const { session: signedIn } = useSession();
   const all = useMemo(() => (markets.status === 'ready' ? edges(markets.data) : []), [markets]);
-  const pair = useMemo(() => defaultPair(all, asked), [all, asked]);
+  const desktop = useAppProduct() === 'desktop';
+  const lead = useBusiestCoin(form);
+  const open = desktop && visiting && lead && !asked.asset && !asked.from && !asked.to ? lead : null;
+  const pair = useMemo(() => defaultPair(all, open ? { asset: open } : asked), [all, asked, open]);
   const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
   const routeAsked =
     !visiting && asked.from && asked.to && !chosen && markets.status === 'ready' && !edgeFor(all, asked.from, asked.to)
       ? { from: asked.from, to: asked.to }
       : null;
   const shown = routeAsked ?? (chosen && edgeFor(all, chosen.from, chosen.to) ? chosen : pair);
-  const desktop = useAppProduct() === 'desktop';
 
   let card: React.ReactNode;
   if (markets.status === 'loading')

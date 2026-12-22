@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useDataEnv, useSource, useVenueTickers, type Loadable } from '../../../data';
+import { useDataEnv, useSource, useVenueTickersIf, type Loadable } from '../../../data';
 import { constantSource } from '../../../data/source';
 import {
   TAX_BASIS_OVERRIDE_REMOVE,
@@ -198,7 +198,7 @@ export interface VenueCoinPrices {
 export function useVenuePrices(assets: readonly string[]): VenueCoinPrices {
   const venue = useVenueApi();
   const key = [...new Set(assets)].sort().join(',');
-  const tickers = useVenueTickers(key !== '');
+  const tickers = useVenueTickersIf(key !== '');
   const { resource } = useResource<{ prices: VenuePrices; markets: ReadonlyMap<string, string> }>(async (signal) => {
     if (!key) return { ok: true, data: NOTHING_PRICED };
     const markets = await venue.markets(signal);

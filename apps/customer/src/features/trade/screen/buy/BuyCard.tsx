@@ -60,6 +60,7 @@ export interface BuyCardProps {
   onAssetChange?: (base: string) => void;
   onSideChange?: (side: 'buy' | 'sell') => void;
   look?: 'lit' | 'app';
+  lead?: string | null;
 }
 
 const PRICE_STALE_AFTER_MS = 30_000;
@@ -75,6 +76,7 @@ export function BuyCard({
   lockAsset = false,
   onAssetChange,
   onSideChange,
+  lead = null,
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
   const { markets, venue } = useFormMarkets();
@@ -111,15 +113,16 @@ export function BuyCard({
     const copy = refusalCopy(markets.code);
     return frame(state({ kind: 'refused', title: copy.title, body: copy.body, code: copy.reference, action: copy.action }));
   }
-  if (!coin && base !== null && venue && coins.length > 0)
+  const open = coins.find((option) => option.base === lead) ?? coins[0];
+  if (!coin && base !== null && venue && open)
     return frame(
       state({
         kind: 'empty',
         title: t('Not open here', { coin: base }),
         body: t('Not open here body'),
         action: {
-          label: side === 'sell' ? t('Sell first open', { coin: coins[0]!.base }) : t('Buy first open', { coin: coins[0]!.base }),
-          onClick: () => pickCoin(coins[0]!.base),
+          label: side === 'sell' ? t('Sell first open', { coin: open.base }) : t('Buy first open', { coin: open.base }),
+          onClick: () => pickCoin(open.base),
         },
       }),
     );

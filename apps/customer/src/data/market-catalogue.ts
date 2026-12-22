@@ -4,7 +4,9 @@ import { tickerSource, type IntervalOption } from './queries';
 import type { Loadable, MarketRow, TickerRow } from './types';
 import {
   useVenueMarketStates,
+  useVenueMarketStatesIf,
   useVenueTickers,
+  useVenueTickersIf,
   venueDoorOff,
   venueMarketRow,
   venueTickerRow,
@@ -90,9 +92,14 @@ function formMarkets(signedIn: boolean, own: Markets, catalogue: MarketCatalogue
 
 export function useFormMarkets(): FormMarkets {
   const { userId } = useDataEnv();
+  const visitor = userId === null;
   const own = useMarkets();
-  const catalogue = useMarketCatalogue();
-  return useMemo(() => formMarkets(userId !== null, own, catalogue), [userId, own, catalogue]);
+  const venue = useVenueMarketStatesIf(visitor);
+  const venueTickers = useVenueTickersIf(visitor);
+  return useMemo(
+    () => formMarkets(!visitor, own, pickSource(venue, own, { status: 'empty' }, venueTickers)),
+    [visitor, own, venue, venueTickers],
+  );
 }
 
 export function useMarketTicker({ symbol, venue }: Pick<MarketRow, 'symbol' | 'venue'>): Loadable<TickerRow> {

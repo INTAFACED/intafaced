@@ -5,6 +5,7 @@ import { dec } from '../../../../data/decimal';
 import { observeResize } from '../../../../shared/outside';
 import type { MarketAccount } from '../../../../shared/market-account';
 import { marketsCopy } from './copy';
+import { visitorCopy } from '../venue-trade/visitor-copy';
 import { direction, marketName, type Decimal } from './deps';
 import { Pct } from './parts';
 import {
@@ -29,6 +30,58 @@ const trendOf = (value: Decimal | null | undefined) => {
   return d === 'up' ? 'gain' : d === 'down' ? 'loss' : undefined;
 };
 const bar = (share: string): CSSProperties & { '--mk-bar': string } => ({ '--mk-bar': share });
+
+function DayRanges({
+  entries,
+  chosen,
+  onChoose,
+  quiet,
+}: {
+  entries: readonly Entry[];
+  chosen: Entry | null;
+  onChoose: (entry: Entry) => void;
+  quiet: string;
+}) {
+  const v = visitorCopy.useCopy().t;
+  const lead = new Map<string, Entry>();
+  for (const entry of entries) {
+    const was = lead.get(entry.market.base);
+    const more = (dec(entry.ticker?.quoteVolume24h) ?? -1n) > (dec(was?.ticker?.quoteVolume24h) ?? -1n);
+    if (!was || more) lead.set(entry.market.base, entry);
+  }
+  const rows = [...lead.values()].flatMap((entry) => {
+    const low = dec(entry.ticker?.low24h),
+      high = dec(entry.ticker?.high24h),
+      last = dec(entry.ticker?.last);
+    if (low === null || high === null || last === null || high < low) return [];
+    const span = high - low;
+    const permille = span === 0n ? 500n : ((last < low ? 0n : last > high ? span : last - low) * 1000n) / span;
+    return [{ entry, permille }];
+  });
+  return (
+    <div className="mk-ranges">
+      <p className="mk-quiet">{quiet}</p>
+      {rows.length === 0 ? (
+        <p className="mk-quiet">{v('No range')}</p>
+      ) : (
+        <ul aria-label={v('Ranges sub')}>
+          {rows.map(({ entry, permille }) => (
+            <li key={entry.market.symbol}>
+              <Key variant="quiet" aria-pressed={chosen?.market.symbol === entry.market.symbol} onPress={() => onChoose(entry)}>
+                <strong>{baseName(entry)}</strong>
+                <span className="app-num">{num.marketPrice(entry.market, entry.ticker?.low24h)}</span>
+                <span className="mk-dayrange" style={bar(`${permille / 10n}%`)} aria-hidden="true">
+                  <i />
+                </span>
+                <span className="app-num">{num.marketPrice(entry.market, entry.ticker?.high24h)}</span>
+              </Key>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export function MovesPane({
   entries,
@@ -74,7 +127,7 @@ export function MovesPane({
         </span>
       </header>
       {shown.length === 0 ? (
-        <p className="mk-quiet">{t('No moves')}</p>
+        <DayRanges entries={entries} chosen={chosen} onChoose={onChoose} quiet={t('No moves')} />
       ) : (
         <div className="mk-sky" ref={box} role="list" aria-label={t('Biggest 24h moves')}>
           {shown.map(({ base, entry, move }) => (

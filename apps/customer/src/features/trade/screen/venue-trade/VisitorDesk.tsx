@@ -1,116 +1,82 @@
-import { useState } from 'react';
-import { ChipGroup, Pane, PaneEmpty, Skel } from '@intafaced/ui/app';
+import { useMemo } from 'react';
+import { PaneRow, useAppProduct } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/ticket.css';
-import { dates, marketName, useFormMarkets, type MarketRow } from '../../../../data';
-import { useVenueDays, useVenueYear } from '../../../../data/venue-day';
-import { HistoryChart } from '../../../../shared/HistoryChart';
-import { usePreferences } from '../../../../shared/preferences';
+import { useFormMarkets, type FormMarkets, type MarketRow } from '../../../../data';
+import { useVenueMarketStates, useVenueTickersIf, venueMarketRow } from '../../../../data/venue-market-states';
 import { marketFor, coinOptions } from '../buy/order-plan';
-import { venueTradeCopy } from './copy';
 import { DeskPrices } from './TradeDesk';
+import { CostLadder, FactsPane, FuturesPane, HourTable, MarketStrip, PriceHistory, PublicBook } from './VisitorMarket';
+import { busiest } from './visitor-math';
 
-type Span = 'day' | 'month' | 'year';
-type Point = { openAt: string; closePrice: string };
+export function useBusiestCoin({ markets, venue }: FormMarkets): string | null {
+  const tickers = useVenueTickersIf(venue);
+  if (!venue || markets.status !== 'ready' || tickers.status !== 'ready') return null;
+  const rows = tickers.data.value;
+  return busiest(markets.data, (symbol) => rows[symbol]?.quoteVolume)?.base ?? null;
+}
 
-export function VisitorDesk({ chosen, onPick }: { chosen: string | null; onPick: (base: string) => void }) {
-  const { markets } = useFormMarkets();
+function usePerpOf(base: string | null): MarketRow | null {
+  const states = useVenueMarketStates();
+  return useMemo(() => {
+    if (!base || states.status !== 'ready') return null;
+    const perp = states.data.value.markets.find((m) => m.kind === 'perpetual' && m.baseAsset === base);
+    return perp ? venueMarketRow(perp) : null;
+  }, [states, base]);
+}
+
+export function VisitorDesk({
+  chosen,
+  onPick,
+  side = 'buy',
+}: {
+  chosen: string | null;
+  onPick: (base: string) => void;
+  side?: 'buy' | 'sell';
+}) {
+  const form = useFormMarkets();
+  const { markets } = form;
+  const desktop = useAppProduct() === 'desktop';
+  const lead = useBusiestCoin(form);
+  const coins = markets.status === 'ready' ? coinOptions(markets.data) : [];
+  const coin = coins.find((c) => c.base === chosen) ?? (chosen === null ? (coins.find((c) => c.base === lead) ?? coins[0]) : undefined);
+  const spot = coin ? marketFor(coin) : null;
+  const perp = usePerpOf(spot ? null : chosen);
   if (markets.status !== 'ready') return null;
-  const coins = coinOptions(markets.data);
-  const coin = coins.find((c) => c.base === chosen) ?? (chosen === null ? coins[0] : undefined);
-  const market = coin ? marketFor(coin) : null;
+  const market = spot ?? perp;
+  const prices = (
+    <DeskPrices
+      visitor
+      pairs={markets.data}
+      balances={null}
+      chosen={coin?.base ?? null}
+      onOpen={(base) => {
+        if (base) onPick(base);
+      }}
+    />
+  );
+  if (!desktop || !market)
+    return (
+      <>
+        {prices}
+        {market ? <PriceHistory key={market.symbol} market={market} facts={false} /> : null}
+      </>
+    );
   return (
     <>
-      <DeskPrices
-        visitor
-        pairs={markets.data}
-        balances={null}
-        chosen={coin?.base ?? null}
-        onOpen={(base) => {
-          if (base) onPick(base);
-        }}
-      />
-      {market ? <PriceHistory key={market.symbol} market={market} /> : null}
+      {prices}
+      <MarketStrip key={'strip' + market.symbol} market={market} />
+      <PaneRow cols="minmax(0, 1.65fr) minmax(0, 1fr)">
+        <PriceHistory key={market.symbol} market={market} />
+        <PublicBook market={market} />
+      </PaneRow>
+      <PaneRow cols="minmax(0, 1.2fr) minmax(0, 1fr)">
+        <CostLadder market={market} side={side} />
+        <FuturesPane base={market.base} />
+      </PaneRow>
+      <PaneRow cols="minmax(0, 1.5fr) minmax(0, 1fr)">
+        <HourTable market={market} />
+        <FactsPane market={market} />
+      </PaneRow>
     </>
-  );
-}
-
-function PriceHistory({ market }: { market: MarketRow }) {
-  const { t } = venueTradeCopy.useCopy();
-  const [span, setSpan] = useState<Span>('day');
-  const asset = marketName(market.base);
-  return (
-    <Pane
-      title={t('Price of', { asset })}
-      count={t('Against USDC', { asset: market.quote })}
-      testId="trade-history"
-      tools={
-        <ChipGroup
-          label={t('Chart span')}
-          chosen={span}
-          onChoose={setSpan}
-          options={[
-            { id: 'day', label: t('24 h') },
-            { id: 'month', label: t('30 days') },
-            { id: 'year', label: t('1 year') },
-          ]}
-        />
-      }
-    >
-      {span === 'day' ? <DayLine market={market} asset={asset} /> : <LongLine market={market} asset={asset} span={span} />}
-    </Pane>
-  );
-}
-
-function DayLine({ market, asset }: { market: MarketRow; asset: string }) {
-  const read = useVenueDays([market.symbol]);
-  const candles = read.status === 'ready' ? (read.data[market.symbol]?.candles ?? []) : [];
-  return <Line market={market} asset={asset} span="day" points={candles} reading={read.status === 'loading'} />;
-}
-
-function LongLine({ market, asset, span }: { market: MarketRow; asset: string; span: 'month' | 'year' }) {
-  const read = useVenueYear(market.symbol);
-  const candles = read.status === 'ready' ? read.data : [];
-  return (
-    <Line
-      market={market}
-      asset={asset}
-      span={span}
-      points={span === 'month' ? candles.slice(-30) : candles}
-      reading={read.status === 'loading'}
-    />
-  );
-}
-
-function Line({
-  market,
-  asset,
-  span,
-  points,
-  reading,
-}: {
-  market: MarketRow;
-  asset: string;
-  span: Span;
-  points: readonly Point[];
-  reading: boolean;
-}) {
-  const { t } = venueTradeCopy.useCopy();
-  const { timeZone } = usePreferences();
-  if (reading) return <Skel rows={4} label={t('Price of', { asset })} />;
-  if (points.length < 2) return <PaneEmpty>{t('No price history', { asset })}</PaneEmpty>;
-  return (
-    <HistoryChart
-      key={span}
-      kind="market"
-      quote={market.quote}
-      tickSize={market.tickSize}
-      label={t(span === 'day' ? 'Price over a day' : span === 'month' ? 'Price over a month' : 'Price over a year', { asset })}
-      points={points.map((p) => ({
-        value: p.closePrice,
-        at: dates.stamp(p.openAt, timeZone),
-        time: Date.parse(p.openAt),
-        tick: span === 'day' ? dates.clock(p.openAt, timeZone, { bare: true }) : dates.day(p.openAt, timeZone),
-      }))}
-    />
   );
 }
