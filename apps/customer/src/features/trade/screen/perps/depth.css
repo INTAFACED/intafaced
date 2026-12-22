@@ -1,7 +1,8 @@
 .dp {
-  --dp-row: 1.5rem;
-  --dp-head: 1.25rem;
-  --dp-middle: 2.25rem;
+  --lit-row-h: 1.5rem;
+  --dp-row: var(--lit-row-h);
+  --dp-head: 1.375rem;
+  --dp-middle: 2rem;
   container: dp / inline-size;
   flex: 1 1 auto;
   min-block-size: 0;
@@ -260,12 +261,6 @@
   font-size: var(--lit-type-body-size);
   font-weight: 650;
 }
-.dp-last[data-direction='up'] {
-  color: var(--market-up-text);
-}
-.dp-last[data-direction='down'] {
-  color: var(--market-down-text);
-}
 .dp-last .dp-pick {
   min-block-size: 1.5rem;
   min-inline-size: 0;
@@ -278,9 +273,6 @@
 }
 .dp-last .dp-pick:hover {
   text-decoration: underline;
-}
-.dp-last .dp-pick span {
-  font-size: var(--lit-type-caption-size);
 }
 .dp-taken {
   display: inline-flex;
