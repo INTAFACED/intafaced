@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
 import './venue-widgets.css';
 import { usePreferences } from '../../../../shared/preferences';
@@ -49,7 +49,6 @@ import type { DeskFrame } from '../futures/VenueFuturesDesk';
 import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
 import { useOrderDrop } from '../futures/order-drop';
 import type { CancelTerms } from '../futures/stop-cover';
-import { useSummit } from '../summit/summit-context';
 import { useAppProduct } from '@intafaced/ui/product';
 import { openDeskOn } from './ticket-handoff';
 
@@ -507,7 +506,13 @@ export function VenueSpotDesk({
             {domKey}
           </>
         ),
-        below: <UnderChart trade={chartTrade} dom={domPanel} />,
+        below: (
+          <div className="lt-stack">
+            {chartTrade}
+            {domPanel}
+          </div>
+        ),
+        domOpen: dom.open,
         onPickPrice,
       }}
       stripTools={
@@ -522,16 +527,5 @@ export function VenueSpotDesk({
       rules={rules}
       dialogs={dialogs}
     />
-  );
-}
-
-function UnderChart({ trade, dom }: { trade: ReactNode; dom: ReactNode }) {
-  const summit = useSummit();
-  if (summit && !dom) return null;
-  return (
-    <div className="lt-stack">
-      {trade}
-      {dom}
-    </div>
   );
 }

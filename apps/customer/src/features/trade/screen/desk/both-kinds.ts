@@ -1,8 +1,7 @@
 import type { VenueMarket } from '../../venue-api';
-import type { AccountNow, ChartLayers, DeskFrame, DeskParts } from '../futures/desk-parts';
+import type { AccountNow, ChartLayers, DeskParts } from '../futures/desk-parts';
 import { limitTimeInForce } from '../futures/desk-view';
 import { useWhenSet } from '../../../../shared/outside';
-import { PerpsFrame } from '../perps/PerpsFrame';
 import { openDeskOn, ticketAnswered, ticketWantedOn } from './ticket-handoff';
 
 function otherKindLayers(parts: DeskParts, shown: VenueMarket, now: AccountNow): ChartLayers {
@@ -19,7 +18,7 @@ function otherKindLayers(parts: DeskParts, shown: VenueMarket, now: AccountNow):
   };
 }
 
-export function withBothKinds(parts: DeskParts): DeskParts {
+export function withBothKinds<P extends DeskParts>(parts: P): P {
   const ticketHere = (shown: VenueMarket) =>
     shown.kind === parts.kind && (parts.kind === 'perpetual' || shown.symbol === parts.market.symbol);
   const otherKind = (symbol: string) => parts.listing.find((one) => one.symbol === symbol && one.kind !== parts.kind);
@@ -42,13 +41,10 @@ export function withBothKinds(parts: DeskParts): DeskParts {
   };
 }
 
-function MixedDesk({ starter, ...given }: DeskParts & { starter: 'summit' | 'trade' }) {
+export function useBothKinds<P extends DeskParts>(given: P): P {
   useWhenSet(ticketWantedOn(given.market.symbol), (wanted) => {
     ticketAnswered(wanted);
     queueMicrotask(() => given.toTicketOn(given.market)(wanted.side, wanted.fill));
   });
-  return <PerpsFrame {...withBothKinds(given)} starter={starter} />;
+  return withBothKinds(given);
 }
-
-export const summitDeskFrame: DeskFrame = (parts) => <MixedDesk {...parts} starter="summit" />;
-export const tradeDeskFrame: DeskFrame = (parts) => <MixedDesk {...parts} starter="trade" />;

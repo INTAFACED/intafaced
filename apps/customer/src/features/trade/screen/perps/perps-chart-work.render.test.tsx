@@ -167,9 +167,10 @@ it('a busy second of trades changes the price in the head and leaves the chart a
   }
   await beat(100);
   expect(lastPrice(), 'the newest trade is shown').toBe('60,040');
-  expect(drawn.of('LastPrice'), 'the count sees what is drawn').toBeGreaterThan(0);
   expect(drawn.of('PerpsChart')).toBeLessThanOrEqual(4);
   expect(drawn.of('Button')).toBe(0);
+  expect(drawn.of('LastPrice')).toBeGreaterThan(5);
+  expect(drawn.of('LastPrice')).toBeLessThanOrEqual(12);
 });
 
 it('a closed order book asks for nothing', () => {

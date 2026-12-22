@@ -386,6 +386,3 @@
 .summit-room .pd-panel[data-type='account'] > .pd-panel-body > .lt-stack {
   padding: 0.4375rem 0.875rem;
 }
-.pdc-below:empty {
-  display: none;
-}

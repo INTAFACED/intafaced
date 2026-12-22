@@ -80,20 +80,20 @@ export function useTabMarkets(
     const url = new URL(location.href);
     if (pair) url.searchParams.set('deskLink', pair);
     else url.searchParams.delete('deskLink');
-    if (market.kind !== 'spot') url.searchParams.set('symbol', market.symbol);
+    url.searchParams.set('symbol', market.symbol);
     navigate(layoutHref(url.href, state.active), true);
-  };
-  const addressOf = (layout: string, pair?: string) => {
-    const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
-    const spot = market.kind === 'spot';
-    const query = new URLSearchParams({ layout, ...(spot ? {} : { symbol }), ...(pair ? { deskLink: pair } : {}) });
-    return `${spot ? `/trade/spot/${encodeURIComponent(symbol)}` : '/trade/futures'}?${query}`;
   };
   const open = (layout: string) => {
     const pair = linked ? id! : crypto.randomUUID();
+    const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
+    const query = new URLSearchParams({ layout, symbol, deskLink: pair });
     keep();
     address(pair);
-    window.open(addressOf(layout, pair), '_blank', 'noopener,noreferrer');
+    window.open('/trade/futures?' + query, '_blank', 'noopener,noreferrer');
+  };
+  const addressOf = (layout: string) => {
+    const symbol = layout === state.active ? market.symbol : (leftOn({ ...state, active: layout }) ?? market.symbol);
+    return '/trade/futures?' + new URLSearchParams({ layout, symbol });
   };
   const openWindow = (layout: string) => {
     keep();
