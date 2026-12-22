@@ -52,13 +52,6 @@
     {
       "file": "depth",
       "method": "GET",
-      "url": "/markets/BTC-USDT/depth?limit=10&format=sbe",
-      "input": "format-sbe",
-      "body": null
-    },
-    {
-      "file": "depth",
-      "method": "GET",
       "url": "/markets/BTC-USDT/depth?limit=10&format=l3",
       "input": "format-l3",
       "body": null
@@ -109,48 +102,6 @@
       "file": "depth-l3",
       "method": "GET",
       "url": "/markets/NOPE-USD/depth/l3?limit=10",
-      "input": "unknown-market",
-      "body": null
-    },
-    {
-      "file": "depth-sbe",
-      "method": "GET",
-      "url": "/markets/BTC-USDT/depth/sbe?limit=10",
-      "input": "limit-10",
-      "body": null
-    },
-    {
-      "file": "depth-sbe",
-      "method": "GET",
-      "url": "/markets/BTC-USDT/depth/sbe",
-      "input": "no-limit",
-      "body": null
-    },
-    {
-      "file": "depth-sbe",
-      "method": "GET",
-      "url": "/markets/BTC-USDT/depth/sbe?limit=0",
-      "input": "limit-0",
-      "body": null
-    },
-    {
-      "file": "depth-sbe",
-      "method": "GET",
-      "url": "/markets/BTC-USDT/depth/sbe?limit=501",
-      "input": "limit-501",
-      "body": null
-    },
-    {
-      "file": "depth-sbe",
-      "method": "GET",
-      "url": "/markets/BTC-USDT/depth/sbe?limit=ten",
-      "input": "limit-word",
-      "body": null
-    },
-    {
-      "file": "depth-sbe",
-      "method": "GET",
-      "url": "/markets/NOPE-USD/depth/sbe?limit=10",
       "input": "unknown-market",
       "body": null
     },

@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
-import { Mono, Pairs, Pane, PaneRow, Workspace, type Pair } from '@intafaced/ui/app';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Mono, Pairs, Pane, PaneRow, PaneStack, Workspace, type Pair } from '@intafaced/ui/app';
 import '@intafaced/ui/app/rooms/wayin.css';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { MarketStates, MarketsTable, MarketsTape, useLiveMarkets } from './LiveMarkets';
 import { wayInDeskCopy } from './way-in-desk-copy';
 
+const WayInDay = lazy(() => import('./WayInDay'));
+
 /** External: The desktop way in: the task and its facts in the rail, where every desktop room keeps its action, beside the live markets. */
 export function WayInDesk({ task, label, room, facts }: { task: ReactNode; label: string; room?: string; facts?: ReactNode }) {
   const live = useLiveMarkets();
+  const lead = live.lines.find((line) => line.mode === 'OPEN' && line.ticker) ?? null;
   return (
     <Workspace
       side={
@@ -21,10 +24,19 @@ export function WayInDesk({ task, label, room, facts }: { task: ReactNode; label
       sideLabel={label}
     >
       <MarketsTape live={live} />
-      <MarketsTable live={live} />
-      <PaneRow cols="minmax(0, 1fr) minmax(0, 1fr)">
-        <MarketStates live={live} />
-        <BeforeYouSignIn />
+      <MarketsTable live={live} fill={false} />
+      <PaneRow cols="minmax(0, 1.5fr) minmax(0, 1fr)" fill>
+        {lead ? (
+          <Suspense fallback={<span />}>
+            <WayInDay symbol={lead.market.symbol} quote={lead.market.quoteAsset} tickSize={lead.market.tickSize} />
+          </Suspense>
+        ) : (
+          <span />
+        )}
+        <PaneStack>
+          <MarketStates live={live} />
+          <BeforeYouSignIn />
+        </PaneStack>
       </PaneRow>
     </Workspace>
   );

@@ -6,6 +6,7 @@ import { hostsView, readDeveloperHosts, readRegionalRule, regionalRuleView } fro
 import { hostRows, hostTable } from './developers-model';
 import { ReadFailed, ReadLoading } from './ReadState';
 import { useRead } from './use-read';
+import { DocTable } from './DocTable';
 
 export function HostsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = developersCopy.useCopy();
@@ -30,7 +31,7 @@ export function HostsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement>
               {t('hostsUnpublished')}
             </p>
           ) : null}
-          <table className="lt-table" aria-labelledby="dev-hosts">
+          <DocTable aria-labelledby="dev-hosts">
             <thead>
               <tr>
                 <th scope="col">{t('colProtocol')}</th>
@@ -47,7 +48,7 @@ export function HostsPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DocTable>
         </>
       )}
       <RegionalRule />

@@ -22,8 +22,7 @@ export async function typeCode(page, code) {
 
 /**
  * Opens the sheet as a visitor does: the front page, then the top bar's "Sign up". Never `page.goto('/register')`: that
- * address only forwards to the desk with the sheet open, so no menu path reaches it and a step that typed it is not
- * proven (tooling/ci/menu-reach.mjs; run 20210 dropped J-identity-22 #1 for it).
+ * address only forwards to the desk with the sheet open, and no menu path reaches it.
  *
  * For a visitor `/` forwards to the futures desk. Where the public market states answer, the perp desk draws and its own
  * bar (`perps-bar`) takes the app's links and Sign up, and the app's banner goes; where they do not (a stack with test

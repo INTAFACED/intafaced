@@ -393,13 +393,12 @@ pub fn payload_hash(action_type: &str, fields: &[(&str, &str)]) -> String {
     format!("sha256:{hex}")
 }
 
-const PROTECTIVE: [(&str, &str, &str); 6] = [
+const PROTECTIVE: [(&str, &str, &str); 5] = [
     ("matching.halt", "svc-matching", "halt"),
     ("matching.halt_all", "svc-matching", "halt_all"),
     ("matching.reduce_only", "svc-matching", "reduce_only"),
     ("matching.post_only", "svc-matching", "post_only"),
     ("ledger.freeze", "svc-ledger", "posting_freeze"),
-    ("execution.halt", "svc-execution", "halt"),
 ];
 
 fn norm(s: &str) -> String {

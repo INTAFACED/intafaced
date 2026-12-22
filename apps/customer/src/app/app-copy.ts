@@ -23,7 +23,8 @@ const messages = {
   'Sign in': 'Sign in',
   'Sign in to continue': 'Sign in to continue',
   'Your account context is needed before this room can show private information.':
-    'Your account context is needed before this room can show private information.',
+    'This page shows your own account, so sign in first. The markets beside it are open to everyone.',
+  'Create account': 'Create account',
   'Opening room': 'Opening room',
   'We could not check your sign-in': 'We could not check your sign-in',
   'The account service did not answer. Your sign-in is not lost; try again.':
@@ -95,7 +96,8 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
     'Sign in': 'Iniciar sesión',
     'Sign in to continue': 'Inicia sesión para continuar',
     'Your account context is needed before this room can show private information.':
-      'Esta sección necesita el contexto de tu cuenta para mostrar información privada.',
+      'Esta página muestra tu propia cuenta, así que primero inicia sesión. Los mercados de al lado están abiertos a todos.',
+    'Create account': 'Crear cuenta',
     'Opening room': 'Abriendo sección',
     'We could not check your sign-in': 'No pudimos comprobar tu inicio de sesión',
     'The account service did not answer. Your sign-in is not lost; try again.':
@@ -145,7 +147,8 @@ export const appCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCop
     'Sign in': 'Se connecter',
     'Sign in to continue': 'Connectez-vous pour continuer',
     'Your account context is needed before this room can show private information.':
-      'Le contexte de votre compte est nécessaire pour afficher des informations privées dans cet espace.',
+      'Cette page affiche votre propre compte : connectez-vous d’abord. Les marchés à côté sont ouverts à tous.',
+    'Create account': 'Créer un compte',
     'Opening room': 'Ouverture de l’espace',
     'We could not check your sign-in': 'Nous n’avons pas pu vérifier votre connexion',
     'The account service did not answer. Your sign-in is not lost; try again.':
