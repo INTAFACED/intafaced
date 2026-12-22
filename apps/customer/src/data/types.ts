@@ -16,6 +16,7 @@ export interface MarketRow {
   orderable: boolean;
   tickSize: Decimal;
   lotSize: Decimal;
+  priceSignificantFigures?: number | null;
   minAmount: Decimal | null;
   listedAt: string | null;
   listing?: ListingState;
