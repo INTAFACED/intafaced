@@ -29,6 +29,18 @@ export function countedPositions(open: OpenRead | null, reading: { owner: boolea
   return reading.launch ? null : NO_POSITIONS;
 }
 
+export type HeldState = 'held' | 'none' | 'wallet' | 'reading' | 'unread';
+
+export function heldState(
+  row: Pick<DeskRow, 'amount' | 'positions'> | null,
+  read: { wallet: boolean; complete: boolean; reading: boolean },
+): HeldState {
+  if (row && (row.positions.length > 0 || (row.amount !== null && dec(row.amount) !== 0n))) return 'held';
+  if (read.wallet) return 'wallet';
+  if (read.complete && row?.amount !== null) return 'none';
+  return read.reading ? 'reading' : 'unread';
+}
+
 function positionsByCoin(positions: readonly VenuePosition[] | null): Map<string, VenuePosition[]> {
   const byCoin = new Map<string, VenuePosition[]>();
   for (const position of positions ?? []) {

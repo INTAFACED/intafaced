@@ -22,6 +22,7 @@ import {
   type DeskHolding,
   type DeskRow,
   type DeskSort,
+  heldState,
 } from './desk-rows';
 import {
   coinHref,
@@ -573,7 +574,11 @@ function DeskContents({
       mark={mark}
       source={source}
       hidden={hidden}
-      known={launch && !valued?.wallet ? 'wallet' : reading ? 'reading' : 'held'}
+      known={heldState(selected, {
+        wallet: Boolean(launch && !valued?.wallet),
+        complete: complete && positions !== null,
+        reading: reading || open.status === 'loading',
+      })}
       cash={shares?.cash ?? null}
       ticket={ticket}
       onClose={() => close(true)}

@@ -554,6 +554,7 @@ describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every sche
     ['dark', lit],
     ['light', { ...lit, ...litLight }],
     ['Lime A', { ...lit, ...limeA }],
+    ['desktop', products.desktop.root],
   ] as const;
   const cases = schemes.flatMap(([scheme, m]) => (['up', 'down'] as const).map((tone) => [scheme, tone, m] as const));
 

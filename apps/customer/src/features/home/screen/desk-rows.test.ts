@@ -1,6 +1,16 @@
 import type { VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
-import { allocation, countedPositions, deskRows, deskTotals, signedSize, sortRows, unrealised, type DeskHolding } from './desk-rows';
+import {
+  allocation,
+  countedPositions,
+  deskRows,
+  deskTotals,
+  heldState,
+  signedSize,
+  sortRows,
+  unrealised,
+  type DeskHolding,
+} from './desk-rows';
 
 const position = (
   symbol: string,
@@ -137,5 +147,27 @@ describe('the chosen asset: what all your positions in it add up to', () => {
     expect(unrealised(both)).toBe('10');
     expect(unrealised([])).toBeNull();
     expect(unrealised([position('BTC-PERP', 'long', '1', '1', { unrealisedPnl: '' })])).toBeNull();
+  });
+});
+
+describe('what the side pane may say about a coin', () => {
+  const whole = { wallet: false, complete: true, reading: false };
+
+  // Catches: "No BTC held" beside a balance that is still loading or could not be read. Every state is a plain word, so types miss it.
+  it('says none only when every balance was read', () => {
+    expect(heldState(null, whole)).toBe('none');
+    expect(heldState({ amount: '0', positions: [] }, whole)).toBe('none');
+    expect(heldState(null, { ...whole, complete: false, reading: true })).toBe('reading');
+    expect(heldState(null, { ...whole, complete: false })).toBe('unread');
+    expect(heldState({ amount: '0', positions: [] }, { ...whole, complete: false })).toBe('unread');
+    expect(heldState({ amount: null, positions: [] }, whole)).toBe('unread');
+    expect(heldState(null, { wallet: true, complete: false, reading: false })).toBe('wallet');
+  });
+
+  // Catches: a coin with an amount or an open position hidden behind a "reading" line.
+  it('shows what is held even while the rest is unread', () => {
+    const unread = { wallet: false, complete: false, reading: true };
+    expect(heldState({ amount: '0.5', positions: [] }, unread)).toBe('held');
+    expect(heldState({ amount: null, positions: [position('BTC-PERP', 'long', '1', '1')] }, unread)).toBe('held');
   });
 });

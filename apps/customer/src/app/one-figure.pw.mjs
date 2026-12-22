@@ -324,7 +324,7 @@ test('Positions and Exposure show their last column whole at 1024x900 with the s
     if (room === '/home') {
       const exposure = page.locator('#root .hd-table');
       await expect(exposure).toContainText('$14,980,');
-      await expect.poll(() => past(exposure, '24h impact'), { message: 'Exposure on Home' }).toEqual(whole);
+      await expect.poll(() => past(exposure, 'Spot 24h impact'), { message: 'Exposure on Home' }).toEqual(whole);
       await page.getByTestId('portfolio-positions').click();
     }
     await expect(positions).toContainText('−$384,567.89');

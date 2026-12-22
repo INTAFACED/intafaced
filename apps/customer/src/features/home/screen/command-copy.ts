@@ -202,7 +202,7 @@ const messages = {
   'Trend day': '24h trend',
   'Day suffix': '24h',
   'Open suffix': 'open',
-  'Day impact': '24h impact',
+  'Day impact': 'Spot 24h impact',
   Units: 'Units',
   'Leveraged position': 'Leveraged position',
   'No position': 'No leveraged position',
@@ -235,6 +235,8 @@ const messages = {
   'Not held': 'No {asset} held',
   'Cash to spend': 'Cash to spend',
   'Connect to see asset': 'Connect your wallet to see how much {asset} you hold.',
+  'Reading your asset': 'Reading how much {asset} you hold.',
+  'Asset unread': 'We couldn’t read all of your balances, so we can’t say how much {asset} you hold.',
   'Preview trade': 'Preview trade',
 } as const;
 

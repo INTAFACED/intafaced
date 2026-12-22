@@ -9,7 +9,7 @@ import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { axisTime, dayTime } from './clock';
 import { moveText, Shown, trendOf, UNKNOWN } from './app-parts';
-import { signedSize, type DeskRow } from './desk-rows';
+import { signedSize, type DeskRow, type HeldState } from './desk-rows';
 import { coinHref, dec, isHiddenPath, num, str, useSparklines, type Decimal, type TickerRow } from './deps';
 import { sumOf, times } from '../../../data/decimal';
 import type { Listing } from './select';
@@ -25,7 +25,7 @@ export type AssetPaneProps = {
   mark: Decimal | null;
   source: string;
   hidden: boolean;
-  known: 'held' | 'wallet' | 'reading';
+  known: HeldState;
   cash: Decimal | null;
   ticket: ReactNode;
   onClose: () => void;
@@ -150,14 +150,16 @@ function Holding({ asset, row, hidden, known, cash }: Pick<AssetPaneProps, 'asse
   const { t } = commandCopy.useCopy();
   const positions = row?.positions ?? [];
   const masked = (value: string | null, slot: 'money' | 'amount' = 'money') => <Shown value={value} hidden={hidden} slot={slot} />;
-  if (known === 'wallet' && !row)
+  if (known === 'wallet' || known === 'reading' || known === 'unread')
     return (
       <section className="hd-asset-own" aria-label={t('Your asset', { asset })}>
         <h3>{t('Your asset', { asset })}</h3>
-        <p className="hd-quiet">{t('Connect to see asset', { asset })}</p>
+        <p className="hd-quiet">
+          {t(known === 'wallet' ? 'Connect to see asset' : known === 'reading' ? 'Reading your asset' : 'Asset unread', { asset })}
+        </p>
       </section>
     );
-  if (!row || (dec(row.amount) === 0n && positions.length === 0) || (row.amount === null && positions.length === 0 && known === 'held'))
+  if (!row || known === 'none')
     return (
       <section className="hd-asset-own" aria-label={t('Your asset', { asset })}>
         <h3>{t('Not held', { asset })}</h3>
