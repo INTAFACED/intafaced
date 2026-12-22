@@ -1,6 +1,6 @@
 [
   {
-    "set": "old2x",
+    "set": "old2",
     "name": "app-1",
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [
@@ -10,54 +10,133 @@
       "b-device-done",
       "b-sub-key",
       "b-cond-modify",
+      "b-risk-sign",
+      "w-hidden-select",
+      "b-route-wait",
+      "w-book-side"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-2",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-trust-stepup",
+      "b-deal-kept",
+      "b-global-stepup",
+      "b-device-final",
+      "b-sub-negative",
+      "w-again-market",
+      "b-risk-side",
+      "w-silent-empty",
+      "b-route-approve",
+      "w-letgo"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-3",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-dep-ack",
+      "b-deal-pay",
+      "b-send-locked",
+      "b-all-side",
+      "b-chart-reduce",
+      "w-again-side",
+      "b-risk-nostop",
+      "w-flat-scope",
+      "w-draft-market",
+      "w-stale"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-4",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-dep-halt",
+      "b-take-role",
+      "b-wallet-second",
+      "b-all-reduce",
+      "b-chart-size",
+      "w-ticket-key",
       "b-risk-round",
+      "w-flat-hold",
+      "w-tif-default",
+      "w-hide"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-5",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-dep-memo",
+      "b-take-net",
+      "b-claim-proof",
+      "b-all-venue",
+      "b-chart-lost",
+      "b-exit-fee",
+      "w-kept-draft-owner",
+      "w-unread-kept",
+      "w-key-price",
+      "b-sess-unknown"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-6",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-wa-own",
+      "b-payout-unknown",
+      "b-claim-gate",
+      "b-all-refused",
+      "b-chart-far",
+      "b-exit-size",
+      "w-book-send",
+      "w-unread-desk",
+      "w-type-key",
+      "b-sess-end"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-7",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-deal-address",
+      "b-payout-rejected",
+      "b-permit-gate",
+      "b-margin-dir",
+      "b-cond-twice",
+      "b-exit-side",
+      "w-key-market",
+      "b-route-venue",
+      "w-dialog-key",
+      "b-sess-wanted"
+    ]
+  },
+  {
+    "set": "old2",
+    "name": "app-8",
+    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
+    "ids": [
+      "b-deal-judge",
+      "b-global-rate",
+      "b-device-valid",
+      "b-lev-cap",
+      "b-cond-refused",
+      "b-exit-r",
+      "w-again-close",
+      "b-route-price",
+      "w-repeat-key",
       "b-pw-match"
     ]
   },
   {
-    "set": "old2x",
-    "name": "app-2",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-trust-stepup", "b-deal-kept", "b-global-stepup", "b-device-final", "b-sub-negative", "b-exit-fee", "b-route-venue"]
-  },
-  {
-    "set": "old2x",
-    "name": "app-3",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-dep-ack", "b-deal-pay", "b-send-locked", "b-all-side", "b-chart-reduce", "b-exit-size", "b-route-price"]
-  },
-  {
-    "set": "old2x",
-    "name": "app-4",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-dep-halt", "b-take-role", "b-wallet-second", "b-all-reduce", "b-chart-size", "b-exit-side", "b-route-wait"]
-  },
-  {
-    "set": "old2x",
-    "name": "app-5",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-dep-memo", "b-take-net", "b-claim-proof", "b-all-venue", "b-chart-lost", "b-exit-r", "b-route-approve"]
-  },
-  {
-    "set": "old2x",
-    "name": "app-6",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-wa-own", "b-payout-unknown", "b-claim-gate", "b-all-refused", "b-chart-far", "b-risk-sign", "b-sess-unknown"]
-  },
-  {
-    "set": "old2x",
-    "name": "app-7",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-deal-address", "b-payout-rejected", "b-permit-gate", "b-margin-dir", "b-cond-twice", "b-risk-side", "b-sess-end"]
-  },
-  {
-    "set": "old2x",
-    "name": "app-8",
-    "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
-    "ids": ["b-deal-judge", "b-global-rate", "b-device-valid", "b-lev-cap", "b-cond-refused", "b-risk-nostop", "b-sess-wanted"]
-  },
-  {
-    "set": "old2x",
+    "set": "old2",
     "name": "staff",
     "ref": "fafc5237eed7cac9538a44628bca6ad78fd9e71d",
     "ids": [

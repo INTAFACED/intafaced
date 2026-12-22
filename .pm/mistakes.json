@@ -1978,5 +1978,212 @@
     "repl": "return `${n / 100n}.${String(n % 100n)}% (${bps} bps)`;",
     "why": "a fee of 5 hundredths of a percent reads as half a percent",
     "origin": "own2"
+  },
+  {
+    "id": "w-type-key",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "e.metaKey || typing(e.target) || dialogOpen(e.target, doc);",
+    "repl": "e.metaKey || dialogOpen(e.target, doc);",
+    "why": "a letter typed in a field opens an order",
+    "origin": "own3"
+  },
+  {
+    "id": "w-dialog-key",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "e.metaKey || typing(e.target) || dialogOpen(e.target, doc);",
+    "repl": "e.metaKey || typing(e.target);",
+    "why": "a trading key works behind an open review",
+    "origin": "own3"
+  },
+  {
+    "id": "w-repeat-key",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/perps/desk-keys.ts",
+    "find": "return e.repeat && !DESK_LAYOUT_KEY_ACTIONS.includes(action) ? null : action;",
+    "repl": "return action;",
+    "why": "a held key asks for order after order",
+    "origin": "own3"
+  },
+  {
+    "id": "w-letgo",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/perps/trading-keys.ts",
+    "find": "    if (holding.current === null || e.code !== holding.current) return;\n    holding.current = null;\n    handles.letGoFlatten();",
+    "repl": "    if (holding.current === null || e.code !== holding.current) return;\n    holding.current = null;",
+    "why": "letting the flatten key go does not stop it",
+    "origin": "own3"
+  },
+  {
+    "id": "w-flat-scope",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFlatten.tsx",
+    "find": "void review.open({ only, retry: null });",
+    "repl": "void review.open({ only: null, retry: null });",
+    "why": "the flatten key closes every market, not the one on screen",
+    "origin": "own3"
+  },
+  {
+    "id": "w-flat-hold",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFlatten.tsx",
+    "find": "    }, FLATTEN_HOLD_MS);",
+    "repl": "    }, 0);",
+    "why": "flatten needs no hold any more",
+    "origin": "own3"
+  },
+  {
+    "id": "w-again-market",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/DeskContracts.tsx",
+    "find": "return listed ? () => toTicketOn(listed)(order.side, fill) : null;",
+    "repl": "return listed ? () => toTicketOn(market)(order.side, fill) : null;",
+    "why": "placing an old order again lands on the market on screen",
+    "origin": "own3"
+  },
+  {
+    "id": "w-again-side",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/DeskContracts.tsx",
+    "find": "return listed ? () => toTicketOn(listed)(order.side, fill) : null;",
+    "repl": "return listed ? () => toTicketOn(listed)(side, fill) : null;",
+    "why": "placing an old order again takes the side of the ticket",
+    "origin": "own3"
+  },
+  {
+    "id": "w-again-close",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueBlotter.tsx",
+    "find": "if (order.trigger || order.reduceOnly) return null;",
+    "repl": "if (order.trigger) return null;",
+    "why": "placing a closing order again opens a position",
+    "origin": "own3"
+  },
+  {
+    "id": "w-hidden-select",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueBlotter.tsx",
+    "find": "selected={(shownOrders?.value ?? []).filter(",
+    "repl": "selected={(account.openOrders.data?.value ?? []).filter(",
+    "why": "orders that are not on screen are cancelled with the ticked ones",
+    "origin": "own3"
+  },
+  {
+    "id": "w-draft-market",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "    `${status.venue.id}:${market.symbol}`,\n    blankDraft(",
+    "repl": "    `${status.venue.id}`,\n    blankDraft(",
+    "why": "the stop and price typed for one market stay on the next",
+    "origin": "own3"
+  },
+  {
+    "id": "w-ticket-key",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/DeskContracts.tsx",
+    "find": "key={`t:${status.venue.id}:${owner.toLowerCase()}:${market.symbol}`}",
+    "repl": "key={`t:${status.venue.id}:${owner.toLowerCase()}`}",
+    "why": "the ticket keeps its old values when the market changes",
+    "origin": "own3"
+  },
+  {
+    "id": "w-unread-kept",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFuturesDesk.tsx",
+    "find": "(kept && markets.failure ? kept.map(withoutFigures) : null);",
+    "repl": "null;",
+    "why": "one failed list of markets takes the positions off the screen",
+    "origin": "own3"
+  },
+  {
+    "id": "w-unread-desk",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueFuturesDesk.tsx",
+    "find": "  if (!markets.data)\n    return (\n      <PublicListingDesk",
+    "repl": "  if (!markets.data && markets.data === undefined)\n    return (\n      <PublicListingDesk",
+    "why": "with the list of markets down nobody can close or cancel",
+    "origin": "own3"
+  },
+  {
+    "id": "w-stale",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/venue/shared-read.ts",
+    "find": "if (entry.snapshot.data === null || fresh(entry)) return;",
+    "repl": "if (entry.snapshot.data === null || fresh(entry) || entry.goodAt !== null) return;",
+    "why": "an old price and position stay on screen as if they were live",
+    "origin": "own3"
+  },
+  {
+    "id": "w-silent-empty",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueBlotter.tsx",
+    "find": "{rows.length === 0 && !positions ? (",
+    "repl": "{rows.length === 0 && !positions && !failure ? (",
+    "why": "positions that could not be read are shown as no positions",
+    "origin": "own3"
+  },
+  {
+    "id": "w-tif-default",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "const limitTif = ticketTimeInForce(draft.tif ?? chosenTif, view.orders, market.timeInForce);",
+    "repl": "const limitTif = ticketTimeInForce(draft.tif ?? chosenTif, undefined, market.timeInForce);",
+    "why": "a saved post-only choice is forgotten, so the order takes and pays more",
+    "origin": "own3"
+  },
+  {
+    "id": "w-hide",
+    "group": "permission",
+    "file": "apps/customer/src/features/trade/venue/VenueKit.tsx",
+    "find": "return hidden ?? desk.hideBalances;",
+    "repl": "return hidden ?? false;",
+    "why": "hidden balances are shown on the desk",
+    "origin": "own3"
+  },
+  {
+    "id": "w-book-side",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/perps/PerpsChart.tsx",
+    "find": "layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size: pickSize(price, side) });",
+    "repl": "layers.toTicket(side === 'ask' ? 'sell' : 'buy', { price, size: pickSize(price, side) });",
+    "why": "a press on the book fills the ticket on the wrong side",
+    "origin": "own3"
+  },
+  {
+    "id": "w-book-send",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/ticket-keys.ts",
+    "find": "      pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;",
+    "repl": "      pendingTicket.current = null;",
+    "why": "a press on another market drops the price and size",
+    "origin": "own3"
+  },
+  {
+    "id": "w-key-market",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/ticket-keys.ts",
+    "find": "        pendingTicket.current = (h) => h.key(s, type);\n        choose(on.symbol);",
+    "repl": "        pendingTicket.current = (h) => h.key(s, type);",
+    "why": "a key pressed on a second chart trades the first market",
+    "origin": "own3"
+  },
+  {
+    "id": "w-key-price",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/VenueTicket.tsx",
+    "find": "const meets = on === 'buy' ? book?.ask : book?.bid;",
+    "repl": "const meets = on === 'buy' ? book?.bid : book?.ask;",
+    "why": "a limit key uses the price of the wrong side",
+    "origin": "own3"
+  },
+  {
+    "id": "w-kept-draft-owner",
+    "group": "trade",
+    "file": "apps/customer/src/features/trade/screen/futures/ticket-draft.ts",
+    "find": "const nameOf = (owner: string) => `if.venue.ticket.${owner.toLowerCase()}`;",
+    "repl": "const nameOf = (owner: string) => `if.venue.ticket.${owner.length}`;",
+    "why": "the next wallet opens with the order the last one typed",
+    "origin": "own3"
   }
 ]
