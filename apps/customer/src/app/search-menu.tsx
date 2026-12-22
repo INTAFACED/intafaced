@@ -13,12 +13,14 @@ export interface RowAction {
 
 export function ActionMenu({
   menu,
+  back,
   title,
   words,
   actions,
   facts,
 }: {
   menu: RefObject<HTMLDetailsElement | null>;
+  back: () => void;
   title: ReactNode;
   words: { name: string; keys: string; narrow: string; none: string };
   actions: readonly RowAction[];
@@ -27,6 +29,7 @@ export function ActionMenu({
   const id = useId();
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
+  const [open, setOpen] = useState(false);
   const typed = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = actions.filter((action) => typed.every((word) => action.label.toLowerCase().includes(word)));
   const cursor = Math.min(at, shown.length - 1);
@@ -52,6 +55,7 @@ export function ActionMenu({
       className="finder-pane"
       data-actions=""
       onToggle={(event) => {
+        setOpen(event.currentTarget.open);
         if (event.currentTarget.open) event.currentTarget.querySelector('input')?.focus();
         else {
           setText('');
@@ -62,6 +66,17 @@ export function ActionMenu({
       <summary aria-keyshortcuts="Meta+K Control+K Alt+Enter">
         {words.name} <kbd className="finder-kbd">{words.keys}</kbd>
       </summary>
+      {open && (
+        <div
+          className="finder-away"
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            if (menu.current) menu.current.open = false;
+            back();
+          }}
+        />
+      )}
       <div className="finder-actions">
         <div className="finder-menu__title">{title}</div>
         <ul id={id} role="listbox" aria-label={words.name} className="finder-menu">
@@ -70,7 +85,7 @@ export function ActionMenu({
               key={action.key}
               id={`${id}-${position}`}
               role="option"
-              aria-selected={position === cursor}
+              aria-selected={open && position === cursor}
               className="finder-menu__row"
               onMouseMove={() => {
                 if (position !== cursor) setAt(position);
